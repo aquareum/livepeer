@@ -19,7 +19,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Shell | List recent conversations (open sidebar) | `listConversations` | Built (slice 2): History, from Home, with search by title |
 | Chat | Open a conversation | `getConversation`; on the web, this browser's copy (IndexedDB) laid over it, or alone when the instance has forgotten it | Built (iOS sample); from History by its id in slice 2. Phones read the instance only |
 | Chat | Carry on a conversation the instance has forgotten | `sendMessage` with `history` from the browser's copy | Built on the web; not on phones |
-| Settings (operator) | Keep conversations on the server, or only on people's devices | `saveSettings` (`privacy.retainChats`); switching it off forgets idle conversations at once | Not on mobile |
+| Settings (operator) | Keep conversations on the server, or only on people's devices | `saveSettings` (`privacy.retainChats`); switching it off forgets idle conversations at once, and only after the owner types "delete conversations" in a confirmation that says how many go (`keptConversations`). The server refuses it unconfirmed, and so does a reset that would switch it off | Not on mobile |
 | Chat | Send a follow-up | `sendMessage` | Built (iOS sample) |
 | Chat | Follow the agent's steps | `getConversation` | Built (iOS sample) |
 | Chat | Follow a shot rendering | `getGeneration` | Built (iOS sample) |

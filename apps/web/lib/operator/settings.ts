@@ -31,8 +31,20 @@ export async function capabilityOverrides(): Promise<{ source: string; saved: bo
 
 const problems = (error: unknown): string => (error instanceof ConfigError ? error.issues.map((issue) => `${issue.path || "config"} ${issue.message}`).join("; ") : "The settings couldn't be saved.");
 
-/** Saves the Settings page's fields over the deployed config, once the config is valid with them. */
-export async function saveSettings(settings: InstanceSettings): Promise<{ ok: true } | { ok: false; error: string }> {
+/** Refused without `confirmed`: switching keeping chats off deletes every person's conversations on this server. */
+export const UNCONFIRMED_FORGETTING = "Switching off keeping conversations deletes everyone's conversations on this server. Confirm it to save.";
+
+/** Whether going to `next` stops this instance keeping conversations, which deletes them. */
+async function stopsKeeping(next: boolean): Promise<boolean> {
+  return ((await instance()).privacy?.retainChats ?? false) && !next;
+}
+
+/**
+ * Saves the Settings page's fields over the deployed config, once the config is valid with them. A save that stops
+ * the instance keeping conversations deletes them, so it needs `confirmed`, whoever sends it.
+ */
+export async function saveSettings(settings: InstanceSettings, confirmed = false): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!confirmed && (await stopsKeeping(settings.retainChats))) return { ok: false, error: UNCONFIRMED_FORGETTING };
   const symbol = cleanLogo(settings.logoSymbol);
   if (!symbol.ok) return { ok: false, error: `Symbol: ${symbol.error}` };
   const wordmark = cleanLogo(settings.logoWordmark);
@@ -49,8 +61,12 @@ export async function saveSettings(settings: InstanceSettings): Promise<{ ok: tr
   return { ok: true };
 }
 
-/** Forgets what the console saved for a section: the config the instance was deployed with applies again. */
-export async function resetSettings(section: SettingsSection): Promise<void> {
+/**
+ * Forgets what the console saved for a section: the config the instance was deployed with applies again. A reset
+ * that stops the instance keeping conversations deletes them, so it needs `confirmed`.
+ */
+export async function resetSettings(section: SettingsSection, confirmed = false): Promise<void> {
+  if (section === "settings" && !confirmed && (await stopsKeeping((await effectiveInstance()).base.config.privacy?.retainChats ?? false))) throw new Error(UNCONFIRMED_FORGETTING);
   await settingsStore().reset(section);
   forgetInstance();
   await forgetChatsUnlessKept();

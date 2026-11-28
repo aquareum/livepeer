@@ -10,7 +10,8 @@ vi.mock("server-only", () => ({}));
 import { rowsOf, testDatabase, useTestDatabase } from "../data/testing";
 import { effectiveInstance, forgetInstance, instance } from "../instance";
 import { readSettings, settingsOf, withCapabilities, withSettings } from "../instance-overrides";
-import { currentSettings, resetSettings, saveSettings } from "./settings";
+import { postgresConversationStore } from "../conversations/postgres";
+import { UNCONFIRMED_FORGETTING, currentSettings, resetSettings, saveSettings } from "./settings";
 import { postgresSettingsStore, settingsStore } from "./settings-store";
 
 const dir = mkdtempSync(path.join(tmpdir(), "livepeer-settings-"));
@@ -25,7 +26,7 @@ beforeAll(() => {
   vi.stubEnv("DATABASE_URL", "");
 });
 afterEach(async () => {
-  await resetSettings("settings");
+  await resetSettings("settings", true);
 });
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -156,5 +157,38 @@ describe("the settings store", () => {
 
     await store.saveNewAccounts({ grantId: "grant_partners", allowance: { amount: "5.00", currency: "USD" } });
     expect(await store.readNewAccounts()).toMatchObject({ grantId: "grant_partners" });
+  });
+});
+
+describe("switching off keeping conversations", () => {
+  const conversation = (id: string, updatedAt: number) => ({ id, title: id, updatedAt, owner: { userId: "usr_adam", workspace: null }, messages: [], turns: {}, asked: null });
+
+  it("is refused unless confirmed, and once confirmed deletes what has been idle for an hour", async () => {
+    const { settings } = await currentSettings();
+    expect(await saveSettings({ ...settings, retainChats: true })).toEqual({ ok: true });
+    const store = postgresConversationStore(testDatabase());
+    await store.put(conversation("cnv_old", Date.now() - 2 * 60 * 60_000));
+    await store.put(conversation("cnv_recent", Date.now() - 60_000));
+
+    // Any other change saves as usual while keeping stays on.
+    expect(await saveSettings({ ...settings, retainChats: true, name: "Harbour" })).toEqual({ ok: true });
+    expect(await saveSettings({ ...settings, retainChats: false })).toEqual({ ok: false, error: UNCONFIRMED_FORGETTING });
+    expect((await instance()).privacy?.retainChats).toBe(true);
+    expect(await store.count()).toBe(2);
+
+    expect(await saveSettings({ ...settings, retainChats: false }, true)).toEqual({ ok: true });
+    expect(await store.get("cnv_old")).toBeNull();
+    expect(await store.get("cnv_recent")).not.toBeNull();
+    await store.delete("cnv_recent");
+  });
+
+  it("refuses a reset that would stop keeping them, unless confirmed", async () => {
+    const { settings } = await currentSettings();
+    // The deployed config keeps nothing, so forgetting what was saved stops keeping.
+    await saveSettings({ ...settings, retainChats: true });
+    await expect(resetSettings("settings")).rejects.toThrow(UNCONFIRMED_FORGETTING);
+    expect((await instance()).privacy?.retainChats).toBe(true);
+    await resetSettings("settings", true);
+    expect((await instance()).privacy?.retainChats ?? false).toBe(false);
   });
 });

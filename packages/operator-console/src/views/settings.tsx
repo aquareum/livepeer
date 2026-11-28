@@ -36,9 +36,71 @@ export interface SettingsViewProps {
   overridden: boolean;
   /** What was saved no longer makes a valid config, so the instance is running without it. */
   ignored: boolean;
-  save: (settings: InstanceSettings) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** `confirmed`: the owner typed their confirmation that switching off keeping conversations deletes them. */
+  save: (settings: InstanceSettings, confirmed?: boolean) => Promise<{ ok: true } | { ok: false; error: string }>;
   /** Forgets what was saved here, and answers with the deployed config's own settings. */
-  reset: () => Promise<InstanceSettings>;
+  reset: (confirmed?: boolean) => Promise<InstanceSettings>;
+  /** How many conversations this server keeps, everyone's: what switching keeping off would delete. */
+  keptConversations: number;
+  /** Whether the deployed config keeps conversations, so a reset that would stop it is confirmed the same way. */
+  deployedKeepsChats: boolean;
+}
+
+/** What an owner types to switch off keeping conversations. Typed, not clicked: it deletes everyone's history. */
+const CONFIRM_PHRASE = "delete conversations";
+
+/** "1 conversation", "2,340 conversations". */
+const conversations = (count: number) => `${count.toLocaleString()} ${count === 1 ? "conversation" : "conversations"}`;
+
+/**
+ * The confirmation before this server stops keeping conversations: what goes, for whom, and that it can't be
+ * undone, with the confirmation typed out.
+ */
+function ForgetConversations({ open, count, then, onCancel, onConfirm }: { open: boolean; count: number; then: "save" | "reset"; onCancel: () => void; onConfirm: () => void }) {
+  const [typed, setTyped] = useState("");
+  const matches = typed.trim().toLowerCase() === CONFIRM_PHRASE;
+  const close = () => {
+    setTyped("");
+    onCancel();
+  };
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(next) => !next && close()}
+      title={count > 0 ? "Delete everyone's conversations?" : "Stop keeping conversations?"}
+      description={count > 0 ? `This server keeps ${conversations(count)}. Switching off keeping them deletes them, for every person on this instance, and it can't be undone.` : "This server keeps no conversations yet. From now on it won't keep them."}
+    >
+      <ul className="mb-4 flex list-disc flex-col gap-2 pl-4 text-[13px] text-muted-foreground">
+        {count > 0 ? <li>Conversations nobody has added to for an hour are deleted as soon as you save, and the rest an hour after their last message.</li> : null}
+        {count > 0 ? <li>People keep only the conversations their browser has a copy of. Anything they had on another device, or in the phone app, is gone for them.</li> : null}
+        <li>From now on, conversations are kept on people&apos;s devices, and this server forgets each one an hour after its last message. The users&apos; Privacy page says so.</li>
+        <li>Switching keeping back on doesn&apos;t bring anything back.</li>
+      </ul>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!matches) return;
+          setTyped("");
+          onConfirm();
+        }}
+        className="flex flex-col gap-3"
+      >
+        <label className="block">
+          <span className="mb-1.5 block text-caption font-medium text-foreground">
+            Type <span className="font-mono">{CONFIRM_PHRASE}</span> to confirm
+          </span>
+          <Input value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" spellCheck={false} className="font-mono" />
+        </label>
+        {/* Stacked on a narrow screen, so neither label is cut, with the safe choice nearest the thumb. */}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          <Button type="button" className="sm:flex-1" onClick={close}>Keep conversations</Button>
+          <Button type="submit" variant="destructive" className="sm:flex-1" disabled={!matches}>
+            {count > 0 ? (then === "reset" ? "Delete and reset" : "Delete and save") : then === "reset" ? "Stop keeping and reset" : "Stop keeping and save"}
+          </Button>
+        </div>
+      </form>
+    </Sheet>
+  );
 }
 
 const SIGN_UP: Array<{ value: InstanceSettings["signUp"]; label: string }> = [
@@ -89,7 +151,7 @@ function Section({ title, description, children }: { title: string; description:
   );
 }
 
-export function SettingsView({ initial, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
+export function SettingsView({ initial, phoneAppsNamed, source, overridden, ignored, save, reset, keptConversations, deployedKeepsChats }: SettingsViewProps) {
   const can = useOperatorCan();
   const [value, setValue] = useState(initial);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "reset" } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -104,14 +166,19 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
   // What the instance runs with now, so a second save compares against the first rather than the page load.
   const [saved, setSaved] = useState(initial);
   const [reviewing, setReviewing] = useState(false);
+  // Switching keeping conversations off deletes them: confirmed on its own, typed, before anything else.
+  const [forgetting, setForgetting] = useState<"save" | "reset" | null>(null);
+  const stopsKeeping = saved.retainChats && !value.retainChats;
+  const resetStopsKeeping = saved.retainChats && !deployedKeepsChats;
   const dirty = JSON.stringify(value) !== JSON.stringify(saved);
   const stopping = turnedOff(saved, value);
   const brand = { name: value.name || saved.name, symbol: value.logoSymbol || undefined, wordmark: value.logoWordmark || undefined, tint: value.logoTint };
 
-  const commit = async () => {
+  const commit = async (confirmed = false) => {
     setReviewing(false);
+    setForgetting(null);
     setState({ kind: "saving" });
-    const result = await save(value).catch(() => ({ ok: false as const, error: "The settings didn't save." }));
+    const result = await save(value, confirmed).catch(() => ({ ok: false as const, error: "The settings didn't save." }));
     if (result.ok) {
       setSaved(value);
       setKept({ saved: true, ignored: false });
@@ -119,11 +186,12 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
     setState(result.ok ? { kind: "saved" } : { kind: "error", message: result.error });
   };
 
-  const forget = async () => {
+  const forget = async (confirmed = false) => {
     setResetting(false);
+    setForgetting(null);
     setState({ kind: "saving" });
     try {
-      const settings = await reset();
+      const settings = await reset(confirmed);
       setValue(settings);
       setSaved(settings);
       setKept({ saved: false, ignored: false });
@@ -136,7 +204,8 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
   // Switching a surface off takes it away from people straight away, so that save is reviewed first.
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (stopping.length > 0) setReviewing(true);
+    if (stopsKeeping) setForgetting("save");
+    else if (stopping.length > 0) setReviewing(true);
     else void commit();
   };
 
@@ -230,10 +299,10 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
       </form>
       </OwnersOnly>
 
-      <Sheet open={resetting} onOpenChange={setResetting} title="Reset settings to the deployed config?" description="Everything saved on this page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off. Capabilities keep their own settings.">
+      <Sheet open={resetting} onOpenChange={setResetting} title="Reset settings to the deployed config?" description={`Everything saved on this page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off.${resetStopsKeeping ? " It also stops this server keeping conversations, which deletes them; you'll confirm that next." : ""} Capabilities keep their own settings.`}>
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setResetting(false)}>Keep what's saved</Button>
-          <Button variant="destructive" className="flex-1" onClick={() => void forget()}>Reset</Button>
+          <Button variant="destructive" className="flex-1" onClick={() => (resetStopsKeeping ? (setResetting(false), setForgetting("reset")) : void forget())}>Reset</Button>
         </div>
       </Sheet>
 
@@ -255,6 +324,14 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
           <Button variant="destructive" className="flex-1" onClick={() => void commit()}>Turn off and save</Button>
         </div>
       </Sheet>
+
+      <ForgetConversations
+        open={forgetting !== null}
+        count={keptConversations}
+        then={forgetting ?? "save"}
+        onCancel={() => setForgetting(null)}
+        onConfirm={() => void (forgetting === "reset" ? forget(true) : commit(true))}
+      />
     </ConsolePage>
   );
 }

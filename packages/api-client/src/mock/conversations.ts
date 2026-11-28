@@ -80,6 +80,8 @@ export interface ConversationStore {
   delete(id: string): Promise<boolean>;
   /** Deletes every conversation with no message since `before`, and says how many went. */
   forgetIdle(before: number): Promise<number>;
+  /** How many conversations are kept, everyone's. */
+  count(): Promise<number>;
 }
 
 const sameOwner = (a: ConversationOwner, b: ConversationOwner) => a.userId === b.userId && (a.workspace?.scope ?? null) === (b.workspace?.scope ?? null);
@@ -109,6 +111,7 @@ export function memoryConversations(): ConversationStore {
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .map(({ id, title, updatedAt }) => ({ id, title, updated_at: new Date(updatedAt).toISOString() })),
     delete: async (id) => kept.delete(id),
+    count: async () => kept.size,
     forgetIdle: async (before) => {
       let gone = 0;
       for (const [id, record] of kept) if (record.updatedAt < before && kept.delete(id)) gone += 1;
