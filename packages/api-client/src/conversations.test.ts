@@ -132,6 +132,58 @@ describe("conversations (mock agent)", () => {
     expect(agent.state).toBe("done");
   });
 
+  it("makes a picture when a still is asked for, even one about a film", async () => {
+    const client = createApiClient({ env: { MOCK_ONLY: "1" } });
+    const created = (await client.createConversation({ ...input("A poster for a summer film festival, two colours"), aspect: "9:16" })).data;
+    vi.advanceTimersByTime(60_000);
+    const agent = (await client.getConversation(created.id)).data?.messages[1];
+    if (agent?.role !== "agent") throw new Error("expected an agent message");
+    expect(agent.steps.map((step) => step.app)).toEqual([null, "chat", "text-to-image"]);
+    const [generationId] = agent.generation_ids;
+    const generation = generationId ? (await client.getGeneration(generationId)).data : null;
+    expect(generation?.request).toMatchObject({ kind: "image", app: "text-to-image", aspect: "9:16", duration_seconds: null, resolution: null });
+    expect(generation?.state).toBe("succeeded");
+  });
+
+  it("talks about a camera instead of filming one", async () => {
+    const client = createApiClient({ env: { MOCK_ONLY: "1" } });
+    const created = (await client.createConversation(input("What camera should I buy for travel?"))).data;
+    vi.advanceTimersByTime(10_000);
+    const agent = (await client.getConversation(created.id)).data?.messages[1];
+    if (agent?.role !== "agent") throw new Error("expected an agent message");
+    expect(agent.generation_ids).toHaveLength(0);
+    expect(agent.steps).toHaveLength(1);
+  });
+
+  it("asks picture or video for a scene that doesn't say, then makes what is answered", async () => {
+    const client = createApiClient({ env: { MOCK_ONLY: "1" } });
+    const created = (await client.createConversation(input("A lighthouse at dusk"))).data;
+    vi.advanceTimersByTime(10_000);
+    const asked = (await client.getConversation(created.id)).data?.messages[1];
+    if (asked?.role !== "agent") throw new Error("expected an agent message");
+    expect(asked.generation_ids).toHaveLength(0);
+    expect(asked.text).toMatch(/^Should that be a picture or a video\?/);
+
+    await client.sendMessage(created.id, input("A picture"));
+    vi.advanceTimersByTime(60_000);
+    const made = (await client.getConversation(created.id)).data?.messages[3];
+    if (made?.role !== "agent") throw new Error("expected an agent message");
+    const [generationId] = made.generation_ids;
+    const generation = generationId ? (await client.getGeneration(generationId)).data : null;
+    // The picture is of the scene described, not of the words "A picture".
+    expect(generation?.request).toMatchObject({ kind: "image", prompt: "A lighthouse at dusk" });
+  });
+
+  it("makes nothing an instance doesn't offer", async () => {
+    const client = createApiClient({ env: { MOCK_ONLY: "1" }, offers: (app) => app !== "text-to-image" });
+    const created = (await client.createConversation(input("A portrait of a sailor, soft window light"))).data;
+    vi.advanceTimersByTime(10_000);
+    const agent = (await client.getConversation(created.id)).data?.messages[1];
+    if (agent?.role !== "agent") throw new Error("expected an agent message");
+    expect(agent.generation_ids).toHaveLength(0);
+    expect(agent.text).toMatch(/^Pictures aren't offered here/);
+  });
+
   it("lists newest first, continues a conversation and deletes it", async () => {
     const client = createApiClient({ env: { MOCK_ONLY: "1" } });
     const first = (await client.createConversation(input("First shot"))).data;
@@ -146,5 +198,121 @@ describe("conversations (mock agent)", () => {
 
     expect((await client.deleteConversation(first.id)).data).toBe(true);
     expect((await client.getConversation(first.id)).data).toBeNull();
+  });
+});
+
+/** An engine that offers one language app and answers every chat job with `answer`. */
+function engine(answer: string | (() => Response)) {
+  const jobs: Array<{ authorization: string | null; body: { app: string; path: string; payload: { messages: Array<{ role: string; content: string }> } } }> = [];
+  const fetcher = vi.fn(async (url: URL | string, init?: RequestInit) => {
+    const path = new URL(String(url)).pathname;
+    if (path === "/v1/offerings") {
+      return Response.json([{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "2026-11-28T00:00:00Z" }]);
+    }
+    if (path === "/v1/jobs") {
+      jobs.push({ authorization: new Headers(init?.headers).get("authorization"), body: JSON.parse(String(init?.body)) });
+      return typeof answer === "string" ? Response.json({ choices: [{ message: { role: "assistant", content: answer } }] }) : answer();
+    }
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  return jobs;
+}
+
+const live = { engine: { url: "https://engine.example" }, builderKey: "lpk_test_builder", env: {}, describeApps: async () => [{ app: "chat", model: "qwen3.8-27b", context_tokens: 4096 }] };
+
+/** The agent message of a turn, once the model's answer has landed. */
+async function settled(client: ReturnType<typeof createApiClient>, conversationId: string, index: number) {
+  await vi.waitFor(async () => {
+    const message = (await client.getConversation(conversationId)).data?.messages[index];
+    if (message?.role !== "agent" || message.steps[0]?.detail === "Working out what this needs.") throw new Error("still deciding");
+  });
+  vi.advanceTimersByTime(60_000);
+  const message = (await client.getConversation(conversationId)).data?.messages[index];
+  if (message?.role !== "agent") throw new Error("expected an agent message");
+  return message;
+}
+
+describe("conversations (the language model decides)", () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("answers in the model's words, as the signed-in builder, and makes nothing", async () => {
+    const jobs = engine("reply\nA 9:16 frame suits a phone held upright.");
+    const client = createApiClient(live);
+    const created = await client.createConversation(input("What aspect ratio suits a phone?"));
+    expect(created.source).toBe("live");
+    const working = created.data.messages[1];
+    expect(working).toMatchObject({ role: "agent", state: "working", steps: [{ title: "Read the request", state: "running" }] });
+
+    const agent = await settled(client, created.data.id, 1);
+    expect(agent).toMatchObject({ state: "done", text: "A 9:16 frame suits a phone held upright.", generation_ids: [] });
+    // The one step is the model's own work, named for the app that did it.
+    expect(agent.steps).toMatchObject([{ kind: "plan", app: "chat", state: "done" }]);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({ authorization: "Bearer lpk_test_builder", body: { app: "chat", path: "/v1/chat/completions" } });
+    expect(jobs[0]?.body.payload.messages.at(-1)).toEqual({ role: "user", content: "What aspect ratio suits a phone?" });
+  });
+
+  it("makes a picture from the prompt the model wrote", async () => {
+    engine("image\nA lighthouse at dusk, low sun behind it, 35mm, wide");
+    const client = createApiClient(live);
+    const created = (await client.createConversation(input("a picture of a lighthouse at dusk"))).data;
+    const agent = await settled(client, created.id, 1);
+    expect(agent.steps.map((step) => step.app)).toEqual(["chat", "chat", "text-to-image"]);
+    const [generationId] = agent.generation_ids;
+    const generation = generationId ? (await client.getGeneration(generationId)).data : null;
+    expect(generation?.request).toMatchObject({ kind: "image", app: "text-to-image", prompt: "A lighthouse at dusk, low sun behind it, 35mm, wide" });
+  });
+
+  it("shows the model the conversation so far, in the form it answers in", async () => {
+    const jobs = engine("ask\nShould that be a picture or a video?");
+    const client = createApiClient(live);
+    const created = (await client.createConversation(input("A lighthouse at dusk"))).data;
+    expect((await settled(client, created.id, 1)).text).toBe("Should that be a picture or a video?");
+
+    await client.sendMessage(created.id, { ...input("A video"), agent_model: "blueclaw/chat/qwen3.8-27b" });
+    await settled(client, created.id, 3);
+    expect(jobs[1]?.body.app).toBe("blueclaw/chat/qwen3.8-27b");
+    expect(jobs[1]?.body.payload.messages.slice(1)).toEqual([
+      { role: "user", content: "A lighthouse at dusk" },
+      { role: "assistant", content: "ask\nShould that be a picture or a video?" },
+      { role: "user", content: "A video" },
+    ]);
+  });
+
+  it("says so and makes nothing when the model doesn't answer", async () => {
+    engine(() => Response.json({ error: "no capacity" }, { status: 503 }));
+    const client = createApiClient(live);
+    const created = (await client.createConversation(input("Tracking shot beside a runner at night"))).data;
+    const agent = await settled(client, created.id, 1);
+    expect(agent).toMatchObject({ state: "done", generation_ids: [] });
+    expect(agent.text).toMatch(/didn't answer, so I haven't made anything/);
+  });
+
+  it("doesn't ask the model about what was attached or cast: that already says what to make", async () => {
+    const jobs = engine("reply\nunused");
+    const client = createApiClient(live);
+    const created = (await client.createConversation({ ...input("On a rooftop at dusk"), character_slug: "lumen" })).data;
+    vi.advanceTimersByTime(60_000);
+    const agent = (await client.getConversation(created.id)).data?.messages[1];
+    if (agent?.role !== "agent") throw new Error("expected an agent message");
+    expect(agent.steps[0]).toMatchObject({ title: "Cast Lumen" });
+    expect(jobs).toHaveLength(0);
+  });
+
+  it("stays on the mock agent, and its models, without a builder key or in mock-only mode", async () => {
+    const jobs = engine("reply\nunused");
+    for (const options of [{ ...live, builderKey: undefined }, { ...live, env: { MOCK_ONLY: "1" } }]) {
+      const { builderKey, ...rest } = options;
+      const client = createApiClient({ ...rest, ...(builderKey ? { builderKey } : {}) });
+      expect((await client.createConversation(input("What aspect ratio suits a phone?"))).source).toBe("mock");
+      expect((await client.listAgentModels()).source).toBe("mock");
+    }
+    expect(jobs).toHaveLength(0);
+    expect((await createApiClient(live).listAgentModels())).toMatchObject({ source: "live", data: [{ app: "chat", model: "qwen3.8-27b" }] });
   });
 });

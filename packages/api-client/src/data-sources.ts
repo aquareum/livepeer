@@ -6,9 +6,9 @@ import type { DataSource } from "./types";
  */
 export const DATA_SOURCES = {
   listOfferings: "live",
-  // Mock while the agent is: the menu picks a model for the mock agent, so it lists the mock agent's
-  // models. Switch to live with createConversation and sendMessage.
-  listAgentModels: "mock",
+  // Live with the agent: the menu lists the language models on the network when the agent runs on one, and
+  // the mock agent's models when it doesn't (no builder key, or MOCK_ONLY).
+  listAgentModels: "live",
   getCreditBalance: "mock",
   listShowcase: "mock",
   listPromptStarters: "mock",
@@ -16,8 +16,10 @@ export const DATA_SOURCES = {
   getGeneration: "mock",
   listConversations: "mock",
   getConversation: "mock",
-  createConversation: "mock",
-  sendMessage: "mock",
+  // Live for the decision and the words: the language model reads the message and chooses to answer, ask,
+  // or make a picture or a video. The conversation store, and what gets made, are still mocked.
+  createConversation: "live",
+  sendMessage: "live",
   deleteConversation: "mock",
   runCapability: "mock",
   listMedia: "mock",

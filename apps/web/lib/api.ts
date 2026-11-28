@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createApiClient, mockProvider, type AccountSummary, type Accounts, type ApiClient } from "@livepeer/api-client";
+import { after } from "next/server";
 import { cache } from "react";
 import { isCapabilityEnabled } from "@livepeer/config";
 
@@ -17,7 +18,19 @@ import { describeApps } from "./models";
 export async function api(): Promise<ApiClient> {
   const session = await getSession();
   if (!session) return apiFor(null);
-  return apiFor({ id: session.userId, name: session.name }, "offered", await workspaceOf(session));
+  return apiFor({ id: session.userId, name: session.name }, "offered", await workspaceOf(session), false, session.builderKey);
+}
+
+/**
+ * Work a call sets off and answers before it is finished, such as the agent's decision. On a host that stops
+ * between requests the host has to be told to wait for it; outside a request there is nothing to tell.
+ */
+function keepAlive(work: Promise<void>): void {
+  try {
+    after(work);
+  } catch {
+    // Not in a request: a script or a test. The process is there until the work is done.
+  }
 }
 
 /**
@@ -36,14 +49,18 @@ export async function workspaceOf(session: { userId: string; workspaceId?: strin
  * what the instance offers; `network` lists everything discovered, for comparing the two (the studio uses it to
  * tell a mode the operator withdrew from one no operator offers yet). Never run anything with a `network` client.
  * `workspaceId` is the workspace the person is working in; callers must have checked they belong (`workspaceOf`).
- * `viaApiKey` is for a workspace's API key, which has no person behind it.
+ * `viaApiKey` is for a workspace's API key, which has no person behind it. `builderKey` is the person's own
+ * engine key, from their session: it pays for what they run, and without it nothing paid is sent.
  */
-export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false): Promise<ApiClient> {
+export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false, builderKey: string | null = null): Promise<ApiClient> {
   const config = await instance();
   const url = config.engine?.url ?? env("ENGINE_URL");
   const mockOnly = env("MOCK_ONLY");
   return createApiClient({
     ...(url ? { engine: { url } } : {}),
+    // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
+    ...(builderKey && scope === "offered" ? { builderKey } : {}),
+    background: keepAlive,
     describeApps: async (apps) => (await describeApps(apps)).data,
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     ...(scope === "offered" ? { offers: (app: string) => isCapabilityEnabled(app, config.capabilities) } : {}),
