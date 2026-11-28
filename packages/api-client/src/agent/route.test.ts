@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseRoute, routeAsText, routingMessages } from "./route";
+import { completeRoute, parseRoute, routeAsText, routingMessages } from "./route";
 
 const everything = { image: true, video: true };
 
@@ -27,8 +27,28 @@ describe("reading the model's decision", () => {
     expect(parseRoute("Sure! A good camera for travel is a small one.")).toEqual({ action: "reply", text: "Sure! A good camera for travel is a small one." });
     // Only the first word decides: a sentence that happens to mention a video is still talk.
     expect(parseRoute("You could shoot a video of it at dusk.")).toEqual({ action: "reply", text: "You could shoot a video of it at dusk." });
-    expect(parseRoute("video")).toEqual({ action: "reply", text: "video" });
     expect(parseRoute("  \n")).toBeNull();
+  });
+});
+
+describe("a choice with nothing under it", () => {
+  const question = "Should that be a picture or a video?";
+
+  it("asks the question for when it isn't clear what to make, when the model chose to ask without one", () => {
+    const route = parseRoute("ask");
+    expect(route).toEqual({ action: "ask", text: "" });
+    expect(route && completeRoute(route, "A lighthouse at dusk", question)).toEqual({ action: "ask", text: question });
+  });
+
+  it("makes something from the person's own words, when the model chose to without a prompt", () => {
+    const route = parseRoute("**Image**");
+    expect(route && completeRoute(route, "A lighthouse at dusk", question)).toEqual({ action: "image", prompt: "A lighthouse at dusk" });
+  });
+
+  it("treats a bare reply as no answer, and leaves a written one as it is", () => {
+    expect(parseRoute("reply")).toBeNull();
+    expect(completeRoute({ action: "ask", text: "Which one?" }, "x", question)).toEqual({ action: "ask", text: "Which one?" });
+    expect(completeRoute({ action: "video", prompt: "A drone shot" }, "x", question)).toEqual({ action: "video", prompt: "A drone shot" });
   });
 });
 

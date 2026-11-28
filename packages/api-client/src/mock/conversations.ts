@@ -1,4 +1,4 @@
-import { routeAsText, type AgentRoute, type RouteOptions, type RouterTurn } from "../agent/route";
+import { completeRoute, routeAsText, type AgentRoute, type RouteOptions, type RouterTurn } from "../agent/route";
 import type {
   AgentMessage,
   AgentStep,
@@ -461,7 +461,10 @@ function append(stored: StoredConversation, sent: SendMessageInput, uploads: Med
   // The model is asked; until it answers, the turn shows the one step that is really happening.
   turn.script = [step("plan", "Read the request", "Working out what this needs.", input.agent_model ?? null, Number.POSITIVE_INFINITY)];
   const work = agent.think(history).then(
-    ({ route, app }) => settle(stored, turn, carryOut(route, input, agent.can), input, null, routeAsText(route), app),
+    ({ route: chosen, app }) => {
+      const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
+      settle(stored, turn, carryOut(route, input, agent.can), input, null, routeAsText(route), app);
+    },
     () =>
       settle(
         stored,
