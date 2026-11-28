@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Composer, messageFrom, type ComposerValue } from "../home/composer";
 import { AgentTurn } from "./agent-turn";
+import { historyOf, mergeConversation } from "./chat-history";
+import { keepChat } from "./device-chats";
 
 export interface ChatScreenProps {
   conversation: Conversation;
@@ -24,6 +26,10 @@ export interface ChatScreenProps {
   loadCharacters?: () => Promise<Character[]>;
   /** Sends a file from this device to the library. */
   upload: (file: File) => Promise<MediaItem>;
+  /** Whose conversations on this device it belongs with: the person and the account. Absent keeps nothing here. */
+  deviceAccount?: string;
+  /** Generations this device kept with the conversation, shown without asking the instance again. */
+  initialGenerations?: Record<string, Generation>;
 }
 
 const POLL_MS = 700;
@@ -42,14 +48,16 @@ function CastLabel({ cast }: { cast: CharacterCast }) {
 }
 const EMPTY: ComposerValue = { attachments: [], cast: null, prompt: "", app: null, model: null, aspect: "16:9", durationSeconds: 5 };
 
-export function ChatScreen({ conversation: initial, offerings, agentModels, models, getConversation, sendMessage, getGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload }: ChatScreenProps) {
+export function ChatScreen({ conversation: initial, offerings, agentModels, models, getConversation, sendMessage, getGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations }: ChatScreenProps) {
   const [conversation, setConversation] = useState(initial);
   // Steps name the model that did each piece of work, the agent's own model included.
   const stepModels = useMemo<AppModel[]>(
     () => [...models, ...agentModels.map(({ app, model, context_tokens }) => ({ app, model, context_tokens }))],
     [models, agentModels],
   );
-  const [generations, setGenerations] = useState<Record<string, Generation>>({});
+  const [generations, setGenerations] = useState<Record<string, Generation>>(initialGenerations ?? {});
+  // Generations the instance no longer has, such as one made before it forgot the conversation: not asked about again.
+  const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
   // A conversation carries on as it was: the same model runs the agent, and a cast character stays
   // cast so the next message can direct them further.
   const [value, setValue] = useState<ComposerValue>(() => {
@@ -67,6 +75,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, mode
   );
   const working = conversation.messages.some((message) => message.role === "agent" && message.state === "working");
   const rendering = generationIds.some((id) => {
+    if (missing.has(id)) return false;
     const state = generations[id]?.state;
     return state !== "succeeded" && state !== "failed";
   });
@@ -77,15 +86,17 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, mode
     const tick = async () => {
       const [next, updates] = await Promise.all([
         working ? calls.current.getConversation(conversation.id) : null,
-        Promise.all(generationIds.map((id) => calls.current.getGeneration(id))),
+        Promise.all(generationIds.map((id) => (missing.has(id) || generations[id]?.state === "succeeded" ? Promise.resolve(generations[id] ?? null) : calls.current.getGeneration(id)))),
       ]);
       if (cancelled) return;
-      if (next) setConversation(next);
+      if (next) setConversation((current) => mergeConversation(current, next));
       setGenerations((current) => {
         const merged = { ...current };
         for (const update of updates) if (update) merged[update.id] = update;
         return merged;
       });
+      const gone = generationIds.filter((_id, index) => !updates[index]);
+      if (gone.length > 0) setMissing((current) => new Set([...current, ...gone]));
     };
     const timer = setInterval(tick, POLL_MS);
     void tick();
@@ -94,6 +105,11 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, mode
       clearInterval(timer);
     };
   }, [working, rendering, conversation.id, generationIds]);
+
+  // This device keeps the conversation, so it can be opened again after the instance has forgotten it.
+  useEffect(() => {
+    if (deviceAccount && !working) void keepChat(deviceAccount, conversation, generations);
+  }, [deviceAccount, working, conversation, generations]);
 
   const count = conversation.messages.length;
   useEffect(() => {
@@ -105,14 +121,15 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, mode
       setError(null);
       // The character stays cast for the next message, so a follow-up can direct them further.
       setValue({ ...input, prompt: "", attachments: [] });
-      const next = await sendMessage(conversation.id, messageFrom(input)).catch(() => null);
-      if (next) setConversation(next);
+      // What was said so far goes with the message, for an instance that has since forgotten the conversation.
+      const next = await sendMessage(conversation.id, { ...messageFrom(input), history: historyOf(conversation) }).catch(() => null);
+      if (next) setConversation((current) => mergeConversation(current, next));
       else {
         setError("That message didn’t send. Try again.");
         setValue(input);
       }
     },
-    [conversation.id, sendMessage],
+    [conversation, sendMessage],
   );
 
   return (

@@ -163,17 +163,18 @@ export async function setOperatorBlockedAction(orchestratorUrl: string, blocked:
   return (await (await operatorApi("block_compute")).setComputeOperatorBlocked(orchestratorUrl, blocked)).data;
 }
 
-export async function saveInstanceSettingsAction(settings: InstanceSettings): Promise<{ ok: true } | { ok: false; error: string }> {
+/** `confirmed` is the owner having typed their confirmation that switching off keeping conversations deletes them. */
+export async function saveInstanceSettingsAction(settings: InstanceSettings, confirmed = false): Promise<{ ok: true } | { ok: false; error: string }> {
   await operatorApi("change_settings");
-  const result = await saveSettings(settings);
+  const result = await saveSettings(settings, confirmed);
   if (result.ok) revalidatePath("/", "layout");
   return result;
 }
 
 /** Forgets what the Settings page saved, and answers with the settings the instance was deployed with. */
-export async function resetInstanceSettingsAction(): Promise<InstanceSettings> {
+export async function resetInstanceSettingsAction(confirmed = false): Promise<InstanceSettings> {
   await operatorApi("change_settings");
-  await resetSettings("settings");
+  await resetSettings("settings", confirmed);
   revalidatePath("/", "layout");
   return (await currentSettings()).settings;
 }

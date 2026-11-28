@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { memoryStorage } from "@livepeer/storage/memory";
 
-import { createApiClient, createMediaStore, memoryUploadRecords } from "./index";
+import { CONVERSATION_IDLE_MS, createApiClient, createMediaStore, memoryConversations, memoryUploadRecords } from "./index";
 
 const input = (text: string) => ({ text, app: null, aspect: "16:9" as const, duration_seconds: 5 });
 
@@ -297,6 +297,17 @@ describe("conversations (the language model decides)", () => {
     expect(jobs[1]?.body.payload.messages[2]?.content).toMatch(/^ask\nShould that be a picture or a video\?/);
   });
 
+  it("gives up on a decision that never lands, such as one a restart cut off", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    const client = createApiClient(live);
+    const created = (await client.createConversation(input("What aspect ratio suits a phone?"))).data;
+    expect(created.messages[1]).toMatchObject({ state: "working" });
+    vi.advanceTimersByTime(4 * 60_000);
+    const agent = (await client.getConversation(created.id)).data?.messages[1];
+    expect(agent).toMatchObject({ state: "done", generation_ids: [] });
+    expect(agent?.role === "agent" ? agent.text : null).toMatch(/didn't answer/);
+  });
+
   it("says so and makes nothing when the model doesn't answer", async () => {
     engine(() => Response.json({ error: "no capacity" }, { status: 503 }));
     const client = createApiClient(live);
@@ -327,5 +338,68 @@ describe("conversations (the language model decides)", () => {
     }
     expect(jobs).toHaveLength(0);
     expect((await createApiClient(live).listAgentModels())).toMatchObject({ source: "live", data: [{ app: "chat", model: "qwen3.8-27b" }] });
+  });
+});
+
+describe("where conversations are kept", () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  const adam = { id: "usr_adam", name: "Adam" };
+  const sam = { id: "usr_sam", name: "Sam" };
+
+  it("keeps each person's chats to themselves, in a personal account too", async () => {
+    const conversations = memoryConversations();
+    const mine = createApiClient({ env: { MOCK_ONLY: "1" }, user: adam, conversations });
+    const theirs = createApiClient({ env: { MOCK_ONLY: "1" }, user: sam, conversations });
+    const created = (await mine.createConversation(input("What aspect ratio suits a phone?"))).data;
+    expect((await theirs.listConversations()).data).toEqual([]);
+    expect((await theirs.getConversation(created.id)).data).toBeNull();
+    expect((await theirs.sendMessage(created.id, input("And for a laptop?"))).data).toBeNull();
+    expect((await theirs.deleteConversation(created.id)).data).toBe(false);
+    expect((await mine.listConversations()).data.map((entry) => entry.id)).toEqual([created.id]);
+  });
+
+  it("forgets a conversation an hour after its last message, unless the instance keeps chats", async () => {
+    const forgetting = createApiClient({ env: { MOCK_ONLY: "1" }, user: adam, conversations: memoryConversations() });
+    const keeping = createApiClient({ env: { MOCK_ONLY: "1" }, user: adam, conversations: memoryConversations(), keepConversations: true });
+    const gone = (await forgetting.createConversation(input("What aspect ratio suits a phone?"))).data;
+    const kept = (await keeping.createConversation(input("What aspect ratio suits a phone?"))).data;
+
+    vi.advanceTimersByTime(CONVERSATION_IDLE_MS - 60_000);
+    expect((await forgetting.getConversation(gone.id)).data).not.toBeNull();
+    vi.advanceTimersByTime(2 * 60_000);
+    expect((await forgetting.getConversation(gone.id)).data).toBeNull();
+    expect((await forgetting.listConversations()).data).toEqual([]);
+
+    vi.advanceTimersByTime(30 * 24 * 60 * 60_000);
+    expect((await keeping.getConversation(kept.id)).data).not.toBeNull();
+  });
+
+  it("carries on from the history a device kept, once the instance has forgotten the conversation", async () => {
+    const client = createApiClient({ env: { MOCK_ONLY: "1" }, user: adam, conversations: memoryConversations() });
+    const history = [
+      { id: "msg_a", role: "user" as const, text: "What aspect ratio suits a phone?", created_at: "2026-11-28T10:00:00Z" },
+      { id: "msg_b", role: "agent" as const, text: "9:16, held upright.", created_at: "2026-11-28T10:00:02Z" },
+    ];
+    // Without the history there is nothing to carry on from.
+    expect((await client.sendMessage("cnv_from_device", input("And for a laptop?"))).data).toBeNull();
+
+    const resumed = (await client.sendMessage("cnv_from_device", { ...input("And for a laptop?"), history })).data;
+    expect(resumed?.id).toBe("cnv_from_device");
+    expect(resumed?.title).toBe("What aspect ratio suits a phone?");
+    // The messages keep the device's ids, so the device can match them with its own copies.
+    expect(resumed?.messages.slice(0, 2)).toMatchObject([{ id: "msg_a", role: "user" }, { id: "msg_b", role: "agent", state: "done", text: "9:16, held upright." }]);
+    expect(resumed?.messages.at(-2)).toMatchObject({ role: "user", text: "And for a laptop?" });
+  });
+
+  it("never takes over someone else's conversation by sending its id with a history", async () => {
+    const conversations = memoryConversations();
+    const mine = createApiClient({ env: { MOCK_ONLY: "1" }, user: adam, conversations });
+    const theirs = createApiClient({ env: { MOCK_ONLY: "1" }, user: sam, conversations });
+    const created = (await mine.createConversation(input("What aspect ratio suits a phone?"))).data;
+    const history = [{ id: "msg_x", role: "user" as const, text: "Hello", created_at: "2026-11-28T10:00:00Z" }];
+    expect((await theirs.sendMessage(created.id, { ...input("Hi"), history })).data).toBeNull();
+    expect((await mine.getConversation(created.id)).data?.messages[0]).toMatchObject({ text: "What aspect ratio suits a phone?" });
   });
 });

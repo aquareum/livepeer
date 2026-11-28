@@ -12,7 +12,10 @@ export function PrivacySettings({ description }: { description: PrivacyDescripti
           <strong className="font-medium text-foreground">compute operator</strong>, whose GPU on the network runs the job.
         </p>
         <p className="mt-2">
-          This instance {retainsChats ? "keeps your prompts and outputs on its servers so you can return to them" : "does not keep your prompts or outputs on its servers"}. Compute operators are independent; they are not bound by a no-retention agreement, so treat a job's content as visible to the operator that runs it.
+          {retainsChats
+            ? "This instance keeps your conversations on its servers, so you can return to them from any device."
+            : "Your conversations are kept on this device. This instance holds one only until an hour after your last message, then forgets it."}{" "}
+          Compute operators are independent; they are not bound by a no-retention agreement, so treat a job's content as visible to the operator that runs it.
         </p>
       </div>
       <div className="flex flex-col gap-3">

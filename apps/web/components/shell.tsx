@@ -2,13 +2,14 @@
 
 import type { Accounts, ConversationSummary } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
-import { AppShell, type Account, type LinkProps } from "@livepeer/user-app";
+import { AppShell, listChats, mergeRecents, type Account, type LinkProps } from "@livepeer/user-app";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
 
+const RECENTS = 12;
 const AVAILABLE_ROUTES = ["/", "/studio", "/characters", "/library", "/developers"];
 
 function Link({ href, ...props }: LinkProps) {
@@ -19,6 +20,7 @@ export function Shell({
   brand,
   characters,
   recents,
+  deviceAccount,
   account,
   accounts,
   consoleAvailable,
@@ -29,6 +31,8 @@ export function Shell({
   brand: Brand;
   characters: boolean;
   recents: ConversationSummary[];
+  /** Whose conversations kept on this device to list beside the instance's. Null for a guest. */
+  deviceAccount: string | null;
   account: Account | null;
   /** The accounts the person can work in; null for a guest or where the provider has no workspaces. */
   accounts: Accounts | null;
@@ -40,6 +44,16 @@ export function Shell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  // The instance lists what it still has; this device keeps the rest, so both are listed.
+  const [onDevice, setOnDevice] = useState<ConversationSummary[]>([]);
+  useEffect(() => {
+    if (!deviceAccount) return;
+    let current = true;
+    void listChats(deviceAccount).then((found) => current && setOnDevice(found));
+    return () => {
+      current = false;
+    };
+  }, [deviceAccount, pathname]);
   return (
     <AppShell
       brand={brand}
@@ -53,7 +67,7 @@ export function Shell({
       initialOpen={sidebarOpen}
       signOutAction="/auth/sign-out"
       signInHref="/sign-in"
-      recents={recents.map(({ id, title }) => ({ href: `/chat/${id}`, title }))}
+      recents={mergeRecents(recents, onDevice, RECENTS).map(({ id, title }) => ({ href: `/chat/${id}`, title }))}
     >
       {children}
     </AppShell>

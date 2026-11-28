@@ -6,6 +6,7 @@ import { cache } from "react";
 import { isCapabilityEnabled } from "@livepeer/config";
 
 import { getSession } from "./auth/session";
+import { conversationStore } from "./conversations";
 import { env } from "./env";
 import { instance } from "./instance";
 import { instanceMedia } from "./media";
@@ -56,11 +57,15 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
   const config = await instance();
   const url = config.engine?.url ?? env("ENGINE_URL");
   const mockOnly = env("MOCK_ONLY");
+  const conversations = conversationStore();
   return createApiClient({
     ...(url ? { engine: { url } } : {}),
     // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
     ...(builderKey && scope === "offered" ? { builderKey } : {}),
     background: keepAlive,
+    // Kept in the instance's database; for an hour after the last message unless the operator keeps chats.
+    ...(conversations ? { conversations } : {}),
+    keepConversations: config.privacy?.retainChats ?? false,
     describeApps: async (apps) => (await describeApps(apps)).data,
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     ...(scope === "offered" ? { offers: (app: string) => isCapabilityEnabled(app, config.capabilities) } : {}),

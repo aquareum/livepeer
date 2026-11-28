@@ -5,6 +5,8 @@ import type {
   CharacterCast,
   Conversation,
   ConversationSummary,
+  GenerationRequest,
+  HistoryEntry,
   MediaItem,
   Message,
   SendMessageInput,
@@ -14,10 +16,18 @@ import { readStoredCharacter } from "./characters";
 import { listStoredMedia } from "./library";
 import { analyseStoredVideo } from "./live";
 import type { Owner } from "./shared";
-import { createStoredGeneration } from "./store";
+import { createStoredGeneration, restoreStoredGeneration } from "./store";
 
 interface ScriptedStep extends Omit<AgentStep, "state"> {
   ms: number;
+}
+
+/** A generation a turn started, kept with the turn so it can be shown again after the server restarts. */
+interface MadeGeneration {
+  id: string;
+  request: GenerationRequest;
+  /** When it left the queue, in milliseconds since 1970. */
+  startAt: number;
 }
 
 interface StoredTurn {
@@ -30,28 +40,86 @@ interface StoredTurn {
   generateAt: number;
   /** The turn as the language model reads it back. Null while it is being decided, and when the model failed. */
   said: string | null;
+  /** True while the language model is deciding what the turn does. */
+  deciding: boolean;
+  made: MadeGeneration[];
 }
 
-interface StoredConversation {
+/** Whose conversation it is: one person's, in their own account or in a workspace they belong to. */
+export interface ConversationOwner {
+  userId: string;
+  /** The workspace it was started in, whose library what it makes goes to. Null in a personal account. */
+  workspace: Owner | null;
+}
+
+/** A conversation as it is kept: plain data, so it can be written to a database as it is. */
+export interface ConversationRecord {
   id: string;
   title: string;
+  /** When the last message was sent, in milliseconds since 1970. */
   updatedAt: number;
+  owner: ConversationOwner;
   messages: Message[];
-  turns: Map<string, StoredTurn>;
+  turns: Record<string, StoredTurn>;
   /** What the mock agent last asked, so the answer is read as the rest of that request. */
   asked: Asked | null;
-  /** Whose chat it is: null in a personal account, or a member's own inside a workspace. */
-  home: ConversationHome | null;
 }
 
-/** A chat in a workspace belongs to one member there, and what it makes goes to the workspace's library. */
-export interface ConversationHome extends Owner {
-  userId: string;
+/** Where conversations are kept. The instance keeps them in its database; tests and mock-only mode in memory. */
+export interface ConversationStore {
+  get(id: string): Promise<ConversationRecord | null>;
+  /** Writes a conversation whole, new or not. */
+  put(record: ConversationRecord): Promise<void>;
+  /**
+   * Changes a conversation in one step, so a turn the model finishes and a message sent at the same moment
+   * never undo each other. Null when there is no such conversation.
+   */
+  update(id: string, change: (record: ConversationRecord) => void): Promise<ConversationRecord | null>;
+  /** One person's conversations in one account, newest first. */
+  list(owner: { userId: string; workspaceId: string | null }): Promise<ConversationSummary[]>;
+  delete(id: string): Promise<boolean>;
+  /** Deletes every conversation with no message since `before`, and says how many went. */
+  forgetIdle(before: number): Promise<number>;
+  /** How many conversations are kept, everyone's. */
+  count(): Promise<number>;
 }
 
-const sameHome = (a: ConversationHome | null, b: ConversationHome | null) => (a?.scope ?? null) === (b?.scope ?? null) && (a?.userId ?? null) === (b?.userId ?? null);
+const sameOwner = (a: ConversationOwner, b: ConversationOwner) => a.userId === b.userId && (a.workspace?.scope ?? null) === (b.workspace?.scope ?? null);
 
-const conversations = new Map<string, StoredConversation>();
+/** Keeps conversations in this process's memory: tests, mock-only mode, and a process with no database. */
+export function memoryConversations(): ConversationStore {
+  const kept = new Map<string, ConversationRecord>();
+  // Handed out as copies, as a database would, so nothing outside the store changes what it holds.
+  const copy = (record: ConversationRecord): ConversationRecord => structuredClone(record);
+  return {
+    get: async (id) => {
+      const record = kept.get(id);
+      return record ? copy(record) : null;
+    },
+    put: async (record) => void kept.set(record.id, copy(record)),
+    update: async (id, change) => {
+      const record = kept.get(id);
+      if (!record) return null;
+      const next = copy(record);
+      change(next);
+      kept.set(id, next);
+      return copy(next);
+    },
+    list: async ({ userId, workspaceId }) =>
+      [...kept.values()]
+        .filter((record) => record.owner.userId === userId && (record.owner.workspace?.scope ?? null) === workspaceId)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .map(({ id, title, updatedAt }) => ({ id, title, updated_at: new Date(updatedAt).toISOString() })),
+    delete: async (id) => kept.delete(id),
+    count: async () => kept.size,
+    forgetIdle: async (before) => {
+      let gone = 0;
+      for (const [id, record] of kept) if (record.updatedAt < before && kept.delete(id)) gone += 1;
+      return gone;
+    },
+  };
+}
+
 let sequence = 0;
 
 function id(prefix: string): string {
@@ -334,8 +402,18 @@ function titleFor(text: string): string {
   return clean.length > 48 ? `${clean.slice(0, 46)}…` : clean;
 }
 
+/** How long a model may take to decide before the turn is given up: past the job's own time limit and retry. */
+const DECIDE_LIMIT_MS = 3 * 60_000;
+const NO_ANSWER = "The model that runs me didn't answer, so I haven't made anything. Send that again in a moment.";
+
 function resolveTurn(turn: StoredTurn): AgentMessage {
   const elapsed = Date.now() - turn.startedAt;
+  if (turn.deciding) {
+    // A decision that never landed, such as one the server restarted in the middle of, is given up.
+    const stuck = elapsed > DECIDE_LIMIT_MS;
+    const steps: AgentStep[] = turn.script.map(({ ms: _ms, ...rest }) => ({ ...rest, state: stuck ? "done" : "running" }));
+    return { ...turn.message, steps, state: stuck ? "done" : "working", text: stuck ? NO_ANSWER : null, analysis: null, generation_ids: [], elapsed_ms: elapsed };
+  }
   let cursor = 0;
   const steps: AgentStep[] = turn.script.map(({ ms, ...rest }) => {
     const start = cursor;
@@ -355,30 +433,33 @@ function resolveTurn(turn: StoredTurn): AgentMessage {
   };
 }
 
-function snapshot(stored: StoredConversation): Conversation {
+function snapshot(record: ConversationRecord): Conversation {
   return {
-    id: stored.id,
-    title: stored.title,
-    updated_at: new Date(stored.updatedAt).toISOString(),
-    messages: stored.messages.map((message) => {
+    id: record.id,
+    title: record.title,
+    updated_at: new Date(record.updatedAt).toISOString(),
+    messages: record.messages.map((message) => {
       if (message.role === "user") return message;
-      const turn = stored.turns.get(message.id);
-      return turn ? resolveTurn(turn) : message;
+      const turn = record.turns[message.id];
+      if (!turn) return message;
+      // What a turn made can be shown again after a restart: it is made again from what was asked for.
+      for (const made of turn.made) restoreStoredGeneration(made.id, made.request, made.startAt, record.owner.workspace);
+      return resolveTurn(turn);
     }),
   };
 }
 
 /** The conversation as the language model reads it: what each side said, the agent's turns in the form it answers in. */
-function transcript(stored: StoredConversation): RouterTurn[] {
-  return stored.messages.flatMap((message): RouterTurn[] => {
+function transcript(record: ConversationRecord): RouterTurn[] {
+  return record.messages.flatMap((message): RouterTurn[] => {
     if (message.role === "user") return [{ role: "user", content: message.cast ? `${message.text} (with the character ${message.cast.name})` : message.text }];
-    const said = stored.turns.get(message.id)?.said;
+    const said = record.turns[message.id]?.said;
     return said ? [{ role: "assistant", content: said }] : [];
   });
 }
 
 /** Fills in a turn once it is known what it does. `thoughtBy` is the app whose model decided, when a model did. */
-function settle(stored: StoredConversation, turn: StoredTurn, planned: Planned, input: SendMessageInput, firstFrame: string | null, said: string | null, thoughtBy?: string | null): void {
+function settle(record: ConversationRecord, turn: StoredTurn, planned: Planned, input: SendMessageInput, firstFrame: string | null, said: string | null, thoughtBy?: string | null): void {
   const elapsed = Date.now() - turn.startedAt;
   const model = thoughtBy ?? input.agent_model ?? null;
   // Planning is done by the language model that ran the agent. A decision a model made took as long as it took.
@@ -389,8 +470,9 @@ function settle(stored: StoredConversation, turn: StoredTurn, planned: Planned, 
   }));
   const generateIndex = script.findIndex((entry) => entry.kind === "tool" && (planned.kind === "image" ? entry.app === "text-to-image" : /-to-video$/.test(entry.app ?? "")));
   const generateAt = script.slice(0, Math.max(0, generateIndex)).reduce((total, entry) => total + entry.ms, 0);
-  turn.message.generation_ids = Array.from({ length: planned.generate }, (_, index) =>
-    createStoredGeneration({
+  const delay = Math.max(0, generateAt - elapsed);
+  turn.made = Array.from({ length: planned.generate }, (_, index) => {
+    const request: GenerationRequest = {
       kind: planned.kind,
       app: planned.app,
       ...(firstFrame ? { first_frame: firstFrame } : {}),
@@ -398,14 +480,17 @@ function settle(stored: StoredConversation, turn: StoredTurn, planned: Planned, 
       aspect: input.aspect,
       duration_seconds: planned.kind === "image" ? null : input.duration_seconds,
       resolution: planned.kind === "image" ? null : "720p",
-    }, Math.max(0, generateAt - elapsed), stored.home).id,
-  );
+    };
+    return { id: createStoredGeneration(request, delay, record.owner.workspace).id, request, startAt: Date.now() + delay };
+  });
+  turn.message.generation_ids = turn.made.map((made) => made.id);
   turn.script = script;
   turn.reply = planned.reply;
   turn.analysis = planned.analysis ?? null;
   turn.generateAt = generateAt;
   turn.said = said;
-  stored.updatedAt = Date.now();
+  turn.deciding = false;
+  record.updatedAt = Date.now();
 }
 
 /** What the language model decided, and which app's model decided it. */
@@ -425,105 +510,139 @@ export interface AgentOptions {
   background?: (work: Promise<void>) => void;
 }
 
-const EVERYTHING: AgentOptions = { can: { image: true, video: true } };
-
-function append(stored: StoredConversation, sent: SendMessageInput, uploads: MediaItem[], agent: AgentOptions): void {
+/**
+ * Adds a message and the agent's turn to a conversation. A turn the words or what was attached decide is
+ * settled here; one the model decides is settled when it answers, through `store.update`.
+ */
+function append(store: ConversationStore, record: ConversationRecord, sent: SendMessageInput, uploads: MediaItem[], agent: AgentOptions): void {
   const now = new Date().toISOString();
-  const asked = stored.asked;
+  const asked = record.asked;
   // A shot the mock agent asked about is made with the capability it asked about.
   const input = sent.app === null && asked && /-to-video$/.test(asked.app) ? { ...sent, app: asked.app } : sent;
-  const scope = stored.home?.scope ?? null;
+  const scope = record.owner.workspace?.scope ?? null;
   const cast = castFor(input, scope);
-  stored.messages.push({ id: id("msg"), role: "user", text: input.text, cast, agent_model: input.agent_model ?? null, created_at: now });
+  record.messages.push({ id: id("msg"), role: "user", text: input.text, cast, agent_model: input.agent_model ?? null, created_at: now });
   const message: AgentMessage = { id: id("msg"), role: "agent", state: "working", steps: [], text: null, generation_ids: [], analysis: null, elapsed_ms: 0, created_at: now };
-  const turn: StoredTurn = { message, script: [], reply: "", analysis: null, startedAt: Date.now(), generateAt: 0, said: null };
-  const history = transcript(stored);
-  stored.messages.push(message);
-  stored.turns.set(message.id, turn);
-  stored.updatedAt = Date.now();
-  stored.asked = null;
+  const turn: StoredTurn = { message, script: [], reply: "", analysis: null, startedAt: Date.now(), generateAt: 0, said: null, deciding: false, made: [] };
+  const history = transcript(record);
+  record.messages.push(message);
+  record.turns[message.id] = turn;
+  record.updatedAt = Date.now();
+  record.asked = null;
 
   const given = fromWhatWasGiven(input, cast, scope, uploads);
   if (given) {
     const picture = [...uploads, ...listStoredMedia({}, scope)].find((item) => item.kind === "image" && input.attachment_ids?.includes(item.id));
-    settle(stored, turn, given, input, cast?.image ?? picture?.image ?? null, routeAsText({ action: "reply", text: given.reply }));
+    settle(record, turn, given, input, cast?.image ?? picture?.image ?? null, routeAsText({ action: "reply", text: given.reply }));
     return;
   }
 
   if (!agent.think) {
     const { route, asks } = routeFromWords(input, asked);
     // Only a request to make something waits for its answer; a video to watch arrives as an attachment.
-    stored.asked = asks && (asks.app === EITHER || /^text-to-(video|image)$|^image-to-video$/.test(asks.app)) ? asks : null;
-    settle(stored, turn, carryOut(route, input, agent.can), input, null, routeAsText(route));
+    record.asked = asks && (asks.app === EITHER || /^text-to-(video|image)$|^image-to-video$/.test(asks.app)) ? asks : null;
+    settle(record, turn, carryOut(route, input, agent.can), input, null, routeAsText(route));
     return;
   }
 
   // The model is asked; until it answers, the turn shows the one step that is really happening.
-  turn.script = [step("plan", "Read the request", "Working out what this needs.", input.agent_model ?? null, Number.POSITIVE_INFINITY)];
+  turn.deciding = true;
+  turn.script = [step("plan", "Read the request", "Working out what this needs.", input.agent_model ?? null, 0)];
+  const finish = (change: (record: ConversationRecord, turn: StoredTurn) => void) =>
+    store
+      .update(record.id, (latest) => {
+        const current = latest.turns[message.id];
+        if (current) change(latest, current);
+      })
+      .then(() => undefined);
   const work = agent.think(history).then(
-    ({ route: chosen, app }) => {
-      const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
-      settle(stored, turn, carryOut(route, input, agent.can), input, null, routeAsText(route), app);
-    },
+    ({ route: chosen, app }) =>
+      finish((latest, current) => {
+        const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
+        settle(latest, current, carryOut(route, input, agent.can), input, null, routeAsText(route), app);
+      }),
     () =>
-      settle(
-        stored,
-        turn,
-        { ...nothingMade(input), script: [step("plan", "Read the request", "The model that runs the agent didn't answer.", null, 0)], reply: "The model that runs me didn't answer, so I haven't made anything. Send that again in a moment." },
-        input,
-        null,
-        null,
-        input.agent_model ?? null,
+      finish((latest, current) =>
+        settle(latest, current, { ...nothingMade(input), script: [step("plan", "Read the request", "The model that runs the agent didn't answer.", null, 0)], reply: NO_ANSWER }, input, null, null, input.agent_model ?? null),
       ),
   );
   if (agent.background) agent.background(work);
 }
 
-/** `uploads` are the files the person attached from their own library, which the instance keeps, not this mock. */
-export function createStoredConversation(input: SendMessageInput, home: ConversationHome | null = null, uploads: MediaItem[] = [], agent: AgentOptions = EVERYTHING): Conversation {
-  const stored: StoredConversation = {
-    id: id("cnv"),
-    title: titleFor(input.text),
-    updatedAt: Date.now(),
-    messages: [],
-    turns: new Map(),
-    asked: null,
-    home,
-  };
-  conversations.set(stored.id, stored);
-  append(stored, input, uploads, agent);
-  return snapshot(stored);
+/** A conversation a device kept, brought back so the agent can carry on from it. */
+function fromHistory(conversationId: string, owner: ConversationOwner, history: ReadonlyArray<HistoryEntry>): ConversationRecord {
+  const record: ConversationRecord = { id: conversationId, title: titleFor(history.find((entry) => entry.role === "user")?.text ?? "Conversation"), updatedAt: Date.now(), owner, messages: [], turns: {}, asked: null };
+  for (const entry of history) {
+    if (entry.role === "user") {
+      record.messages.push({ id: entry.id, role: "user", text: entry.text, cast: null, agent_model: null, created_at: entry.created_at });
+      continue;
+    }
+    const message: AgentMessage = { id: entry.id, role: "agent", state: "done", steps: [], text: entry.text, generation_ids: [], analysis: null, elapsed_ms: 0, created_at: entry.created_at };
+    record.messages.push(message);
+    record.turns[entry.id] = { message, script: [], reply: entry.text, analysis: null, startedAt: 0, generateAt: 0, said: routeAsText({ action: "reply", text: entry.text }), deciding: false, made: [] };
+  }
+  return record;
+}
+
+/** The conversations of one person in one account, and how long they are kept. */
+export interface ConversationScope {
+  store: ConversationStore;
+  owner: ConversationOwner;
+  /** How long a conversation is kept after its last message, or null to keep it until it is deleted. */
+  keepForMs: number | null;
+}
+
+/** Forgets what has been idle past the keeping window. Cheap enough to do on every read. */
+async function tidy({ store, keepForMs }: ConversationScope): Promise<void> {
+  if (keepForMs !== null) await store.forgetIdle(Date.now() - keepForMs);
 }
 
 /** A conversation only exists for the person it belongs to, in the account they made it in. */
-function owned(conversationId: string, home: ConversationHome | null): StoredConversation | undefined {
-  const stored = conversations.get(conversationId);
-  return stored && sameHome(stored.home, home) ? stored : undefined;
+async function owned(scope: ConversationScope, conversationId: string): Promise<ConversationRecord | null> {
+  await tidy(scope);
+  const record = await scope.store.get(conversationId);
+  return record && sameOwner(record.owner, scope.owner) ? record : null;
 }
 
-export function sendStoredMessage(conversationId: string, input: SendMessageInput, home: ConversationHome | null = null, uploads: MediaItem[] = [], agent: AgentOptions = EVERYTHING): Conversation | null {
-  const stored = owned(conversationId, home);
-  if (!stored) return null;
-  append(stored, input, uploads, agent);
-  return snapshot(stored);
+/** `uploads` are the files the person attached from their own library, which the instance keeps, not this mock. */
+export async function createStoredConversation(scope: ConversationScope, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true } }): Promise<Conversation> {
+  const record: ConversationRecord = { id: id("cnv"), title: titleFor(input.text), updatedAt: Date.now(), owner: scope.owner, messages: [], turns: {}, asked: null };
+  append(scope.store, record, input, uploads, agent);
+  await scope.store.put(record);
+  return snapshot(record);
 }
 
-export function readStoredConversation(conversationId: string, home: ConversationHome | null = null): Conversation | null {
-  const stored = owned(conversationId, home);
-  return stored ? snapshot(stored) : null;
+/**
+ * Sends a message. A conversation this instance no longer has (it keeps them only for a while) is brought back
+ * from the history the device sent with the message; one that belongs to someone else never is.
+ */
+export async function sendStoredMessage(scope: ConversationScope, conversationId: string, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true } }): Promise<Conversation | null> {
+  const { history, ...message } = input;
+  let record = await owned(scope, conversationId);
+  if (!record) {
+    if (!history?.length || (await scope.store.get(conversationId))) return null;
+    record = fromHistory(conversationId, scope.owner, history);
+    await scope.store.put(record);
+  }
+  // Appended inside the store's own step, so a turn the model is finishing at the same moment is kept.
+  let appended: ConversationRecord | null = null;
+  await scope.store.update(conversationId, (latest) => {
+    append(scope.store, latest, message, uploads, agent);
+    appended = latest;
+  });
+  return appended ? snapshot(appended) : null;
 }
 
-export function listStoredConversations(home: ConversationHome | null = null): ConversationSummary[] {
-  return [...conversations.values()]
-    .filter((stored) => sameHome(stored.home, home))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map(({ id: conversationId, title, updatedAt }) => ({
-      id: conversationId,
-      title,
-      updated_at: new Date(updatedAt).toISOString(),
-    }));
+export async function readStoredConversation(scope: ConversationScope, conversationId: string): Promise<Conversation | null> {
+  const record = await owned(scope, conversationId);
+  return record ? snapshot(record) : null;
 }
 
-export function deleteStoredConversation(conversationId: string, home: ConversationHome | null = null): boolean {
-  return owned(conversationId, home) ? conversations.delete(conversationId) : false;
+export async function listStoredConversations(scope: ConversationScope): Promise<ConversationSummary[]> {
+  await tidy(scope);
+  return scope.store.list({ userId: scope.owner.userId, workspaceId: scope.owner.workspace?.scope ?? null });
+}
+
+export async function deleteStoredConversation(scope: ConversationScope, conversationId: string): Promise<boolean> {
+  return (await owned(scope, conversationId)) ? scope.store.delete(conversationId) : false;
 }

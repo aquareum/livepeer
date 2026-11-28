@@ -303,6 +303,25 @@ export const pushOutbox = pgTable("push_outbox", {
 });
 
 /**
+ * A conversation with the agent, kept whole as the API client shapes it. On an instance that doesn't keep chats
+ * (`privacy.retainChats` off) a row lives only for an hour after its last message, and the person's device
+ * keeps the rest; with it on, until the person deletes it.
+ */
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    /** The workspace it was started in. Null: the person's own account. */
+    workspaceId: text("workspace_id"),
+    title: text("title").notNull(),
+    updatedAt: time("updated_at").notNull(),
+    record: jsonb("record").notNull(),
+  },
+  (table) => [index("conversations_owner_updated").on(table.userId, table.workspaceId, table.updatedAt), index("conversations_updated_at").on(table.updatedAt)],
+);
+
+/**
  * A person's own engine key, issued for them at sign-in and used again at the next one. The key itself is
  * sealed; `key_id` is the engine's name for it, which the operator console's Keys page lists.
  */

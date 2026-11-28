@@ -7,6 +7,7 @@ import { DevRoleSwitch } from "@/components/dev-role-switch";
 import { Shell } from "@/components/shell";
 import { accounts, api } from "@/lib/api";
 import { checkAccess } from "@/lib/auth/guard";
+import { deviceAccount } from "@/lib/device-account";
 import { getSession } from "@/lib/auth/session";
 import { developerTabs } from "@/lib/developers";
 import { isDev } from "@/lib/env";
@@ -30,6 +31,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         brand={brandOf(config)}
         characters={config.content?.characters ?? true}
         recents={recents}
+        deviceAccount={session ? await deviceAccount() : null}
         account={session ? { name: session.name, email: session.email, role: session.role } : null}
         accounts={list?.workspaces_supported ? list : null}
         consoleAvailable={config.surfaces.console}

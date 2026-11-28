@@ -154,6 +154,7 @@ provider's opaque ids.
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
 | `instance_settings`, row `new-accounts` | The same table as the Settings page's row: `settings` holds `{ grantId, allowance }`, what a new person's builder account starts with, as the Grants page last set it. Resetting the Settings page leaves it. | PK `id` |
+| `conversations` | `id`, `user_id`, `workspace_id` null, `title`, `updated_at`, `record` (jsonb, the whole conversation as the API client shapes it: messages, the agent's turns and what each made) | PK `id`; (`user_id`, `workspace_id`, `updated_at`); `updated_at`. With `privacy.retainChats` off a row lives an hour after its last message: idle rows are deleted on each read and when the operator switches keeping off. A change locks the row (`SELECT … FOR UPDATE`) so a turn the model finishes and a new message never undo each other |
 | `builder_keys` | `user_id`, `key_id` (the engine's id for the key), `key_sealed` (the key, sealed with `SESSION_SECRET`), `issued_at` | PK `user_id` |
 | `operators` | `user_id`, `role` (`owner`, `member`, `viewer`), `source` (`grant`, `claim`), `identity_sealed`, `granted_by` null, `invitation_id` null, `created_at` | PK `user_id` |
 | `operator_invitations` | `id`, `role`, `token_hash` null (null for a link signed by the command line, recorded when used), `invited_by` null, `created_at`, `expires_at`, `revoked_at` null, `accepted_by` null, `accepted_at` null | PK `id`; unique `token_hash` |

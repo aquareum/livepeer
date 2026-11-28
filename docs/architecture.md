@@ -81,6 +81,17 @@ capabilities, compute, settings, system, workspaces).
 Tokens, least powerful first: builder key (user-app calls, from the sealed session), reader token (operator
 reads), admin token (operator writes and sign-up provisioning). All server-side.
 
+**Where conversations are kept.** The instance's database holds each conversation as one row (`conversations`,
+`apps/web/lib/conversations`), whole, as the API client shapes it. Whether it keeps them is the operator's
+`privacy.retainChats` (Settings, "Keep prompts and outputs on this server"). Off, the default: a conversation is
+kept for an hour after its last message, so a turn can finish on any server instance and a follow-up shortly after
+works, and the person's browser keeps the rest in IndexedDB. Each message carries the recent history, and the
+instance brings a conversation it has forgotten back from it, under the same id; one that belongs to someone else
+never is. The page reads the device's copy before showing a conversation and keeps it for finished turns, since an
+instance that carried on from the history knows only their words. On: conversations are kept until deleted, and
+people see them on every device. Switching keeping off deletes every conversation idle past the hour at once, so
+the Privacy page is true from that moment. The phone apps don't keep conversations on the device yet.
+
 **A person's builder key is made at sign-in.** `/auth/callback` asks `builderKeyFor` (`apps/web/lib/builder-keys`)
 for the person's key before it writes the session. The first time, `createBuilderAccess`
 (`packages/api-client/src/builder-access.ts`) opens their allocation from the grant named in
