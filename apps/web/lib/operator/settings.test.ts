@@ -24,6 +24,8 @@ beforeAll(() => {
   writeFileSync(file, deployed);
   vi.stubEnv("INSTANCE_CONFIG", file);
   vi.stubEnv("DATABASE_URL", "");
+  // These tests are about the instance's own database, which mock-only mode (as CI runs) keeps conversations out of.
+  vi.stubEnv("MOCK_ONLY", "");
 });
 afterEach(async () => {
   await resetSettings("settings", true);
