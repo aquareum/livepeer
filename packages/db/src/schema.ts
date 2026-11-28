@@ -303,6 +303,17 @@ export const pushOutbox = pgTable("push_outbox", {
 });
 
 /**
+ * A person's own engine key, issued for them at sign-in and used again at the next one. The key itself is
+ * sealed; `key_id` is the engine's name for it, which the operator console's Keys page lists.
+ */
+export const builderKeys = pgTable("builder_keys", {
+  userId: text("user_id").primaryKey(),
+  keyId: text("key_id").notNull(),
+  keySealed: text("key_sealed").notNull(),
+  issuedAt: time("issued_at").notNull(),
+});
+
+/**
  * A file someone sent from a device: a ticket to send it while `pending`, an item in a library once `stored`.
  * The file itself is in object storage under `object_key`; nothing of it is here. A row that stays pending
  * past `expires_at` was abandoned, and the sweep removes it and whatever arrived for it.

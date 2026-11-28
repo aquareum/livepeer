@@ -26,6 +26,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Chat | Answer the agent's question (what to show, picture or video) | `sendMessage` | Built: a question is a plain message |
 | Chat | Open a shot in the studio | Navigation with the shot's prompt; `getGeneration` in the studio from slice (c). | Built (slice 3) |
 | Sign-in | Choose a method (Google, Apple, Discord, wallet, email, passkey), sign out | Auth provider (`authorizationUrl` with the method, `exchange`); see `apps/web/lib/auth`. On mobile: the same flow in the system auth session, then `create_device_session`; sign out is `end_device_session`. Wallet and Coinbase aren't offered on phones yet (engine question Q12). | Built (slice 1) |
+| Sign-in | Get an engine key of one's own, without doing anything (first sign-in opens the builder account, later ones reuse the key) | `createBuilderAccess().keyFor` (`provisionAllocation`, `issueKey`), from `/auth/callback` | Built: the key is sealed into the device session, never sent to the phone |
 | Shell (mobile) | Open the account tray: name, email, credits | `get_me` (session identity and `getCreditBalance`) | Built (slice 1) |
 | Shell (mobile) | Choose the theme (system, dark, light) | Kept on the device; no API function | Built (slice 1) |
 | History (mobile) | Delete a conversation (swipe, then confirm) | `deleteConversation` (`delete_conversation`) | Built (slice 2) |

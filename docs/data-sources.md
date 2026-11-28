@@ -73,6 +73,13 @@ the provider whether the person still belongs on every request. A native app's d
 the same pointer (`workspaceId` in `apps/web/lib/devices/store.ts`), written only by `switch_account` and
 checked the same way, so on a phone every existing operation acts in the account the app chose.
 
+## Builder keys at sign-in (28 November 2026)
+
+| Function | Source | Endpoint (used or planned) | Token | Blocked by | Mobile |
+|----------|--------|----------------------------|-------|------------|--------|
+| `createBuilderAccess().keyFor` | live with Clearinghouse Batteries, off otherwise | `GET /v1/allowance?actor_id=` (reader), `POST /v1/admin/applications/{application}/actors/{actor}/allocation` and `POST /v1/admin/keys` (admin), `GET /v1/jobs?limit=1` with the kept key | reader + admin, then the person's own key | Not a data-source entry: it is off, not mocked, in `MOCK_ONLY` and with any provider but Batteries, and the session then has no key. Needs `payments.newAccounts` (a grant and a starting allowance). Not yet run against a live engine, whose saved admin token is refused. Workspaces have no key of their own yet: what a member runs is paid from the member's own allocation until the provider has shared accounts (Q18 to Q24). | Built: the device session carries the sealed key |
+| `createBuilderAccess().check` | as above | `GET /v1/admin/grants` (admin) | admin | Reads grants with the admin token because the engine gives the reader none. Shown as "Keys for new sign-ins" on the console's System page; `livepeer doctor` makes the same check. | Not on mobile |
+
 ## Operator console (slice f)
 
 The map is `OPERATOR_DATA_SOURCES` in `packages/api-client/src/operator/index.ts`; the System page shows it.

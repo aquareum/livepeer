@@ -153,6 +153,7 @@ provider's opaque ids.
 
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
+| `builder_keys` | `user_id`, `key_id` (the engine's id for the key), `key_sealed` (the key, sealed with `SESSION_SECRET`), `issued_at` | PK `user_id` |
 | `operators` | `user_id`, `role` (`owner`, `member`, `viewer`), `source` (`grant`, `claim`), `identity_sealed`, `granted_by` null, `invitation_id` null, `created_at` | PK `user_id` |
 | `operator_invitations` | `id`, `role`, `token_hash` null (null for a link signed by the command line, recorded when used), `invited_by` null, `created_at`, `expires_at`, `revoked_at` null, `accepted_by` null, `accepted_at` null | PK `id`; unique `token_hash` |
 

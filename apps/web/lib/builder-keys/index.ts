@@ -1,0 +1,60 @@
+import "server-only";
+
+import { createBatteriesProvider, createBuilderAccess, type BuilderAccess } from "@livepeer/api-client";
+
+import { mockMode, sessionSecret } from "../auth/secret";
+import { storeOver } from "../data/database";
+import { env, isDev } from "../env";
+import { instance } from "../instance";
+import { postgresBuilderKeyStore } from "./postgres";
+
+const store = storeOver(postgresBuilderKeyStore);
+
+/**
+ * How this instance gives people their engine keys, or null where it can't: in mock-only mode, with no
+ * engine, or with a provider it can't open a budget at (only Clearinghouse Batteries is live today).
+ */
+export async function builderAccess(): Promise<BuilderAccess | null> {
+  const config = await instance();
+  const url = config.engine?.url ?? env("ENGINE_URL");
+  if (mockMode() || !url || config.payments?.provider !== "batteries") return null;
+  const reader = env("ENGINE_READER_TOKEN");
+  const admin = env("ENGINE_ADMIN_TOKEN");
+  const engine = { url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}) };
+  const grant = config.payments.newAccounts;
+  return createBuilderAccess({
+    engine,
+    budgets: createBatteriesProvider(engine).budgets,
+    store: store(sessionSecret()),
+    newAccounts: grant ? { grantId: grant.grantId, allowance: { amount: grant.allowanceUsd, currency: "USD" } } : null,
+  });
+}
+
+/** Forgets the key of someone whose account is being deleted: revoked on the engine where it can be, and gone from here. */
+export async function forgetBuilderKey(userId: string): Promise<void> {
+  const access = await builderAccess().catch(() => null);
+  if (access) await access.forget({ id: userId });
+  else await store(sessionSecret()).delete(userId);
+}
+
+/**
+ * The engine key a person's session carries, made for them the first time they sign in. Null when the
+ * instance can't give one; the reason goes to the server's log, where the operator can read it, and the
+ * console's System page says the same. Signing in never fails over this.
+ */
+export async function builderKeyFor(person: { userId: string }): Promise<string | null> {
+  // Development shortcut: everyone is one fixed builder. Never in a production build.
+  const shortcut = isDev ? env("BUILDER_API_KEY") : undefined;
+  if (shortcut) return shortcut;
+  try {
+    const access = await builderAccess();
+    if (!access) return null;
+    const result = await access.keyFor({ id: person.userId });
+    if (result.ok) return result.token;
+    console.error(`[auth] no engine key for this sign-in (${result.problem}): ${result.detail}`);
+    return null;
+  } catch (error) {
+    console.error(`[auth] no engine key for this sign-in: ${error instanceof Error ? error.message : "unknown error"}`);
+    return null;
+  }
+}

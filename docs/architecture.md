@@ -81,6 +81,18 @@ capabilities, compute, settings, system, workspaces).
 Tokens, least powerful first: builder key (user-app calls, from the sealed session), reader token (operator
 reads), admin token (operator writes and sign-up provisioning). All server-side.
 
+**A person's builder key is made at sign-in.** `/auth/callback` asks `builderKeyFor` (`apps/web/lib/builder-keys`)
+for the person's key before it writes the session. The first time, `createBuilderAccess`
+(`packages/api-client/src/builder-access.ts`) opens their allocation from the grant named in
+`payments.newAccounts` (`provisionAllocation`, the engine actor's id is the provider's user id) and issues an
+actor key with the admin token. The key is kept sealed in `builder_keys` and given back at the next sign-in
+after one read with the key itself to see the engine still accepts it. A key the engine no longer knows is
+replaced, so an engine that was rebuilt heals at the next sign-in. A paused or revoked allocation gets no key:
+that is the operator's off switch. Signing in never fails over a key. When none can be given the reason is in
+the server's log (`[auth] no engine key`), on the console's System page and in `livepeer doctor` ("Keys for new
+sign-ins"). Only Clearinghouse Batteries can open a budget today, so with any other provider people work on
+sample data.
+
 ### Provider interface (`packages/api-client/src/provider`)
 
 Uses the engine's terms; not coupled to one provider.
@@ -135,7 +147,7 @@ and the native apps, which work in the personal account only.
 
 OIDC-shaped interface (`getSession`, `signIn`, `signOut`, roles `user | operator`). The session is an
 AES-256-GCM sealed, httpOnly, SameSite=Lax cookie keyed by `SESSION_SECRET`, holding the user id, role and
-builder key. `BUILDER_API_KEY` is a dev shortcut. The mock provider and role switcher exist in dev only.
+builder key. The key is the person's own, made for them the first time they sign in (below). `BUILDER_API_KEY` is a dev shortcut that a production build ignores. The mock provider and role switcher exist in dev only.
 `/operator/*` is guarded in `proxy.ts` and again in the layout.
 
 **Who is an operator.** Either the sign-in token says so (an OIDC `roles` or `groups` claim; such a person
