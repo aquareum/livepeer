@@ -71,12 +71,13 @@ export function Card({ className, style, children }: { className?: string; style
 }
 
 /** A titled group of rows inside a card, for settings and detail lists. */
-export function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+/** A titled group of settings. Rows sit in a card; a lone action passes `card={false}` so it isn't boxed twice. */
+export function Section({ title, description, card = true, children }: { title: string; description?: string; card?: boolean; children: ReactNode }) {
   return (
     <section className="mb-8">
       <h2 className="mb-1 text-body font-semibold text-foreground">{title}</h2>
       {description ? <p className="mb-3 max-w-[64ch] text-caption text-muted-foreground">{description}</p> : <div className="mb-3" />}
-      <Card className="divide-y divide-hairline">{children}</Card>
+      {card ? <Card className="divide-y divide-hairline">{children}</Card> : children}
     </section>
   );
 }
