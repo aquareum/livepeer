@@ -245,7 +245,7 @@ export const hiddenCharacters = pgTable("hidden_characters", {
  * whole, and never searched by field.
  */
 export const instanceSettings = pgTable("instance_settings", {
-  /** Always "instance": there is one. */
+  /** "instance" for the Settings page's fields, "new-accounts" for what a new person's builder account starts with. */
   id: text("id").primaryKey(),
   settings: jsonb("settings").notNull(),
   updatedAt: time("updated_at").notNull().defaultNow(),

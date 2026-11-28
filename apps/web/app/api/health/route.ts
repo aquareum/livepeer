@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { roundStatus } from "@/lib/alerts/round";
+import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { databaseStatus } from "@/lib/data/database";
 import { env } from "@/lib/env";
 import { instance } from "@/lib/instance";
@@ -38,8 +39,11 @@ export async function GET() {
   // Whether anyone owns the console. An instance without an owner is run by nobody, and while it holds no
   // engine admin token whoever signs in first may claim it (`firstOwnerOpen`), so `doctor` says so.
   const owner = !config.surfaces.console ? "off" : database === "unreachable" ? "unknown" : await operators().hasOwner().then((has) => (has ? "set" : "none"), () => "unknown" as const);
+  // Whether a person signing in for the first time has an allowance to start from: without one they get no
+  // engine key and can run nothing. "off" where the instance gives none at all (sample data). Said for `doctor`.
+  const newAccountsState = database === "unreachable" ? "unknown" : await builderAccess().then(async (access) => (!access ? "off" : (await newAccounts()) ? "set" : "none"), () => "unknown" as const);
   return NextResponse.json(
-    { status: ok ? "ok" : "degraded", instance: config.name, mode: mockOnly ? "mock-only" : "live", surfaces: config.surfaces, engine, database, alerts, storage, owner },
+    { status: ok ? "ok" : "degraded", instance: config.name, mode: mockOnly ? "mock-only" : "live", surfaces: config.surfaces, engine, database, alerts, storage, owner, new_accounts: newAccountsState },
     { status: ok ? 200 : 503 },
   );
 }
