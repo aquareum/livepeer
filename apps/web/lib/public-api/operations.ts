@@ -79,6 +79,8 @@ export interface Context {
   team: TeamAccess;
   /** Reports, blocks and characters taken down. */
   moderation: Moderation;
+  /** Forgets the engine key the instance keeps for a person, revoking it on the engine where it can. */
+  forgetBuilderKey: (userId: string) => Promise<void>;
   /** This instance, as it describes itself to clients. */
   instance: InstanceDescription;
   /** The readable name of each capability on offer, as the interface shows it. */
@@ -673,6 +675,7 @@ export const OPERATIONS: Operation[] = [
       await context.devices.revokeAll(user.id);
       await context.operatorDevices.revokeUser(user.id, "account deleted");
       await context.moderation.forget(user.id);
+      await context.forgetBuilderKey(user.id);
       return { deleted: true };
     },
   },

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { AgentModelEntry, CapabilityLabel, PrivacyDescription, StudioMedium } from "@livepeer/api-client";
+import type { AgentModelEntry, ApiClient, CapabilityLabel, PrivacyDescription, StudioMedium } from "@livepeer/api-client";
 import { agentModelEntries, appName, modelLabel, workLabel } from "@livepeer/user-app/capability-menu";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
@@ -26,9 +26,12 @@ export async function capabilityLabels(): Promise<CapabilityLabel[]> {
   return [...labels, ...agent.map((model) => ({ app: model.app, name: modelLabel(model.model), work: modelLabel(model.model) }))];
 }
 
-/** The agent's model menu, one row per model, by the same rules as the web's (`agentModelEntries`). */
-export async function agentModelMenu(): Promise<AgentModelEntry[]> {
-  const models = (await (await apiFor(null)).listAgentModels()).data;
+/**
+ * The agent's model menu, one row per model, by the same rules as the web's (`agentModelEntries`). Read with the
+ * caller's own client: the menu lists the models their agent will really run on.
+ */
+export async function agentModelMenu(client: ApiClient): Promise<AgentModelEntry[]> {
+  const models = (await client.listAgentModels()).data;
   return agentModelEntries(models).map((entry) => ({ ...entry, also: entry.also ?? [] }));
 }
 

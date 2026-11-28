@@ -2,7 +2,8 @@ import { EngineError, type Grant } from "@livepeer/api-client";
 import { GrantsView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
 
-import { createGrantAction, fundGrantAction } from "@/lib/operator/actions";
+import { builderAccess, newAccounts } from "@/lib/builder-keys";
+import { createGrantAction, fundGrantAction, setNewAccountsAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 
 export const metadata: Metadata = { title: "Grants" };
@@ -25,6 +26,10 @@ export default async function GrantsPage() {
       unavailable={unavailable}
       create={createGrantAction}
       fund={fundGrantAction}
+      newAccounts={await newAccounts()}
+      setNewAccounts={setNewAccountsAction}
+      // Keys are only given where the instance can open a budget on the engine.
+      newAccountsLive={(await builderAccess()) !== null}
       sources={[{ name: "budgets.listGrants", source: provider.id === "mock" ? "mock" : "live" }]}
     />
   );

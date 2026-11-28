@@ -151,6 +151,19 @@ export interface InstanceConfig {
     methods?: ("email" | "passkey" | "google" | "apple" | "discord" | "coinbase" | "wallet")[];
   };
   payments?: {
+    /**
+     * What a person's builder account starts with the first time they sign in. The instance makes the account and its key for them with the admin token. Without this, nobody new can run anything on the network.
+     */
+    newAccounts?: {
+      /**
+       * The grant new allowances are drawn from, as the operator console's Grants page lists it.
+       */
+      grantId: string;
+      /**
+       * The allowance each new account starts with, in US dollars, as a decimal string such as "2.00".
+       */
+      allowanceUsd: string;
+    };
     provider?: "mock" | "batteries" | "pymthouse";
   };
   /**

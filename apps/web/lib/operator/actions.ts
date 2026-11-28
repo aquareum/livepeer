@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
+import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, NewAccounts, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
 import { EngineError } from "@livepeer/api-client";
 import type { CapabilityRow, InstanceSettings } from "@livepeer/operator-console";
 import { revalidatePath } from "next/cache";
@@ -16,6 +16,7 @@ import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { capabilityRows } from "./capability-rows";
 import { operatorApi, requireOperator } from "./client";
 import { currentSettings, resetSettings, saveSettings } from "./settings";
+import { settingsStore } from "./settings-store";
 
 const usd = (amount: number) => ({ amount: amount.toFixed(2), currency: "USD" });
 
@@ -130,6 +131,26 @@ export async function fundGrantAction(id: string, amountUsd: number): Promise<Gr
   } catch (error) {
     throw new Error(explain(error));
   }
+}
+
+/**
+ * Chooses the grant new accounts start from and what each one gets. From then on a person who signs in for the
+ * first time is given that allowance and an engine key of their own, with nobody making either by hand.
+ */
+export async function setNewAccountsAction(input: { grantId: string; allowanceUsd: number }): Promise<NewAccounts> {
+  const { provider } = await operatorApi("manage_grants");
+  if (!Number.isFinite(input.allowanceUsd) || input.allowanceUsd <= 0) throw new Error("The allowance has to be more than nothing.");
+  let grants;
+  try {
+    grants = await provider.budgets.listGrants();
+  } catch (error) {
+    throw new Error(explain(error));
+  }
+  if (!grants.some((grant) => grant.id === input.grantId)) throw new Error("That grant isn't on the engine any more. Nothing was changed.");
+  const start: NewAccounts = { grantId: input.grantId, allowance: usd(input.allowanceUsd) };
+  await settingsStore().saveNewAccounts(start);
+  revalidatePath("/operator/grants");
+  return start;
 }
 
 /** Switching a capability on or off is a member's to do; its markup and where it appears are pricing, an owner's. */

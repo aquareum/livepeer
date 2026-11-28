@@ -303,6 +303,24 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "newAccounts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["grantId", "allowanceUsd"],
+          "description": "What a person's builder account starts with the first time they sign in. The instance makes the account and its key for them with the admin token. Without this, nobody new can run anything on the network.",
+          "properties": {
+            "grantId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The grant new allowances are drawn from, as the operator console's Grants page lists it."
+            },
+            "allowanceUsd": {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d{1,6})?$",
+              "description": "The allowance each new account starts with, in US dollars, as a decimal string such as \"2.00\"."
+            }
+          }
+        },
         "provider": {
           "enum": [
             "mock",

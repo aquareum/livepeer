@@ -141,4 +141,20 @@ describe("the settings store", () => {
     expect(await store.read()).toEqual({ settings: null, capabilities: { music: { enabled: false, markup: null, surfaces: null } } });
     await store.reset("capabilities");
   });
+
+  it("keeps what new accounts start with, apart from the Settings page's fields", async () => {
+    const store = postgresSettingsStore(testDatabase());
+    expect(await store.readNewAccounts()).toBeNull();
+    await store.saveNewAccounts({ grantId: "grant_launch", allowance: { amount: "2.00", currency: "USD" } });
+    await store.saveSettings({ name: "Harbour Films" });
+    expect(await store.readNewAccounts()).toEqual({ grantId: "grant_launch", allowance: { amount: "2.00", currency: "USD" } });
+    expect((await store.read()).settings).toEqual({ name: "Harbour Films" });
+
+    // Putting the Settings page back to the deployed config doesn't stop new people being given an allowance.
+    await store.reset("settings");
+    expect(await store.readNewAccounts()).toEqual({ grantId: "grant_launch", allowance: { amount: "2.00", currency: "USD" } });
+
+    await store.saveNewAccounts({ grantId: "grant_partners", allowance: { amount: "5.00", currency: "USD" } });
+    expect(await store.readNewAccounts()).toMatchObject({ grantId: "grant_partners" });
+  });
 });

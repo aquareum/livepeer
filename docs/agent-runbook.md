@@ -162,6 +162,17 @@ signer, and from then on jobs cost real money.
   the network profile" in `deploy/README.md`. The person places those files; you never read the keystore.
 - Then `./livepeer setup --network --json`, and `./livepeer doctor --json` until the engine, reader token,
   admin token and provider rows pass.
+- **Give people a way to pay for what they run (Person decides the amounts).** Each person gets an engine
+  key of their own the first time they sign in, and an allowance to start from. You set
+  `"payments": { "provider": "batteries" }` in `instance.config.json` and run `./livepeer setup --json`. The
+  person then opens Grants in the console, creates a grant, and under New accounts chooses it and sets what
+  each new person starts with. That is real money per sign-up, so it is theirs to decide. `doctor` then has
+  a row "keys for new sign-ins" that must pass. Without it people can sign in and look around, but nothing
+  they ask for runs on the network. Nobody creates or pastes a builder key by hand: `BUILDER_API_KEY` is
+  for development and a production build ignores it. To fix the choice in the deployed config instead, set
+  `payments.newAccounts` to `{ "grantId": "<id>", "allowanceUsd": "2.00" }`; the console's choice wins over it.
+- If someone still can't run anything, the reason is in the app's log on a line starting
+  `[auth] no engine key`, and on the console's System page.
 - **This profile has not been run from this repository**, because it needs a funded key. Expect to debug
   the first start, and tell the person so before they fund anything.
 - Make sure A7 is done first: the setup page closes once `ENGINE_ADMIN_TOKEN` is set.

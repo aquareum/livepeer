@@ -245,7 +245,7 @@ export const hiddenCharacters = pgTable("hidden_characters", {
  * whole, and never searched by field.
  */
 export const instanceSettings = pgTable("instance_settings", {
-  /** Always "instance": there is one. */
+  /** "instance" for the Settings page's fields, "new-accounts" for what a new person's builder account starts with. */
   id: text("id").primaryKey(),
   settings: jsonb("settings").notNull(),
   updatedAt: time("updated_at").notNull().defaultNow(),
@@ -300,6 +300,17 @@ export const pushOutbox = pgTable("push_outbox", {
   environment: text("environment", { enum: ["production", "development"] }).notNull(),
   /** The payload as it would have been handed over, less the push token. */
   payload: jsonb("payload").notNull(),
+});
+
+/**
+ * A person's own engine key, issued for them at sign-in and used again at the next one. The key itself is
+ * sealed; `key_id` is the engine's name for it, which the operator console's Keys page lists.
+ */
+export const builderKeys = pgTable("builder_keys", {
+  userId: text("user_id").primaryKey(),
+  keyId: text("key_id").notNull(),
+  keySealed: text("key_sealed").notNull(),
+  issuedAt: time("issued_at").notNull(),
 });
 
 /**

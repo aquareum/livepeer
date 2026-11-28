@@ -409,6 +409,14 @@ async function doctor(options) {
   const answered = typeof app.body?.status === "string";
   add("app", app.status === 200, app.status === 200 ? `healthy (${app.body?.mode})` : answered ? `running but ${app.body.status}` : `not reachable at ${appUrl}`, answered ? "Fix the failing checks listed here, then run doctor again" : "Run: livepeer setup");
 
+  // Whether someone signing in for the first time gets an engine key of their own. Without one they can run
+  // nothing. The app is asked, since the grant can be chosen in the console as well as in the config.
+  if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
+    const state = app.body.new_accounts;
+    const detail = { set: "a grant is chosen for new accounts", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no grant is chosen, so a new person's builder account has nothing to start from" }[state] ?? "could not be read";
+    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Grants page, create a grant if there is none, then choose it under New accounts and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+  }
+
   // Database: asked through the app, which is the only thing that can reach the bundle's Postgres.
   if (answered) {
     const database = app.body.database;

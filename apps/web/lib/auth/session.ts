@@ -32,15 +32,15 @@ export async function authProvider(): Promise<AuthProvider> {
 
 /**
  * A new session for someone who has just signed in. `operatorSource` says on whose word they are an
- * operator; `authenticatedAt` is when the provider says they actually signed in.
+ * operator; `authenticatedAt` is when the provider says they actually signed in; `builderKey` is their own
+ * engine key (`builderKeyFor`), or null when the instance has none to give.
  */
-export function createSession(identity: Identity, signedIn: { operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null } = {}): Session {
+export function createSession(identity: Identity, signedIn: { operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null }): Session {
   return {
     ...identity,
     ...(identity.role === "operator" && signedIn.operatorSource ? { operatorSource: signedIn.operatorSource } : {}),
     authenticatedAt: signedIn.authenticatedAt ?? null,
-    // Dev shortcut: one fixed builder. Real sign-up provisions a key per user with the admin token.
-    builderKey: env("BUILDER_API_KEY") ?? null,
+    builderKey: signedIn.builderKey,
     expiresAt: Math.floor(Date.now() / 1000) + SESSION_HOURS * 3600,
   };
 }
