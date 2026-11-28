@@ -3,7 +3,7 @@
 import type { DataSource, Grant, NewAccounts } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet } from "@livepeer/ui";
 import { Plus } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { dateTime, usd } from "../components/format";
 import { ConsolePage, GapNote, Panel } from "../components/parts";
@@ -28,6 +28,7 @@ export function GrantsView({ grants: initial, unavailable, create, fund, newAcco
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
   const [start, setStart] = useState(newAccounts);
+  const ids = useId();
   const [sheet, setSheet] = useState<{ mode: "create" } | { mode: "fund"; grant: Grant } | { mode: "start" } | null>(null);
   const [startGrantId, setStartGrantId] = useState<string | null>(null);
   const [label, setLabel] = useState("");
@@ -139,11 +140,12 @@ export function GrantsView({ grants: initial, unavailable, create, fund, newAcco
               {sheet?.mode === "start" ? (
                 <fieldset className="flex flex-col gap-1.5">
                   <legend className="mb-1.5 text-caption text-muted-foreground">Grant</legend>
-                  {grants.map((grant) => (
+                  {grants.map((grant, index) => (
                     <label key={grant.id} className="flex h-10 cursor-pointer items-center gap-3 rounded-card border border-hairline px-3 text-[13px] has-[:checked]:border-foreground">
-                      <input type="radio" name="start-grant" className="accent-foreground" checked={startGrantId === grant.id} onChange={() => setStartGrantId(grant.id)} />
+                      {/* Named for the grant and described by what it has free, so a screen reader reads more than "on". */}
+                      <input type="radio" name="start-grant" value={grant.id} aria-label={grant.label} aria-describedby={`${ids}-free-${index}`} className="accent-foreground" checked={startGrantId === grant.id} onChange={() => setStartGrantId(grant.id)} />
                       <span className="min-w-0 flex-1 truncate">{grant.label}</span>
-                      <span className="font-mono text-muted-foreground">{usd(Number(grant.funded.amount) - Number(grant.allocated.amount))} free</span>
+                      <span id={`${ids}-free-${index}`} className="font-mono text-muted-foreground">{usd(Number(grant.funded.amount) - Number(grant.allocated.amount))} free</span>
                     </label>
                   ))}
                 </fieldset>
