@@ -1,7 +1,7 @@
 "use client";
 
-import type { DataSource, Grant } from "@livepeer/api-client";
-import { Button, Field, Input, Sheet } from "@livepeer/ui";
+import type { DataSource, Grant, NewAccounts } from "@livepeer/api-client";
+import { Badge, Button, Field, Input, Sheet } from "@livepeer/ui";
 import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -16,13 +16,20 @@ export interface GrantsViewProps {
   unavailable: string | null;
   create: (input: { label: string; amountUsd: number }) => Promise<Grant>;
   fund: (id: string, amountUsd: number) => Promise<Grant>;
+  /** The grant new accounts start from and what each one gets, or null while nothing is chosen. */
+  newAccounts: NewAccounts | null;
+  setNewAccounts: (input: { grantId: string; allowanceUsd: number }) => Promise<NewAccounts>;
+  /** Whether a person who signs in is really given an allowance and a key: not on sample data. */
+  newAccountsLive: boolean;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function GrantsView({ grants: initial, unavailable, create, fund, sources }: GrantsViewProps) {
+export function GrantsView({ grants: initial, unavailable, create, fund, newAccounts, setNewAccounts, newAccountsLive, sources }: GrantsViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
-  const [sheet, setSheet] = useState<{ mode: "create" } | { mode: "fund"; grant: Grant } | null>(null);
+  const [start, setStart] = useState(newAccounts);
+  const [sheet, setSheet] = useState<{ mode: "create" } | { mode: "fund"; grant: Grant } | { mode: "start" } | null>(null);
+  const [startGrantId, setStartGrantId] = useState<string | null>(null);
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("100");
   const [review, setReview] = useState(false);
@@ -34,6 +41,15 @@ export function GrantsView({ grants: initial, unavailable, create, fund, sources
     setReview(false);
     setError(null);
     setLabel("");
+    setAmount("100");
+  };
+
+  const startGrant = start ? grants.find((grant) => grant.id === start.grantId) : undefined;
+  const chosen = grants.find((grant) => grant.id === startGrantId);
+  const openStart = () => {
+    setAmount(startGrant && start ? start.allowance.amount : "2.00");
+    setStartGrantId(startGrant?.id ?? grants[0]?.id ?? null);
+    setSheet({ mode: "start" });
   };
 
   const submit = async (event: FormEvent) => {
@@ -46,7 +62,10 @@ export function GrantsView({ grants: initial, unavailable, create, fund, sources
     setBusy(true);
     setError(null);
     try {
-      if (sheet.mode === "create") {
+      if (sheet.mode === "start") {
+        if (!chosen) return;
+        setStart(await setNewAccounts({ grantId: chosen.id, allowanceUsd: Number(amount) }));
+      } else if (sheet.mode === "create") {
         const created = await create({ label: label.trim(), amountUsd: Number(amount) });
         setGrants((current) => [...current, created]);
       } else {
@@ -69,6 +88,22 @@ export function GrantsView({ grants: initial, unavailable, create, fund, sources
       actions={can("manage_grants") ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />New grant</Button> : null}
     >
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
+      <Panel
+        title="New accounts"
+        description="What a person gets the first time they sign in. Their account and its key are made for them."
+        actions={can("manage_grants") && grants.length > 0 ? <Button size="sm" onClick={openStart}>{startGrant ? "Change" : "Choose a grant"}</Button> : null}
+      >
+        <p className="max-w-[80ch] text-[13px]">
+          {startGrant && start
+            ? `Each new person starts with ${usd(start.allowance.amount)} from ${startGrant.label}.`
+            : start
+              ? "The grant new accounts started from is no longer on the engine, so nobody new can run anything. Choose another."
+              : grants.length > 0
+                ? "No grant is chosen, so nobody new can run anything."
+                : "No grant is chosen, so nobody new can run anything. Create a grant first."}
+        </p>
+        {newAccountsLive ? null : <GapNote className="mb-0 mt-2">This instance is on sample data, so nothing is given out yet. The choice takes effect once it runs on the network with Clearinghouse Batteries.</GapNote>}
+      </Panel>
       <Panel title="All grants">
         <Table
           caption="Grants"
@@ -76,7 +111,7 @@ export function GrantsView({ grants: initial, unavailable, create, fund, sources
           rowKey={(grant) => grant.id}
           empty={unavailable ? "Grants can't be listed until the admin token is fixed." : "No grants yet. Create one to fund your first users."}
           columns={[
-            { key: "label", header: "Grant", cell: (grant) => <span className="font-medium">{grant.label}</span> },
+            { key: "label", header: "Grant", cell: (grant) => <span className="inline-flex items-center gap-2 font-medium">{grant.label}{start?.grantId === grant.id ? <Badge tone="live" className="shrink-0 whitespace-nowrap">New accounts</Badge> : null}</span> },
             { key: "funded", header: "Funded", cell: (grant) => usd(grant.funded.amount), mono: true, align: "right" },
             { key: "allocated", header: "Allocated", cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right" },
             { key: "spent", header: "Spent", cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
@@ -90,25 +125,37 @@ export function GrantsView({ grants: initial, unavailable, create, fund, sources
       <Sheet
         open={sheet !== null}
         onOpenChange={(open) => !open && close()}
-        title={review ? "Review" : sheet?.mode === "fund" ? `Add funding to ${sheet.grant.label}` : "New grant"}
-        description={review ? "Check this before it's recorded. Funding can't be taken back out." : undefined}
+        title={review ? "Review" : sheet?.mode === "fund" ? `Add funding to ${sheet.grant.label}` : sheet?.mode === "start" ? "What new accounts start with" : "New grant"}
+        description={sheet?.mode === "start" ? (review ? "From now on, each person who signs in for the first time takes this much from the grant." : "What each person gets the first time they sign in. People who already have an account keep what they have.") : review ? "Check this before it's recorded. Funding can't be taken back out." : undefined}
       >
         <form onSubmit={submit} className="flex flex-col gap-3">
           {review ? (
             <dl className="divide-y divide-hairline rounded-card border border-hairline text-[13px]">
-              <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">Grant</dt><dd>{sheet?.mode === "fund" ? sheet.grant.label : label}</dd></div>
-              <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">{sheet?.mode === "fund" ? "Add" : "Fund with"}</dt><dd className="font-mono">{usd(amount)}</dd></div>
+              <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">Grant</dt><dd>{sheet?.mode === "create" ? label : sheet?.mode === "fund" ? sheet.grant.label : chosen?.label}</dd></div>
+              <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">{sheet?.mode === "fund" ? "Add" : sheet?.mode === "start" ? "Each new account" : "Fund with"}</dt><dd className="font-mono">{usd(amount)}</dd></div>
             </dl>
           ) : (
             <>
+              {sheet?.mode === "start" ? (
+                <fieldset className="flex flex-col gap-1.5">
+                  <legend className="mb-1.5 text-caption text-muted-foreground">Grant</legend>
+                  {grants.map((grant) => (
+                    <label key={grant.id} className="flex h-10 cursor-pointer items-center gap-3 rounded-card border border-hairline px-3 text-[13px] has-[:checked]:border-foreground">
+                      <input type="radio" name="start-grant" className="accent-foreground" checked={startGrantId === grant.id} onChange={() => setStartGrantId(grant.id)} />
+                      <span className="min-w-0 flex-1 truncate">{grant.label}</span>
+                      <span className="font-mono text-muted-foreground">{usd(Number(grant.funded.amount) - Number(grant.allocated.amount))} free</span>
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
               {sheet?.mode === "create" ? <Field label="Name"><Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Launch credits" required /></Field> : null}
-              <Field label="Amount (USD)"><Input type="number" min="1" step="1" value={amount} onChange={(event) => setAmount(event.target.value)} required className="font-mono" /></Field>
+              <Field label={sheet?.mode === "start" ? "Starting allowance (USD)" : "Amount (USD)"}><Input type="number" min={sheet?.mode === "start" ? "0.01" : "1"} step={sheet?.mode === "start" ? "0.01" : "1"} value={amount} onChange={(event) => setAmount(event.target.value)} required className="font-mono" /></Field>
             </>
           )}
           {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
           <div className="flex gap-2">
             {review ? <Button className="flex-1" onClick={() => setReview(false)}>Back</Button> : null}
-            <Button type="submit" variant="primary" className="flex-1" disabled={busy || Number(amount) <= 0 || (sheet?.mode === "create" && label.trim() === "")}>
+            <Button type="submit" variant="primary" className="flex-1" disabled={busy || Number(amount) <= 0 || (sheet?.mode === "create" && label.trim() === "") || (sheet?.mode === "start" && !chosen)}>
               {busy ? "Recording…" : review ? "Confirm" : "Review"}
             </Button>
           </div>

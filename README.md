@@ -193,7 +193,7 @@ Every API function has a live and a mock implementation behind one signature.
 `MOCK_ONLY=1` forces every function to its mock, for tests, CI, demos and first runs.
 
 A live function that spends needs the signed-in user's builder key. Each person gets their own the first time they
-sign in, with a starting allowance from the grant named in `payments.newAccounts` in the instance config, so
+sign in, with a starting allowance from the grant the operator chooses on the console's Grants page, so
 nobody creates one by hand. In development `BUILDER_API_KEY` stands in for it. The agent in chat is the first
 function that spends. With a key each message is one paid job to a language model on the network, which
 decides whether to answer, ask, or make a picture or a video. Without a key the mock agent decides.

@@ -1,14 +1,26 @@
 import "server-only";
 
-import { createBatteriesProvider, createBuilderAccess, type BuilderAccess } from "@livepeer/api-client";
+import { createBatteriesProvider, createBuilderAccess, type BuilderAccess, type NewAccounts } from "@livepeer/api-client";
 
 import { mockMode, sessionSecret } from "../auth/secret";
 import { storeOver } from "../data/database";
 import { env, isDev } from "../env";
 import { instance } from "../instance";
+import { settingsStore } from "../operator/settings-store";
 import { postgresBuilderKeyStore } from "./postgres";
 
 const store = storeOver(postgresBuilderKeyStore);
+
+/**
+ * What a new person's builder account starts with: what the console's Grants page last set, or failing that
+ * what the config the instance was deployed with says. Null when neither does.
+ */
+export async function newAccounts(): Promise<NewAccounts | null> {
+  const saved = await settingsStore().readNewAccounts();
+  if (saved) return saved;
+  const deployed = (await instance()).payments?.newAccounts;
+  return deployed ? { grantId: deployed.grantId, allowance: { amount: deployed.allowanceUsd, currency: "USD" } } : null;
+}
 
 /**
  * How this instance gives people their engine keys, or null where it can't: in mock-only mode, with no
@@ -21,12 +33,11 @@ export async function builderAccess(): Promise<BuilderAccess | null> {
   const reader = env("ENGINE_READER_TOKEN");
   const admin = env("ENGINE_ADMIN_TOKEN");
   const engine = { url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}) };
-  const grant = config.payments.newAccounts;
   return createBuilderAccess({
     engine,
     budgets: createBatteriesProvider(engine).budgets,
     store: store(sessionSecret()),
-    newAccounts: grant ? { grantId: grant.grantId, allowance: { amount: grant.allowanceUsd, currency: "USD" } } : null,
+    newAccounts: await newAccounts(),
   });
 }
 

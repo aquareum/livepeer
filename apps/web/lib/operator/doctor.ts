@@ -95,7 +95,7 @@ export async function runDoctor(): Promise<SystemCheck[]> {
     add("Keys for new sign-ins", true, 'not given: payments.provider isn\'t "batteries", so people who sign in work on sample data');
   } else {
     const able = await access.check();
-    add("Keys for new sign-ins", able.ok, able.detail, able.ok || able.problem === "admin_refused" ? undefined : 'Create a grant on the console\'s Grants page, then set payments.newAccounts in instance.config.json to its id and a starting allowance, for example {"grantId": "<id>", "allowanceUsd": "2.00"}');
+    add("Keys for new sign-ins", able.ok, able.detail, able.ok || able.problem === "admin_refused" ? undefined : "On the console's Grants page, create a grant if there is none, then choose it under New accounts and set what each new person starts with");
   }
   return checks;
 }
