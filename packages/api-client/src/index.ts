@@ -101,6 +101,7 @@ export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
 export { agentModelsFrom, appModel, runnerModel } from "./runner-model";
 export * from "./operator";
+export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
 export type { MediaFilter } from "./mock/library";

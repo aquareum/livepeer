@@ -3,6 +3,7 @@ import "server-only";
 import type { SystemCheck } from "@livepeer/operator-console";
 
 import { roundStatus } from "../alerts/round";
+import { builderAccess } from "../builder-keys";
 import { env } from "../env";
 import { instance } from "../instance";
 import { storageStatus } from "../media/storage";
@@ -87,5 +88,14 @@ export async function runDoctor(): Promise<SystemCheck[]> {
   const adminStatus = admin ? await probe(new URL("/v1/admin/grants", url), admin) : -1;
   add("Admin token", adminStatus === 200, admin ? (adminStatus === 200 ? "accepted" : `refused (HTTP ${adminStatus})`) : "missing", "ENGINE_ADMIN_TOKEN must be an admin key. An actor (builder) key is refused with 403.");
   add("Payment provider", adminStatus === 200, adminStatus === 200 ? "reachable through the engine" : "not verified", "Fix the admin token; grants are read through it");
+
+  // Whether someone signing in for the first time gets an engine key of their own. Without one they can run nothing.
+  const access = await builderAccess();
+  if (!access) {
+    add("Keys for new sign-ins", true, 'not given: payments.provider isn\'t "batteries", so people who sign in work on sample data');
+  } else {
+    const able = await access.check();
+    add("Keys for new sign-ins", able.ok, able.detail, able.ok || able.problem === "admin_refused" ? undefined : 'Create a grant on the console\'s Grants page, then set payments.newAccounts in instance.config.json to its id and a starting allowance, for example {"grantId": "<id>", "allowanceUsd": "2.00"}');
+  }
   return checks;
 }

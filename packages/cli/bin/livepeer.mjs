@@ -399,6 +399,19 @@ async function doctor(options) {
       add("admin token", keys.status === 200, keys.status === 200 ? "accepted" : `refused (HTTP ${keys.status})`, "ENGINE_ADMIN_TOKEN must be an admin key. An actor (builder) key gets 403 here.");
       const grants = keys.status === 200 ? await probe(new URL("/v1/admin/grants", env.ENGINE_URL), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` }) : { status: 0 };
       add("provider", grants.status === 200, grants.status === 200 ? "reachable through the engine" : "not verified (needs a working admin token)", "Fix the admin token first; then check the payment provider container is healthy");
+      // Whether someone signing in for the first time gets an engine key of their own. Without one they can run nothing.
+      const start = config?.payments?.newAccounts;
+      const startFix = 'Create a grant on the console\'s Grants page, then set payments.newAccounts in instance.config.json to its id and a starting allowance, for example {"grantId": "<id>", "allowanceUsd": "2.00"}';
+      if (config?.payments?.provider !== "batteries") {
+        add("keys for new sign-ins", true, 'not given: payments.provider is not "batteries", so people who sign in work on sample data');
+      } else if (!start) {
+        add("keys for new sign-ins", false, "payments.newAccounts is not set, so a new person's builder account has nothing to start from", startFix);
+      } else if (grants.status === 200) {
+        const grant = Array.isArray(grants.body) ? grants.body.find((entry) => entry.id === start.grantId) : null;
+        add("keys for new sign-ins", Boolean(grant), grant ? `each new person starts with ${start.allowanceUsd} USD from "${grant.name}"` : `the engine has no grant "${start.grantId}"`, startFix);
+      } else {
+        add("keys for new sign-ins", false, "not verified (needs a working admin token)", "Fix the admin token first");
+      }
     }
   }
 

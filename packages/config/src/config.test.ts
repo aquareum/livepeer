@@ -124,3 +124,19 @@ describe("capability rules", () => {
     expect(isCapabilityEnabled("media/ffmpeg-live", { allow: ["media/*"], block: ["*-live"] })).toBe(false);
   });
 });
+
+describe("what a new account starts with", () => {
+  const withStart = (newAccounts: unknown) => ({ ...preset("full"), payments: { provider: "batteries", newAccounts } });
+
+  it("takes a grant and a starting allowance in dollars", () => {
+    expect(() => validateConfig(withStart({ grantId: "grant_new", allowanceUsd: "2.00" }))).not.toThrow();
+    expect(() => validateConfig(withStart({ grantId: "grant_new", allowanceUsd: "5" }))).not.toThrow();
+  });
+
+  it("refuses half a setting, or an allowance that isn't an amount", () => {
+    expect(() => validateConfig(withStart({ grantId: "grant_new" }))).toThrow(ConfigError);
+    expect(() => validateConfig(withStart({ grantId: "", allowanceUsd: "2.00" }))).toThrow(ConfigError);
+    expect(() => validateConfig(withStart({ grantId: "grant_new", allowanceUsd: "two dollars" }))).toThrow(ConfigError);
+    expect(() => validateConfig(withStart({ grantId: "grant_new", allowanceUsd: 2 }))).toThrow(ConfigError);
+  });
+});
