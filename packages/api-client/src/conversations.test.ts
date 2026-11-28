@@ -284,6 +284,19 @@ describe("conversations (the language model decides)", () => {
     ]);
   });
 
+  it("asks its own question when the model chose to ask and wrote none, and reads that back next time", async () => {
+    const jobs = engine("ask");
+    const client = createApiClient(live);
+    const created = (await client.createConversation(input("A lighthouse at dusk"))).data;
+    const agent = await settled(client, created.id, 1);
+    expect(agent.text).toMatch(/^Should that be a picture or a video\?/);
+    expect(agent.generation_ids).toHaveLength(0);
+
+    await client.sendMessage(created.id, input("A picture"));
+    await settled(client, created.id, 3);
+    expect(jobs[1]?.body.payload.messages[2]?.content).toMatch(/^ask\nShould that be a picture or a video\?/);
+  });
+
   it("says so and makes nothing when the model doesn't answer", async () => {
     engine(() => Response.json({ error: "no capacity" }, { status: 503 }));
     const client = createApiClient(live);

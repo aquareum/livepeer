@@ -80,7 +80,9 @@ const FIRST_LINE = /^\W*(?:action\W+)?(reply|ask|image|video|film)\b\W*/i;
 
 /**
  * Reads the model's answer. A model that ignores the form and simply answers has still written something to
- * say, so anything unreadable becomes a reply: a misread never makes anything. An empty answer is `null`.
+ * say, so anything unreadable becomes a reply: a misread never makes anything. A choice with nothing under it
+ * comes back with empty text or an empty prompt, which `completeRoute` fills in. An answer with nothing to
+ * say at all, empty or a bare "reply", is `null`.
  */
 export function parseRoute(answer: string): AgentRoute | null {
   // Some models think aloud first, in a block of their own.
@@ -89,7 +91,19 @@ export function parseRoute(answer: string): AgentRoute | null {
   const match = FIRST_LINE.exec(text);
   const action = match?.[1]?.toLowerCase() as AgentAction | undefined;
   const body = match ? text.slice(match[0].length).trim() : text;
-  if (!action || !body) return { action: "reply", text: body || text };
+  if (!action) return { action: "reply", text };
+  if (action === "reply") return body ? { action, text: body } : null;
   // A choice this instance can't carry out is refused where the route is carried out, in words for the person.
-  return action === "reply" || action === "ask" ? { action, text: body } : { action, prompt: body };
+  return action === "ask" ? { action, text: body } : { action, prompt: body };
+}
+
+/**
+ * Fills in what a model left out after its choice: a question it chose to ask without writing one is the one
+ * to ask when it isn't clear what to make, and something to make without a prompt is made from the person's
+ * own words.
+ */
+export function completeRoute(route: AgentRoute, words: string, question: string): AgentRoute {
+  if (route.action === "reply") return route;
+  if (route.action === "ask") return route.text ? route : { action: "ask", text: question };
+  return route.prompt ? route : { action: route.action, prompt: words };
 }
