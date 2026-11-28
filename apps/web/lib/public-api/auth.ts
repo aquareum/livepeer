@@ -7,7 +7,8 @@ import type { NextRequest } from "next/server";
 
 import { alerts } from "../alerts";
 import { apiFor, workspaceOf } from "../api";
-import { SESSION_COOKIE, current, readSessionValue } from "../auth/session";
+import { unseal } from "../auth/seal";
+import { SESSION_COOKIE, current, readSessionValue, sessionSecret } from "../auth/session";
 import { devices, mobileEnabled } from "../devices";
 import { DEVICE_TOKEN_PREFIX } from "../devices/sessions";
 import { env } from "../env";
@@ -88,7 +89,9 @@ export async function authenticate(request: NextRequest): Promise<Caller | null>
       // The app works in the account the device session names, if the person still belongs to it.
       const workspaceId = await workspaceOf({ userId: device.userId, workspaceId: device.workspaceId ?? null });
       // Always `operator: null`, whatever the role: a user's device session never does operator work.
-      return { via: "device", client: await apiFor(user, "offered", workspaceId), operator: null, operatorRole: null, account: { user, role: device.role ?? "user", deviceId: device.id }, operatorDevice: null };
+      // The phone never holds the person's engine key: it is kept sealed with the session, and opened here.
+      const builderKey = device.builderKey ? unseal<string>(device.builderKey, sessionSecret()) : null;
+      return { via: "device", client: await apiFor(user, "offered", workspaceId, false, builderKey), operator: null, operatorRole: null, account: { user, role: device.role ?? "user", deviceId: device.id }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
@@ -103,7 +106,7 @@ export async function authenticate(request: NextRequest): Promise<Caller | null>
   return {
     via: "browser",
     // As the web's own pages do: the account the session is working in.
-    client: await apiFor(user, "offered", await workspaceOf(session)),
+    client: await apiFor(user, "offered", await workspaceOf(session), false, session.builderKey),
     operator: role ? await clientFor(role) : null,
     operatorRole: role,
     account: { user, role: session.role, deviceId: null },
@@ -119,5 +122,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu, studioMediums, privacy: privacyDescription, quote: quoteCredits };
+  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), studioMediums, privacy: privacyDescription, quote: quoteCredits };
 }

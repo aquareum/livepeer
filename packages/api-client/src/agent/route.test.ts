@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+
+import { parseRoute, routeAsText, routingMessages } from "./route";
+
+const everything = { image: true, video: true };
+
+describe("reading the model's decision", () => {
+  it("reads the action from the first line and the text from the rest", () => {
+    expect(parseRoute("image\nA lighthouse at dusk, low sun, 35mm")).toEqual({ action: "image", prompt: "A lighthouse at dusk, low sun, 35mm" });
+    expect(parseRoute("video\nA fox crosses a frozen lake, slow tracking shot")).toEqual({ action: "video", prompt: "A fox crosses a frozen lake, slow tracking shot" });
+    expect(parseRoute("reply\nA 9:16 frame suits a phone.\n\nUse 16:9 for a laptop.")).toEqual({ action: "reply", text: "A 9:16 frame suits a phone.\n\nUse 16:9 for a laptop." });
+    expect(parseRoute("ask\nShould that be a picture or a video?")).toEqual({ action: "ask", text: "Should that be a picture or a video?" });
+  });
+
+  it("forgives how a model dresses the first line", () => {
+    expect(parseRoute("**Video**\nA drone rises over a harbour")).toEqual({ action: "video", prompt: "A drone rises over a harbour" });
+    expect(parseRoute("Action: film\nThree shots of a ceramic mug")).toEqual({ action: "film", prompt: "Three shots of a ceramic mug" });
+    expect(parseRoute("IMAGE: a festival poster")).toEqual({ action: "image", prompt: "a festival poster" });
+  });
+
+  it("drops a model's thinking, finished or cut off", () => {
+    expect(parseRoute("<think>They want a still.</think>\nimage\nA poster")).toEqual({ action: "image", prompt: "A poster" });
+    expect(parseRoute("<think>They want")).toBeNull();
+  });
+
+  it("takes an answer that ignores the form as words, so a misread never makes anything", () => {
+    expect(parseRoute("Sure! A good camera for travel is a small one.")).toEqual({ action: "reply", text: "Sure! A good camera for travel is a small one." });
+    // Only the first word decides: a sentence that happens to mention a video is still talk.
+    expect(parseRoute("You could shoot a video of it at dusk.")).toEqual({ action: "reply", text: "You could shoot a video of it at dusk." });
+    expect(parseRoute("video")).toEqual({ action: "reply", text: "video" });
+    expect(parseRoute("  \n")).toBeNull();
+  });
+});
+
+describe("what the model is sent", () => {
+  it("offers only what the instance can make", () => {
+    const [system] = routingMessages([{ role: "user", content: "A lighthouse at dusk" }], { image: true, video: false });
+    expect(system?.content).toContain("(reply, ask, image)");
+    expect(system?.content).not.toContain("film:");
+    expect(routingMessages([], everything)[0]?.content).toContain("(reply, ask, image, video, film)");
+  });
+
+  it("sends the end of the conversation, opening with the person, with long messages cut", () => {
+    const history = Array.from({ length: 12 }, (_, index) => ({ role: index % 2 === 0 ? ("user" as const) : ("assistant" as const), content: index === 11 ? "x".repeat(2000) : `message ${index}` }));
+    const sent = routingMessages(history, everything);
+    expect(sent).toHaveLength(9);
+    expect(sent[1]).toEqual({ role: "user", content: "message 4" });
+    expect(sent.at(-1)?.content).toHaveLength(600);
+
+    // An odd window would open on the assistant; the conversation is trimmed to start with the person.
+    expect(routingMessages(history.slice(0, 11), everything)[1]).toEqual({ role: "user", content: "message 4" });
+  });
+
+  it("reads a settled turn back in the form the model answers in", () => {
+    expect(routeAsText({ action: "image", prompt: "A poster" })).toBe("image\nA poster");
+    expect(parseRoute(routeAsText({ action: "ask", text: "Which one?" }))).toEqual({ action: "ask", text: "Which one?" });
+  });
+});

@@ -192,6 +192,10 @@ Every API function has a live and a mock implementation behind one signature.
 
 `MOCK_ONLY=1` forces every function to its mock, for tests, CI, demos and first runs.
 
+A live function that spends needs the signed-in user's builder key. The agent in chat is the first one. With a key
+(`BUILDER_API_KEY` in development) each message is one paid job to a language model on the network, which
+decides whether to answer, ask, or make a picture or a video. Without a key the mock agent decides.
+
 ## Licence
 
 MIT.

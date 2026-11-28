@@ -1,6 +1,7 @@
+import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource } from "./data-sources";
 import { agentModelsFrom, isLanguageApp } from "./runner-model";
-import { listOfferingsLive, type EngineConfig } from "./live/engine";
+import { chatLive, listOfferingsLive, type EngineConfig } from "./live/engine";
 import { createStoredKey, listStoredKeys, readStoredPreferences, revokeStoredKey, runStoredCapability, updateStoredPreferences, verifyStoredKey } from "./mock/account";
 import { createStoredCharacter, listStoredCharacters, readStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -33,7 +34,7 @@ import {
 import { MOCK_AGENT_MODELS } from "./mock/agent-models";
 import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
-import type { ConversationHome } from "./mock/conversations";
+import type { AgentOptions, ConversationHome } from "./mock/conversations";
 import type { Owner } from "./mock/shared";
 import { createStoredGeneration, generationOwner, latency, readStoredGeneration } from "./mock/store";
 import { createMockProvider } from "./provider/mock";
@@ -258,6 +259,13 @@ export interface ApiClient {
 export interface ApiClientOptions {
   engine?: EngineConfig;
   /**
+   * The signed-in user's engine key (lpk_…), for the calls that spend: the agent's language model today.
+   * Server-side only. Without it nothing paid is sent and the agent is the mock one.
+   */
+  builderKey?: string;
+  /** Keeps the host alive for work that finishes after a call has answered, such as the agent's decision. */
+  background?: (work: Promise<void>) => void;
+  /**
    * Names the models behind apps, from their runners. Runner descriptions need a credential the
    * user's client doesn't hold, so the server supplies this; without it, apps are named from
    * their names alone.
@@ -401,6 +409,37 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   /** The uploads a message attaches, which the mock agent can't look up for itself. */
   const attachedUploads = async (input: SendMessageInput): Promise<MediaItem[]> => (input.attachment_ids?.length ? (await uploads()).filter((item) => input.attachment_ids?.includes(item.id)) : []);
+  /**
+   * The engine as the signed-in user, when the agent runs on the live language model. Null leaves the agent
+   * and its model menu on the mock together, so invented and real models are never mixed.
+   */
+  const agentEngine = (): EngineConfig | null => (resolveSource("sendMessage", env) === "live" && engine && options.builderKey ? { url: engine.url, token: options.builderKey } : null);
+  const liveAgentModels = async (): Promise<AgentModel[]> => {
+    if (!engine) return [];
+    const offerings = await listOfferingsLive(engine);
+    const languageApps = [...new Set(offerings.map((offering) => offering.app).filter(isLanguageApp))];
+    const models = options.describeApps ? await options.describeApps(languageApps) : [];
+    return agentModelsFrom(offerings, models).filter((model) => offers(model.app));
+  };
+  /** How a message is decided: by the live model when there is one to ask, otherwise by the mock agent. */
+  const agentFor = (input: SendMessageInput): AgentOptions => {
+    const can: RouteOptions = { image: offers("text-to-image"), video: offers("text-to-video") };
+    const live = agentEngine();
+    if (!live) return { can };
+    return {
+      can,
+      ...(options.background ? { background: options.background } : {}),
+      think: async (history) => {
+        // The model the person picked, or on Auto the first with a runner free.
+        const models = input.agent_model ? [] : await liveAgentModels();
+        const app = input.agent_model ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? "chat";
+        const answer = await chatLive(live, { app, messages: routingMessages(history, can), max_tokens: ROUTE_MAX_TOKENS, operation_ref: `agent-${crypto.randomUUID()}` });
+        const route = parseRoute(answer);
+        if (!route) throw new Error("The model answered with nothing.");
+        return { route, app };
+      },
+    };
+  };
   const creditsOf = async (id: string): Promise<number> => {
     const allocation = await provider.budgets.getAllocation(id);
     return allocation ? balanceInCredits(allocation, pricing) : 0;
@@ -564,11 +603,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async listAgentModels() {
-      if (resolveSource("listAgentModels", env) === "live" && engine) {
-        const offerings = await listOfferingsLive(engine);
-        const languageApps = [...new Set(offerings.map((offering) => offering.app).filter(isLanguageApp))];
-        const models = options.describeApps ? await options.describeApps(languageApps) : [];
-        return offered({ data: agentModelsFrom(offerings, models), source: "live" });
+      if (resolveSource("listAgentModels", env) === "live" && agentEngine()) {
+        return { data: await liveAgentModels(), source: "live" };
       }
       await latency(80, 200);
       return offered(mock(MOCK_AGENT_MODELS.map((model) => ({ ...model }))));
@@ -623,15 +659,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       mustOffer(input.app);
       mustOffer(input.agent_model);
       await mustSpend();
-      await latency(200, 380);
-      return mock(createStoredConversation(input, home, await attachedUploads(input)));
+      const agent = agentFor(input);
+      if (!agent.think) await latency(200, 380);
+      return { data: createStoredConversation(input, home, await attachedUploads(input), agent), source: agent.think ? "live" : "mock" };
     },
     async sendMessage(conversationId, input) {
       mustOffer(input.app);
       mustOffer(input.agent_model);
       await mustSpend();
-      await latency(200, 380);
-      return mock(sendStoredMessage(conversationId, input, home, await attachedUploads(input)));
+      const agent = agentFor(input);
+      if (!agent.think) await latency(200, 380);
+      return { data: sendStoredMessage(conversationId, input, home, await attachedUploads(input), agent), source: agent.think ? "live" : "mock" };
     },
     async deleteConversation(id) {
       await latency(80, 160);
