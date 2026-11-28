@@ -325,6 +325,11 @@ export class NotOffered extends Error {
   }
 }
 
+/** The conversations this process keeps in memory when it is given no store: mock-only mode, and tests. */
+export function processConversations(): ConversationStore {
+  return shared("conversations.store", memoryConversations);
+}
+
 /** How long a conversation is kept after its last message on an instance that doesn't keep chats. */
 export const CONVERSATION_IDLE_MS = 60 * 60_000;
 
@@ -385,7 +390,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const owner: Owner | null = workspaceId ? { scope: workspaceId, by: user.name } : null;
   /** Chats are each person's own, in the account they were started in. */
   const chats: ConversationScope = {
-    store: options.conversations ?? shared("conversations.store", memoryConversations),
+    store: options.conversations ?? processConversations(),
     owner: { userId: user.id, workspace: owner },
     keepForMs: options.keepConversations ? null : CONVERSATION_IDLE_MS,
   };

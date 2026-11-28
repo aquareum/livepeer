@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge, Button, Chip, Field, Input, Sheet, Switch } from "@livepeer/ui";
+import { Check, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { BrandPreview, ColourInput, MarkRow } from "../components/appearance";
@@ -49,16 +50,25 @@ export interface SettingsViewProps {
 /** What an owner types to switch off keeping conversations. Typed, not clicked: it deletes everyone's history. */
 const CONFIRM_PHRASE = "delete conversations";
 
-/** "1 conversation", "2,340 conversations". */
-const conversations = (count: number) => `${count.toLocaleString()} ${count === 1 ? "conversation" : "conversations"}`;
+/** One line of what a change does: what it is on the left, what happens to it on the right. */
+function Consequence({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-10 items-baseline justify-between gap-6 px-3.5 py-2.5">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="text-right">{children}</dd>
+    </div>
+  );
+}
 
 /**
- * The confirmation before this server stops keeping conversations: what goes, for whom, and that it can't be
- * undone, with the confirmation typed out.
+ * The confirmation before this server stops keeping conversations. What is lost comes first, as a number: every
+ * person's conversations. Under it, what happens to them, a line each. Deleting is confirmed by typing it, and the
+ * button only turns red once the words match; with nothing kept there is nothing to delete, so nothing to type.
  */
 function ForgetConversations({ open, count, then, onCancel, onConfirm }: { open: boolean; count: number; then: "save" | "reset"; onCancel: () => void; onConfirm: () => void }) {
   const [typed, setTyped] = useState("");
-  const matches = typed.trim().toLowerCase() === CONFIRM_PHRASE;
+  const deletes = count > 0;
+  const armed = !deletes || typed.trim().toLowerCase() === CONFIRM_PHRASE;
   const close = () => {
     setTyped("");
     onCancel();
@@ -67,35 +77,56 @@ function ForgetConversations({ open, count, then, onCancel, onConfirm }: { open:
     <Sheet
       open={open}
       onOpenChange={(next) => !next && close()}
-      title={count > 0 ? "Delete everyone's conversations?" : "Stop keeping conversations?"}
-      description={count > 0 ? `This server keeps ${conversations(count)}. Switching off keeping them deletes them, for every person on this instance, and it can't be undone.` : "This server keeps no conversations yet. From now on it won't keep them."}
+      title={deletes ? "Delete everyone's conversations?" : "Stop keeping conversations?"}
+      description={deletes ? "Switching this off deletes what this server keeps. It can't be undone." : "This server keeps none yet, so nothing is deleted."}
     >
-      <ul className="mb-4 flex list-disc flex-col gap-2 pl-4 text-[13px] text-muted-foreground">
-        {count > 0 ? <li>Conversations nobody has added to for an hour are deleted as soon as you save, and the rest an hour after their last message.</li> : null}
-        {count > 0 ? <li>People keep only the conversations their browser has a copy of. Anything they had on another device, or in the phone app, is gone for them.</li> : null}
-        <li>From now on, conversations are kept on people&apos;s devices, and this server forgets each one an hour after its last message. The users&apos; Privacy page says so.</li>
-        <li>Switching keeping back on doesn&apos;t bring anything back.</li>
-      </ul>
+      {deletes ? (
+        <div className="mb-3 flex items-center gap-3.5 rounded-card border border-[color-mix(in_oklch,var(--destructive)_28%,transparent)] bg-[color-mix(in_oklch,var(--destructive)_9%,transparent)] px-4 py-3.5">
+          <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklch,var(--destructive)_16%,transparent)] text-destructive">
+            <Trash2 className="size-[18px]" strokeWidth={1.75} />
+          </span>
+          <p className="min-w-0">
+            <span className="block font-mono text-[26px] font-medium leading-8 tabular-nums tracking-tight">{count.toLocaleString()}</span>
+            <span className="block text-[13px] text-muted-foreground">{count === 1 ? "conversation" : "conversations"} from everyone here</span>
+          </p>
+        </div>
+      ) : null}
+
+      <dl className="mb-5 divide-y divide-hairline rounded-card border border-hairline text-[13px]">
+        {deletes ? <Consequence label="Idle for an hour">Deleted when you save</Consequence> : null}
+        {deletes ? <Consequence label="Still in use">Deleted an hour after the last message</Consequence> : null}
+        {deletes ? <Consequence label="People keep">Only what their own browser holds</Consequence> : null}
+        <Consequence label="From now on">Kept on people&apos;s devices, not here</Consequence>
+        {deletes ? <Consequence label="Switching back on">Brings nothing back</Consequence> : null}
+      </dl>
+
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!matches) return;
+          if (!armed) return;
           setTyped("");
           onConfirm();
         }}
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
       >
-        <label className="block">
-          <span className="mb-1.5 block text-caption font-medium text-foreground">
-            Type <span className="font-mono">{CONFIRM_PHRASE}</span> to confirm
-          </span>
-          <Input value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" spellCheck={false} className="font-mono" />
-        </label>
+        {deletes ? (
+          <label className="block">
+            <span className="mb-1.5 block text-caption text-muted-foreground">
+              To confirm, type <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-foreground">{CONFIRM_PHRASE}</span>
+            </span>
+            <span className="relative block">
+              <Input value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} className="pr-10 font-mono" />
+              {/* The tick is the cause of the button turning red. */}
+              <Check aria-hidden className={`pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-destructive transition-[opacity,transform] duration-200 ease-out-expo ${armed ? "scale-100 opacity-100" : "scale-75 opacity-0"}`} strokeWidth={2.25} />
+            </span>
+          </label>
+        ) : null}
         {/* Stacked on a narrow screen, so neither label is cut, with the safe choice nearest the thumb. */}
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
-          <Button type="button" className="sm:flex-1" onClick={close}>Keep conversations</Button>
-          <Button type="submit" variant="destructive" className="sm:flex-1" disabled={!matches}>
-            {count > 0 ? (then === "reset" ? "Delete and reset" : "Delete and save") : then === "reset" ? "Stop keeping and reset" : "Stop keeping and save"}
+          <Button type="button" className="sm:flex-1" onClick={close}>{deletes ? "Keep conversations" : "Keep it on"}</Button>
+          {/* Quiet until the words match: the colour arrives with the permission to press it. */}
+          <Button type="submit" variant={armed ? "destructive" : "outline"} className="sm:flex-1" disabled={!armed}>
+            {deletes ? (then === "reset" ? "Delete and reset" : "Delete and save") : then === "reset" ? "Stop keeping and reset" : "Stop keeping and save"}
           </Button>
         </div>
       </form>
