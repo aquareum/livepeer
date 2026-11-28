@@ -17,7 +17,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Home | Attach or cast as a guest (the buttons are shown; using one asks to sign in) | none until signed in | Built on iOS and Android |
 | Home | Start from a starting point (its name is sent and the agent asks for the rest) | `createConversation` | Built on iOS and Android (decisions 103 and 104) |
 | Shell | List recent conversations (open sidebar) | `listConversations` | Built (slice 2): History, from Home, with search by title |
-| Chat | Open a conversation | `getConversation` | Built (iOS sample); from History by its id in slice 2 |
+| Chat | Open a conversation | `getConversation`; on the web, this browser's copy (IndexedDB) laid over it, or alone when the instance has forgotten it | Built (iOS sample); from History by its id in slice 2. Phones read the instance only |
+| Chat | Carry on a conversation the instance has forgotten | `sendMessage` with `history` from the browser's copy | Built on the web; not on phones |
+| Settings (operator) | Keep conversations on the server, or only on people's devices | `saveSettings` (`privacy.retainChats`); switching it off forgets idle conversations at once | Not on mobile |
 | Chat | Send a follow-up | `sendMessage` | Built (iOS sample) |
 | Chat | Follow the agent's steps | `getConversation` | Built (iOS sample) |
 | Chat | Follow a shot rendering | `getGeneration` | Built (iOS sample) |

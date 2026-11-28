@@ -54,6 +54,17 @@ export function createStoredGeneration(request: GenerationRequest, startDelayMs 
   return generation;
 }
 
+/**
+ * Puts back a generation this process no longer holds, such as after a restart, from what was asked for and
+ * when it started. One it still holds is left as it is.
+ */
+export function restoreStoredGeneration(id: string, request: GenerationRequest, startAt: number, owner: Owner | null): void {
+  if (generations.has(id)) return;
+  const variant = [...id].reduce((total, char) => total + char.charCodeAt(0), 0);
+  const generation: Generation = { id, state: "queued", progress: 0, request, credits_charged: quoteCredits(request), created_at: new Date(startAt).toISOString(), artwork: artworkFor(request.prompt, variant) };
+  generations.set(id, { generation, startedAt: startAt, owner });
+}
+
 /** Whose a generation is, so its result is saved to the right library. Undefined when there is no such generation. */
 export function generationOwner(id: string): Owner | null | undefined {
   return generations.get(id)?.owner;

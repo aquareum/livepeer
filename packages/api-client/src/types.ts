@@ -199,6 +199,19 @@ export interface SendMessageInput {
   character_slug?: string;
   /** The language model that runs the agent for this message; absent lets the agent choose. */
   agent_model?: string;
+  /**
+   * What was said so far, as the device kept it. Only read when the instance no longer has the conversation:
+   * it keeps them only for a while unless its operator keeps chats, so the device carries the rest.
+   */
+  history?: HistoryEntry[];
+}
+
+/** One message of a conversation as a device keeps it: who said it and the words. */
+export interface HistoryEntry {
+  id: string;
+  role: "user" | "agent";
+  text: string;
+  created_at: string;
 }
 
 /** Something in the user's library: an upload or a generation, with what the product understood about it. */

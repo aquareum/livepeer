@@ -4,7 +4,8 @@ import { ConfigError, validateConfig, type InstanceConfig } from "@livepeer/conf
 import type { CapabilityStore } from "@livepeer/api-client";
 import type { InstanceSettings } from "@livepeer/operator-console";
 
-import { effectiveInstance, forgetInstance, type EffectiveInstance } from "../instance";
+import { forgetIdleConversations } from "../conversations";
+import { effectiveInstance, forgetInstance, instance, type EffectiveInstance } from "../instance";
 import { capabilityOf, settingsOf, withCapabilities, withSettings, type SavedCapability } from "../instance-overrides";
 import { cleanLogo } from "./logo";
 import { settingsStore } from "./settings-store";
@@ -44,6 +45,7 @@ export async function saveSettings(settings: InstanceSettings): Promise<{ ok: tr
   }
   await settingsStore().saveSettings(cleaned);
   forgetInstance();
+  await forgetChatsUnlessKept();
   return { ok: true };
 }
 
@@ -51,6 +53,12 @@ export async function saveSettings(settings: InstanceSettings): Promise<{ ok: tr
 export async function resetSettings(section: SettingsSection): Promise<void> {
   await settingsStore().reset(section);
   forgetInstance();
+  await forgetChatsUnlessKept();
+}
+
+/** With keeping chats off, conversations idle past the window go now, so the Privacy page is true at once. */
+async function forgetChatsUnlessKept(): Promise<void> {
+  if (!((await instance()).privacy?.retainChats ?? false)) await forgetIdleConversations();
 }
 
 /**

@@ -34,7 +34,7 @@ import {
 import { MOCK_AGENT_MODELS } from "./mock/agent-models";
 import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
-import type { AgentOptions, ConversationHome } from "./mock/conversations";
+import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore } from "./mock/conversations";
 import type { Owner } from "./mock/shared";
 import { createStoredGeneration, generationOwner, latency, readStoredGeneration } from "./mock/store";
 import { createMockProvider } from "./provider/mock";
@@ -101,6 +101,7 @@ export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
 export { agentModelsFrom, appModel, runnerModel } from "./runner-model";
 export * from "./operator";
+export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
@@ -266,6 +267,13 @@ export interface ApiClientOptions {
   builderKey?: string;
   /** Keeps the host alive for work that finishes after a call has answered, such as the agent's decision. */
   background?: (work: Promise<void>) => void;
+  /** Where conversations are kept. The instance passes its database; without one they are kept in memory. */
+  conversations?: ConversationStore;
+  /**
+   * Whether the instance keeps conversations (`privacy.retainChats`). When it doesn't, a conversation is kept
+   * only for an hour after its last message, and the person's device keeps the rest.
+   */
+  keepConversations?: boolean;
   /**
    * Names the models behind apps, from their runners. Runner descriptions need a credential the
    * user's client doesn't hold, so the server supplies this; without it, apps are named from
@@ -316,6 +324,9 @@ export class NotOffered extends Error {
     this.app = app;
   }
 }
+
+/** How long a conversation is kept after its last message on an instance that doesn't keep chats. */
+export const CONVERSATION_IDLE_MS = 60 * 60_000;
 
 const DEFAULT_PRICING: MarkupRule = { creditsPerUsd: 100, default: 1.3 };
 const DEMO_USER = { id: "usr_demo_adam", name: "Adam Soffer" };
@@ -372,8 +383,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   /** Whose the things made here are: the workspace's, by this person. Null in a personal account. */
   const owner: Owner | null = workspaceId ? { scope: workspaceId, by: user.name } : null;
-  /** Chats in a workspace are each member's own. */
-  const home: ConversationHome | null = workspaceId ? { scope: workspaceId, by: user.name, userId: user.id } : null;
+  /** Chats are each person's own, in the account they were started in. */
+  const chats: ConversationScope = {
+    store: options.conversations ?? shared("conversations.store", memoryConversations),
+    owner: { userId: user.id, workspace: owner },
+    keepForMs: options.keepConversations ? null : CONVERSATION_IDLE_MS,
+  };
   const media = options.media ?? shared("media.store", () => createMediaStore({ records: memoryUploadRecords(), storage: memoryStorage() }));
   /**
    * Whose library a file goes to: the person's own, or the workspace's. A caller with neither (a guest, or an
@@ -650,11 +665,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     async listConversations() {
       await latency(60, 140);
-      return mock(listStoredConversations(home));
+      return mock(await listStoredConversations(chats));
     },
     async getConversation(id) {
       await latency(60, 140);
-      return mock(readStoredConversation(id, home));
+      return mock(await readStoredConversation(chats, id));
     },
     async createConversation(input) {
       mustOffer(input.app);
@@ -662,7 +677,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await mustSpend();
       const agent = agentFor(input);
       if (!agent.think) await latency(200, 380);
-      return { data: createStoredConversation(input, home, await attachedUploads(input), agent), source: agent.think ? "live" : "mock" };
+      return { data: await createStoredConversation(chats, input, await attachedUploads(input), agent), source: agent.think ? "live" : "mock" };
     },
     async sendMessage(conversationId, input) {
       mustOffer(input.app);
@@ -670,11 +685,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await mustSpend();
       const agent = agentFor(input);
       if (!agent.think) await latency(200, 380);
-      return { data: sendStoredMessage(conversationId, input, home, await attachedUploads(input), agent), source: agent.think ? "live" : "mock" };
+      return { data: await sendStoredMessage(chats, conversationId, input, await attachedUploads(input), agent), source: agent.think ? "live" : "mock" };
     },
     async deleteConversation(id) {
       await latency(80, 160);
-      return mock(deleteStoredConversation(id, home));
+      return mock(await deleteStoredConversation(chats, id));
     },
 
     async listMedia(filter) {

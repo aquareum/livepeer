@@ -1,0 +1,60 @@
+import type { ConversationRecord } from "@livepeer/api-client";
+import { schema } from "@livepeer/db";
+import { testDatabase } from "@livepeer/db/testing";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { postgresConversationStore } from "./postgres";
+
+const record = (id: string, userId: string, updatedAt: number, workspace: string | null = null): ConversationRecord => ({
+  id,
+  title: `Chat ${id}`,
+  updatedAt,
+  owner: { userId, workspace: workspace ? { scope: workspace, by: userId } : null },
+  messages: [{ id: `${id}_m1`, role: "user", text: "What aspect ratio suits a phone?", cast: null, agent_model: null, created_at: new Date(updatedAt).toISOString() }],
+  turns: {},
+  asked: null,
+});
+
+describe("conversations in Postgres", () => {
+  let opened: Awaited<ReturnType<typeof testDatabase>>;
+  beforeAll(async () => {
+    opened = await testDatabase();
+  });
+  beforeEach(() => opened.db.delete(schema.conversations));
+  afterAll(() => opened.close());
+
+  it("keeps a conversation whole and lists one person's in one account, newest first", async () => {
+    const store = postgresConversationStore(opened.db);
+    await store.put(record("cnv_old", "usr_adam", 1_000));
+    await store.put(record("cnv_new", "usr_adam", 2_000));
+    await store.put(record("cnv_team", "usr_adam", 3_000, "wsp_harbour"));
+    await store.put(record("cnv_sam", "usr_sam", 4_000));
+    expect(await store.get("cnv_old")).toEqual(record("cnv_old", "usr_adam", 1_000));
+    expect((await store.list({ userId: "usr_adam", workspaceId: null })).map((entry) => entry.id)).toEqual(["cnv_new", "cnv_old"]);
+    expect((await store.list({ userId: "usr_adam", workspaceId: "wsp_harbour" })).map((entry) => entry.id)).toEqual(["cnv_team"]);
+    expect(await store.get("cnv_missing")).toBeNull();
+  });
+
+  it("changes one in a single step, and two changes at once both land", async () => {
+    const store = postgresConversationStore(opened.db);
+    await store.put(record("cnv_a", "usr_adam", 1_000));
+    await Promise.all([
+      store.update("cnv_a", (latest) => void latest.messages.push({ ...latest.messages[0]!, id: "m2" })),
+      store.update("cnv_a", (latest) => void latest.messages.push({ ...latest.messages[0]!, id: "m3" })),
+    ]);
+    expect((await store.get("cnv_a"))?.messages.map((message) => message.id).sort()).toEqual(["cnv_a_m1", "m2", "m3"]);
+    expect(await store.update("cnv_missing", () => {})).toBeNull();
+  });
+
+  it("forgets what has been idle since a moment, and deletes one", async () => {
+    const store = postgresConversationStore(opened.db);
+    await store.put(record("cnv_idle", "usr_adam", 1_000));
+    await store.put(record("cnv_fresh", "usr_adam", 5_000));
+    expect(await store.forgetIdle(3_000)).toBe(1);
+    expect(await store.get("cnv_idle")).toBeNull();
+    expect(await store.delete("cnv_fresh")).toBe(true);
+    expect(await store.delete("cnv_fresh")).toBe(false);
+  });
+});

@@ -1,11 +1,17 @@
 import type { PrivacyDescription, PrivacyTier } from "@livepeer/api-client/types";
 
+/** What the instance sees and keeps, by whether its operator keeps chats. */
+const KEPT_ON_DEVICE =
+  "Processes your prompt to send the job. Your conversations are kept on your device; the instance holds one only until an hour after your last message, so the agent can carry on. What you save to your library is kept until you delete it. It knows who you are, because you're signed in.";
+const KEPT_ON_SERVER =
+  "Processes your prompt to send the job, and keeps your conversations on its servers so you can return to them from any device, until you delete them. What you save to your library is kept until you delete it. It knows who you are, because you're signed in.";
+
 const TIERS: PrivacyTier[] = [
   {
     name: "Default, on any instance",
     status: null,
     summary: "How a job is handled unless you choose otherwise.",
-    instance_sees: "Processes your prompt to send the job, but doesn't keep prompts or outputs on its servers. It knows who you are, because you're signed in.",
+    instance_sees: KEPT_ON_DEVICE,
     compute_sees: "Sees the content of the one job it runs. It doesn't see who sent it or anything else you've done; identity is stripped before the job leaves the instance.",
   },
   {
@@ -33,5 +39,5 @@ const TIERS: PrivacyTier[] = [
 
 /** A plain account of who can see a job, per privacy tier, for this instance. No claims beyond what is true today. */
 export function describePrivacy(retainsChats: boolean): PrivacyDescription {
-  return { retains_chats: retainsChats, tiers: TIERS.map((tier) => ({ ...tier })) };
+  return { retains_chats: retainsChats, tiers: TIERS.map((tier) => (tier.instance_sees === KEPT_ON_DEVICE && retainsChats ? { ...tier, instance_sees: KEPT_ON_SERVER } : { ...tier })) };
 }

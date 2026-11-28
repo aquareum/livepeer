@@ -7,6 +7,8 @@ export { HomeScreen, type HomeScreenProps } from "./home/home-screen";
 export { messageFrom, type ComposerValue } from "./home/composer";
 export { StudioScreen, type StudioScreenProps } from "./studio/studio-screen";
 export { ChatScreen, type ChatScreenProps } from "./chat/chat-screen";
+export { mergeConversation, mergeRecents } from "./chat/chat-history";
+export { listChats, readChat } from "./chat/device-chats";
 export { MEDIUM_ORDER, isMedium, type Medium } from "./studio/mediums";
 export { LibraryScreen, type LibraryScreenProps } from "./library/library-screen";
 export { CharactersScreen, type CharactersScreenProps } from "./characters/characters-screen";
