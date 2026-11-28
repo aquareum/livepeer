@@ -37,7 +37,7 @@ export default async function OperatorLayout({ children }: { children: ReactNode
   if (marked.length > 0) marks["/operator/system"] = marked.length === 1 ? "an operator phone was added in the last two days" : `${marked.length} operator phones were added in the last two days`;
   return (
     <>
-      <Console brand={brandOf(config)} appAvailable={surfaces.app} marks={marks} role={role}>
+      <Console brand={brandOf(config)} appAvailable={surfaces.app} marks={marks} role={role} account={{ name: session.name, email: session.email }}>
         <NewPhoneNotice phones={announced} dismiss={dismissNewPhonesAction.bind(null, announced.map((phone) => phone.id))} Link={ConsoleLink} />
         {children}
       </Console>

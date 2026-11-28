@@ -1,10 +1,11 @@
 "use client";
 
-import { BrandBadge, BrandWordmark, cn, useTheme, type Brand } from "@livepeer/ui";
-import { Activity, ArrowLeft, Blocks, Building2, Cpu, CreditCard, Flag, Gift, KeyRound, LayoutDashboard, Moon, ReceiptText, ServerCog, Settings2, Sun, Tags, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { BrandBadge, BrandWordmark, cn, type Brand } from "@livepeer/ui";
+import { Activity, Blocks, Building2, Cpu, CreditCard, Flag, Gift, KeyRound, LayoutDashboard, ReceiptText, ServerCog, Settings2, Tags, Users, UsersRound, type LucideIcon } from "lucide-react";
 import type { OperatorRole } from "@livepeer/api-client";
 import type { ComponentType, ReactNode } from "react";
 
+import { ConsoleAccountMenu, type ConsoleAccount } from "./account-menu";
 import { OperatorRoleProvider } from "./role";
 
 export interface ConsoleLinkProps {
@@ -73,12 +74,16 @@ export interface ConsoleShellProps {
   marks?: Readonly<Record<string, string>>;
   /** What the signed-in operator may do. Every view below hides what their role doesn't allow. */
   role: OperatorRole;
+  /** Who is signed in, for the account menu at the foot of the sidebar. */
+  account: ConsoleAccount;
+  /** Where the account menu's sign-out form posts. */
+  signOutAction: string;
   children: ReactNode;
 }
 
 /** The console's frame: the same sidebar-and-panel as the user app, tuned denser. */
-export function ConsoleShell({ brand, pathname, Link, appAvailable, marks = {}, role, children }: ConsoleShellProps) {
-  const { resolved, setPreference } = useTheme();
+export function ConsoleShell({ brand, pathname, Link, appAvailable, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
+  const menu = { account, role, Link, appAvailable, signOutAction };
   const items = GROUPS.flatMap((group) => group.items);
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
@@ -113,33 +118,25 @@ export function ConsoleShell({ brand, pathname, Link, appAvailable, marks = {}, 
             })}
           </div>
         ))}
-        <div className="mt-auto flex items-center justify-between pt-2">
-          {appAvailable ? (
-            <Link href="/" className="flex h-8 items-center gap-2 rounded-full px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-hover hover:text-foreground">
-              <ArrowLeft className="size-4" />App
-            </Link>
-          ) : <span />}
-          <button
-            type="button"
-            onClick={() => setPreference(resolved === "dark" ? "light" : "dark")}
-            aria-label={`Switch to ${resolved === "dark" ? "light" : "dark"} theme`}
-            className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
-          >
-            {resolved === "dark" ? <Moon className="size-4" /> : <Sun className="size-4" />}
-          </button>
+        <div className="mt-auto pt-2">
+          <ConsoleAccountMenu {...menu} expanded />
         </div>
       </nav>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
-        <div className="scrollbar-none flex h-12 shrink-0 items-center gap-1 overflow-x-auto px-3 md:hidden">
-          {items.map((item) => {
-            const current = active(pathname, item.href);
-            return (
-              <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium", current ? "bg-active text-foreground" : "text-muted-foreground")}>
-                {item.label}
-                {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
-              </Link>
-            );
-          })}
+        {/* On a phone the pages scroll sideways and the account menu stays put at the end of the bar. */}
+        <div className="flex h-12 shrink-0 items-center gap-1 pr-2 md:hidden">
+          <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
+            {items.map((item) => {
+              const current = active(pathname, item.href);
+              return (
+                <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium", current ? "bg-active text-foreground" : "text-muted-foreground")}>
+                  {item.label}
+                  {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
+                </Link>
+              );
+            })}
+          </div>
+          <ConsoleAccountMenu {...menu} side="bottom" align="end" />
         </div>
         <main className="min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:ring-1 md:ring-hairline">
           <OperatorRoleProvider role={role}>{children}</OperatorRoleProvider>
