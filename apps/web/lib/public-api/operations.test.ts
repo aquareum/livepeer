@@ -83,6 +83,29 @@ describe("public API operations", () => {
     await expect(get.run(base, { id: "gen_missing" })).rejects.toMatchObject({ status: 404 });
   });
 
+  it("generates from an input named by library id, and refuses one it can't use with a code", async () => {
+    const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run(base, input);
+    const library = (await run("search_library", {})) as Array<{ id: string; kind: string }>;
+    const still = library.find((item) => item.kind === "image")!;
+    const clip = library.find((item) => item.kind === "video")!;
+    const shot = { kind: "video", app: "image-to-video", prompt: "The poster's sun rises over a real sea" };
+
+    const framed = (await run("create_generation", { ...shot, first_frame: still.id, last_frame: still.id, references: [still.id] })) as { id: string; request: Record<string, unknown>; inputs: Array<{ role: string; media_id: string }> };
+    expect(framed.request).toMatchObject({ first_frame: still.id, last_frame: still.id, references: [still.id] });
+    expect(framed.inputs.map((input) => input.role)).toEqual(["first_frame", "last_frame", "reference"]);
+    expect(await run("get_generation", { id: framed.id })).toMatchObject({ request: { first_frame: still.id }, inputs: [{ media_id: still.id }, { media_id: still.id }, { media_id: still.id }] });
+
+    const edited = (await run("create_generation", { kind: "image", app: "image-edit", prompt: "Print it in three colours", source: still.id })) as { request: Record<string, unknown>; inputs: unknown[] };
+    expect(edited.request).toMatchObject({ source: still.id });
+    expect(edited.inputs).toEqual([expect.objectContaining({ role: "source", media_id: still.id, kind: "image" })]);
+
+    await expect(run("create_generation", { kind: "image", app: "image-edit", prompt: "Print it in three colours" })).rejects.toMatchObject({ status: 400, code: "input_required" });
+    await expect(run("create_generation", { kind: "image", app: "image-edit", prompt: "Print it", source: clip.id })).rejects.toMatchObject({ status: 400, code: "input_wrong_kind" });
+    await expect(run("create_generation", { ...shot, first_frame: "med_nothing" })).rejects.toMatchObject({ status: 404, code: "input_not_found" });
+    await expect(run("create_generation", { ...shot, app: "text-to-video", first_frame: still.id })).rejects.toMatchObject({ status: 400, code: "input_not_allowed" });
+    await expect(run("create_generation", { ...shot, references: [still.id, still.id, still.id, still.id] })).rejects.toMatchObject({ status: 400, code: "input_not_allowed" });
+  });
+
   it("refuses operator operations without the operator role", async () => {
     const overview = OPERATIONS.find((operation) => operation.name === "operator_overview")!;
     await expect(overview.run(base, {})).rejects.toBeInstanceOf(ApiError);
@@ -385,7 +408,12 @@ describe("public API operations", () => {
     const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run(base, input);
     const studio = (await run("list_studio_mediums", {})) as Array<{ kind: string; modes: Array<{ value: string; available: boolean; needs_input: boolean }> }>;
     expect(studio.map((medium) => medium.kind)).toEqual(["video", "image", "audio"]);
-    expect(studio[0]!.modes.find((mode) => mode.value === "edit")).toMatchObject({ needs_input: true, available: false });
+    expect(studio[0]!.modes.find((mode) => mode.value === "edit")).toMatchObject({
+      needs_input: true,
+      available: false,
+      input_app: null,
+      inputs: [{ role: "source", label: "Source video", accepts: ["video"], required: true }, { role: "reference", label: "Guide image", accepts: ["image"], required: false }],
+    });
     expect(await run("quote_generation", { kind: "video", app: "text-to-video", duration_seconds: "10", resolution: "1080p" })).toEqual({ credits: 176 });
     expect(await run("quote_generation", { kind: "image", app: "text-to-image" })).toEqual({ credits: 4 });
   });

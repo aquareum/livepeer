@@ -1,3 +1,4 @@
+import { madeFrom, stillFrom } from "../generation-inputs";
 import type { Generation, MediaItem } from "../types";
 import { shared, type Owner } from "./shared";
 import { MOCK_SHOWCASE } from "./showcase";
@@ -57,20 +58,21 @@ function keep(item: MediaItem, owner: Owner | null): void {
 /** Finished generations are saved to the library. */
 export function addGenerationToLibrary(generation: Generation, owner: Owner | null = null): void {
   if (added.some((item) => item.id === `med_${generation.id}`)) return;
+  const from = madeFrom(generation.inputs);
   const words = generation.request.prompt.split(/\s+/).slice(0, 6).join(" ");
   keep({
     id: `med_${generation.id}`,
     kind: generation.request.kind,
     source: "generation",
     title: words.length < generation.request.prompt.length ? `${words}…` : words,
-    description: generation.request.prompt,
+    description: from ? `${from} ${generation.request.prompt}` : generation.request.prompt,
     tags: [],
     app: generation.request.app,
     prompt: generation.request.prompt,
     aspect: generation.request.aspect,
     duration_seconds: generation.request.duration_seconds,
     created_at: generation.created_at,
-    image: generation.request.first_frame ?? null,
+    image: stillFrom(generation.inputs),
     artwork: generation.artwork,
     made_by: null,
   }, owner);

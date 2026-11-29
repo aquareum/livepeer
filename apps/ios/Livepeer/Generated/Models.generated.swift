@@ -733,7 +733,10 @@ struct Generation: Codable, Sendable, Hashable {
     var id: String
     var state: GenerationState
     var progress: Double
+    /// Exactly what was asked for.
     var request: GenerationRequest
+    /// The request's inputs, each with its title and still. Empty for a job made from words alone.
+    var inputs: [GenerationInput]
     var creditsCharged: Double
     var createdAt: String
     var artwork: MockArtwork
@@ -743,6 +746,7 @@ struct Generation: Codable, Sendable, Hashable {
         case state
         case progress
         case request
+        case inputs
         case creditsCharged = "credits_charged"
         case createdAt = "created_at"
         case artwork
@@ -798,6 +802,12 @@ struct GenerationRequest: Codable, Sendable, Hashable {
     var negativePrompt: String?
     /// Image-to-video only: the image the shot starts from, such as a character's portrait.
     var firstFrame: String?
+    /// Image-to-video only: the image the shot ends on.
+    var lastFrame: String?
+    /// Images the result should follow: a subject, a place, a style.
+    var references: [String]?
+    /// The video or picture to change. Video-to-video and image-edit can't run without one.
+    var source: String?
 
     enum CodingKeys: String, CodingKey {
         case kind
@@ -808,6 +818,9 @@ struct GenerationRequest: Codable, Sendable, Hashable {
         case resolution
         case negativePrompt = "negative_prompt"
         case firstFrame = "first_frame"
+        case lastFrame = "last_frame"
+        case references
+        case source
     }
 }
 
@@ -815,6 +828,49 @@ enum MediaKind: String, Codable, Sendable, Hashable, CaseIterable {
     case video = "video"
     case image = "image"
     case audio = "audio"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+enum GenerationInputKind: String, Codable, Sendable, Hashable, CaseIterable {
+    case image = "image"
+    case video = "video"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// One input a generation was made from, described for a tile when the job was made.
+struct GenerationInput: Codable, Sendable, Hashable {
+    var role: GenerationInputRole
+    /// The library item, or null for an input given as an address.
+    var mediaId: String?
+    var kind: GenerationInputKind
+    var title: String
+    /// A still of it, when there is one.
+    var image: String?
+
+    enum CodingKeys: String, CodingKey {
+        case role
+        case mediaId = "media_id"
+        case kind
+        case title
+        case image
+    }
+}
+
+enum GenerationInputRole: String, Codable, Sendable, Hashable, CaseIterable {
+    case firstFrame = "first_frame"
+    case lastFrame = "last_frame"
+    case reference = "reference"
+    case source = "source"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
 
@@ -1867,8 +1923,10 @@ struct StudioMode: Codable, Sendable, Hashable {
     /// Some compute operator offers it right now; without one, Generate stays off.
     var available: Bool
     var durations: [Double]?
-    /// The inputs the mode takes beside the words, such as "First frame".
-    var inputs: [String]
+    /// The inputs the mode takes beside the words. Empty when nothing on offer can take one.
+    var inputs: [StudioSlot]
+    /// The capability a draft runs once it has an input, when that isn't `app`. Null otherwise.
+    var inputApp: String?
     /// The mode only makes sense with an input (a source to edit, references to follow).
     var needsInput: Bool
 
@@ -1881,8 +1939,29 @@ struct StudioMode: Codable, Sendable, Hashable {
         case available
         case durations
         case inputs
+        case inputApp = "input_app"
         case needsInput = "needs_input"
     }
+}
+
+enum StudioSlotAccepts: String, Codable, Sendable, Hashable, CaseIterable {
+    case image = "image"
+    case video = "video"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// One place in a studio mode for an input: what it is for and what it takes.
+struct StudioSlot: Codable, Sendable, Hashable {
+    var role: GenerationInputRole
+    var label: String
+    var accepts: [StudioSlotAccepts]
+    /// Generate stays off until this one is filled.
+    var required: Bool
 }
 
 /// Leave to send one file: where to send its bytes, how, and until when.

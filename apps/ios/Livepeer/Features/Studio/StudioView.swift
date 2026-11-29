@@ -53,11 +53,14 @@ struct StudioView: View {
     private struct QuoteKey: Equatable {
         let kind: MediaKind
         let mode: String
+        /// The capability changes when a draft that works from words gets an input.
+        let hasInput: Bool
         let duration: Double?
         let resolution: String?
         init(kind: MediaKind, draft: StudioDraft) {
             self.kind = kind
             mode = draft.mode
+            hasInput = draft.hasInput
             duration = draft.durationSeconds
             resolution = draft.resolution
         }
@@ -103,6 +106,11 @@ struct StudioView: View {
             .disabled(!ready)
             .sensoryFeedback(.impact(weight: .light), trigger: studio.results.count)
 
+            if studio.mode?.available == true, studio.sending != nil || studio.missing != nil {
+                Text(studio.sending != nil ? "Generate turns on when the upload finishes." : "Add \(studio.missing?.named ?? "an input") to generate.")
+                    .text(.caption)
+                    .foregroundStyle(palette.mutedForeground)
+            }
             if studio.mode?.available == false {
                 Text("No compute operator on the network is offering \(studio.mode?.app.replacingOccurrences(of: "-", with: " ") ?? "this") right now. You can still write your draft; Generate turns on when one comes online.")
                     .text(.caption)
@@ -117,7 +125,7 @@ struct StudioView: View {
         }
     }
 
-    private var ready: Bool { studio.mode?.available == true && studio.draft.canGenerate && !studio.generating && !short }
+    private var ready: Bool { studio.ready && !short }
 
     /// Results, newest first. Each renders in place; a long press reuses its words.
     @ViewBuilder private var stage: some View {
@@ -167,11 +175,18 @@ private struct DraftCard: View {
                     ForEach(studio.modes, id: \.value) { Text($0.label).tag($0.value) }
                 }
                 .pickerStyle(.segmented)
+                // Each medium has its own modes, and not the same number of them: a control carried over from
+                // another medium would be asked for a segment it no longer has.
+                .id(studio.kind)
+            }
+
+            if !studio.slots.isEmpty {
+                SlotRow().transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
 
             ZStack(alignment: .topLeading) {
                 if studio.draft.prompt.isEmpty {
-                    Text(studio.mode?.wordsPlaceholder ?? "").text(.lead).foregroundStyle(palette.subtleForeground).accessibilityHidden(true)
+                    Text((studio.slots.isEmpty ? studio.mode?.wordsPlaceholder : studio.mode?.placeholder) ?? "").text(.lead).foregroundStyle(palette.subtleForeground).accessibilityHidden(true)
                 }
                 TextField("", text: $studio.draft.prompt, axis: .vertical)
                     .lineLimit(4...10)

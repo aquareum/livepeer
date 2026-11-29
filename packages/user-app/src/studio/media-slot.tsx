@@ -1,78 +1,186 @@
 "use client";
 
-import { cn } from "@livepeer/ui";
-import { X, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import type { MediaItem } from "@livepeer/api-client/types";
+import { Sheet, cn } from "@livepeer/ui";
+import { Film, RotateCw, Upload, X } from "lucide-react";
+import { useRef, useState } from "react";
 
-export interface MediaSlotProps {
-  label: string;
-  icon: LucideIcon;
-  accept: string;
-  compact?: boolean;
+import { MediaStill } from "../media/media-still";
+import { fillSlot, type SlotInput, type SlotSpec } from "./mediums";
+
+/** How a signed-in person fills a slot. A guest has neither, and is asked to sign in. */
+export interface SlotSources {
+  /** Loads the person's library. */
+  loadLibrary: () => Promise<MediaItem[]>;
+  /** Sends a file from this device to the library and answers with the item. Throws an Error whose message says why not. */
+  upload: (file: File) => Promise<MediaItem>;
 }
 
-/** A drop target for one input. Shows what was chosen in place of the prompt to choose. */
-export function MediaSlot({ label, icon: Icon, accept, compact = false }: MediaSlotProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const [preview, setPreview] = useState<{ url: string; name: string; isImage: boolean } | null>(null);
+export interface MediaSlotProps {
+  slot: SlotSpec;
+  value: SlotInput | null;
+  onChange: (value: SlotInput | null) => void;
+  /** Told when a file starts and stops being sent, so Generate can wait for it. */
+  onSending: (sending: boolean) => void;
+  sources?: SlotSources | undefined;
+  /** Called when a guest presses the slot. */
+  onGuest?: (() => void) | undefined;
+}
 
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview.url);
-    };
-  }, [preview]);
+const ACCEPT: Record<"image" | "video", string> = { image: "image/jpeg,image/png,image/webp", video: "video/mp4,video/quicktime,video/webm" };
+const wants = (slot: SlotSpec): string => (slot.accepts.length > 1 ? "picture or video" : slot.accepts[0] === "video" ? "video" : "picture");
 
-  const choose = (file: File | undefined) => {
-    if (!file) return;
-    setPreview({ url: URL.createObjectURL(file), name: file.name, isImage: file.type.startsWith("image/") });
+/**
+ * One input of a draft. A file dropped or chosen here goes to the library first, then onto the request by its
+ * id, as an attachment in chat does. Something already in the library is chosen from the same tray.
+ */
+export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest }: MediaSlotProps) {
+  const { label, icon: Icon, compact = false } = slot;
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [library, setLibrary] = useState<MediaItem[] | null>(null);
+  const [libraryFailed, setLibraryFailed] = useState(false);
+  const [sending, setSending] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ file: File; why: string } | null>(null);
+
+  const open = async () => {
+    if (!sources) return onGuest?.();
+    setPicking(true);
+    setLibraryFailed(false);
+    try {
+      setLibrary((await sources.loadLibrary()).filter((item) => fillSlot(slot, item) !== null));
+    } catch {
+      setLibraryFailed(true);
+    }
   };
 
+  const send = async (file: File | undefined) => {
+    if (!file) return;
+    if (!sources) return onGuest?.();
+    const kind = file.type.startsWith("video/") ? "video" : file.type.startsWith("image/") ? "image" : null;
+    if (!kind || !slot.accepts.includes(kind)) {
+      setFailed(null);
+      setPicking(false);
+      return setFailed({ file, why: `This takes a ${wants(slot)}.` });
+    }
+    setPicking(false);
+    setFailed(null);
+    setSending(file.name);
+    onSending(true);
+    try {
+      onChange(fillSlot(slot, await sources.upload(file)));
+    } catch (cause) {
+      setFailed({ file, why: cause instanceof Error ? cause.message : "That file didn't upload. Try again." });
+    } finally {
+      setSending(null);
+      onSending(false);
+    }
+  };
+
+  const name = label.toLowerCase();
   return (
     <div
       className={cn(
-        "group relative flex-1 overflow-hidden rounded-media border border-dashed border-input bg-muted transition-[border-color,background-color] duration-200 hover:border-ring hover:bg-hover",
+        "group relative min-w-0 flex-1 overflow-hidden rounded-media border bg-muted transition-[border-color,background-color] duration-200",
+        value ? "border-hairline" : failed ? "border-dashed border-destructive/60" : "border-dashed border-input hover:border-ring hover:bg-hover",
         compact ? "h-[72px]" : "h-[104px]",
       )}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
-        choose(event.dataTransfer.files[0]);
+        void send(event.dataTransfer.files[0]);
       }}
     >
-      <input
-        ref={inputRef}
-        type="file"
-        accept={accept}
-        className="sr-only"
-        tabIndex={-1}
-        onChange={(event) => choose(event.target.files?.[0])}
-      />
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        aria-label={preview ? `${label}: ${preview.name}. Press to replace.` : `Add ${label.toLowerCase()}`}
-        className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-muted-foreground transition-colors group-hover:text-foreground"
-      >
-        {preview?.isImage ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a local object URL preview
-          <img src={preview.url} alt="" className="absolute inset-0 size-full object-cover" />
-        ) : (
-          <>
-            <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
-            <span className="max-w-full truncate px-2 text-caption font-medium">{preview?.name ?? label}</span>
-          </>
-        )}
-      </button>
-      {preview ? (
+      <input ref={fileRef} type="file" accept={slot.accepts.map((kind) => ACCEPT[kind]).join(",")} className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => { void send(event.target.files?.[0]); event.target.value = ""; }} />
+      {sending ? (
+        <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
+          <Upload className="size-[18px] animate-breathe" strokeWidth={1.75} aria-hidden />
+          <span className="max-w-full truncate px-2 text-caption font-medium">Uploading {sending}…</span>
+        </div>
+      ) : failed ? (
+        <button type="button" onClick={() => void send(failed.file)} aria-label={`${label} didn't upload. ${failed.why} Press to try again.`} className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center text-destructive">
+          <RotateCw className="size-4" strokeWidth={1.75} aria-hidden />
+          <span role="alert" className="line-clamp-2 text-[11px] font-medium leading-tight">{failed.why}</span>
+        </button>
+      ) : (
         <button
           type="button"
-          onClick={() => setPreview(null)}
-          aria-label={`Remove ${label.toLowerCase()}`}
+          onClick={() => void open()}
+          aria-label={value ? `${label}: ${value.title}. Press to replace.` : `Add ${name}${slot.required ? ", needed to generate" : ""}`}
+          className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-muted-foreground transition-colors group-hover:text-foreground"
+        >
+          {value?.image ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a library still; the slot reserves its size
+            <img src={value.image} alt="" className="absolute inset-0 size-full object-cover" />
+          ) : value ? (
+            <>
+              <Film className="size-[18px] text-foreground" strokeWidth={1.75} aria-hidden />
+              <span className="max-w-full truncate px-2 text-caption font-medium text-foreground">{value.title}</span>
+            </>
+          ) : (
+            <>
+              <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
+              <span className="max-w-full truncate px-2 text-caption font-medium">{label}</span>
+            </>
+          )}
+        </button>
+      )}
+      {value || failed ? (
+        <button
+          type="button"
+          onClick={() => {
+            setFailed(null);
+            onChange(null);
+          }}
+          aria-label={`Remove ${name}`}
           className="absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md transition-transform active:scale-[0.92]"
         >
           <X className="size-3.5" />
         </button>
       ) : null}
+
+      <Sheet open={picking} onOpenChange={setPicking} title={`Add ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`} description={`A ${wants(slot)} from this device joins your library first, so you can use it again.`}>
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-field border border-border bg-card text-body font-medium text-foreground transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.97]"
+        >
+          <Upload className="size-4" aria-hidden />
+          Upload from this device
+        </button>
+        <p className="mb-2 mt-4 text-caption font-medium text-muted-foreground">From your library</p>
+        {libraryFailed ? (
+          <p role="alert" className="text-body text-destructive">Your library didn't load. Close this and try again.</p>
+        ) : library === null ? (
+          <div className="grid grid-cols-3 gap-2" aria-busy>
+            {Array.from({ length: 6 }, (_, index) => (
+              <span key={index} className="aspect-video animate-breathe rounded-field bg-secondary" />
+            ))}
+          </div>
+        ) : library.length === 0 ? (
+          <p className="text-body text-muted-foreground">No {wants(slot)}s in your library yet. Upload one, or make one in the studio.</p>
+        ) : (
+          <ul className="grid max-h-[50dvh] grid-cols-3 gap-2 overflow-y-auto">
+            {library.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  aria-label={item.title}
+                  aria-pressed={value?.id === item.id}
+                  onClick={() => {
+                    onChange(fillSlot(slot, item));
+                    setPicking(false);
+                  }}
+                  className={cn("relative block aspect-video w-full overflow-hidden rounded-field ring-1 ring-hairline transition-transform duration-200 active:scale-[0.97]", value?.id === item.id && "ring-2 ring-foreground")}
+                >
+                  <MediaStill image={item.image} artwork={item.artwork} still />
+                  <span className="absolute inset-x-1.5 bottom-1 truncate text-left text-[11px] font-medium text-white">{item.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Sheet>
     </div>
   );
 }

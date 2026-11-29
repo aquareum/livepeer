@@ -262,7 +262,7 @@ fun CastTray(support: ComposerSupport, draft: Draft, onDraft: (Draft) -> Unit, d
 
 /** A grid inside a tray, which already scrolls: rows of [columns] cells. */
 @Composable
-private fun <T> Grid(items: List<T>, columns: Int, cell: @Composable (T) -> Unit) {
+internal fun <T> Grid(items: List<T>, columns: Int, cell: @Composable (T) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (row in items.chunked(columns)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -275,7 +275,7 @@ private fun <T> Grid(items: List<T>, columns: Int, cell: @Composable (T) -> Unit
 
 /** A picker grid's shape while it loads. */
 @Composable
-private fun Skeleton(aspect: Float) {
+internal fun Skeleton(aspect: Float) {
     val palette = LocalPalette.current
     Grid(List(6) { it }, columns = 3) { Box(Modifier.fillMaxWidth().aspectRatio(aspect).background(palette.card, RoundedCornerShape(Radius.Field.dp)).breathing()) }
 }

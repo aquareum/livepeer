@@ -81,6 +81,8 @@ import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.PrimaryButton
 import org.livepeer.app.shell.EmptyState
 import org.livepeer.app.design.LocalPalette
+import org.livepeer.app.studio.inputStill
+import org.livepeer.app.design.MediaStill
 import org.livepeer.app.design.aspectRatio
 import org.livepeer.app.design.breathing
 import org.livepeer.app.design.pressable
@@ -324,7 +326,9 @@ fun GenerationTile(generation: Generation?, aspect: String) {
         if (generation == null) {
             Box(Modifier.fillMaxSize().background(palette.card).breathing())
         } else {
-            Artwork(
+            // Made from an input, it shows that: the source it changes, or the frame it starts from.
+            MediaStill(
+                generation.inputStill,
                 generation.artwork,
                 Modifier.fillMaxSize().breathing(rendering).blur(if (rendering) 18.dp else 0.dp).graphicsLayer {
                     alpha = if (failed) 0.35f else 1f

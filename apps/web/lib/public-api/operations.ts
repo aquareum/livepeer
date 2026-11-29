@@ -142,6 +142,13 @@ const REFUSED: Record<string, number> = { too_large: 413, unsupported_type: 415,
  * caller with no library of their own, and 503 when the instance has nowhere to keep files. The refusal is told by its name, not its class: this file is also
  * read by the client generator, which imports only types.
  */
+/** A generation's input the API client refused, as an answer a client can act on by its code. */
+function inputError(cause: unknown): unknown {
+  if (!(cause instanceof Error) || cause.name !== "InputRefused") return cause;
+  const code = (cause as Error & { code?: string }).code;
+  return new ApiError(code === "input_not_found" ? 404 : 400, cause.message, code);
+}
+
 function uploadError(cause: unknown): unknown {
   if (cause instanceof Error && cause.name === "StorageUnavailable") return new ApiError(503, "Storage isn't answering. Try again in a moment.", "uploads_unavailable");
   if (!(cause instanceof Error) || cause.name !== "UploadRefused") return cause;
@@ -484,26 +491,36 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "create_generation",
-    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation.",
+    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
     method: "POST",
     path: "/generations",
     output: "Generation",
     input: object(
-      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: text("What to make"), aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: ["720p", "1080p", null] }, negative_prompt: text("What to leave out") },
+      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: text("What to make"), aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: ["720p", "1080p", null] }, negative_prompt: text("What to leave out"), first_frame: text("Library id of the image a video starts from"), last_frame: text("Library id of the image a video ends on"), references: { type: "array", items: { type: "string" }, description: "Library ids of images to follow" }, source: text("Library id of the video or picture to change") },
       ["kind", "app", "prompt"],
     ),
-    run: async ({ client }, input) =>
-      (
-        await client.createGeneration({
-          kind: input.kind as "video" | "image" | "audio",
-          app: str(input, "app"),
-          prompt: str(input, "prompt"),
-          aspect: (input.aspect as "16:9" | "9:16" | "1:1" | undefined) ?? "16:9",
-          duration_seconds: typeof input.duration_seconds === "number" ? input.duration_seconds : input.kind === "image" ? null : 5,
-          resolution: input.kind === "video" ? ((input.resolution as "720p" | "1080p" | undefined) ?? "720p") : null,
-          ...(input.negative_prompt ? { negative_prompt: str(input, "negative_prompt") } : {}),
-        })
-      ).data,
+    run: async ({ client }, input) => {
+      const references = Array.isArray(input.references) ? input.references.filter((entry): entry is string => typeof entry === "string" && entry.length > 0) : [];
+      try {
+        return (
+          await client.createGeneration({
+            kind: input.kind as "video" | "image" | "audio",
+            app: str(input, "app"),
+            prompt: str(input, "prompt"),
+            aspect: (input.aspect as "16:9" | "9:16" | "1:1" | undefined) ?? "16:9",
+            duration_seconds: typeof input.duration_seconds === "number" ? input.duration_seconds : input.kind === "image" ? null : 5,
+            resolution: input.kind === "video" ? ((input.resolution as "720p" | "1080p" | undefined) ?? "720p") : null,
+            ...(input.negative_prompt ? { negative_prompt: str(input, "negative_prompt") } : {}),
+            ...(input.first_frame ? { first_frame: str(input, "first_frame") } : {}),
+            ...(input.last_frame ? { last_frame: str(input, "last_frame") } : {}),
+            ...(references.length > 0 ? { references } : {}),
+            ...(input.source ? { source: str(input, "source") } : {}),
+          })
+        ).data;
+      } catch (cause) {
+        throw inputError(cause);
+      }
+    },
   },
   { name: "get_generation", description: "Check a generation's state and progress.", method: "GET", path: "/generations/{id}", output: "Generation", input: object({ id: text("Generation id") }, ["id"]), run: async ({ client }, input) => found((await client.getGeneration(str(input, "id"))).data, "Generation") },
   { name: "list_conversations", description: "List the user's conversations with the agent, newest first.", method: "GET", path: "/conversations", output: ["ConversationSummary"], input: object({}), run: async ({ client }) => (await client.listConversations()).data },

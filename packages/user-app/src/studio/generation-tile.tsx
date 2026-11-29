@@ -1,5 +1,6 @@
 "use client";
 
+import { stillFrom } from "@livepeer/api-client/generation-inputs";
 import type { Generation } from "@livepeer/api-client/types";
 import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
 import { Clapperboard, Download, Play, RotateCcw } from "lucide-react";
@@ -91,7 +92,7 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, caption = 
           style={{ filter: `blur(${blur}px) saturate(${done ? 1 : 0.7})`, transform: done ? "scale(1)" : "scale(1.12)" }}
         >
           {/* A shot that starts from an image, such as a character's portrait, shows that frame. */}
-          <MediaStill image={generation.request.first_frame ?? null} artwork={generation.artwork} still={!done} eager />
+          <MediaStill image={stillFrom(generation.inputs)} artwork={generation.artwork} still={!done} eager />
         </div>
 
         {done ? (

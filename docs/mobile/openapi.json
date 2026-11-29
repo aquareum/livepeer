@@ -1103,7 +1103,7 @@
     "/generations": {
       "post": {
         "operationId": "create_generation",
-        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation.",
+        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1150,6 +1150,25 @@
                   "negative_prompt": {
                     "type": "string",
                     "description": "What to leave out"
+                  },
+                  "first_frame": {
+                    "type": "string",
+                    "description": "Library id of the image a video starts from"
+                  },
+                  "last_frame": {
+                    "type": "string",
+                    "description": "Library id of the image a video ends on"
+                  },
+                  "references": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Library ids of images to follow"
+                  },
+                  "source": {
+                    "type": "string",
+                    "description": "Library id of the video or picture to change"
                   }
                 },
                 "required": [
@@ -4811,7 +4830,15 @@
             "type": "number"
           },
           "request": {
-            "$ref": "#/components/schemas/GenerationRequest"
+            "$ref": "#/components/schemas/GenerationRequest",
+            "description": "Exactly what was asked for."
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationInput"
+            },
+            "description": "The request's inputs, each with its title and still. Empty for a job made from words alone."
           },
           "credits_charged": {
             "type": "number"
@@ -4828,6 +4855,7 @@
           "state",
           "progress",
           "request",
+          "inputs",
           "credits_charged",
           "created_at",
           "artwork"
@@ -4889,6 +4917,21 @@
           "first_frame": {
             "type": "string",
             "description": "Image-to-video only: the image the shot starts from, such as a character's portrait."
+          },
+          "last_frame": {
+            "type": "string",
+            "description": "Image-to-video only: the image the shot ends on."
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Images the result should follow: a subject, a place, a style."
+          },
+          "source": {
+            "type": "string",
+            "description": "The video or picture to change. Video-to-video and image-edit can't run without one."
           }
         },
         "required": [
@@ -4907,6 +4950,56 @@
           "video",
           "image",
           "audio"
+        ]
+      },
+      "GenerationInput": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/GenerationInputRole"
+          },
+          "media_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library item, or null for an input given as an address."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A still of it, when there is one."
+          }
+        },
+        "required": [
+          "role",
+          "media_id",
+          "kind",
+          "title",
+          "image"
+        ],
+        "additionalProperties": false,
+        "description": "One input a generation was made from, described for a tile when the job was made."
+      },
+      "GenerationInputRole": {
+        "type": "string",
+        "enum": [
+          "first_frame",
+          "last_frame",
+          "reference",
+          "source"
         ]
       },
       "Grant": {
@@ -6730,9 +6823,16 @@
           "inputs": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/StudioSlot"
             },
-            "description": "The inputs the mode takes beside the words, such as \"First frame\"."
+            "description": "The inputs the mode takes beside the words. Empty when nothing on offer can take one."
+          },
+          "input_app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The capability a draft runs once it has an input, when that isn't `app`. Null otherwise."
           },
           "needs_input": {
             "type": "boolean",
@@ -6748,10 +6848,44 @@
           "available",
           "durations",
           "inputs",
+          "input_app",
           "needs_input"
         ],
         "additionalProperties": false,
         "description": "One way of working in a studio medium, resolved against what the network offers right now."
+      },
+      "StudioSlot": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/GenerationInputRole"
+          },
+          "label": {
+            "type": "string"
+          },
+          "accepts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "image",
+                "video"
+              ]
+            }
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Generate stays off until this one is filled."
+          }
+        },
+        "required": [
+          "role",
+          "label",
+          "accepts",
+          "required"
+        ],
+        "additionalProperties": false,
+        "description": "One place in a studio mode for an input: what it is for and what it takes."
       },
       "UploadTicket": {
         "type": "object",
