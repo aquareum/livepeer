@@ -4,9 +4,13 @@
 //   railway config apply                     # the app, its database and its uploads bucket, on sample data
 //   LIVEPEER_NETWORK=1 railway config apply  # the same, with the engine, discovery and payment services
 //
+// The instance's own config (its name, domain, sign-in, features) is instance.config.json at the repository
+// root, the file Compose uses, when there is one. It is git-ignored and holds no secret. Without it the app
+// runs the built-in `full` preset. LIVEPEER_INSTANCE_CONFIG names another file.
+//
 // No secret is written here. A secret variable is `preserve()`, which keeps whatever value Railway already
 // holds, and the value is put there once with `railway variable set` (docs/railway.md, section 5).
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { bucket, defineRailway, image, postgres, preserve, project, ref, service, volume } from "railway/iac";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -22,6 +26,10 @@ const orchestrators = read("../deploy/config/orchestrators.txt")
   .map((line) => line.trim())
   .filter((line) => line !== "" && !line.startsWith("#"))
   .join(",");
+
+// One line of JSON for the app, or nothing when the instance has no config of its own.
+const instanceConfigUrl = new URL(process.env.LIVEPEER_INSTANCE_CONFIG ?? "../instance.config.json", import.meta.url);
+const instanceConfig = existsSync(instanceConfigUrl) ? JSON.stringify(JSON.parse(readFileSync(instanceConfigUrl, "utf8"))) : null;
 
 const network = process.env.LIVEPEER_NETWORK === "1";
 const region = process.env.LIVEPEER_RAILWAY_REGION ?? "us-east4-eqdc4a";
@@ -39,8 +47,10 @@ export default defineRailway(() => {
     healthcheck: "/api/health",
     env: {
       PORT: "3000",
-      INSTANCE_CONFIG: "/app/presets/full.json",
+      ...(instanceConfig ? { INSTANCE_CONFIG_JSON: instanceConfig } : { INSTANCE_CONFIG: "/app/presets/full.json" }),
       SESSION_SECRET: preserve(),
+      // Only read when sign-in is a real identity provider that needs one.
+      OIDC_CLIENT_SECRET: preserve(),
       DATABASE_URL: db.env.DATABASE_URL,
       // Railway's buckets are private, so files pass through the app's own address.
       S3_BUCKET: ref(media, "BUCKET"),
