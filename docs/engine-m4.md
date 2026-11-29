@@ -145,6 +145,10 @@ at mobile width, reviewed against `docs/design-brief.md`.
 - Does a tenant admin key report its own tenant, so D3 holds without a new variable?
 - Is topping up a tenant's grant meant to stay a clearinghouse admin's act on the private listener (D1)?
 - Does the engine now publish images, or do we keep building it (R6)?
+- An instance could make several grants before, to keep separate pools of funding with their own names
+  and totals, and choose which one new accounts draw from. A tenant now has exactly one. Is a second
+  pool inside one tenant planned, or is a second tenant the intended way to get one? The project owner
+  expects an instance's owner to be able to make grants.
 
 ## 8. What this does not do
 
