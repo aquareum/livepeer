@@ -1,0 +1,159 @@
+# Railway: a whole instance on one service
+
+Decided on 29 November 2026. Railway is where the project's own hosted instance runs and the path we show
+people who want a full instance, with a real engine, without looking after a server. The Compose bundle
+stays the reference for what runs and how the services are configured. This document is the plan, and
+section 9 records what each built slice changed from it.
+
+## 1. Why Railway
+
+We compared a plain server, Fly.io, Render and Railway against one goal. A person's own coding agent
+should be able to bring up everything from this repository on one service.
+
+- The whole project is one file in the repository, `.railway/railway.ts`, which an agent applies with
+  `railway config plan` and `railway config apply`. Both print JSON.
+- Railway ships its own agent skill and MCP server (`railway setup agent`), and nearly every command takes
+  `--json`.
+- It has Postgres, volumes, a private network and S3-compatible buckets, so nothing has to live elsewhere.
+- A destructive change needs an extra flag from a non-interactive caller, and plans hide secret values.
+
+What it costs us is in section 3. The alternatives and why they lost are in section 8.
+
+## 2. What runs
+
+| Service | Image | Public | State | Notes |
+| --- | --- | --- | --- | --- |
+| `app` | this repository's app image | Yes, a Railway domain or the person's own | none of its own | Migrations run as the pre-deploy command |
+| `db` | Railway Postgres | No | Railway's volume | The instance's own state |
+| `media` | Railway bucket | No | the bucket | Uploads. Buckets are private, so files pass through the app (`S3_PUBLIC_ENDPOINT=app`) |
+| `engine` | the pinned engine | No | a volume at `/data` | `lpb serve` |
+| `discovery` | the pinned engine | No | none | `lpb discovery`, with the orchestrator list from a variable |
+| `paid` | `livepeer-paid` (section 3) | No | a volume at `/data` | Clearinghouse Batteries and the signer in one container |
+
+Services reach each other at `<service>.railway.internal`. Only `app` gets a public address.
+
+In mock-only mode only `app`, `db` and `media` are needed. That is the first thing a person sees, as with
+the Compose bundle, and the three network services are added when they connect the real network.
+
+## 3. The combined payment image
+
+In the Compose bundle the signer shares the payment provider's network namespace and its volume, and both
+read config and key files mounted from disk. A Railway service is one container with its own network and
+at most one volume, and it has no file mounts. So the two run in one image, `livepeer-paid`.
+
+- `deploy/images/paid/Dockerfile` copies the two programs out of the images the bundle already builds from
+  the pinned commits. No upstream code is copied into this repository.
+- `deploy/images/paid/entrypoint.sh` writes the files both programs expect under `/run/secrets` from
+  environment variables, starts the payment provider, waits for it to be ready, starts the signer, and
+  exits if either one stops so the platform restarts the pair.
+- The config files are the bundle's own (`deploy/config/clearinghouse.toml` and `signer.toml`), copied in
+  at build time, so there is one copy of each setting.
+- `deploy/images/docker-bake.hcl` builds the engine, the payment provider, the signer and `livepeer-paid`
+  from the pins in `release.config.json`.
+
+The image also runs anywhere else that gives a service one container, Render included.
+
+Variables the image reads:
+
+| Variable | What it is |
+| --- | --- |
+| `RPC_URL` | An Arbitrum One RPC address |
+| `KEYSTORE_JSON` or `KEYSTORE_JSON_B64` | The signer's keystore file, as it is or as base64 on one line |
+| `KEYSTORE_PASSWORD` | Its password |
+| `BATTERIES_OPERATOR_TOKEN`, `BATTERIES_ENGINE_TOKEN`, `BATTERIES_GRANT_DESK_TOKEN` | The payment provider's management credentials. The engine is given the second and third |
+| `SIGNER_WEBHOOK_TOKEN` | What the signer presents to the payment provider |
+| `KAFKA_ACCOUNTING_SECRET`, `KAFKA_PRODUCER_SECRET` | The two sides of the signing-event feed |
+| `PAYER_ADDRESS` | Optional. Read from the keystore when empty |
+
+## 4. Images
+
+Railway builds from a branch, not a commit, and only from repositories a project member can push to. So
+every service runs a published image.
+
+| Image | Built from | Published by |
+| --- | --- | --- |
+| `livepeer` | this repository | this repository's CI |
+| `livepeer-engine` | the engine repository at its pin | this repository's CI, until the engine publishes its own |
+| `livepeer-paid` | the payment provider and signer at their pins | this repository's CI |
+
+The registry, organisation and pins come from `release.config.json`, as they do for Compose.
+
+## 5. Secrets
+
+The project file never holds a secret. Each secret variable is written as `preserve()`, which keeps
+whatever value Railway already has, and the value is put there once with `railway variable set --stdin`.
+
+- Generated by the agent, never shown: `SESSION_SECRET`, the six payment credentials in section 3,
+  `LPB_SECRET_KEY`, `OPERATOR_API_TOKEN` when wanted.
+- Issued by the engine on first start and stored the same way: `ENGINE_ADMIN_TOKEN` (`lpb bootstrap-admin`)
+  and `ENGINE_READER_TOKEN` (an auditor key).
+- Entered by the person: `KEYSTORE_JSON`, `KEYSTORE_PASSWORD`, `RPC_URL`, and `OIDC_CLIENT_SECRET` when
+  sign-in is a real identity provider. They type these into Railway's own variable editor or pipe them to
+  `railway variable set --stdin` themselves. An agent never reads the keystore.
+
+## 6. The flow
+
+| # | Step | Who |
+| --- | --- | --- |
+| 1 | A Railway account, and `railway login` | Person |
+| 2 | `railway init`, then `railway config apply` for the mock-only project: `app`, `db`, `media` | Agent |
+| 3 | `railway domain` for the app, and the first owner signs in | Agent, then Person |
+| 4 | Real sign-in, as in the runbook's A5 | Person, then Agent |
+| 5 | The keystore, its password and the RPC address | Person |
+| 6 | Generate the remaining secrets, apply the network services, issue the engine's keys | Agent |
+| 7 | A grant and what new accounts start with, in the console | Person |
+
+A `./livepeer deploy railway` command will wrap steps 2, 3 and 6 with `--json` output, so the runbook's
+Railway path is a handful of commands.
+
+## 7. Open before any key is funded
+
+- **Railway's policy.** It forbids mining and says nothing about a service that holds a signing key. Ask
+  Railway in writing first.
+- **Key custody.** The keystore sits in a Railway variable. Use a wallet that holds only what the instance
+  needs.
+- **Plan limits.** The trial allows five services at 1 GB each. A full instance needs the Hobby plan.
+- **One volume, one copy.** The payment records and the signer's outbox are on one volume. Railway backs
+  volumes up on a schedule. A restore has not been tried.
+- **Volume and downtime.** A service with a volume restarts with a short gap on each deploy.
+- **A new project from the file.** The docs describe applying to a linked project, so `railway init` comes
+  first.
+- **The network profile has never been run here**, on Compose or anywhere else. Expect the first start to
+  need debugging.
+
+## 8. What we looked at and didn't choose
+
+- **A plain server.** Runs the Compose file unchanged and stays the reference path in the runbook. Not
+  chosen as the path we show first, because it leaves the person with a machine to patch.
+- **Fly.io.** The only platform that runs the signer beside the payment provider without a combined
+  image. No single file for the whole project, and the weakest company signals of the three.
+- **Render.** One `render.yaml` and a deploy button, and the best-known name. Its agent tooling can't
+  create private services or image-backed ones, and applying a Blueprint from the command line is early
+  access. The combined image runs there, so a `render.yaml` can follow.
+- **Vercel.** Runs the app only. Kept for preview deployments.
+
+## 9. Built so far
+
+**Slice 1, the images (29 November 2026).**
+
+- `deploy/images/paid/` is the combined image and `deploy/images/docker-bake.hcl` builds it with the app
+  and the engine. `deploy/images/pins.mjs` prints the pins the build reads from `release.config.json`.
+- `.github/workflows/images.yml` publishes all three on a push to `main`. The engine and the payment image
+  are rebuilt only when a pin or their own files change. It has not run yet.
+- Tried locally on an arm64 build. With a variable missing the container names it and exits. With every
+  variable set and a made-up keystore, the payment provider starts and answers `/readyz`, the signer
+  starts, refuses the keystore, and the container exits, which is the pair stopping together as intended.
+- Not tried: a real keystore and RPC address, an amd64 build, and the engine talking to the pair over a
+  network.
+- The container runs as root so it can write to a volume the host mounts as root.
+
+Still to build: `.railway/railway.ts`, `./livepeer deploy railway`, the runbook's Railway path, and a
+first run on Railway.
+
+## Sources
+
+- Railway docs: infrastructure as code, private networking, volumes, storage buckets, CLI, MCP server,
+  pricing, acceptable use (read 29 November 2026).
+- `deploy/compose.yaml` and `deploy/config/`.
+- The engine's `deploy/dev-stack/config/init-secrets.py` and builder-core-console's `deploy/first-run.sh`,
+  for which credentials exist and who holds each.
