@@ -15,9 +15,13 @@ enum Instance {
         var start = URLComponents(url: url.appending(path: "auth/start"), resolvingAgainstBaseURL: false)!
         start.queryItems = [.init(name: "method", value: "email"), .init(name: "email", value: "adam@example.test"), .init(name: "client", value: "ios"), .init(name: "challenge", value: challenge), .init(name: "state", value: state)]
 
-        let session = URLSession(configuration: .ephemeral, delegate: StopAtApp(), delegateQueue: nil)
-        let (_, response) = try load(URLRequest(url: start.url!), with: session)
-        guard let callback = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location").flatMap(URLComponents.init(string:)),
+        // The app's address is read where the redirect to it is refused. The response the request ends with
+        // is the same redirect, but about once in five hundred sign-ins URLSession ends it with no response.
+        let stop = StopAtApp()
+        let session = URLSession(configuration: .ephemeral, delegate: stop, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        _ = try load(URLRequest(url: start.url!), with: session)
+        guard let callback = stop.app.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }),
               callback.queryItems?.first(where: { $0.name == "state" })?.value == state,
               let code = callback.queryItems?.first(where: { $0.name == "code" })?.value
         else { throw SignInFailed() }
@@ -46,10 +50,15 @@ enum Instance {
         return (result.0 ?? Data(), result.1)
     }
 
-    /// Follows the instance's own redirects and stops at the one to the app's address.
+    /// Follows the instance's own redirects and stops at the one to the app's address, which it keeps.
     private final class StopAtApp: NSObject, URLSessionTaskDelegate {
+        /// Written before the request ends and read after it: `load` waits in between.
+        nonisolated(unsafe) var app: URL?
+
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(request.url?.scheme?.hasPrefix("http") == true ? request : nil)
+            if request.url?.scheme?.hasPrefix("http") == true { return completionHandler(request) }
+            app = request.url
+            completionHandler(nil)
         }
     }
 

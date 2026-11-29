@@ -38,14 +38,28 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
-      # A fresh simulator takes minutes to boot, far longer than the build: start it first, so it boots while
-      # everything else gets ready.
-      - name: Boot a simulator
+      # A simulator's first boot sets up every system service on the device, and on this 3-core runner it took over
+      # 4 minutes and kept the machine busy through checkout, the build and the tests. The result is the same on
+      # every run, so it's kept: the booted device's data is cached and put back before the boot, and the device
+      # starts as one that has booted before. A pull request reads caches saved on main or by its own earlier runs,
+      # so a run started by hand on main stores one every pull request can use. The key changes, and the first boot
+      # happens again, when the runner image brings a new device or a new build of the iOS runtime.
+      - name: Choose a simulator
         run: |
-          SIMULATOR=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$"))][0].udid')
+          read -r SIMULATOR RUNTIME < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .key as $runtime | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($runtime)"][0]')
+          BUILD=$(xcrun simctl list runtimes -j | jq -r --arg id "$RUNTIME" '.runtimes[] | select(.identifier == $id) | .buildversion')
           echo "SIMULATOR=$SIMULATOR" >> "$GITHUB_ENV"
-          sysctl -n hw.ncpu hw.memsize
-          xcrun simctl list devices booted
+          echo "SIMULATOR_DATA=$HOME/Library/Developer/CoreSimulator/Devices/$SIMULATOR/data" >> "$GITHUB_ENV"
+          echo "SIMULATOR_KEY=booted-simulator-$RUNTIME-$BUILD-$SIMULATOR-v1" >> "$GITHUB_ENV"
+      - name: Put back a simulator that has booted before
+        id: booted
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.SIMULATOR_DATA }}
+          key: ${{ env.SIMULATOR_KEY }}
+      # Started before everything else, so it boots while the rest gets ready.
+      - name: Boot the simulator
+        run: |
           echo "boot asked    $(date -u +%T)" > "$RUNNER_TEMP/timing.log"
           xcrun simctl boot "$SIMULATOR"
           nohup bash -c 'xcrun simctl bootstatus "$0" -b > /dev/null; echo "boot finished $(date -u +%T)" >> "$1/timing.log"' "$SIMULATOR" "$RUNNER_TEMP" > /dev/null 2>&1 &
@@ -66,7 +80,7 @@ jobs:
       - name: Warm the instance
         run: |
           (curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
-           curl -sL -o /dev/null -c cookies -b cookies "http://localhost:3100/auth/start?method=email&email=adam@example.test&client=ios&challenge=$(openssl rand -hex 22 | cut -c1-43)&state=warm" || true
+           curl -sL -o /dev/null -c cookies -b cookies "http://localhost:3100/auth/start?method=email&email=adam@example.test&client=ios&challenge=$(openssl rand -hex 22 | cut -c1-43)&state=warm-the-instance" || true
           ) > /dev/null 2>&1 &
       - name: Metal toolchain, for the home screen's shader
         run: xcodebuild -downloadComponent MetalToolchain
@@ -74,13 +88,28 @@ jobs:
       - name: Build
         working-directory: apps/ios
         run: xcodebuild -project Livepeer.xcodeproj -scheme LivepeerAllTests -destination "platform=iOS Simulator,id=$SIMULATOR" build-for-testing
-      # Unit and UI tests in one pass: Xcode starts up and launches the tests once.
+      # Unit and UI tests in one pass: Xcode starts up and launches the tests once. Nothing keeps the result
+      # bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute on this runner).
       - name: Unit and UI tests
         working-directory: apps/ios
         run: |
           curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
           xcrun simctl bootstatus "$SIMULATOR" -b > /dev/null
-          xcodebuild -project Livepeer.xcodeproj -scheme LivepeerAllTests -destination "platform=iOS Simulator,id=$SIMULATOR" test-without-building
+          xcodebuild -project Livepeer.xcodeproj -scheme LivepeerAllTests -destination "platform=iOS Simulator,id=$SIMULATOR" -collect-test-diagnostics never test-without-building
+      # Kept without the app and its tests, so the next run starts from the device as it booted.
+      - name: Shut the simulator down to keep it
+        if: success() && steps.booted.outputs.cache-hit != 'true'
+        run: |
+          xcrun simctl uninstall "$SIMULATOR" org.livepeer.app.dev
+          xcrun simctl uninstall "$SIMULATOR" org.livepeer.app.dev.uitests.xctrunner
+          xcrun simctl shutdown "$SIMULATOR"
+          du -sh "$SIMULATOR_DATA"
+      - name: Keep the booted simulator for later runs
+        if: success() && steps.booted.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.SIMULATOR_DATA }}
+          key: ${{ env.SIMULATOR_KEY }}
       - name: Instance log
         if: failure()
         run: tail -n 200 instance.log
