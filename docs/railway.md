@@ -147,8 +147,24 @@ Railway path is a handful of commands.
   network.
 - The container runs as root so it can write to a volume the host mounts as root.
 
-Still to build: `.railway/railway.ts`, `./livepeer deploy railway`, the runbook's Railway path, and a
-first run on Railway.
+**Slice 2, the project file (29 November 2026).**
+
+- `.railway/railway.ts` describes the whole project. With nothing set it is the app, its database and its
+  bucket on sample data. With `LIVEPEER_NETWORK=1` it adds `paid`, `discovery` and `engine` with their
+  volumes. It reads the registry, organisation and pins from `release.config.json` and the orchestrator
+  list from `deploy/config/orchestrators.txt`.
+- The file needs Railway's SDK, so `railway` is a development dependency of the repository.
+- `railway config plan` accepts both modes against an empty project, with no diagnostics. Nothing has
+  been applied.
+- Departures from the plan above. The engine sets `RAILWAY_RUN_UID=0`, because its image runs as its own
+  user and Railway mounts a volume as root. Services point at each other with Railway's own
+  `${{service.RAILWAY_PRIVATE_DOMAIN}}` references. The app's public address is asked for with
+  `railway domain` after the first apply, since a generated address is not part of the file.
+- Not checked: the volumes' region name, which a plan does not validate, and whether a variable left as
+  `preserve()` before its value exists holds up a first deploy.
+
+Still to build: `./livepeer deploy railway`, the runbook's Railway path, and a first run on Railway, which
+waits on the images being published.
 
 ## Sources
 

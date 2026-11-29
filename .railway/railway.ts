@@ -1,0 +1,118 @@
+// A whole instance on Railway (docs/railway.md). Apply it from the repository root:
+//
+//   railway config plan                      # what would change, changing nothing
+//   railway config apply                     # the app, its database and its uploads bucket, on sample data
+//   LIVEPEER_NETWORK=1 railway config apply  # the same, with the engine, discovery and payment services
+//
+// No secret is written here. A secret variable is `preserve()`, which keeps whatever value Railway already
+// holds, and the value is put there once with `railway variable set` (docs/railway.md, section 5).
+import { readFileSync } from "node:fs";
+import { bucket, defineRailway, image, postgres, preserve, project, ref, service, volume } from "railway/iac";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+// The registry, organisation and pins are the ones Compose uses.
+const pins = JSON.parse(read("../release.config.json"));
+const registry = `${pins.registry}/${pins.org}`;
+const paidTag = `${pins.provider.ref.slice(0, 12)}-${pins.signer.ref.slice(0, 12)}`;
+
+// The orchestrators discovery probes: the bundle's own list, one address per line.
+const orchestrators = read("../deploy/config/orchestrators.txt")
+  .split("\n")
+  .map((line) => line.trim())
+  .filter((line) => line !== "" && !line.startsWith("#"))
+  .join(",");
+
+const network = process.env.LIVEPEER_NETWORK === "1";
+const region = process.env.LIVEPEER_RAILWAY_REGION ?? "us-east4-eqdc4a";
+
+// Another service's address on the project's private network.
+const internal = (name: string, port: number, path = "") => `http://\${{${name}.RAILWAY_PRIVATE_DOMAIN}}:${port}${path}`;
+
+export default defineRailway(() => {
+  const db = postgres("db");
+  const media = bucket("media", { region: "iad" });
+
+  const app = service("app", {
+    source: image(`${registry}/livepeer:${pins.version}`),
+    preDeploy: "node migrate.cjs migrations",
+    healthcheck: "/api/health",
+    env: {
+      PORT: "3000",
+      INSTANCE_CONFIG: "/app/presets/full.json",
+      SESSION_SECRET: preserve(),
+      DATABASE_URL: db.env.DATABASE_URL,
+      // Railway's buckets are private, so files pass through the app's own address.
+      S3_BUCKET: ref(media, "BUCKET"),
+      S3_ACCESS_KEY_ID: ref(media, "ACCESS_KEY_ID"),
+      S3_SECRET_ACCESS_KEY: ref(media, "SECRET_ACCESS_KEY"),
+      S3_REGION: ref(media, "REGION"),
+      S3_ENDPOINT: ref(media, "ENDPOINT"),
+      S3_PUBLIC_ENDPOINT: "app",
+      S3_FORCE_PATH_STYLE: "false",
+      ...(network
+        ? {
+            ENGINE_URL: internal("engine", 8080),
+            ENGINE_ADMIN_TOKEN: preserve(),
+            ENGINE_READER_TOKEN: preserve(),
+          }
+        : { MOCK_ONLY: "1" }),
+    },
+  });
+
+  if (!network) return project("livepeer", { resources: [db, media, app] });
+
+  // Clearinghouse Batteries and the signer in one container (deploy/images/paid). Every value is a secret.
+  const paidState = volume("paid-state", { region, sizeMB: 1024 });
+  const paid = service("paid", {
+    source: image(`${registry}/livepeer-paid:${paidTag}`),
+    volumeMounts: { "/data": paidState },
+    env: {
+      RPC_URL: preserve(),
+      KEYSTORE_JSON_B64: preserve(),
+      KEYSTORE_PASSWORD: preserve(),
+      BATTERIES_OPERATOR_TOKEN: preserve(),
+      BATTERIES_ENGINE_TOKEN: preserve(),
+      BATTERIES_GRANT_DESK_TOKEN: preserve(),
+      SIGNER_WEBHOOK_TOKEN: preserve(),
+      KAFKA_ACCOUNTING_SECRET: preserve(),
+      KAFKA_PRODUCER_SECRET: preserve(),
+    },
+  });
+
+  const discovery = service("discovery", {
+    source: image(`${registry}/livepeer-engine:${pins.engine.ref}`),
+    start: `sh -c 'printf "%s" "$ORCHESTRATORS" | tr "," "\\n" > /tmp/orchestrators.txt && exec lpb discovery'`,
+    env: {
+      ORCHESTRATORS: orchestrators,
+      LPD_ORCHESTRATORS: "/tmp/orchestrators.txt",
+      LPD_HTTP_HOST: "0.0.0.0",
+    },
+  });
+
+  const engineData = volume("engine-data", { region, sizeMB: 1024 });
+  const engine = service("engine", {
+    source: image(`${registry}/livepeer-engine:${pins.engine.ref}`),
+    healthcheck: "/livez",
+    volumeMounts: { "/data": engineData },
+    env: {
+      PORT: "8080",
+      // The image runs as its own user, and Railway mounts a volume as root.
+      RAILWAY_RUN_UID: "0",
+      LPB_ENGINE_ID: "livepeer",
+      LPB_ALLOCATION_MODE: "per_actor",
+      LPB_DEFAULT_CURRENCY: "USD",
+      LPB_LOG_JSON: "true",
+      LPB_SECRET_KEY: preserve(),
+      LPB_DISCOVERY_URL: internal("discovery", 8939, "/discovery"),
+      LPB_SIGNER_URL: internal("paid", 8937),
+      LPB_BATTERIES_URL: internal("paid", 8081),
+      LPB_BATTERIES_TOKEN: "${{paid.BATTERIES_ENGINE_TOKEN}}",
+      LPB_BATTERIES_OPERATOR_TOKEN: "${{paid.BATTERIES_GRANT_DESK_TOKEN}}",
+    },
+  });
+
+  return project("livepeer", {
+    resources: [db, media, app, paidState, paid, discovery, engineData, engine],
+  });
+});

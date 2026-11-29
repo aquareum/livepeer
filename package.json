@@ -18,5 +18,8 @@
     "db:migrate": "pnpm --filter @livepeer/db migrate",
     "api:openapi": "pnpm --filter @livepeer/mobile-codegen openapi",
     "mobile:generate": "pnpm --filter @livepeer/mobile-codegen generate"
+  },
+  "devDependencies": {
+    "railway": "^3.19.1"
   }
 }
