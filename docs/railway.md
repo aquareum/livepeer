@@ -219,6 +219,22 @@ section 8 was waiting on.
   leaves it out wants to move them. It also keeps `ENGINE_CLEARINGHOUSE_TOKEN` on the app.
 - `/api/health` reports `"mode":"live"`, `"engine":"ok"` and `"new_accounts":"none"`. No job has run.
 
+**Slice 5, the instance's config lives in Railway (29 November 2026).**
+
+- The project file no longer reads `instance.config.json`. The app's `INSTANCE_CONFIG_JSON` is
+  `preserve()`, so an apply from any checkout keeps the config Railway holds. `INSTANCE_CONFIG` names the
+  `full` preset, which the app reads only while the JSON is unset.
+- To change the config, edit it and send it on one line:
+  `jq -c . instance.config.json | railway variable set INSTANCE_CONFIG_JSON --stdin -s app`. Setting the
+  variable redeploys the app. The value holds no secret.
+- Checked on the live project: the plan from a checkout with no `instance.config.json` leaves the JSON
+  alone, and sign-in still goes to the identity provider after the apply.
+- **Still fragile.** Which services exist depends on `LIVEPEER_NETWORK=1 LIVEPEER_APP_ENGINE=1` being set
+  when the file is applied. An apply without them plans to delete the engine, the payment services and
+  their volumes, the payment records with them. A plan shows that, and a non-interactive apply refuses it
+  without `--confirm-destructive`, but the mode should live with the project rather than in a person's
+  shell. The `deploy railway` command is the place to fix it.
+
 Still to build: `./livepeer deploy railway`, the runbook's Railway path, and a first run on Railway, which
 waits on the images being published.
 
