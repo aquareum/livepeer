@@ -155,7 +155,53 @@ at mobile width, reviewed against `docs/design-brief.md`.
 
 ## 9. Built so far
 
-Nothing yet.
+**The API client, the console and the native apps (29 November 2026).**
+
+- Types, mocks, reads and writes are on the routes and shapes of section 2. `pnpm typecheck` and
+  `pnpm test` pass in mock-only mode, the iOS unit tests pass (78) and the Android unit tests pass.
+- **Departures from the plan.**
+  - D2 kept the config. `payments.newAccounts.grantId` stays, because the provider interface still
+    models several grants, which is PymtHouse's shape. With Clearinghouse Batteries the list has one
+    grant, whose id is the tenant's.
+  - D3 needed no variable. The tenant is read from `GET /v1/clearinghouse/grant` with the reader token
+    and remembered, so issuing a key can name it.
+  - The console issues builder and reader keys only. A tenant admin cannot issue another admin key, so
+    the "Admin" choice is gone from the Keys page. A read-only key goes to `POST /v1/clearinghouse/keys`.
+  - Revoking a key answers with nothing now, so the console reads the key back to show when it was
+    revoked.
+  - `./livepeer doctor` and the System page can no longer tell an admin key from a reader key with a
+    read: the tenant's own routes answer both. They do tell either from a builder key or a clearinghouse
+    admin key, which are refused. A route that says what kind a token is would fix that (section 7).
+  - A person's page on the phones no longer shows "Application", and System shows the engine's role
+    where it showed the allocation mode.
+- The fixtures in `docs/mobile/fixtures/` were changed to the new field names by hand, not captured
+  again. They match what the mocks return.
+
+**Deployment (29 November 2026).**
+
+- The three pins moved. `deploy/config/` has the engine's current bind settings and a `discovery.toml`
+  in place of the list of addresses. Compose runs discovery from the signer's image. The image build
+  has a fourth image, `livepeer-discovery`, with the list built in, and the Railway file runs it.
+- `LPB_BATTERIES_OPERATOR_TOKEN` is `LPB_BATTERIES_GRANTS_TOKEN`, and the engine has no allocation mode
+  to set.
+- `docker compose config`, `docker buildx bake --print` and `railway config plan` accept all of it.
+  Nothing has been started at the new pins.
+
+**Still to do.**
+
+- A `./livepeer` command that sets an engine up for an instance: the clearinghouse admin key, the
+  tenant with its grant, the tenant admin key and the reader key, written where the instance reads
+  them. Without it the four steps are done by hand, as the engine's dev-stack README shows.
+- Build the four images at the new pins and start them.
+- Check the reads against a running engine at the pin.
+- Screenshots of Grants, Keys, System and a person's page.
+- `docs/data-sources.md`, `docs/ui-actions.md`, `docs/research/engine.md`, `docs/engine-requests.md`,
+  `AGENTS.md`, the runbook and `docs/railway.md`.
+
+**Worth knowing for later.** The engine now has a `work` role that pays through a clearinghouse someone
+else runs (`LPB_CLEARINGHOUSE_URL`, a tenant admin key and a tenant id). An instance set up that way runs
+no signer and holds no wallet. That is the hosted-signer path `docs/railway.md` was waiting for, and it is
+the engine's own.
 
 ## Sources
 
