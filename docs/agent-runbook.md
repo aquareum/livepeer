@@ -160,13 +160,17 @@ signer, and from then on jobs cost real money.
 
 - It needs the keystore, its password, the RPC address and the engine's settings described under "Running
   the network profile" in `deploy/README.md`. The person places those files; you never read the keystore.
-- Then `./livepeer setup --network --json`, and `./livepeer doctor --json` until the engine, reader token,
-  admin token and provider rows pass.
+- Then `./livepeer setup --network --json`.
+- **Ask the person how much the instance's grant starts with**, in dollars. It is the most the instance
+  may give out, and it is bookkeeping: the money is what the signer's wallet holds. Then
+  `./livepeer connect-engine --grant-usd <amount> --json`, which makes the instance's tenant and grant on
+  the engine and writes its admin and reader keys to `.env` without printing them. Run
+  `./livepeer doctor --json` until the engine, reader token, admin token and provider rows pass.
 - **Give people a way to pay for what they run (Person decides the amounts).** Each person gets an engine
   key of their own the first time they sign in, and an allowance to start from. You set
   `"payments": { "provider": "batteries" }` in `instance.config.json` and run `./livepeer setup --json`. The
-  person then opens Grants in the console, creates a grant, and under New accounts chooses it and sets what
-  each new person starts with. That is real money per sign-up, so it is theirs to decide. `doctor` then has
+  person then opens Grants in the console, and under New accounts chooses the grant and sets what each
+  new person starts with. That is real money per sign-up, so it is theirs to decide. `doctor` then has
   a row "keys for new sign-ins" that must pass. Without it people can sign in and look around, but nothing
   they ask for runs on the network. Nobody creates or pastes a builder key by hand: `BUILDER_API_KEY` is
   for development and a production build ignores it. To fix the choice in the deployed config instead, set

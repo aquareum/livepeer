@@ -113,14 +113,25 @@ The network services pay for compute on Arbitrum One, so they need keys this rep
 1. `deploy/secrets/keystore.json` and `deploy/secrets/keystore-password`: an Ethereum keystore with a
    funded TicketBroker deposit and reserve.
 2. `deploy/secrets/rpc-url`: an Arbitrum One RPC URL.
-3. `deploy/network.env`: the engine's `LPB_*` settings (engine id, allocation mode, Batteries tokens,
-   secret key). The reference for these is builder-core-console's `deploy/.env.example`.
+3. `deploy/network.env`: the engine's `LPB_*` settings (engine id, the two Batteries tokens
+   `LPB_BATTERIES_TOKEN` and `LPB_BATTERIES_GRANTS_TOKEN`, and `LPB_SECRET_KEY`). The reference for these is
+   the engine's own `deploy/dev-stack/.env.example`.
 
-Then:
+Then start it, and give the instance its place on the engine:
 
 ```bash
 ./livepeer setup --network
+./livepeer connect-engine --grant-usd 50
 ```
+
+`connect-engine` asks the bundle's engine for its first admin key, makes the instance's tenant with a
+grant of that many dollars, issues the admin key and the reader key the instance uses, and writes them to
+`.env`. It prints none of them. The amount is the most the instance may give out, and it is bookkeeping:
+the money is what the signer's wallet holds on chain. An engine issues its first admin key once, so the
+command keeps it, in `.env` as `ENGINE_CLEARINGHOUSE_TOKEN` so an Owner can add to the grant from the
+console, or with `--host-top-up` in `.env.clearinghouse-admin`, which the app does not read. Run again, it
+changes nothing. After it, set `"payments": { "provider": "batteries" }` in `instance.config.json` and run
+`./livepeer setup`.
 
 Versions are pinned in `release.config.json` and copied into `.env` by `setup` and `upgrade`. The engine
 and Clearinghouse Batteries don't publish images yet, so Compose builds them from the pinned Git commits on

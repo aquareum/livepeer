@@ -191,16 +191,35 @@ at mobile width, reviewed against `docs/design-brief.md`.
 - `docker compose config`, `docker buildx bake --print` and `railway config plan` accept all of it.
   Nothing has been started at the new pins.
 
+**A running engine at the pin (29 November 2026).**
+
+- The engine, payment and discovery images build at the new pins. Started locally, the payment provider
+  and discovery accept the new bind settings, and the engine reports ready with 28 offerings read from
+  the network through discovery. No signer was started and no job was run.
+- The API client was run against that engine, on a throwaway tenant: every read in section 2.1, and
+  giving a person an allowance, topping it up, issuing a builder key and a reader key, pausing and
+  resuming, revoking a key, and topping up the grant with the clearinghouse admin key. All of it worked
+  as the types say. The amounts were bookkeeping in a local payment provider with no wallet behind it.
+- The console was opened against it. System's checks pass, Grants shows the one grant with no way to
+  make another, and Keys lists the tenant's keys.
+- **`./livepeer connect-engine`** does the four steps an engine needs before an instance can use it, and
+  writes the keys to `.env` without printing them. Tried against that engine: a first run, a second run
+  that changes nothing, a run after the instance's two keys were lost, a wrong kind of token, and an
+  engine that is down.
+  - An engine issues its first admin key once and refuses to issue another that way. So the command
+    always keeps it: in `.env`, or with `--host-top-up` in `.env.clearinghouse-admin`.
+  - A run after the keys were lost issues new ones and leaves the old ones valid. Revoke them on the Keys
+    page.
+  - Its own bootstrap step, which asks the bundle's engine through Compose, was not run: the test engine
+    was started by hand and the key was passed with `--admin-token-stdin`.
+
 **Still to do.**
 
-- A `./livepeer` command that sets an engine up for an instance: the clearinghouse admin key, the
-  tenant with its grant, the tenant admin key and the reader key, written where the instance reads
-  them. Without it the four steps are done by hand, as the engine's dev-stack README shows.
-- Build the four images at the new pins and start them.
-- Check the reads against a running engine at the pin.
-- Screenshots of Grants, Keys, System and a person's page.
-- `docs/data-sources.md`, `docs/ui-actions.md`, `docs/research/engine.md`, `docs/engine-requests.md`,
-  `AGENTS.md`, the runbook and `docs/railway.md`.
+- Start the whole `network` profile with `./livepeer setup --network`, with a real keystore, and run
+  `connect-engine` through Compose.
+- Screenshot files for `docs/screenshots/`. The changed screens were looked at in a browser in the dark
+  theme at desktop width only.
+- A full rewrite of `docs/research/engine.md` for the new line. It carries a note at the top for now.
 
 **Worth knowing for later.** The engine now has a `work` role that pays through a clearinghouse someone
 else runs (`LPB_CLEARINGHOUSE_URL`, a tenant admin key and a tenant id). An instance set up that way runs

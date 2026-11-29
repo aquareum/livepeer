@@ -7,6 +7,11 @@ Reference for the livepeer API client. Written 17 November 2026 from two sources
 
 Sample responses are real but redacted: IDs are cut to a prefix followed by `…`, orchestrator hosts are replaced with `orch-a.example` / `orch-b.example`, and hashes are shortened. Field names, nesting and value types are exactly as served.
 
+> **29 November 2026.** This document describes the engine at `1514212` and `d67836b`. The app is now
+> pinned to `4b900e4` on `releases/m4`, where the admin routes are under `/v1/clearinghouse` and `/v1/keys`,
+> an application is a tenant, and a tenant has one grant. `docs/engine-m4.md` has what changed. The
+> sections below are kept as the record of what the client was first written against.
+
 ## 0. Read this first: three findings that change the plan
 
 ### 0.1 The live engine is not the commit that was cloned
