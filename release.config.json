@@ -3,7 +3,7 @@
   "repo": "livepeer",
   "registry": "ghcr.io",
   "engine": {
-    "repo": "NE-Build-Track/livepeer-builder-core",
+    "repo": "engine",
     "ref": "15142129ebbf51103658f8ad48fd5adae052c56d"
   },
   "provider": {

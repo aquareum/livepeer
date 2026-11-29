@@ -110,13 +110,15 @@ function mergeEnv(text, updates, { overwrite = [] } = {}) {
 
 function release() {
   const config = readJson(path.join(ROOT, "release.config.json"));
+  // A repository named without an owner is the organisation's own, so the organisation stays in one value.
+  const repository = (name) => (name.includes("/") ? name : `${config.org}/${name}`);
   return {
     REGISTRY: config.registry,
     ORG: config.org,
     APP_VERSION: config.version,
-    ENGINE_REPO: config.engine.repo,
+    ENGINE_REPO: repository(config.engine.repo),
     ENGINE_REF: config.engine.ref,
-    PROVIDER_REPO: config.provider.repo,
+    PROVIDER_REPO: repository(config.provider.repo),
     PROVIDER_REF: config.provider.ref,
     SIGNER_REF: config.signer.ref,
   };

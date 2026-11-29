@@ -163,6 +163,10 @@ Railway path is a handful of commands.
 - Not checked: the volumes' region name, which a plan does not validate, and whether a variable left as
   `preserve()` before its value exists holds up a first deploy.
 
+**The engine's repository (29 November 2026).** `release.config.json` now builds the engine from the
+organisation's own fork, named `engine` with no owner so the organisation stays in one value. The pinned
+commit is unchanged.
+
 Still to build: `./livepeer deploy railway`, the runbook's Railway path, and a first run on Railway, which
 waits on the images being published.
 
