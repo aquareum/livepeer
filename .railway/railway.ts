@@ -3,6 +3,8 @@
 //   railway config plan                      # what would change, changing nothing
 //   railway config apply                     # the app, its database and its uploads bucket, on sample data
 //   LIVEPEER_NETWORK=1 railway config apply  # the same, with the engine, discovery and payment services
+//   LIVEPEER_NETWORK=1 LIVEPEER_APP_ENGINE=1 railway config apply
+//                                            # and the app reads from the engine, once it has its engine keys
 //
 // The instance's own config (its name, domain, sign-in, features) is instance.config.json at the repository
 // root, the file Compose uses, when there is one. It is git-ignored and holds no secret. Without it the app
@@ -25,7 +27,12 @@ const instanceConfigUrl = new URL(process.env.LIVEPEER_INSTANCE_CONFIG ?? "../in
 const instanceConfig = existsSync(instanceConfigUrl) ? JSON.stringify(JSON.parse(readFileSync(instanceConfigUrl, "utf8"))) : null;
 
 const network = process.env.LIVEPEER_NETWORK === "1";
-const region = process.env.LIVEPEER_RAILWAY_REGION ?? "us-east4-eqdc4a";
+// The app stays on sample data until the instance has its place on the engine (`ENGINE_ADMIN_TOKEN` and
+// `ENGINE_READER_TOKEN` set on the app), so starting the network services changes nothing people see.
+const appOnEngine = network && process.env.LIVEPEER_APP_ENGINE === "1";
+// Where the volumes live. Railway put the first ones in its default region; moving a volume is destructive,
+// so the file names the region it is in.
+const region = process.env.LIVEPEER_RAILWAY_REGION ?? "us-west2";
 
 // Another service's address on the project's private network.
 const internal = (name: string, port: number, path = "") => `http://\${{${name}.RAILWAY_PRIVATE_DOMAIN}}:${port}${path}`;
@@ -53,11 +60,13 @@ export default defineRailway(() => {
       S3_ENDPOINT: ref(media, "ENDPOINT"),
       S3_PUBLIC_ENDPOINT: "app",
       S3_FORCE_PATH_STYLE: "false",
-      ...(network
+      ...(appOnEngine
         ? {
             ENGINE_URL: internal("engine", 8080),
             ENGINE_ADMIN_TOKEN: preserve(),
             ENGINE_READER_TOKEN: preserve(),
+            // Optional: lets an Owner add to the instance's grant from the console.
+            ENGINE_CLEARINGHOUSE_TOKEN: preserve(),
           }
         : { MOCK_ONLY: "1" }),
     },

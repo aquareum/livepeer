@@ -200,6 +200,25 @@ address there. A `deploy railway` command should make them from inside the proje
 also has a `work` role that pays through a clearinghouse someone else runs, which is the wallet-free path
 section 8 was waiting on.
 
+**Slice 4, the engine on Railway (29 November 2026).**
+
+- `LIVEPEER_NETWORK=1` added `engine`, `discovery`, `paid` and two volumes. The app stays on sample data
+  until `LIVEPEER_APP_ENGINE=1` as well, so starting the engine changes nothing people see.
+- The six internal payment secrets and `LPB_SECRET_KEY` were made with `openssl rand` and piped to
+  `railway variable set --stdin`. The project owner set the keystore, its password and the RPC address
+  from the files his local stack uses, after stopping that stack's signer: one signer per wallet.
+- The payment provider and signer started, and the signer reported a healthy chain view. The engine
+  started with its tenant desk on. Three of the six orchestrators in `discovery.toml` answer.
+- **Connecting the instance.** The engine has no public address, so the four steps of
+  `./livepeer connect-engine` ran inside its container over SSH, as a short Python script, and the keys
+  went from that script's output to the app's variables without being shown. `railway ssh` needs an SSH key
+  registered with the account (`railway ssh keys add --key ~/.ssh/id_ed25519.pub`), and could not accept
+  Railway's host key on its own, so plain `ssh` was used with the host from `railway ssh config --dry-run`.
+  The grant started at $20.
+- The Railway file names the volumes' region (`us-west2`, where Railway put them), because a plan that
+  leaves it out wants to move them. It also keeps `ENGINE_CLEARINGHOUSE_TOKEN` on the app.
+- `/api/health` reports `"mode":"live"`, `"engine":"ok"` and `"new_accounts":"none"`. No job has run.
+
 Still to build: `./livepeer deploy railway`, the runbook's Railway path, and a first run on Railway, which
 waits on the images being published.
 
