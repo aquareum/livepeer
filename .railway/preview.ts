@@ -1,20 +1,24 @@
 // The Railway project pull request previews run in, apart from any instance (docs/railway.md, "Previews").
 // It holds one service, the app, on sample data: no engine, no payment services, no database of its own.
-// This file describes its base environment; .github/workflows/preview.yml copies that environment for each
-// pull request with the pull request's own image, and deletes the copy when the pull request closes.
+//
+// Railway's own PR environments make the previews: the project has them turned on, so each pull request
+// against the repository gets a copy of this environment, built from the pull request's branch, with its
+// own address, and the copy goes when the pull request is merged or closed. Railway's GitHub app comments
+// the address on the pull request. Nothing here or in CI holds a Railway token.
 //
 //   railway config apply --file .railway/preview.ts   # from a directory linked to the previews project
 //
 // SESSION_SECRET is set once on the base environment with `railway variable set`; each copy carries it.
 import { readFileSync } from "node:fs";
-import { defineRailway, image, preserve, project, service } from "railway/iac";
+import { defineRailway, github, preserve, project, service } from "railway/iac";
 
 const pins = JSON.parse(readFileSync(new URL("../release.config.json", import.meta.url), "utf8"));
 
 export default defineRailway(() => {
   const app = service("app", {
-    // The base runs main's image. A pull request's copy runs `livepeer:pr-<number>`.
-    source: image(`${pins.registry}/${pins.org}/livepeer:${pins.version}`),
+    // The base builds main. A pull request's copy builds the pull request's branch.
+    source: github(`${pins.org}/${pins.repo}`, { branch: "main" }),
+    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     healthcheck: "/api/health",
     // A preview sleeps when nobody has looked at it for a while, and wakes on the next request.
     deploy: { sleepApplication: true },
