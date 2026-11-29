@@ -223,7 +223,7 @@ private struct AttachTray: View {
 }
 
 /// The upload button's face: what it does, or that it is doing it.
-private struct UploadLabel: View {
+struct UploadLabel: View {
     let uploading: Bool
     @Environment(\.palette) private var palette
 
@@ -283,7 +283,7 @@ private struct CastTray: View {
 }
 
 /// A picker grid's shape while it loads.
-private struct PickerSkeleton: View {
+struct PickerSkeleton: View {
     let aspect: CGFloat
     @Environment(\.palette) private var palette
 
