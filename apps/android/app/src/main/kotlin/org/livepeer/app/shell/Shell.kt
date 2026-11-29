@@ -253,7 +253,7 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
                         navigation.navigate("conversation/${conversation.id}")
                     }
                 }
-                composable(Tab.Studio.route) { StudioScreen(container.studio, account, accountButton) }
+                composable(Tab.Studio.route) { StudioScreen(container.studio, container.composer, account, accountButton) }
                 composable(Tab.Library.route) {
                     val model = viewModel<LibraryViewModel>(factory = viewModelFactory { initializer { LibraryViewModel(container.api, account) } })
                     LibraryScreen(model, org.livepeer.app.account.AccountWords.workspace(me)?.name, signIn, accountButton) { conversation ->

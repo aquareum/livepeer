@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import org.livepeer.app.account.Account
 import org.livepeer.app.chat.GenerationTile
+import org.livepeer.app.composer.ComposerSupport
 import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.Mono
@@ -78,7 +79,7 @@ import kotlinx.coroutines.launch
  * each is saved to the library.
  */
 @Composable
-fun StudioScreen(studio: StudioModel, account: Account, accountButton: @Composable () -> Unit) {
+fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account, accountButton: @Composable () -> Unit) {
     val palette = LocalPalette.current
     val state by studio.state.collectAsStateWithLifecycle()
     val me by account.me.collectAsStateWithLifecycle()
@@ -88,12 +89,12 @@ fun StudioScreen(studio: StudioModel, account: Account, accountButton: @Composab
 
     LaunchedEffect(Unit) { if (state.mediums.isEmpty()) studio.load() }
     // Requote when anything that sets the price changes.
-    LaunchedEffect(state.kind, state.draft.mode, state.draft.durationSeconds, state.draft.resolution, state.mediums.size) { studio.requote() }
+    LaunchedEffect(state.kind, state.draft.mode, state.draft.hasInput, state.draft.durationSeconds, state.draft.resolution, state.mediums.size) { studio.requote() }
     // Follows what is rendering while the screen is in front.
     LaunchedEffect(state.rendering, state.results.size) { if (state.rendering) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { studio.follow() } }
 
     val short = signedIn && state.cost != null && me != null && state.cost!! > me!!.balance.credits
-    val ready = state.mode?.available == true && state.draft.canGenerate && !state.generating && !short
+    val ready = state.ready && !short
 
     TabPage("Studio", accountButton) {
         when {
@@ -102,7 +103,7 @@ fun StudioScreen(studio: StudioModel, account: Account, accountButton: @Composab
             state.mediums.isEmpty() -> EmptyState(Icons.Rounded.Movie, "The studio isn't offered here", "This service doesn't offer making video, images or audio in the studio right now. You can still ask for them on Home.")
             else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Segmented(state.mediums.map { it.kind to it.label }, state.kind, studio::choose)
-                DraftCard(state, studio)
+                DraftCard(state, studio, support, account)
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val shape = RoundedCornerShape(Radius.Field.dp)
@@ -125,6 +126,12 @@ fun StudioScreen(studio: StudioModel, account: Account, accountButton: @Composab
                             style = TypeSize.Lead.style(FontWeight.SemiBold).copy(color = palette.primaryForeground),
                         )
                     }
+                    if (state.mode?.available == true && (state.sending != null || state.missing != null)) {
+                        BasicText(
+                            if (state.sending != null) "Generate turns on when the upload finishes." else "Add ${state.missing?.named ?: "an input"} to generate.",
+                            style = TypeSize.Caption.style().copy(color = palette.mutedForeground),
+                        )
+                    }
                     if (state.mode?.available == false) {
                         BasicText(
                             "No compute operator on the network is offering ${state.mode?.app?.replace('-', ' ')} right now. You can still write your draft; Generate turns on when one comes online.",
@@ -143,13 +150,14 @@ fun StudioScreen(studio: StudioModel, account: Account, accountButton: @Composab
 
 /** One draft. Changing mode reshapes this card; it never swaps to another panel. */
 @Composable
-private fun DraftCard(state: StudioState, studio: StudioModel) {
+private fun DraftCard(state: StudioState, studio: StudioModel, support: ComposerSupport, account: Account) {
     val palette = LocalPalette.current
     val medium = state.medium
     val draft = state.draft
     val card = RoundedCornerShape(Radius.Sheet.dp)
     Column(Modifier.fillMaxWidth().background(palette.card, card).border(1.dp, palette.hairline, card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (state.modes.size > 1) Segmented(state.modes.map { it to it.label }, state.mode, studio::choose)
+        if (state.slots.isNotEmpty()) SlotRow(state, studio, support, account)
 
         val limit = medium?.promptLimit?.toInt() ?: Int.MAX_VALUE
         BasicTextField(
@@ -161,7 +169,7 @@ private fun DraftCard(state: StudioState, studio: StudioModel) {
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Prompt" },
             decorationBox = { field ->
                 Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).background(palette.muted, RoundedCornerShape(Radius.Media.dp)).padding(12.dp)) {
-                    if (draft.prompt.isEmpty()) BasicText(state.mode?.wordsPlaceholder.orEmpty(), style = TypeSize.Lead.style().copy(color = palette.subtleForeground))
+                    if (draft.prompt.isEmpty()) BasicText((if (state.slots.isEmpty()) state.mode?.wordsPlaceholder else state.mode?.placeholder).orEmpty(), style = TypeSize.Lead.style().copy(color = palette.subtleForeground))
                     field()
                 }
             },
