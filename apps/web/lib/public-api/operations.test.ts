@@ -353,6 +353,22 @@ describe("public API operations", () => {
     expect(await run("send_message", { id: conversation.id, text: "Make it vertical", aspect: "9:16", duration_seconds: 10 })).toMatchObject({ id: conversation.id });
   });
 
+  it("carries on a conversation the instance has forgotten from the history a device sends", async () => {
+    const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run(base, input);
+    await expect(run("send_message", { id: "cnv_forgotten_1", text: "And at night?" })).rejects.toMatchObject({ status: 404 });
+    const history = [
+      { id: "msg_a", role: "user", text: "What is a heron?", created_at: "2026-11-28T10:00:00.000Z" },
+      { id: "msg_b", role: "agent", text: "A wading bird.", created_at: "2026-11-28T10:00:05.000Z" },
+      { id: "msg_c", role: "narrator", text: "Not a speaker the instance knows.", created_at: "2026-11-28T10:00:06.000Z" },
+      "not an entry",
+    ];
+    const carried = (await run("send_message", { id: "cnv_forgotten_1", text: "And at night?", history })) as { id: string; messages: Array<{ id: string; role: string }> };
+    expect(carried.id).toBe("cnv_forgotten_1");
+    expect(carried.messages.slice(0, 2).map((message) => message.id)).toEqual(["msg_a", "msg_b"]);
+    expect(carried.messages.some((message) => message.id === "msg_c")).toBe(false);
+    expect(await run("get_conversation", { id: "cnv_forgotten_1" })).toMatchObject({ id: "cnv_forgotten_1" });
+  });
+
   it("describes the studio and quotes a draft the way the web does", async () => {
     const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run(base, input);
     const studio = (await run("list_studio_mediums", {})) as Array<{ kind: string; modes: Array<{ value: string; available: boolean; needs_input: boolean }> }>;

@@ -2263,18 +2263,18 @@ The web keeps the rest in the browser. The phones keep nothing, so History empti
 older conversation fails to open. The Privacy page also tells a phone "Your conversations are kept on your
 device", which isn't true there yet.
 
-- [ ] Server. `send_message` takes `history` (the API client already does, the operation doesn't pass it).
-      Regenerate the clients and capture the fixture.
-- [ ] A store on the device for conversations, one set per person and account, as the web's `deviceAccount`
+- [x] Server. `send_message` takes `history` (the API client already did, the operation didn't pass it),
+      capped as the web caps it. The generator passes a list of objects through as JSON the app builds.
+- [x] A store on the device for conversations, one set per person and account, as the web's `deviceAccount`
       keys them. Files in the app's own storage, protected by the system, left out of backups.
-- [ ] Opening a conversation reads the phone's copy first and lays the instance's over it for finished
+- [x] Opening a conversation reads the phone's copy first and lays the instance's over it for finished
       turns, by the web's merge rules (`chat-history.ts`), with the same tests.
-- [ ] History lists the instance's conversations and the phone's together.
-- [ ] A follow-up to a conversation the instance has forgotten sends the recent history and carries on
+- [x] History lists the instance's conversations and the phone's together.
+- [x] A follow-up to a conversation the instance has forgotten sends the recent history and carries on
       under the same id.
-- [ ] A conversation that is nowhere says "This conversation isn't on this phone" (or "isn't here" when the
+- [x] A conversation that is nowhere says "This conversation isn't on this phone" (or "isn't here" when the
       instance keeps chats) with a way to start a new one.
-- [ ] Deleting a conversation removes the phone's copy. Signing out, a revoked session and deleting the
+- [x] Deleting a conversation removes the phone's copy. Signing out, a revoked session and deleting the
       account remove all of them for that person.
 - [ ] Privacy reads true on a phone, checked with keeping on and off (`get_privacy.retains_chats`).
 

@@ -1524,6 +1524,36 @@
                   "character_slug": {
                     "type": "string",
                     "description": "A character to put on screen"
+                  },
+                  "history": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "enum": [
+                            "user",
+                            "agent"
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "role",
+                        "text",
+                        "created_at"
+                      ]
+                    },
+                    "description": "What was said so far, as the device kept it, oldest first. Read only when the instance no longer has the conversation, which it then carries on under the same id"
                   }
                 },
                 "required": [

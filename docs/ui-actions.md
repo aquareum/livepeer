@@ -16,9 +16,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Home, Chat | Upload a photo or video from the device and attach it (the plus button; the file goes to the library first) | `requestUpload`, the file straight to the signed address it answers with, then `completeUpload` | Built on iOS and Android (decision 106): the system photo picker |
 | Home | Attach or cast as a guest (the buttons are shown; using one asks to sign in) | none until signed in | Built on iOS and Android |
 | Home | Start from a starting point (its name is sent and the agent asks for the rest) | `createConversation` | Built on iOS and Android (decisions 103 and 104) |
-| Shell | List recent conversations (open sidebar) | `listConversations` | Built (slice 2): History, from Home, with search by title |
-| Chat | Open a conversation | `getConversation`; on the web, this browser's copy (IndexedDB) laid over it, or alone when the instance has forgotten it | Built (iOS sample); from History by its id in slice 2. Phones read the instance only |
-| Chat | Carry on a conversation the instance has forgotten | `sendMessage` with `history` from the browser's copy | Built on the web; not on phones |
+| Shell | List recent conversations (open sidebar) | `listConversations` | Built (slice 2): History, from Home, with search by title. It lists the instance's conversations and the phone's together |
+| Chat | Open a conversation | `getConversation`; on the web, this browser's copy (IndexedDB) laid over it, or alone when the instance has forgotten it | Built (iOS sample); from History by its id in slice 2. iOS and Android read the phone's own copy first and lay the instance's over it, by the web's rules, and open one the instance has forgotten from the phone alone (plan §20). One that is nowhere says so, with New conversation |
+| Chat | Carry on a conversation the instance has forgotten | `sendMessage` with `history` from the browser's copy | iOS and Android: every message carries the recent history from the phone's copy (`send_message` with `history`) |
 | Settings (operator) | Keep conversations on the server, or only on people's devices | `saveSettings` (`privacy.retainChats`); switching it off forgets idle conversations at once, and only after the owner types "delete conversations" in a confirmation that says how many go (`keptConversations`). The server refuses it unconfirmed, and so does a reset that would switch it off | Not on mobile |
 | Chat | Send a follow-up | `sendMessage` | Built (iOS sample) |
 | Chat | Follow the agent's steps | `getConversation` | Built (iOS sample) |
@@ -31,7 +31,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Sign-in | Get an engine key of one's own, without doing anything (first sign-in opens the builder account, later ones reuse the key) | `createBuilderAccess().keyFor` (`provisionAllocation`, `issueKey`), from `/auth/callback` | Built: the key is sealed into the device session, never sent to the phone |
 | Shell (mobile) | Open the account tray: name, email, credits | `get_me` (session identity and `getCreditBalance`) | Built (slice 1) |
 | Shell (mobile) | Choose the theme (system, dark, light) | Kept on the device; no API function | Built (slice 1) |
-| History (mobile) | Delete a conversation (swipe, then confirm) | `deleteConversation` (`delete_conversation`) | Built (slice 2) |
+| History (mobile) | Delete a conversation (swipe, then confirm); the phone's copy goes too, and all of them go at sign-out | `deleteConversation` (`delete_conversation`) | Built (slice 2) |
 | Settings · Devices | List signed-in phones and tablets, sign one out | `list_devices`, `revoke_device` (device sessions, `apps/web/lib/devices`); on the web `revokeDeviceAction` | Built (slice 6); this phone signs out from the account tray instead |
 | Shell | Show credit balance | `getCreditBalance` | Built (slice 1): the account tray, through `get_me` |
 | Studio (video, image, audio) | Load capabilities for the medium and mode | `listOfferings` | Built (slice 3): `list_studio_mediums`, the web's mediums resolved against the network, less what the operator withdrew |

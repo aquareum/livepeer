@@ -304,13 +304,13 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
                     }
                 }
                 composable("history") {
-                    val model = viewModel<HistoryViewModel>(factory = viewModelFactory { initializer { HistoryViewModel(container.api) } })
+                    val model = viewModel<HistoryViewModel>(factory = viewModelFactory { initializer { HistoryViewModel(container.api, container.account.chats()) } })
                     HistoryScreen(model, onBack = { navigation.popBackStack() }) { summary -> navigation.navigate("conversation/${summary.id}") }
                 }
                 composable("conversation/{id}") { entry ->
                     val id = entry.arguments?.getString("id").orEmpty()
-                    val model = viewModel<ConversationViewModel>(factory = viewModelFactory { initializer { ConversationViewModel(container.api, id, container.conversations[id]) } })
-                    ConversationScreen(model, container.composer, description?.content?.characters == true, Modifier.sharedBounds(rememberSharedContentState("composer"), this, boundsTransform = { _, _ -> motion.layout() })) {
+                    val model = viewModel<ConversationViewModel>(factory = viewModelFactory { initializer { ConversationViewModel(container.api, id, container.conversations[id], container.account.chats()) } })
+                    ConversationScreen(model, container.composer, description?.content?.characters == true, Modifier.sharedBounds(rememberSharedContentState("composer"), this, boundsTransform = { _, _ -> motion.layout() }), startNew = { navigation.popBackStack(Tab.Home.route, inclusive = false) }) {
                         navigation.popBackStack()
                     }
                 }

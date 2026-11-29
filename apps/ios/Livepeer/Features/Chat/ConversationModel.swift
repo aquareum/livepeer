@@ -15,11 +15,22 @@ final class ConversationModel {
     var sendError: String?
     /// Set when the conversation can't be read at all.
     private(set) var loadFailed = false
+    /// Set when the conversation is neither on the instance nor on this phone, with whether the instance keeps chats.
+    private(set) var nowhere: Nowhere?
     var draft = Draft()
     private let api: API
+    /// This phone's own copies, for the person and account the app is working in. Nil for a guest.
+    private let chats: DeviceChats.Scope?
+    private var readFromPhone = false
+    private var lastKept: KeptChat?
+    /// Shots the instance no longer knows, so a conversation opened from the phone doesn't wait on them.
+    private var lostGenerations: Set<String> = []
 
-    init(api: API, id: String, conversation: Conversation?) {
+    struct Nowhere: Equatable { let instanceKeepsChats: Bool }
+
+    init(api: API, id: String, conversation: Conversation?, chats: DeviceChats.Scope? = nil) {
         self.api = api
+        self.chats = chats
         self.id = id
         self.conversation = conversation
         if let conversation { draft = Self.carriedOn(conversation) }
@@ -45,6 +56,7 @@ final class ConversationModel {
 
     private var pendingGenerations: [String] {
         generationIds.filter { id in
+            guard !lostGenerations.contains(id) else { return false }
             guard let state = generations[id]?.state else { return true }
             return state == .queued || state == .running
         }
@@ -57,30 +69,72 @@ final class ConversationModel {
         if labels.isEmpty, let all = try? await api.listCapabilityLabels() {
             labels = Dictionary(all.map { ($0.app, $0.work) }, uniquingKeysWith: { first, _ in first })
         }
+        readPhoneCopy()
         let started = ContinuousClock.now
         while !Task.isCancelled {
             await refresh()
-            guard working, !loadFailed else { return }
+            guard working, !loadFailed, nowhere == nil else { return }
             let elapsed = ContinuousClock.now - started
             let pause: Duration = elapsed < .seconds(10) ? .milliseconds(700) : elapsed < .seconds(30) ? .milliseconds(1500) : elapsed < .seconds(90) ? .seconds(3) : .seconds(5)
             try? await Task.sleep(for: pause)
         }
     }
 
+    /// The phone's copy is read before anything is asked of the instance: what is kept here must never be
+    /// written over by a thinner copy, and a conversation the instance has forgotten opens from here alone.
+    private func readPhoneCopy() {
+        guard !readFromPhone else { return }
+        readFromPhone = true
+        guard let kept = chats?.read(id) else { return }
+        lastKept = kept
+        conversation = conversation.map { ChatHistory.merge(local: kept.conversation, fromInstance: $0) } ?? kept.conversation
+        generations.merge(kept.generations) { current, _ in current }
+    }
+
     private func refresh() async {
         do {
-            conversation = try await api.getConversation(id: id)
+            let fresh = try await api.getConversation(id: id)
+            conversation = conversation.map { ChatHistory.merge(local: $0, fromInstance: fresh) } ?? fresh
             loadFailed = false
-        } catch let error as APIError where error.status == 404 || error.isSignedOut {
+            nowhere = nil
+        } catch let error as APIError where error.status == 404 {
+            // Forgotten by the instance. With a copy here it carries on from the phone; the next message brings
+            // it back. With none, it is nowhere, and the screen says which kind of nowhere.
+            if conversation == nil {
+                nowhere = Nowhere(instanceKeepsChats: (try? await api.getPrivacy())?.retainsChats ?? false)
+                return
+            }
+        } catch let error as APIError where error.isSignedOut {
             loadFailed = true
             return
         } catch {
+            if conversation == nil { loadFailed = true }
             return // A dropped poll is retried on the next turn of the loop.
         }
-        await withTaskGroup(of: Generation?.self) { group in
-            for id in pendingGenerations { group.addTask { [api] in try? await api.getGeneration(id: id) } }
-            for await generation in group { if let generation { generations[generation.id] = generation } }
+        await withTaskGroup(of: (String, Result<Generation, Error>).self) { group in
+            for id in pendingGenerations {
+                group.addTask { [api] in
+                    do { return (id, .success(try await api.getGeneration(id: id))) } catch { return (id, .failure(error)) }
+                }
+            }
+            for await (id, result) in group {
+                switch result {
+                case .success(let generation): generations[generation.id] = generation
+                case .failure(let error as APIError) where error.status == 404: lostGenerations.insert(id)
+                case .failure: break
+                }
+            }
         }
+        keepOnPhone()
+    }
+
+    /// Keeps what is on screen once the agent has finished its turn; nothing is kept while it is still deciding.
+    private func keepOnPhone() {
+        guard let chats, let conversation, conversation.messages.allSatisfy(\.isFinished) else { return }
+        let chat = KeptChat(conversation: conversation, generations: generations.filter { $0.value.state == .succeeded || $0.value.state == .failed })
+        guard chat != lastKept else { return }
+        chats.keep(chat.conversation, generations: chat.generations)
+        lastKept = chat
     }
 
     func send() async {
@@ -89,7 +143,10 @@ final class ConversationModel {
         sendError = nil
         defer { sending = false }
         do {
-            conversation = try await api.sendMessage(id: id, text: draft.text, app: draft.app, aspect: draft.isVideo ? draft.aspect : nil, durationSeconds: draft.isVideo ? draft.durationSeconds : nil, attachmentIds: draft.attachments.isEmpty ? nil : draft.attachments.map(\.id), agentModel: draft.model, characterSlug: draft.cast?.slug)
+            // What was said so far goes with every message: the instance reads it only if it has forgotten the rest.
+            let history = conversation.map { ChatHistory.json(ChatHistory.history(of: $0)) }
+            let fresh = try await api.sendMessage(id: id, text: draft.text, app: draft.app, aspect: draft.isVideo ? draft.aspect : nil, durationSeconds: draft.isVideo ? draft.durationSeconds : nil, attachmentIds: draft.attachments.isEmpty ? nil : draft.attachments.map(\.id), agentModel: draft.model, characterSlug: draft.cast?.slug, history: history)
+            conversation = conversation.map { ChatHistory.merge(local: $0, fromInstance: fresh) } ?? fresh
             draft = draft.carriedOn
         } catch {
             sendError = "That message didn’t send. Try again."

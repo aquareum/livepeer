@@ -10,15 +10,28 @@ final class HistoryModel {
     /// Why the last delete didn't go through.
     var deleteError: String?
     private let api: API
+    /// This phone's own copies, for the person and account the app is working in.
+    private let chats: DeviceChats.Scope?
 
-    init(api: API) { self.api = api }
+    init(api: API, chats: DeviceChats.Scope? = nil) {
+        self.api = api
+        self.chats = chats
+    }
 
+    /// The instance's conversations and this phone's together: an instance that doesn't keep chats forgets one
+    /// an hour after its last message, and the phone still has it. Out of reach, the phone's are shown alone.
     func load() async {
+        let onPhone = await chats?.list() ?? []
         do {
-            conversations = try await api.listConversations()
+            conversations = ChatHistory.recents(fromInstance: try await api.listConversations(), fromDevice: onPhone)
             phase = .loaded
         } catch {
-            if conversations.isEmpty { phase = .failed }
+            if !onPhone.isEmpty {
+                conversations = onPhone
+                phase = .loaded
+            } else if conversations.isEmpty {
+                phase = .failed
+            }
         }
     }
 
@@ -36,6 +49,10 @@ final class HistoryModel {
         deleteError = nil
         do {
             _ = try await api.deleteConversation(id: summary.id)
+            chats?.delete(summary.id)
+        } catch let error as APIError where error.status == 404 {
+            // The instance had already forgotten it; the phone's copy was all there was.
+            chats?.delete(summary.id)
         } catch {
             conversations = before
             deleteError = "“\(summary.title)” wasn't deleted. Try again."

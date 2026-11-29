@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Build
@@ -77,6 +78,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import org.livepeer.app.design.Artwork
 import org.livepeer.app.design.LoadFailure
+import org.livepeer.app.design.PrimaryButton
+import org.livepeer.app.shell.EmptyState
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.aspectRatio
 import org.livepeer.app.design.breathing
@@ -112,7 +115,7 @@ import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
 
 @Composable
-fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, casting: Boolean, composerModifier: Modifier, onBack: () -> Unit) {
+fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, casting: Boolean, composerModifier: Modifier, startNew: () -> Unit, onBack: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val models by support.models.collectAsStateWithLifecycle()
     var tray by rememberSaveable { mutableStateOf<ComposerTray?>(null) }
@@ -141,7 +144,19 @@ fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, c
         }
 
         Box(Modifier.weight(1f)) {
-            if (state.loadFailed) {
+            val nowhere = state.nowhere
+            if (nowhere != null) {
+                Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.height(190.dp)) {
+                        EmptyState(
+                            Icons.Rounded.Forum,
+                            if (nowhere.instanceKeepsChats) "This conversation isn't here" else "This conversation isn't on this phone",
+                            if (nowhere.instanceKeepsChats) "It may have been deleted, or it belongs to another account you use. Start a new one, or switch accounts." else "Conversations are kept on the device they were had on. Open it there, or start a new one.",
+                        )
+                    }
+                    PrimaryButton("New conversation", Modifier.width(240.dp), onClick = startNew)
+                }
+            } else if (state.loadFailed) {
                 LoadFailure("This conversation didn't load.", Modifier.padding(top = 80.dp)) { model.retry() }
             } else {
                 LazyColumn(state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.fillMaxSize()) {
@@ -155,7 +170,8 @@ fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, c
             }
         }
 
-        Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(horizontal = ComposerInset).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Nothing to carry on when the conversation is nowhere.
+        if (state.nowhere == null) Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(horizontal = ComposerInset).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             state.sendError?.let { BasicText(it, style = TypeSize.Caption.style().copy(color = palette.destructive)) }
             Composer(
                 state.draft,

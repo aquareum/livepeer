@@ -55,11 +55,11 @@ struct MainTabs: View {
                     .navigationDestination(for: Route.self) { route in
                         switch route {
                         case .conversation(let id, let preview):
-                            ConversationView(api: api, id: id, conversation: preview)
+                            ConversationView(api: api, id: id, conversation: preview, chats: account.chats) { homePath.removeAll() }
                                 .navigationTransition(.zoom(sourceID: "composer", in: travel))
                                 .toolbar(.hidden, for: .tabBar)
                         case .history:
-                            HistoryView(api: api) { summary in homePath.append(.conversation(id: summary.id, preview: nil)) }
+                            HistoryView(api: api, chats: account.chats) { summary in homePath.append(.conversation(id: summary.id, preview: nil)) }
                         }
                     }
                 }

@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import org.livepeer.app.api.ApiError
+import org.livepeer.app.chat.ChatHistory
+import org.livepeer.app.chat.DeviceChats
 import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.pressable
@@ -83,7 +86,7 @@ data class HistoryState(
 )
 
 /** The person's conversations, newest first. */
-class HistoryViewModel(private val api: Api) : ViewModel() {
+class HistoryViewModel(private val api: Api, private val chats: DeviceChats.Scope? = null) : ViewModel() {
     private val _state = MutableStateFlow(HistoryState())
     val state: StateFlow<HistoryState> = _state
 
@@ -91,14 +94,19 @@ class HistoryViewModel(private val api: Api) : ViewModel() {
         load()
     }
 
+    /**
+     * The instance's conversations and this phone's together: an instance that doesn't keep chats forgets one an
+     * hour after its last message, and the phone still has it. Out of reach, the phone's are shown alone.
+     */
     fun load() = viewModelScope.launch {
+        val onPhone = chats?.list().orEmpty()
         try {
-            val conversations = api.listConversations()
+            val conversations = ChatHistory.recents(fromInstance = api.listConversations(), fromDevice = onPhone)
             _state.update { it.copy(loading = false, failed = false, conversations = conversations) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            _state.update { it.copy(loading = false, failed = it.conversations.isEmpty()) }
+            _state.update { if (onPhone.isNotEmpty()) it.copy(loading = false, failed = false, conversations = onPhone) else it.copy(loading = false, failed = it.conversations.isEmpty()) }
         }
     }
 
@@ -115,9 +123,15 @@ class HistoryViewModel(private val api: Api) : ViewModel() {
         viewModelScope.launch {
             try {
                 api.deleteConversation(summary.id)
+                chats?.delete(summary.id)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                // The instance had already forgotten it; the phone's copy was all there was.
+                if ((error as? ApiError)?.status == 404) {
+                    chats?.delete(summary.id)
+                    return@launch
+                }
                 _state.update { it.copy(conversations = before, deleteError = "“${summary.title}” wasn't deleted. Try again.") }
             }
         }

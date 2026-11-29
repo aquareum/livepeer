@@ -1,4 +1,4 @@
-import type { NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, GenerationRequest, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, GenerationRequest, HistoryEntry, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 
 import type { Moderation } from "../moderation/moderation";
 import type { AuditLog } from "../operator-devices/audit";
@@ -513,7 +513,7 @@ export const OPERATIONS: Operation[] = [
     run: async ({ client }, input) => (await client.createConversation(message(input))).data,
   },
   { name: "get_conversation", description: "Read a conversation, including the agent's steps, results and any video analysis.", method: "GET", path: "/conversations/{id}", output: "Conversation", input: object({ id: text("Conversation id") }, ["id"]), run: async ({ client }, input) => found((await client.getConversation(str(input, "id"))).data, "Conversation") },
-  { name: "send_message", description: "Send a follow-up message in a conversation.", method: "POST", path: "/conversations/{id}/messages", output: "Conversation", input: object({ id: text("Conversation id"), text: text("The message"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" } }, agent_model: text("Language model to run the agent; leave out to let the agent choose"), character_slug: text("A character to put on screen") }, ["id", "text"]), run: async ({ client }, input) => found((await client.sendMessage(str(input, "id"), message(input))).data, "Conversation") },
+  { name: "send_message", description: "Send a follow-up message in a conversation.", method: "POST", path: "/conversations/{id}/messages", output: "Conversation", input: object({ id: text("Conversation id"), text: text("The message"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" } }, agent_model: text("Language model to run the agent; leave out to let the agent choose"), character_slug: text("A character to put on screen"), history: { type: "array", items: { type: "object", properties: { id: { type: "string" }, role: { enum: ["user", "agent"] }, text: { type: "string" }, created_at: { type: "string" } }, required: ["id", "role", "text", "created_at"] }, description: "What was said so far, as the device kept it, oldest first. Read only when the instance no longer has the conversation, which it then carries on under the same id" } }, ["id", "text"]), run: async ({ client }, input) => found((await client.sendMessage(str(input, "id"), { ...message(input), ...history(input) })).data, "Conversation") },
   { name: "delete_conversation", description: "Delete a conversation. Its shots stay in the library. This can't be undone.", method: "DELETE", path: "/conversations/{id}", output: "Deleted", input: object({ id: text("Conversation id") }, ["id"]), run: async ({ client }, input) => {
       if (!(await client.deleteConversation(str(input, "id"))).data) throw new ApiError(404, "Conversation not found");
       return { deleted: true };
@@ -1072,6 +1072,22 @@ function message(input: Record<string, unknown>) {
     ...(typeof input.agent_model === "string" && input.agent_model ? { agent_model: input.agent_model } : {}),
     ...(typeof input.character_slug === "string" && input.character_slug ? { character_slug: input.character_slug } : {}),
   };
+}
+
+/** The most of a conversation a message carries, and the most of each entry: the web sends no more. */
+const HISTORY_ENTRIES = 16;
+const HISTORY_ENTRY_CHARS = 2000;
+
+/** What a device kept of a conversation, sent with a message. Anything that isn't an entry is left out. */
+function history(input: Record<string, unknown>): { history?: HistoryEntry[] } {
+  if (!Array.isArray(input.history)) return {};
+  const entries = input.history.flatMap((entry): HistoryEntry[] => {
+    if (entry === null || typeof entry !== "object") return [];
+    const { id, role, text: words, created_at } = entry as Record<string, unknown>;
+    if (typeof id !== "string" || (role !== "user" && role !== "agent") || typeof words !== "string" || !words || typeof created_at !== "string") return [];
+    return [{ id, role, text: words.slice(0, HISTORY_ENTRY_CHARS), created_at }];
+  });
+  return entries.length > 0 ? { history: entries.slice(-HISTORY_ENTRIES) } : {};
 }
 
 /**
