@@ -897,7 +897,8 @@ struct Grant: Codable, Sendable, Hashable {
     var funded: Money
     var allocated: Money
     var spent: Money
-    var createdAt: String
+    /// When it was made, where the provider says.
+    var createdAt: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1745,6 +1746,10 @@ struct CreditPack: Codable, Sendable, Hashable {
 struct ProviderFeatures: Codable, Sendable, Hashable {
     var users: Bool
     var grants: Bool
+    /// More than one grant can exist, and this instance can make them.
+    var createGrants: Bool
+    /// This instance can add funding to a grant with the credentials it holds.
+    var fundGrants: Bool
     var plans: Bool
     var allowances: Bool
     var creditPacks: Bool
@@ -1758,6 +1763,8 @@ struct ProviderFeatures: Codable, Sendable, Hashable {
     enum CodingKeys: String, CodingKey {
         case users
         case grants
+        case createGrants = "create_grants"
+        case fundGrants = "fund_grants"
         case plans
         case allowances
         case creditPacks = "credit_packs"

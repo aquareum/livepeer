@@ -202,7 +202,7 @@ export function createMockProvider(): PaymentProvider {
   return {
     id: "mock",
     name: "Built-in mock provider",
-    features: { users: true, grants: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, invoices: true, oidc: true, workspaces: true },
+    features: { users: true, grants: true, create_grants: true, fund_grants: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, invoices: true, oidc: true, workspaces: true },
 
     identity: {
       async listUsers() {

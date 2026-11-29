@@ -282,7 +282,7 @@ describe("batteries provider", () => {
     const fetchMock = vi.fn(async (_url: URL | string, _init?: RequestInit) => new Response(JSON.stringify(tenantGrant), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     expect(await provider().budgets.listGrants()).toEqual([
-      { id: "tenant_1", label: "Pilot", funded: usd("100"), allocated: usd("40.50"), spent: usd("12.25"), created_at: "" },
+      { id: "tenant_1", label: "Pilot", funded: usd("100"), allocated: usd("40.50"), spent: usd("12.25"), created_at: null },
     ]);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe("http://engine.test/v1/clearinghouse/grant");

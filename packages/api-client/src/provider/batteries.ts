@@ -53,7 +53,7 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
     funded: grant.total,
     allocated: { amount: addAmounts(grant.spent.amount, grant.allocated_unspent.amount), currency: grant.total.currency },
     spent: grant.spent,
-    created_at: "",
+    created_at: null,
   });
   const readGrant = async () => toGrant(await call<TenantGrant>("GET", "/v1/clearinghouse/grant", engine.reader));
   const statusOf = (value: string): Allocation["status"] => (value === "paused" || value === "revoked" ? value : "active");
@@ -82,7 +82,7 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
   return {
     id: "batteries",
     name: "Clearinghouse Batteries",
-    features: { users: false, grants: true, plans: false, allowances: false, credit_packs: false, custom_top_up: false, invoices: false, oidc: false, workspaces: false },
+    features: { users: false, grants: true, create_grants: false, fund_grants: Boolean(engine.clearinghouse), plans: false, allowances: false, credit_packs: false, custom_top_up: false, invoices: false, oidc: false, workspaces: false },
 
     identity: {
       listUsers: unsupported("listing users"),

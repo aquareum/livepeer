@@ -5046,7 +5046,11 @@
             "$ref": "#/components/schemas/Money"
           },
           "created_at": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was made, where the provider says."
           }
         },
         "required": [
@@ -6487,6 +6491,14 @@
           "grants": {
             "type": "boolean"
           },
+          "create_grants": {
+            "type": "boolean",
+            "description": "More than one grant can exist, and this instance can make them."
+          },
+          "fund_grants": {
+            "type": "boolean",
+            "description": "This instance can add funding to a grant with the credentials it holds."
+          },
           "plans": {
             "type": "boolean"
           },
@@ -6514,6 +6526,8 @@
         "required": [
           "users",
           "grants",
+          "create_grants",
+          "fund_grants",
           "plans",
           "allowances",
           "credit_packs",

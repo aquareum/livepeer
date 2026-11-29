@@ -20,13 +20,6 @@ const pins = JSON.parse(read("../release.config.json"));
 const registry = `${pins.registry}/${pins.org}`;
 const paidTag = `${pins.provider.ref.slice(0, 12)}-${pins.signer.ref.slice(0, 12)}`;
 
-// The orchestrators discovery probes: the bundle's own list, one address per line.
-const orchestrators = read("../deploy/config/orchestrators.txt")
-  .split("\n")
-  .map((line) => line.trim())
-  .filter((line) => line !== "" && !line.startsWith("#"))
-  .join(",");
-
 // One line of JSON for the app, or nothing when the instance has no config of its own.
 const instanceConfigUrl = new URL(process.env.LIVEPEER_INSTANCE_CONFIG ?? "../instance.config.json", import.meta.url);
 const instanceConfig = existsSync(instanceConfigUrl) ? JSON.stringify(JSON.parse(readFileSync(instanceConfigUrl, "utf8"))) : null;
@@ -90,14 +83,9 @@ export default defineRailway(() => {
     },
   });
 
+  // livepeer/node's discovery service, with the bundle's list of orchestrators built into the image.
   const discovery = service("discovery", {
-    source: image(`${registry}/livepeer-engine:${pins.engine.ref}`),
-    start: `sh -c 'printf "%s" "$ORCHESTRATORS" | tr "," "\\n" > /tmp/orchestrators.txt && exec lpb discovery'`,
-    env: {
-      ORCHESTRATORS: orchestrators,
-      LPD_ORCHESTRATORS: "/tmp/orchestrators.txt",
-      LPD_HTTP_HOST: "0.0.0.0",
-    },
+    source: image(`${registry}/livepeer-discovery:${pins.signer.ref.slice(0, 12)}`),
   });
 
   const engineData = volume("engine-data", { region, sizeMB: 1024 });
@@ -110,7 +98,6 @@ export default defineRailway(() => {
       // The image runs as its own user, and Railway mounts a volume as root.
       RAILWAY_RUN_UID: "0",
       LPB_ENGINE_ID: "livepeer",
-      LPB_ALLOCATION_MODE: "per_actor",
       LPB_DEFAULT_CURRENCY: "USD",
       LPB_LOG_JSON: "true",
       LPB_SECRET_KEY: preserve(),
@@ -118,7 +105,7 @@ export default defineRailway(() => {
       LPB_SIGNER_URL: internal("paid", 8937),
       LPB_BATTERIES_URL: internal("paid", 8081),
       LPB_BATTERIES_TOKEN: "${{paid.BATTERIES_ENGINE_TOKEN}}",
-      LPB_BATTERIES_OPERATOR_TOKEN: "${{paid.BATTERIES_GRANT_DESK_TOKEN}}",
+      LPB_BATTERIES_GRANTS_TOKEN: "${{paid.BATTERIES_GRANT_DESK_TOKEN}}",
     },
   });
 

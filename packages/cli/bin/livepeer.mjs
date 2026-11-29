@@ -120,6 +120,7 @@ function release() {
     ENGINE_REF: config.engine.ref,
     PROVIDER_REPO: repository(config.provider.repo),
     PROVIDER_REF: config.provider.ref,
+    SIGNER_REPO: repository(config.signer.repo),
     SIGNER_REF: config.signer.ref,
   };
 }
@@ -416,7 +417,7 @@ async function doctor(options) {
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
     const detail = { set: "a grant is chosen for new accounts", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no grant is chosen, so a new person's builder account has nothing to start from" }[state] ?? "could not be read";
-    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Grants page, create a grant if there is none, then choose it under New accounts and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Grants page, choose the grant under New accounts and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
   // Database: asked through the app, which is the only thing that can reach the bundle's Postgres.

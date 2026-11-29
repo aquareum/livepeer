@@ -795,7 +795,8 @@ data class Grant(
     @SerialName("funded") val funded: Money,
     @SerialName("allocated") val allocated: Money,
     @SerialName("spent") val spent: Money,
-    @SerialName("created_at") val createdAt: String,
+    /** When it was made, where the provider says. */
+    @SerialName("created_at") val createdAt: String? = null,
 )
 
 /** The payment and identity provider behind the engine, in the engine's terms: grants fund allocations, an allocation is a user's budget, usage is what was spent, a plan is the provider's plan. Nothing here is a second ledger: every amount is read from the provider. */
@@ -1493,6 +1494,10 @@ data class CreditPack(
 data class ProviderFeatures(
     @SerialName("users") val users: Boolean,
     @SerialName("grants") val grants: Boolean,
+    /** More than one grant can exist, and this instance can make them. */
+    @SerialName("create_grants") val createGrants: Boolean,
+    /** This instance can add funding to a grant with the credentials it holds. */
+    @SerialName("fund_grants") val fundGrants: Boolean,
     @SerialName("plans") val plans: Boolean,
     @SerialName("allowances") val allowances: Boolean,
     @SerialName("credit_packs") val creditPacks: Boolean,

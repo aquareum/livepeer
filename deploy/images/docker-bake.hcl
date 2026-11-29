@@ -19,9 +19,9 @@ variable "APP_VERSION" { default = "local" }
 # A commit to tag the app image with as well, so a host can pin to one build.
 variable "APP_SHA" { default = "" }
 
-group "default" { targets = ["app", "engine", "paid"] }
-# What changes only when a pin or the payment image's own files change.
-group "network" { targets = ["engine", "paid"] }
+group "default" { targets = ["app", "engine", "paid", "discovery"] }
+# What changes only when a pin or the network images' own files change.
+group "network" { targets = ["engine", "paid", "discovery"] }
 
 target "app" {
   context    = "."
@@ -41,7 +41,7 @@ target "engine" {
   tags       = ["${REGISTRY}/${ORG}/livepeer-engine:${ENGINE_REF}"]
 }
 
-# The two below are stages of `paid`, not published by themselves.
+# The two below are stages of `paid` and `discovery`, not published by themselves.
 target "provider" {
   context    = "https://github.com/${PROVIDER_REPO}.git#${PROVIDER_REF}"
   dockerfile = "examples/compose/Dockerfile"
@@ -61,4 +61,12 @@ target "paid" {
   platforms  = [PLATFORM]
   # One tag names both pins, so a change to either is a new image.
   tags = ["${REGISTRY}/${ORG}/livepeer-paid:${substr(PROVIDER_REF, 0, 12)}-${substr(SIGNER_REF, 0, 12)}"]
+}
+
+target "discovery" {
+  context    = "deploy"
+  dockerfile = "images/discovery/Dockerfile"
+  contexts   = { signer = "target:signer" }
+  platforms  = [PLATFORM]
+  tags       = ["${REGISTRY}/${ORG}/livepeer-discovery:${substr(SIGNER_REF, 0, 12)}"]
 }

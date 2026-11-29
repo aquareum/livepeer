@@ -17,7 +17,7 @@ export default async function GrantsPage() {
   } catch (error) {
     unavailable =
       error instanceof EngineError && (error.status === 401 || error.status === 403)
-        ? "The engine refused to list grants with the configured admin token. ENGINE_ADMIN_TOKEN must be an admin key; the one in .env is not. See System for the check."
+        ? "The engine refused to read the grant with the configured reader token. ENGINE_READER_TOKEN must be an auditor key of this instance's tenant. See System for the check."
         : "Grants couldn't be read from the engine. Check the connection on the System page.";
   }
   return (
@@ -26,6 +26,8 @@ export default async function GrantsPage() {
       unavailable={unavailable}
       create={createGrantAction}
       fund={fundGrantAction}
+      canCreate={provider.features.create_grants}
+      canFund={provider.features.fund_grants}
       newAccounts={await newAccounts()}
       setNewAccounts={setNewAccountsAction}
       // Keys are only given where the instance can open a budget on the engine.
