@@ -65,6 +65,9 @@ final class MainFlowsTests: XCTestCase {
         let accountButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Account, ")).firstMatch
         XCTAssertTrue(accountButton.waitForExistence(timeout: patience))
         accountButton.tap()
+        // The tray swaps who's signed in for the workspace switcher once the accounts arrive, which moves Settings
+        // down. A tap before that can land where it was.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Northlight Studio, workspace")).firstMatch.waitForExistence(timeout: patience))
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: patience))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "credits")).firstMatch.waitForExistence(timeout: patience))
