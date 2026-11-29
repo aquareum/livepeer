@@ -126,7 +126,7 @@ extension KnownActor {
     var rowIdentity: String { "\(actorId) \(allocation?.status.rawValue ?? "")" }
 
     /// Stands in for a row while the list is on its way.
-    static let placeholder = KnownActor(applicationId: "", actorId: "usr_0000000000", label: "A person's name", name: nil, allocation: nil, firstSeenAt: nil, lastSeenAt: "2026-01-01T12:00:00Z", provisioned: true)
+    static let placeholder = KnownActor(tenantId: "", actorId: "usr_0000000000", label: "A person's name", name: nil, allocation: nil, firstSeenAt: nil, lastSeenAt: "2026-01-01T12:00:00Z", allotted: true)
 }
 
 /// One user, and the one thing a phone can do to their account: suspend it, or resume it.
@@ -163,8 +163,6 @@ struct UserDetailView: View {
                         FactRow(name: "Id", value: user.actorId, copies: true)
                         if let seen = ConsoleFormat.date(user.lastSeenAt) { RowRule(); FactRow(name: "Last seen", value: ConsoleFormat.moment(seen)) }
                         if let first = ConsoleFormat.date(user.firstSeenAt) { RowRule(); FactRow(name: "First seen", value: ConsoleFormat.moment(first)) }
-                        RowRule()
-                        FactRow(name: "Application", value: user.applicationId)
                     }
                     if let allocation = user.allocation {
                         ConsoleSection(title: "Allocation") {

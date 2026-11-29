@@ -548,7 +548,13 @@ data class EngineHealth(
     @SerialName("cost_sync_at") val costSyncAt: String? = null,
     @SerialName("cost_sync_error") val costSyncError: String? = null,
     @SerialName("running_jobs") val runningJobs: Double,
-    @SerialName("allocation_mode") val allocationMode: String,
+    /** Async jobs waiting for a runner, and how long the oldest has waited. */
+    @SerialName("queued_jobs") val queuedJobs: Double,
+    @SerialName("oldest_queued_s") val oldestQueuedS: Double? = null,
+    /** Cost rows the last sync could not place. */
+    @SerialName("cost_sync_set_aside") val costSyncSetAside: Double? = null,
+    /** Which half of the engine this deployment serves: `both`, `work` or `clearinghouse`. */
+    @SerialName("role") val role: String,
     @SerialName("version") val version: String,
 )
 
@@ -572,7 +578,7 @@ enum class EngineJobMode(val value: String) {
 data class EngineJob(
     @SerialName("id") val id: String,
     @SerialName("actor_id") val actorId: String,
-    @SerialName("application_id") val applicationId: String,
+    @SerialName("tenant_id") val tenantId: String,
     @SerialName("operation_ref") val operationRef: String? = null,
     @SerialName("mode") val mode: EngineJobMode,
     @SerialName("app") val app: String,
@@ -582,6 +588,8 @@ data class EngineJob(
     @SerialName("attempts") val attempts: List<JobAttempt>,
     @SerialName("failure") val failure: JobFailure? = null,
     @SerialName("created_at") val createdAt: String,
+    /** When a runner took the job. A queued async job has none yet. */
+    @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
 )
 
@@ -957,17 +965,18 @@ data class KnownActorAllocation(
     @SerialName("label") val label: String,
 )
 
-/** `GET /v1/admin/actors` item. */
+/** `GET /v1/clearinghouse/actors` item: the tenant's allotted actors and the people an identity provider signed in. */
 @Serializable
 data class KnownActor(
-    @SerialName("application_id") val applicationId: String,
+    @SerialName("tenant_id") val tenantId: String,
     @SerialName("actor_id") val actorId: String,
     @SerialName("label") val label: String,
     @SerialName("name") val name: String? = null,
     @SerialName("allocation") val allocation: KnownActorAllocation? = null,
     @SerialName("first_seen_at") val firstSeenAt: String? = null,
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
-    @SerialName("provisioned") val provisioned: Boolean,
+    /** Whether the actor has been given an allocation. */
+    @SerialName("allotted") val allotted: Boolean,
 )
 
 @Serializable(with = LiveSessionState.Serializer::class)

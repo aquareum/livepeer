@@ -106,8 +106,8 @@ class Console(val session: ConsoleSession, device: PushDevice, memory: AlertsMem
     val users = UsersModel(
         read = { query -> session.read { it.operatorListUsers(query) } },
         setStatus = { user, status ->
-            session.confirm("operator_set_user_status", OperatorApi.operatorSetUserStatusInput(user.actorId, status.value, user.applicationId), status.prompt(user)) { api, proof ->
-                api.operatorSetUserStatus(user.actorId, status.value, user.applicationId, proof).ok
+            session.confirm("operator_set_user_status", OperatorApi.operatorSetUserStatusInput(user.actorId, status.value), status.prompt(user)) { api, proof ->
+                api.operatorSetUserStatus(user.actorId, status.value, proof).ok
             }
         },
     )

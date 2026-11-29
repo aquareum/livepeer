@@ -1,1 +1,1 @@
-{"ready":true,"discovery_fresh":true,"discovery_observed_at":"2026-11-21T19:02:55.000Z","discovery_error":null,"cost_sync_at":"2026-11-21T19:00:56.000Z","cost_sync_error":null,"running_jobs":1,"allocation_mode":"per_actor","version":"mock"}
+{"ready":true,"discovery_fresh":true,"discovery_observed_at":"2026-11-21T19:02:55.000Z","discovery_error":null,"cost_sync_at":"2026-11-21T19:00:56.000Z","cost_sync_error":null,"running_jobs":1,"queued_jobs":0,"oldest_queued_s":null,"cost_sync_set_aside":0,"role":"both","version":"mock"}

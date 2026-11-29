@@ -22,19 +22,36 @@ describe("operator client, token use", () => {
     for (let call = 0; call < 3; call += 1) expect(auth(fetchMock, call)).toBe("Bearer reader-token");
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
       "http://engine.test/v1/jobs?limit=50",
-      "http://engine.test/v1/admin/actors",
-      "http://engine.test/v1/admin/keys",
+      "http://engine.test/v1/clearinghouse/actors",
+      "http://engine.test/v1/keys",
     ]);
   });
 
-  it("writes with the admin token and an operation_ref", async () => {
-    const fetchMock = respond({ key: { key_id: "k1" }, token: "lpk_x", replayed: false });
+  it("writes with the admin token and an operation_ref, naming the tenant it read with the reader token", async () => {
+    const fetchMock = vi.fn(async (url: URL | string, _init?: RequestInit) =>
+      new Response(JSON.stringify(String(url).endsWith("/v1/clearinghouse/grant") ? { tenant_id: "tenant_1" } : { key: { key_id: "k1" }, token: "lpk_x", replayed: false }), { status: 200 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const client = createOperatorClient({ engine, provider: createMockProvider(), env: {}, pricing });
     const issued = await client.issueAccessKey({ actor_id: "a1", label: "CI", kind: "actor" });
     expect(issued.source).toBe("live");
+    const [grantRead, write] = fetchMock.mock.calls;
+    expect(String(grantRead?.[0])).toBe("http://engine.test/v1/clearinghouse/grant");
+    expect((grantRead?.[1]?.headers as Record<string, string>).Authorization).toBe("Bearer reader-token");
+    expect(String(write?.[0])).toBe("http://engine.test/v1/keys");
+    expect((write?.[1]?.headers as Record<string, string>).Authorization).toBe("Bearer admin-token");
+    expect(JSON.parse(String(write?.[1]?.body))).toMatchObject({ actor_id: "a1", kind: "actor", tenant_id: "tenant_1" });
+    expect(JSON.parse(String(write?.[1]?.body)).operation_ref).toBeTruthy();
+  });
+
+  it("issues a read-only key at the tenant's own route, which names no tenant", async () => {
+    const fetchMock = respond({ key: { key_id: "k2" }, token: "lpk_y", replayed: false });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createOperatorClient({ engine, provider: createMockProvider(), env: {}, pricing });
+    await client.issueAccessKey({ actor_id: "dashboard", label: "Dashboard", kind: "auditor" });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("http://engine.test/v1/clearinghouse/keys");
     expect(auth(fetchMock)).toBe("Bearer admin-token");
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).operation_ref).toBeTruthy();
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).tenant_id).toBeUndefined();
   });
 
   it("makes no engine call in mock-only mode", async () => {
@@ -51,7 +68,7 @@ describe("operator client, mock data", () => {
   it("mock jobs have the engine's shape", async () => {
     const [job] = (await mockClient().listJobs(5)).data;
     expect(Object.keys(job!).sort()).toEqual(
-      ["actor_id", "app", "application_id", "attempts", "capability", "completed_at", "created_at", "failure", "id", "mode", "model", "operation_ref", "state"],
+      ["actor_id", "app", "attempts", "capability", "completed_at", "created_at", "failure", "id", "mode", "model", "operation_ref", "started_at", "state", "tenant_id"],
     );
   });
 
@@ -85,12 +102,12 @@ describe("operator client, mock data", () => {
 
   it("suspending a user pauses their allocation at the provider", async () => {
     const client = mockClient();
-    await client.setActorStatus("default", "usr_demo_adam", "paused");
+    await client.setActorStatus("usr_demo_adam", "paused");
     expect((await client.provider.budgets.getAllocation("usr_demo_adam"))?.status).toBe("paused");
     // The list of accounts says so too, as the engine's does, and stops saying so once they are resumed.
     const status = async () => (await client.listActors()).data.find((actor) => actor.actor_id === "usr_demo_adam")?.allocation?.status;
     expect(await status()).toBe("paused");
-    await client.setActorStatus("default", "usr_demo_adam", "active");
+    await client.setActorStatus("usr_demo_adam", "active");
     expect(await status()).toBe("active");
   });
 

@@ -226,8 +226,8 @@ struct ConsoleTabs: View {
                 users: UsersModel(
                     read: { query in try await session.read { try await $0.operatorListUsers(query: query) } },
                     setStatus: { user, status in
-                        try await session.confirm("operator_set_user_status", input: OperatorAPI<ConsoleTransport>.operatorSetUserStatusInput(id: user.actorId, status: status.rawValue, applicationId: user.applicationId), reason: status.prompt(for: user)) { api, proof in
-                            try await api.operatorSetUserStatus(id: user.actorId, status: status.rawValue, applicationId: user.applicationId, proof: proof).ok
+                        try await session.confirm("operator_set_user_status", input: OperatorAPI<ConsoleTransport>.operatorSetUserStatusInput(id: user.actorId, status: status.rawValue), reason: status.prompt(for: user)) { api, proof in
+                            try await api.operatorSetUserStatus(id: user.actorId, status: status.rawValue, proof: proof).ok
                         }
                     }
                 ),

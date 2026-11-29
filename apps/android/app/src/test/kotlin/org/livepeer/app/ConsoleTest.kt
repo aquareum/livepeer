@@ -154,7 +154,7 @@ class ConsoleTest {
     fun theGeneratedInputsHashToTheVectors() {
         assertEquals("uIWZEHhlIibw00xq3FSaJx8jvGdKMDJa0sNZMB4wqmY", OperatorProofs.inputHash(OperatorApi.operatorResolveReportInput("rep_8Jk2", "hidden")))
         assertEquals("o5LzqdOhNXsdVCkyk6e1Qert0vG5gSC1MJFyVjN7wE4", OperatorProofs.inputHash(OperatorApi.operatorSetUserStatusInput("usr_demo_priya", "paused")))
-        assertEquals("aNhWZEXNKm2UT-54tOiZE9QNvsGrN8j4X3kszjTAh68", OperatorProofs.inputHash(OperatorApi.operatorSetUserStatusInput("usr_demo_priya", "active", "default")))
+        assertEquals("bqjgNQBVwEXVVUMLp-pFwRRPyVVupVlskzQvlViNmJQ", OperatorProofs.inputHash(OperatorApi.operatorSetUserStatusInput("usr_demo_priya", "active")))
         assertEquals("abc.def", OperatorProof("abc", "def").header)
     }
 

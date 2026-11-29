@@ -56,7 +56,7 @@ struct ConsoleTests {
         let hashes = Set(vectors.inputs.map(\.hash))
         #expect(hashes.contains(try OperatorProofs.inputHash(OperatorAPI<ConsoleTransport>.operatorResolveReportInput(id: "rep_8Jk2", outcome: "hidden"))))
         #expect(hashes.contains(try OperatorProofs.inputHash(OperatorAPI<ConsoleTransport>.operatorSetUserStatusInput(id: "usr_demo_priya", status: "paused"))))
-        #expect(hashes.contains(try OperatorProofs.inputHash(OperatorAPI<ConsoleTransport>.operatorSetUserStatusInput(id: "usr_demo_priya", status: "active", applicationId: "default"))))
+        #expect(hashes.contains(try OperatorProofs.inputHash(OperatorAPI<ConsoleTransport>.operatorSetUserStatusInput(id: "usr_demo_priya", status: "active"))))
     }
 
     @Test func signedMessagesMatchTheInstance() throws {

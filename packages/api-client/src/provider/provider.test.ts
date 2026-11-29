@@ -260,16 +260,49 @@ describe("batteries provider", () => {
     expect(fetchMock.mock.calls.map(([, init]) => (init?.headers as Record<string, string>).Authorization)).toEqual(["Bearer reader", "Bearer reader"]);
   });
 
-  it("uses the admin token and an operation_ref for writes", async () => {
-    const fetchMock = vi.fn(
-      async (_url: URL | string, _init?: RequestInit) =>
-        new Response(JSON.stringify({ id: "g1", name: "Pilot", status: "active", currency: "USD", total: "100", metadata: {} }), { status: 200 }),
+  const tenantGrant = { tenant_id: "tenant_1", name: "Pilot", status: "active", total: usd("100"), unallocated: usd("59.5"), spent: usd("12.25"), allocated_unspent: usd("28.25") };
+
+  it("uses the admin token and an operation_ref to give someone an allowance, from the tenant's one grant", async () => {
+    const fetchMock = vi.fn(async (_url: URL | string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ allocation_id: "alc_1", status: "active", granted: usd("2"), spent: usd("0"), available: usd("2") }), { status: 200 }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    await provider().budgets.createGrant({ label: "Pilot", amount: usd("100") });
-    const [, init] = fetchMock.mock.calls[0]!;
+    await provider().budgets.provisionAllocation({ userId: "actor-1", grantId: "tenant_1", amount: usd("2") });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("http://engine.test/v1/clearinghouse/actors/actor-1/allocation");
     expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer admin");
-    expect(JSON.parse(String(init?.body))).toMatchObject({ name: "Pilot", amount: { amount: "100", currency: "USD" } });
+    const body = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({ amount: { amount: "2", currency: "USD" } });
+    expect(body.operation_ref).toBeTruthy();
+    // The engine refuses a field it does not know, and the route names no grant.
+    expect(body.grant_id).toBeUndefined();
+  });
+
+  it("lists the tenant's one grant with the reader token, and adds up what is allocated", async () => {
+    const fetchMock = vi.fn(async (_url: URL | string, _init?: RequestInit) => new Response(JSON.stringify(tenantGrant), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await provider().budgets.listGrants()).toEqual([
+      { id: "tenant_1", label: "Pilot", funded: usd("100"), allocated: usd("40.50"), spent: usd("12.25"), created_at: "" },
+    ]);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("http://engine.test/v1/clearinghouse/grant");
+    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer reader");
+  });
+
+  it("cannot make a second grant, and tops one up only with a clearinghouse admin token", async () => {
+    const fetchMock = vi.fn(async (url: URL | string, _init?: RequestInit) =>
+      String(url).endsWith("/top-up") ? new Response(null, { status: 204 }) : new Response(JSON.stringify(tenantGrant), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(provider().budgets.createGrant({ label: "Second", amount: usd("10") })).rejects.toBeInstanceOf(UnsupportedByProvider);
+    await expect(provider().budgets.fundGrant("tenant_1", usd("10"))).rejects.toBeInstanceOf(UnsupportedByProvider);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const withKey = createBatteriesProvider({ url: "http://engine.test", reader: "reader", admin: "admin", clearinghouse: "clearinghouse" });
+    expect((await withKey.budgets.fundGrant("tenant_1", usd("10"))).id).toBe("tenant_1");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("http://engine.test/v1/clearinghouse/tenants/tenant_1/grant/top-up");
+    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer clearinghouse");
     expect(JSON.parse(String(init?.body)).operation_ref).toBeTruthy();
   });
 });

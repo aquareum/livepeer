@@ -179,8 +179,6 @@ fun UserDetailScreen(model: UsersModel, id: String, onBack: () -> Unit) {
             FactRow("Id", user.actorId, copies = true)
             ConsoleFormat.millis(user.lastSeenAt)?.let { RowRule(); FactRow("Last seen", ConsoleFormat.moment(it)) }
             ConsoleFormat.millis(user.firstSeenAt)?.let { RowRule(); FactRow("First seen", ConsoleFormat.moment(it)) }
-            RowRule()
-            FactRow("Application", user.applicationId)
         }
         user.allocation?.let { allocation ->
             ConsoleSection("Allocation") {
@@ -210,4 +208,4 @@ fun UserDetailScreen(model: UsersModel, id: String, onBack: () -> Unit) {
 }
 
 /** Stands in for a row while the list is on its way. */
-private val USER_PLACEHOLDER = KnownActor(applicationId = "", actorId = "usr_0000000000", label = "A person's name", lastSeenAt = "2026-01-01T12:00:00Z", provisioned = true)
+private val USER_PLACEHOLDER = KnownActor(tenantId = "", actorId = "usr_0000000000", label = "A person's name", lastSeenAt = "2026-01-01T12:00:00Z", allotted = true)

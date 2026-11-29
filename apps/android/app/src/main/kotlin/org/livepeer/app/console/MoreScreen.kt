@@ -440,7 +440,7 @@ fun SystemScreen(model: ConsoleRead<EngineHealth>, unlocks: Int, onBack: () -> U
         ConsoleSection("About") {
             FactRow("Engine version", health.version)
             RowRule()
-            FactRow("Allocations", health.allocationMode.replace('_', ' '))
+            FactRow("Engine role", health.role)
             RowRule()
             FactRow("Running now", ConsoleFormat.count(health.runningJobs))
         }

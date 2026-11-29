@@ -2875,10 +2875,6 @@
                       "active",
                       "paused"
                     ]
-                  },
-                  "application_id": {
-                    "type": "string",
-                    "default": "default"
                   }
                 },
                 "required": [
@@ -4558,8 +4554,26 @@
           "running_jobs": {
             "type": "number"
           },
-          "allocation_mode": {
-            "type": "string"
+          "queued_jobs": {
+            "type": "number",
+            "description": "Async jobs waiting for a runner, and how long the oldest has waited."
+          },
+          "oldest_queued_s": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cost_sync_set_aside": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Cost rows the last sync could not place."
+          },
+          "role": {
+            "type": "string",
+            "description": "Which half of the engine this deployment serves: `both`, `work` or `clearinghouse`."
           },
           "version": {
             "type": "string"
@@ -4573,7 +4587,10 @@
           "cost_sync_at",
           "cost_sync_error",
           "running_jobs",
-          "allocation_mode",
+          "queued_jobs",
+          "oldest_queued_s",
+          "cost_sync_set_aside",
+          "role",
           "version"
         ],
         "additionalProperties": false,
@@ -4588,7 +4605,7 @@
           "actor_id": {
             "type": "string"
           },
-          "application_id": {
+          "tenant_id": {
             "type": "string"
           },
           "operation_ref": {
@@ -4641,6 +4658,13 @@
           "created_at": {
             "type": "string"
           },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a runner took the job. A queued async job has none yet."
+          },
           "completed_at": {
             "type": [
               "string",
@@ -4651,7 +4675,7 @@
         "required": [
           "id",
           "actor_id",
-          "application_id",
+          "tenant_id",
           "operation_ref",
           "mode",
           "app",
@@ -4661,6 +4685,7 @@
           "attempts",
           "failure",
           "created_at",
+          "started_at",
           "completed_at"
         ],
         "additionalProperties": false,
@@ -5350,7 +5375,7 @@
       "KnownActor": {
         "type": "object",
         "properties": {
-          "application_id": {
+          "tenant_id": {
             "type": "string"
           },
           "actor_id": {
@@ -5426,22 +5451,23 @@
               "null"
             ]
           },
-          "provisioned": {
-            "type": "boolean"
+          "allotted": {
+            "type": "boolean",
+            "description": "Whether the actor has been given an allocation."
           }
         },
         "required": [
-          "application_id",
+          "tenant_id",
           "actor_id",
           "label",
           "name",
           "allocation",
           "first_seen_at",
           "last_seen_at",
-          "provisioned"
+          "allotted"
         ],
         "additionalProperties": false,
-        "description": "`GET /v1/admin/actors` item."
+        "description": "`GET /v1/clearinghouse/actors` item: the tenant's allotted actors and the people an identity provider signed in."
       },
       "LiveSession": {
         "type": "object",

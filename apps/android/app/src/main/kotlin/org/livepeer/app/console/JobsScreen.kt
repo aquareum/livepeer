@@ -241,6 +241,6 @@ private fun FailureCard(failure: JobFailure) {
 
 /** Stands in for a row while the first page is on its way. */
 private val JOB_PLACEHOLDER = EngineJob(
-    id = "00000000", actorId = "", applicationId = "", mode = EngineJobMode.Immediate, app = "text-to-video", state = JobState.Succeeded,
+    id = "00000000", actorId = "", tenantId = "", mode = EngineJobMode.Immediate, app = "text-to-video", state = JobState.Succeeded,
     attempts = emptyList(), createdAt = "2026-01-01T12:00:00Z", completedAt = "2026-01-01T12:00:09Z",
 )

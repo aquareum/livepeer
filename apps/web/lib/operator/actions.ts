@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, NewAccounts, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
+import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
 import { EngineError } from "@livepeer/api-client";
 import type { CapabilityRow, InstanceSettings } from "@livepeer/operator-console";
 import { revalidatePath } from "next/cache";
@@ -32,9 +32,9 @@ export async function retryJobAction(id: string): Promise<EngineJob | null> {
   return (await (await operatorApi("retry_job")).retryJob(id)).data;
 }
 
-export async function setUserStatusAction(applicationId: string, actorId: string, status: "active" | "paused"): Promise<void> {
+export async function setUserStatusAction(actorId: string, status: "active" | "paused"): Promise<void> {
   try {
-    await (await operatorApi("suspend_account")).setActorStatus(applicationId, actorId, status);
+    await (await operatorApi("suspend_account")).setActorStatus(actorId, status);
   } catch (error) {
     throw new Error(explain(error));
   }
@@ -187,7 +187,7 @@ export async function resetCapabilitiesAction(): Promise<CapabilityRow[]> {
   return (await capabilityRows(await operatorApi("set_pricing"))).rows;
 }
 
-export async function issueKeyAction(input: { actor_id: string; label: string; kind: AccessKey["kind"] }): Promise<{ key: AccessKey; token: string | null } | { error: string }> {
+export async function issueKeyAction(input: { actor_id: string; label: string; kind: IssuableKeyKind }): Promise<{ key: AccessKey; token: string | null } | { error: string }> {
   try {
     return (await (await operatorApi("manage_keys")).issueAccessKey(input)).data;
   } catch (error) {

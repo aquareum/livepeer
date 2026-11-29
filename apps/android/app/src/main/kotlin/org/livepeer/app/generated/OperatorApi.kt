@@ -69,8 +69,8 @@ class OperatorApi(private val transport: OperatorTransport) {
         transport.send(ListSerializer(KnownActor.serializer()), "GET", "/operator/users", query = mapOf("query" to query?.let { JsonPrimitive(it) }), body = null, proof = null)
 
     /** Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, and ends any console session they have on a phone. Needs its own proof: a nonce for exactly this input, signed after a face or fingerprint. */
-    suspend fun operatorSetUserStatus(id: String, status: String, applicationId: String? = null, proof: OperatorProof): Done =
-        transport.send(Done.serializer(), "POST", "/operator/users/${ApiTransport.escape(id)}/status", query = emptyMap(), body = mapOf("status" to JsonPrimitive(status), "application_id" to applicationId?.let { JsonPrimitive(it) }), proof = proof)
+    suspend fun operatorSetUserStatus(id: String, status: String, proof: OperatorProof): Done =
+        transport.send(Done.serializer(), "POST", "/operator/users/${ApiTransport.escape(id)}/status", query = emptyMap(), body = mapOf("status" to JsonPrimitive(status)), proof = proof)
 
     /** Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state, and page back with the created_at of the last job seen. Needs the console unlocked on this phone. */
     suspend fun operatorListJobs(limit: Double? = null, status: String? = null, before: String? = null): List<EngineJob> =
@@ -122,8 +122,8 @@ class OperatorApi(private val transport: OperatorTransport) {
 
     companion object {
         /** The input of operatorSetUserStatus as the instance hashes it, for createOperatorChallenge. */
-        fun operatorSetUserStatusInput(id: String, status: String, applicationId: String? = null): Map<String, JsonElement> =
-            mapOf("id" to JsonPrimitive(id), "status" to JsonPrimitive(status), "application_id" to applicationId?.let { JsonPrimitive(it) }).filterNotNullValues()
+        fun operatorSetUserStatusInput(id: String, status: String): Map<String, JsonElement> =
+            mapOf("id" to JsonPrimitive(id), "status" to JsonPrimitive(status)).filterNotNullValues()
 
         /** The input of operatorResolveReport as the instance hashes it, for createOperatorChallenge. */
         fun operatorResolveReportInput(id: String, outcome: String): Map<String, JsonElement> =
