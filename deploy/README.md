@@ -160,6 +160,8 @@ credentials the console on phones works as before and says alerts aren't set up.
 - `templates/vps/` — a plain VPS: install script and a Caddy reverse proxy.
 - `templates/fly/` — Fly.io, app only, pointed at an engine you run elsewhere.
 - `templates/vercel/` — Vercel, app only, with a managed Postgres such as Neon. Read its README first.
+- `images/` — the images a host without Compose runs: the app, the pinned engine, and the payment provider
+  and signer as one container. `docs/railway.md` is the plan they belong to.
 
 ## Sign-in on a public address
 

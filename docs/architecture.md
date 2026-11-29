@@ -14,6 +14,7 @@ packages/operator-console   Operator screens
 packages/cli                `livepeer setup | doctor | upgrade`
 deploy/                     Compose bundle, platform templates
 release.config.json         { org, repo, engine: { repo, ref } } — the one place the org and engine pin live
+                            (a repo named without an owner, like "engine", is the organisation's own)
 ```
 
 One host app, two screen packages. The user app and the operator console are separate packages that the host

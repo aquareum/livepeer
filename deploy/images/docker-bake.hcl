@@ -1,0 +1,64 @@
+# Builds the images a host without Compose needs (docs/railway.md, section 4), from the pins in
+# release.config.json. Run from the repository root, with the pins in the environment:
+#
+#   export $(node deploy/images/pins.mjs)
+#   docker buildx bake -f deploy/images/docker-bake.hcl            # build
+#   docker buildx bake -f deploy/images/docker-bake.hcl --push     # build and publish
+variable "REGISTRY" {}
+variable "ORG" {}
+variable "ENGINE_REPO" {}
+variable "ENGINE_REF" {}
+variable "PROVIDER_REPO" {}
+variable "PROVIDER_REF" {}
+variable "SIGNER_REPO" {}
+variable "SIGNER_REF" {}
+# Railway and most hosts run amd64. Set to "linux/arm64" to try an image on an Apple silicon Mac.
+variable "PLATFORM" { default = "linux/amd64" }
+
+variable "APP_VERSION" { default = "local" }
+# A commit to tag the app image with as well, so a host can pin to one build.
+variable "APP_SHA" { default = "" }
+
+group "default" { targets = ["app", "engine", "paid"] }
+# What changes only when a pin or the payment image's own files change.
+group "network" { targets = ["engine", "paid"] }
+
+target "app" {
+  context    = "."
+  dockerfile = "Dockerfile"
+  platforms  = [PLATFORM]
+  tags = compact([
+    "${REGISTRY}/${ORG}/livepeer:${APP_VERSION}",
+    APP_SHA != "" ? "${REGISTRY}/${ORG}/livepeer:sha-${substr(APP_SHA, 0, 12)}" : "",
+  ])
+}
+
+target "engine" {
+  context    = "https://github.com/${ENGINE_REPO}.git#${ENGINE_REF}"
+  dockerfile = "deploy/dev-stack/engine/Dockerfile"
+  args       = { BUILDKIT_CONTEXT_KEEP_GIT_DIR = "1" }
+  platforms  = [PLATFORM]
+  tags       = ["${REGISTRY}/${ORG}/livepeer-engine:${ENGINE_REF}"]
+}
+
+# The two below are stages of `paid`, not published by themselves.
+target "provider" {
+  context    = "https://github.com/${PROVIDER_REPO}.git#${PROVIDER_REF}"
+  dockerfile = "examples/compose/Dockerfile"
+  platforms  = [PLATFORM]
+}
+
+target "signer" {
+  context    = "https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}"
+  dockerfile = "docker/Dockerfile"
+  platforms  = [PLATFORM]
+}
+
+target "paid" {
+  context    = "deploy"
+  dockerfile = "images/paid/Dockerfile"
+  contexts   = { provider = "target:provider", signer = "target:signer" }
+  platforms  = [PLATFORM]
+  # One tag names both pins, so a change to either is a new image.
+  tags = ["${REGISTRY}/${ORG}/livepeer-paid:${substr(PROVIDER_REF, 0, 12)}-${substr(SIGNER_REF, 0, 12)}"]
+}
