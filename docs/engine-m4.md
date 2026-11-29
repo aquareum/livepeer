@@ -73,7 +73,7 @@ with 40 added, 17 removed and 20 schemas changed.
   | A person's builder key | `actor` | Their own jobs and balance |
   | `ENGINE_READER_TOKEN` | `auditor` | Every console read |
   | `ENGINE_ADMIN_TOKEN` | `tenant_admin` | Keys and allocations inside the tenant, at sign-in and in the console |
-  | none yet | `clearinghouse_admin` | Onboarding the tenant and topping up its grant |
+  | `ENGINE_CLEARINGHOUSE_TOKEN` (new, optional) | `clearinghouse_admin` | Topping up the instance's grant from the console. Onboarding the tenant stays a setup step on the host |
 
 - **Two listeners.** The engine can serve a clearinghouse admin on a private address only, so a leaked
   key of that kind cannot spend the wallet from the public one. Its docs say self-hosted payments runs
@@ -83,7 +83,7 @@ with 40 added, 17 removed and 20 schemas changed.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| D1 | Does the app ever hold a clearinghouse admin key? | No. Topping up the tenant's grant is `./livepeer` on the host, reaching the engine's private listener. The console shows the grant and says how to top it up. This keeps the most powerful key out of the web app |
+| D1 | Can an operator top up the instance's grant from the console? | Yes. It needs a clearinghouse admin key, so the app takes one as an optional fourth variable, `ENGINE_CLEARINGHOUSE_TOKEN`, held server-side like the other two and used for this one action only. Only an Owner may do it, with a confirmation that states the amount. Where the engine runs two listeners, the app reaches the private one over the bundle's own network (`ENGINE_PRIVATE_URL`). Without the variable the console shows the grant and the `./livepeer` command that tops it up. Changed on 29 November 2026: the first draft kept this key out of the app, and the project owner asked for the console to keep the action |
 | D2 | What happens to the Grants page and the New accounts choice? | The page shows the one grant. New accounts keep only "what each new person starts with". `payments.newAccounts.grantId` is dropped from the config schema, with a migration note |
 | D3 | Where does the tenant id come from? | From the admin key, if the engine reports a tenant admin's own tenant. That is not verified yet (section 7). If it does not, one new variable, `ENGINE_TENANT_ID`. Either way the `default` fallback goes |
 | D4 | Do we adopt what is new (cancelling a job, queue health, the wallet report, async jobs)? | Not here. This work is a like-for-like move. Each of those is its own slice afterwards, and async jobs is the one that matters most |
