@@ -2384,3 +2384,112 @@ alone.
   can land on Chrome's first-run page left over from sign-in. `adb shell am force-stop com.android.chrome`
   clears it.
 
+
+## 21. Studio modes that take an input (plan of 29 November 2026, awaiting approval)
+
+Section 20's slice E, as a feature for the web, iOS and Android. It adds to the API, so nothing is built
+until this section is approved.
+
+### 21.1 What the engine's jobs take
+
+Read from the runner standard in `.reference/live-runner-standard` (commit `d1e9760`), which describes every
+wire profile a runner can serve. Async jobs still answer 501 (R2), so none of this was run.
+
+- An input file is always an HTTPS address the runner fetches. Each profile lists its address fields under
+  `x-livepeer.inputs` with `kind: "url"` and `origin: "public"`. No profile takes bytes or an engine upload.
+  That goes most of the way to answering Q17. The instance can already hand out a short-lived signed
+  address for a library file (`docs/media-storage.md`).
+- The field names differ by profile. A first frame is `image_url`, `start_image_url` or `first_frame_url`.
+  A last frame is `end_image_url` or `last_frame_url`. References are `reference_image_urls` or
+  `image_urls`. A video to edit is `video_url`. A picture to edit is the first of `image_urls`.
+- The capability names are `text-to-video`, `image-to-video`, `video-to-video` and `image-edit`, which are
+  the four the studio's modes already name. There is no capability for references or for first and last
+  frames. Those profiles exist (Veo, Seedance, Kling, Grok) but discovery doesn't say which capability an
+  operator offers them under, or whether a given `image-to-video` offering accepts a last frame.
+
+So the app's request names inputs by what they are for, and the real implementation will map each to the
+profile's field when async jobs land. Two questions go to Mike as Q32 and Q33 in `docs/engine-requests.md`.
+
+### 21.2 `GenerationRequest`
+
+Four optional fields. Each value is a library item id, or an address as `first_frame` holds today when the
+agent casts a character's portrait.
+
+| Field | Holds | Allowed on |
+|---|---|---|
+| `first_frame` (exists) | one image | `image-to-video` |
+| `last_frame` | one image | `image-to-video` |
+| `references` | up to three images | `image-to-video`, and one on `video-to-video` and `image-edit` |
+| `source` | the video or picture to change, required | `video-to-video` (a video), `image-edit` (an image) |
+
+`createGeneration` checks them before it charges. Each id must be in the caller's library and of the right
+kind, and the capability must take that input. It refuses with `input_not_found`, `input_wrong_kind`,
+`input_not_allowed` or `input_required`, each with a sentence a person can act on.
+
+`Generation` gains `inputs`, a list of `{ role, media_id, kind, title, image }` filled in when the job is
+made. `request` records exactly what was asked for. `inputs` is what a tile draws, so no client builds a
+media address from an id. The tile's still moves from `request.first_frame` to `inputs`.
+
+`StudioMode.inputs` changes from a list of labels to a list of slots, `{ role, label, accepts, required }`,
+so the phones lay out a mode from what the instance says. Nothing on a phone reads the labels today.
+
+Two slots are removed because nothing can take them yet. The image Create mode's "Style reference"
+(`text-to-image` profiles take no image) and Voice's "Voice sample" (uploads take images and video only,
+and voice cloning isn't a capability on the list). They come back when something runs them.
+
+### 21.3 The operations and the mock
+
+- `create_generation` takes `first_frame`, `last_frame`, `references` and `source` and passes them through.
+  Its MCP description says an agent passes library ids.
+- `quote_generation` takes nothing new. A price belongs to the capability, and the capability already
+  follows the input (a frame makes a Frames draft `image-to-video`). If the engine later prices by input,
+  the fields are added then.
+- `list_studio_mediums` answers the slots above.
+- The mock records `inputs` on the generation. While it renders, the tile shows the source or first frame
+  under the progress, as a cast character's portrait does now. The finished library item takes that still,
+  and its description says what it was made from ("Edited from Harbour at dawn", "Follows 2 references").
+  A mock result is still not a real render, and it now shows which input it came from.
+- Tests in `packages/api-client` and `operations.test.ts` cover each field reaching the stored request,
+  each refusal, the cap of three references, and an input from another account's library being refused.
+
+### 21.4 The web
+
+`MediaSlot` becomes a controlled component with four states (empty, sending with progress, ready, failed
+with Try again). Dropping or choosing a file runs the flow in `apps/web/lib/upload.ts` that chat's attach
+button uses (`requestUpload`, the file to the signed address, `completeUpload`) and gives the slot the
+library item. A second way in, "From library", opens the picker chat uses for attaching a video, filtered to
+what the slot accepts. The draft holds the chosen items by role and `StudioScreen` sends their ids with
+`createGeneration`. Generate stays off while a file is sending and while a required input is missing, and
+says which. In Frames, adding a frame moves the draft to an `image-to-video` offering and removing both
+moves it back. A guest pressing a slot is asked to sign in, as with attach on Home.
+
+### 21.5 The phones
+
+The modes with `needs_input` stop being filtered out. A mode's slots are a row of tiles above the prompt,
+the same size as an attachment in the composer's tray. An empty tile shows the slot's label and a plus.
+Tapping it opens the composer's attach sheet with its two choices, Photos (the system picker, limited to
+what the slot accepts) and Library. A file from Photos goes through the upload code in `ComposerSupport`
+and the tile shows the progress ring the tray shows. A filled tile shows the still with a remove button.
+A required slot that is empty keeps Generate off, and the line under it says "Add a source video to edit".
+The render tile and the library item show the input as on the web. iOS first, then Android from the same
+spec, against a `MOCK_ONLY=1` instance, captured in dark and light as
+`docs/screenshots/mobile/{ios,android}-studio-{references,edit}-{empty,filled,result}-{dark,light}.jpg`.
+The design decision is logged in `docs/design-proposals.md` as 142.
+
+### 21.6 Slices, a commit after each
+
+1. API client, operations and mock, with tests. `mobile:generate` run.
+2. Web. `MediaSlot`, the draft, the tile. Screenshots in dark, light and at phone width.
+3. iOS.
+4. Android.
+
+`docs/ui-actions.md` and `docs/data-sources.md` are updated in the slice that changes each row.
+
+### 21.7 For the owner to decide
+
+1. Approve the four request fields and the `inputs` list on `Generation` (21.2).
+2. Removing "Style reference" and "Voice sample" until something can run them, or keeping them out of
+   scope and visible. Removing is recommended, since the rules forbid a control that does nothing.
+3. An input is named by library id, so a file from the device always joins the library first, as in chat.
+   The alternative is a one-off upload that never shows in the library, which needs a new kind of ticket.
+   Joining the library is recommended.
