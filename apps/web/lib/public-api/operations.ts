@@ -1,4 +1,4 @@
-import type { NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, GenerationRequest, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, GenerationRequest, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 
 import type { Moderation } from "../moderation/moderation";
 import type { AuditLog } from "../operator-devices/audit";
@@ -79,6 +79,10 @@ export interface Context {
   team: TeamAccess;
   /** Reports, blocks and characters taken down. */
   moderation: Moderation;
+  /** A role on the team in words: its name and what it allows, as the console says them. */
+  describeRole: (role: OperatorRole) => { name: string; can: string };
+  /** What a new person's account starts with, and whether this instance gives keys out at all. */
+  newAccounts: () => Promise<{ start: NewAccounts | null; live: boolean }>;
   /** Forgets the engine key the instance keeps for a person, revoking it on the engine where it can. */
   forgetBuilderKey: (userId: string) => Promise<void>;
   /** This instance, as it describes itself to clients. */
@@ -513,7 +517,7 @@ export const OPERATIONS: Operation[] = [
     run: async ({ client }, input) => (await client.createConversation(message(input))).data,
   },
   { name: "get_conversation", description: "Read a conversation, including the agent's steps, results and any video analysis.", method: "GET", path: "/conversations/{id}", output: "Conversation", input: object({ id: text("Conversation id") }, ["id"]), run: async ({ client }, input) => found((await client.getConversation(str(input, "id"))).data, "Conversation") },
-  { name: "send_message", description: "Send a follow-up message in a conversation.", method: "POST", path: "/conversations/{id}/messages", output: "Conversation", input: object({ id: text("Conversation id"), text: text("The message"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" } }, agent_model: text("Language model to run the agent; leave out to let the agent choose"), character_slug: text("A character to put on screen") }, ["id", "text"]), run: async ({ client }, input) => found((await client.sendMessage(str(input, "id"), message(input))).data, "Conversation") },
+  { name: "send_message", description: "Send a follow-up message in a conversation.", method: "POST", path: "/conversations/{id}/messages", output: "Conversation", input: object({ id: text("Conversation id"), text: text("The message"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" } }, agent_model: text("Language model to run the agent; leave out to let the agent choose"), character_slug: text("A character to put on screen"), history: { type: "array", items: { type: "object", properties: { id: { type: "string" }, role: { enum: ["user", "agent"] }, text: { type: "string" }, created_at: { type: "string" } }, required: ["id", "role", "text", "created_at"] }, description: "What was said so far, as the device kept it, oldest first. Read only when the instance no longer has the conversation, which it then carries on under the same id" } }, ["id", "text"]), run: async ({ client }, input) => found((await client.sendMessage(str(input, "id"), { ...message(input), ...history(input) })).data, "Conversation") },
   { name: "delete_conversation", description: "Delete a conversation. Its shots stay in the library. This can't be undone.", method: "DELETE", path: "/conversations/{id}", output: "Deleted", input: object({ id: text("Conversation id") }, ["id"]), run: async ({ client }, input) => {
       if (!(await client.deleteConversation(str(input, "id"))).data) throw new ApiError(404, "Conversation not found");
       return { deleted: true };
@@ -709,7 +713,9 @@ export const OPERATIONS: Operation[] = [
       const client = operator(context);
       // An operator always has a role; this guards a context built without one.
       if (!context.operatorRole) throw new ApiError(403, "This operation needs the operator role.");
-      return status(client, context.operatorRole, context.moderation);
+      const person = context.account?.user ?? null;
+      const role = context.describeRole(context.operatorRole);
+      return status(client, context.operatorRole, context.moderation, person && { name: person.name, email: person.email, role_name: role.name, role_can: role.can });
     },
   },
   { name: "operator_overview", description: "Operator: active users, jobs today, revenue, wholesale cost and margin.", method: "GET", path: "/operator/overview", output: "OverviewStats", input: object({}), operator: true, mobile: "read", run: async (context) => (await operator(context).getOverview()).data },
@@ -792,6 +798,20 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "operator_list_grants", description: "Operator: grants and their funding.", method: "GET", path: "/operator/grants", output: ["Grant"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.budgets.listGrants() },
+  {
+    name: "operator_new_accounts",
+    description: "Operator: the grant a new account starts from and what each one gets, in one sentence. Choosing it is done in the web console.",
+    method: "GET",
+    path: "/operator/grants/new-accounts",
+    output: "NewAccountsStart",
+    input: object({}),
+    operator: true,
+    mobile: "read",
+    run: async (context) => {
+      const [grants, { start, live }] = await Promise.all([operator(context).provider.budgets.listGrants(), context.newAccounts()]);
+      return describeNewAccounts(start, grants, live);
+    },
+  },
   { name: "operator_create_grant", description: "Operator: create a grant with initial funding.", method: "POST", path: "/operator/grants", input: object({ label: text("Grant name"), amount_usd: { type: "number", exclusiveMinimum: 0 } }, ["label", "amount_usd"]), operator: true, needs: "manage_grants", run: async (context, input) => operator(context).provider.budgets.createGrant({ label: str(input, "label"), amount: { amount: Number(input.amount_usd).toFixed(2), currency: "USD" } }) },
   { name: "operator_list_plans", description: "Operator: the provider's plans and allowances.", method: "GET", path: "/operator/plans", output: ["Plan"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.plans.listPlans() },
   { name: "operator_list_keys", description: "Operator: engine access keys.", method: "GET", path: "/operator/keys", input: object({}), operator: true, run: async (context) => (await operator(context).listAccessKeys()).data },
@@ -1038,7 +1058,7 @@ export const failedInLastHour = (jobs: EngineJob[], now: number): number => jobs
 export const FAILURES_WINDOW = JOBS_WINDOW;
 
 /** What the Status screen shows. What counts as wrong is decided here, so the web and phones agree. */
-async function status(client: OperatorClient, role: OperatorRole, moderation: Moderation, now: number = Date.now()): Promise<OperatorStatus> {
+async function status(client: OperatorClient, role: OperatorRole, moderation: Moderation, operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
   const [health, overview, jobs] = await Promise.all([client.getEngineHealth(), client.getOverview(), client.listJobs(JOBS_WINDOW)]);
   const service = health.data;
   const failedLastHour = failedInLastHour(jobs.data, now);
@@ -1056,6 +1076,7 @@ async function status(client: OperatorClient, role: OperatorRole, moderation: Mo
   return {
     checked_at: new Date(now).toISOString(),
     role,
+    operator,
     attention,
     today: { active_users: overview.data.active_users, jobs: overview.data.jobs_today, failed: overview.data.jobs_failed_today, revenue_usd: overview.data.revenue_usd, wholesale_usd: overview.data.wholesale_usd, margin_usd: overview.data.margin_usd, revenue_estimated: overview.data.revenue_estimated },
     service: { engine_ready: service.ready, discovery_fresh: service.discovery_fresh, discovery_observed_at: service.discovery_observed_at, cost_sync_at: service.cost_sync_at, cost_sync_error: service.cost_sync_error, running_jobs: service.running_jobs, engine_version: service.version },
@@ -1072,6 +1093,32 @@ function message(input: Record<string, unknown>) {
     ...(typeof input.agent_model === "string" && input.agent_model ? { agent_model: input.agent_model } : {}),
     ...(typeof input.character_slug === "string" && input.character_slug ? { character_slug: input.character_slug } : {}),
   };
+}
+
+/**
+ * What new accounts start with, in the sentence the web console's Grants page uses, without its "choose another":
+ * a phone reads this and changes nothing.
+ */
+export function describeNewAccounts(start: NewAccounts | null, grants: ReadonlyArray<{ id: string; label: string }>, live: boolean): NewAccountsStart {
+  const grant = start ? grants.find((entry) => entry.id === start.grantId) : undefined;
+  if (start && grant) return { grant_id: grant.id, summary: "Each new person starts with $" + Number(start.allowance.amount).toFixed(2) + " from " + grant.label + ".", live };
+  return { grant_id: null, summary: start ? "The grant new accounts started from is no longer on the engine, so nobody new can run anything." : "No grant is chosen, so nobody new can run anything.", live };
+}
+
+/** The most of a conversation a message carries, and the most of each entry: the web sends no more. */
+const HISTORY_ENTRIES = 16;
+const HISTORY_ENTRY_CHARS = 2000;
+
+/** What a device kept of a conversation, sent with a message. Anything that isn't an entry is left out. */
+function history(input: Record<string, unknown>): { history?: HistoryEntry[] } {
+  if (!Array.isArray(input.history)) return {};
+  const entries = input.history.flatMap((entry): HistoryEntry[] => {
+    if (entry === null || typeof entry !== "object") return [];
+    const { id, role, text: words, created_at } = entry as Record<string, unknown>;
+    if (typeof id !== "string" || (role !== "user" && role !== "agent") || typeof words !== "string" || !words || typeof created_at !== "string") return [];
+    return [{ id, role, text: words.slice(0, HISTORY_ENTRY_CHARS), created_at }];
+  });
+  return entries.length > 0 ? { history: entries.slice(-HISTORY_ENTRIES) } : {};
 }
 
 /**

@@ -34,20 +34,33 @@ data class ConversationState(
     val sendError: String? = null,
     /** Set when the conversation can't be read at all. */
     val loadFailed: Boolean = false,
+    /** Set when the conversation is neither on the instance nor on this phone. */
+    val nowhere: Nowhere? = null,
+    /** Shots the instance no longer knows, so a conversation opened from the phone doesn't wait on them. */
+    val lostGenerations: Set<String> = emptySet(),
 ) {
     private val generationIds: List<String>
         get() = conversation?.messages.orEmpty().flatMap { (it as? Message.Agent)?.value?.generationIds.orEmpty() }
 
     val pendingGenerations: List<String>
-        get() = generationIds.filter { id -> generations[id]?.state.let { it == null || it == GenerationState.Queued || it == GenerationState.Running } }
+        get() = generationIds.filter { id -> id !in lostGenerations && generations[id]?.state.let { it == null || it == GenerationState.Queued || it == GenerationState.Running } }
 
     /** True while there is something to wait for: a turn in progress or a shot still rendering. */
     val working: Boolean
         get() = conversation == null || pendingGenerations.isNotEmpty() || conversation.messages.any { (it as? Message.Agent)?.value?.state == AgentMessageState.Working }
 }
 
-/** One conversation, kept current while the agent works. */
-class ConversationViewModel(private val api: Api, private val id: String, seed: Conversation?) : ViewModel() {
+/** Nowhere to be found, with whether the instance keeps chats: the two cases read differently. */
+data class Nowhere(val instanceKeepsChats: Boolean)
+
+/**
+ * One conversation, kept current while the agent works. `chats` is this phone's own copies for the person and
+ * account the app is working in, null for a guest.
+ */
+class ConversationViewModel(private val api: Api, private val id: String, seed: Conversation?, private val chats: DeviceChats.Scope? = null) : ViewModel() {
+    private var readFromPhone = false
+    private var lastKept: KeptChat? = null
+
     private val _state = MutableStateFlow(ConversationState(conversation = seed, draft = seed?.let(::carriedOn) ?: Draft()))
     val state: StateFlow<ConversationState> = _state
 
@@ -62,33 +75,87 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
         if (_state.value.labels.isEmpty()) {
             runCatching { api.listCapabilityLabels() }.onSuccess { all -> _state.update { it.copy(labels = all.associate { label -> label.app to label.work }) } }
         }
+        readPhoneCopy()
         val started = TimeSource.Monotonic.markNow()
         while (true) {
             refresh()
-            if (!_state.value.working || _state.value.loadFailed) return
+            if (!_state.value.working || _state.value.loadFailed || _state.value.nowhere != null) return
             val elapsed = started.elapsedNow()
             delay(if (elapsed < 10.seconds) 700.milliseconds else if (elapsed < 30.seconds) 1500.milliseconds else if (elapsed < 90.seconds) 3.seconds else 5.seconds)
+        }
+    }
+
+    /**
+     * The phone's copy is read before anything is asked of the instance: what is kept here must never be
+     * written over by a thinner copy, and a conversation the instance has forgotten opens from here alone.
+     */
+    private suspend fun readPhoneCopy() {
+        if (readFromPhone) return
+        readFromPhone = true
+        val kept = chats?.read(id) ?: return
+        lastKept = kept
+        _state.update {
+            val conversation = it.conversation?.let { seed -> ChatHistory.merge(local = kept.conversation, fromInstance = seed) } ?: kept.conversation
+            it.copy(conversation = conversation, generations = kept.generations + it.generations, draft = if (it.conversation == null) carriedOn(conversation) else it.draft)
         }
     }
 
     private suspend fun refresh() {
         try {
             val fresh = api.getConversation(id)
-            _state.update { it.copy(conversation = fresh, loadFailed = false, draft = if (it.conversation == null) carriedOn(fresh) else it.draft) }
-        } catch (error: ApiError) {
-            if (error.status == 404 || error.isSignedOut) _state.update { it.copy(loadFailed = true) }
-            return
+            _state.update {
+                it.copy(conversation = it.conversation?.let { local -> ChatHistory.merge(local, fresh) } ?: fresh, loadFailed = false, nowhere = null, draft = if (it.conversation == null) carriedOn(fresh) else it.draft)
+            }
         } catch (error: CancellationException) {
             throw error
+        } catch (error: ApiError) {
+            if (error.isSignedOut) {
+                _state.update { it.copy(loadFailed = true) }
+                return
+            }
+            if (error.status != 404) return
+            // Forgotten by the instance. With a copy here it carries on from the phone; the next message brings
+            // it back. With none, it is nowhere, and the screen says which kind of nowhere.
+            if (_state.value.conversation == null) {
+                val keeps = runCatching { api.getPrivacy().retainsChats }.getOrDefault(false)
+                _state.update { it.copy(nowhere = Nowhere(keeps)) }
+                return
+            }
         } catch (error: Exception) {
+            if (_state.value.conversation == null) _state.update { it.copy(loadFailed = true) }
             return // A dropped poll is retried on the next turn of the loop.
         }
-        val read = coroutineScope { _state.value.pendingGenerations.map { id -> async { runCatching { api.getGeneration(id) }.getOrNull() } }.awaitAll() }.filterNotNull()
-        if (read.isNotEmpty()) _state.update { it.copy(generations = it.generations + read.associateBy { generation -> generation.id }) }
+        val read = coroutineScope {
+            _state.value.pendingGenerations.map { id ->
+                async {
+                    try {
+                        id to Result.success(api.getGeneration(id))
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        id to Result.failure(error)
+                    }
+                }
+            }.awaitAll()
+        }
+        val found = read.mapNotNull { it.second.getOrNull() }
+        val lost = read.filter { (it.second.exceptionOrNull() as? ApiError)?.status == 404 }.map { it.first }
+        if (found.isNotEmpty() || lost.isNotEmpty()) _state.update { it.copy(generations = it.generations + found.associateBy { generation -> generation.id }, lostGenerations = it.lostGenerations + lost) }
+        keepOnPhone()
+    }
+
+    /** Keeps what is on screen once the agent has finished its turn; nothing is kept while it is still deciding. */
+    private suspend fun keepOnPhone() {
+        val conversation = _state.value.conversation ?: return
+        if (chats == null || !conversation.messages.all { it.isFinished }) return
+        val chat = KeptChat(conversation, _state.value.generations.filterValues(DeviceChats::finished))
+        if (chat == lastKept) return
+        chats.keep(chat)
+        lastKept = chat
     }
 
     fun retry() {
-        _state.update { it.copy(loadFailed = false) }
+        _state.update { it.copy(loadFailed = false, nowhere = null) }
         viewModelScope.launch { follow() }
     }
 
@@ -107,8 +174,10 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
                     attachmentIds = draft.attachments.map { it.id }.ifEmpty { null },
                     agentModel = draft.model,
                     characterSlug = draft.cast?.slug,
+                    // What was said so far goes with every message: the instance reads it only if it has forgotten the rest.
+                    history = _state.value.conversation?.let { ChatHistory.json(ChatHistory.historyOf(it)) },
                 )
-                _state.update { it.copy(conversation = fresh, sending = false, draft = draft.carriedOn) }
+                _state.update { it.copy(conversation = it.conversation?.let { local -> ChatHistory.merge(local, fresh) } ?: fresh, sending = false, draft = draft.carriedOn) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

@@ -52,6 +52,7 @@ import org.livepeer.app.generated.OperatorAttentionKind
 import org.livepeer.app.generated.OperatorAttentionOpens
 import org.livepeer.app.generated.OperatorRole
 import org.livepeer.app.generated.OperatorStatus
+import org.livepeer.app.generated.OperatorStatusOperator
 import org.livepeer.app.generated.OperatorStatusService
 import org.livepeer.app.generated.OperatorStatusToday
 import org.livepeer.app.generated.TypeSize
@@ -79,6 +80,7 @@ fun StatusScreen(model: StatusModel, onBack: (() -> Unit)?, alerts: AlertsStandi
                     // The same rows at their final height, so nothing moves when the answer arrives.
                     StandIn { Column(verticalArrangement = Arrangement.spacedBy(24.dp)) { Sections(PLACEHOLDER, open) } }
                 }
+                status?.operator?.let { SignedIn(it) }
                 Column {
                     // What this phone knows for itself, so not a line in Needs you, whose lines are the instance's.
                     if (alerts == AlertsStanding.Stopped || alerts == AlertsStanding.Blocked) AlertsStopped(openAlerts)
@@ -242,6 +244,26 @@ private fun ServiceRow(name: String, good: Boolean, word: String, seen: Long?, n
     }
 }
 
+/**
+ * Who the console is open as on this phone: the name and email the sign-in gave, their role on the team and
+ * what it allows, in the instance's own words. The web's account menu, as a card above the way out.
+ */
+@Composable
+private fun SignedIn(operator: OperatorStatusOperator) {
+    val palette = LocalPalette.current
+    ConsoleSection("Signed in") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Words(operator.name, TypeSize.Body.style(FontWeight.Medium).copy(color = palette.foreground))
+            operator.email?.let { Words(it, TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground)) }
+        }
+        RowRule()
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Words(operator.roleName, TypeSize.Body.style().copy(color = palette.foreground))
+            Words(operator.roleCan, TypeSize.Caption.style().copy(color = palette.mutedForeground))
+        }
+    }
+}
+
 /** Alerts were on and no longer reach this phone. One quiet line, and the way to mend it. */
 @Composable
 private fun AlertsStopped(open: () -> Unit) {
@@ -278,6 +300,7 @@ private fun SignOut(signOut: suspend () -> Unit, alertsOn: Boolean) {
 private val PLACEHOLDER = OperatorStatus(
     checkedAt = "",
     role = OperatorRole.Viewer,
+    operator = null,
     attention = emptyList(),
     today = OperatorStatusToday(activeUsers = 0.0, jobs = 0.0, failed = 0.0, revenueUsd = 0.0, wholesaleUsd = 0.0, marginUsd = 0.0, revenueEstimated = false),
     service = OperatorStatusService(engineReady = true, discoveryFresh = true, runningJobs = 0.0, engineVersion = "0.0.0"),

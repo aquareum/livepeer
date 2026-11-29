@@ -90,7 +90,7 @@ instance brings a conversation it has forgotten back from it, under the same id;
 never is. The page reads the device's copy before showing a conversation and keeps it for finished turns, since an
 instance that carried on from the history knows only their words. On: conversations are kept until deleted, and
 people see them on every device. Switching keeping off deletes every conversation idle past the hour at once, so
-the Privacy page is true from that moment. The phone apps don't keep conversations on the device yet.
+the Privacy page is true from that moment. The phone apps do the same with files in their own storage (`DeviceChats` on each), one set per person and account, removed when the person signs out or deletes the account.
 
 **A person's builder key is made at sign-in.** `/auth/callback` asks `builderKeyFor` (`apps/web/lib/builder-keys`)
 for the person's key before it writes the session. The first time, `createBuilderAccess`

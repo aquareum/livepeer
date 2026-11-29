@@ -1028,6 +1028,17 @@ data class MediaItem(
     @SerialName("made_by") val madeBy: String? = null,
 )
 
+/** What a new account starts with, as the console's Grants page says it on a phone. Choosing it is done on the web. */
+@Serializable
+data class NewAccountsStart(
+    /** The grant new accounts start from. Null when none is chosen, or the one chosen is no longer on the engine. */
+    @SerialName("grant_id") val grantId: String? = null,
+    /** One sentence in the console's words, such as "Each new person starts with $5.00 from Launch credits." */
+    @SerialName("summary") val summary: String,
+    /** False where the instance is on sample data, so nothing is given out yet. */
+    @SerialName("live") val live: Boolean,
+)
+
 /** A capability on the network as the operator sees it: what it's called, whether this instance offers it, and who can run it now. */
 @Serializable
 data class OfferedCapability(
@@ -1190,6 +1201,14 @@ data class OperatorDeviceSession(
 )
 
 @Serializable
+data class OperatorStatusOperator(
+    @SerialName("name") val name: String,
+    @SerialName("email") val email: String? = null,
+    @SerialName("role_name") val roleName: String,
+    @SerialName("role_can") val roleCan: String,
+)
+
+@Serializable
 data class OperatorStatusToday(
     @SerialName("active_users") val activeUsers: Double,
     @SerialName("jobs") val jobs: Double,
@@ -1217,6 +1236,8 @@ data class OperatorStatus(
     @SerialName("checked_at") val checkedAt: String,
     /** What the caller may do in the console, so a client shows only the changes their role allows. */
     @SerialName("role") val role: OperatorRole,
+    /** Who is asking, as the console's account menu names them: the name and email the sign-in provider gave, and their role in the instance's own words. Null for a caller that isn't a person, such as an operator token. */
+    @SerialName("operator") val operator: OperatorStatusOperator? = null,
     /** Empty when everything is running. */
     @SerialName("attention") val attention: List<OperatorAttention>,
     @SerialName("today") val today: OperatorStatusToday,

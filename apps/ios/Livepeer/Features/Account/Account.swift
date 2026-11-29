@@ -39,8 +39,10 @@ final class Account {
     private let api: API
     private let vault: TokenVault
     private let instance: InstanceStore
+    private let deviceChats: DeviceChats
 
-    init(api: API, vault: TokenVault, relay: RefusalRelay, instance: InstanceStore) {
+    init(api: API, vault: TokenVault, relay: RefusalRelay, instance: InstanceStore, deviceChats: DeviceChats = DeviceChats()) {
+        self.deviceChats = deviceChats
         self.api = api
         self.vault = vault
         self.instance = instance
@@ -58,6 +60,12 @@ final class Account {
 
     /// The workspace the app is working in, or nil in the person's own account.
     var workspace: AccountSummary? { me.flatMap { $0.account.kind == .workspace ? $0.account : nil } }
+
+    /// Where this phone keeps conversations for the person, in the account they are working in. Nil for a
+    /// guest and until the instance has said who is signed in.
+    var chats: DeviceChats.Scope? {
+        me.map { deviceChats.scope(person: $0.id, account: $0.account.kind == .workspace ? $0.account.id : "personal") }
+    }
 
     /// Whether there is anything to switch between.
     var hasWorkspaces: Bool { (accounts?.accounts.count ?? 0) > 1 }
@@ -190,7 +198,9 @@ final class Account {
         return true
     }
 
+    /// Signed out, signed out from elsewhere, or deleted: the conversations kept on this phone go with the session.
     private func forget() {
+        deviceChats.removeAll()
         vault.set(nil)
         signedIn = false
         me = nil

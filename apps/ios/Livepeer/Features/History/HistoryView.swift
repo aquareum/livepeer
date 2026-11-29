@@ -8,9 +8,9 @@ struct HistoryView: View {
     @State private var deleting: ConversationSummary?
     @Environment(\.palette) private var palette
 
-    init(api: API, open: @escaping (ConversationSummary) -> Void) {
+    init(api: API, chats: DeviceChats.Scope?, open: @escaping (ConversationSummary) -> Void) {
         self.open = open
-        _model = State(initialValue: HistoryModel(api: api))
+        _model = State(initialValue: HistoryModel(api: api, chats: chats))
     }
 
     var body: some View {

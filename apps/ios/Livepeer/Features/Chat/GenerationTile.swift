@@ -65,12 +65,21 @@ struct GenerationTile: View {
             .background(.black.opacity(0.45), in: Capsule())
     }
 
-    private var label: String {
-        guard let generation else { return "Shot, queued" }
+    private var label: String { Self.spokenLabel(for: generation) }
+
+    /// What a screen reader says for the tile. A video is a shot; a picture and a piece of audio are called
+    /// what they are, since the agent makes those too. Before the job has been read, nobody knows which.
+    static func spokenLabel(for generation: Generation?) -> String {
+        guard let generation else { return "Queued" }
+        let (name, this) = switch generation.request.kind {
+        case .image: ("Picture", "This picture")
+        case .audio: ("Audio", "This audio")
+        default: ("Shot", "This shot")
+        }
         switch generation.state {
-        case .succeeded: return "Shot: \(generation.request.prompt)"
-        case .failed: return "This shot didn't render"
-        default: return "Shot, rendering, \(Int((generation.progress * 100).rounded())) percent"
+        case .succeeded: return "\(name): \(generation.request.prompt)"
+        case .failed: return "\(this) didn't render"
+        default: return "\(name), rendering, \(Int((generation.progress * 100).rounded())) percent"
         }
     }
 }

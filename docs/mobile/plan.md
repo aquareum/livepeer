@@ -2244,3 +2244,143 @@ changed screen is captured in dark and light into `docs/screenshots/mobile/`.
   since the mock has one invitation and the next run needs it. Joining and declining were run by hand on
   both. Screenshots: `{ios,android}-account-invitation-dark.jpg`, `{ios,android}-invitation-{dark,light}.jpg`
   and `ios-invitation-joined-dark.jpg`.
+
+## 20. Parity with the web (audit of 28 November 2026)
+
+The apps last changed in pull request 52 (27 November). Thirteen pull requests have merged since, 51 and 53
+to 64. Each was read against the apps, together with the Mobile columns in `docs/ui-actions.md` and
+`docs/data-sources.md`. The checklist was approved on 28 November and slices A to D were built on the 29th.
+Slice E was not, for the reason given under it.
+
+### 20.1 Real gaps, in build order
+
+Each slice is iOS first, then Android from the same spec, run against a `MOCK_ONLY=1` instance, with every
+changed screen captured in dark and light.
+
+**Slice A. Conversations kept on the phone** (pull request 64, decision 138)
+
+With keeping off, which is the default, the instance forgets a conversation an hour after its last message.
+The web keeps the rest in the browser. The phones keep nothing, so History empties after an hour and an
+older conversation fails to open. The Privacy page also tells a phone "Your conversations are kept on your
+device", which isn't true there yet.
+
+- [x] Server. `send_message` takes `history` (the API client already did, the operation didn't pass it),
+      capped as the web caps it. The generator passes a list of objects through as JSON the app builds.
+- [x] A store on the device for conversations, one set per person and account, as the web's `deviceAccount`
+      keys them. Files in the app's own storage, protected by the system, left out of backups.
+- [x] Opening a conversation reads the phone's copy first and lays the instance's over it for finished
+      turns, by the web's merge rules (`chat-history.ts`), with the same tests.
+- [x] History lists the instance's conversations and the phone's together.
+- [x] A follow-up to a conversation the instance has forgotten sends the recent history and carries on
+      under the same id.
+- [x] A conversation that is nowhere says "This conversation isn't on this phone" (or "isn't here" when the
+      instance keeps chats) with a way to start a new one.
+- [x] Deleting a conversation removes the phone's copy. Signing out, a revoked session and deleting the
+      account remove all of them for that person. The sign-out confirmation says so.
+- [ ] Privacy reads true on a phone, checked with keeping on and off (`get_privacy.retains_chats`).
+
+**Slice B. A picture is called a picture** (pull request 58, decision 135)
+
+- [x] The agent can now answer with a picture. Its tile was spoken as "Shot" by VoiceOver and TalkBack. It
+      is named from `request.kind` in each state. A picture is "Picture", audio is "Audio" and a video
+      stays "Shot". A tile whose job hasn't been read yet is "Queued".
+- [x] The five choices were run on each phone and captured (a reply in words, a question, a picture, a
+      video, a film of three shots). All five read correctly. Screenshots are
+      `docs/screenshots/mobile/{ios,android}-chat-{reply,question,picture,video,film}-{dark,light}.jpg`.
+
+**Slice C. The console says who is signed in** (pull requests 61 and 48, decision 137)
+
+The Mobile column says "the foot of Status names the account". Neither app does. It shows only the sign-out
+line.
+
+- [x] Server. `operator_status` carries `operator`, the caller's own name and email from the session with
+      their role's name and what it allows in the web's words (`OPERATOR_ROLE_COPY`). It is null for a caller
+      that isn't a person.
+- [x] A Signed in card at the foot of Status names the person, their email, their role and what it allows,
+      above the sign-out line. Screenshots are
+      `docs/screenshots/mobile/{ios,android}-console-status-signed-in-{dark,light}.jpg`.
+
+**Slice D. Grants show where new accounts start** (pull request 60, decision 136)
+
+- [x] More ▸ Grants opens with the web's sentence ("Each new person starts with $5.00 from Launch
+      credits.") and marks that grant "Start here", read only. A new read, `operator_new_accounts`, sits
+      beside `operator_list_grants` and is the thirteenth read a phone may make. The dev config now names a
+      start grant so a mock instance shows the usual case. Screenshots are
+      `docs/screenshots/mobile/{ios,android}-console-grants-new-accounts-{dark,light}.jpg`.
+
+**Slice E. Studio modes that need an input** (not built, because the audit was wrong about it)
+
+The audit said the web's studio uploads an input for References, Edit and first and last frames, and that
+only the phones lacked it. That was read from a file picker in `packages/user-app/src/studio/media-slot.tsx`
+without following where the file goes. It goes nowhere. The slot shows a preview of the chosen file in the
+browser and the studio then calls `createGeneration` with the same request it would send without one.
+`GenerationRequest` has no field for a last frame, a reference or a source to edit, and `create_generation`
+takes none of them. `docs/ui-actions.md` already said "not wired in the sample" for the web.
+
+So there is no parity gap here. Building these modes on the phones the way the web has them would put a
+control on screen that changes nothing, which the rules forbid. Building them properly is a feature for
+all three clients and starts in the API client.
+
+- [ ] Not built. What it would take, as its own piece of work. Inputs on `GenerationRequest` and
+      `create_generation` (a first and last frame, references, a source to edit), shaped on what the engine's
+      jobs take. The mock honouring them. The web's slots uploading through `request_upload` and sending the
+      ids. Then the phones, which already have the attach tray and uploads to build on.
+- [x] The Mobile column's reason is corrected. It blamed a missing `uploadMedia`.
+
+**Records to correct** (docs only, done with the slice each belongs to)
+
+- [x] `docs/ui-actions.md`. The Studio row above, and the account menu row.
+- [x] `docs/data-sources.md`. The operator reads row said "iOS stage 2 (More)" where Android has them too.
+- [x] The conversation rows in both tables.
+
+### 20.2 Deliberate, stays on the web
+
+| Pull request | What | Why it stays |
+|---|---|---|
+| 51 | Vercel template | Deployment. Nothing a phone sees. |
+| 53 | The first person to sign in sets up a keyless instance (`/setup`) | Setting up an instance is a desk job, and a phone's console session is never the first owner. |
+| 54 | Who signed in is read from the ID token | Server only. The native sign-in goes through the same callback and gets it. |
+| 55 | Agent runbook | Docs. |
+| 56 | The test sign-in answers only where the public can't reach | Server only, and it guards the native flow too. A development server is never refused, so phones on the desk still sign in. |
+| 57 | The delete account button isn't boxed | Web styling. The phones' button was never boxed. |
+| 59 | Each person gets their own engine key at sign-in | Server only. Checked in the callback's native branch, where the key is sealed into the device session and never sent. |
+| 60, 62 | Choosing what new accounts start with | A change to grants. Every grant change is on the web. The read is slice D. |
+| 61 | The account menu's links to account settings and back to the app | The phone has both already, as the account tray and the console's close. |
+| 63 | A bare choice from the agent's model is filled in | Server only. |
+| 64 | The operator's switch for keeping conversations, typed to confirm | Instance settings stay on the web. |
+
+Already decided and unchanged. Team and invitations (pull request 48), managing a workspace (section 19),
+Developers, purchasing (section 11), convert and export, and every console change other than suspending a
+user and deciding a report (section 18).
+
+### 20.3 Not parity, still owed
+
+Found in the Mobile columns. None is a difference from the web, and none can be closed on a mock instance
+alone.
+
+- Android. "Alerts have stopped on this phone" on Status is built and has not been seen on screen. It was
+  not forced during slice C after all. Alerts have to be on before they can stop, and turning them on in an
+  emulator needs a Firebase project.
+- Android. Opening the console from a tapped alert has not been run. It needs a Firebase project.
+- Talking to a character waits for conversations that answer in character. Live and calls wait for R2.
+
+### 20.4 What was built (29 November 2026)
+
+- **Run on both** against a mock-only instance with the dev config. iOS in the iPhone 18 Pro simulator
+  (iOS 27), Android in the `Medium_Phone_API_37.0` emulator.
+- **Slice A.** A picture was asked for, the instance was restarted so it forgot the conversation, and the
+  phone still listed it in History, opened it with its steps and picture, and carried it on with a
+  follow-up under the same id. A conversation that was nowhere showed its own screen. Deleting from History
+  removed the phone's file. Signing out removed all of them, seen on Android by counting the files before
+  and after. On iOS that path is covered by the store's test and was not run by hand. Privacy reads what
+  `get_privacy` sends, which is now true of a phone. It was not opened again on either phone.
+- **Slices B, C and D** as their checklists say.
+- **Tests.** The repository's suites pass (600 tests). iOS 76 unit tests and 6 UI tests. Android 95 unit tests
+  and 6 instrumented tests.
+- **Fixtures.** `operator_new_accounts.json` and the `operator` field of `operator_status.json` were written
+  by hand in the shape the code answers with, not captured from a phone session as the others were.
+- **Found while running it.** The simulator applies a change of appearance a few seconds late, so a
+  capture taken straight after `simctl ui appearance` is still the old theme. On Android the back button
+  can land on Chrome's first-run page left over from sign-in. `adb shell am force-stop com.android.chrome`
+  clears it.
+

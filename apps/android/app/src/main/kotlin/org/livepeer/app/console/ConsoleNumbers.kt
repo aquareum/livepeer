@@ -1,6 +1,8 @@
 package org.livepeer.app.console
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -11,6 +13,7 @@ import org.livepeer.app.generated.CostSummary
 import org.livepeer.app.generated.EngineHealth
 import org.livepeer.app.generated.Fees
 import org.livepeer.app.generated.Grant
+import org.livepeer.app.generated.NewAccountsStart
 import org.livepeer.app.generated.Money
 import org.livepeer.app.generated.OfferedCapability
 import org.livepeer.app.generated.OverviewStats
@@ -52,11 +55,20 @@ class ConsoleRead<T>(
     }
 }
 
+/** What the Grants page reads: the grants, and which of them new accounts start from. */
+data class GrantsPage(val grants: List<Grant>, val start: NewAccountsStart) {
+    /** What the page says under the sentence: where to change it, and that sample data gives nothing out. */
+    val note: String
+        get() = if (start.live) "Chosen on the web console's Grants page." else "This instance is on sample data, so nothing is given out yet. Chosen on the web console's Grants page."
+}
+
 /** The console's reads beyond the four tabs, each read when its page opens. */
 class MoreModels(session: ConsoleSession) {
     val overview = ConsoleRead("The figures didn't load. Check your connection.") { session.read { it.operatorOverview() } }
     val costs = ConsoleRead("The costs didn't load. Check your connection.") { session.read { it.operatorCosts(COST_DAYS.toDouble()) } }
-    val grants = ConsoleRead("The grants didn't load. Check your connection.") { session.read { it.operatorListGrants() } }
+    val grants = ConsoleRead("The grants didn't load. Check your connection.") {
+        session.read { api -> coroutineScope { val grants = async { api.operatorListGrants() }; val start = async { api.operatorNewAccounts() }; GrantsPage(grants.await(), start.await()) } }
+    }
     val plans = ConsoleRead("The plans didn't load. Check your connection.") { session.read { it.operatorListPlans() } }
     val compute = ConsoleRead("The compute operators didn't load. Check your connection.") { session.read { it.operatorListCompute() } }
     val offered = ConsoleRead("The capabilities didn't load. Check your connection.") { session.read { it.operatorListCapabilities() } }

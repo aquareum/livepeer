@@ -109,6 +109,12 @@ struct OperatorAPI<Transport: OperatorTransport>: Sendable {
         try await transport.send("GET", "/operator/grants", query: [:], body: nil, proof: nil)
     }
 
+    /// Operator: the grant a new account starts from and what each one gets, in one sentence. Choosing it is done in the web console.
+    /// Needs the console unlocked on this phone.
+    func operatorNewAccounts() async throws -> NewAccountsStart {
+        try await transport.send("GET", "/operator/grants/new-accounts", query: [:], body: nil, proof: nil)
+    }
+
     /// Operator: the provider's plans and allowances.
     /// Needs the console unlocked on this phone.
     func operatorListPlans() async throws -> [Plan] {

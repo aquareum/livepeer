@@ -2,14 +2,14 @@ import "server-only";
 
 import { timingSafeEqual } from "node:crypto";
 
-import { operatorCan, quoteCredits, type ApiClient, type OperatorClient, type OperatorRole } from "@livepeer/api-client";
+import { OPERATOR_ROLE_COPY, operatorCan, quoteCredits, type ApiClient, type OperatorClient, type OperatorRole } from "@livepeer/api-client";
 import type { NextRequest } from "next/server";
 
 import { alerts } from "../alerts";
 import { apiFor, workspaceOf } from "../api";
 import { unseal } from "../auth/seal";
 import { SESSION_COOKIE, current, readSessionValue, sessionSecret } from "../auth/session";
-import { forgetBuilderKey } from "../builder-keys";
+import { builderAccess, forgetBuilderKey, newAccounts } from "../builder-keys";
 import { devices, mobileEnabled } from "../devices";
 import { DEVICE_TOKEN_PREFIX } from "../devices/sessions";
 import { env } from "../env";
@@ -123,5 +123,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), forgetBuilderKey, instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), studioMediums, privacy: privacyDescription, quote: quoteCredits };
+  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), describeRole: (role) => OPERATOR_ROLE_COPY[role], newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), forgetBuilderKey, instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), studioMediums, privacy: privacyDescription, quote: quoteCredits };
 }

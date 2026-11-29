@@ -298,9 +298,13 @@ fun CostsScreen(model: ConsoleRead<CostSummary>, unlocks: Int, onBack: () -> Uni
     }
 }
 
-/** Grants and how far each has been spent. Creating and funding one is a desk job on the web. */
+/**
+ * Grants and how far each has been spent, with what new accounts start from. Creating and funding a grant, and
+ * choosing where new accounts start, are desk jobs on the web.
+ */
 @Composable
-fun GrantsScreen(model: ConsoleRead<List<Grant>>, unlocks: Int, onBack: () -> Unit) {
+fun GrantsScreen(model: ConsoleRead<GrantsPage>, unlocks: Int, onBack: () -> Unit) {
+    val palette = LocalPalette.current
     ReadPage(MorePage.Grants.title, model, unlocks, onBack, placeholder = {
         ConsoleSection("A grant") {
             FactRow("Funded", "$000.00")
@@ -309,10 +313,20 @@ fun GrantsScreen(model: ConsoleRead<List<Grant>>, unlocks: Int, onBack: () -> Un
             RowRule()
             FactRow("Spent", "$00.00")
         }
-    }) { grants ->
-        if (grants.isEmpty()) EmptyLine("No grants have been funded yet.", Modifier.padding(top = 32.dp))
-        for (grant in grants) {
+    }) { page ->
+        ConsoleSection("New accounts") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Words(page.start.summary, TypeSize.Body.style().copy(color = palette.foreground))
+                Words(page.note, TypeSize.Caption.style().copy(color = palette.mutedForeground))
+            }
+        }
+        if (page.grants.isEmpty()) EmptyLine("No grants have been funded yet.", Modifier.padding(top = 32.dp))
+        for (grant in page.grants) {
             ConsoleSection(grant.label) {
+                if (grant.id == page.start.grantId) {
+                    FactRow("New accounts", "Start here")
+                    RowRule()
+                }
                 FactRow("Funded", ConsoleFormat.money(grant.funded))
                 RowRule()
                 FactRow("Set aside for users", ConsoleFormat.money(grant.allocated))

@@ -174,6 +174,8 @@ class ConsoleTest {
         assertEquals(OperatorAttentionKind.ReportsWaiting, status.attention.single().kind)
         assertEquals(OperatorAttentionOpens.Reports, status.attention.single().opens)
         assertEquals(38.0, status.today.jobs, 0.0)
+        // Who is signed in, and their role in the instance's words.
+        assertEquals("Sam Whitfield" to "Owner", status.operator?.let { it.name to it.roleName })
 
         assertEquals(4, jobs.size)
         assertTrue(failed.all { it.state == JobState.Failed && it.failure != null })
@@ -823,6 +825,11 @@ class ConsoleTest {
         assertTrue(costs.byClass.delivered.usd > 0)
         assertTrue(costs.byApp.getValue("text-to-video").delivered != null)
         assertEquals("grt_launch", fixture("operator_list_grants", ListSerializer(Grant.serializer())).first().id)
+        // Which grant new accounts start from, and the page's note on sample data.
+        val start = fixture("operator_new_accounts", org.livepeer.app.generated.NewAccountsStart.serializer())
+        assertEquals("grt_launch", start.grantId)
+        assertTrue(start.summary.startsWith("Each new person starts with \$5.00"))
+        assertTrue(org.livepeer.app.console.GrantsPage(emptyList(), start).note.startsWith("This instance is on sample data"))
         assertTrue(fixture("operator_list_plans", ListSerializer(Plan.serializer())).all { it.name.isNotEmpty() })
         assertTrue(fixture("operator_list_compute", ListSerializer(ComputeOperator.serializer())).none { it.status == ComputeOperatorStatus.Unknown })
         assertEquals("Text to video", fixture("operator_list_capabilities", ListSerializer(OfferedCapability.serializer())).first().name)

@@ -60,7 +60,7 @@ class AppContainer(context: Context) {
     // The instance's description is read without a session: a session that has ended must not keep the app from
     // learning what the instance now serves.
     val instance = InstanceStore(Api(ApiTransport(BuildConfig.INSTANCE_URL, token = { null }, client = http)), http, context)
-    val account = Account(api, vault, instance, MainScope(), deviceName(context)).also { account -> refusals = account::refused }
+    val account = Account(api, vault, instance, MainScope(), deviceName(context), org.livepeer.app.chat.DeviceChats(java.io.File(context.filesDir, "conversations"))).also { account -> refusals = account::refused }
     val theme = ThemePreference(context)
     val composer = org.livepeer.app.composer.ComposerSupport(api, transport)
     val studio = org.livepeer.app.studio.StudioModel(api)

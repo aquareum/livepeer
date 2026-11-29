@@ -716,11 +716,26 @@ export interface OperatorAttention {
   opens: "status" | "jobs" | "reports";
 }
 
+/** What a new account starts with, as the console's Grants page says it on a phone. Choosing it is done on the web. */
+export interface NewAccountsStart {
+  /** The grant new accounts start from. Null when none is chosen, or the one chosen is no longer on the engine. */
+  grant_id: string | null;
+  /** One sentence in the console's words, such as "Each new person starts with $5.00 from Launch credits." */
+  summary: string;
+  /** False where the instance is on sample data, so nothing is given out yet. */
+  live: boolean;
+}
+
 /** Whether anything is wrong, today's figures and the state of the service, in one answer. */
 export interface OperatorStatus {
   checked_at: string;
   /** What the caller may do in the console, so a client shows only the changes their role allows. */
   role: OperatorRole;
+  /**
+   * Who is asking, as the console's account menu names them: the name and email the sign-in provider gave,
+   * and their role in the instance's own words. Null for a caller that isn't a person, such as an operator token.
+   */
+  operator: { name: string; email: string | null; role_name: string; role_can: string } | null;
   /** Empty when everything is running. */
   attention: OperatorAttention[];
   today: { active_users: number; jobs: number; failed: number; revenue_usd: number; wholesale_usd: number; margin_usd: number; revenue_estimated: boolean };

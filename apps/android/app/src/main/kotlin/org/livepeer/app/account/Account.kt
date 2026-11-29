@@ -6,6 +6,8 @@ import org.livepeer.app.BuildConfig
 import org.livepeer.app.InstanceStore
 import org.livepeer.app.api.Refusal
 import org.livepeer.app.api.TokenVault
+import org.livepeer.app.chat.DeviceChats
+import org.livepeer.app.generated.AccountSummaryKind
 import org.livepeer.app.generated.AccountInvitation
 import org.livepeer.app.generated.AccountList
 import org.livepeer.app.generated.Api
@@ -43,6 +45,8 @@ class Account(
     private val scope: CoroutineScope,
     /** How this device appears in the person's list of devices. */
     private val deviceName: String,
+    /** The conversations kept on this phone. */
+    private val deviceChats: DeviceChats,
 ) {
     private val _signedIn = MutableStateFlow(vault.token != null)
     private val _me = MutableStateFlow<Me?>(null)
@@ -221,7 +225,15 @@ class Account(
         false
     }
 
+    /**
+     * Where this phone keeps conversations for the person, in the account they are working in. Null for a guest
+     * and until the instance has said who is signed in.
+     */
+    fun chats(): DeviceChats.Scope? = _me.value?.let { me -> deviceChats.scope(person = me.id, account = if (me.account.kind == AccountSummaryKind.Workspace) me.account.id else "personal") }
+
+    /** Signed out, signed out from elsewhere, or deleted: the conversations kept on this phone go with the session. */
     private fun forget() {
+        deviceChats.removeAll()
         vault.set(null)
         _signedIn.value = false
         _me.value = null

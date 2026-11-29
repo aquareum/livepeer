@@ -158,7 +158,8 @@ export function readModel(): { declarations: Declaration[]; operations: ApiOpera
         if (schema.enum || types.includes("string")) return { kind: "string" };
         if (types.includes("number")) return { kind: "number" };
         if (types.includes("boolean")) return { kind: "boolean" };
-        if (types.includes("array")) return { kind: "array", of: { kind: "string" } };
+        // A list of objects travels as JSON the app builds itself.
+        if (types.includes("array")) return (schema.items as Json | undefined)?.type === "object" ? { kind: "any" } : { kind: "array", of: { kind: "string" } };
         return { kind: "any" };
       };
       const parameters: Parameter[] = [

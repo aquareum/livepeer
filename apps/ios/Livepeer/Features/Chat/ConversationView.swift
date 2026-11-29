@@ -9,8 +9,12 @@ struct ConversationView: View {
     @Environment(\.palette) private var palette
     @Environment(\.scenePhase) private var scenePhase
 
-    init(api: API, id: String, conversation: Conversation?) {
-        _model = State(initialValue: ConversationModel(api: api, id: id, conversation: conversation))
+    /// Leaves for Home, where a new conversation starts.
+    private let startNew: () -> Void
+
+    init(api: API, id: String, conversation: Conversation?, chats: DeviceChats.Scope?, startNew: @escaping () -> Void) {
+        _model = State(initialValue: ConversationModel(api: api, id: id, conversation: conversation, chats: chats))
+        self.startNew = startNew
     }
 
     /// The shape the user asked for, so a shot's tile is right before its job has been read.
@@ -19,7 +23,17 @@ struct ConversationView: View {
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                if model.loadFailed {
+                if let nowhere = model.nowhere {
+                    VStack(spacing: 4) {
+                        EmptyState(
+                            symbol: "bubble.left.and.exclamationmark.bubble.right",
+                            title: nowhere.instanceKeepsChats ? "This conversation isn't here" : "This conversation isn't on this phone",
+                            message: nowhere.instanceKeepsChats ? "It may have been deleted, or it belongs to another account you use. Start a new one, or switch accounts." : "Conversations are kept on the device they were had on. Open it there, or start a new one."
+                        )
+                        PrimaryButton(label: "New conversation", action: startNew).frame(maxWidth: 240)
+                    }
+                    .padding(.top, 60)
+                } else if model.loadFailed {
                     LoadFailure(message: "This conversation didn't load.") { Task { await model.follow() } }
                         .padding(.top, 80)
                 } else if model.conversation == nil {
@@ -45,6 +59,8 @@ struct ConversationView: View {
             .onChange(of: model.generations.count) { withAnimation(.enter) { scroll.scrollTo("end", anchor: .bottom) } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Nothing to carry on when the conversation is nowhere.
+            if model.nowhere == nil {
             VStack(spacing: 6) {
                 if let error = model.sendError {
                     Text(error).text(.caption).foregroundStyle(palette.destructive)
@@ -55,6 +71,7 @@ struct ConversationView: View {
             }
             .padding(.horizontal, Composer.inset)
             .padding(.bottom, 8)
+            }
         }
         .background(palette.background)
         .composerTrays(draft: $model.draft, open: $tray)
