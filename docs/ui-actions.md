@@ -24,7 +24,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Chat | Follow the agent's steps | `getConversation` | Built (iOS sample) |
 | Chat | Follow a shot rendering | `getGeneration` | Built (iOS sample) |
 | Chat, Home | Ask a question and get an answer in words | `createConversation` / `sendMessage` (the agent's model chooses to reply) | Built: the reply is the agent message's text |
-| Chat, Home | Ask for a picture | `createConversation` / `sendMessage` (the agent's model chooses a picture and writes its prompt), then `getGeneration` | Built: the picture shows in the shot's tile; the tile's spoken label still says "Shot" |
+| Chat, Home | Ask for a picture | `createConversation` / `sendMessage` (the agent's model chooses a picture and writes its prompt), then `getGeneration` | Built: the picture shows in a tile that a screen reader calls "Picture" (a video is still "Shot") |
 | Chat | Answer the agent's question (what to show, picture or video) | `sendMessage` | Built: a question is a plain message |
 | Chat | Open a shot in the studio | Navigation with the shot's prompt; `getGeneration` in the studio from slice (c). | Built (slice 3) |
 | Sign-in | Choose a method (Google, Apple, Discord, wallet, email, passkey), sign out | Auth provider (`authorizationUrl` with the method, `exchange`); see `apps/web/lib/auth`. On mobile: the same flow in the system auth session, then `create_device_session`; sign out is `end_device_session`. Wallet and Coinbase aren't offered on phones yet (engine question Q12). | Built (slice 1) |

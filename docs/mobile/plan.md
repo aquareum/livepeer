@@ -2280,11 +2280,12 @@ device", which isn't true there yet.
 
 **Slice B. A picture is called a picture** (pull request 58, decision 135)
 
-- [ ] The agent can now answer with a picture. Its tile is still spoken as "Shot, rendering" and "Shot" by
-      VoiceOver and TalkBack. Name it from `request.kind` (picture, video, audio) in each state.
-- [ ] Run the five choices once on each phone and capture them (a reply in words, a question, a picture, a
-      video, a film of several shots). The Mobile column says these work and nobody has looked since the
-      agent changed.
+- [x] The agent can now answer with a picture. Its tile was spoken as "Shot" by VoiceOver and TalkBack. It
+      is named from `request.kind` in each state. A picture is "Picture", audio is "Audio" and a video
+      stays "Shot". A tile whose job hasn't been read yet is "Queued".
+- [x] The five choices were run on each phone and captured (a reply in words, a question, a picture, a
+      video, a film of three shots). All five read correctly. Screenshots are
+      `docs/screenshots/mobile/{ios,android}-chat-{reply,question,picture,video,film}-{dark,light}.jpg`.
 
 **Slice C. The console says who is signed in** (pull requests 61 and 48, decision 137)
 

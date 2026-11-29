@@ -96,4 +96,15 @@ class DeviceChatsTest {
         scope.keep(KeptChat(conversation, mapOf(rendering.id to rendering)))
         assertTrue(scope.read(conversation.id)!!.generations.isEmpty())
     }
+
+    @Test
+    fun aTileIsCalledWhatItHolds() {
+        val video = fixture("get_generation", Generation.serializer())
+        val picture = video.copy(request = video.request.copy(kind = org.livepeer.app.generated.MediaKind.Image), state = GenerationState.Succeeded)
+        assertEquals("Queued", org.livepeer.app.chat.tileLabel(null))
+        assertEquals("Picture: ${picture.request.prompt}", org.livepeer.app.chat.tileLabel(picture))
+        assertEquals("This picture didn't render", org.livepeer.app.chat.tileLabel(picture.copy(state = GenerationState.Failed)))
+        assertEquals("Picture, rendering, 40 percent", org.livepeer.app.chat.tileLabel(picture.copy(state = GenerationState.Running, progress = 0.4)))
+        assertEquals("Shot: ${video.request.prompt}", org.livepeer.app.chat.tileLabel(video.copy(state = GenerationState.Succeeded)))
+    }
 }

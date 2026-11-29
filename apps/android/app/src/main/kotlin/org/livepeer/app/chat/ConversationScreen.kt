@@ -319,12 +319,7 @@ fun GenerationTile(generation: Generation?, aspect: String) {
     }
 
     val percent = ((generation?.progress ?: 0.0) * 100).roundToInt()
-    val description = when {
-        generation == null -> "Shot, queued"
-        generation.state == GenerationState.Succeeded -> "Shot: ${generation.request.prompt}"
-        failed -> "This shot didn't render"
-        else -> "Shot, rendering, $percent percent"
-    }
+    val description = tileLabel(generation)
     Box(Modifier.fillMaxWidth().aspectRatio(aspectRatio(aspect)).clip(shape).border(1.dp, palette.hairline, shape).border(2.dp, palette.brand.copy(alpha = ring.value), shape).clearAndSetSemantics { contentDescription = description }) {
         if (generation == null) {
             Box(Modifier.fillMaxSize().background(palette.card).breathing())
@@ -374,3 +369,21 @@ private fun MomentList(moments: List<VideoMoment>) {
 
 /** Opens the studio on a medium with words to start from. The shell provides it; a conversation calls it. */
 val LocalOpenInStudio = androidx.compose.runtime.staticCompositionLocalOf<(MediaKind, String) -> Unit> { { _, _ -> } }
+
+/**
+ * What a screen reader says for a tile. A video is a shot; a picture and a piece of audio are called what they
+ * are, since the agent makes those too. Before the job has been read, nobody knows which.
+ */
+fun tileLabel(generation: Generation?): String {
+    if (generation == null) return "Queued"
+    val (name, this_) = when (generation.request.kind) {
+        MediaKind.Image -> "Picture" to "This picture"
+        MediaKind.Audio -> "Audio" to "This audio"
+        else -> "Shot" to "This shot"
+    }
+    return when (generation.state) {
+        GenerationState.Succeeded -> "$name: ${generation.request.prompt}"
+        GenerationState.Failed -> "$this_ didn't render"
+        else -> "$name, rendering, ${(generation.progress * 100).roundToInt()} percent"
+    }
+}

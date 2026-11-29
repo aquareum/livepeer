@@ -91,4 +91,19 @@ struct DeviceChatsTests {
         scope.keep(conversation, generations: [rendering.id: rendering])
         #expect(scope.read(conversation.id)?.generations.isEmpty == true)
     }
+
+    @Test func aTileIsCalledWhatItHolds() throws {
+        var video = try fixture("get_generation", as: Generation.self)
+        video.state = .succeeded
+        var picture = video
+        picture.request.kind = .image
+        #expect(GenerationTile.spokenLabel(for: nil) == "Queued")
+        #expect(GenerationTile.spokenLabel(for: picture) == "Picture: \(picture.request.prompt)")
+        picture.state = .failed
+        #expect(GenerationTile.spokenLabel(for: picture) == "This picture didn't render")
+        picture.state = .running
+        picture.progress = 0.4
+        #expect(GenerationTile.spokenLabel(for: picture) == "Picture, rendering, 40 percent")
+        #expect(GenerationTile.spokenLabel(for: video) == "Shot: \(video.request.prompt)")
+    }
 }
