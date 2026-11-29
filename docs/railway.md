@@ -108,8 +108,9 @@ Railway path is a handful of commands.
 
 ## 7. Open before any key is funded
 
-- **Railway's policy.** It forbids mining and says nothing about a service that holds a signing key. Ask
-  Railway in writing first.
+- **Railway's policy.** Checked on 29 November 2026. Its acceptable use policy forbids mining and does not
+  forbid a service that holds a signing key or signs transactions. Read it again before funding a key, since
+  a policy changes.
 - **Key custody.** The keystore sits in a Railway variable. Use a wallet that holds only what the instance
   needs.
 - **Plan limits.** The trial allows five services at 1 GB each. A full instance needs the Hobby plan.
@@ -166,6 +167,30 @@ Railway path is a handful of commands.
 **The engine's repository (29 November 2026).** `release.config.json` now builds the engine from the
 organisation's own fork, named `engine` with no owner so the organisation stays in one value. The pinned
 commit is unchanged.
+
+**Slice 3, the first run (29 November 2026).**
+
+- The images workflow published all three images on its first run. The registry created them private, and
+  the organisation did not allow public packages. Allowing them is an organisation setting (Packages,
+  Package creation), and each package is then switched to public once. A host on Railway's Hobby plan
+  cannot pull a private image.
+- `railway config apply` created the database, the bucket and the app. The session secret was piped to
+  `railway variable set SESSION_SECRET --stdin --service app --skip-deploys`, and `railway domain --service
+  app --port 3000` gave the app its address. Neither shows as drift in a later plan.
+- `/api/health` answers `"status":"ok"` with the database `ok` and storage `s3`, `ok`. Migrations ran as
+  the pre-deploy command. Uploads through the bucket have not been tried by hand.
+- **The instance's own config.** The project file now sends `instance.config.json` from the repository
+  root, the file Compose uses, as `INSTANCE_CONFIG_JSON` when there is one, and the `full` preset when
+  there is not. The file is git-ignored, so an apply from a checkout without it would put the preset back.
+  The plan shows that as a change before anything happens.
+- **Sign-in.** With `domain` and `auth` set in that file, `/auth/start` redirects to the identity provider
+  with this instance's `/auth/callback`. `OIDC_CLIENT_SECRET` is `preserve()` in the file and set by the
+  person.
+- **The first owner.** With the callback address added to the identity provider's client and the client
+  secret set on the `app` service, the project owner signed in at `/operator` and took ownership.
+  `/api/health` reports `"owner":"set"`. The address was public and unowned for about half an hour while
+  sign-in was being connected, which the flow in section 6 should shorten by connecting sign-in before
+  the app gets its address.
 
 Still to build: `./livepeer deploy railway`, the runbook's Railway path, and a first run on Railway, which
 waits on the images being published.
