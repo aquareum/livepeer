@@ -37,7 +37,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Studio (video, image, audio) | Load capabilities for the medium and mode | `listOfferings` | Built (slice 3): `list_studio_mediums`, the web's mediums resolved against the network, less what the operator withdrew |
 | Studio | Generate (once per variant) | `createGeneration`, priced first with `quote_generation` | Built (slice 3) |
 | Studio | Follow a render | `getGeneration` | Built (slice 3) |
-| Studio | Improve prompt, attach frames/references, download, open in chat | Not wired in the sample; `enhancePrompt`, `uploadMedia`, `getMediaUrl`, `createConversation` in slices (b)–(c). | Not on mobile until `uploadMedia` exists: modes that need an input (References, Edit) aren't offered on phones |
+| Studio | Improve prompt, attach frames/references, download, open in chat | Not wired in the sample; `enhancePrompt`, `uploadMedia`, `getMediaUrl`, `createConversation` in slices (b)–(c). | Not on mobile. Modes that need an input (References, Edit) aren't offered on phones, because no client can send one yet: the web's slots preview a file and send nothing, and `create_generation` takes no input (plan §20.1, slice E) |
 | Library | List, search by content, filter by type | `listMedia` | Built (slice 4) |
 | Library | Delete | `deleteMedia` | Built (slice 4) |
 | Library | Open in studio | Navigation with the item's prompt | Built (slice 4) |

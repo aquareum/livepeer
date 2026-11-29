@@ -2249,7 +2249,8 @@ changed screen is captured in dark and light into `docs/screenshots/mobile/`.
 
 The apps last changed in pull request 52 (27 November). Thirteen pull requests have merged since, 51 and 53
 to 64. Each was read against the apps, together with the Mobile columns in `docs/ui-actions.md` and
-`docs/data-sources.md`. Status of this section is **proposed, waiting for review**. Nothing here is built.
+`docs/data-sources.md`. The checklist was approved on 28 November and slices A to D were built on the 29th.
+Slice E was not, for the reason given under it.
 
 ### 20.1 Real gaps, in build order
 
@@ -2275,7 +2276,7 @@ device", which isn't true there yet.
 - [x] A conversation that is nowhere says "This conversation isn't on this phone" (or "isn't here" when the
       instance keeps chats) with a way to start a new one.
 - [x] Deleting a conversation removes the phone's copy. Signing out, a revoked session and deleting the
-      account remove all of them for that person.
+      account remove all of them for that person. The sign-out confirmation says so.
 - [ ] Privacy reads true on a phone, checked with keeping on and off (`get_privacy.retains_chats`).
 
 **Slice B. A picture is called a picture** (pull request 58, decision 135)
@@ -2292,35 +2293,45 @@ device", which isn't true there yet.
 The Mobile column says "the foot of Status names the account". Neither app does. It shows only the sign-out
 line.
 
-- [ ] Server. The console session's answer carries the operator's own name and email, read from the
-      session. `operator_status` already carries the role.
-- [ ] The foot of Status names the person, their role and one line on what the role allows, in the words
-      the web uses (`OPERATOR_ROLE_COPY`), above the sign-out line.
+- [x] Server. `operator_status` carries `operator`, the caller's own name and email from the session with
+      their role's name and what it allows in the web's words (`OPERATOR_ROLE_COPY`). It is null for a caller
+      that isn't a person.
+- [x] A Signed in card at the foot of Status names the person, their email, their role and what it allows,
+      above the sign-out line. Screenshots are
+      `docs/screenshots/mobile/{ios,android}-console-status-signed-in-{dark,light}.jpg`.
 
 **Slice D. Grants show where new accounts start** (pull request 60, decision 136)
 
-- [ ] More ▸ Grants marks the grant new accounts start from and says what each one gets, read only. Needs
-      that fact in what `operator_list_grants` answers, or a small read beside it. Choosing it stays on the
-      web.
+- [x] More ▸ Grants opens with the web's sentence ("Each new person starts with $5.00 from Launch
+      credits.") and marks that grant "Start here", read only. A new read, `operator_new_accounts`, sits
+      beside `operator_list_grants` and is the thirteenth read a phone may make. The dev config now names a
+      start grant so a mock instance shows the usual case. Screenshots are
+      `docs/screenshots/mobile/{ios,android}-console-grants-new-accounts-{dark,light}.jpg`.
 
-**Slice E. Studio modes that need an input** (older than this window, found in the Mobile column)
+**Slice E. Studio modes that need an input** (not built, because the audit was wrong about it)
 
-The column says "not on mobile until `uploadMedia` exists". Uploads have existed on phones since decision
-106, and the web's studio uses them. The phones still hide every mode that needs an input.
+The audit said the web's studio uploads an input for References, Edit and first and last frames, and that
+only the phones lacked it. That was read from a file picker in `packages/user-app/src/studio/media-slot.tsx`
+without following where the file goes. It goes nowhere. The slot shows a preview of the chosen file in the
+browser and the studio then calls `createGeneration` with the same request it would send without one.
+`GenerationRequest` has no field for a last frame, a reference or a source to edit, and `create_generation`
+takes none of them. `docs/ui-actions.md` already said "not wired in the sample" for the web.
 
-- [ ] Video. Image to video with a first frame, first and last frames, references.
-- [ ] Image. Edit, from a picture in the library or from Photos.
-- [ ] The input comes from the library or the system photo picker, through the composer's existing attach
-      tray and `request_upload`.
+So there is no parity gap here. Building these modes on the phones the way the web has them would put a
+control on screen that changes nothing, which the rules forbid. Building them properly is a feature for
+all three clients and starts in the API client.
 
-This is the largest slice after A and the only one that is new screens. It is last so the review can cut it
-or move it to its own pull request.
+- [ ] Not built. What it would take, as its own piece of work. Inputs on `GenerationRequest` and
+      `create_generation` (a first and last frame, references, a source to edit), shaped on what the engine's
+      jobs take. The mock honouring them. The web's slots uploading through `request_upload` and sending the
+      ids. Then the phones, which already have the attach tray and uploads to build on.
+- [x] The Mobile column's reason is corrected. It blamed a missing `uploadMedia`.
 
 **Records to correct** (docs only, done with the slice each belongs to)
 
-- [ ] `docs/ui-actions.md`. The Studio row above, and the account menu row (true only after slice C).
-- [ ] `docs/data-sources.md`. The operator reads row says "iOS stage 2 (More)" where Android has them too.
-- [ ] The conversation rows in both tables, once slice A lands.
+- [x] `docs/ui-actions.md`. The Studio row above, and the account menu row.
+- [x] `docs/data-sources.md`. The operator reads row said "iOS stage 2 (More)" where Android has them too.
+- [x] The conversation rows in both tables.
 
 ### 20.2 Deliberate, stays on the web
 
@@ -2347,7 +2358,29 @@ user and deciding a report (section 18).
 Found in the Mobile columns. None is a difference from the web, and none can be closed on a mock instance
 alone.
 
-- Android. "Alerts have stopped on this phone" on Status is built and has not been seen on screen. It can be
-  forced in the emulator and will be captured with slice C, since it is the same screen.
+- Android. "Alerts have stopped on this phone" on Status is built and has not been seen on screen. It was
+  not forced during slice C after all. Alerts have to be on before they can stop, and turning them on in an
+  emulator needs a Firebase project.
 - Android. Opening the console from a tapped alert has not been run. It needs a Firebase project.
 - Talking to a character waits for conversations that answer in character. Live and calls wait for R2.
+
+### 20.4 What was built (29 November 2026)
+
+- **Run on both** against a mock-only instance with the dev config. iOS in the iPhone 18 Pro simulator
+  (iOS 27), Android in the `Medium_Phone_API_37.0` emulator.
+- **Slice A.** A picture was asked for, the instance was restarted so it forgot the conversation, and the
+  phone still listed it in History, opened it with its steps and picture, and carried it on with a
+  follow-up under the same id. A conversation that was nowhere showed its own screen. Deleting from History
+  removed the phone's file. Signing out removed all of them, seen on Android by counting the files before
+  and after. On iOS that path is covered by the store's test and was not run by hand. Privacy reads what
+  `get_privacy` sends, which is now true of a phone. It was not opened again on either phone.
+- **Slices B, C and D** as their checklists say.
+- **Tests.** The repository's suites pass (600 tests). iOS 76 unit tests and 6 UI tests. Android 95 unit tests
+  and 6 instrumented tests.
+- **Fixtures.** `operator_new_accounts.json` and the `operator` field of `operator_status.json` were written
+  by hand in the shape the code answers with, not captured from a phone session as the others were.
+- **Found while running it.** The simulator applies a change of appearance a few seconds late, so a
+  capture taken straight after `simctl ui appearance` is still the old theme. On Android the back button
+  can land on Chrome's first-run page left over from sign-in. `adb shell am force-stop com.android.chrome`
+  clears it.
+
