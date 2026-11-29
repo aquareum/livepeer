@@ -1192,6 +1192,22 @@ struct MediaItem: Codable, Sendable, Hashable {
     }
 }
 
+/// What a new account starts with, as the console's Grants page says it on a phone. Choosing it is done on the web.
+struct NewAccountsStart: Codable, Sendable, Hashable {
+    /// The grant new accounts start from. Null when none is chosen, or the one chosen is no longer on the engine.
+    var grantId: String?
+    /// One sentence in the console's words, such as "Each new person starts with $5.00 from Launch credits."
+    var summary: String
+    /// False where the instance is on sample data, so nothing is given out yet.
+    var live: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case grantId = "grant_id"
+        case summary
+        case live
+    }
+}
+
 /// A capability on the network as the operator sees it: what it's called, whether this instance offers it, and who can run it now.
 struct OfferedCapability: Codable, Sendable, Hashable {
     var app: String
@@ -1386,6 +1402,20 @@ struct OperatorDeviceSession: Codable, Sendable, Hashable {
     }
 }
 
+struct OperatorStatusOperator: Codable, Sendable, Hashable {
+    var name: String
+    var email: String?
+    var roleName: String
+    var roleCan: String
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case email
+        case roleName = "role_name"
+        case roleCan = "role_can"
+    }
+}
+
 struct OperatorStatusToday: Codable, Sendable, Hashable {
     var activeUsers: Double
     var jobs: Double
@@ -1431,6 +1461,8 @@ struct OperatorStatus: Codable, Sendable, Hashable {
     var checkedAt: String
     /// What the caller may do in the console, so a client shows only the changes their role allows.
     var role: OperatorRole
+    /// Who is asking, as the console's account menu names them: the name and email the sign-in provider gave, and their role in the instance's own words. Null for a caller that isn't a person, such as an operator token.
+    var `operator`: OperatorStatusOperator?
     /// Empty when everything is running.
     var attention: [OperatorAttention]
     var today: OperatorStatusToday
@@ -1439,6 +1471,7 @@ struct OperatorStatus: Codable, Sendable, Hashable {
     enum CodingKeys: String, CodingKey {
         case checkedAt = "checked_at"
         case role
+        case `operator`
         case attention
         case today
         case service

@@ -89,7 +89,7 @@ struct AccountTray: View {
                         }
                     }
                 } message: {
-                    Text("Your work stays in your account.")
+                    Text("Your work stays in your account. Conversations kept on this phone are removed from it.")
                 }
                 .sensoryFeedback(.warning, trigger: confirmingSignOut) { _, showing in showing }
             }

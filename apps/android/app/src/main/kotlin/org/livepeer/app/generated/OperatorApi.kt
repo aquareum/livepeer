@@ -92,6 +92,10 @@ class OperatorApi(private val transport: OperatorTransport) {
     suspend fun operatorListGrants(): List<Grant> =
         transport.send(ListSerializer(Grant.serializer()), "GET", "/operator/grants", query = emptyMap(), body = null, proof = null)
 
+    /** Operator: the grant a new account starts from and what each one gets, in one sentence. Choosing it is done in the web console. Needs the console unlocked on this phone. */
+    suspend fun operatorNewAccounts(): NewAccountsStart =
+        transport.send(NewAccountsStart.serializer(), "GET", "/operator/grants/new-accounts", query = emptyMap(), body = null, proof = null)
+
     /** Operator: the provider's plans and allowances. Needs the console unlocked on this phone. */
     suspend fun operatorListPlans(): List<Plan> =
         transport.send(ListSerializer(Plan.serializer()), "GET", "/operator/plans", query = emptyMap(), body = null, proof = null)

@@ -14,7 +14,7 @@ import { TEST_SECRET, testAudit, testOperatorDevices } from "../operator-devices
 import { operators } from "../operators";
 import { teamManagement } from "../operators/manage";
 import { runOperation } from "./dispatch";
-import { ApiError, OPERATIONS, matchOperation, type Account, type AlertsAccess, type Context, type DeviceAccess } from "./operations";
+import { ApiError, OPERATIONS, describeNewAccounts, matchOperation, type Account, type AlertsAccess, type Context, type DeviceAccess } from "./operations";
 
 const provider = createMockProvider();
 const client = createApiClient({ env: { MOCK_ONLY: "1" }, provider });
@@ -48,7 +48,7 @@ await openTestDatabase();
 const desk = moderation(postgresModerationStore(testDatabase()));
 const audit = auditLog(testAudit());
 const alerts: AlertsAccess = { offered: async () => true, accepts: () => true, reportFiled: vi.fn(), phoneAdded: vi.fn(), test: async () => "sent" };
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, studioMediums, quote: quoteCredits };
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, studioMediums, quote: quoteCredits };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -192,7 +192,7 @@ describe("public API operations", () => {
       expect(operation.method === "GET", operation.name).toBe(operation.mobile === "read");
     }
     const marked = (mark: "read" | "confirm") => OPERATIONS.filter((operation) => operation.mobile === mark).map((operation) => operation.name).sort();
-    expect(marked("read")).toEqual(["operator_costs", "operator_get_alerts", "operator_health", "operator_list_capabilities", "operator_list_compute", "operator_list_grants", "operator_list_jobs", "operator_list_plans", "operator_list_reports", "operator_list_users", "operator_overview", "operator_status"]);
+    expect(marked("read")).toEqual(["operator_costs", "operator_get_alerts", "operator_health", "operator_list_capabilities", "operator_list_compute", "operator_list_grants", "operator_list_jobs", "operator_list_plans", "operator_list_reports", "operator_list_users", "operator_new_accounts", "operator_overview", "operator_status"]);
     expect(marked("confirm")).toEqual(["operator_resolve_report", "operator_set_alerts", "operator_set_user_status", "operator_test_alert"]);
   });
 
@@ -351,6 +351,18 @@ describe("public API operations", () => {
     expect(Object.keys((send.input as { properties: object }).properties)).toEqual(expect.arrayContaining(["app", "aspect", "duration_seconds"]));
     const conversation = (await run("create_conversation", { text: "A heron on a still pond" })) as { id: string };
     expect(await run("send_message", { id: conversation.id, text: "Make it vertical", aspect: "9:16", duration_seconds: 10 })).toMatchObject({ id: conversation.id });
+  });
+
+  it("says what new accounts start with, for a phone that reads it and changes nothing", async () => {
+    const grants = [{ id: "grt_launch", label: "Launch credits" }];
+    const start = { grantId: "grt_launch", allowance: { amount: "5", currency: "USD" as const } };
+    expect(describeNewAccounts(start, grants, true)).toEqual({ grant_id: "grt_launch", summary: "Each new person starts with $5.00 from Launch credits.", live: true });
+    expect(describeNewAccounts({ ...start, grantId: "grt_gone" }, grants, true)).toMatchObject({ grant_id: null, summary: expect.stringContaining("no longer on the engine") });
+    expect(describeNewAccounts(null, grants, false)).toEqual({ grant_id: null, summary: "No grant is chosen, so nobody new can run anything.", live: false });
+    const read = OPERATIONS.find((operation) => operation.name === "operator_new_accounts")!;
+    expect(read.mobile).toBe("read");
+    await expect(read.run(base, {})).rejects.toBeInstanceOf(ApiError);
+    expect(await read.run({ ...base, ...owner }, {})).toMatchObject({ grant_id: "grt_launch", live: false });
   });
 
   it("carries on a conversation the instance has forgotten from the history a device sends", async () => {

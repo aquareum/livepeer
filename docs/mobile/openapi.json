@@ -3191,6 +3191,46 @@
         }
       }
     },
+    "/operator/grants/new-accounts": {
+      "get": {
+        "operationId": "operator_new_accounts",
+        "summary": "Operator: the grant a new account starts from and what each one gets, in one sentence. Choosing it is done in the web console.",
+        "x-operator": true,
+        "x-mobile": "read",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewAccountsStart"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/operator/plans": {
       "get": {
         "operationId": "operator_list_plans",
@@ -5499,6 +5539,33 @@
         "additionalProperties": false,
         "description": "Something in the user's library: an upload or a generation, with what the product understood about it."
       },
+      "NewAccountsStart": {
+        "type": "object",
+        "properties": {
+          "grant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The grant new accounts start from. Null when none is chosen, or the one chosen is no longer on the engine."
+          },
+          "summary": {
+            "type": "string",
+            "description": "One sentence in the console's words, such as \"Each new person starts with $5.00 from Launch credits.\""
+          },
+          "live": {
+            "type": "boolean",
+            "description": "False where the instance is on sample data, so nothing is given out yet."
+          }
+        },
+        "required": [
+          "grant_id",
+          "summary",
+          "live"
+        ],
+        "additionalProperties": false,
+        "description": "What a new account starts with, as the console's Grants page says it on a phone. Choosing it is done on the web."
+      },
       "OfferedCapability": {
         "type": "object",
         "properties": {
@@ -5830,6 +5897,41 @@
             "$ref": "#/components/schemas/OperatorRole",
             "description": "What the caller may do in the console, so a client shows only the changes their role allows."
           },
+          "operator": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "role_name": {
+                    "type": "string"
+                  },
+                  "role_can": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "email",
+                  "role_name",
+                  "role_can"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who is asking, as the console's account menu names them: the name and email the sign-in provider gave, and their role in the instance's own words. Null for a caller that isn't a person, such as an operator token."
+          },
           "attention": {
             "type": "array",
             "items": {
@@ -5922,6 +6024,7 @@
         "required": [
           "checked_at",
           "role",
+          "operator",
           "attention",
           "today",
           "service"

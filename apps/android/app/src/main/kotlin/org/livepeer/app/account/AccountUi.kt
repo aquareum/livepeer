@@ -217,7 +217,7 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Sign out of this phone?") },
-            text = { Text("Your work stays in your account.") },
+            text = { Text("Your work stays in your account. Conversations kept on this phone are removed from it.") },
             confirmButton = { TextButton({ confirming = false; scope.launch { account.signOut() } }) { Text("Sign out", color = palette.destructive) } },
             dismissButton = { TextButton({ confirming = false }) { Text("Cancel", color = palette.foreground) } },
             containerColor = palette.popover,

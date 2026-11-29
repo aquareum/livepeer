@@ -584,7 +584,7 @@ describe("a phone's role on the team", () => {
     await unlock(device);
 
     // A viewer reads everything, and is told their role so the app can leave the changes out.
-    expect((await call("operator_status", { token: device.token })).body).toMatchObject({ role: "viewer" });
+    expect((await call("operator_status", { token: device.token })).body).toMatchObject({ role: "viewer", operator: { name: ines.name, email: ines.email ?? null, role_name: "Viewer", role_can: "Sees everything and changes nothing." } });
     expect((await call("operator_list_users", { token: device.token })).status).toBe(200);
     // A proof doesn't help: the role is asked first, and the refusal is written down.
     const refused = await call("operator_set_user_status", { token: device.token, input: suspend, proof: await proofFor(device, "operator_set_user_status", suspend) });

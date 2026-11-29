@@ -30,7 +30,11 @@
     "signUp": "open"
   },
   "payments": {
-    "provider": "mock"
+    "provider": "mock",
+    "newAccounts": {
+      "grantId": "grt_launch",
+      "allowanceUsd": "5.00"
+    }
   },
   "pricing": {
     "creditsPerUsd": 100,

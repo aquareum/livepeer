@@ -4,7 +4,7 @@ import SwiftUI
 struct MoreModels {
     let overview: ConsoleRead<OverviewStats>
     let costs: ConsoleRead<CostSummary>
-    let grants: ConsoleRead<[Grant]>
+    let grants: ConsoleRead<GrantsPage>
     let plans: ConsoleRead<[Plan]>
     let compute: ConsoleRead<[ComputeOperator]>
     let offered: ConsoleRead<[OfferedCapability]>
@@ -16,7 +16,13 @@ struct MoreModels {
     init(session: ConsoleSession) {
         overview = ConsoleRead(failure: "The figures didn't load. Check your connection.") { try await session.read { try await $0.operatorOverview() } }
         costs = ConsoleRead(failure: "The costs didn't load. Check your connection.") { try await session.read { try await $0.operatorCosts(days: Double(Self.costDays)) } }
-        grants = ConsoleRead(failure: "The grants didn't load. Check your connection.") { try await session.read { try await $0.operatorListGrants() } }
+        grants = ConsoleRead(failure: "The grants didn't load. Check your connection.") {
+            try await session.read { api in
+                async let grants = api.operatorListGrants()
+                async let start = api.operatorNewAccounts()
+                return try await GrantsPage(grants: grants, start: start)
+            }
+        }
         plans = ConsoleRead(failure: "The plans didn't load. Check your connection.") { try await session.read { try await $0.operatorListPlans() } }
         compute = ConsoleRead(failure: "The compute operators didn't load. Check your connection.") { try await session.read { try await $0.operatorListCompute() } }
         offered = ConsoleRead(failure: "The capabilities didn't load. Check your connection.") { try await session.read { try await $0.operatorListCapabilities() } }
@@ -252,17 +258,44 @@ struct CostsView: View {
     }
 }
 
-/// Grants and how far each has been spent. Creating and funding one is a desk job on the web.
+/// What the Grants page reads: the grants, and which of them new accounts start from.
+struct GrantsPage: Sendable {
+    let grants: [Grant]
+    let start: NewAccountsStart
+
+    /// What the page says under the sentence: where to change it, and that sample data gives nothing out.
+    var note: String {
+        start.live ? "Chosen on the web console's Grants page." : "This instance is on sample data, so nothing is given out yet. Chosen on the web console's Grants page."
+    }
+}
+
+/// Grants and how far each has been spent, with what new accounts start from. Creating and funding a grant,
+/// and choosing where new accounts start, are desk jobs on the web.
 struct GrantsView: View {
-    let model: ConsoleRead<[Grant]>
+    let model: ConsoleRead<GrantsPage>
+    @Environment(\.palette) private var palette
 
     var body: some View {
-        ConsoleReadPage(title: "Grants", model: model) { grants in
-            if grants.isEmpty {
+        ConsoleReadPage(title: "Grants", model: model) { page in
+            ConsoleSection(title: "New accounts") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(page.start.summary).text(.body).foregroundStyle(palette.foreground).fixedSize(horizontal: false, vertical: true)
+                    Text(page.note).text(.caption).foregroundStyle(palette.mutedForeground).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .accessibilityElement(children: .combine)
+            }
+            if page.grants.isEmpty {
                 EmptyLine(message: "No grants have been funded yet.")
             }
-            ForEach(grants, id: \.id) { grant in
+            ForEach(page.grants, id: \.id) { grant in
                 ConsoleSection(title: grant.label) {
+                    if grant.id == page.start.grantId {
+                        FactRow(name: "New accounts", value: "Start here")
+                        RowRule()
+                    }
                     FactRow(name: "Funded", value: ConsoleFormat.money(grant.funded))
                     RowRule()
                     FactRow(name: "Set aside for users", value: ConsoleFormat.money(grant.allocated))

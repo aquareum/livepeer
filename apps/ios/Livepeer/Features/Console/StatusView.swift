@@ -25,6 +25,7 @@ struct StatusView: View {
                     // The same rows at their final height, so nothing moves when the answer arrives.
                     sections(.placeholder).redacted(reason: .placeholder).breathing().accessibilityHidden(true)
                 }
+                if let person = model.status?.operator { SignedIn(person: person) }
                 VStack(spacing: 0) {
                     // What this phone knows for itself, so not a line in Needs you, whose lines are the instance's.
                     if alerts.standing == .stopped || alerts.standing == .blocked {
@@ -277,11 +278,43 @@ private struct ServiceRow: View {
     }
 }
 
+/// Who the console is open as on this phone: the name and email the sign-in gave, their role on the team and
+/// what it allows, in the instance's own words. The web's account menu, as a card above the way out.
+private struct SignedIn: View {
+    let person: OperatorStatusOperator
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ConsoleSection(title: "Signed in") {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.name).text(.body, weight: .medium).foregroundStyle(palette.foreground)
+                if let email = person.email {
+                    Text(email).text(.caption, mono: true).foregroundStyle(palette.mutedForeground)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .accessibilityElement(children: .combine)
+            RowRule()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.roleName).text(.body).foregroundStyle(palette.foreground)
+                Text(person.roleCan).text(.caption).foregroundStyle(palette.mutedForeground).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 private extension OperatorStatus {
     /// Stands in while the first answer is on its way: the same rows, with nothing to read in them.
     static let placeholder = OperatorStatus(
         checkedAt: "",
         role: .viewer,
+        operator: nil,
         attention: [],
         today: OperatorStatusToday(activeUsers: 0, jobs: 0, failed: 0, revenueUsd: 0, wholesaleUsd: 0, marginUsd: 0, revenueEstimated: false),
         service: OperatorStatusService(engineReady: true, discoveryFresh: true, discoveryObservedAt: nil, costSyncAt: nil, costSyncError: nil, runningJobs: 0, engineVersion: "0.0.0")

@@ -81,6 +81,8 @@ struct ConsoleTests {
         let status = try fixture("operator_status", as: OperatorStatus.self)
         #expect(status.attention.first?.kind == .reportsWaiting && status.attention.first?.opens == .reports)
         #expect(status.today.jobs > 0 && status.service.engineReady)
+        // Who is signed in, and their role in the instance's words.
+        #expect(status.operator?.name == "Sam Whitfield" && status.operator?.roleName == "Owner" && status.operator?.roleCan.isEmpty == false)
         #expect(ConsoleFormat.date(status.service.discoveryObservedAt) != nil)
         // A report waiting is work in a queue, not the service being down.
         #expect(!StatusModel.serviceIsDown(status.attention))
@@ -360,6 +362,10 @@ struct ConsoleTests {
         #expect(costs.byClass.delivered.usd > 0)
         #expect(costs.byApp["text-to-video"]?.delivered != nil)
         #expect(try fixture("operator_list_grants", as: [Grant].self).first?.id == "grt_launch")
+        // Which grant new accounts start from, and the page's note on sample data.
+        let start = try fixture("operator_new_accounts", as: NewAccountsStart.self)
+        #expect(start.grantId == "grt_launch" && start.summary.hasPrefix("Each new person starts with $5.00"))
+        #expect(GrantsPage(grants: [], start: start).note.hasPrefix("This instance is on sample data"))
         #expect(try fixture("operator_list_plans", as: [Plan].self).allSatisfy { !$0.name.isEmpty })
         #expect(try fixture("operator_list_compute", as: [ComputeOperator].self).allSatisfy { $0.status != .unknown })
         #expect(try fixture("operator_list_capabilities", as: [OfferedCapability].self).first?.name == "Text to video")
