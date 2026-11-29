@@ -4,14 +4,15 @@ import { quoteCredits, type AppModel, type Offering } from "@livepeer/api-client
 import { StudioScreen, type Medium } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
-import { createGenerationAction, getGenerationAction } from "@/lib/actions";
+import { createGenerationAction, getGenerationAction, listMediaAction } from "@/lib/actions";
+import { uploadFile } from "@/lib/upload";
 
 export function Studio({ medium, offerings, withdrawn, models, initialPrompt, signedIn }: { medium: Medium; offerings: Offering[]; withdrawn: string[]; models: AppModel[]; initialPrompt: string; signedIn: boolean }) {
   const router = useRouter();
   return (
     <StudioScreen
       key={medium}
-      {...(signedIn ? {} : { signInHref: `/sign-in?next=/studio/${medium}` })}
+      {...(signedIn ? { inputs: { loadLibrary: listMediaAction, upload: uploadFile } } : { signInHref: `/sign-in?next=/studio/${medium}` })}
       medium={medium}
       onTabChange={(next) => router.push(`/studio/${next}`)}
       offerings={offerings}

@@ -6,13 +6,16 @@ import { Coins, SlidersHorizontal, WandSparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { OfferingPicker } from "../home/offering-picker";
-import { MediaSlot } from "./media-slot";
-import { offeringsFor, type MediumSpec, type ModeSpec } from "./mediums";
+import { MediaSlot, type SlotSources } from "./media-slot";
+import { inputAppFor, offeringsFor, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
 
 export interface Draft {
   mode: string;
   variants: number;
+  /** The words and settings. The inputs are added from `inputs` when the draft is sent. */
   request: GenerationRequest;
+  /** What fills each of the mode's slots, in their order. */
+  inputs: Array<SlotInput | null>;
 }
 
 export interface DraftCardProps {
@@ -26,6 +29,10 @@ export interface DraftCardProps {
   offerings: ReadonlyArray<Offering>;
   models: ReadonlyArray<AppModel>;
   credits: number;
+  /** How a signed-in person fills a slot. Absent for a guest. */
+  sources?: SlotSources | undefined;
+  onGuest?: (() => void) | undefined;
+  onSending: (sending: boolean) => void;
 }
 
 function next<T>(options: ReadonlyArray<T>, current: T): T {
@@ -33,10 +40,21 @@ function next<T>(options: ReadonlyArray<T>, current: T): T {
 }
 
 /** One draft. Changing mode reshapes this card; it never swaps to another panel. */
-export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, offerings, models, credits }: DraftCardProps) {
+export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, offerings, models, credits, sources, onGuest, onSending }: DraftCardProps) {
   const { request } = draft;
   const set = (patch: Partial<GenerationRequest>) => onChange({ ...draft, request: { ...request, ...patch } });
-  const available = offeringsFor(mode, offerings);
+  const slots = slotsFor(mode, offerings);
+  const inputApp = inputAppFor(mode, offerings);
+  const filled = draft.inputs.some(Boolean);
+  // Once a draft has an input, only what can take one is on offer.
+  const available = offeringsFor(mode, offerings).filter((offering) => !filled || !inputApp || offering.app === inputApp);
+  const setInput = (index: number, value: SlotInput | null) => {
+    const inputs = slots.map((_, at) => (at === index ? value : (draft.inputs[at] ?? null)));
+    const has = inputs.some(Boolean);
+    // A frame moves the draft to what can start from one; taking the last away moves it back.
+    const app = !inputApp || has === filled ? request.app : has ? inputApp : (offeringsFor(mode, offerings)[0]?.app ?? mode.fallbackApp);
+    onChange({ ...draft, inputs, request: { ...request, app } });
+  };
 
   return (
     <motion.div
@@ -56,7 +74,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
       </motion.div>
 
       <AnimatePresence mode="popLayout" initial={false}>
-        {mode.slots.length > 0 ? (
+        {slots.length > 0 ? (
           <motion.div
             key={draft.mode}
             layout="position"
@@ -66,8 +84,8 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
             transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
             className="flex gap-2"
           >
-            {mode.slots.map((slot, index) => (
-              <MediaSlot key={`${slot.label}-${index}`} {...slot} />
+            {slots.map((slot, index) => (
+              <MediaSlot key={`${slot.label}-${index}`} slot={slot} value={draft.inputs[index] ?? null} onChange={(value) => setInput(index, value)} onSending={onSending} sources={sources} onGuest={onGuest} />
             ))}
           </motion.div>
         ) : null}
@@ -79,7 +97,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
           maxLength={spec.promptLimit}
           onChange={(event) => set({ prompt: event.target.value })}
           aria-label="Prompt"
-          placeholder={mode.placeholder}
+          placeholder={slots.length > 0 ? mode.placeholder : (mode.wordsPlaceholder ?? mode.placeholder)}
           rows={5}
           className="block min-h-[132px] w-full resize-none bg-transparent px-3.5 pb-9 pt-3 text-body text-foreground outline-none placeholder:text-subtle-foreground"
         />

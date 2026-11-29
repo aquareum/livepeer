@@ -10,7 +10,8 @@ import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
 import { DraftCard, type Draft } from "./draft-card";
 import { GenerationTile } from "./generation-tile";
-import { MEDIUMS, MEDIUM_ORDER, offeringsFor, studioModes, type Medium, type MediumSpec, type ModeSpec } from "./mediums";
+import type { SlotSources } from "./media-slot";
+import { MEDIUMS, MEDIUM_ORDER, inputsFrom, missingInputs, offeringsFor, requestWithInputs, slotsFor, studioModes, type Medium, type MediumSpec, type ModeSpec } from "./mediums";
 import { StudioHeader, type StudioTab } from "./studio-header";
 
 export interface StudioScreenProps {
@@ -27,6 +28,8 @@ export interface StudioScreenProps {
   quote: (request: GenerationRequest) => number;
   createGeneration: (request: GenerationRequest) => Promise<Generation>;
   getGeneration: (id: string) => Promise<Generation | null>;
+  /** How a signed-in person adds an input: from their library, or a file from this device. */
+  inputs?: SlotSources;
   /** Set for a guest: the composer works, and Generate waits for them to sign in here. */
   signInHref?: string;
 }
@@ -44,7 +47,7 @@ function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings:
   };
 }
 
-export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, signInHref }: StudioScreenProps) {
+export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, inputs: sources, signInHref }: StudioScreenProps) {
   const Link = useLink();
   const guest = signInHref !== undefined;
   const spec = MEDIUMS[medium];
@@ -55,7 +58,9 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
     mode: firstMode.value,
     variants: 1,
     request: requestFor(medium, spec, firstMode, offerings, initialPrompt),
+    inputs: [],
   }));
+  const [sending, setSending] = useState(0);
   const [generations, setGenerations] = useState<Generation[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,8 +69,10 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
 
   const mode = modes.find((entry) => entry.value === draft.mode) ?? firstMode;
   const available = offeringsFor(mode, offerings).length > 0;
+  const slots = slotsFor(mode, offerings);
+  const missing = missingInputs(slots, draft.inputs);
   const cost = quote(draft.request) * draft.variants;
-  const ready = available && draft.request.prompt.trim().length > 0 && !submitting;
+  const ready = available && draft.request.prompt.trim().length > 0 && !submitting && sending === 0 && missing.length === 0;
   const short = !guest && cost > credits;
   const pending = generations.some((entry) => entry.state === "queued" || entry.state === "running");
 
@@ -78,6 +85,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
         return {
           ...current,
           mode: value,
+          inputs: [],
           request: { ...fresh, aspect: current.request.aspect, resolution: current.request.resolution },
         };
       });
@@ -99,7 +107,8 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
     setSubmitting(true);
     setError(null);
     try {
-      const created = await Promise.all(Array.from({ length: draft.variants }, () => createGeneration(draft.request)));
+      const request = requestWithInputs(draft.request, slots, draft.inputs);
+      const created = await Promise.all(Array.from({ length: draft.variants }, () => createGeneration(request)));
       charge(created.reduce((total, entry) => total + entry.credits_charged, 0));
       setGenerations((current) => [...created, ...current]);
     } catch {
@@ -107,7 +116,16 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
     } finally {
       setSubmitting(false);
     }
-  }, [charge, createGeneration, draft.request, draft.variants]);
+  }, [charge, createGeneration, draft.inputs, draft.request, draft.variants, slots]);
+
+  // Another like this one: its words and settings, and its inputs where this mode has a place for them.
+  const reuse = useCallback(
+    (source: Generation) => {
+      const fits = offeringsFor(mode, offerings).some((offering) => offering.app === source.request.app);
+      setDraft((current) => ({ ...current, inputs: fits ? inputsFrom(source, slots) : current.inputs, request: { ...requestWithInputs(source.request, [], []), app: fits ? source.request.app : current.request.app } }));
+    },
+    [mode, offerings, slots],
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -115,7 +133,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-6 md:px-6 lg:flex-row lg:gap-6">
         <section aria-label="Composer" className="flex w-full shrink-0 flex-col gap-3 lg:w-[400px] lg:overflow-y-auto lg:pb-2">
-          <DraftCard spec={spec} modes={modes} mode={mode} draft={draft} onChange={setDraft} onModeChange={changeMode} offerings={offerings} models={models} credits={cost} />
+          <DraftCard spec={spec} modes={modes} mode={mode} draft={draft} onChange={setDraft} onModeChange={changeMode} offerings={offerings} models={models} credits={cost} sources={sources} onGuest={signInHref ? () => window.location.assign(signInHref) : undefined} onSending={(on) => setSending((count) => count + (on ? 1 : -1))} />
           {guest ? (
             <p role="status" className="flex items-start gap-2 rounded-field bg-muted px-3.5 py-3 text-caption text-muted-foreground">
               <Info className="mt-px size-4 shrink-0" aria-hidden />
@@ -141,6 +159,11 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
               </span>
             )}
           </Button>
+          {available && !guest && (sending > 0 || missing.length > 0) ? (
+            <p role="status" className="px-1 text-caption text-muted-foreground">
+              {sending > 0 ? "Generate turns on when the upload finishes." : `Add ${/^[aeiou]/i.test(missing[0]?.label ?? "") ? "an" : "a"} ${missing[0]?.label.toLowerCase()} to generate.`}
+            </p>
+          ) : null}
           {available ? null : (
             <p role="status" className="rounded-field bg-muted px-3.5 py-3 text-caption text-muted-foreground">
               No compute operator on the network is offering {mode.fallbackApp.replace(/-/g, " ")} right now. You
@@ -172,7 +195,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
                   <GenerationTile
                     key={generation.id}
                     generation={generation}
-                    onReuse={(source) => setDraft((current) => ({ ...current, request: source.request }))}
+                    onReuse={reuse}
                   />
                 ))}
               </AnimatePresence>
