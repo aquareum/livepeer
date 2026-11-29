@@ -186,6 +186,11 @@ commit is unchanged.
 - **Sign-in.** With `domain` and `auth` set in that file, `/auth/start` redirects to the identity provider
   with this instance's `/auth/callback`. `OIDC_CLIENT_SECRET` is `preserve()` in the file and set by the
   person.
+- **The first owner.** With the callback address added to the identity provider's client and the client
+  secret set on the `app` service, the project owner signed in at `/operator` and took ownership.
+  `/api/health` reports `"owner":"set"`. The address was public and unowned for about half an hour while
+  sign-in was being connected, which the flow in section 6 should shorten by connecting sign-in before
+  the app gets its address.
 
 Still to build: `./livepeer deploy railway`, the runbook's Railway path, and a first run on Railway, which
 waits on the images being published.
