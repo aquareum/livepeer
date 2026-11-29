@@ -75,8 +75,8 @@ struct OperatorAPI<Transport: OperatorTransport>: Sendable {
 
     /// Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, and ends any console session they have on a phone.
     /// Needs its own proof: a nonce for exactly this input, signed after a face or fingerprint.
-    func operatorSetUserStatus(id: String, status: String, applicationId: String? = nil, proof: OperatorProof) async throws -> Done {
-        try await transport.send("POST", "/operator/users/\(APITransport.escape(id))/status", query: [:], body: ["status": .string(status), "application_id": applicationId.map { .string($0) }], proof: proof)
+    func operatorSetUserStatus(id: String, status: String, proof: OperatorProof) async throws -> Done {
+        try await transport.send("POST", "/operator/users/\(APITransport.escape(id))/status", query: [:], body: ["status": .string(status)], proof: proof)
     }
 
     /// Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state, and page back with the created_at of the last job seen.
@@ -152,8 +152,8 @@ struct OperatorAPI<Transport: OperatorTransport>: Sendable {
     }
 
     /// The input of `operatorSetUserStatus` as the instance hashes it, for `createOperatorChallenge`.
-    static func operatorSetUserStatusInput(id: String, status: String, applicationId: String? = nil) -> [String: JSONValue] {
-        (["id": .string(id), "status": .string(status), "application_id": applicationId.map { .string($0) }] as [String: JSONValue?]).compactMapValues { $0 }
+    static func operatorSetUserStatusInput(id: String, status: String) -> [String: JSONValue] {
+        (["id": .string(id), "status": .string(status)] as [String: JSONValue?]).compactMapValues { $0 }
     }
 
     /// The input of `operatorResolveReport` as the instance hashes it, for `createOperatorChallenge`.

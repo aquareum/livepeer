@@ -1,6 +1,6 @@
 "use client";
 
-import type { AccessKey, DataSource } from "@livepeer/api-client";
+import type { AccessKey, DataSource, IssuableKeyKind } from "@livepeer/api-client";
 import { Button, Chip, Field, Input, Sheet } from "@livepeer/ui";
 import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -12,23 +12,22 @@ import { useOperatorCan } from "../shell/role";
 
 export interface KeysViewProps {
   keys: AccessKey[];
-  issue: (input: { actor_id: string; label: string; kind: AccessKey["kind"] }) => Promise<{ key: AccessKey; token: string | null } | { error: string }>;
+  issue: (input: { actor_id: string; label: string; kind: IssuableKeyKind }) => Promise<{ key: AccessKey; token: string | null } | { error: string }>;
   revoke: (keyId: string) => Promise<AccessKey | null>;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-const KINDS: Array<{ value: AccessKey["kind"]; label: string; hint: string }> = [
+const KINDS: Array<{ value: IssuableKeyKind; label: string; hint: string }> = [
   { value: "actor", label: "Builder", hint: "One account: runs jobs and reads its own data." },
-  { value: "auditor", label: "Reader", hint: "Read-only across the application." },
-  { value: "admin", label: "Admin", hint: "Everything, including keys and credit." },
+  { value: "auditor", label: "Reader", hint: "Read-only across this instance." },
 ];
-const KIND_LABEL: Record<AccessKey["kind"], string> = { actor: "builder", auditor: "reader", admin: "admin", service: "service" };
+const KIND_LABEL: Record<AccessKey["kind"], string> = { actor: "builder", auditor: "reader", tenant_admin: "admin", clearinghouse_admin: "clearinghouse admin", service: "service" };
 
 export function KeysView({ keys: initial, issue, revoke, sources }: KeysViewProps) {
   const can = useOperatorCan();
   const [keys, setKeys] = useState(initial);
   const [creating, setCreating] = useState(false);
-  const [kind, setKind] = useState<AccessKey["kind"]>("actor");
+  const [kind, setKind] = useState<IssuableKeyKind>("actor");
   const [actor, setActor] = useState("");
   const [label, setLabel] = useState("");
   const [token, setToken] = useState<string | null>(null);

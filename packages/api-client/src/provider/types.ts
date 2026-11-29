@@ -25,7 +25,8 @@ export interface Grant {
   funded: Money;
   allocated: Money;
   spent: Money;
-  created_at: string;
+  /** When it was made, where the provider says. */
+  created_at: string | null;
 }
 
 export interface Allocation {
@@ -166,6 +167,10 @@ export interface MemberUsage {
 export interface ProviderFeatures {
   users: boolean;
   grants: boolean;
+  /** More than one grant can exist, and this instance can make them. */
+  create_grants: boolean;
+  /** This instance can add funding to a grant with the credentials it holds. */
+  fund_grants: boolean;
   plans: boolean;
   allowances: boolean;
   credit_packs: boolean;

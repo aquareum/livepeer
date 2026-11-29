@@ -192,6 +192,14 @@ commit is unchanged.
   sign-in was being connected, which the flow in section 6 should shorten by connecting sign-in before
   the app gets its address.
 
+**The engine's release line (29 November 2026).** The pins moved to the engine's current work
+(`docs/engine-m4.md`). Discovery is a fourth image, `livepeer-discovery`, and the engine is given
+`LPB_BATTERIES_GRANTS_TOKEN`. On Compose, `./livepeer connect-engine` gives an instance its tenant, grant
+and keys. On Railway the same four calls still have to be made by hand, because the engine has no public
+address there. A `deploy railway` command should make them from inside the project's network. That engine
+also has a `work` role that pays through a clearinghouse someone else runs, which is the wallet-free path
+section 8 was waiting on.
+
 Still to build: `./livepeer deploy railway`, the runbook's Railway path, and a first run on Railway, which
 waits on the images being published.
 

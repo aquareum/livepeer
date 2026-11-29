@@ -421,7 +421,7 @@ struct SystemView: View {
             ConsoleSection(title: "About") {
                 FactRow(name: "Engine version", value: health.version)
                 RowRule()
-                FactRow(name: "Allocations", value: health.allocationMode.replacingOccurrences(of: "_", with: " "))
+                FactRow(name: "Engine role", value: health.role)
                 RowRule()
                 FactRow(name: "Running now", value: ConsoleFormat.count(health.runningJobs))
             }

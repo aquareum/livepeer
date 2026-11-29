@@ -758,14 +758,14 @@ export const OPERATIONS: Operation[] = [
     method: "POST",
     path: "/operator/users/{id}/status",
     output: "Done",
-    input: object({ id: text("Actor id"), status: { enum: ["active", "paused"] }, application_id: { type: "string", default: "default" } }, ["id", "status"]),
+    input: object({ id: text("Actor id"), status: { enum: ["active", "paused"] } }, ["id", "status"]),
     operator: true,
     needs: "suspend_account",
     mobile: "confirm",
     run: async (context, input) => {
       if (input.status !== "active" && input.status !== "paused") throw new ApiError(400, "status is active or paused.");
       const paused = input.status === "paused";
-      const ok = (await operator(context).setActorStatus(str(input, "application_id") || "default", str(input, "id"), paused ? "paused" : "active")).data;
+      const ok = (await operator(context).setActorStatus(str(input, "id"), paused ? "paused" : "active")).data;
       // A suspended user's apps sign out on their next request.
       if (ok && paused) {
         await context.devices.revokeAll(str(input, "id"));
@@ -829,7 +829,7 @@ export const OPERATIONS: Operation[] = [
       return describeNewAccounts(start, grants, live);
     },
   },
-  { name: "operator_create_grant", description: "Operator: create a grant with initial funding.", method: "POST", path: "/operator/grants", input: object({ label: text("Grant name"), amount_usd: { type: "number", exclusiveMinimum: 0 } }, ["label", "amount_usd"]), operator: true, needs: "manage_grants", run: async (context, input) => operator(context).provider.budgets.createGrant({ label: str(input, "label"), amount: { amount: Number(input.amount_usd).toFixed(2), currency: "USD" } }) },
+  { name: "operator_create_grant", description: "Operator: create a grant with initial funding. Refused where the payment provider gives an instance one grant, as Clearinghouse Batteries does.", method: "POST", path: "/operator/grants", input: object({ label: text("Grant name"), amount_usd: { type: "number", exclusiveMinimum: 0 } }, ["label", "amount_usd"]), operator: true, needs: "manage_grants", run: async (context, input) => operator(context).provider.budgets.createGrant({ label: str(input, "label"), amount: { amount: Number(input.amount_usd).toFixed(2), currency: "USD" } }) },
   { name: "operator_list_plans", description: "Operator: the provider's plans and allowances.", method: "GET", path: "/operator/plans", output: ["Plan"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.plans.listPlans() },
   { name: "operator_list_keys", description: "Operator: engine access keys.", method: "GET", path: "/operator/keys", input: object({}), operator: true, run: async (context) => (await operator(context).listAccessKeys()).data },
   { name: "operator_set_capability", description: "Operator: set a capability's markup or the surfaces it appears in, and whether it is offered. Owners only; a member switches one on or off with operator_set_capability_enabled.", method: "PATCH", path: "/operator/capabilities", input: object({ app: text("Capability name"), enabled: { type: "boolean" }, markup: { type: ["number", "null"] }, surfaces: { type: ["array", "null"], items: { type: "string" } } }, ["app"]), operator: true, needs: "set_pricing", run: async (context, input) => (await operator(context).updateCapabilitySetting(str(input, "app"), { ...(typeof input.enabled === "boolean" ? { enabled: input.enabled } : {}), ...(input.markup === null || typeof input.markup === "number" ? { markup: input.markup } : {}), ...(input.surfaces === null || Array.isArray(input.surfaces) ? { surfaces: input.surfaces === null ? null : input.surfaces.map(String) } : {}) })).data },

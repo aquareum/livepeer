@@ -40,7 +40,7 @@ export function SystemView({ health, healthError, provider, versions, checks, da
               ["Engine", health ? <Status key="e" value={health.ready ? "ready" : "failed"} /> : <Status key="e" value="failed" />],
               ["Discovery", health ? health.discovery_error ?? `fresh, ${ago(health.discovery_observed_at)}` : healthError ?? "unknown"],
               ["Cost sync", health ? health.cost_sync_error ?? ago(health.cost_sync_at) : "unknown"],
-              ["Allocation mode", health?.allocation_mode ?? "unknown"],
+              ["Engine role", health?.role ?? "unknown"],
               ["Payment provider", `${provider.name} (${provider.id})`],
               ...(alerts ?? []).map((entry) => [`Alerts to ${entry.to}`, entry.detail]),
             ].map(([term, value]) => (

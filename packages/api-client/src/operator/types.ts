@@ -1,3 +1,4 @@
+import type { EngineMoney } from "../types";
 /** Operator-side types. The engine shapes are as documented in docs/research/engine.md §4. */
 
 import type { WorkspaceInvitation, WorkspaceMember } from "../provider/types";
@@ -38,7 +39,7 @@ export interface JobFailure {
 export interface EngineJob {
   id: string;
   actor_id: string;
-  application_id: string;
+  tenant_id: string;
   operation_ref: string | null;
   mode: "immediate" | "async";
   app: string;
@@ -48,12 +49,14 @@ export interface EngineJob {
   attempts: JobAttempt[];
   failure: JobFailure | null;
   created_at: string;
+  /** When a runner took the job. A queued async job has none yet. */
+  started_at: string | null;
   completed_at: string | null;
 }
 
-/** `GET /v1/admin/actors` item. */
+/** `GET /v1/clearinghouse/actors` item: the tenant's allotted actors and the people an identity provider signed in. */
 export interface KnownActor {
-  application_id: string;
+  tenant_id: string;
   actor_id: string;
   label: string;
   name: string | null;
@@ -68,20 +71,30 @@ export interface KnownActor {
   } | null;
   first_seen_at: string | null;
   last_seen_at: string | null;
-  provisioned: boolean;
+  /** Whether the actor has been given an allocation. */
+  allotted: boolean;
 }
 
-/** `GET /v1/admin/keys` item. */
+/**
+ * `GET /v1/keys` item. A tenant admin is an admin of its own tenant; a clearinghouse admin is an admin of
+ * every tenant and the only kind that can enlarge a grant.
+ */
 export interface AccessKey {
   key_id: string;
-  kind: "actor" | "admin" | "auditor" | "service";
+  kind: "actor" | "tenant_admin" | "clearinghouse_admin" | "auditor" | "service";
   actor_id: string;
-  application_id: string;
+  tenant_id: string;
   permissions: string[];
   label: string;
   created_at: string;
   revoked_at: string | null;
 }
+
+/**
+ * The kinds of key an instance can issue with its own admin token: a builder's, and a read-only one. Another
+ * admin key for the tenant is a clearinghouse admin's to issue, on the host.
+ */
+export type IssuableKeyKind = "actor" | "auditor";
 
 /** `GET /v1/costs/summary`. */
 export interface CostSummary {
@@ -102,21 +115,38 @@ export interface EngineHealth {
   cost_sync_at: string | null;
   cost_sync_error: string | null;
   running_jobs: number;
-  allocation_mode: string;
+  /** Async jobs waiting for a runner, and how long the oldest has waited. */
+  queued_jobs: number;
+  oldest_queued_s: number | null;
+  /** Cost rows the last sync could not place. */
+  cost_sync_set_aside: number | null;
+  /** Which half of the engine this deployment serves: `both`, `work` or `clearinghouse`. */
+  role: string;
   version: string;
 }
 
-/** `GET /v1/runners?app=` item, as the running engine (15142129e) returns it. */
+/** `GET /v1/clearinghouse/grant`: the tenant's one grant, as the payment provider reports it. */
+export interface TenantGrant {
+  tenant_id: string;
+  name: string;
+  status: string;
+  total: EngineMoney;
+  unallocated: EngineMoney;
+  spent: EngineMoney;
+  allocated_unspent: EngineMoney;
+}
+
+/** `GET /v1/runners?app=` item. */
 export interface Runner {
   url: string;
   app: string;
-  runner_id: string | null;
   mode: string | null;
   orchestrator_url: string | null;
   capacity: number | null;
   capacity_available: number | null;
-  rate: { amount: string; currency: string; unit: string; price_usd: string | null } | null;
-  rate_error: string | null;
+  capacity_used: number | null;
+  /** What the runner advertises, as discovery read it. Any of its parts can be missing. */
+  price_info: { price: string | null; price_usd: string | null; unit: string | null; currency: string | null } | null;
   observed_at: string | null;
   version: string | null;
   gpu: { id: string | null; name: string | null; vram_mb: number | null } | null;

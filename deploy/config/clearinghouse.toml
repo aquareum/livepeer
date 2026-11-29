@@ -4,8 +4,7 @@
 DBPath = "/data/clearinghouse.db"
 CredsFile = "/run/secrets/clearinghouse.toml"
 EnableAuthWebhook = ":8080"
-EnableManagementAPI = "0.0.0.0:8081"
-UnsafeHTTPBind = true
+EnableManagementAPI = "unsafe@0.0.0.0:8081"
 EnableKafka = true
 EnableAccounting = true
 KafkaBind = "127.0.0.1:9092"

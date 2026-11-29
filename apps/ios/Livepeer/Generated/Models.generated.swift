@@ -596,7 +596,13 @@ struct EngineHealth: Codable, Sendable, Hashable {
     var costSyncAt: String?
     var costSyncError: String?
     var runningJobs: Double
-    var allocationMode: String
+    /// Async jobs waiting for a runner, and how long the oldest has waited.
+    var queuedJobs: Double
+    var oldestQueuedS: Double?
+    /// Cost rows the last sync could not place.
+    var costSyncSetAside: Double?
+    /// Which half of the engine this deployment serves: `both`, `work` or `clearinghouse`.
+    var role: String
     var version: String
 
     enum CodingKeys: String, CodingKey {
@@ -607,7 +613,10 @@ struct EngineHealth: Codable, Sendable, Hashable {
         case costSyncAt = "cost_sync_at"
         case costSyncError = "cost_sync_error"
         case runningJobs = "running_jobs"
-        case allocationMode = "allocation_mode"
+        case queuedJobs = "queued_jobs"
+        case oldestQueuedS = "oldest_queued_s"
+        case costSyncSetAside = "cost_sync_set_aside"
+        case role
         case version
     }
 }
@@ -627,7 +636,7 @@ enum EngineJobMode: String, Codable, Sendable, Hashable, CaseIterable {
 struct EngineJob: Codable, Sendable, Hashable {
     var id: String
     var actorId: String
-    var applicationId: String
+    var tenantId: String
     var operationRef: String?
     var mode: EngineJobMode
     var app: String
@@ -637,12 +646,14 @@ struct EngineJob: Codable, Sendable, Hashable {
     var attempts: [JobAttempt]
     var failure: JobFailure?
     var createdAt: String
+    /// When a runner took the job. A queued async job has none yet.
+    var startedAt: String?
     var completedAt: String?
 
     enum CodingKeys: String, CodingKey {
         case id
         case actorId = "actor_id"
-        case applicationId = "application_id"
+        case tenantId = "tenant_id"
         case operationRef = "operation_ref"
         case mode
         case app
@@ -652,6 +663,7 @@ struct EngineJob: Codable, Sendable, Hashable {
         case attempts
         case failure
         case createdAt = "created_at"
+        case startedAt = "started_at"
         case completedAt = "completed_at"
     }
 }
@@ -885,7 +897,8 @@ struct Grant: Codable, Sendable, Hashable {
     var funded: Money
     var allocated: Money
     var spent: Money
-    var createdAt: String
+    /// When it was made, where the provider says.
+    var createdAt: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1105,26 +1118,27 @@ struct KnownActorAllocation: Codable, Sendable, Hashable {
     }
 }
 
-/// `GET /v1/admin/actors` item.
+/// `GET /v1/clearinghouse/actors` item: the tenant's allotted actors and the people an identity provider signed in.
 struct KnownActor: Codable, Sendable, Hashable {
-    var applicationId: String
+    var tenantId: String
     var actorId: String
     var label: String
     var name: String?
     var allocation: KnownActorAllocation?
     var firstSeenAt: String?
     var lastSeenAt: String?
-    var provisioned: Bool
+    /// Whether the actor has been given an allocation.
+    var allotted: Bool
 
     enum CodingKeys: String, CodingKey {
-        case applicationId = "application_id"
+        case tenantId = "tenant_id"
         case actorId = "actor_id"
         case label
         case name
         case allocation
         case firstSeenAt = "first_seen_at"
         case lastSeenAt = "last_seen_at"
-        case provisioned
+        case allotted
     }
 }
 
@@ -1732,6 +1746,10 @@ struct CreditPack: Codable, Sendable, Hashable {
 struct ProviderFeatures: Codable, Sendable, Hashable {
     var users: Bool
     var grants: Bool
+    /// More than one grant can exist, and this instance can make them.
+    var createGrants: Bool
+    /// This instance can add funding to a grant with the credentials it holds.
+    var fundGrants: Bool
     var plans: Bool
     var allowances: Bool
     var creditPacks: Bool
@@ -1745,6 +1763,8 @@ struct ProviderFeatures: Codable, Sendable, Hashable {
     enum CodingKeys: String, CodingKey {
         case users
         case grants
+        case createGrants = "create_grants"
+        case fundGrants = "fund_grants"
         case plans
         case allowances
         case creditPacks = "credit_packs"

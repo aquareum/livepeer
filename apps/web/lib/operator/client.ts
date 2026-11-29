@@ -21,7 +21,9 @@ export async function paymentProvider(readOnly = false): Promise<PaymentProvider
   if ((await instance()).payments?.provider === "batteries" && url && !mockOnly) {
     const reader = env("ENGINE_READER_TOKEN");
     const admin = readOnly ? undefined : env("ENGINE_ADMIN_TOKEN");
-    return createBatteriesProvider({ url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}) });
+    // The only token that can enlarge the grant. Optional: without it the grant is topped up on the host.
+    const clearinghouse = readOnly ? undefined : env("ENGINE_CLEARINGHOUSE_TOKEN");
+    return createBatteriesProvider({ url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}), ...(clearinghouse ? { clearinghouse } : {}) });
   }
   return mockProvider();
 }

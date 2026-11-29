@@ -1,5 +1,6 @@
 import type { EngineConfig } from "../live/engine";
 import { EngineError } from "../live/engine";
+import type { TenantGrant } from "../operator/types";
 import type { Allowance } from "../types";
 import {
   UnsupportedByProvider,
@@ -9,22 +10,25 @@ import {
   type PaymentProvider,
 } from "./types";
 
-/** `GrantRecord` as the engine returns it. Allocated and spent totals are not part of it. */
-interface EngineGrant {
-  id: string;
-  name: string;
-  status: string;
-  currency: string;
-  total: string;
-  metadata: Record<string, string>;
+/** Two decimal amounts added exactly, as the engine writes them: digits, with or without a fraction. */
+function addAmounts(a: string, b: string): string {
+  const places = Math.max(a.split(".")[1]?.length ?? 0, b.split(".")[1]?.length ?? 0);
+  const scaled = (value: string) => {
+    const [whole = "0", fraction = ""] = value.split(".");
+    return BigInt(whole + fraction.padEnd(places, "0"));
+  };
+  const digits = (scaled(a) + scaled(b)).toString().padStart(places + 1, "0");
+  return places === 0 ? digits : `${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
 /**
- * Clearinghouse Batteries, reached through the engine. It is a budget ledger: grants and
- * allocations are live; it has no users, plans, credit packs or invoices, and says so.
- * `reader` is the auditor token for reads; `admin` is used only for writes.
+ * Clearinghouse Batteries, reached through the engine. It is a budget ledger: the tenant's one grant and
+ * its allocations are live; it has no users, plans, credit packs or invoices, and says so.
+ * `reader` is the auditor token, for reads. `admin` is the tenant admin token, which divides the grant
+ * among people. `clearinghouse` is the clearinghouse admin token, the only kind that can enlarge the
+ * grant; without it the grant is topped up on the host.
  */
-export function createBatteriesProvider(engine: { url: string; reader?: string; admin?: string; applicationId?: string }): PaymentProvider {
+export function createBatteriesProvider(engine: { url: string; reader?: string; admin?: string; clearinghouse?: string }): PaymentProvider {
   const unsupported = (operation: string) => async (): Promise<never> => {
     throw new UnsupportedByProvider("Clearinghouse Batteries", operation);
   };
@@ -38,21 +42,23 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`);
-    return (await response.json()) as T;
+    // A write that returns nothing answers 204.
+    return (response.status === 204 ? undefined : await response.json()) as T;
   };
   const zero = (currency: string): Money => ({ amount: "0", currency });
-  const toGrant = (grant: EngineGrant): Grant => ({
-    id: grant.id,
+  // A tenant has one grant, so the tenant's id is the grant's. The engine does not say when it was made.
+  const toGrant = (grant: TenantGrant): Grant => ({
+    id: grant.tenant_id,
     label: grant.name,
-    funded: { amount: grant.total, currency: grant.currency },
-    // The engine's grant record carries the total only; per-grant allocated and spent need the provider.
-    allocated: zero(grant.currency),
-    spent: zero(grant.currency),
-    created_at: grant.metadata.created_at ?? "",
+    funded: grant.total,
+    allocated: { amount: addAmounts(grant.spent.amount, grant.allocated_unspent.amount), currency: grant.total.currency },
+    spent: grant.spent,
+    created_at: null,
   });
+  const readGrant = async () => toGrant(await call<TenantGrant>("GET", "/v1/clearinghouse/grant", engine.reader));
   const statusOf = (value: string): Allocation["status"] => (value === "paused" || value === "revoked" ? value : "active");
-  const allocationPath = (userId: string) =>
-    `/v1/admin/applications/${encodeURIComponent(engine.applicationId ?? "default")}/actors/${encodeURIComponent(userId)}/allocation`;
+  // A tenant's own routes name no tenant: the engine acts on the tenant of the credential.
+  const allocationPath = (userId: string) => `/v1/clearinghouse/actors/${encodeURIComponent(userId)}/allocation`;
   const input = (amount: Money) => ({ amount: amount.amount, currency: amount.currency });
   const readAllocation = async (userId: string): Promise<Allocation | null> => {
     try {
@@ -76,7 +82,7 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
   return {
     id: "batteries",
     name: "Clearinghouse Batteries",
-    features: { users: false, grants: true, plans: false, allowances: false, credit_packs: false, custom_top_up: false, invoices: false, oidc: false, workspaces: false },
+    features: { users: false, grants: true, create_grants: false, fund_grants: Boolean(engine.clearinghouse), plans: false, allowances: false, credit_packs: false, custom_top_up: false, invoices: false, oidc: false, workspaces: false },
 
     identity: {
       listUsers: unsupported("listing users"),
@@ -90,21 +96,22 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
 
     budgets: {
       async listGrants() {
-        return (await call<EngineGrant[]>("GET", "/v1/admin/grants", engine.admin)).map(toGrant);
+        return [await readGrant()];
       },
-      async createGrant({ label, amount }) {
-        return toGrant(await call<EngineGrant>("POST", "/v1/admin/grants", engine.admin, { name: label, amount: input(amount), operation_ref: crypto.randomUUID() }));
-      },
+      createGrant: unsupported("creating a grant (an instance has one, made when its engine is set up)"),
       async fundGrant(id, amount) {
-        return toGrant(await call<EngineGrant>("POST", "/v1/admin/grant/fund", engine.admin, { grant_id: id, amount: input(amount), operation_ref: crypto.randomUUID() }));
+        if (!engine.clearinghouse) throw new UnsupportedByProvider("Clearinghouse Batteries", "topping up the grant from here (it needs a clearinghouse admin token; top it up on the host)");
+        await call("POST", `/v1/clearinghouse/tenants/${encodeURIComponent(id)}/grant/top-up`, engine.clearinghouse, { amount: input(amount), operation_ref: crypto.randomUUID() });
+        return readGrant();
       },
       getAllocation: readAllocation,
-      async provisionAllocation({ userId, grantId, amount }) {
-        await call("POST", allocationPath(userId), engine.admin, { grant_id: grantId, amount: input(amount), operation_ref: crypto.randomUUID() });
+      // The allocation is drawn from the tenant's grant, the only one there is, so the grant is not named.
+      async provisionAllocation({ userId, amount }) {
+        await call("POST", allocationPath(userId), engine.admin, { amount: input(amount), operation_ref: crypto.randomUUID() });
         return (await readAllocation(userId)) as Allocation;
       },
       async topUpAllocation(userId, amount) {
-        await call("POST", `${allocationPath(userId)}/fund`, engine.admin, { amount: input(amount), operation_ref: crypto.randomUUID() });
+        await call("POST", `${allocationPath(userId)}/top-up`, engine.admin, { amount: input(amount), operation_ref: crypto.randomUUID() });
         return (await readAllocation(userId)) as Allocation;
       },
     },

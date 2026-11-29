@@ -19,9 +19,12 @@ function engine(extra: { adminIsAdmin?: boolean; grants?: Grant[] } = {}) {
     vi.fn(async (url: URL | string, init?: RequestInit) => {
       const path = new URL(String(url)).pathname;
       const authorization = new Headers(init?.headers).get("authorization");
-      if (path === "/v1/admin/keys" && init?.method === "POST") {
+      // The tenant is read from its grant before the first key is issued, since issuing a key has to name it.
+      if (path === "/v1/clearinghouse/grant") return Response.json({ tenant_id: "tenant_test", name: "Test", status: "active", total: usd("500"), unallocated: usd("500"), spent: usd("0"), allocated_unspent: usd("0") });
+      if (path === "/v1/keys" && init?.method === "POST") {
         if (extra.adminIsAdmin === false) return Response.json({ error: "admin.keys requires an admin credential" }, { status: 403 });
-        const body = JSON.parse(String(init.body)) as { actor_id: string; kind: string };
+        const body = JSON.parse(String(init.body)) as { actor_id: string; kind: string; tenant_id: string };
+        if (body.tenant_id !== "tenant_test") return Response.json({ error: "tenant_id is required" }, { status: 422 });
         const token = `lpk_${body.actor_id}_${issued.length + 1}`;
         issued.push({ actor: body.actor_id, token, authorization });
         return Response.json({ key: { key_id: `key_${issued.length}`, kind: body.kind, actor_id: body.actor_id }, token, replayed: false }, { status: 201 });
@@ -30,6 +33,7 @@ function engine(extra: { adminIsAdmin?: boolean; grants?: Grant[] } = {}) {
         const token = authorization?.replace("Bearer ", "") ?? "";
         return issued.some((entry) => entry.token === token) && !revoked.has(token) ? Response.json([]) : Response.json({ error: "unknown key" }, { status: 401 });
       }
+      if (/^\/v1\/keys\/[^/]+\/revoke$/.test(path) && init?.method === "POST") return new Response(null, { status: 204 });
       return new Response(null, { status: 404 });
     }),
   );
@@ -125,7 +129,7 @@ describe("a person's engine key at sign-in", () => {
     await keys.keyFor({ id: "usr_leaving" });
     const calls = vi.mocked(fetch).mock.calls.length;
     await keys.forget({ id: "usr_leaving" });
-    expect(String(vi.mocked(fetch).mock.calls[calls]?.[0])).toBe("https://engine.example/v1/admin/keys/key_1/revoke");
+    expect(String(vi.mocked(fetch).mock.calls[calls]?.[0])).toBe("https://engine.example/v1/keys/key_1/revoke");
     expect(await store.get("usr_leaving")).toBeNull();
   });
 

@@ -119,7 +119,7 @@ services:
       LPB_BATTERIES_URL: http://clearinghouse:8081
     ports: ["127.0.0.1:${ENGINE_PORT:-8090}:8080"]
     volumes: [engine-data:/data]
-    depends_on: [signer]
+    depends_on: [signer, discovery]
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/livez')"]
       interval: 15s
@@ -128,13 +128,17 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # livepeer/node's discovery service, from the same image as the signer. It probes the orchestrators in
+  # config/discovery.toml and serves what they run; the engine reads it and keeps no list of its own.
   discovery:
     profiles: [network]
-    image: ${REGISTRY}/${ORG}/livepeer-engine:${ENGINE_REF}
-    command: [lpb, discovery]
-    environment: { LPD_ORCHESTRATORS: /etc/lpd/orchestrators.txt, LPD_HTTP_HOST: 0.0.0.0 }
-    volumes: [./config/orchestrators.txt:/etc/lpd/orchestrators.txt:ro]
-    depends_on: [engine]
+    image: ${REGISTRY}/${ORG}/livepeer-signer:${SIGNER_REF}
+    build:
+      context: https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}
+      dockerfile: docker/Dockerfile
+    entrypoint: ["/usr/local/bin/livepeer-discovery"]
+    command: [--config, /etc/livepeer/discovery.toml]
+    volumes: [./config/discovery.toml:/etc/livepeer/discovery.toml:ro]
     read_only: true
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
@@ -162,7 +166,7 @@ services:
     profiles: [network]
     image: ${REGISTRY}/${ORG}/livepeer-signer:${SIGNER_REF}
     build:
-      context: https://github.com/livepeer/node.git#${SIGNER_REF}
+      context: https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}
       dockerfile: docker/Dockerfile
     network_mode: service:clearinghouse
     entrypoint: ["/usr/local/bin/livepeer-signer"]

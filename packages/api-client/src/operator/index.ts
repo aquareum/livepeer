@@ -32,6 +32,7 @@ import type {
   CostSummary,
   EngineHealth,
   EngineJob,
+  IssuableKeyKind,
   KnownActor,
   OperatorWorkspace,
   OperatorWorkspaceDetail,
@@ -83,9 +84,9 @@ export interface OperatorClient {
   listJobs(limit?: number): Promise<Sourced<EngineJob[]>>;
   retryJob(id: string): Promise<Sourced<EngineJob | null>>;
   listActors(): Promise<Sourced<KnownActor[]>>;
-  setActorStatus(applicationId: string, actorId: string, status: "active" | "paused"): Promise<Sourced<boolean>>;
+  setActorStatus(actorId: string, status: "active" | "paused"): Promise<Sourced<boolean>>;
   listAccessKeys(): Promise<Sourced<AccessKey[]>>;
-  issueAccessKey(input: { actor_id: string; label: string; kind: AccessKey["kind"] }): Promise<Sourced<{ key: AccessKey; token: string | null }>>;
+  issueAccessKey(input: { actor_id: string; label: string; kind: IssuableKeyKind }): Promise<Sourced<{ key: AccessKey; token: string | null }>>;
   revokeAccessKey(keyId: string): Promise<Sourced<AccessKey | null>>;
   getCostSummary(days: number): Promise<Sourced<CostSummary>>;
   listRunners(app: string): Promise<Sourced<Runner[]>>;
@@ -238,9 +239,9 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       return mock(job ? { ...job, state: "queued", failure: null, completed_at: null } : null);
     },
     listActors: () => fromEngine(read.actors, mockActors),
-    async setActorStatus(applicationId, actorId, status) {
+    async setActorStatus(actorId, status) {
       if (live && engine) {
-        await write.setAllocationStatus(engine, applicationId, actorId, status);
+        await write.setAllocationStatus(engine, actorId, status);
         return { data: true, source: "live" };
       }
       await latency(200, 400);
@@ -258,7 +259,10 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       return mock(mockIssueKey(input));
     },
     async revokeAccessKey(keyId) {
-      if (live && engine) return { data: await write.revokeKey(engine, keyId), source: "live" };
+      if (live && engine) {
+        await write.revokeKey(engine, keyId);
+        return { data: await read.key(engine, keyId), source: "live" };
+      }
       await latency(200, 400);
       return mock(mockRevokeKey(keyId));
     },

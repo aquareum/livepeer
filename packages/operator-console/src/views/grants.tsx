@@ -16,6 +16,10 @@ export interface GrantsViewProps {
   unavailable: string | null;
   create: (input: { label: string; amountUsd: number }) => Promise<Grant>;
   fund: (id: string, amountUsd: number) => Promise<Grant>;
+  /** Whether the payment provider lets this instance make a grant. With Clearinghouse Batteries an instance has one. */
+  canCreate: boolean;
+  /** Whether this instance holds what it takes to add funding to a grant. */
+  canFund: boolean;
   /** The grant new accounts start from and what each one gets, or null while nothing is chosen. */
   newAccounts: NewAccounts | null;
   setNewAccounts: (input: { grantId: string; allowanceUsd: number }) => Promise<NewAccounts>;
@@ -24,7 +28,7 @@ export interface GrantsViewProps {
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function GrantsView({ grants: initial, unavailable, create, fund, newAccounts, setNewAccounts, newAccountsLive, sources }: GrantsViewProps) {
+export function GrantsView({ grants: initial, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, sources }: GrantsViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
   const [start, setStart] = useState(newAccounts);
@@ -84,9 +88,9 @@ export function GrantsView({ grants: initial, unavailable, create, fund, newAcco
   return (
     <ConsolePage
       title="Grants"
-      description="A grant is a pool of funding. Allocations are per-user budgets carved out of a grant."
+      description={canCreate ? "A grant is a pool of funding. Allocations are per-user budgets carved out of a grant." : "The grant is this instance's pool of funding. Allocations are per-user budgets carved out of it."}
       sources={sources}
-      actions={can("manage_grants") ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />New grant</Button> : null}
+      actions={can("manage_grants") && canCreate ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />New grant</Button> : null}
     >
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       <Panel
@@ -101,24 +105,27 @@ export function GrantsView({ grants: initial, unavailable, create, fund, newAcco
               ? "The grant new accounts started from is no longer on the engine, so nobody new can run anything. Choose another."
               : grants.length > 0
                 ? "No grant is chosen, so nobody new can run anything."
-                : "No grant is chosen, so nobody new can run anything. Create a grant first."}
+                : canCreate
+                  ? "No grant is chosen, so nobody new can run anything. Create a grant first."
+                  : "No grant is chosen, so nobody new can run anything."}
         </p>
         {newAccountsLive ? null : <GapNote className="mb-0 mt-2">This instance is on sample data, so nothing is given out yet. The choice takes effect once it runs on the network with Clearinghouse Batteries.</GapNote>}
       </Panel>
-      <Panel title="All grants">
+      <Panel title={canCreate ? "All grants" : "Grant"}>
+        {canFund || unavailable ? null : <GapNote>Funding is added to the grant on the host that runs the engine. To add it from here, as an Owner, set ENGINE_CLEARINGHOUSE_TOKEN to a clearinghouse admin key.</GapNote>}
         <Table
           caption="Grants"
           rows={grants}
           rowKey={(grant) => grant.id}
-          empty={unavailable ? "Grants can't be listed until the admin token is fixed." : "No grants yet. Create one to fund your first users."}
+          empty={unavailable ? "Grants can't be listed until the admin token is fixed." : canCreate ? "No grants yet. Create one to fund your first users." : "The engine has no grant for this instance yet."}
           columns={[
             { key: "label", header: "Grant", cell: (grant) => <span className="inline-flex items-center gap-2 font-medium">{grant.label}{start?.grantId === grant.id ? <Badge tone="live" className="shrink-0 whitespace-nowrap">New accounts</Badge> : null}</span> },
             { key: "funded", header: "Funded", cell: (grant) => usd(grant.funded.amount), mono: true, align: "right" },
             { key: "allocated", header: "Allocated", cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right" },
             { key: "spent", header: "Spent", cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
             { key: "free", header: "Unallocated", cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.allocated.amount)), mono: true, align: "right", wide: true },
-            { key: "created", header: "Created", cell: (grant) => dateTime(grant.created_at), mono: true, align: "right", wide: true },
-            ...(can("manage_grants") ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>Add funding</Button> }] : []),
+            { key: "created", header: "Created", cell: (grant) => (grant.created_at ? dateTime(grant.created_at) : "—"), mono: true, align: "right", wide: true },
+            ...(can("manage_grants") && canFund ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>Add funding</Button> }] : []),
           ]}
         />
       </Panel>

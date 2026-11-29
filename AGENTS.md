@@ -32,7 +32,7 @@ and an existing `instance.config.json` are kept (`"config":"kept"`, `"env":[]`).
 | `--preset full\|headless` | Preset to start from. `headless` serves the operator console, API and MCP, with no customer-facing app (as with a headless CMS). |
 | `--config <file>` | Use this instance config instead of a preset. |
 | `--mock-only` | Run without engine keys. This is also the default when `ENGINE_URL` is empty. |
-| `--network` | Also start the engine, payment provider and signer (needs keys, see `deploy/README.md`). |
+| `--network` | Also start the engine, payment provider and signer (needs keys, see `deploy/README.md`). Follow it with `./livepeer connect-engine --grant-usd <amount> --json`, which gives the instance its grant and its engine keys. The amount is the person's to choose. |
 | `--no-start` | Write files only; don't start containers. |
 | `--port <n>` | Host port for the app (default 3000). |
 | `--dir <path>` | Instance directory holding `.env` and `instance.config.json` (default: repository root). |
@@ -106,8 +106,13 @@ The engine version is pinned per release in `release.config.json`, so the app an
 ## Common failures
 
 - **Port already in use** (exit 5): `./livepeer setup --port 3210`.
-- **`admin token … refused (HTTP 403)`** in `doctor`: `ENGINE_ADMIN_TOKEN` is an actor (builder) key, not an
-  admin key. Issue an admin key on the engine.
+- **`admin token … refused (HTTP 403)`** in `doctor`: `ENGINE_ADMIN_TOKEN` is not a tenant admin key. A
+  builder key and a clearinghouse admin key are both refused. `./livepeer connect-engine` issues the right
+  one.
+- **`connect-engine` says the engine issues its first admin key once**: it has issued one before. Pass
+  that key with `--admin-token-stdin`, or put it in `.env` as `ENGINE_CLEARINGHOUSE_TOKEN`.
+- **`connect-engine` says the engine has no tenant desk** (HTTP 404): `LPB_BATTERIES_GRANTS_TOKEN` is not
+  set for the engine in `deploy/network.env`.
 - **`engine … not ready`**: the engine isn't reachable at `ENGINE_URL` from where the app runs. Inside the
   bundle the engine is `http://engine:8080`; from the host it is `http://127.0.0.1:8090`.
 - **Sign-in ends on "Sign-in didn't complete"**: the app's log has a line starting `[auth] sign-in failed:`
