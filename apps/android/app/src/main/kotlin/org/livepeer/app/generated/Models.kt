@@ -641,7 +641,10 @@ data class Generation(
     @SerialName("id") val id: String,
     @SerialName("state") val state: GenerationState,
     @SerialName("progress") val progress: Double,
+    /** Exactly what was asked for. */
     @SerialName("request") val request: GenerationRequest,
+    /** The request's inputs, each with its title and still. Empty for a job made from words alone. */
+    @SerialName("inputs") val inputs: List<GenerationInput>,
     @SerialName("credits_charged") val creditsCharged: Double,
     @SerialName("created_at") val createdAt: String,
     @SerialName("artwork") val artwork: MockArtwork,
@@ -709,6 +712,12 @@ data class GenerationRequest(
     @SerialName("negative_prompt") val negativePrompt: String? = null,
     /** Image-to-video only: the image the shot starts from, such as a character's portrait. */
     @SerialName("first_frame") val firstFrame: String? = null,
+    /** Image-to-video only: the image the shot ends on. */
+    @SerialName("last_frame") val lastFrame: String? = null,
+    /** Images the result should follow: a subject, a place, a style. */
+    @SerialName("references") val references: List<String>? = null,
+    /** The video or picture to change. Video-to-video and image-edit can't run without one. */
+    @SerialName("source") val source: String? = null,
 )
 
 @Serializable(with = MediaKind.Serializer::class)
@@ -724,6 +733,50 @@ enum class MediaKind(val value: String) {
         override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("MediaKind", PrimitiveKind.STRING)
         override fun deserialize(decoder: Decoder): MediaKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
         override fun serialize(encoder: Encoder, value: MediaKind) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable(with = GenerationInputKind.Serializer::class)
+enum class GenerationInputKind(val value: String) {
+    Image("image"),
+    Video("video"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<GenerationInputKind> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("GenerationInputKind", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): GenerationInputKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: GenerationInputKind) = encoder.encodeString(value.value)
+    }
+}
+
+/** One input a generation was made from, described for a tile when the job was made. */
+@Serializable
+data class GenerationInput(
+    @SerialName("role") val role: GenerationInputRole,
+    /** The library item, or null for an input given as an address. */
+    @SerialName("media_id") val mediaId: String? = null,
+    @SerialName("kind") val kind: GenerationInputKind,
+    @SerialName("title") val title: String,
+    /** A still of it, when there is one. */
+    @SerialName("image") val image: String? = null,
+)
+
+@Serializable(with = GenerationInputRole.Serializer::class)
+enum class GenerationInputRole(val value: String) {
+    FirstFrame("first_frame"),
+    LastFrame("last_frame"),
+    Reference("reference"),
+    Source("source"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<GenerationInputRole> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("GenerationInputRole", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): GenerationInputRole = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: GenerationInputRole) = encoder.encodeString(value.value)
     }
 }
 
@@ -1599,10 +1652,37 @@ data class StudioMode(
     /** Some compute operator offers it right now; without one, Generate stays off. */
     @SerialName("available") val available: Boolean,
     @SerialName("durations") val durations: List<Double>? = null,
-    /** The inputs the mode takes beside the words, such as "First frame". */
-    @SerialName("inputs") val inputs: List<String>,
+    /** The inputs the mode takes beside the words. Empty when nothing on offer can take one. */
+    @SerialName("inputs") val inputs: List<StudioSlot>,
+    /** The capability a draft runs once it has an input, when that isn't `app`. Null otherwise. */
+    @SerialName("input_app") val inputApp: String? = null,
     /** The mode only makes sense with an input (a source to edit, references to follow). */
     @SerialName("needs_input") val needsInput: Boolean,
+)
+
+@Serializable(with = StudioSlotAccepts.Serializer::class)
+enum class StudioSlotAccepts(val value: String) {
+    Image("image"),
+    Video("video"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<StudioSlotAccepts> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("StudioSlotAccepts", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): StudioSlotAccepts = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: StudioSlotAccepts) = encoder.encodeString(value.value)
+    }
+}
+
+/** One place in a studio mode for an input: what it is for and what it takes. */
+@Serializable
+data class StudioSlot(
+    @SerialName("role") val role: GenerationInputRole,
+    @SerialName("label") val label: String,
+    @SerialName("accepts") val accepts: List<StudioSlotAccepts>,
+    /** Generate stays off until this one is filled. */
+    @SerialName("required") val required: Boolean,
 )
 
 /** Leave to send one file: where to send its bytes, how, and until when. */

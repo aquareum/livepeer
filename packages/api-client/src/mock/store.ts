@@ -1,4 +1,5 @@
-import type { Generation, GenerationRequest, MockArtwork } from "../types";
+import { resolveInputs } from "../generation-inputs";
+import type { Generation, GenerationInput, GenerationRequest, MockArtwork } from "../types";
 import type { Owner } from "./shared";
 
 /** Realistic latency for mocked calls. */
@@ -38,14 +39,19 @@ export function quoteCredits(request: GenerationRequest): number {
   return Math.round((request.resolution === "1080p" ? 17.6 : 11) * seconds);
 }
 
-/** `startDelayMs` holds the job in the queue, for a generation an agent starts partway through a turn. */
-export function createStoredGeneration(request: GenerationRequest, startDelayMs = 0, owner: Owner | null = null): Generation {
+/**
+ * `startDelayMs` holds the job in the queue, for a generation an agent starts partway through a turn. `inputs`
+ * are the request's inputs as the caller's library describes them; without them, a request's inputs are read
+ * as addresses, which is how the agent names a portrait.
+ */
+export function createStoredGeneration(request: GenerationRequest, startDelayMs = 0, owner: Owner | null = null, inputs: GenerationInput[] = resolveInputs(request, [])): Generation {
   sequence += 1;
   const generation: Generation = {
     id: `gen_${Date.now().toString(36)}${sequence.toString(36)}`,
     state: "queued",
     progress: 0,
     request,
+    inputs,
     credits_charged: quoteCredits(request),
     created_at: new Date().toISOString(),
     artwork: artworkFor(request.prompt, sequence),
@@ -61,7 +67,7 @@ export function createStoredGeneration(request: GenerationRequest, startDelayMs 
 export function restoreStoredGeneration(id: string, request: GenerationRequest, startAt: number, owner: Owner | null): void {
   if (generations.has(id)) return;
   const variant = [...id].reduce((total, char) => total + char.charCodeAt(0), 0);
-  const generation: Generation = { id, state: "queued", progress: 0, request, credits_charged: quoteCredits(request), created_at: new Date(startAt).toISOString(), artwork: artworkFor(request.prompt, variant) };
+  const generation: Generation = { id, state: "queued", progress: 0, request, inputs: resolveInputs(request, []), credits_charged: quoteCredits(request), created_at: new Date(startAt).toISOString(), artwork: artworkFor(request.prompt, variant) };
   generations.set(id, { generation, startedAt: startAt, owner });
 }
 

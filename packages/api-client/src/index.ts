@@ -14,6 +14,7 @@ import {
 import { memoryStorage } from "@livepeer/storage/memory";
 
 import { UploadRefused, createMediaStore, memoryUploadRecords, type MediaStore, type StoredMedia } from "./media";
+import { resolveInputs } from "./generation-inputs";
 import { addGenerationToLibrary, addMediaToLibrary, deleteStoredMedia, listStoredMedia, matchesMedia, type MediaFilter } from "./mock/library";
 import { shared } from "./mock/shared";
 import {
@@ -106,6 +107,7 @@ export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type Builde
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
 export type { MediaFilter } from "./mock/library";
+export { APP_INPUTS, InputRefused, madeFrom, resolveInputs, stillFrom } from "./generation-inputs";
 export { READ_SECONDS, UPLOAD_RULES, UploadRefused, createMediaStore, memoryUploadRecords, type MediaAccount, type MediaStore, type StoredMedia, type UploadRecord, type UploadRecords } from "./media";
 
 /** A result plus where it came from, so dev mode can label each screen live or mocked. */
@@ -655,9 +657,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     async createGeneration(request) {
       mustOffer(request.app);
+      // Checked against the caller's own library before anything is charged.
+      const named = [request.first_frame, request.last_frame, request.source, ...(request.references ?? [])].some(Boolean);
+      const inputs = resolveInputs(request, named ? [...(await uploads()), ...listStoredMedia({}, workspaceId)] : []);
       await mustSpend();
       await latency(240, 480);
-      return mock(createStoredGeneration(request, 0, owner));
+      return mock(createStoredGeneration(request, 0, owner, inputs));
     },
     async getGeneration(id) {
       await latency(60, 140);

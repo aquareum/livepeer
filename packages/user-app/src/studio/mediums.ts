@@ -1,13 +1,17 @@
-import type { MediaKind, Offering, StudioMedium } from "@livepeer/api-client/types";
-import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, Mic, type LucideIcon } from "lucide-react";
+import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium } from "@livepeer/api-client/types";
+import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
 
 export type Medium = MediaKind;
 
 export interface SlotSpec {
+  /** What the input is for, which is the request field it fills. */
+  role: GenerationInputRole;
   label: string;
   icon: LucideIcon;
-  accept: string;
+  accepts: Array<"image" | "video">;
   compact?: boolean;
+  /** Generate stays off until this one is filled. */
+  required?: boolean;
 }
 
 export interface ModeSpec {
@@ -21,6 +25,8 @@ export interface ModeSpec {
   apps: RegExp;
   /** Used for the request when discovery has no matching app, so the draft can still be written. */
   fallbackApp: string;
+  /** The capability a draft runs once it has an input, where the mode also works from words alone. */
+  inputApp?: string;
   durations?: number[];
   /** The mode only makes sense with an input: a source to edit, or references to follow. */
   needsInput?: boolean;
@@ -39,8 +45,8 @@ export interface MediumSpec {
   empty: { title: string; body: string };
 }
 
-const frame: SlotSpec = { label: "First frame", icon: ImagePlus, accept: "image/*" };
-const reference: SlotSpec = { label: "Reference", icon: Images, accept: "image/*,video/*", compact: true };
+const frame: SlotSpec = { role: "first_frame", label: "First frame", icon: ImagePlus, accepts: ["image"] };
+const reference: SlotSpec = { role: "reference", label: "Reference", icon: Images, accepts: ["image"], compact: true };
 
 export const MEDIUMS: Record<Medium, MediumSpec> = {
   video: {
@@ -57,17 +63,18 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         label: "Frames",
         placeholder: "Describe the shot, or add a first and last frame…",
         wordsPlaceholder: "Describe the shot: subject, movement, light…",
-        slots: [frame, { ...frame, label: "Last frame" }],
+        slots: [frame, { ...frame, role: "last_frame", label: "Last frame" }],
         apps: /^(text|image)-to-video$/,
         fallbackApp: "text-to-video",
+        inputApp: "image-to-video",
         durations: [5, 10, 15],
       },
       {
         value: "references",
         label: "References",
         placeholder: "Describe the scene and how the references should be used…",
-        slots: [reference, reference, reference],
-        apps: /^(text|image)-to-video$/,
+        slots: [{ ...reference, required: true }, reference, reference],
+        apps: /^image-to-video$/,
         fallbackApp: "image-to-video",
         durations: [5, 10, 15],
         needsInput: true,
@@ -77,8 +84,8 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         label: "Edit",
         placeholder: "Describe how the source video should change…",
         slots: [
-          { label: "Source video", icon: Film, accept: "video/*" },
-          { label: "Guide image", icon: ImagePlus, accept: "image/*" },
+          { role: "source", label: "Source video", icon: Film, accepts: ["video"], required: true },
+          { role: "reference", label: "Guide image", icon: ImagePlus, accepts: ["image"] },
         ],
         apps: /^video-to-video$/,
         fallbackApp: "video-to-video",
@@ -104,7 +111,7 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         value: "create",
         label: "Create",
         placeholder: "Describe the image: subject, setting, light, style…",
-        slots: [{ label: "Style reference", icon: Images, accept: "image/*", compact: true }],
+        slots: [],
         apps: /^text-to-image$/,
         fallbackApp: "text-to-image",
       },
@@ -113,8 +120,8 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         label: "Edit",
         placeholder: "Describe what to change, remove or combine…",
         slots: [
-          { label: "Source image", icon: ImagePlus, accept: "image/*" },
-          { label: "Reference", icon: Images, accept: "image/*" },
+          { role: "source", label: "Source image", icon: ImagePlus, accepts: ["image"], required: true },
+          { role: "reference", label: "Reference", icon: Images, accepts: ["image"] },
         ],
         apps: /^image-edit$/,
         fallbackApp: "image-edit",
@@ -148,7 +155,7 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         value: "voice",
         label: "Voice",
         placeholder: "Write the words to be spoken…",
-        slots: [{ label: "Voice sample", icon: Mic, accept: "audio/*", compact: true }],
+        slots: [],
         apps: /^text-to-speech$/,
         fallbackApp: "text-to-speech",
       },
@@ -164,6 +171,61 @@ export const MEDIUM_ORDER: Medium[] = ["video", "image", "audio"];
 
 export function isMedium(value: string): value is Medium {
   return (MEDIUM_ORDER as string[]).includes(value);
+}
+
+/**
+ * The capability a draft in this mode runs once it has an input, when that differs from the one it runs on
+ * words alone. Null when the mode has one capability either way, or when nothing on offer can take an input.
+ */
+export function inputAppFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): string | null {
+  if (!mode.inputApp) return null;
+  return offeringsFor(mode, offerings).some((offering) => offering.app === mode.inputApp) ? mode.inputApp : null;
+}
+
+/** The slots a mode shows: none when its inputs need a capability nobody offers. */
+export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): SlotSpec[] {
+  return mode.inputApp && !inputAppFor(mode, offerings) ? [] : mode.slots;
+}
+
+/** What fills a slot: something in the library, as much of it as the slot shows and the request names. */
+export interface SlotInput {
+  id: string;
+  title: string;
+  image: string | null;
+}
+
+/** A library item as a slot's input, or null when the slot can't take that kind of thing. */
+export function fillSlot(slot: SlotSpec, item: MediaItem): SlotInput | null {
+  return item.kind !== "audio" && slot.accepts.includes(item.kind) ? { id: item.id, title: item.title, image: item.image } : null;
+}
+
+/** The slots still empty that Generate waits for. */
+export function missingInputs(slots: ReadonlyArray<SlotSpec>, inputs: ReadonlyArray<SlotInput | null>): SlotSpec[] {
+  return slots.filter((slot, index) => slot.required && !inputs[index]);
+}
+
+/** A draft's request with its slots' inputs on it, each under the field its role fills, by library id. */
+export function requestWithInputs(request: GenerationRequest, slots: ReadonlyArray<SlotSpec>, inputs: ReadonlyArray<SlotInput | null>): GenerationRequest {
+  const { first_frame: _first, last_frame: _last, references: _references, source: _source, ...words } = request;
+  const id = (role: GenerationInputRole) => slots.flatMap((slot, index) => (slot.role === role && inputs[index] ? [inputs[index].id] : []));
+  const references = id("reference");
+  return {
+    ...words,
+    ...(id("first_frame")[0] ? { first_frame: id("first_frame")[0] } : {}),
+    ...(id("last_frame")[0] ? { last_frame: id("last_frame")[0] } : {}),
+    ...(references.length > 0 ? { references } : {}),
+    ...(id("source")[0] ? { source: id("source")[0] } : {}),
+  };
+}
+
+/** A made generation's inputs laid back into a mode's slots, for making another like it. Addresses aren't library items and are left out. */
+export function inputsFrom(generation: Generation, slots: ReadonlyArray<SlotSpec>): Array<SlotInput | null> {
+  const left = generation.inputs.filter((input) => input.media_id !== null);
+  return slots.map((slot) => {
+    const at = left.findIndex((input) => input.role === slot.role && slot.accepts.includes(input.kind));
+    const [found] = at < 0 ? [] : left.splice(at, 1);
+    return found?.media_id ? { id: found.media_id, title: found.title, image: found.image } : null;
+  });
 }
 
 export function offeringsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): Offering[] {
@@ -210,15 +272,18 @@ export function describeStudio(network: ReadonlyArray<Offering>, offered: Readon
       empty: spec.empty,
       modes: modes.map((mode) => {
         const resolved = offeringsFor(mode, offered);
+        const app = resolved[0]?.app ?? mode.fallbackApp;
+        const inputApp = inputAppFor(mode, offered);
         return {
           value: mode.value,
           label: mode.label,
           placeholder: mode.placeholder,
           words_placeholder: mode.wordsPlaceholder ?? mode.placeholder,
-          app: resolved[0]?.app ?? mode.fallbackApp,
+          app,
           available: resolved.length > 0,
           durations: mode.durations ?? null,
-          inputs: mode.slots.map((slot) => slot.label),
+          inputs: slotsFor(mode, offered).map((slot) => ({ role: slot.role, label: slot.label, accepts: slot.accepts, required: slot.required ?? false })),
+          input_app: inputApp && inputApp !== app ? inputApp : null,
           needs_input: mode.needsInput ?? false,
         };
       }),

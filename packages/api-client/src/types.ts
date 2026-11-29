@@ -119,8 +119,31 @@ export interface GenerationRequest {
   /** Video only. */
   resolution: "720p" | "1080p" | null;
   negative_prompt?: string;
+  /**
+   * The inputs below are each a library item's id, or an address (a path on this instance or a link), as a
+   * cast character's portrait is. Which a capability takes is in `APP_INPUTS`.
+   */
   /** Image-to-video only: the image the shot starts from, such as a character's portrait. */
   first_frame?: string;
+  /** Image-to-video only: the image the shot ends on. */
+  last_frame?: string;
+  /** Images the result should follow: a subject, a place, a style. */
+  references?: string[];
+  /** The video or picture to change. Video-to-video and image-edit can't run without one. */
+  source?: string;
+}
+
+export type GenerationInputRole = "first_frame" | "last_frame" | "reference" | "source";
+
+/** One input a generation was made from, described for a tile when the job was made. */
+export interface GenerationInput {
+  role: GenerationInputRole;
+  /** The library item, or null for an input given as an address. */
+  media_id: string | null;
+  kind: "image" | "video";
+  title: string;
+  /** A still of it, when there is one. */
+  image: string | null;
 }
 
 /** An async generation job. Mocked: the engine's async jobs return 501 today. */
@@ -128,7 +151,10 @@ export interface Generation {
   id: string;
   state: GenerationState;
   progress: number;
+  /** Exactly what was asked for. */
   request: GenerationRequest;
+  /** The request's inputs, each with its title and still. Empty for a job made from words alone. */
+  inputs: GenerationInput[];
   credits_charged: number;
   created_at: string;
   artwork: MockArtwork;
@@ -779,10 +805,21 @@ export interface StudioMode {
   /** Some compute operator offers it right now; without one, Generate stays off. */
   available: boolean;
   durations: number[] | null;
-  /** The inputs the mode takes beside the words, such as "First frame". */
-  inputs: string[];
+  /** The inputs the mode takes beside the words. Empty when nothing on offer can take one. */
+  inputs: StudioSlot[];
+  /** The capability a draft runs once it has an input, when that isn't `app`. Null otherwise. */
+  input_app: string | null;
   /** The mode only makes sense with an input (a source to edit, references to follow). */
   needs_input: boolean;
+}
+
+/** One place in a studio mode for an input: what it is for and what it takes. */
+export interface StudioSlot {
+  role: GenerationInputRole;
+  label: string;
+  accepts: Array<"image" | "video">;
+  /** Generate stays off until this one is filled. */
+  required: boolean;
 }
 
 /** A studio medium as the interface shows it: its modes, its settings and what its empty stage says. */

@@ -32,4 +32,26 @@ describe("the studio an instance offers", () => {
     const noImages = network.filter((entry) => !["text-to-image", "image-edit"].includes(entry.app));
     expect(describeStudio(network, noImages).map((medium) => medium.kind)).toEqual(["video", "audio"]);
   });
+
+  it("says what each mode takes, and which capability a draft runs once it has an input", () => {
+    const video = describeStudio(network).find((medium) => medium.kind === "video")!;
+    const frames = video.modes.find((mode) => mode.value === "frames")!;
+    expect(frames).toMatchObject({ app: "text-to-video", input_app: "image-to-video", needs_input: false });
+    expect(frames.inputs).toEqual([
+      { role: "first_frame", label: "First frame", accepts: ["image"], required: false },
+      { role: "last_frame", label: "Last frame", accepts: ["image"], required: false },
+    ]);
+    const references = video.modes.find((mode) => mode.value === "references")!;
+    expect(references).toMatchObject({ app: "image-to-video", input_app: null, needs_input: true });
+    expect(references.inputs.map((slot) => [slot.role, slot.required])).toEqual([["reference", true], ["reference", false], ["reference", false]]);
+    const image = describeStudio(network).find((medium) => medium.kind === "image")!;
+    expect(image.modes.find((mode) => mode.value === "edit")?.inputs.map((slot) => slot.role)).toEqual(["source", "reference"]);
+    expect(image.modes.find((mode) => mode.value === "create")?.inputs).toEqual([]);
+  });
+
+  it("offers no frames where nothing can start a shot from one", () => {
+    const wordsOnly = network.filter((entry) => entry.app !== "image-to-video");
+    const frames = describeStudio(wordsOnly).find((medium) => medium.kind === "video")!.modes.find((mode) => mode.value === "frames")!;
+    expect(frames).toMatchObject({ app: "text-to-video", input_app: null, inputs: [], available: true });
+  });
 });
