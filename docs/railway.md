@@ -235,6 +235,26 @@ section 8 was waiting on.
   without `--confirm-destructive`, but the mode should live with the project rather than in a person's
   shell. The `deploy railway` command is the place to fix it.
 
+## Previews
+
+Each pull request gets an address on Railway, as Vercel gave it before the Vercel project was disconnected
+on 29 November 2026.
+
+- They run in their own project, `livepeer-previews`, so a preview can never reach the instance's engine,
+  wallet or database. `.railway/preview.ts` describes its base environment: one service, the app, built by
+  Railway from the repository's Dockerfile, on sample data, with the test sign-in, no database or storage of
+  its own, and sleeping when idle.
+- Railway's own PR environments do the rest. The project has them turned on (Project Settings,
+  Environments). Each pull request against the repository gets a copy of the base environment, built from
+  its branch, with its own address, and Railway's GitHub app comments when it is ready. The copy is deleted
+  when the pull request is merged or closed. No Railway token is kept in GitHub.
+- It needs Railway's GitHub app on the organisation, with access to this repository only (installed on
+  29 November 2026). A pull request from someone outside the Railway workspace gets no preview.
+- Anyone with a preview's address can sign in as the sample operator. It holds only sample data.
+- A first version used a GitHub Actions workflow with a workspace token in the repository's secrets. It
+  worked by hand but was replaced before it ran, because that token could also have managed the instance's
+  own project.
+
 Still to build: `./livepeer deploy railway`, the runbook's Railway path, and a first run on Railway, which
 waits on the images being published.
 
