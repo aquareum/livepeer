@@ -128,6 +128,12 @@ rule: `CLAUDE.md` and the plan hold those.
   can't be reached with it on.
 - **The simulator can't hold a key behind a face.** `DeviceKey` has a simulator-only path that makes the key
   without the biometric condition and asks for the match itself. The device path has never run on a phone.
+- **Signed in without the browser.** A Debug build takes a device session from the environment, as the UI
+  tests give it one: `SIMCTL_CHILD_LIVEPEER_UI_TEST_SESSION=<token> xcrun simctl launch <udid> org.livepeer.app.dev`.
+  Get the token the way `LivepeerUITests/Instance.swift` does. With curl, keep a cookie jar across the
+  redirects from `/auth/start`, or the callback answers "expired".
+- **The system photo picker** can sit on "Loading…" for fifteen seconds in the simulator before the sample
+  photos show.
 - **The system "Wants to Use … to Sign In" alert** may not show in a screenshot. Its Continue button is at about
   (275, 508) in points on an iPhone 17.
 - **Appearance and text size:** `xcrun simctl ui <udid> appearance dark|light` and

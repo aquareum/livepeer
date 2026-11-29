@@ -2321,7 +2321,7 @@ So there is no parity gap here. Building these modes on the phones the way the w
 control on screen that changes nothing, which the rules forbid. Building them properly is a feature for
 all three clients and starts in the API client.
 
-- [ ] Not built. What it would take, as its own piece of work. Inputs on `GenerationRequest` and
+- [x] Built as its own piece of work, in section 21. What it took. Inputs on `GenerationRequest` and
       `create_generation` (a first and last frame, references, a source to edit), shaped on what the engine's
       jobs take. The mock honouring them. The web's slots uploading through `request_upload` and sending the
       ids. Then the phones, which already have the attach tray and uploads to build on.
@@ -2385,10 +2385,10 @@ alone.
   clears it.
 
 
-## 21. Studio modes that take an input (plan of 29 November 2026, awaiting approval)
+## 21. Studio modes that take an input (29 November 2026)
 
-Section 20's slice E, as a feature for the web, iOS and Android. It adds to the API, so nothing is built
-until this section is approved.
+Section 20's slice E, as a feature for the web, iOS and Android. The plan below was approved on 29 November
+with both recommendations in 21.7, and built the same day. What was built is in 21.8.
 
 ### 21.1 What the engine's jobs take
 
@@ -2493,3 +2493,38 @@ The design decision is logged in `docs/design-proposals.md` as 142.
 3. An input is named by library id, so a file from the device always joins the library first, as in chat.
    The alternative is a one-off upload that never shows in the library, which needs a new kind of ticket.
    Joining the library is recommended.
+
+### 21.8 What was built (29 November 2026)
+
+- **API.** `GenerationRequest` has `last_frame`, `references` and `source` beside `first_frame`. `Generation`
+  has `inputs`. `StudioMode` has slots and `input_app`, the capability a Frames draft runs once it has a frame.
+  The rules are in `packages/api-client/src/generation-inputs.ts`. A refusal reaches a client as 400 or 404
+  with its code. `quote_generation` is unchanged.
+- **Web.** A slot uploads a dropped or chosen file, or takes something from the library, and the draft sends
+  the ids. Run in the browser against a mock-only instance. A file was dropped on one slot, the poster was
+  chosen from the library for another, and the result's library entry read "Follows 2 references". Image
+  Edit read "Edited from Festival poster".
+- **iOS and Android.** The slot row and its tray, as decision 142 describes. On each phone a photo was
+  uploaded from the system picker into a References slot, a second was chosen from the library, the draft
+  was generated, and the library recorded both. Image Edit was run the same way from the library. A guest
+  pressing a slot was asked to sign in on both.
+- **Tests.** Nine new tests in the API client, one on the operations, two on the studio description. The
+  repository's suites pass. iOS 78 unit tests. Android unit tests pass, with four new ones for slots.
+  The iOS UI tests and the Android instrumented tests were not run.
+- **Screenshots.** `docs/screenshots/studio-{references,edit}-*.jpg` and
+  `docs/screenshots/mobile/{ios,android}-studio-{references,edit}-{empty,filled,result}-{dark,light}.jpg`.
+  A few of the set are missing. iOS has no `references-filled-dark` or `edit-filled-light`, and Android has
+  no `edit-filled-dark`. The result captures show the filled draft above the result.
+- **Differs from the plan.** The web's slot shows "Uploading" with no percentage, since the upload helper
+  reports none. Video Edit was captured empty on iOS and not run on either phone, because neither had a
+  video in its library. It shares its code with image Edit and its rules are covered by the API tests.
+  Making another like a result puts its inputs back on the web. On the phones it still brings back the
+  words only.
+- **Found while running it.** Offering every mode gave video three modes and image two, and the iOS mode
+  picker crashed when the medium changed, because the control was reused with a segment it no longer had.
+  It now has its own identity per medium. The simulator's system photo picker took about fifteen seconds to
+  load. The simulator was signed in the way the UI tests do it, with `LIVEPEER_UI_TEST_SESSION`.
+- **Fixtures.** `list_studio_mediums.json` was captured again from the instance.
+  `get_generation_with_inputs.json` is new, captured the same way. `get_generation.json` had `"inputs":[]`
+  added by hand.
+
