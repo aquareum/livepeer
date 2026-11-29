@@ -6,13 +6,17 @@
 //   LIVEPEER_NETWORK=1 LIVEPEER_APP_ENGINE=1 railway config apply
 //                                            # and the app reads from the engine, once it has its engine keys
 //
-// The instance's own config (its name, domain, sign-in, features) is instance.config.json at the repository
-// root, the file Compose uses, when there is one. It is git-ignored and holds no secret. Without it the app
-// runs the built-in `full` preset. LIVEPEER_INSTANCE_CONFIG names another file.
+// The instance's own config (its name, domain, sign-in, features) lives in Railway, as the app's
+// INSTANCE_CONFIG_JSON, and this file keeps whatever is there. Until it is set the app runs the built-in
+// `full` preset. To change it, edit the JSON and send it on one line, as docs/railway.md shows:
+//
+//   jq -c . instance.config.json | railway variable set INSTANCE_CONFIG_JSON --stdin -s app
+//
+// So an apply from any checkout leaves the instance's sign-in and domain as they are.
 //
 // No secret is written here. A secret variable is `preserve()`, which keeps whatever value Railway already
 // holds, and the value is put there once with `railway variable set` (docs/railway.md, section 5).
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { bucket, defineRailway, image, postgres, preserve, project, ref, service, volume } from "railway/iac";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -21,10 +25,6 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 const pins = JSON.parse(read("../release.config.json"));
 const registry = `${pins.registry}/${pins.org}`;
 const paidTag = `${pins.provider.ref.slice(0, 12)}-${pins.signer.ref.slice(0, 12)}`;
-
-// One line of JSON for the app, or nothing when the instance has no config of its own.
-const instanceConfigUrl = new URL(process.env.LIVEPEER_INSTANCE_CONFIG ?? "../instance.config.json", import.meta.url);
-const instanceConfig = existsSync(instanceConfigUrl) ? JSON.stringify(JSON.parse(readFileSync(instanceConfigUrl, "utf8"))) : null;
 
 const network = process.env.LIVEPEER_NETWORK === "1";
 // The app stays on sample data until the instance has its place on the engine (`ENGINE_ADMIN_TOKEN` and
@@ -47,7 +47,9 @@ export default defineRailway(() => {
     healthcheck: "/api/health",
     env: {
       PORT: "3000",
-      ...(instanceConfig ? { INSTANCE_CONFIG_JSON: instanceConfig } : { INSTANCE_CONFIG: "/app/presets/full.json" }),
+      // The preset is read only while INSTANCE_CONFIG_JSON is unset: the JSON wins.
+      INSTANCE_CONFIG: "/app/presets/full.json",
+      INSTANCE_CONFIG_JSON: preserve(),
       SESSION_SECRET: preserve(),
       // Only read when sign-in is a real identity provider that needs one.
       OIDC_CLIENT_SECRET: preserve(),
