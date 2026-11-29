@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * livepeer setup | doctor | upgrade | invite-operator
+ * livepeer setup | doctor | upgrade | invite-operator | connect-engine
  *
  * Non-interactive, safe to run twice, JSON on request. Exit codes:
  *   0 ok · 1 doctor found problems · 2 bad usage · 3 invalid config · 4 Docker unavailable
- *   5 the bundle failed to start · 6 the health check did not pass
+ *   5 the bundle failed to start · 6 the health check did not pass · 7 the engine refused or was unreachable
  */
 import { spawnSync } from "node:child_process";
 import { createPrivateKey, randomBytes } from "node:crypto";
@@ -17,8 +17,10 @@ import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CONFIG_PKG = path.join(ROOT, "packages/config");
-const EXIT = { ok: 0, problems: 1, usage: 2, config: 3, docker: 4, start: 5, health: 6 };
+const EXIT = { ok: 0, problems: 1, usage: 2, config: 3, docker: 4, start: 5, health: 6, engine: 7 };
 const PRESETS = ["full", "headless"];
+/** Where the clearinghouse admin token is kept when the console is not to have it. Git-ignored, like .env. */
+const ADMIN_TOKEN_FILE = ".env.clearinghouse-admin";
 
 const USAGE = `livepeer <command> [options]
 
@@ -27,6 +29,7 @@ Commands
   doctor            Check config, keys, engine and provider; say what to fix
   upgrade           Move the app and its pinned engine to this checkout's release, then restart
   invite-operator   Print a link that makes whoever opens it an owner of the console, once
+  connect-engine    Give the instance its place on the engine: its grant, and the keys it reads and writes with
 
 Options
   --preset <full|headless>   Preset to start from (setup; default: full)
@@ -37,6 +40,11 @@ Options
   --port <n>                 Port for the app (setup; default: 3000)
   --dir <path>               Instance directory (default: the repository root)
   --url <address>            The instance's public address (invite-operator; default: its domain, or localhost)
+  --grant-usd <amount>       What the instance's grant starts with, in US dollars (connect-engine)
+  --name <name>              The grant's name (connect-engine; default: the instance's name)
+  --engine-url <address>     Where this machine reaches the engine (connect-engine; default: the bundle's own)
+  --admin-token-stdin        Read a clearinghouse admin token from stdin, instead of asking the bundle's engine for one (connect-engine)
+  --host-top-up              Keep the clearinghouse admin token in a file beside .env, where the app can't read it: the grant is then topped up on the host, not in the console (connect-engine)
   --json                     Machine-readable output
   -h, --help                 Show this help`;
 
@@ -398,10 +406,10 @@ async function doctor(options) {
       add("reader token", jobs.status === 200, jobs.status === 200 ? "accepted" : `refused (HTTP ${jobs.status})`, "ENGINE_READER_TOKEN must be an auditor key issued by the engine");
     }
     if (ready.status === 200 && env.ENGINE_ADMIN_TOKEN) {
-      const keys = await probe(new URL("/v1/admin/keys", env.ENGINE_URL), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` });
-      add("admin token", keys.status === 200, keys.status === 200 ? "accepted" : `refused (HTTP ${keys.status})`, "ENGINE_ADMIN_TOKEN must be an admin key. An actor (builder) key gets 403 here.");
-      const grants = keys.status === 200 ? await probe(new URL("/v1/admin/grants", env.ENGINE_URL), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` }) : { status: 0 };
-      add("provider", grants.status === 200, grants.status === 200 ? "reachable through the engine" : "not verified (needs a working admin token)", "Fix the admin token first; then check the payment provider container is healthy");
+      // A tenant's own grant answers its admin and its reader, and refuses every other kind of key with 403.
+      const grant = await probe(new URL("/v1/clearinghouse/grant", env.ENGINE_URL), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` });
+      add("admin token", grant.status === 200, grant.status === 200 ? "accepted" : `refused (HTTP ${grant.status})`, "ENGINE_ADMIN_TOKEN must be a tenant admin key. A builder key or a clearinghouse admin key gets 403 here. Run: livepeer connect-engine");
+      add("provider", grant.status === 200, grant.status === 200 ? "reachable through the engine" : "not verified (needs a working admin token)", "Fix the admin token first; then check the payment provider container is healthy");
     }
   }
 
@@ -482,6 +490,127 @@ async function inviteOperator(options) {
   else process.stdout.write(`Open this link and sign in to become an owner of the console. It works once, until ${link.expiresAt}.\n  ${link.url}\n`);
 }
 
+/** One call to the engine. Never prints a token: an error says the route and the engine's own words. */
+async function engineCall(base, method, route, token, body) {
+  let response;
+  try {
+    response = await fetch(new URL(route, base), {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (error) {
+    return { ok: false, status: 0, detail: `${method} ${route}: ${error.cause?.code ?? error.message}` };
+  }
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (response.ok) return { ok: true, status: response.status, data };
+  const said = data?.error ?? data?.detail ?? text.slice(0, 200);
+  return { ok: false, status: response.status, detail: `${method} ${route} answered ${response.status}${said ? `: ${typeof said === "string" ? said : JSON.stringify(said)}` : ""}` };
+}
+
+/**
+ * Gives the instance its place on an engine that has none for it yet: a tenant with its one grant, the
+ * tenant admin key the instance writes with, and the auditor key it reads with. Writes them to .env and
+ * prints none of them. Run again once they are there, it changes nothing.
+ */
+async function connectEngine(options) {
+  const { json } = options;
+  const dir = path.resolve(options.dir ?? ROOT);
+  const envFile = path.join(dir, ".env");
+  if (!existsSync(envFile)) fail(EXIT.usage, "no .env here. Run: livepeer setup --network", json);
+  const env = parseEnv(readFileSync(envFile, "utf8"));
+  const base = options["engine-url"] ?? `http://127.0.0.1:${env.ENGINE_PORT || 8090}`;
+
+  if (env.ENGINE_ADMIN_TOKEN && env.ENGINE_READER_TOKEN) {
+    const grant = await engineCall(base, "GET", "/v1/clearinghouse/grant", env.ENGINE_READER_TOKEN);
+    if (!grant.ok) fail(EXIT.engine, `.env already has engine keys, and the engine did not accept them (${grant.detail}). Remove ENGINE_ADMIN_TOKEN and ENGINE_READER_TOKEN from .env to make new ones`, json);
+    const result = { ok: true, connected: "already", tenant_id: grant.data.tenant_id, grant: { name: grant.data.name, total: grant.data.total, unallocated: grant.data.unallocated }, env: [] };
+    if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
+    else process.stdout.write(`already connected: grant "${grant.data.name}", ${grant.data.total.amount} ${grant.data.total.currency} in all, ${grant.data.unallocated.amount} unallocated\n`);
+    return;
+  }
+
+  const amount = options["grant-usd"];
+  if (!amount || !/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
+    fail(EXIT.usage, "--grant-usd is what the instance's grant starts with, in US dollars, such as 50 or 12.50. It is the most the instance may give out, and the person who owns the wallet decides it", json);
+  }
+  const configFile = path.join(dir, "instance.config.json");
+  const name = options.name ?? (existsSync(configFile) ? readJson(configFile).name : null) ?? "Livepeer";
+
+  const ready = await probe(new URL("/readyz", base));
+  if (ready.status !== 200) fail(EXIT.engine, `the engine is not ready at ${base} (${ready.error ?? `HTTP ${ready.status}`}). Start it with: livepeer setup --network`, json);
+
+  // 1. A clearinghouse admin token: one kept from before, one handed over on stdin, or the engine's first.
+  // An engine issues its first admin key once and refuses to issue another that way, so the token is always kept.
+  const keptFile = path.join(dir, ADMIN_TOKEN_FILE);
+  let admin = env.ENGINE_CLEARINGHOUSE_TOKEN || (existsSync(keptFile) ? readFileSync(keptFile, "utf8").trim() : "");
+  if (!admin && options["admin-token-stdin"]) {
+    admin = readFileSync(0, "utf8").trim();
+    if (!admin) fail(EXIT.usage, "--admin-token-stdin was given and nothing came on stdin", json);
+  }
+  if (!admin) {
+    if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required to ask the bundle's engine for an admin token. Or pass one with --admin-token-stdin", json);
+    const issued = compose(dir, ["exec", "-T", "engine", "lpb", "bootstrap-admin", "--label", "livepeer connect-engine"], { network: true, capture: true });
+    try {
+      admin = JSON.parse(issued.stdout).token;
+    } catch {
+      admin = null;
+    }
+    if (issued.status !== 0 || !admin) {
+      const said = (issued.stderr || issued.stdout || "no output").trim().split("\n").at(-1);
+      const hint = /already exists/.test(issued.stdout + issued.stderr) ? `. It issues its first admin key once. Pass that key with --admin-token-stdin, or put it in .env as ENGINE_CLEARINGHOUSE_TOKEN` : "";
+      fail(EXIT.engine, `the bundle's engine did not issue an admin token (${said})${hint}`, json);
+    }
+  }
+
+  // 2. The tenant and its grant. The reference is the same every time, so a second try can't make a second tenant.
+  const onboarded = await engineCall(base, "POST", "/v1/clearinghouse/tenants", admin, { name, amount: { amount, currency: "USD" }, operation_ref: "livepeer-instance-tenant" });
+  if (!onboarded.ok) {
+    const hint = onboarded.status === 403 ? ". The token must be a clearinghouse admin's" : onboarded.status === 404 ? ". The engine has no tenant desk: set LPB_BATTERIES_GRANTS_TOKEN for it (deploy/README.md)" : "";
+    fail(EXIT.engine, `the engine did not make the instance's tenant (${onboarded.detail})${hint}`, json);
+  }
+  const tenant = onboarded.data.tenant_id;
+
+  // 3. The tenant's admin key. A repeated onboarding answers without the token, which is shown once, so a new key is issued.
+  let tenantAdmin = onboarded.data.admin_key?.token ?? null;
+  if (!tenantAdmin) {
+    const again = await engineCall(base, "POST", `/v1/clearinghouse/tenants/${encodeURIComponent(tenant)}/keys`, admin, { kind: "tenant_admin", actor_id: "livepeer-instance", label: name, operation_ref: `livepeer-instance-admin-${randomBytes(6).toString("hex")}` });
+    if (!again.ok || !again.data?.token) fail(EXIT.engine, `the engine did not issue the instance's admin key (${again.detail ?? "no token in the answer"})`, json);
+    tenantAdmin = again.data.token;
+  }
+
+  // 4. The key the console reads with.
+  const reader = await engineCall(base, "POST", "/v1/clearinghouse/keys", tenantAdmin, { kind: "auditor", actor_id: "livepeer-console", label: `${name} console`, operation_ref: `livepeer-instance-reader-${randomBytes(6).toString("hex")}` });
+  if (!reader.ok || !reader.data?.token) fail(EXIT.engine, `the engine did not issue the instance's reader key (${reader.detail ?? "no token in the answer"})`, json);
+
+  // 5. Where the instance reads them. The app reaches the bundle's engine by its service name.
+  const updates = {
+    ENGINE_URL: env.ENGINE_URL || "http://engine:8080",
+    ENGINE_ADMIN_TOKEN: tenantAdmin,
+    ENGINE_READER_TOKEN: reader.data.token,
+    ...(options["host-top-up"] ? {} : { ENGINE_CLEARINGHOUSE_TOKEN: admin }),
+  };
+  const merged = mergeEnv(readFileSync(envFile, "utf8"), updates, { overwrite: ["ENGINE_ADMIN_TOKEN", "ENGINE_READER_TOKEN"] });
+  writeFileSync(envFile, merged.text, { mode: 0o600 });
+  // Kept either way: in .env, where the console can top up the grant with it, or beside it, where only the host can.
+  if (options["host-top-up"] && !env.ENGINE_CLEARINGHOUSE_TOKEN) writeFileSync(keptFile, admin, { mode: 0o600 });
+
+  const result = { ok: true, connected: "now", tenant_id: tenant, grant: { name, total: { amount, currency: "USD" } }, env: merged.changed, top_up: options["host-top-up"] ? "host" : "console" };
+  if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
+  else {
+    process.stdout.write(`connected: grant "${name}" with ${amount} USD; .env updated (${merged.changed.join(", ") || "nothing new"})\n`);
+    process.stdout.write(`next: set "payments": { "provider": "batteries" } in instance.config.json, then run: livepeer setup\n`);
+    if (options["host-top-up"]) process.stdout.write(`the clearinghouse admin token is in ${ADMIN_TOKEN_FILE}, which the app does not read, so the grant can't be topped up in the console. Back that file up with .env\n`);
+  }
+}
+
 async function upgrade(options) {
   const { json } = options;
   const dir = path.resolve(options.dir ?? ROOT);
@@ -512,6 +641,11 @@ try {
       dir: { type: "string" },
       port: { type: "string" },
       url: { type: "string" },
+      "grant-usd": { type: "string" },
+      name: { type: "string" },
+      "engine-url": { type: "string" },
+      "admin-token-stdin": { type: "boolean", default: false },
+      "host-top-up": { type: "boolean", default: false },
       "mock-only": { type: "boolean", default: false },
       network: { type: "boolean", default: false },
       "no-start": { type: "boolean", default: false },
@@ -524,7 +658,7 @@ try {
 }
 
 const [command] = parsed.positionals;
-const commands = { setup, doctor, upgrade, "invite-operator": inviteOperator };
+const commands = { setup, doctor, upgrade, "invite-operator": inviteOperator, "connect-engine": connectEngine };
 if (parsed.values.help || !command) {
   process.stdout.write(`${USAGE}\n`);
   process.exit(command || parsed.values.help ? EXIT.ok : EXIT.usage);
