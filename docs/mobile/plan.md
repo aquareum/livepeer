@@ -2244,3 +2244,109 @@ changed screen is captured in dark and light into `docs/screenshots/mobile/`.
   since the mock has one invitation and the next run needs it. Joining and declining were run by hand on
   both. Screenshots: `{ios,android}-account-invitation-dark.jpg`, `{ios,android}-invitation-{dark,light}.jpg`
   and `ios-invitation-joined-dark.jpg`.
+
+## 20. Parity with the web (audit of 28 November 2026)
+
+The apps last changed in pull request 52 (27 November). Thirteen pull requests have merged since, 51 and 53
+to 64. Each was read against the apps, together with the Mobile columns in `docs/ui-actions.md` and
+`docs/data-sources.md`. Status of this section is **proposed, waiting for review**. Nothing here is built.
+
+### 20.1 Real gaps, in build order
+
+Each slice is iOS first, then Android from the same spec, run against a `MOCK_ONLY=1` instance, with every
+changed screen captured in dark and light.
+
+**Slice A. Conversations kept on the phone** (pull request 64, decision 138)
+
+With keeping off, which is the default, the instance forgets a conversation an hour after its last message.
+The web keeps the rest in the browser. The phones keep nothing, so History empties after an hour and an
+older conversation fails to open. The Privacy page also tells a phone "Your conversations are kept on your
+device", which isn't true there yet.
+
+- [ ] Server. `send_message` takes `history` (the API client already does, the operation doesn't pass it).
+      Regenerate the clients and capture the fixture.
+- [ ] A store on the device for conversations, one set per person and account, as the web's `deviceAccount`
+      keys them. Files in the app's own storage, protected by the system, left out of backups.
+- [ ] Opening a conversation reads the phone's copy first and lays the instance's over it for finished
+      turns, by the web's merge rules (`chat-history.ts`), with the same tests.
+- [ ] History lists the instance's conversations and the phone's together.
+- [ ] A follow-up to a conversation the instance has forgotten sends the recent history and carries on
+      under the same id.
+- [ ] A conversation that is nowhere says "This conversation isn't on this phone" (or "isn't here" when the
+      instance keeps chats) with a way to start a new one.
+- [ ] Deleting a conversation removes the phone's copy. Signing out, a revoked session and deleting the
+      account remove all of them for that person.
+- [ ] Privacy reads true on a phone, checked with keeping on and off (`get_privacy.retains_chats`).
+
+**Slice B. A picture is called a picture** (pull request 58, decision 135)
+
+- [ ] The agent can now answer with a picture. Its tile is still spoken as "Shot, rendering" and "Shot" by
+      VoiceOver and TalkBack. Name it from `request.kind` (picture, video, audio) in each state.
+- [ ] Run the five choices once on each phone and capture them (a reply in words, a question, a picture, a
+      video, a film of several shots). The Mobile column says these work and nobody has looked since the
+      agent changed.
+
+**Slice C. The console says who is signed in** (pull requests 61 and 48, decision 137)
+
+The Mobile column says "the foot of Status names the account". Neither app does. It shows only the sign-out
+line.
+
+- [ ] Server. The console session's answer carries the operator's own name and email, read from the
+      session. `operator_status` already carries the role.
+- [ ] The foot of Status names the person, their role and one line on what the role allows, in the words
+      the web uses (`OPERATOR_ROLE_COPY`), above the sign-out line.
+
+**Slice D. Grants show where new accounts start** (pull request 60, decision 136)
+
+- [ ] More ▸ Grants marks the grant new accounts start from and says what each one gets, read only. Needs
+      that fact in what `operator_list_grants` answers, or a small read beside it. Choosing it stays on the
+      web.
+
+**Slice E. Studio modes that need an input** (older than this window, found in the Mobile column)
+
+The column says "not on mobile until `uploadMedia` exists". Uploads have existed on phones since decision
+106, and the web's studio uses them. The phones still hide every mode that needs an input.
+
+- [ ] Video. Image to video with a first frame, first and last frames, references.
+- [ ] Image. Edit, from a picture in the library or from Photos.
+- [ ] The input comes from the library or the system photo picker, through the composer's existing attach
+      tray and `request_upload`.
+
+This is the largest slice after A and the only one that is new screens. It is last so the review can cut it
+or move it to its own pull request.
+
+**Records to correct** (docs only, done with the slice each belongs to)
+
+- [ ] `docs/ui-actions.md`. The Studio row above, and the account menu row (true only after slice C).
+- [ ] `docs/data-sources.md`. The operator reads row says "iOS stage 2 (More)" where Android has them too.
+- [ ] The conversation rows in both tables, once slice A lands.
+
+### 20.2 Deliberate, stays on the web
+
+| Pull request | What | Why it stays |
+|---|---|---|
+| 51 | Vercel template | Deployment. Nothing a phone sees. |
+| 53 | The first person to sign in sets up a keyless instance (`/setup`) | Setting up an instance is a desk job, and a phone's console session is never the first owner. |
+| 54 | Who signed in is read from the ID token | Server only. The native sign-in goes through the same callback and gets it. |
+| 55 | Agent runbook | Docs. |
+| 56 | The test sign-in answers only where the public can't reach | Server only, and it guards the native flow too. A development server is never refused, so phones on the desk still sign in. |
+| 57 | The delete account button isn't boxed | Web styling. The phones' button was never boxed. |
+| 59 | Each person gets their own engine key at sign-in | Server only. Checked in the callback's native branch, where the key is sealed into the device session and never sent. |
+| 60, 62 | Choosing what new accounts start with | A change to grants. Every grant change is on the web. The read is slice D. |
+| 61 | The account menu's links to account settings and back to the app | The phone has both already, as the account tray and the console's close. |
+| 63 | A bare choice from the agent's model is filled in | Server only. |
+| 64 | The operator's switch for keeping conversations, typed to confirm | Instance settings stay on the web. |
+
+Already decided and unchanged. Team and invitations (pull request 48), managing a workspace (section 19),
+Developers, purchasing (section 11), convert and export, and every console change other than suspending a
+user and deciding a report (section 18).
+
+### 20.3 Not parity, still owed
+
+Found in the Mobile columns. None is a difference from the web, and none can be closed on a mock instance
+alone.
+
+- Android. "Alerts have stopped on this phone" on Status is built and has not been seen on screen. It can be
+  forced in the emulator and will be captured with slice C, since it is the same screen.
+- Android. Opening the console from a tapped alert has not been run. It needs a Firebase project.
+- Talking to a character waits for conversations that answer in character. Live and calls wait for R2.
