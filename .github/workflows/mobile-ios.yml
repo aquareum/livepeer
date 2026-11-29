@@ -38,12 +38,12 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
-      # A simulator's first boot sets up every system service on the device, and on this 3-core runner it took over
-      # 4 minutes and kept the machine busy through checkout, the build and the tests. The result is the same on
-      # every run, so it's kept: the booted device's data is cached and put back before the boot, and the device
-      # starts as one that has booted before. A pull request reads caches saved on main or by its own earlier runs,
-      # so a run started by hand on main stores one every pull request can use. The key changes, and the first boot
-      # happens again, when the runner image brings a new device or a new build of the iOS runtime.
+      # A simulator's first boot sets up every system service on the device. On this 3-core runner it took 4 to 5
+      # minutes and kept the machine busy through checkout, the build and the tests. The result is the same on every
+      # run, so it's kept: the booted device's data is cached and put back before the boot, and the device starts as
+      # one that has booted before. A pull request reads caches saved on main or by its own earlier runs, so a run
+      # started by hand on main stores one every pull request can use. The key changes, and the first boot happens
+      # again, when the runner image brings a new device or a new build of the iOS runtime.
       - name: Choose a simulator
         run: |
           read -r SIMULATOR RUNTIME < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .key as $runtime | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($runtime)"][0]')
@@ -59,11 +59,7 @@ jobs:
           key: ${{ env.SIMULATOR_KEY }}
       # Started before everything else, so it boots while the rest gets ready.
       - name: Boot the simulator
-        run: |
-          echo "boot asked    $(date -u +%T)" > "$RUNNER_TEMP/timing.log"
-          xcrun simctl boot "$SIMULATOR"
-          nohup bash -c 'xcrun simctl bootstatus "$0" -b > /dev/null; echo "boot finished $(date -u +%T)" >> "$1/timing.log"' "$SIMULATOR" "$RUNNER_TEMP" > /dev/null 2>&1 &
-          nohup bash -c 'while true; do { date -u +%T; sysctl -n vm.loadavg; ps -Aro pcpu,comm | head -9 | sed "s|/.*/||"; } >> "$0/load.log" 2>&1; sleep 20; done' "$RUNNER_TEMP" > /dev/null 2>&1 &
+        run: xcrun simctl boot "$SIMULATOR"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -103,7 +99,6 @@ jobs:
           xcrun simctl uninstall "$SIMULATOR" org.livepeer.app.dev
           xcrun simctl uninstall "$SIMULATOR" org.livepeer.app.dev.uitests.xctrunner
           xcrun simctl shutdown "$SIMULATOR"
-          du -sh "$SIMULATOR_DATA"
       - name: Keep the booted simulator for later runs
         if: success() && steps.booted.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -113,6 +108,3 @@ jobs:
       - name: Instance log
         if: failure()
         run: tail -n 200 instance.log
-      - name: Timing
-        if: always()
-        run: cat "$RUNNER_TEMP/timing.log" "$RUNNER_TEMP/load.log"
