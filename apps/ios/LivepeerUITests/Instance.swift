@@ -56,9 +56,17 @@ enum Instance {
         nonisolated(unsafe) var app: URL?
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            if request.url?.scheme?.hasPrefix("http") == true { return completionHandler(request) }
-            app = request.url
-            completionHandler(nil)
+            guard request.url?.scheme?.hasPrefix("http") == true else {
+                app = request.url
+                return completionHandler(nil)
+            }
+            // A production build marks the flow's cookie Secure, which URLSession won't send back to
+            // http://localhost, so it's carried by hand.
+            var next = request
+            if let cookie = response.value(forHTTPHeaderField: "Set-Cookie")?.split(separator: ";").first {
+                next.setValue(String(cookie), forHTTPHeaderField: "Cookie")
+            }
+            completionHandler(next)
         }
     }
 
