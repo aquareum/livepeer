@@ -1,0 +1,93 @@
+import "server-only";
+
+import { TYPICAL_OF, middle, type GenerationChange, type GenerationRecord, type GenerationStore } from "@livepeer/api-client";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or, schema, sql, type Database } from "@livepeer/db";
+
+const { generations: rows } = schema;
+
+const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
+const date = (at: string | null): Date | null => (at === null ? null : new Date(at));
+
+const record = (row: typeof rows.$inferSelect): GenerationRecord => ({
+  id: row.id,
+  user_id: row.userId,
+  workspace_id: row.workspaceId,
+  app: row.app,
+  job_id: row.jobId,
+  submission: row.submission as GenerationRecord["submission"],
+  profile: row.profile,
+  request: row.request as GenerationRecord["request"],
+  inputs: row.inputs as GenerationRecord["inputs"],
+  state: row.state,
+  failure_code: row.failureCode as GenerationRecord["failure_code"],
+  paid: row.paid,
+  media_id: row.mediaId,
+  result_expires_at: iso(row.resultExpiresAt),
+  checked_at: iso(row.checkedAt),
+  collecting_until: iso(row.collectingUntil),
+  created_at: row.createdAt.toISOString(),
+  started_at: iso(row.startedAt),
+  ended_at: iso(row.endedAt),
+});
+
+const changed = (change: GenerationChange): Partial<typeof rows.$inferInsert> => ({
+  ...(change.job_id !== undefined ? { jobId: change.job_id } : {}),
+  ...(change.state !== undefined ? { state: change.state } : {}),
+  ...(change.failure_code !== undefined ? { failureCode: change.failure_code } : {}),
+  ...(change.paid !== undefined ? { paid: change.paid } : {}),
+  ...(change.media_id !== undefined ? { mediaId: change.media_id } : {}),
+  ...(change.result_expires_at !== undefined ? { resultExpiresAt: date(change.result_expires_at) } : {}),
+  ...(change.checked_at !== undefined ? { checkedAt: date(change.checked_at) } : {}),
+  ...(change.collecting_until !== undefined ? { collectingUntil: date(change.collecting_until) } : {}),
+  ...(change.started_at !== undefined ? { startedAt: date(change.started_at) } : {}),
+  ...(change.ended_at !== undefined ? { endedAt: date(change.ended_at) } : {}),
+});
+
+const open = inArray(rows.state, ["queued", "running"]);
+
+/** Generations in Postgres: one started on one server is followed, and its result copied, by any other. */
+export function postgresGenerationStore(db: Database): GenerationStore {
+  const owned = (userId: string, workspaceId: string | null) => (workspaceId ? eq(rows.workspaceId, workspaceId) : and(isNull(rows.workspaceId), eq(rows.userId, userId)));
+  return {
+    async insert(entry, limit) {
+      return db.transaction(async (tx) => {
+        // One account's starts are taken one after the other, so two at once can't both be the last allowed.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`generations:${entry.workspace_id ?? entry.user_id}`}, 0))`);
+        const [held] = await tx.select({ total: count() }).from(rows).where(and(open, owned(entry.user_id, entry.workspace_id)));
+        if ((held?.total ?? 0) >= limit) return false;
+        await tx.insert(rows).values({ id: entry.id, userId: entry.user_id, workspaceId: entry.workspace_id, app: entry.app, submission: entry.submission, profile: entry.profile, request: entry.request, inputs: entry.inputs, state: entry.state, createdAt: new Date(entry.created_at), ...changed(entry) });
+        return true;
+      });
+    },
+    async get(id) {
+      const [row] = await db.select().from(rows).where(eq(rows.id, id));
+      return row ? record(row) : null;
+    },
+    async list(account, filter) {
+      const whose = owned(account.userId, account.workspaceId);
+      return (await db.select().from(rows).where(filter.open ? and(open, whose) : whose).orderBy(desc(rows.createdAt)).limit(filter.limit)).map(record);
+    },
+    async change(id, change) {
+      const values = changed(change);
+      if (Object.keys(values).length > 0) await db.update(rows).set(values).where(and(eq(rows.id, id), open));
+      return this.get(id);
+    },
+    async claim(id, now, until) {
+      const free = or(isNull(rows.collectingUntil), lt(rows.collectingUntil, now));
+      return (await db.update(rows).set({ collectingUntil: until }).where(and(eq(rows.id, id), open, free)).returning({ id: rows.id })).length > 0;
+    },
+    async typicalMs(app) {
+      const recent = await db.select({ startedAt: rows.startedAt, endedAt: rows.endedAt }).from(rows).where(and(eq(rows.app, app), eq(rows.state, "succeeded"), isNotNull(rows.startedAt), isNotNull(rows.endedAt))).orderBy(desc(rows.createdAt)).limit(TYPICAL_OF);
+      return middle(recent.map((row) => (row.endedAt?.getTime() ?? 0) - (row.startedAt?.getTime() ?? 0)));
+    },
+    async delete(id) {
+      await db.delete(rows).where(eq(rows.id, id));
+    },
+    async deleteMade(mediaId) {
+      await db.delete(rows).where(eq(rows.mediaId, mediaId));
+    },
+    async forget(userId) {
+      return (await db.delete(rows).where(and(eq(rows.userId, userId), isNull(rows.workspaceId))).returning({ id: rows.id })).length;
+    },
+  };
+}

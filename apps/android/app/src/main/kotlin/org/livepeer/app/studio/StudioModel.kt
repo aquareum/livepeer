@@ -317,7 +317,7 @@ class StudioModel(private val api: Api) {
     fun reuse(generation: Generation) = setDraft(_state.value.draft.copy(prompt = generation.request.prompt))
 
     companion object {
-        private val refusals = setOf("insufficient_credits", "too_many_in_progress", "not_available")
+        private val refusals = setOf("insufficient_credits", "account_paused", "too_many_in_progress", "busy", "not_available")
 
         /**
          * Why a generation didn't start. A refusal the instance explains is shown in its own words: not enough

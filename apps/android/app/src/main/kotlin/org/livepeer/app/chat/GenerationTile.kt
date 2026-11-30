@@ -166,7 +166,7 @@ fun GenerationTile(generation: Generation?, aspect: String, cancel: ((Generation
             } else {
                 // Made from an input, it shows that: the source it changes, or the frame it starts from.
                 MediaStill(
-                    generation.inputStill,
+                    generation.image ?: generation.inputStill,
                     generation.artwork,
                     Modifier.matchParentSize().breathing(rendering).blur(if (rendering) 18.dp else 0.dp).graphicsLayer {
                         alpha = if (failed) 0.2f else 1f

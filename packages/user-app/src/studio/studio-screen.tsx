@@ -1,6 +1,6 @@
 "use client";
 
-import type { AppModel, Generation, GenerationRequest, Offering } from "@livepeer/api-client/types";
+import type { AppModel, Generation, GenerationRequest, Offering, Quote } from "@livepeer/api-client/types";
 import { Button, RollingNumber, cn } from "@livepeer/ui";
 import { Coins, Info } from "lucide-react";
 import { AnimatePresence } from "motion/react";
@@ -25,7 +25,7 @@ export interface StudioScreenProps {
   models: ReadonlyArray<AppModel>;
   initialPrompt?: string;
   /** What one result of this draft would cost, in credits. */
-  quote: (request: GenerationRequest) => number;
+  quote: (request: GenerationRequest) => Promise<Quote | null>;
   /** Starts one. A refusal comes back as the words to show: not enough credits, too many in flight. */
   createGeneration: (request: GenerationRequest) => Promise<{ generation: Generation } | { refused: string }>;
   getGeneration: (id: string) => Promise<Generation | null>;
@@ -76,9 +76,25 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   const available = offeringsFor(mode, offerings).length > 0;
   const slots = slotsFor(mode, offerings);
   const missing = missingInputs(slots, draft.inputs);
-  const cost = quote(draft.request) * draft.variants;
+  // Asked of the instance, and again when what the price depends on changes. Null until it answers.
+  const [quoted, setQuoted] = useState<Quote | null>(null);
+  const quoteRef = useRef(quote);
+  quoteRef.current = quote;
+  const { kind: pricedKind, app: pricedApp, duration_seconds: pricedSeconds, resolution: pricedResolution } = draft.request;
+  const priced = useRef(draft.request);
+  priced.current = draft.request;
+  useEffect(() => {
+    let gone = false;
+    void quoteRef.current(priced.current).then((answer) => {
+      if (!gone) setQuoted(answer);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [pricedKind, pricedApp, pricedSeconds, pricedResolution]);
+  const cost = quoted === null ? null : quoted.credits * draft.variants;
   const ready = available && draft.request.prompt.trim().length > 0 && !submitting && sending === 0 && missing.length === 0;
-  const short = !guest && cost > credits;
+  const short = !guest && quoted !== null && (!quoted.affordable || (cost ?? 0) > credits);
   const pending = generations.some((entry) => entry.state === "queued" || entry.state === "running");
 
   const changeMode = useCallback(
@@ -218,9 +234,10 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
             aria-describedby={error ? "generate-error" : undefined}
           >
             {short ? "Not enough credits" : submitting ? "Starting…" : "Generate"}
-            {short ? null : (
+            {short || cost === null ? null : (
               <span className="inline-flex items-center gap-1 font-mono text-body opacity-70">
                 <Coins className="size-4" aria-hidden />
+                {quoted?.approximate ? <span>about</span> : null}
                 <RollingNumber value={cost} />
               </span>
             )}

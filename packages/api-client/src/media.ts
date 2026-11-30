@@ -52,6 +52,11 @@ export interface UploadRecord {
   /** Where the file is in storage. */
   object_key: string;
   state: "pending" | "stored";
+  /** Sent from a device, or made by a job. */
+  source: "upload" | "generation";
+  /** What a made file was asked for with. Null for an upload. */
+  app: string | null;
+  prompt: string | null;
   created_at: string;
   /** Until when a pending upload can be completed. */
   expires_at: string;
@@ -60,6 +65,8 @@ export interface UploadRecord {
 /** Where upload records are kept: Postgres in the instance, memory in tests. It keeps, finds and removes; the rules are in the store. */
 export interface UploadRecords {
   insert(record: UploadRecord): Promise<void>;
+  /** Adds a record, or answers with the one already there under its id. */
+  insertOnce(record: UploadRecord): Promise<UploadRecord>;
   find(id: string): Promise<UploadRecord | null>;
   findStoredMedia(mediaId: string): Promise<UploadRecord | null>;
   /** Marks a pending upload stored. Answers with the record as it now is, or null when there is none. */
@@ -79,9 +86,23 @@ export interface StoredMedia {
   aspect: "16:9" | "9:16" | "1:1";
   content_type: string;
   size_bytes: number;
+  source: UploadRecord["source"];
+  app: string | null;
+  prompt: string | null;
   created_at: string;
-  /** The user who sent it, by the provider's id. */
+  /** The user who sent it, or made it, by the provider's id. */
   added_by: string;
+}
+
+/** A file a job made, for its account's library. */
+export interface MadeMedia {
+  generationId: string;
+  kind: UploadRequest["kind"];
+  app: string;
+  prompt: string;
+  aspect: UploadRecord["aspect"];
+  bytes: Uint8Array;
+  contentType: string;
 }
 
 /**
@@ -99,6 +120,8 @@ export interface MediaStore {
    */
   completeUpload(account: MediaAccount, uploadId: string): Promise<StoredMedia | null>;
   list(account: MediaAccount): Promise<StoredMedia[]>;
+  /** Keeps what a job made and puts it in the account's library. Keeping the same generation again answers with the same file. */
+  keepMade(account: MediaAccount, made: MadeMedia): Promise<StoredMedia>;
   /** A short-lived address the file can be read from. Null when there is no such file. */
   urlFor(mediaId: string): Promise<string | null>;
   remove(account: MediaAccount, mediaId: string): Promise<boolean>;
@@ -116,7 +139,15 @@ function titleFor(name: string, kind: UploadRequest["kind"]): string {
   return base.length > 60 ? `${base.slice(0, 58)}…` : base;
 }
 
-const stored = (record: UploadRecord): StoredMedia => ({ id: record.media_id, kind: record.kind, title: record.title, aspect: record.aspect, content_type: record.content_type, size_bytes: record.size_bytes, created_at: record.created_at, added_by: record.user_id });
+/** A made file is called by the start of what was asked for. */
+function titleFrom(prompt: string, kind: UploadRequest["kind"]): string {
+  const words = prompt.trim().split(/\s+/).slice(0, 6).join(" ");
+  if (!words) return kind === "image" ? "Picture" : "Video";
+  const whole = words.length > 60 ? words.slice(0, 58) : words;
+  return whole.length < prompt.trim().length ? `${whole}…` : whole;
+}
+
+const stored = (record: UploadRecord): StoredMedia => ({ id: record.media_id, kind: record.kind, title: record.title, aspect: record.aspect, content_type: record.content_type, size_bytes: record.size_bytes, source: record.source, app: record.app, prompt: record.prompt, created_at: record.created_at, added_by: record.user_id });
 const owns = (account: MediaAccount, record: UploadRecord): boolean => (account.workspaceId ? record.workspace_id === account.workspaceId : record.workspace_id === null && record.user_id === account.userId);
 /** Told by name: the storage package is not loaded here, so this file stays safe to bundle for a browser. */
 const unavailable = (cause: unknown): boolean => cause instanceof Error && cause.name === "StorageUnavailable";
@@ -164,7 +195,7 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
         if (unavailable(cause)) throw new UploadRefused("uploads_unavailable", "This service can't take files yet. Its operator needs to set up storage.");
         throw cause;
       }
-      await records.insert({ id, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: request.kind, content_type: type, size_bytes: request.size_bytes, title: titleFor(request.name, request.kind), aspect: request.aspect ?? "16:9", object_key: key, state: "pending", created_at: new Date(at).toISOString(), expires_at: new Date(at + COMPLETE_MS).toISOString() });
+      await records.insert({ id, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: request.kind, content_type: type, size_bytes: request.size_bytes, title: titleFor(request.name, request.kind), aspect: request.aspect ?? "16:9", object_key: key, state: "pending", source: "upload", app: null, prompt: null, created_at: new Date(at).toISOString(), expires_at: new Date(at + COMPLETE_MS).toISOString() });
       return { id, url: leave.url, method: leave.method, headers: leave.headers, max_bytes: rules.maxBytes, expires_at: new Date(at + SEND_SECONDS * 1000).toISOString() };
     },
 
@@ -187,6 +218,15 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
       }
       const marked = await records.markStored(uploadId);
       return marked ? stored(marked) : null;
+    },
+
+    async keepMade(account, made) {
+      const key = `generated/${made.generationId}`;
+      // The file first: a record is never in a library without its file. Both are named by the generation, so
+      // a second try after a half-finished one replaces the same file and finds the same record.
+      await storage.write(key, made.bytes, made.contentType);
+      const at = new Date(now()).toISOString();
+      return stored(await records.insertOnce({ id: made.generationId, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: made.kind, content_type: made.contentType, size_bytes: made.bytes.byteLength, title: titleFrom(made.prompt, made.kind), aspect: made.aspect, object_key: key, state: "stored", source: "generation", app: made.app, prompt: made.prompt, created_at: at, expires_at: at }));
     },
 
     async list(account) {
@@ -222,6 +262,10 @@ export function memoryUploadRecords(): UploadRecords {
   return {
     async insert(record) {
       rows.set(record.id, { ...record });
+    },
+    async insertOnce(record) {
+      if (!rows.has(record.id)) rows.set(record.id, { ...record });
+      return { ...(rows.get(record.id) as UploadRecord) };
     },
     async find(id) {
       const row = rows.get(id);

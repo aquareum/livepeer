@@ -24,6 +24,7 @@ import type {
   Money,
   Plan,
   Preferences,
+  Quote,
   ReportReason,
   SendMessageInput,
   UploadRequest,
@@ -63,6 +64,15 @@ export async function createGenerationAction(request: GenerationRequest): Promis
     return { generation: (await (await client()).createGeneration(request)).data };
   } catch (cause) {
     return refusal(cause);
+  }
+}
+
+/** What a draft costs, for a guest too. Null when nobody is saying. */
+export async function quoteGenerationAction(request: GenerationRequest): Promise<Quote | null> {
+  try {
+    return (await (await api()).quoteGeneration(request)).data;
+  } catch {
+    return null;
   }
 }
 

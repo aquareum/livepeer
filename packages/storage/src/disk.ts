@@ -81,6 +81,22 @@ export function diskStorage(config: DiskConfig): DiskStorage {
       const expires = expiry(expiresInSeconds);
       return `${config.basePath}/${key}?${new URLSearchParams({ expires: String(expires), signature: signature("GET", key, expires, "", "") })}`;
     },
+    async write(key, bytes, contentType) {
+      const reason = await this.check();
+      if (reason !== "ok") throw new StorageUnavailable(`Files can't be kept here: ${reason}.`);
+      const file = fileOf(key);
+      const part = `${file}.${randomUUID()}.part`;
+      try {
+        await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+        await writeFile(part, bytes, { mode: 0o600 });
+        // The type first, then the file in one step: what is there is always whole, and always has its type.
+        await writeFile(typeOf(file), contentType, { mode: 0o600 });
+        await rename(part, file);
+      } catch (cause) {
+        await rm(part, { force: true });
+        throw new StorageUnavailable("The file couldn't be written to disk.", { cause });
+      }
+    },
     async head(key) {
       const file = fileOf(key);
       try {

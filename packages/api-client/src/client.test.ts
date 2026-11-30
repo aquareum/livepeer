@@ -14,7 +14,7 @@ describe("data-source map", () => {
 
   it("uses the map otherwise", () => {
     expect(resolveSource("listOfferings", {})).toBe("live");
-    expect(resolveSource("createGeneration", {})).toBe("mock");
+    expect(resolveSource("createGeneration", {})).toBe("live");
   });
 });
 

@@ -37,6 +37,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Studio (video, image, audio) | Load capabilities for the medium and mode | `listOfferings` | Built (slice 3): `list_studio_mediums`, the web's mediums resolved against the network, less what the operator withdrew |
 | Studio | Generate (once per variant) | `createGeneration`, priced first with `quote_generation` | Built (slice 3) |
 | Studio | Follow a render | `getGeneration` | Built (slice 3) |
+| Studio | Download a picture | `getMediaUrl`, at the generation's `image` | Not on mobile |
 | Studio, Chat | Cancel a generation that is still waiting | `cancelGeneration` | iOS and Android (`cancel_generation`) |
 | Studio | Try a failed generation again | `createGeneration`, with the same request as a new job | iOS and Android |
 | Studio | Find work started before the studio was opened | `listGenerations` with `open` | iOS and Android (`list_generations`) |

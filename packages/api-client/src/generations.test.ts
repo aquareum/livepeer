@@ -153,9 +153,13 @@ describe("an instance on the network", () => {
   };
 
   it("starts nothing for a capability no runner offers, which the engine would leave waiting for an hour", async () => {
-    const api = onNetwork(["chat", "text-to-image"]);
-    await expect(api.createGeneration(video())).rejects.toBeInstanceOf(NotAvailable);
-    expect((await api.createGeneration(picture())).data.state).toBe("queued");
+    await expect(onNetwork(["chat", "text-to-image"]).createGeneration(video())).rejects.toBeInstanceOf(NotAvailable);
+  });
+
+  it("makes nothing up for someone with no key, and shows them no sample library", async () => {
+    const api = onNetwork(["text-to-image"]);
+    await expect(api.createGeneration(picture())).rejects.toBeInstanceOf(NotAvailable);
+    expect((await api.listMedia()).data).toEqual([]);
   });
 
   it("doesn't answer a question about a video with a sample", async () => {

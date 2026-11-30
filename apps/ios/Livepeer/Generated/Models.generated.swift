@@ -759,6 +759,8 @@ struct Generation: Codable, Sendable, Hashable {
     var failure: GenerationFailure?
     /// The library item it became, once it has succeeded and been kept.
     var mediaId: String?
+    /// The instance's own address for the picture it became. Null for a video, and until there is one.
+    var image: String?
     var createdAt: String
     var artwork: MockArtwork
 
@@ -773,6 +775,7 @@ struct Generation: Codable, Sendable, Hashable {
         case creditsFinal = "credits_final"
         case failure
         case mediaId = "media_id"
+        case image
         case createdAt = "created_at"
         case artwork
     }

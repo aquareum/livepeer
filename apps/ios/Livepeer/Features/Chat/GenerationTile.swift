@@ -71,7 +71,7 @@ struct GenerationTile: View {
             .overlay {
                 if let generation {
                     // Made from an input, it shows that: the source it changes, or the frame it starts from.
-                    MediaStill(image: generation.inputStill, artwork: generation.artwork)
+                    MediaStill(image: generation.image ?? generation.inputStill, artwork: generation.artwork)
                         .blur(radius: rendering ? 18 : 0)
                         .saturation(failed ? 0 : 1)
                         .opacity(failed ? 0.2 : 1)

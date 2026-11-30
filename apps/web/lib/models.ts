@@ -1,13 +1,38 @@
 import "server-only";
 
-import { appModel, type DataSource, type AppModel, type Offering, type Sourced } from "@livepeer/api-client";
+import { appModel, appProfile, type AppModel, type AppProfile, type DataSource, type Offering, type Sourced } from "@livepeer/api-client";
 import { placeCapability } from "@livepeer/config";
 
 import { instance } from "./instance";
 import { buildOperatorClient } from "./operator/client";
 
 const TTL_MS = 5 * 60_000;
-const cache = new Map<string, { at: number; model: AppModel | null; source: DataSource }>();
+interface Described {
+  at: number;
+  model: AppModel | null;
+  profile: AppProfile | null;
+  source: DataSource;
+}
+
+const cache = new Map<string, Described>();
+
+/** What one app's runners say about themselves, read with the reader token. */
+async function described(app: string): Promise<Described> {
+  const cached = cache.get(app);
+  if (cached && Date.now() - cached.at < TTL_MS) return cached;
+  const client = await buildOperatorClient();
+  const entry = await client
+    .listRunners(app)
+    .then((result) => ({ at: Date.now(), model: appModel(app, result.data), profile: appProfile(app, result.data), source: result.source }))
+    .catch(() => ({ at: Date.now(), model: null, profile: null, source: "live" as const }));
+  cache.set(app, entry);
+  return entry;
+}
+
+/** How an app's runners are spoken to, for making something with it. Null when this instance doesn't know how. */
+export async function describeProfile(app: string): Promise<AppProfile | null> {
+  return (await described(app)).profile;
+}
 
 /**
  * The models behind the given apps, from their runners' descriptions. Discovery doesn't say which
@@ -16,19 +41,7 @@ const cache = new Map<string, { at: number; model: AppModel | null; source: Data
  * leave it. Cached for a few minutes, since runners change slowly; a failed read names nothing.
  */
 export async function describeApps(apps: ReadonlyArray<string>): Promise<Sourced<AppModel[]>> {
-  const client = await buildOperatorClient();
-  const found = await Promise.all(
-    [...new Set(apps)].map(async (app) => {
-      const cached = cache.get(app);
-      if (cached && Date.now() - cached.at < TTL_MS) return cached;
-      const entry = await client
-        .listRunners(app)
-        .then((result) => ({ at: Date.now(), model: appModel(app, result.data), source: result.source }))
-        .catch(() => ({ at: Date.now(), model: null, source: "live" as const }));
-      cache.set(app, entry);
-      return entry;
-    }),
-  );
+  const found = await Promise.all([...new Set(apps)].map(described));
   return {
     data: found.flatMap((entry) => entry.model ?? []),
     source: found.some((entry) => entry.source === "live") ? "live" : "mock",

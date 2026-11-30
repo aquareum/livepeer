@@ -83,3 +83,16 @@ describe("storage on the instance's own disk", () => {
     await expect(nowhere.signPut("uploads/upl_x", { contentType: "image/png", contentLength: 1, expiresInSeconds: 60 })).rejects.toMatchObject({ name: "StorageUnavailable" });
   });
 });
+
+describe("a file the server writes itself", () => {
+  it("is kept whole with its type, and replaces what was there", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "write-"));
+    const storage = diskStorage({ dir, secret: "test-secret", basePath: "/api/storage" });
+    await storage.write("generated/med_1", new Uint8Array([1, 2, 3]), "image/png");
+    expect(await storage.head("generated/med_1")).toEqual({ size: 3, contentType: "image/png" });
+    await storage.write("generated/med_1", new Uint8Array([9]), "image/webp");
+    expect(await storage.head("generated/med_1")).toEqual({ size: 1, contentType: "image/webp" });
+    await expect(storage.write("../outside", new Uint8Array([1]), "image/png")).rejects.toThrow();
+    await rm(dir, { recursive: true });
+  });
+});

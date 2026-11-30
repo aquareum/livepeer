@@ -59,6 +59,8 @@ function Waveform({ seed }: { seed: number }) {
   );
 }
 
+const TILE_ACTION = "inline-flex size-8 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition-transform duration-200 ease-out-expo hover:bg-black/60 active:scale-[0.92]";
+
 function TileAction({ label, children, onClick }: { label: string; children: React.ReactNode; onClick?: () => void }) {
   return (
     <button
@@ -66,7 +68,7 @@ function TileAction({ label, children, onClick }: { label: string; children: Rea
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="inline-flex size-8 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition-transform duration-200 ease-out-expo hover:bg-black/60 active:scale-[0.92]"
+      className={TILE_ACTION}
     >
       {children}
     </button>
@@ -113,7 +115,7 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
           style={{ filter: `blur(${blur}px) saturate(${done ? 1 : failed ? 0.15 : 0.7})`, transform: done ? "scale(1)" : "scale(1.12)" }}
         >
           {/* A shot that starts from an image, such as a character's portrait, shows that frame. */}
-          <MediaStill image={stillFrom(generation.inputs)} artwork={generation.artwork} still={!done} eager />
+          <MediaStill image={generation.image ?? stillFrom(generation.inputs)} artwork={generation.artwork} still={!done} eager />
         </div>
 
         {done ? (
@@ -138,7 +140,17 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
               {onReuse ? (
                 <TileAction label="Reuse these settings" onClick={() => onReuse(generation)}><RotateCcw className="size-4" /></TileAction>
               ) : null}
-              <TileAction label="Download"><Download className="size-4" /></TileAction>
+              {generation.image ? (
+                <a
+                  href={generation.image}
+                  download={`${generation.request.prompt.split(/\s+/).slice(0, 6).join("-").replace(/[^\p{L}\p{N}-]/gu, "").toLowerCase() || "picture"}.png`}
+                  aria-label="Download"
+                  title="Download"
+                  className={TILE_ACTION}
+                >
+                  <Download className="size-4" />
+                </a>
+              ) : null}
             </div>
             <span className="absolute bottom-2 left-2 rounded-full bg-black/45 px-2 py-0.5 font-mono text-[11px] text-white backdrop-blur-md">
               {label}

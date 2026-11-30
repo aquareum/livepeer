@@ -1,7 +1,7 @@
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource } from "./data-sources";
 import { agentModelsFrom, isLanguageApp } from "./runner-model";
-import { chatLive, listOfferingsLive, type EngineConfig } from "./live/engine";
+import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { createStoredKey, listStoredKeys, readStoredPreferences, revokeStoredKey, runStoredCapability, updateStoredPreferences, verifyStoredKey } from "./mock/account";
 import { createStoredCharacter, listStoredCharacters, readStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -38,6 +38,10 @@ import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore } from "./mock/conversations";
 import type { Owner } from "./mock/shared";
 import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, quoteCredits, readStoredGeneration } from "./mock/store";
+import { createLiveGenerations } from "./generation/live";
+import type { AppProfile } from "./generation/profiles";
+import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
+import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
 import {
   balanceInCredits,
@@ -110,7 +114,11 @@ export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
 export type { MediaFilter } from "./mock/library";
 export { APP_INPUTS, InputRefused, madeFrom, resolveInputs, stillFrom } from "./generation-inputs";
-export { READ_SECONDS, UPLOAD_RULES, UploadRefused, createMediaStore, memoryUploadRecords, type MediaAccount, type MediaStore, type StoredMedia, type UploadRecord, type UploadRecords } from "./media";
+export { createLiveGenerations, type LiveGenerations } from "./generation/live";
+export { appProfile, runnerProfile, type AppProfile } from "./generation/profiles";
+export { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
+export { TYPICAL_OF, memoryGenerations, middle, type GenerationAccount, type GenerationChange, type GenerationRecord, type GenerationStore } from "./generation/store";
+export { READ_SECONDS, UPLOAD_RULES, UploadRefused, createMediaStore, memoryUploadRecords, type MadeMedia, type MediaAccount, type MediaStore, type StoredMedia, type UploadRecord, type UploadRecords } from "./media";
 
 /** A result plus where it came from, so dev mode can label each screen live or mocked. */
 export interface Sourced<T> {
@@ -294,6 +302,10 @@ export interface ApiClientOptions {
    * their names alone.
    */
   describeApps?: (apps: string[]) => Promise<AppModel[]>;
+  /** Where generations are kept. The instance passes its database; without it nothing real is made. */
+  generations?: GenerationStore;
+  /** How an app's runners are spoken to, from their descriptions, which the user's own key can't read. */
+  describeProfile?: (app: string) => Promise<AppProfile | null>;
   env?: Record<string, string | undefined>;
   /** Who the calls are made for. */
   user?: { id: string; name: string };
@@ -338,31 +350,6 @@ export class NotOffered extends Error {
     this.app = app;
   }
 }
-
-/** Why a generation wasn't started, or couldn't be cancelled. `code` is stable; the message is for the person. */
-export class GenerationRefused extends Error {
-  readonly code: "insufficient_credits" | "too_many_in_progress" | "already_started";
-
-  constructor(code: GenerationRefused["code"], message: string) {
-    super(message);
-    this.name = "GenerationRefused";
-    this.code = code;
-  }
-}
-
-/** Something this instance offers that nothing on the network can do right now. */
-export class NotAvailable extends Error {
-  readonly app: string;
-
-  constructor(app: string, message = `Nothing on the network offers ${app} right now.`) {
-    super(message);
-    this.name = "NotAvailable";
-    this.app = app;
-  }
-}
-
-/** How many generations one account may have waiting or being made at once (docs/generation.md, G9). */
-export const OPEN_GENERATIONS_LIMIT = 4;
 
 /** The conversations this process keeps in memory when it is given no store: mock-only mode, and tests. */
 export function processConversations(): ConversationStore {
@@ -444,12 +431,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const uploaded = (file: StoredMedia, by: string | null): MediaItem => ({
     id: file.id,
     kind: file.kind,
-    source: "upload",
+    source: file.source,
     title: file.title,
-    description: file.kind === "image" ? "A picture you uploaded." : "A video you uploaded.",
+    // Nothing on the network can look at a picture yet, so a made one is described by what was asked for.
+    description: file.prompt ?? (file.kind === "image" ? "A picture you uploaded." : "A video you uploaded."),
     tags: [],
-    app: null,
-    prompt: null,
+    app: file.app,
+    prompt: file.prompt,
     aspect: file.aspect,
     duration_seconds: null,
     created_at: file.created_at,
@@ -481,8 +469,26 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     networkApps ??= listOfferingsLive(engine).then((offerings) => new Set(offerings.map((offering) => offering.app)));
     return (await networkApps).has(app);
   };
-  const mustBeOnNetwork = async (app: string): Promise<void> => {
-    if (!(await onNetwork(app))) throw new NotAvailable(app);
+  /**
+   * Real jobs, for a person with a key of their own on an instance that can keep what they make. Null in
+   * mock-only mode. On the network a caller without one is refused, and never given a sample.
+   */
+  const network =
+    onTheNetwork && engine && options.generations && options.describeProfile && resolveSource("createGeneration", env) === "live"
+      ? createLiveGenerations({
+          engine: { url: engine.url, ...(options.builderKey ? { token: options.builderKey } : {}) },
+          account: mediaAccount ?? { userId: user.id, workspaceId },
+          store: options.generations,
+          media,
+          profileFor: options.describeProfile,
+          offerings: () => listOfferingsLive(engine),
+          pricing,
+          artworkFor,
+        })
+      : null;
+  const live = options.builderKey && mediaAccount ? network : null;
+  const mustBeAble = (app: string): never => {
+    throw new NotAvailable(app, "This account can’t make anything here yet. Sign out and in again, or ask whoever runs this service.");
   };
   /** The generations of the account being worked in, with each finished one saved to its library. */
   const generationsHere = (filter?: GenerationFilter): Generation[] => {
@@ -729,10 +735,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       mustOffer(request.app);
       // Checked against the caller's own library before anything is charged.
       const named = [request.first_frame, request.last_frame, request.source, ...(request.references ?? [])].some(Boolean);
-      const inputs = resolveInputs(request, named ? [...(await uploads()), ...listStoredMedia({}, workspaceId)] : []);
+      const inputs = resolveInputs(request, named ? [...(await uploads()), ...(onTheNetwork ? [] : listStoredMedia({}, workspaceId))] : []);
       await mustSpend();
-      // The engine queues a job for an app nobody runs and lets it wait an hour, so the name is checked here.
-      await mustBeOnNetwork(request.app);
+      if (live) return { data: await live.create(request, inputs), source: "live" };
+      if (onTheNetwork) mustBeAble(request.app);
       if (generationsHere({ open: true }).length >= OPEN_GENERATIONS_LIMIT) {
         throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }
@@ -746,6 +752,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(createStoredGeneration(request, 0, owner, inputs, user.id));
     },
     async getGeneration(id) {
+      const real = live ? await live.get(id) : null;
+      if (real) return { data: real, source: "live" };
+      // What the agent makes is still the mock's, until its choices make real jobs too.
       await latency(60, 140);
       // A generation is read in the account it was made in.
       const madeIn = generationOwner(id);
@@ -755,10 +764,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async listGenerations(filter) {
+      if (live) return { data: await live.list(filter), source: "live" };
       await latency(60, 140);
       return mock(generationsHere(filter));
     },
     async cancelGeneration(id) {
+      const real = live ? await live.cancel(id) : null;
+      if (real) return { data: real, source: "live" };
       await latency(80, 160);
       const madeIn = generationOwner(id);
       if (madeIn === undefined || (madeIn?.scope ?? null) !== workspaceId) return mock(null);
@@ -768,6 +780,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     async quoteGeneration(request) {
       mustOffer(request.app);
+      // A guest is told the price too, and that nothing covers it.
+      if (network) return { data: await network.quote(request), source: "live" };
       const credits = quoteCredits(request);
       const allocation = await provider.budgets.getAllocation(accountId);
       return mock({ credits, approximate: false, affordable: !allocation || balanceInCredits(allocation, pricing) >= credits });
@@ -803,13 +817,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async listMedia(filter) {
-      await latency(120, 260);
+      if (!onTheNetwork) await latency(120, 260);
       // Uploads are the instance's own and kept for real; the rest of the library is still the mock's.
       const kept = (await uploads()).filter((item) => matchesMedia(item, filter));
+      if (onTheNetwork) return { data: kept, source: "live" };
       return mock([...kept, ...listStoredMedia(filter, workspaceId)].sort((a, b) => b.created_at.localeCompare(a.created_at)));
     },
     async deleteMedia(id) {
-      if (mediaAccount && (await media.remove(mediaAccount, id))) return mock(true);
+      const removed = mediaAccount ? await media.remove(mediaAccount, id) : false;
+      if (removed) await options.generations?.deleteMade(id);
+      if (removed || onTheNetwork) return { data: removed, source: onTheNetwork ? "live" : "mock" };
       await latency(80, 160);
       return mock(deleteStoredMedia(id, workspaceId));
     },
@@ -839,6 +856,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async getCreditBalance() {
+      // The person's own allocation, which is what their jobs are paid from.
+      if (live && !workspaceId && engine && options.builderKey) {
+        const allowance = await readAllowance({ url: engine.url, token: options.builderKey });
+        const none = { amount: "0", currency: allowance?.available?.currency ?? "USD" };
+        const { granted, spent, available } = { granted: allowance?.granted ?? none, spent: allowance?.spent ?? none, available: allowance?.available ?? none };
+        return { data: { credits: balanceInCredits({ available }, pricing), allowance: { granted: granted.amount, spent: spent.amount, available: available.amount, currency: available.currency } }, source: "live" };
+      }
       await latency(80, 160);
       return mock(await balance());
     },
@@ -927,7 +951,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await latency(300, 500);
       await provider.identity.deleteUser(user.id);
       // Their own files go with them. What they added to a workspace is the workspace's.
-      if (options.user) await media.forget(user.id);
+      if (options.user) {
+        await options.generations?.forget(user.id);
+        await media.forget(user.id);
+      }
       return mock(true);
     },
     async getPreferences() {

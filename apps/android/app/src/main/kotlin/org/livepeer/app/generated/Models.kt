@@ -663,6 +663,8 @@ data class Generation(
     @SerialName("failure") val failure: GenerationFailure? = null,
     /** The library item it became, once it has succeeded and been kept. */
     @SerialName("media_id") val mediaId: String? = null,
+    /** The instance's own address for the picture it became. Null for a video, and until there is one. */
+    @SerialName("image") val image: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("artwork") val artwork: MockArtwork,
 )

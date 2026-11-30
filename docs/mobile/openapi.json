@@ -5000,6 +5000,13 @@
             ],
             "description": "The library item it became, once it has succeeded and been kept."
           },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instance's own address for the picture it became. Null for a video, and until there is one."
+          },
           "created_at": {
             "type": "string"
           },
@@ -5018,6 +5025,7 @@
           "credits_final",
           "failure",
           "media_id",
+          "image",
           "created_at",
           "artwork"
         ],

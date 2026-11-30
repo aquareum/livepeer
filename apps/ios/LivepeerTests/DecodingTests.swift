@@ -47,6 +47,19 @@ struct DecodingTests {
         #expect(!generation.creditsFinal && generation.failure == nil && generation.mediaId == nil)
     }
 
+    /// A live instance's answer for a picture it made. The fixtures come from a mock-only one, which keeps no files.
+    @Test func aPictureThatWasMadeCarriesItsAddress() throws {
+        let made = try JSONDecoder().decode(Generation.self, from: Data(#"""
+        {"id":"gen_a","state":"succeeded","progress":null,"typical_seconds":null,"request":{"app":"text-to-image","kind":"image","aspect":"1:1","prompt":"A risograph poster with a bold geometric sun","resolution":null,"duration_seconds":null},"inputs":[],"credits_charged":2,"credits_final":false,"failure":null,"media_id":"med_a","image":"/api/media/med_a","created_at":"2026-11-30T03:23:13.113Z","artwork":{"hues":[197,299,41],"seed":38}}
+        """#.utf8))
+        #expect(made.state == .succeeded && !made.inFlight)
+        #expect(made.image == "/api/media/med_a" && made.mediaId == "med_a")
+        // It is the still the tile shows: there is no input to fall back on.
+        #expect(made.inputStill == nil)
+        // An answer without one, as an older instance gives, still decodes.
+        #expect(try fixture("get_generation", as: Generation.self).image == nil)
+    }
+
     @Test func aGenerationThatFailedSaysWhy() throws {
         let failed = try fixture("get_generation_failed", as: Generation.self)
         #expect(failed.state == .failed && failed.progress == nil)

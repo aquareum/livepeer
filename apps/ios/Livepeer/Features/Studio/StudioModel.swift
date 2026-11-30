@@ -224,7 +224,7 @@ final class StudioModel {
         return "That didn’t start. Nothing was charged — try again."
     }
 
-    private static let refusals: Set<String> = ["insufficient_credits", "too_many_in_progress", "not_available"]
+    private static let refusals: Set<String> = ["insufficient_credits", "account_paused", "too_many_in_progress", "busy", "not_available"]
 
     /// Shows work started before the studio was opened, or while the app was away, so it is followed again.
     func findOpen() async {
