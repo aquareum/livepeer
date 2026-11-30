@@ -183,3 +183,38 @@ owner's to look at and was not checked here.
   account already exists, asked for its password once, and linked the two: still one Keycloak user, with
   the same id, and the same owner. Google's consent screen starts in testing mode, where only listed test
   users get in, until it is published.
+
+### The sign-in pages (30 November 2026)
+
+K8 left Keycloak's own pages in place "at first". They are now ours.
+
+- `packages/identity` holds the realm and the pages. The pages are React, built with Keycloakify 11 into a
+  Keycloak login theme, `livepeer`, from `@livepeer/ui`'s tokens and components. `pnpm --filter
+  @livepeer/identity dev` shows any page on sample data (`/?page=register.ftl&ui_theme=light`).
+- The identity image builds the theme (a JAR, which needs a JDK and Maven, both in the build stage only)
+  and the realm names it. The image's context is now the repository.
+- Drawn by hand: sign in, create an account, "You already have an account", and the error page. Every
+  other page of Keycloak's sits in the same card with our fields and buttons, through a map of its class
+  names. Keycloak's stylesheet is never loaded. The decisions are 151 to 155 in `docs/design-proposals.md`.
+- The realm asks a new person for an email, a password and a name, and no longer offers "Remember me".
+- The app sends `ui_theme` with the sign-in request, from a cookie its theme switch keeps, and the pages
+  hold on to it for the steps after the first. The instance's mark and colour overrides reach the pages
+  from the identity service's environment (`IDENTITY_SYMBOL_URL`, `IDENTITY_SYMBOL_TINT`,
+  `IDENTITY_THEME`), which `./livepeer setup` fills from the config. The app serves its marks with a
+  header that lets a page on another address draw them.
+
+Checked on a real Keycloak 26.8.2 built from the image, with the app's dev server. A sign-in arrived in
+the light theme with the email filled in. A wrong password showed our sentence under the fields. A new
+person registered with three fields and came back signed in under the name they gave. Each page was
+looked at in dark, light and at phone width.
+
+Not checked. Google's pages against a real Google client with the theme on, the passkey pages beyond how
+they look on sample data, and the theme on the project's own instance.
+
+Tried and dropped. Making the theme Keycloak's default for every realm (`KC_SPI_THEME_DEFAULT`) would have
+spared an existing realm a setting, but Keycloak then looks for the theme's admin pages too and its
+console answers 500. So a realm made before the pages has its login theme set by hand, once.
+
+Left for later. A sign-in that begins at a provider (the app's Google button) reaches Keycloak with no
+page to read `ui_theme` from, so the "You already have an account" page is dark for someone in the light
+theme. And a passkey still goes through the sign-in page.

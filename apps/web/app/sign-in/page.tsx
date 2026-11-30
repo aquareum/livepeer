@@ -1,10 +1,9 @@
-import { BrandSymbol, Button, Input } from "@livepeer/ui";
+import { AppleMark, BrandSymbol, Button, CoinbaseMark, DiscordMark, GoogleMark, Input, WalletConnectMark } from "@livepeer/ui";
 import { KeyRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } from "@/components/provider-marks";
 import { signInMethods } from "@/lib/auth/methods";
 import { authProvider, getSession } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";

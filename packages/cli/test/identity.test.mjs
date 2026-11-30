@@ -55,3 +55,22 @@ test("setup without --identity starts no sign-in of its own", () => {
   assert.equal(env(dir).IDENTITY_URL, "");
   assert.equal(config(dir).auth.provider, "mock");
 });
+
+test("setup gives the sign-in pages the instance's mark and colours, and follows the config when it changes", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "livepeer-identity-"));
+  assert.equal(run(dir, "--identity", "--port", "3200").status, 0);
+  const first = env(dir);
+  assert.equal(first.IDENTITY_SYMBOL_URL, "http://localhost:3200/brand/livepeer-symbol.svg");
+  assert.equal(first.IDENTITY_SYMBOL_TINT, "true");
+  assert.equal(first.IDENTITY_THEME, "");
+
+  const changed = { ...config(dir), logo: { symbol: "https://cdn.example.test/mark.png", tint: false }, theme: { dark: { primary: "#40bf86" } } };
+  writeFileSync(path.join(dir, "instance.config.json"), JSON.stringify(changed));
+  assert.equal(run(dir).status, 0);
+  const second = env(dir);
+  assert.equal(second.IDENTITY_SYMBOL_URL, "https://cdn.example.test/mark.png");
+  assert.equal(second.IDENTITY_SYMBOL_TINT, "false");
+  assert.deepEqual(JSON.parse(second.IDENTITY_THEME), { dark: { primary: "#40bf86" } });
+  // What the realm was made with is still kept.
+  assert.equal(second.OIDC_CLIENT_SECRET, first.OIDC_CLIENT_SECRET);
+});

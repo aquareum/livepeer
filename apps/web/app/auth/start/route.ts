@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 
+import { THEME_COOKIE } from "@livepeer/ui";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { seal } from "@/lib/auth/seal";
@@ -50,7 +51,10 @@ export async function GET(request: NextRequest) {
   const state = randomBytes(16).toString("base64url");
   const codeVerifier = randomBytes(32).toString("base64url");
   const redirectUri = new URL("/auth/callback", origin).toString();
-  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, method, ...(email ? { email } : {}), ...(forConsole || params.get("fresh") === "1" ? { fresh: true } : {}) });
+  // The theme on the person's screen: the app's cookie, or what a native app says.
+  const asked = params.get("theme") ?? request.cookies.get(THEME_COOKIE)?.value;
+  const theme = asked === "light" || asked === "dark" ? asked : undefined;
+  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, method, ...(email ? { email } : {}), ...(forConsole || params.get("fresh") === "1" ? { fresh: true } : {}), ...(theme ? { theme } : {}) });
   const response = NextResponse.redirect(new URL(target, origin));
   const next = safeNext(params.get("next"));
   const invitation = invitationIn(next);

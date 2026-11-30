@@ -221,6 +221,21 @@ function identityAddress(config, port) {
   return config?.domain ? `https://${config.domain}/identity` : `http://identity.localhost:${port}/identity`;
 }
 
+/**
+ * How the bundle's own sign-in pages look, from the instance's config: its square mark, at an address a
+ * browser can load, whether the mark is drawn in the text colour, and its colour overrides. A mark the app
+ * serves is named by its path, so it is given the app's address here. The values go into .env, which
+ * Compose reads, so the JSON is on one line.
+ */
+function identityLook(config, appAddress) {
+  const symbol = config?.logo?.symbol ?? "";
+  return {
+    IDENTITY_SYMBOL_URL: symbol.startsWith("/") ? `${appAddress}${symbol}` : symbol,
+    IDENTITY_SYMBOL_TINT: config?.logo?.tint === false ? "false" : "true",
+    IDENTITY_THEME: config?.theme ? JSON.stringify(config.theme) : "",
+  };
+}
+
 /** Waits for the bundle's own sign-in to answer for its realm, on this machine's side of its port. */
 async function waitForIdentity(port, seconds) {
   const url = `http://127.0.0.1:${port}/identity/realms/${IDENTITY_REALM}/.well-known/openid-configuration`;
@@ -303,12 +318,15 @@ async function setup(options) {
           IDENTITY_NAME: config.name,
           IDENTITY_ADMIN_PASSWORD: randomBytes(24).toString("base64url"),
           OIDC_CLIENT_SECRET: randomBytes(32).toString("base64url"),
+          ...identityLook(config, publicAddress(config, options.port || current.APP_PORT)),
         }
       : {}),
   };
   if (options.network && !haveEngine) updates.ENGINE_URL = "http://engine:8080";
   const pins = Object.keys(release());
-  const merged = mergeEnv(template, updates, { overwrite: [...pins, "MOCK_ONLY", ...(options.port ? ["APP_PORT"] : [])] });
+  // How the sign-in pages look follows the config every time, unlike what the realm is made with.
+  const look = identity ? Object.keys(identityLook(config, "")) : [];
+  const merged = mergeEnv(template, updates, { overwrite: [...pins, ...look, "MOCK_ONLY", ...(options.port ? ["APP_PORT"] : [])] });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
   say(`.env ${merged.changed.length > 0 ? `updated (${merged.changed.join(", ")})` : "unchanged"}`);
   if (mockOnly) say("mode: mock-only (no engine keys needed; add ENGINE_URL and tokens to .env, then run setup again)");

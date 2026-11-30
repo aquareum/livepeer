@@ -58,6 +58,8 @@ export interface AuthProvider {
     email?: string;
     /** Ask the person to sign in again now, whatever session the provider already has for this browser. */
     fresh?: boolean;
+    /** The theme the person is looking at, for a provider whose own pages can follow it. */
+    theme?: "light" | "dark";
   }): Promise<string>;
   /** Exchanges the callback's code for an identity, and when the provider says the person actually signed in. */
   exchange(input: { code: string; redirectUri: string; codeVerifier: string }): Promise<Exchanged>;

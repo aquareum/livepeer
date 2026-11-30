@@ -113,6 +113,7 @@ packages/config           Instance config schema, generated types, presets, capa
 packages/db               The instance's Postgres: schema, connection, migrations and the migration runner
 packages/storage          Object storage behind one interface: the S3 API, or the app's own disk in development
 packages/ui               Theme tokens, primitives, motion
+packages/identity         The bundle's own sign-in (Keycloak): its realm, and its pages drawn with the app's tokens
 packages/user-app         User-app screens
 packages/operator-console Operator console screens
 packages/cli              livepeer setup | doctor | upgrade | invite-operator

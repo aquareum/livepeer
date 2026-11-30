@@ -2,13 +2,17 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
+import { THEME_COOKIE } from "../lib/theme-cookie";
+
 export type ThemePreference = "system" | "light" | "dark";
 type Resolved = "light" | "dark";
 
 const STORAGE_KEY = "theme";
+const COOKIE = `${THEME_COOKIE}=`;
+const COOKIE_REST = ";path=/;max-age=31536000;samesite=lax";
 
 /** Inlined in <head> so the stored preference resolves before paint. Dark is the default. */
-export const THEME_INIT_SCRIPT = `(function(){var t='dark';try{var s=localStorage.getItem('${STORAGE_KEY}');if(s==='light'||s==='dark')t=s;else if(s==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}catch(e){}document.documentElement.dataset.theme=t;})();`;
+export const THEME_INIT_SCRIPT = `(function(){var t='dark';try{var s=localStorage.getItem('${STORAGE_KEY}');if(s==='light'||s==='dark')t=s;else if(s==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}catch(e){}document.documentElement.dataset.theme=t;try{document.cookie='${COOKIE}'+t+'${COOKIE_REST}';}catch(e){}})();`;
 
 interface ThemeContextValue {
   preference: ThemePreference;
@@ -40,6 +44,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const apply = () => {
       const next = resolve(preference);
       document.documentElement.dataset.theme = next;
+      try {
+        document.cookie = `${COOKIE}${next}${COOKIE_REST}`;
+      } catch {
+        // Without the cookie a sign-in page elsewhere uses its default.
+      }
       setResolved(next);
     };
     apply();
