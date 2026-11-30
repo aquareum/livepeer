@@ -1,4 +1,4 @@
-import { MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, operatorCan, quoteCredits, createApiClient, createMockProvider, createOperatorClient, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
+import { MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, quoteCredits, createApiClient, createMockProvider, createOperatorClient, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 import { describe, expect, it, vi } from "vitest";
@@ -120,6 +120,14 @@ describe("public API operations", () => {
     const before = Number((await provider.budgets.getAllocation("usr_demo_priya"))?.available.amount);
     await run("operator_top_up_user", { id: "usr_demo_priya", amount_usd: 10 });
     expect(Number((await provider.budgets.getAllocation("usr_demo_priya"))?.available.amount)).toBeCloseTo(before + 10);
+    // The same reference sent again, as after a lost answer, adds nothing more.
+    for (const _ of [1, 2]) await run("operator_top_up_user", { id: "usr_demo_priya", amount_usd: 10, operation_ref: "agent-1" });
+    expect(Number((await provider.budgets.getAllocation("usr_demo_priya"))?.available.amount)).toBeCloseTo(before + 20);
+    await expect(run("operator_top_up_user", { id: "usr_demo_priya", amount_usd: 10, operation_ref: "" })).rejects.toMatchObject({ status: 400 });
+    // A caller who named none is told which one to repeat with.
+    const lost = vi.spyOn(provider.budgets, "topUpAllocation").mockImplementationOnce(async (_id, _amount, ref) => Promise.reject(new OutcomeUnknown(ref)));
+    await expect(runOperation(OPERATIONS.find((operation) => operation.name === "operator_top_up_user")!, { ...base, ...owner }, { id: "usr_demo_priya", amount_usd: 10 }, null)).rejects.toMatchObject({ status: 504, code: "outcome_unknown", message: expect.stringMatching(/operation_ref [0-9a-f-]{36}/) });
+    lost.mockRestore();
     await run("operator_assign_plan", { id: "usr_demo_priya", plan_id: "pln_studio" });
     expect((await provider.plans.getUserPlan("usr_demo_priya"))?.id).toBe("pln_studio");
   });

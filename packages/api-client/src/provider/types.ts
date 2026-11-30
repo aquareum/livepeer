@@ -211,12 +211,17 @@ export interface PaymentProvider {
   budgets: {
     listGrants(): Promise<Grant[]>;
     createGrant(input: { label: string; amount: Money }): Promise<Grant>;
-    fundGrant(id: string, amount: Money): Promise<Grant>;
+    /**
+     * Adds to a grant. `operationRef` names this one addition (`isOperationRef`): repeating it with the same
+     * reference adds nothing more, so a try that got no answer is repeated with its own reference, never a
+     * new one. A try whose answer is not known rejects with `OutcomeUnknown`.
+     */
+    fundGrant(id: string, amount: Money, operationRef: string): Promise<Grant>;
     /** `accountId` here and below is a person's id or a workspace's: whichever account owns the budget. */
     getAllocation(accountId: string): Promise<Allocation | null>;
     provisionAllocation(input: { userId: string; grantId: string; amount: Money }): Promise<Allocation>;
-    /** A one-off addition to an account's allocation. A credit pack is this. */
-    topUpAllocation(accountId: string, amount: Money): Promise<Allocation>;
+    /** A one-off addition to an account's allocation, added once per `operationRef` as above. A credit pack is this. */
+    topUpAllocation(accountId: string, amount: Money, operationRef: string): Promise<Allocation>;
   };
 
   plans: {
@@ -303,4 +308,23 @@ export function topUpCredits(amountUsd: number, packs: ReadonlyArray<CreditPack>
 /** A user's credit balance is their allocation's available amount, at the instance's rate. */
 export function balanceInCredits(allocation: Pick<Allocation, "available">, rule: MarkupRule): number {
   return Math.max(0, Math.floor(Number(allocation.available.amount) * rule.creditsPerUsd + 1e-9));
+}
+
+/** Whether a value can name one addition of money: 1 to 200 printable characters, as the engine takes them. */
+export function isOperationRef(value: unknown): value is string {
+  return typeof value === "string" && /^[\x21-\x7e]{1,200}$/.test(value);
+}
+
+/**
+ * Money was asked to move and nobody knows whether it did: no answer came, or the one that came doesn't say.
+ * Safe to try again with the same reference, and only with that one.
+ */
+export class OutcomeUnknown extends Error {
+  readonly operationRef: string;
+
+  constructor(operationRef: string) {
+    super("It isn't known yet whether this went through. Repeat it with the same operation reference: it is added once.");
+    this.name = "OutcomeUnknown";
+    this.operationRef = operationRef;
+  }
 }

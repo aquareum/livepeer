@@ -1,10 +1,11 @@
 "use client";
 
 import type { DataSource, Grant, NewAccounts } from "@livepeer/api-client";
-import { Badge, Button, Field, Input, Sheet } from "@livepeer/ui";
+import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
 import { Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
+import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { dateTime, usd } from "../components/format";
 import { ConsolePage, GapNote, Panel } from "../components/parts";
 import { Table } from "../components/table";
@@ -15,7 +16,7 @@ export interface GrantsViewProps {
   /** Set when the grants couldn't be read, with the reason to show. */
   unavailable: string | null;
   create: (input: { label: string; amountUsd: number }) => Promise<Grant>;
-  fund: (id: string, amountUsd: number) => Promise<Grant>;
+  fund: (id: string, amountUsd: number, operationRef: string) => Promise<AddMoneyResult<Grant>>;
   /** Whether the payment provider lets this instance make a grant. With Clearinghouse Batteries an instance has one. */
   canCreate: boolean;
   /** Whether this instance holds what it takes to add funding to a grant. */
@@ -33,6 +34,7 @@ export function GrantsView({ grants: initial, unavailable, create, fund, canCrea
   const [grants, setGrants] = useState(initial);
   const [start, setStart] = useState(newAccounts);
   const ids = useId();
+  const refs = useOperationRefs();
   const [sheet, setSheet] = useState<{ mode: "create" } | { mode: "fund"; grant: Grant } | { mode: "start" } | null>(null);
   const [startGrantId, setStartGrantId] = useState<string | null>(null);
   const [label, setLabel] = useState("");
@@ -74,7 +76,15 @@ export function GrantsView({ grants: initial, unavailable, create, fund, canCrea
         const created = await create({ label: label.trim(), amountUsd: Number(amount) });
         setGrants((current) => [...current, created]);
       } else {
-        const funded = await fund(sheet.grant.id, Number(amount));
+        const what = `${sheet.grant.id} ${Number(amount)}`;
+        // The server didn't answer: the same amount tried again carries the same reference, so it is added once.
+        const result = await fund(sheet.grant.id, Number(amount), refs.of(what)).catch((): AddMoneyResult<Grant> => ({ ok: false, error: UNCONFIRMED_ADDITION }));
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        refs.done(what);
+        const funded = result.value;
         setGrants((current) => current.map((grant) => (grant.id === funded.id ? funded : grant)));
       }
       close();
