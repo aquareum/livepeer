@@ -22,6 +22,9 @@ export function memoryStorage(): MemoryStorage {
     async signGet(key) {
       return `memory://storage/${key}`;
     },
+    async write(key, bytes, contentType) {
+      objects.set(key, { bytes, contentType });
+    },
     async head(key) {
       const held = objects.get(key);
       return held ? { size: held.bytes.byteLength, contentType: held.contentType } : null;

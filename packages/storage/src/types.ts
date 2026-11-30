@@ -15,8 +15,9 @@ export interface StoredObject {
 
 /**
  * Where the instance keeps files. Everything above this line (tickets, the library, the routes) is the same
- * whichever driver is behind it. The server never sends or receives a file's bytes through this interface:
- * it signs addresses for clients, and asks what arrived.
+ * whichever driver is behind it. A client's file never passes through this interface: the server signs
+ * addresses for clients and asks what arrived. What a job made has no client to send it, so the server writes
+ * that itself.
  */
 export interface ObjectStorage {
   readonly kind: "s3" | "disk" | "memory";
@@ -24,6 +25,8 @@ export interface ObjectStorage {
   signPut(key: string, options: { contentType: string; contentLength: number; expiresInSeconds: number }): Promise<SignedUpload>;
   /** An address a client may GET one file from. */
   signGet(key: string, options: { expiresInSeconds: number }): Promise<string>;
+  /** Keeps a file the server itself has, replacing whatever was under the key. */
+  write(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   /** What is held under a key, or null when nothing is. */
   head(key: string): Promise<StoredObject | null>;
   /** Removes what is held under a key. Removing nothing is not an error. */

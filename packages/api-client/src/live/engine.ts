@@ -1,4 +1,4 @@
-import type { Offering } from "../types";
+import type { Allowance, Offering } from "../types";
 
 export interface EngineConfig {
   url: string;
@@ -99,4 +99,106 @@ export async function chatLive(config: EngineConfig, request: ChatRequest): Prom
 /** GET /v1/offerings — public, no credential needed. */
 export function listOfferingsLive(config: EngineConfig): Promise<Offering[]> {
   return get<Offering[]>(config, "/v1/offerings");
+}
+
+/** The engine's own name for a refusal, from an error's body. */
+function codeOf(body: unknown): string | null {
+  return typeof body === "object" && body !== null && "code" in body && typeof body.code === "string" ? body.code : null;
+}
+
+/** Why a job ended without a result, as the engine records it. */
+export interface EngineFailure {
+  kind: string;
+  message: string;
+  reason?: string | null;
+  payment_sent?: boolean;
+}
+
+/** The part of the engine's `Job` a generation is followed by. */
+export interface AsyncJob {
+  id: string;
+  state: "queued" | "running" | "succeeded" | "failed" | "uncertain";
+  failure: EngineFailure | null;
+  result: { storage: "inline" | "stored"; expires_at?: string | null } | null;
+  created_at: string;
+  started_at?: string | null;
+  completed_at: string | null;
+}
+
+/** `GET /v1/jobs/{id}/cost`. Final once the status is `observed` or `corrected`; `none` cost nothing. */
+export interface JobCost {
+  status: "none" | "pending" | "observed" | "corrected";
+  fees: { fee_usd: string | null };
+}
+
+export interface AsyncJobBody extends JobRequestBody {
+  mode: "async";
+}
+
+/** The most of a stored result that is read: the engine's own limit on one, with room for an operator who raised it. */
+const RESULT_MAX_BYTES = 32 * 1024 * 1024;
+
+async function ask(config: EngineConfig, method: "GET" | "POST", path: string, body?: unknown, timeoutMs = 10_000): Promise<Response> {
+  if (!config.token) throw new EngineError(401, "A job needs a builder key.");
+  const response = await fetch(new URL(path, config.url), {
+    method,
+    headers: { Authorization: `Bearer ${config.token}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`, codeOf(await response.json().catch(() => null)));
+  return response;
+}
+
+/**
+ * POST /v1/jobs, `mode: "async"`. Queues a job and answers at once. Sent again with the same `operation_ref`
+ * and body, it answers with the job it already made, so a lost answer is recovered by asking again.
+ */
+export async function submitJob(config: EngineConfig, body: AsyncJobBody): Promise<AsyncJob> {
+  return (await (await ask(config, "POST", "/v1/jobs", body)).json()) as AsyncJob;
+}
+
+/** GET /v1/jobs/{id} */
+export async function readJob(config: EngineConfig, id: string): Promise<AsyncJob> {
+  return (await (await ask(config, "GET", `/v1/jobs/${encodeURIComponent(id)}`)).json()) as AsyncJob;
+}
+
+/** POST /v1/jobs/{id}/cancel. 409 `job_not_queued` once a worker has it. */
+export async function cancelJob(config: EngineConfig, id: string): Promise<AsyncJob> {
+  return (await (await ask(config, "POST", `/v1/jobs/${encodeURIComponent(id)}/cancel`)).json()) as AsyncJob;
+}
+
+/** GET /v1/jobs/{id}/cost */
+export async function readJobCost(config: EngineConfig, id: string): Promise<JobCost> {
+  return (await (await ask(config, "GET", `/v1/jobs/${encodeURIComponent(id)}/cost`)).json()) as JobCost;
+}
+
+/** GET /v1/jobs/{id}/result: the runner's answer, as the engine stored it. Only the job's owner may read it. */
+export async function readJobResult(config: EngineConfig, id: string): Promise<Uint8Array> {
+  const response = await ask(config, "GET", `/v1/jobs/${encodeURIComponent(id)}/result`, undefined, 60_000);
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += part.byteLength;
+    if (size > RESULT_MAX_BYTES) throw new EngineError(502, "The stored result is larger than this instance reads.", "result_too_large");
+    parts.push(part);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.byteLength;
+  }
+  return bytes;
+}
+
+/** GET /v1/allowance: the caller's own allocation, read with their own key. Null when they have none. */
+export async function readAllowance(config: EngineConfig): Promise<Allowance | null> {
+  try {
+    return (await (await ask(config, "GET", "/v1/allowance")).json()) as Allowance;
+  } catch (cause) {
+    if (cause instanceof EngineError && cause.status === 404) return null;
+    throw cause;
+  }
 }

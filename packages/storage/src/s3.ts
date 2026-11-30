@@ -19,6 +19,8 @@ export interface S3Config {
 
 /** How long the server waits for storage to answer a question about one object. */
 const ANSWER_MS = 10_000;
+/** How long the server waits for storage to take a file it is writing. */
+const WRITE_MS = 60_000;
 /** How long an address the server uses itself is good for. */
 const OWN_SECONDS = 60;
 
@@ -65,6 +67,16 @@ export function s3Storage(config: S3Config): ObjectStorage {
     },
     async signGet(key, { expiresInSeconds }) {
       return sign("GET", address(outside, key), expiresInSeconds);
+    },
+    async write(key, bytes, contentType) {
+      const headers = { "content-type": contentType, "content-length": String(bytes.byteLength) };
+      let response: Response;
+      try {
+        response = await ask(sign("PUT", address(inside, key), OWN_SECONDS, headers), { method: "PUT", headers, body: new Blob([new Uint8Array(bytes)]), signal: AbortSignal.timeout(WRITE_MS), cache: "no-store" });
+      } catch (cause) {
+        throw new StorageUnavailable("Object storage can't be reached.", { cause });
+      }
+      if (!response.ok) throw new StorageUnavailable(`Object storage answered ${response.status} when given a file.`);
     },
     async head(key) {
       const response = await own("HEAD", key);
