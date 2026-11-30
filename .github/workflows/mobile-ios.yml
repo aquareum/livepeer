@@ -123,6 +123,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # The unit tests read their fixtures from where they were compiled. First, since it takes seconds now and minutes
+      # beside a boot.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/mobile
       # An iPhone's simulator starts everything a phone does. On this Mac that's a boot of minutes and a load average
       # past 500 that outlasts the tests, most of it widgets, Health, Siri and the log they all write to. So the
       # device is prepared once: those services are switched off in it (launchd keeps that in the device's data), it's
@@ -180,10 +185,6 @@ jobs:
       # A boot takes two or three minutes, so it goes on while the other jobs finish and this one fetches.
       - name: Boot the simulator
         run: xcrun simctl boot "$SIMULATOR"
-      # The unit tests read their fixtures from where they were compiled.
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: docs/mobile
       # `fetch.sh <artifact> <job>` waits for what another job uploads, and ends if that job didn't.
       - name: Fetch what the other jobs make
         run: |
