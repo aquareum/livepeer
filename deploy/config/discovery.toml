@@ -1,5 +1,6 @@
 # livepeer/node's discovery service, in static mode: it probes these orchestrators and serves what they
-# run at /discovery, which the engine reads (LPB_DISCOVERY_URL). The list is builder-core-console's. An
+# run at /discovery, which the engine reads (LPB_DISCOVERY_URL). The list is builder-core-console's,
+# with ai.nullworks.xyz added for its language model. An
 # orchestrator whose TLS certificate the system trust store rejects is left out at probe time.
 # "unsafe@" allows plain HTTP on an address that is not loopback: it is only reached on the bundle's own
 # network.
@@ -12,5 +13,6 @@ Nodes = [
   "https://us-central-metrics.speedybird.xyz:28935",
   "https://orch-eu-central.open-pool.com:443",
   "https://livepeer-ai.xodeapp.xyz:38935",
+  "https://ai.nullworks.xyz",
 ]
 RefreshInterval = "30s"
