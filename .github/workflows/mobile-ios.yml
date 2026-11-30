@@ -13,10 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: none }
-          - { name: list, off: list }
-          - { name: long, off: long }
-          - { name: settled, off: list, settle: "1" }
+          - { name: logs, out: "diagnosticd apsd" }
+          - { name: hostlogs, host: "1" }
+          - { name: both, out: "diagnosticd apsd", host: "1" }
+          - { name: wide, out: "diagnosticd apsd chronod healthappd healthd newsd amsengagementd homed sharingd callservicesd intelligenceflowd intelligencecontextd intelligencetasksd duetexpertd PosterBoard photoanalysisd mediaanalysisd siriactionsd remindd calaccessd", persist: "1" }
     env:
       GH_TOKEN: ${{ github.token }}
       OFF: ${{ matrix.off }}
@@ -39,17 +39,19 @@ jobs:
         with: { path: "${{ env.DATA }}", key: "${{ env.KEY }}" }
       - name: Measure
         run: |
-          jobs=; [ -n "$OFF" ] && jobs="$LIST"; [ "$OFF" = long ] && jobs="$LIST $MORE"
-          flags=; for j in $jobs; do flags="$flags --disabledJob=com.apple.$j"; done
-          boot() { a=$(date +%s); xcrun simctl boot $S $flags; xcrun simctl bootstatus $S >/dev/null; echo "BOOTED after $(( $(date +%s)-a ))s"; }
+          boot() { a=$(date +%s); xcrun simctl boot $S; offnow; xcrun simctl bootstatus $S >/dev/null; echo "BOOTED after $(( $(date +%s)-a ))s"; }
+          offnow() { for j in ${{ matrix.out }}; do xcrun simctl spawn $S launchctl disable system/com.apple.$j; xcrun simctl spawn $S launchctl bootout system/com.apple.$j 2>&1 | head -1; done; echo "off after $(( $(date +%s)-a ))s"; }
           idle() { top -l 2 -n 0 -s 2 | grep "CPU usage" | tail -1 | sed -E 's/.* ([0-9.]+)% idle.*/\1/'; }
-          settle() { a=$(date +%s); for i in $(seq 1 30); do x=$(idle); echo "$(( $(date +%s)-a ))s idle=$x procs=$(ps -A | wc -l) $(memory_pressure | tail -1)"; [ ${x%.*} -ge 60 ] && break; sleep 8; done; echo "SETTLED after $(( $(date +%s)-a ))s"; }
-          if [ -n "${{ matrix.settle }}" ]; then boot; settle; sleep 60; xcrun simctl shutdown $S; echo "--- second boot"; fi
+          settle() { a=$(date +%s); for i in $(seq 1 24); do x=$(idle); [ ${x%.*} -ge 50 ] && break; sleep 8; done; echo "SETTLED after $(( $(date +%s)-a ))s idle $x"; }
+          echo "--- host log clients"; ps -Aeo pid,ppid,args | grep -iE "log stream|diagnosticd|provjob|hosted-compute" | grep -v grep | cut -c1-250
+          if [ -n "${{ matrix.host }}" ]; then sudo launchctl bootout system/com.apple.diagnosticd; sudo launchctl disable system/com.apple.diagnosticd; sudo killall diagnosticd; sudo log config --mode level:off; fi
+          if [ -n "${{ matrix.persist }}" ]; then boot; settle; xcrun simctl shutdown $S; echo "--- second boot"; find $DATA -name 'disabled*.plist' | head; offnow() { echo same; }; fi
           boot
           a=$(date +%s); xcrun simctl install $S t/Debug-iphonesimulator/Livepeer.app; echo "INSTALLED after $(( $(date +%s)-a ))s"
+          a=$(date +%s); xcrun simctl launch $S org.livepeer.app.dev; echo "LAUNCHED after $(( $(date +%s)-a ))s"
           settle
-          echo "--- cpu time"; ps -Aceo time,rss,comm | sort -rn -t: -k1,1 -k2,2 | head -45
-          echo "--- crashes"; find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports $DATA/Library/Logs -name '*.ips' 2>/dev/null | xargs -n1 basename | sed -E 's/-20.*//' | sort | uniq -c | sort -rn | head -30
-          echo "--- disabled"; xcrun simctl spawn $S launchctl print-disabled system | head -60
-          echo "--- listed"; xcrun simctl spawn $S launchctl list | grep -E "chronod|photoanal|healthd|apsd"
-          ps -Aeo ppid,comm | grep -iE "WidgetExtension" | head -5; ps -Aeo pid,args | grep -E "diagnosticd|log stream" | head
+          echo "--- cpu time"; ps -Aeo time,pid,args | sort -rn -t: -k1,1 -k2,2 | head -24 | sed -E 's#/private/var/run/com.apple.security.cryptexd[^ ]*RuntimeRoot#SIM#' | cut -c1-140
+          echo "--- disabled"; xcrun simctl spawn $S launchctl print-disabled system | grep -iE "diag|apsd|chron" 
+          echo "--- listed"; xcrun simctl spawn $S launchctl list | grep -E "chronod|apsd|diagnosticd|healthd"
+          echo "--- apsd says"; xcrun simctl spawn $S log show --last 2m --style compact 2>/dev/null | awk '{print $5}' | sed 's/\[.*//' | sort | uniq -c | sort -rn | head -8
+          xcrun simctl spawn $S log show --last 1m --style compact --predicate 'process == "apsd"' 2>/dev/null | tail -6 | cut -c1-260
