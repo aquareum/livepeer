@@ -16,7 +16,7 @@ import { readStoredCharacter } from "./characters";
 import { listStoredMedia } from "./library";
 import { analyseStoredVideo } from "./live";
 import type { Owner } from "./shared";
-import { createStoredGeneration, restoreStoredGeneration } from "./store";
+import { createStoredGeneration, readStoredGeneration, restoreStoredGeneration } from "./store";
 
 interface ScriptedStep extends Omit<AgentStep, "state"> {
   ms: number;
@@ -204,7 +204,7 @@ const nothingMade = (input: SendMessageInput) => ({ generate: 0, kind: "video" a
  * What was attached or cast decides the turn before any words are read: a picture is a first frame, a video is
  * something to watch, a character is someone to put on screen. Null when the words have to decide.
  */
-function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, scope: string | null, uploads: MediaItem[]): Planned | null {
+function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, scope: string | null, uploads: MediaItem[], can: RouteOptions): Planned | null {
   const subject = short(input.text);
   const spec = `${input.duration_seconds}s, ${input.aspect}`;
   const attached = [...uploads, ...listStoredMedia({}, scope)].find((item) => input.attachment_ids?.includes(item.id));
@@ -212,6 +212,14 @@ function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, s
 
   // A picture is something to start a shot from, not something to watch.
   const picture = attached?.kind === "image" ? attached : undefined;
+  // What the network can't do yet is said in words, and nothing is made or made up.
+  if ((picture || cast) && !can.animate) {
+    const from = picture ? "your picture" : `${cast?.name ?? "a character"}'s portrait`;
+    return { ...nothingMade(input), script: [step("plan", "Read the request", "Videos aren't offered here.", null, 900)], reply: `Starting a shot from ${from} needs a video capability, and none is offered here right now, so I haven't made anything.` };
+  }
+  if ((attached || link) && !picture && !can.watch) {
+    return { ...nothingMade(input), script: [step("plan", "Read the request", "Nothing here can watch a video yet.", null, 900)], reply: "Nothing on the network can watch a video yet, so I haven't looked at it. I can still make a picture from a description." };
+  }
   if (picture) {
     const moves = UNDERSTAND.test(input.text) || input.text === PICTURE_ALONE ? "a slow push in, with the light and anything loose in the frame moving a little" : subject;
     return {
@@ -404,6 +412,8 @@ function titleFor(text: string): string {
 
 /** How long a model may take to decide before the turn is given up: past the job's own time limit and retry. */
 const DECIDE_LIMIT_MS = 3 * 60_000;
+const CANCELLED_TURN = "You cancelled that before it started, so nothing was made and nothing was charged.";
+const NOTHING_CAME = "That didn't work, so there is nothing to show, and nothing was charged. Ask again and I'll have another go.";
 const NO_ANSWER = "The model that runs me didn't answer, so I haven't made anything. Send that again in a moment.";
 
 function resolveTurn(turn: StoredTurn): AgentMessage {
@@ -422,11 +432,15 @@ function resolveTurn(turn: StoredTurn): AgentMessage {
     return { ...rest, state };
   });
   const done = elapsed >= cursor;
+  // A turn whose every job failed doesn't say "here it is" beside tiles that say otherwise.
+  const ended = turn.made.map((made) => readStoredGeneration(made.id));
+  const nothingCame = ended.length > 0 && ended.every((made) => made?.state === "failed");
+  const cancelled = nothingCame && ended.every((made) => made?.failure?.code === "cancelled");
   return {
     ...turn.message,
     steps,
     state: done ? "done" : "working",
-    text: done ? turn.reply : null,
+    text: done ? (cancelled ? CANCELLED_TURN : nothingCame ? NOTHING_CAME : turn.reply) : null,
     analysis: done ? turn.analysis : null,
     generation_ids: elapsed >= turn.generateAt ? turn.message.generation_ids : [],
     elapsed_ms: Math.min(elapsed, cursor),
@@ -443,7 +457,7 @@ function snapshot(record: ConversationRecord): Conversation {
       const turn = record.turns[message.id];
       if (!turn) return message;
       // What a turn made can be shown again after a restart: it is made again from what was asked for.
-      for (const made of turn.made) restoreStoredGeneration(made.id, made.request, made.startAt, record.owner.workspace);
+      for (const made of turn.made) restoreStoredGeneration(made.id, made.request, made.startAt, record.owner.workspace, record.owner.userId);
       return resolveTurn(turn);
     }),
   };
@@ -481,7 +495,7 @@ function settle(record: ConversationRecord, turn: StoredTurn, planned: Planned, 
       duration_seconds: planned.kind === "image" ? null : input.duration_seconds,
       resolution: planned.kind === "image" ? null : "720p",
     };
-    return { id: createStoredGeneration(request, delay, record.owner.workspace).id, request, startAt: Date.now() + delay };
+    return { id: createStoredGeneration(request, delay, record.owner.workspace, undefined, record.owner.userId).id, request, startAt: Date.now() + delay };
   });
   turn.message.generation_ids = turn.made.map((made) => made.id);
   turn.script = script;
@@ -497,6 +511,8 @@ function settle(record: ConversationRecord, turn: StoredTurn, planned: Planned, 
 export interface AgentThought {
   route: AgentRoute;
   app: string | null;
+  /** What can be made, when it was read with the decision. Without it the turn's own `can` holds. */
+  can?: RouteOptions;
 }
 
 /** Asks the language model what a message needs, given the conversation so far. */
@@ -530,7 +546,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   record.updatedAt = Date.now();
   record.asked = null;
 
-  const given = fromWhatWasGiven(input, cast, scope, uploads);
+  const given = fromWhatWasGiven(input, cast, scope, uploads, agent.can);
   if (given) {
     const picture = [...uploads, ...listStoredMedia({}, scope)].find((item) => item.kind === "image" && input.attachment_ids?.includes(item.id));
     settle(record, turn, given, input, cast?.image ?? picture?.image ?? null, routeAsText({ action: "reply", text: given.reply }));
@@ -556,10 +572,10 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
       })
       .then(() => undefined);
   const work = agent.think(history).then(
-    ({ route: chosen, app }) =>
+    ({ route: chosen, app, can }) =>
       finish((latest, current) => {
         const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
-        settle(latest, current, carryOut(route, input, agent.can), input, null, routeAsText(route), app);
+        settle(latest, current, carryOut(route, input, can ?? agent.can), input, null, routeAsText(route), app);
       }),
     () =>
       finish((latest, current) =>
@@ -605,7 +621,7 @@ async function owned(scope: ConversationScope, conversationId: string): Promise<
 }
 
 /** `uploads` are the files the person attached from their own library, which the instance keeps, not this mock. */
-export async function createStoredConversation(scope: ConversationScope, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true } }): Promise<Conversation> {
+export async function createStoredConversation(scope: ConversationScope, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, animate: true, watch: true } }): Promise<Conversation> {
   const record: ConversationRecord = { id: id("cnv"), title: titleFor(input.text), updatedAt: Date.now(), owner: scope.owner, messages: [], turns: {}, asked: null };
   append(scope.store, record, input, uploads, agent);
   await scope.store.put(record);
@@ -616,7 +632,7 @@ export async function createStoredConversation(scope: ConversationScope, input: 
  * Sends a message. A conversation this instance no longer has (it keeps them only for a while) is brought back
  * from the history the device sent with the message; one that belongs to someone else never is.
  */
-export async function sendStoredMessage(scope: ConversationScope, conversationId: string, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true } }): Promise<Conversation | null> {
+export async function sendStoredMessage(scope: ConversationScope, conversationId: string, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, animate: true, watch: true } }): Promise<Conversation | null> {
   const { history, ...message } = input;
   let record = await owned(scope, conversationId);
   if (!record) {

@@ -41,6 +41,36 @@ struct DecodingTests {
         let generation = try fixture("get_generation", as: Generation.self)
         #expect(generation.state != .unknown)
         #expect(generation.artwork.hues.count == 3)
+        // The engine reports no percentage, and the price is the quote until the job ends.
+        #expect(generation.progress == nil)
+        #expect(generation.typicalSeconds == 9)
+        #expect(!generation.creditsFinal && generation.failure == nil && generation.mediaId == nil)
+    }
+
+    @Test func aGenerationThatFailedSaysWhy() throws {
+        let failed = try fixture("get_generation_failed", as: Generation.self)
+        #expect(failed.state == .failed && failed.progress == nil)
+        #expect(failed.failure == GenerationFailure(code: .failed, message: "It didn’t work. Nothing was charged."))
+        #expect(failed.creditsFinal && failed.creditsCharged == 0)
+        #expect(failed.canRetry && !failed.inFlight)
+    }
+
+    @Test func aCancelledGenerationIsAFailedOne() throws {
+        let cancelled = try fixture("cancel_generation", as: Generation.self)
+        #expect(cancelled.state == .failed && cancelled.progress == nil)
+        #expect(cancelled.failure?.code == .cancelled)
+        #expect(cancelled.creditsCharged == 0)
+    }
+
+    @Test func openWorkListsWhatIsStillInFlight() throws {
+        let open = try fixture("list_generations_open", as: [Generation].self)
+        #expect(open.count == 4 && open.allSatisfy(\.inFlight))
+        #expect(Set(open.map(\.request.kind)) == [.video, .image])
+    }
+
+    @Test func aFailureCodeFromANewerInstanceDecodesAsUnknown() throws {
+        let failure = try JSONDecoder().decode(GenerationFailure.self, from: Data(#"{"code":"held_for_review","message":"Held."}"#.utf8))
+        #expect(failure.code == .unknown)
     }
 
     @Test func aValueFromANewerInstanceDecodesAsUnknown() throws {

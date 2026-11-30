@@ -18,6 +18,8 @@ export interface ChatScreenProps {
   getConversation: (id: string) => Promise<Conversation | null>;
   sendMessage: (id: string, input: SendMessageInput) => Promise<Conversation | null>;
   getGeneration: (id: string) => Promise<Generation | null>;
+  /** Cancels a generation that is still waiting. Left out, a waiting tile has no Cancel. */
+  cancelGeneration?: (id: string) => Promise<{ generation: Generation } | { refused: string } | null>;
   onOpenInStudio: (generation: Generation) => void;
   /** Hand a moment the agent found to the studio. */
   onOpenMoment: (moment: VideoMoment) => void;
@@ -48,7 +50,7 @@ function CastLabel({ cast }: { cast: CharacterCast }) {
 }
 const EMPTY: ComposerValue = { attachments: [], cast: null, prompt: "", app: null, model: null, aspect: "16:9", durationSeconds: 5 };
 
-export function ChatScreen({ conversation: initial, offerings, agentModels, models, getConversation, sendMessage, getGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations }: ChatScreenProps) {
+export function ChatScreen({ conversation: initial, offerings, agentModels, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations }: ChatScreenProps) {
   const [conversation, setConversation] = useState(initial);
   // Steps name the model that did each piece of work, the agent's own model included.
   const stepModels = useMemo<AppModel[]>(
@@ -86,7 +88,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, mode
     const tick = async () => {
       const [next, updates] = await Promise.all([
         working ? calls.current.getConversation(conversation.id) : null,
-        Promise.all(generationIds.map((id) => (missing.has(id) || generations[id]?.state === "succeeded" ? Promise.resolve(generations[id] ?? null) : calls.current.getGeneration(id)))),
+        Promise.all(generationIds.map((id) => (missing.has(id) || generations[id]?.state === "succeeded" || generations[id]?.state === "failed" ? Promise.resolve(generations[id] ?? null) : calls.current.getGeneration(id)))),
       ]);
       if (cancelled) return;
       if (next) setConversation((current) => mergeConversation(current, next));
@@ -105,6 +107,19 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, mode
       clearInterval(timer);
     };
   }, [working, rendering, conversation.id, generationIds]);
+
+  const cancel = useMemo(
+    () =>
+      cancelGeneration
+        ? async (target: Generation) => {
+            const outcome = await cancelGeneration(target.id);
+            // One that started in the meantime is read again, and shows as being made.
+            const latest = outcome && "generation" in outcome ? outcome.generation : await calls.current.getGeneration(target.id);
+            if (latest) setGenerations((current) => ({ ...current, [latest.id]: latest }));
+          }
+        : undefined,
+    [cancelGeneration],
+  );
 
   // This device keeps the conversation, so it can be opened again after the instance has forgotten it.
   useEffect(() => {
@@ -149,6 +164,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, mode
                 generations={message.generation_ids.flatMap((id) => generations[id] ?? [])}
                 models={stepModels}
                 onOpenInStudio={onOpenInStudio}
+                {...(cancel ? { onCancel: cancel } : {})}
                 onOpenMoment={onOpenMoment}
               />
             ),

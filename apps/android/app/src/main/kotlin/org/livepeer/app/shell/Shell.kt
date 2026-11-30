@@ -163,6 +163,8 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
         if (!signedIn) {
             container.composer.signedOut()
             container.settings.signedOut()
+            // What one person made isn't the next one's to see.
+            container.studio.switchedAccount()
             navigation.popBackStack(Tab.Home.route, inclusive = false)
         }
     }

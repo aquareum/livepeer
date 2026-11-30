@@ -47,7 +47,22 @@ struct StudioView: View {
             guard scenePhase == .active else { return }
             await studio.follow()
         }
+        // Work started before the studio was opened, or while the app was away, is found again.
+        .task(id: OpenKey(active: scenePhase == .active, signedIn: account.signedIn, loaded: studio.phase == .loaded)) {
+            guard scenePhase == .active, account.signedIn, studio.phase == .loaded else { return }
+            await studio.findOpen()
+        }
+        // What a job really cost, or gave back, is known when it ends.
+        .onChange(of: studio.rendering) { _, rendering in
+            if !rendering { Task { await account.refresh(); await studio.requote() } }
+        }
         .animation(motion(.morph), value: studio.kind)
+    }
+
+    private struct OpenKey: Equatable {
+        let active: Bool
+        let signedIn: Bool
+        let loaded: Bool
     }
 
     private struct QuoteKey: Equatable {
@@ -73,7 +88,10 @@ struct StudioView: View {
     }
 
     private var short: Bool {
-        guard account.signedIn, let cost = studio.cost, let credits = account.me?.balance.credits else { return false }
+        guard account.signedIn else { return false }
+        // The instance's quote says whether the balance covers one result; the count of variants is checked here.
+        if studio.affordable == false { return true }
+        guard let cost = studio.cost, let credits = account.me?.balance.credits else { return false }
         return Double(cost) > credits
     }
 
@@ -85,7 +103,7 @@ struct StudioView: View {
                 Task {
                     // A guest signs in here and carries on: the draft stays as it is.
                     guard await account.requireSignIn("Sign in to generate. Your draft stays here.") else { return }
-                    if await studio.generate() { await account.refresh() }
+                    if await studio.generate() { await account.refresh(); await studio.requote() }
                 }
             } label: {
                 HStack(spacing: 8) {
@@ -147,7 +165,12 @@ struct StudioView: View {
         } else {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: studio.kind == .image ? 2 : 1), spacing: 12) {
                 ForEach(studio.results, id: \.id) { generation in
-                    GenerationTile(generation: generation, aspect: generation.request.aspect.rawValue)
+                    GenerationTile(
+                        generation: generation,
+                        aspect: generation.request.aspect.rawValue,
+                        cancel: { waiting in Task { await studio.cancel(waiting) } },
+                        retry: { failed in Task { if await studio.retry(failed) { await account.refresh() } } }
+                    )
                         .contextMenu {
                             Button("Use these words again", systemImage: "arrow.uturn.backward") { studio.reuse(generation) }
                         }

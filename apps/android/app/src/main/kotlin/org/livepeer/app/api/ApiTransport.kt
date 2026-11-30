@@ -1,5 +1,6 @@
 package org.livepeer.app.api
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -155,4 +156,13 @@ internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont
             if (!continuation.isCancelled) continuation.resumeWithException(e)
         }
     })
+}
+
+/** The answer, or null when the request failed. A caller that went away is still cancelled. */
+internal suspend fun <T> attempt(request: suspend () -> T): T? = try {
+    request()
+} catch (error: CancellationException) {
+    throw error
+} catch (error: Exception) {
+    null
 }

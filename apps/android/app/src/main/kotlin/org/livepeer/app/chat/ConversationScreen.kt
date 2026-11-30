@@ -4,8 +4,6 @@ import org.livepeer.app.design.orb.OrbState
 import org.livepeer.app.design.orb.ThinkingOrb
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,18 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -76,14 +65,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import org.livepeer.app.design.Artwork
 import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.PrimaryButton
 import org.livepeer.app.shell.EmptyState
 import org.livepeer.app.design.LocalPalette
-import org.livepeer.app.studio.inputStill
-import org.livepeer.app.design.MediaStill
-import org.livepeer.app.design.aspectRatio
 import org.livepeer.app.design.breathing
 import org.livepeer.app.design.pressable
 import org.livepeer.app.design.rememberMotion
@@ -165,7 +150,7 @@ fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, c
                     items(messages, key = { message -> when (message) { is Message.User -> message.value.id; is Message.Agent -> message.value.id } }) { message ->
                         when (message) {
                             is Message.User -> UserBubble(message.value)
-                            is Message.Agent -> AgentTurn(message.value, state.generations, state.labels, state.draft.aspect)
+                            is Message.Agent -> AgentTurn(message.value, state.generations, state.labels, state.draft.aspect, model::cancel)
                         }
                     }
                 }
@@ -219,7 +204,7 @@ private fun UserBubble(message: UserMessage) {
  * to one line that opens again in place. Shots appear under the steps that made them.
  */
 @Composable
-private fun AgentTurn(turn: AgentMessage, generations: Map<String, Generation>, labels: Map<String, String>, aspect: String) {
+private fun AgentTurn(turn: AgentMessage, generations: Map<String, Generation>, labels: Map<String, String>, aspect: String, cancel: (Generation) -> Unit) {
     val palette = LocalPalette.current
     val motion = rememberMotion()
     val working = turn.state == AgentMessageState.Working
@@ -251,7 +236,7 @@ private fun AgentTurn(turn: AgentMessage, generations: Map<String, Generation>, 
             }
             for (id in turn.generationIds) {
                 val generation = generations[id]
-                GenerationTile(generation, generation?.request?.aspect?.value ?: aspect)
+                GenerationTile(generation, generation?.request?.aspect?.value ?: aspect, cancel)
                 if (generation?.state == GenerationState.Succeeded) {
                     val open = LocalOpenInStudio.current
                     Row(Modifier.heightIn(min = 40.dp).pressable(label = "Open in the studio") { open(generation.request.kind, generation.request.prompt) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -296,58 +281,6 @@ private fun StepRow(step: AgentStep, label: String?, last: Boolean) {
     }
 }
 
-/**
- * A result is one tile from request to finish: present from the start, soft and breathing while it
- * renders, then the same tile sharpens. Finishing is marked once, with a green ring and a tap.
- */
-@Composable
-fun GenerationTile(generation: Generation?, aspect: String) {
-    val palette = LocalPalette.current
-    val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(Radius.Media.dp)
-    val rendering = generation?.state.let { it == null || it == GenerationState.Queued || it == GenerationState.Running }
-    val failed = generation?.state == GenerationState.Failed
-    val ring = remember { Animatable(0f) }
-    var seen by remember { mutableStateOf(generation?.state) }
-
-    LaunchedEffect(generation?.state) {
-        val before = seen
-        seen = generation?.state
-        if (generation?.state == GenerationState.Succeeded && (before == GenerationState.Queued || before == GenerationState.Running)) {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            ring.snapTo(1f)
-            ring.animateTo(0f, tween(1400))
-        }
-    }
-
-    val percent = ((generation?.progress ?: 0.0) * 100).roundToInt()
-    val description = tileLabel(generation)
-    Box(Modifier.fillMaxWidth().aspectRatio(aspectRatio(aspect)).clip(shape).border(1.dp, palette.hairline, shape).border(2.dp, palette.brand.copy(alpha = ring.value), shape).clearAndSetSemantics { contentDescription = description }) {
-        if (generation == null) {
-            Box(Modifier.fillMaxSize().background(palette.card).breathing())
-        } else {
-            // Made from an input, it shows that: the source it changes, or the frame it starts from.
-            MediaStill(
-                generation.inputStill,
-                generation.artwork,
-                Modifier.fillMaxSize().breathing(rendering).blur(if (rendering) 18.dp else 0.dp).graphicsLayer {
-                    alpha = if (failed) 0.35f else 1f
-                    if (failed) colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-                },
-            )
-        }
-        val caption = when {
-            failed -> "Didn't render"
-            generation == null || generation.state == GenerationState.Queued -> "Queued"
-            rendering -> "$percent%"
-            else -> generation.request.durationSeconds?.let { "${it.toInt()}s" }
-        }
-        if (caption != null) {
-            BasicText(caption, style = TypeSize.Caption.style(mono = true).copy(color = Color.White), modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 8.dp, vertical = 4.dp))
-        }
-    }
-}
-
 /** The moments a video analysis found, each with where it is. */
 @Composable
 private fun MomentList(moments: List<VideoMoment>) {
@@ -373,21 +306,3 @@ private fun MomentList(moments: List<VideoMoment>) {
 
 /** Opens the studio on a medium with words to start from. The shell provides it; a conversation calls it. */
 val LocalOpenInStudio = androidx.compose.runtime.staticCompositionLocalOf<(MediaKind, String) -> Unit> { { _, _ -> } }
-
-/**
- * What a screen reader says for a tile. A video is a shot; a picture and a piece of audio are called what they
- * are, since the agent makes those too. Before the job has been read, nobody knows which.
- */
-fun tileLabel(generation: Generation?): String {
-    if (generation == null) return "Queued"
-    val (name, this_) = when (generation.request.kind) {
-        MediaKind.Image -> "Picture" to "This picture"
-        MediaKind.Audio -> "Audio" to "This audio"
-        else -> "Shot" to "This shot"
-    }
-    return when (generation.state) {
-        GenerationState.Succeeded -> "$name: ${generation.request.prompt}"
-        GenerationState.Failed -> "$this_ didn't render"
-        else -> "$name, rendering, ${(generation.progress * 100).roundToInt()} percent"
-    }
-}

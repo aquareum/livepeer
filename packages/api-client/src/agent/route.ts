@@ -16,6 +16,10 @@ export type AgentAction = AgentRoute["action"];
 export interface RouteOptions {
   image: boolean;
   video: boolean;
+  /** Whether a shot can start from a picture, such as a character's portrait. */
+  animate: boolean;
+  /** Whether a video can be watched and described. Nothing on the network does that yet. */
+  watch: boolean;
 }
 
 /** One line of the conversation as the model reads it. */

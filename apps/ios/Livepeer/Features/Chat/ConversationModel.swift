@@ -58,7 +58,20 @@ final class ConversationModel {
         generationIds.filter { id in
             guard !lostGenerations.contains(id) else { return false }
             guard let state = generations[id]?.state else { return true }
+            // One that has succeeded or failed is never asked about again.
             return state == .queued || state == .running
+        }
+    }
+
+    /// Cancels a shot that is still waiting. One a runner took in the meantime is read again, and shows as being made.
+    func cancel(_ generation: Generation) async {
+        do {
+            generations[generation.id] = try await api.cancelGeneration(id: generation.id)
+            keepOnPhone()
+        } catch let refused as APIError where refused.code == "already_started" {
+            if let fresh = try? await api.getGeneration(id: generation.id) { generations[fresh.id] = fresh }
+        } catch {
+            // Still waiting as far as anyone knows: the tile keeps its Cancel.
         }
     }
 

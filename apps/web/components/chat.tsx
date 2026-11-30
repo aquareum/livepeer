@@ -8,7 +8,7 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { getConversationAction, getGenerationAction, listCastableCharactersAction, listMediaAction, sendMessageAction } from "@/lib/actions";
+import { cancelGenerationAction, getConversationAction, getGenerationAction, listCastableCharactersAction, listMediaAction, sendMessageAction } from "@/lib/actions";
 import { uploadFile } from "@/lib/upload";
 
 interface ChatProps {
@@ -33,6 +33,7 @@ function Screen({ conversation, generations, offerings, agentModels, models, cha
       getConversation={getConversationAction}
       sendMessage={sendMessageAction}
       getGeneration={getGenerationAction}
+      cancelGeneration={cancelGenerationAction}
       loadLibrary={listMediaAction}
       upload={uploadFile}
       deviceAccount={deviceAccount}

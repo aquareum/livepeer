@@ -26,8 +26,13 @@ export interface StudioScreenProps {
   initialPrompt?: string;
   /** What one result of this draft would cost, in credits. */
   quote: (request: GenerationRequest) => number;
-  createGeneration: (request: GenerationRequest) => Promise<Generation>;
+  /** Starts one. A refusal comes back as the words to show: not enough credits, too many in flight. */
+  createGeneration: (request: GenerationRequest) => Promise<{ generation: Generation } | { refused: string }>;
   getGeneration: (id: string) => Promise<Generation | null>;
+  /** Cancels one that is still waiting. Null when it is gone. */
+  cancelGeneration: (id: string) => Promise<{ generation: Generation } | { refused: string } | null>;
+  /** What the account already has waiting or being made, read once when the studio opens. */
+  listOpenGenerations?: () => Promise<Generation[]>;
   /** How a signed-in person adds an input: from their library, or a file from this device. */
   inputs?: SlotSources;
   /** Set for a guest: the composer works, and Generate waits for them to sign in here. */
@@ -47,11 +52,11 @@ function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings:
   };
 }
 
-export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, inputs: sources, signInHref }: StudioScreenProps) {
+export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref }: StudioScreenProps) {
   const Link = useLink();
   const guest = signInHref !== undefined;
   const spec = MEDIUMS[medium];
-  const { credits, charge } = useCredits();
+  const { credits, charge, add } = useCredits();
   const modes = studioModes(medium, withdrawn);
   const firstMode = modes[0] as ModeSpec;
   const [draft, setDraft] = useState<Draft>(() => ({
@@ -93,30 +98,91 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
     [medium, modes, offerings, spec],
   );
 
+  // Takes a newer reading of a generation. One that ended costing less than was quoted gives the rest back.
+  const known = useRef(generations);
+  known.current = generations;
+  const settle = useCallback(
+    (updates: ReadonlyArray<Generation | null>) => {
+      const fresh = updates.filter((update): update is Generation => update !== null);
+      const back = fresh.reduce((total, update) => {
+        const before = known.current.find((entry) => entry.id === update.id);
+        return before && !before.credits_final && update.credits_final ? total + Math.max(0, before.credits_charged - update.credits_charged) : total;
+      }, 0);
+      if (back > 0) add(back);
+      setGenerations((current) => current.map((entry) => fresh.find((update) => update.id === entry.id) ?? entry));
+    },
+    [add],
+  );
+
+  // Work of this medium started before the page was opened is shown again, and followed.
+  const listRef = useRef(listOpenGenerations);
+  useEffect(() => {
+    let gone = false;
+    void listRef.current?.().then((open) => {
+      if (gone) return;
+      const here = open.filter((entry) => entry.request.kind === medium);
+      setGenerations((current) => [...current, ...here.filter((entry) => !current.some((known) => known.id === entry.id))]);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [medium]);
+
   useEffect(() => {
     if (!pending) return;
     const timer = setInterval(async () => {
       const active = generations.filter((entry) => entry.state === "queued" || entry.state === "running");
-      const updates = await Promise.all(active.map((entry) => getRef.current(entry.id)));
-      setGenerations((current) => current.map((entry) => updates.find((update) => update?.id === entry.id) ?? entry));
+      settle(await Promise.all(active.map((entry) => getRef.current(entry.id))));
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [pending, generations]);
+  }, [pending, generations, settle]);
+
+  const cancel = useCallback(
+    async (target: Generation) => {
+      const outcome = await cancelGeneration(target.id);
+      if (!outcome) return;
+      if ("refused" in outcome) {
+        // It started in the meantime. The next reading shows it being made.
+        settle([await getRef.current(target.id)]);
+        return;
+      }
+      settle([outcome.generation]);
+    },
+    [cancelGeneration, settle],
+  );
 
   const generate = useCallback(async () => {
     setSubmitting(true);
     setError(null);
     try {
       const request = requestWithInputs(draft.request, slots, draft.inputs);
-      const created = await Promise.all(Array.from({ length: draft.variants }, () => createGeneration(request)));
+      const outcomes = await Promise.all(Array.from({ length: draft.variants }, () => createGeneration(request)));
+      const created = outcomes.flatMap((outcome) => ("generation" in outcome ? [outcome.generation] : []));
+      const refused = outcomes.find((outcome): outcome is { refused: string } => "refused" in outcome);
       charge(created.reduce((total, entry) => total + entry.credits_charged, 0));
       setGenerations((current) => [...created, ...current]);
+      if (refused) setError(refused.refused);
     } catch {
       setError("That didn’t start. Nothing was charged — try again.");
     } finally {
       setSubmitting(false);
     }
   }, [charge, createGeneration, draft.inputs, draft.request, draft.variants, slots]);
+
+  // The same request again, as a new job. A failed one is never run a second time under its own name.
+  const retry = useCallback(
+    async (source: Generation) => {
+      setError(null);
+      const outcome = await createGeneration(source.request);
+      if ("refused" in outcome) {
+        setError(outcome.refused);
+        return;
+      }
+      charge(outcome.generation.credits_charged);
+      setGenerations((current) => current.map((entry) => (entry.id === source.id ? outcome.generation : entry)));
+    },
+    [charge, createGeneration],
+  );
 
   // Another like this one: its words and settings, and its inputs where this mode has a place for them.
   const reuse = useCallback(
@@ -196,6 +262,8 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
                     key={generation.id}
                     generation={generation}
                     onReuse={reuse}
+                    onCancel={cancel}
+                    onRetry={retry}
                   />
                 ))}
               </AnimatePresence>

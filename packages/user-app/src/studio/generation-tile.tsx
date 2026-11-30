@@ -3,9 +3,9 @@
 import { stillFrom } from "@livepeer/api-client/generation-inputs";
 import type { Generation } from "@livepeer/api-client/types";
 import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
-import { Clapperboard, Download, Play, RotateCcw } from "lucide-react";
+import { Clapperboard, Download, Play, RotateCcw, X } from "lucide-react";
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { MediaStill } from "../media/media-still";
 
@@ -13,6 +13,10 @@ export interface GenerationTileProps {
   generation: Generation;
   onReuse?: (generation: Generation) => void;
   onOpenInStudio?: (generation: Generation) => void;
+  /** Cancels a job that is still waiting. Left out, a waiting tile has no Cancel. */
+  onCancel?: (generation: Generation) => void;
+  /** Makes it again after it failed. */
+  onRetry?: (generation: Generation) => void;
   /** Show the prompt under the tile. */
   caption?: boolean;
 }
@@ -24,11 +28,24 @@ const ASPECT_CLASS: Record<Generation["request"]["aspect"], string> = {
 };
 
 const STATE_LABEL: Record<Generation["state"], string> = {
-  queued: "Waiting for a runner",
+  queued: "Waiting",
   running: "Making it",
   succeeded: "Ready",
   failed: "Didn’t finish",
 };
+
+/** Seconds since a moment, counted on this device while `running`. */
+function useElapsed(since: string, running: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  return Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+}
+
+const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 /** A still waveform for an audio result, drawn from the result's seed. */
 function Waveform({ seed }: { seed: number }) {
@@ -60,10 +77,14 @@ function TileAction({ label, children, onClick }: { label: string; children: Rea
  * One tile from request to result. The frame is there from the start, out of focus and breathing;
  * as the job renders it sharpens into the finished shot. Nothing is swapped out.
  */
-export function GenerationTile({ generation, onReuse, onOpenInStudio, caption = true }: GenerationTileProps) {
+export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, onRetry, caption = true }: GenerationTileProps) {
   const done = generation.state === "succeeded";
-  const blur = done ? 0 : 28 - generation.progress * 20;
-  const percent = Math.round(generation.progress * 100);
+  const failed = generation.state === "failed";
+  const working = !done && !failed;
+  // Whoever runs the job may say how far along it is. The engine doesn't, and nothing is made up in its place.
+  const percent = generation.progress === null ? null : Math.round(generation.progress * 100);
+  const blur = done ? 0 : 28 - (generation.progress ?? 0) * 20;
+  const elapsed = useElapsed(generation.created_at, working);
   const { kind, duration_seconds: duration, resolution } = generation.request;
   const audio = kind === "audio";
   const label = [duration ? `${duration}s` : null, resolution, kind === "image" ? generation.request.aspect : null]
@@ -88,8 +109,8 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, caption = 
         )}
       >
         <div
-          className={cn("absolute inset-0 transition-[filter,transform] duration-700 ease-out-expo", !done && "animate-breathe")}
-          style={{ filter: `blur(${blur}px) saturate(${done ? 1 : 0.7})`, transform: done ? "scale(1)" : "scale(1.12)" }}
+          className={cn("absolute inset-0 transition-[filter,transform] duration-700 ease-out-expo", working && "animate-breathe")}
+          style={{ filter: `blur(${blur}px) saturate(${done ? 1 : failed ? 0.15 : 0.7})`, transform: done ? "scale(1)" : "scale(1.12)" }}
         >
           {/* A shot that starts from an image, such as a character's portrait, shows that frame. */}
           <MediaStill image={stillFrom(generation.inputs)} artwork={generation.artwork} still={!done} eager />
@@ -123,17 +144,48 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, caption = 
               {label}
             </span>
           </>
-        ) : (
-          <div className="absolute inset-x-3 bottom-3 flex items-center gap-2.5" role="status" aria-live="polite">
-            <span className="text-caption font-medium text-white">{STATE_LABEL[generation.state]}</span>
-            <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/20">
-              <span
-                className="block h-full rounded-full bg-white transition-[width] duration-700 ease-out"
-                style={{ width: `${Math.max(4, percent)}%` }}
-              />
-            </span>
-            <span className="w-8 text-right font-mono text-[11px] text-white/80">{percent}%</span>
+        ) : failed ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/35 px-5 text-center" role="status" aria-live="polite">
+            <p className="max-w-[32ch] text-caption font-medium text-white">{generation.failure?.message ?? STATE_LABEL.failed}</p>
+            {onRetry && generation.failure?.code !== "insufficient_credits" && generation.failure?.code !== "account_paused" ? (
+              <button
+                type="button"
+                onClick={() => onRetry(generation)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/90 px-3 text-caption font-medium text-black transition-transform duration-200 ease-out-expo hover:bg-white active:scale-[0.96]"
+              >
+                <RotateCcw className="size-3.5" aria-hidden />
+                Try again
+              </button>
+            ) : null}
           </div>
+        ) : (
+          <>
+            {onCancel && generation.state === "queued" ? (
+              <div className="absolute right-2 top-2">
+                <TileAction label="Cancel" onClick={() => onCancel(generation)}><X className="size-4" /></TileAction>
+              </div>
+            ) : null}
+            {/* The words sit on a shade of their own, so they read over artwork of any brightness. */}
+            <span aria-hidden className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/60 to-transparent" />
+            <div className="absolute inset-x-3 bottom-3 flex flex-col gap-1.5" role="status" aria-live="polite">
+              <div className="flex items-center gap-2.5">
+                <span className="text-caption font-medium text-white">{STATE_LABEL[generation.state]}</span>
+                <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/20">
+                  {percent === null ? (
+                    <span className="block h-full w-1/3 animate-sweep rounded-full bg-white/80" />
+                  ) : (
+                    <span className="block h-full rounded-full bg-white transition-[width] duration-700 ease-out" style={{ width: `${Math.max(4, percent)}%` }} />
+                  )}
+                </span>
+                <span className="text-right font-mono text-[11px] tabular-nums text-white/80">{percent === null ? clock(elapsed) : `${percent}%`}</span>
+              </div>
+              {generation.state === "running" && generation.typical_seconds !== null ? (
+                <span className="text-[11px] text-white/80">About {generation.typical_seconds} seconds. It can’t be stopped now.</span>
+              ) : generation.state === "queued" && onCancel ? (
+                <span className="text-[11px] text-white/80">Cancelling now costs nothing.</span>
+              ) : null}
+            </div>
+          </>
         )}
       </div>
       {caption ? <p className="line-clamp-2 px-0.5 text-caption text-muted-foreground">{generation.request.prompt}</p> : null}

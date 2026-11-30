@@ -1,13 +1,18 @@
 package org.livepeer.app
 
 import org.livepeer.app.api.ApiTransport
+import org.livepeer.app.chat.canRetry
+import org.livepeer.app.chat.inFlight
 import org.livepeer.app.generated.AgentMessageState
 import org.livepeer.app.generated.AgentModel
 import org.livepeer.app.generated.CapabilityLabel
 import org.livepeer.app.generated.Conversation
 import org.livepeer.app.generated.Generation
+import org.livepeer.app.generated.GenerationFailure
+import org.livepeer.app.generated.GenerationFailureCode
 import org.livepeer.app.generated.GenerationState
 import org.livepeer.app.generated.InstanceDescription
+import org.livepeer.app.generated.MediaKind
 import org.livepeer.app.generated.Message
 import org.livepeer.app.generated.Offering
 import org.livepeer.app.generated.PromptStarter
@@ -16,7 +21,9 @@ import org.livepeer.app.generated.SignInMethodName
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -60,6 +67,47 @@ class DecodingTest {
         val generation = fixture("get_generation", Generation.serializer())
         assertNotEquals(GenerationState.Unknown, generation.state)
         assertEquals(3, generation.artwork.hues.size)
+        // The engine reports no percentage, and the price is the quote until the job ends.
+        assertNull(generation.progress)
+        assertEquals(9.0, generation.typicalSeconds!!, 0.0)
+        assertFalse(generation.creditsFinal)
+        assertNull(generation.failure)
+        assertNull(generation.mediaId)
+    }
+
+    @Test
+    fun aGenerationThatFailedSaysWhy() {
+        val failed = fixture("get_generation_failed", Generation.serializer())
+        assertEquals(GenerationState.Failed, failed.state)
+        assertNull(failed.progress)
+        assertEquals(GenerationFailure(GenerationFailureCode.Failed, "It didn’t work. Nothing was charged."), failed.failure)
+        assertTrue(failed.creditsFinal)
+        assertEquals(0.0, failed.creditsCharged, 0.0)
+        assertTrue(failed.canRetry)
+        assertFalse(failed.inFlight)
+    }
+
+    @Test
+    fun aCancelledGenerationIsAFailedOne() {
+        val cancelled = fixture("cancel_generation", Generation.serializer())
+        assertEquals(GenerationState.Failed, cancelled.state)
+        assertEquals(GenerationFailureCode.Cancelled, cancelled.failure?.code)
+        assertNull(cancelled.progress)
+        assertEquals(0.0, cancelled.creditsCharged, 0.0)
+    }
+
+    @Test
+    fun openWorkListsWhatIsStillInFlight() {
+        val open = fixture("list_generations_open", ListSerializer(Generation.serializer()))
+        assertEquals(4, open.size)
+        assertTrue(open.all { it.inFlight })
+        assertEquals(setOf(MediaKind.Video, MediaKind.Image), open.map { it.request.kind }.toSet())
+    }
+
+    @Test
+    fun aFailureCodeFromANewerInstanceDecodesAsUnknown() {
+        val failure = ApiTransport.json.decodeFromString(GenerationFailure.serializer(), """{"code":"held_for_review","message":"Held."}""")
+        assertEquals(GenerationFailureCode.Unknown, failure.code)
     }
 
     @Test

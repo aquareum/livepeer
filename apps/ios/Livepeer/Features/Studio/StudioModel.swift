@@ -53,14 +53,31 @@ final class StudioModel {
     var kind: MediaKind = .video
     private(set) var drafts: [MediaKind: StudioDraft] = [:]
     private(set) var made: [MediaKind: [Generation]] = [:]
+    /// The instance's price for one result of the current draft, once quoted.
+    private(set) var quoted: Quote?
     /// What one result of the current draft costs, once quoted.
-    private(set) var quote: Int?
+    var quote: Int? { quoted.map { Int($0.credits) } }
+    /// False when the instance says the balance doesn't cover one result. Nil until it has said.
+    var affordable: Bool? { quoted?.affordable }
     private(set) var generating = false
+    /// Failed results being made again, so a second tap doesn't start a second job.
+    private var retrying: Set<String> = []
     /// Why the last Generate didn't start, in words for the person.
     var error: String?
+    /// Goes up at sign-out: an answer to a question the last person asked is dropped.
+    private var era = 0
     private let api: API
 
     init(api: API) { self.api = api }
+
+    /// What one person made isn't the next one's to see.
+    func signedOut() {
+        era += 1
+        made = [:]
+        generating = false
+        retrying = []
+        error = nil
+    }
 
     var medium: StudioMedium? { mediums.first { $0.kind == kind } }
 
@@ -156,9 +173,9 @@ final class StudioModel {
 
     /// Reads the price of one result again, after anything that changes it.
     func requote() async {
-        guard let app else { quote = nil; return }
+        guard let app else { quoted = nil; return }
         let draft = self.draft
-        quote = (try? await api.quoteGeneration(kind: kind.rawValue, app: app, durationSeconds: draft.durationSeconds, resolution: draft.resolution)).map { Int($0.credits) }
+        quoted = try? await api.quoteGeneration(kind: kind.rawValue, app: app, durationSeconds: draft.durationSeconds, resolution: draft.resolution)
     }
 
     /// Starts the draft, once per variant. Each result appears at once and renders in place.
@@ -174,31 +191,90 @@ final class StudioModel {
         let ids = { (role: GenerationInputRole) in filled.filter { $0.0 == role }.map(\.1) }
         let references = ids(.reference)
         let (firstFrame, lastFrame, source) = (ids(.firstFrame).first, ids(.lastFrame).first, ids(.source).first)
-        do {
-            let started = try await withThrowingTaskGroup(of: Generation.self) { group in
-                for _ in 0..<draft.variants {
-                    group.addTask { [api] in
-                        try await api.createGeneration(kind: kind.rawValue, app: app, prompt: draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines), aspect: draft.aspect, durationSeconds: draft.durationSeconds, resolution: draft.resolution, firstFrame: firstFrame, lastFrame: lastFrame, references: references.isEmpty ? nil : references, source: source)
+        let prompt = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let asked = era
+        // Each variant is its own request: some may start while another is refused.
+        let outcomes = await withTaskGroup(of: Result<Generation, Error>.self) { group in
+            for _ in 0..<draft.variants {
+                group.addTask { [api] in
+                    do {
+                        return .success(try await api.createGeneration(kind: kind.rawValue, app: app, prompt: prompt, aspect: draft.aspect, durationSeconds: draft.durationSeconds, resolution: draft.resolution, firstFrame: firstFrame, lastFrame: lastFrame, references: references.isEmpty ? nil : references, source: source))
+                    } catch {
+                        return .failure(error)
                     }
                 }
-                var all: [Generation] = []
-                for try await generation in group { all.append(generation) }
-                return all
             }
-            made[kind, default: []].insert(contentsOf: started, at: 0)
-            return true
-        } catch let refused as APIError where refused.code?.hasPrefix("input_") == true {
-            // The instance says which input it couldn't use, in words for the person.
-            self.error = refused.message
-            return false
+            var all: [Result<Generation, Error>] = []
+            for await outcome in group { all.append(outcome) }
+            return all
+        }
+        guard asked == era else { return false }
+        let started = outcomes.compactMap { try? $0.get() }
+        made[kind, default: []].insert(contentsOf: started, at: 0)
+        if let failure = outcomes.lazy.compactMap({ outcome -> Error? in if case .failure(let error) = outcome { error } else { nil } }).first {
+            self.error = Self.words(for: failure)
+        }
+        return !started.isEmpty
+    }
+
+    /// Why a generation didn't start. A refusal the instance explains is shown in its own words: not enough
+    /// credits, too many in flight, an input it couldn't use.
+    static func words(for error: Error) -> String {
+        if let refused = error as? APIError, let code = refused.code, refusals.contains(code) || code.hasPrefix("input_") { return refused.message }
+        return "That didn’t start. Nothing was charged — try again."
+    }
+
+    private static let refusals: Set<String> = ["insufficient_credits", "too_many_in_progress", "not_available"]
+
+    /// Shows work started before the studio was opened, or while the app was away, so it is followed again.
+    func findOpen() async {
+        let asked = era
+        guard let open = try? await api.listGenerations(open: true), asked == era else { return }
+        // Still in flight, so newer than anything finished here: it goes first, in the order the instance lists it.
+        for generation in open.reversed() where !made.values.joined().contains(where: { $0.id == generation.id }) {
+            made[generation.request.kind, default: []].insert(generation, at: 0)
+        }
+    }
+
+    /// Cancels one that is still waiting. One a runner took in the meantime is read again, and shows as being made.
+    func cancel(_ generation: Generation) async {
+        do {
+            settle(try await api.cancelGeneration(id: generation.id))
+        } catch let refused as APIError where refused.code == "already_started" {
+            if let fresh = try? await api.getGeneration(id: generation.id) { settle(fresh) }
         } catch {
-            self.error = "That didn’t start. Nothing was charged — try again."
+            // Still waiting as far as anyone knows: the tile keeps its Cancel.
+        }
+    }
+
+    /// The same request again as a new job, in the failed one's place. A failed job is never run a second time.
+    func retry(_ generation: Generation) async -> Bool {
+        guard generation.canRetry, !retrying.contains(generation.id) else { return false }
+        retrying.insert(generation.id)
+        defer { retrying.remove(generation.id) }
+        error = nil
+        let request = generation.request
+        do {
+            let fresh = try await api.createGeneration(kind: request.kind.rawValue, app: request.app, prompt: request.prompt, aspect: request.aspect == .unknown ? nil : request.aspect.rawValue, durationSeconds: request.durationSeconds, resolution: request.resolution.flatMap { $0 == .unknown ? nil : $0.rawValue }, negativePrompt: request.negativePrompt, firstFrame: request.firstFrame, lastFrame: request.lastFrame, references: request.references, source: request.source)
+            replace(generation.id, with: fresh)
+            return true
+        } catch {
+            self.error = Self.words(for: error)
             return false
         }
     }
 
+    /// Takes a newer reading of a generation, wherever it is shown.
+    private func settle(_ fresh: Generation) { replace(fresh.id, with: fresh) }
+
+    private func replace(_ id: String, with fresh: Generation) {
+        for (kind, generations) in made {
+            if let index = generations.firstIndex(where: { $0.id == id }) { made[kind]?[index] = fresh }
+        }
+    }
+
     /// True while something here is still rendering.
-    var rendering: Bool { made.values.joined().contains { $0.state == .queued || $0.state == .running } }
+    var rendering: Bool { made.values.joined().contains(where: \.inFlight) }
 
     /// Follows what is rendering until it finishes: quick at first, then backing off.
     func follow() async {
@@ -206,10 +282,9 @@ final class StudioModel {
         while !Task.isCancelled, rendering {
             let elapsed = ContinuousClock.now - started
             try? await Task.sleep(for: elapsed < .seconds(10) ? .milliseconds(700) : elapsed < .seconds(30) ? .milliseconds(1500) : elapsed < .seconds(90) ? .seconds(3) : .seconds(5))
-            for (kind, generations) in made {
-                for (index, generation) in generations.enumerated() where generation.state == .queued || generation.state == .running {
-                    if let fresh = try? await api.getGeneration(id: generation.id) { made[kind]?[index] = fresh }
-                }
+            // One that has succeeded or failed is never asked about again.
+            for generation in made.values.joined().filter(\.inFlight) {
+                if let fresh = try? await api.getGeneration(id: generation.id) { settle(fresh) }
             }
         }
     }

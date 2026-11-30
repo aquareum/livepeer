@@ -643,17 +643,26 @@ data class JobFailure(
     @SerialName("reason") val reason: String? = null,
 )
 
-/** An async generation job. Mocked: the engine's async jobs return 501 today. */
+/** An async generation job, as the instance follows it (docs/generation.md). */
 @Serializable
 data class Generation(
     @SerialName("id") val id: String,
     @SerialName("state") val state: GenerationState,
-    @SerialName("progress") val progress: Double,
+    /** How far along it is, from 0 to 1, when whoever runs it says. The engine doesn't, so this is null. */
+    @SerialName("progress") val progress: Double? = null,
+    /** How long a job like this usually takes once it starts, in seconds, when that is known. */
+    @SerialName("typical_seconds") val typicalSeconds: Double? = null,
     /** Exactly what was asked for. */
     @SerialName("request") val request: GenerationRequest,
     /** The request's inputs, each with its title and still. Empty for a job made from words alone. */
     @SerialName("inputs") val inputs: List<GenerationInput>,
+    /** What it costs: the quote while it is in flight, and what was really charged once `credits_final`. */
     @SerialName("credits_charged") val creditsCharged: Double,
+    @SerialName("credits_final") val creditsFinal: Boolean,
+    /** Set when the state is `failed`. A cancelled job is a failed one whose code is `cancelled`. */
+    @SerialName("failure") val failure: GenerationFailure? = null,
+    /** The library item it became, once it has succeeded and been kept. */
+    @SerialName("media_id") val mediaId: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("artwork") val artwork: MockArtwork,
 )
@@ -785,6 +794,36 @@ enum class GenerationInputRole(val value: String) {
         override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("GenerationInputRole", PrimitiveKind.STRING)
         override fun deserialize(decoder: Decoder): GenerationInputRole = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
         override fun serialize(encoder: Encoder, value: GenerationInputRole) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable
+data class GenerationFailure(
+    @SerialName("code") val code: GenerationFailureCode,
+    /** One sentence for the person, saying what happened and whether it cost anything. */
+    @SerialName("message") val message: String,
+)
+
+/** Why a generation didn't finish, in words a tile can branch on. `cancelled` is the person's own doing and cost nothing; `outcome_unknown` is a job that may have been paid for and whose end nobody saw. */
+@Serializable(with = GenerationFailureCode.Serializer::class)
+enum class GenerationFailureCode(val value: String) {
+    Cancelled("cancelled"),
+    NoCapacity("no_capacity"),
+    NotAvailable("not_available"),
+    InsufficientCredits("insufficient_credits"),
+    AccountPaused("account_paused"),
+    Failed("failed"),
+    ResultTooLarge("result_too_large"),
+    ResultLost("result_lost"),
+    OutcomeUnknown("outcome_unknown"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<GenerationFailureCode> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("GenerationFailureCode", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): GenerationFailureCode = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: GenerationFailureCode) = encoder.encodeString(value.value)
     }
 }
 
@@ -1569,6 +1608,10 @@ data class PromptStarter(
 @Serializable
 data class Quote(
     @SerialName("credits") val credits: Double,
+    /** The price is an estimate: the capability is charged by the time it takes. */
+    @SerialName("approximate") val approximate: Boolean,
+    /** Whether the account's balance covers it now. */
+    @SerialName("affordable") val affordable: Boolean,
 )
 
 @Serializable(with = ShowcaseItemAspect.Serializer::class)

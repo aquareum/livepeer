@@ -201,13 +201,13 @@ describe("conversations (mock agent)", () => {
   });
 });
 
-/** An engine that offers one language app and answers every chat job with `answer`. */
-function engine(answer: string | (() => Response)) {
+/** An engine that offers a language app and what `apps` names beside it, and answers every chat job with `answer`. */
+function engine(answer: string | (() => Response), apps: string[] = ["chat", "text-to-image", "image-to-video"]) {
   const jobs: Array<{ authorization: string | null; body: { app: string; path: string; payload: { messages: Array<{ role: string; content: string }> } } }> = [];
   const fetcher = vi.fn(async (url: URL | string, init?: RequestInit) => {
     const path = new URL(String(url)).pathname;
     if (path === "/v1/offerings") {
-      return Response.json([{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "2026-11-28T00:00:00Z" }]);
+      return Response.json(apps.map((app) => ({ app, modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "2026-11-28T00:00:00Z" })));
     }
     if (path === "/v1/jobs") {
       jobs.push({ authorization: new Headers(init?.headers).get("authorization"), body: JSON.parse(String(init?.body)) });

@@ -1,18 +1,68 @@
 import SwiftUI
 
+extension Generation {
+    /// Still waiting or being made: the only states worth asking the instance about again.
+    var inFlight: Bool { state == .queued || state == .running }
+
+    /// Whether making it again could help. Out of credits and a paused account need something else first.
+    var canRetry: Bool {
+        guard state == .failed else { return false }
+        return failure?.code != .insufficientCredits && failure?.code != .accountPaused
+    }
+}
+
+/// What a tile says while its job is in flight. Nothing here is made up: the instance says which state it
+/// is in, the phone counts the time, and a percentage shows only if whoever runs the job reports one.
+struct TileStatus: Equatable {
+    /// "Waiting" or "Making it".
+    var label: String
+    /// The time so far as m:ss, or the percentage when there is one. Nil before the job has been read.
+    var reading: String?
+    /// The line under it: how long it usually takes, or that cancelling is free.
+    var note: String?
+
+    /// Nil once the job has ended.
+    static func of(_ generation: Generation?, now: Date, cancellable: Bool) -> TileStatus? {
+        guard let generation else { return TileStatus(label: "Waiting") }
+        guard generation.inFlight else { return nil }
+        let reading = generation.progress.map { "\(Int(($0 * 100).rounded()))%" } ?? clock(elapsed(since: generation.createdAt, now: now))
+        if generation.state == .queued {
+            return TileStatus(label: "Waiting", reading: reading, note: cancellable ? "Cancelling now costs nothing." : nil)
+        }
+        let typical = generation.typicalSeconds.map { Int($0.rounded()) }
+        return TileStatus(label: "Making it", reading: reading, note: typical.map { "About \($0) \($0 == 1 ? "second" : "seconds"). It can’t be stopped now." })
+    }
+
+    /// Whole seconds since the instance took the request, counted on this phone. Never negative, whatever the clocks say.
+    static func elapsed(since stamp: String, now: Date) -> Int {
+        let made = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(stamp)) ?? (try? Date.ISO8601FormatStyle().parse(stamp))
+        return made.map { max(0, Int(now.timeIntervalSince($0))) } ?? 0
+    }
+
+    static func clock(_ seconds: Int) -> String {
+        "\(seconds / 60):\(String(format: "%02d", seconds % 60))"
+    }
+}
+
 /// A result is one tile from request to finish: present from the start, soft and breathing while it
-/// renders, then the same tile sharpens. Finishing is marked once, with a green ring and a tap.
+/// waits and is made, then the same tile sharpens. Finishing is marked once, with a green ring and a tap.
+/// One that didn't finish says why, in the instance's words.
 struct GenerationTile: View {
     /// Nil until the first read of the job: the tile is already there, at the requested shape.
     let generation: Generation?
     let aspect: String
+    /// Cancels a job that is still waiting. Left out, a waiting tile has no Cancel.
+    var cancel: ((Generation) -> Void)?
+    /// Makes it again after it failed. Left out, a failed tile only says why.
+    var retry: ((Generation) -> Void)?
     @State private var settled = false
     @State private var ring = false
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var rendering: Bool { generation.map { $0.state == .queued || $0.state == .running } ?? true }
+    private var rendering: Bool { generation?.inFlight ?? true }
     private var failed: Bool { generation?.state == .failed }
+    private var cancellable: Bool { cancel != nil && generation?.state == .queued }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.media, style: .continuous)
@@ -24,13 +74,14 @@ struct GenerationTile: View {
                     MediaStill(image: generation.inputStill, artwork: generation.artwork)
                         .blur(radius: rendering ? 18 : 0)
                         .saturation(failed ? 0 : 1)
-                        .opacity(failed ? 0.35 : 1)
+                        .opacity(failed ? 0.2 : 1)
+                        .background(palette.card)
                 } else {
                     palette.card
                 }
             }
             .breathing(rendering)
-            .overlay(alignment: .bottomLeading) { caption.padding(10) }
+            .overlay(alignment: .bottom) { caption }
             .clipShape(shape)
             .overlay(shape.strokeBorder(palette.hairline, lineWidth: 1))
             .overlay(shape.strokeBorder(palette.brand, lineWidth: 2).opacity(ring ? 1 : 0))
@@ -44,17 +95,85 @@ struct GenerationTile: View {
             }
             .accessibilityElement()
             .accessibilityLabel(label)
+            // The controls sit over the tile and are read on their own, after it.
+            .overlay(alignment: .topTrailing) { if cancellable, let generation { cancelButton(generation) } }
+            .overlay(alignment: .bottom) { if failed, let generation, generation.canRetry, let retry { retryButton(generation, retry) } }
     }
 
     @ViewBuilder private var caption: some View {
         if failed {
-            tag("Didn't render")
+            // Not footage any more: the reason is set in the page's own ink, so it reads in both themes.
+            Text(generation?.failure?.message ?? "Didn’t finish")
+                .text(.caption, weight: .medium)
+                .foregroundStyle(palette.foreground)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.85)
+                .padding(.horizontal, 14)
+                // Room for Try again under the words, when it is offered.
+                .padding(.bottom, generation?.canRetry == true && retry != nil ? 44 : 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if rendering {
-            tag(generation.map { $0.state == .queued ? "Queued" : "\(Int(($0.progress * 100).rounded()))%" } ?? "Queued")
-                .contentTransition(.numericText())
+            TimelineView(.periodic(from: .now, by: 1)) { moment in
+                if let status = TileStatus.of(generation, now: moment.date, cancellable: cancellable) { progress(status) }
+            }
         } else if let seconds = generation?.request.durationSeconds {
-            tag("\(Int(seconds))s")
+            tag("\(Int(seconds))s").padding(10).frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func progress(_ status: TileStatus) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(status.label).text(.caption, weight: .medium)
+                Spacer(minLength: 0)
+                if let reading = status.reading {
+                    Text(reading).text(.caption, mono: true).monospacedDigit().opacity(0.85).contentTransition(.numericText())
+                }
+            }
+            if let note = status.note {
+                Text(note).text(.caption).opacity(0.75).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .padding(.top, 28)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // The picture under it is soft and may be pale: a shade keeps the words readable.
+        .background(LinearGradient(colors: [.black.opacity(0), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+    }
+
+    private func cancelButton(_ generation: Generation) -> some View {
+        Button { cancel?(generation) } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(.black.opacity(0.45), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressStyle(round: true))
+        .padding(2)
+        .accessibilityLabel("Cancel")
+        .accessibilityHint("Cancelling now costs nothing")
+    }
+
+    private func retryButton(_ generation: Generation, _ retry: @escaping (Generation) -> Void) -> some View {
+        Button { retry(generation) } label: {
+            Label("Try again", systemImage: "arrow.counterclockwise")
+                .labelStyle(.titleAndIcon)
+                .text(.caption, weight: .medium)
+                .foregroundStyle(palette.foreground)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(palette.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(palette.border, lineWidth: 1))
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .padding(.bottom, 6)
     }
 
     private func tag(_ text: String) -> some View {
@@ -70,8 +189,9 @@ struct GenerationTile: View {
 
     /// What a screen reader says for the tile. A video is a shot; a picture and a piece of audio are called
     /// what they are, since the agent makes those too. Before the job has been read, nobody knows which.
+    /// A percentage is said only when there is one.
     static func spokenLabel(for generation: Generation?) -> String {
-        guard let generation else { return "Queued" }
+        guard let generation else { return "Waiting" }
         let (name, this) = switch generation.request.kind {
         case .image: ("Picture", "This picture")
         case .audio: ("Audio", "This audio")
@@ -79,8 +199,10 @@ struct GenerationTile: View {
         }
         switch generation.state {
         case .succeeded: return "\(name): \(generation.request.prompt)"
-        case .failed: return "\(this) didn't render"
-        default: return "\(name), rendering, \(Int((generation.progress * 100).rounded())) percent"
+        case .failed: return generation.failure.map { "\(this) didn’t finish. \($0.message)" } ?? "\(this) didn’t finish"
+        case .queued: return "\(name), waiting"
+        default:
+            return generation.progress.map { "\(name), being made, \(Int(($0 * 100).rounded())) percent" } ?? "\(name), being made"
         }
     }
 }

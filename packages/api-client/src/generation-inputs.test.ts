@@ -1,6 +1,7 @@
 import { memoryStorage } from "@livepeer/storage/memory";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { forgetStoredGenerations } from "./mock/store";
 import { InputRefused, createApiClient, createMediaStore, createMockProvider, memoryUploadRecords, type GenerationRequest, type MediaItem, type MediaStore } from "./index";
 
 const provider = createMockProvider();
@@ -28,6 +29,8 @@ const image = (more: Partial<GenerationRequest> = {}): GenerationRequest => ({ k
 const refused = (code: InputRefused["code"]) => expect.objectContaining({ name: "InputRefused", code });
 
 describe("a generation's inputs", () => {
+  beforeEach(forgetStoredGenerations);
+
   it("records a first and last frame by library id, and describes each for a tile", async () => {
     const { media, storage } = setup();
     const api = clientFor(media);

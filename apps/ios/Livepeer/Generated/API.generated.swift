@@ -111,20 +111,30 @@ struct API: Sendable {
         try await transport.send("GET", "/studio", query: [:], body: nil)
     }
 
-    /// What one result of a generation would cost in credits, before starting it.
+    /// What one result of a generation would cost in credits, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.
     /// Open to guests.
     func quoteGeneration(kind: String, app: String, durationSeconds: Double? = nil, resolution: String? = nil) async throws -> Quote {
         try await transport.send("GET", "/generations/quote", query: ["kind": .string(kind), "app": .string(app), "duration_seconds": durationSeconds.map { .number($0) }, "resolution": resolution.map { .string($0) }], body: nil)
     }
 
-    /// Generate a video, image or audio clip. Returns a job to poll with get_generation. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.
+    /// Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused with insufficient_credits when the balance doesn't cover it and too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.
     func createGeneration(kind: String, app: String, prompt: String, aspect: String? = nil, durationSeconds: Double? = nil, resolution: String? = nil, negativePrompt: String? = nil, firstFrame: String? = nil, lastFrame: String? = nil, references: [String]? = nil, source: String? = nil) async throws -> Generation {
         try await transport.send("POST", "/generations", query: [:], body: ["kind": .string(kind), "app": .string(app), "prompt": .string(prompt), "aspect": aspect.map { .string($0) }, "duration_seconds": durationSeconds.map { .number($0) }, "resolution": resolution.map { .string($0) }, "negative_prompt": negativePrompt.map { .string($0) }, "first_frame": firstFrame.map { .string($0) }, "last_frame": lastFrame.map { .string($0) }, "references": references.map { .array($0.map { .string($0) }) }, "source": source.map { .string($0) }])
     }
 
-    /// Check a generation's state and progress.
+    /// List the account's generations, newest first. Pass open to list only those still waiting or being made, which is how a client finds work it started before it was closed.
+    func listGenerations(open: Bool? = nil) async throws -> [Generation] {
+        try await transport.send("GET", "/generations", query: ["open": open.map { .bool($0) }], body: nil)
+    }
+
+    /// Check a generation. It is queued, then running, then succeeded with the library item it became (media_id) or failed with why (failure). progress is null unless whoever runs the job reports it.
     func getGeneration(id: String) async throws -> Generation {
         try await transport.send("GET", "/generations/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
+    /// Cancel a generation that is still waiting. Nothing is charged. One that is already being made can't be stopped and answers 409 already_started.
+    func cancelGeneration(id: String) async throws -> Generation {
+        try await transport.send("POST", "/generations/\(APITransport.escape(id))/cancel", query: [:], body: nil)
     }
 
     /// List the user's conversations with the agent, newest first.

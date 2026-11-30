@@ -1,14 +1,19 @@
 package org.livepeer.app.studio
 
 import org.livepeer.app.api.ApiError
+import org.livepeer.app.api.attempt
+import org.livepeer.app.chat.canRetry
+import org.livepeer.app.chat.inFlight
 import org.livepeer.app.generated.Api
 import org.livepeer.app.generated.Generation
 import org.livepeer.app.generated.GenerationInputRole
 import org.livepeer.app.generated.MediaItem
 import org.livepeer.app.generated.StudioSlot
 import org.livepeer.app.generated.StudioSlotAccepts
-import org.livepeer.app.generated.GenerationState
+import org.livepeer.app.generated.GenerationRequestAspect
+import org.livepeer.app.generated.GenerationRequestResolution
 import org.livepeer.app.generated.MediaKind
+import org.livepeer.app.generated.Quote
 import org.livepeer.app.generated.StudioMedium
 import org.livepeer.app.generated.StudioMode
 import kotlinx.coroutines.CancellationException
@@ -61,8 +66,8 @@ data class StudioState(
     val kind: MediaKind = MediaKind.Video,
     val drafts: Map<MediaKind, StudioDraft> = emptyMap(),
     val made: Map<MediaKind, List<Generation>> = emptyMap(),
-    /** What one result of the current draft costs, once quoted. */
-    val quote: Int? = null,
+    /** The instance's price for one result of the current draft, once quoted. */
+    val quoted: Quote? = null,
     val generating: Boolean = false,
     /** Which slot a file from the phone is on its way to, while it is. */
     val sending: Int? = null,
@@ -87,8 +92,32 @@ data class StudioState(
     /** The draft with a slot filled, or emptied with null. */
     fun withInput(index: Int, item: MediaItem?): StudioDraft =
         if (index !in slots.indices) draft else draft.copy(inputs = slots.indices.map { if (it == index) item else draft.inputs.getOrNull(it) })
+    /** What one result of the current draft costs, once quoted. */
+    val quote: Int? get() = quoted?.credits?.toInt()
     val cost: Int? get() = quote?.let { it * draft.variants }
-    val rendering: Boolean get() = made.values.flatten().any { it.state == GenerationState.Queued || it.state == GenerationState.Running }
+    val rendering: Boolean get() = made.values.flatten().any { it.inFlight }
+
+    /**
+     * Whether a balance doesn't cover the draft. The instance's quote says so for one result; the count of
+     * variants is checked here.
+     */
+    fun short(balance: Double?): Boolean = quoted?.affordable == false || (cost != null && balance != null && cost!! > balance)
+
+    /** With work that was started elsewhere, or before the app closed. Still in flight, so it goes before anything finished here, in the order the instance lists it. */
+    fun withOpen(open: List<Generation>): StudioState {
+        val known = made.values.flatten().mapTo(mutableSetOf()) { it.id }
+        return copy(made = open.filter { it.id !in known }.groupBy { it.request.kind }.entries.fold(made) { all, (kind, found) -> all + (kind to found + all[kind].orEmpty()) })
+    }
+
+    /** With newer readings of what is shown. One that has ended stays ended, whatever order the answers arrive in. */
+    fun settled(fresh: List<Generation>): StudioState {
+        val byId = fresh.associateBy { it.id }
+        return copy(made = made.mapValues { (_, list) -> list.map { old -> byId[old.id]?.takeIf { old.inFlight || !it.inFlight } ?: old } })
+    }
+
+    /** With a new job in a failed one's place. */
+    fun replaced(id: String, fresh: Generation): StudioState =
+        copy(made = made.mapValues { (_, list) -> list.filterNot { it.id == fresh.id }.map { if (it.id == id) fresh else it } })
 
     /** The studio as the instance offers it. The operator may have taken a medium out: then it opens one that's offered. */
     fun loaded(mediums: List<StudioMedium>): StudioState {
@@ -115,6 +144,10 @@ data class StudioState(
 class StudioModel(private val api: Api) {
     private val _state = MutableStateFlow(StudioState())
     val state: StateFlow<StudioState> = _state
+    /** Failed results being made again, so a second tap doesn't start a second job. */
+    private val retrying = mutableSetOf<String>()
+    /** Goes up when the app works in another account: an answer to a question asked in the last one is dropped. */
+    @Volatile private var era = 0
 
     suspend fun load() {
         try {
@@ -129,7 +162,10 @@ class StudioModel(private val api: Api) {
     }
 
     /** The app now works in another account: what was made in the last one isn't this one's to show. */
-    fun switchedAccount() = _state.update { it.copy(made = emptyMap(), generating = false, error = null) }
+    fun switchedAccount() {
+        era += 1
+        _state.update { it.copy(made = emptyMap(), generating = false, error = null) }
+    }
 
     fun choose(kind: MediaKind) = _state.update { it.copy(kind = kind, error = null) }
 
@@ -170,9 +206,9 @@ class StudioModel(private val api: Api) {
     /** Reads the price of one result again, after anything that changes it. */
     suspend fun requote() {
         val state = _state.value
-        val app = state.app ?: return _state.update { it.copy(quote = null) }
-        val quote = runCatching { api.quoteGeneration(state.kind.value, app, state.draft.durationSeconds, state.draft.resolution) }.getOrNull()
-        _state.update { it.copy(quote = quote?.credits?.toInt()) }
+        val app = state.app ?: return _state.update { it.copy(quoted = null) }
+        val quoted = attempt { api.quoteGeneration(state.kind.value, app, state.draft.durationSeconds, state.draft.resolution) }
+        _state.update { it.copy(quoted = quoted) }
     }
 
     /** Starts the draft, once per variant. Each result appears at once and renders in place. */
@@ -186,27 +222,81 @@ class StudioModel(private val api: Api) {
         // Each input goes by its library id, under what its slot is for.
         val filled = state.slots.mapIndexedNotNull { index, slot -> draft.inputs.getOrNull(index)?.let { slot.role to it.id } }
         val ids = { role: GenerationInputRole -> filled.filter { it.first == role }.map { it.second } }
-        return try {
-            val started = coroutineScope {
+        val asked = era
+        try {
+            // Each variant is its own request: some may start while another is refused.
+            val outcomes = coroutineScope {
                 (1..draft.variants).map {
                     async {
-                        api.createGeneration(
-                            kind.value, app, draft.prompt.trim(), draft.aspect, draft.durationSeconds, draft.resolution,
-                            firstFrame = ids(GenerationInputRole.FirstFrame).firstOrNull(), lastFrame = ids(GenerationInputRole.LastFrame).firstOrNull(),
-                            references = ids(GenerationInputRole.Reference).ifEmpty { null }, source = ids(GenerationInputRole.Source).firstOrNull(),
-                        )
+                        try {
+                            Result.success(
+                                api.createGeneration(
+                                    kind.value, app, draft.prompt.trim(), draft.aspect, draft.durationSeconds, draft.resolution,
+                                    firstFrame = ids(GenerationInputRole.FirstFrame).firstOrNull(), lastFrame = ids(GenerationInputRole.LastFrame).firstOrNull(),
+                                    references = ids(GenerationInputRole.Reference).ifEmpty { null }, source = ids(GenerationInputRole.Source).firstOrNull(),
+                                ),
+                            )
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            Result.failure(error)
+                        }
                     }
                 }.awaitAll()
             }
-            _state.update { it.copy(generating = false, made = it.made + (kind to started + it.made[kind].orEmpty())) }
+            if (asked != era) return false
+            val started = outcomes.mapNotNull { it.getOrNull() }
+            val why = outcomes.firstNotNullOfOrNull { it.exceptionOrNull() }?.let(::words)
+            // Open work may have been read meanwhile, and one of these with it: each is shown once.
+            _state.update { it.copy(made = it.made + (kind to (started + it.made[kind].orEmpty()).distinctBy { made -> made.id }), error = why) }
+            return started.isNotEmpty()
+        } finally {
+            if (asked == era) _state.update { it.copy(generating = false) }
+        }
+    }
+
+    /** Shows work started before the studio was opened, or while the app was away, so it is followed again. */
+    suspend fun findOpen() {
+        val asked = era
+        val open = attempt { api.listGenerations(open = true) } ?: return
+        if (asked == era) _state.update { it.withOpen(open) }
+    }
+
+    /** Cancels one that is still waiting. One a runner took in the meantime is read again, and shows as being made. */
+    suspend fun cancel(generation: Generation) {
+        val fresh = try {
+            api.cancelGeneration(generation.id)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // Anything else: still waiting as far as anyone knows, and the tile keeps its Cancel.
+            if ((error as? ApiError)?.code != "already_started") return
+            attempt { api.getGeneration(generation.id) } ?: return
+        }
+        _state.update { it.settled(listOf(fresh)) }
+    }
+
+    /** The same request again as a new job, in the failed one's place. A failed job is never run a second time. */
+    suspend fun retry(generation: Generation): Boolean {
+        if (!generation.canRetry || !retrying.add(generation.id)) return false
+        _state.update { it.copy(error = null) }
+        val request = generation.request
+        return try {
+            val fresh = api.createGeneration(
+                request.kind.value, request.app, request.prompt,
+                request.aspect.takeIf { it != GenerationRequestAspect.Unknown }?.value, request.durationSeconds,
+                request.resolution?.takeIf { it != GenerationRequestResolution.Unknown }?.value, request.negativePrompt,
+                firstFrame = request.firstFrame, lastFrame = request.lastFrame, references = request.references, source = request.source,
+            )
+            _state.update { it.replaced(generation.id, fresh) }
             true
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            // The instance says which input it couldn't use, in words for the person.
-            val why = (error as? ApiError)?.takeIf { it.code?.startsWith("input_") == true }?.message
-            _state.update { it.copy(generating = false, error = why ?: "That didn’t start. Nothing was charged — try again.") }
+            _state.update { it.copy(error = words(error)) }
             false
+        } finally {
+            retrying.remove(generation.id)
         }
     }
 
@@ -216,12 +306,27 @@ class StudioModel(private val api: Api) {
         while (_state.value.rendering) {
             val elapsed = started.elapsedNow()
             delay(if (elapsed < 10.seconds) 700.milliseconds else if (elapsed < 30.seconds) 1500.milliseconds else if (elapsed < 90.seconds) 3.seconds else 5.seconds)
-            val pending = _state.value.made.values.flatten().filter { it.state == GenerationState.Queued || it.state == GenerationState.Running }
-            val fresh = coroutineScope { pending.map { async { runCatching { api.getGeneration(it.id) }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.id }
-            _state.update { state -> state.copy(made = state.made.mapValues { (_, list) -> list.map { fresh[it.id] ?: it } }) }
+            // One that has succeeded or failed is never asked about again.
+            val pending = _state.value.made.values.flatten().filter { it.inFlight }
+            val fresh = coroutineScope { pending.map { async { attempt { api.getGeneration(it.id) } } }.awaitAll() }.filterNotNull()
+            _state.update { it.settled(fresh) }
         }
     }
 
     /** Puts a result's words back in the draft, to change and try again. */
     fun reuse(generation: Generation) = setDraft(_state.value.draft.copy(prompt = generation.request.prompt))
+
+    companion object {
+        private val refusals = setOf("insufficient_credits", "too_many_in_progress", "not_available")
+
+        /**
+         * Why a generation didn't start. A refusal the instance explains is shown in its own words: not enough
+         * credits, too many in flight, an input it couldn't use.
+         */
+        fun words(error: Throwable): String {
+            val refused = error as? ApiError
+            val code = refused?.code
+            return if (code != null && (code in refusals || code.startsWith("input_"))) refused.message else "That didn’t start. Nothing was charged — try again."
+        }
+    }
 }

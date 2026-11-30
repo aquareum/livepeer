@@ -740,16 +740,25 @@ struct JobFailure: Codable, Sendable, Hashable {
     }
 }
 
-/// An async generation job. Mocked: the engine's async jobs return 501 today.
+/// An async generation job, as the instance follows it (docs/generation.md).
 struct Generation: Codable, Sendable, Hashable {
     var id: String
     var state: GenerationState
-    var progress: Double
+    /// How far along it is, from 0 to 1, when whoever runs it says. The engine doesn't, so this is null.
+    var progress: Double?
+    /// How long a job like this usually takes once it starts, in seconds, when that is known.
+    var typicalSeconds: Double?
     /// Exactly what was asked for.
     var request: GenerationRequest
     /// The request's inputs, each with its title and still. Empty for a job made from words alone.
     var inputs: [GenerationInput]
+    /// What it costs: the quote while it is in flight, and what was really charged once `credits_final`.
     var creditsCharged: Double
+    var creditsFinal: Bool
+    /// Set when the state is `failed`. A cancelled job is a failed one whose code is `cancelled`.
+    var failure: GenerationFailure?
+    /// The library item it became, once it has succeeded and been kept.
+    var mediaId: String?
     var createdAt: String
     var artwork: MockArtwork
 
@@ -757,9 +766,13 @@ struct Generation: Codable, Sendable, Hashable {
         case id
         case state
         case progress
+        case typicalSeconds = "typical_seconds"
         case request
         case inputs
         case creditsCharged = "credits_charged"
+        case creditsFinal = "credits_final"
+        case failure
+        case mediaId = "media_id"
         case createdAt = "created_at"
         case artwork
     }
@@ -883,6 +896,31 @@ enum GenerationInputRole: String, Codable, Sendable, Hashable, CaseIterable {
     case lastFrame = "last_frame"
     case reference = "reference"
     case source = "source"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+struct GenerationFailure: Codable, Sendable, Hashable {
+    var code: GenerationFailureCode
+    /// One sentence for the person, saying what happened and whether it cost anything.
+    var message: String
+}
+
+/// Why a generation didn't finish, in words a tile can branch on. `cancelled` is the person's own doing and cost nothing; `outcome_unknown` is a job that may have been paid for and whose end nobody saw.
+enum GenerationFailureCode: String, Codable, Sendable, Hashable, CaseIterable {
+    case cancelled = "cancelled"
+    case noCapacity = "no_capacity"
+    case notAvailable = "not_available"
+    case insufficientCredits = "insufficient_credits"
+    case accountPaused = "account_paused"
+    case failed = "failed"
+    case resultTooLarge = "result_too_large"
+    case resultLost = "result_lost"
+    case outcomeUnknown = "outcome_unknown"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
 
@@ -1839,6 +1877,10 @@ struct PromptStarter: Codable, Sendable, Hashable {
 /// What one result of a draft would cost.
 struct Quote: Codable, Sendable, Hashable {
     var credits: Double
+    /// The price is an estimate: the capability is charged by the time it takes.
+    var approximate: Bool
+    /// Whether the account's balance covers it now.
+    var affordable: Bool
 }
 
 enum ShowcaseItemAspect: String, Codable, Sendable, Hashable, CaseIterable {

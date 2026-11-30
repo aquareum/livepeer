@@ -4,7 +4,7 @@ import { quoteCredits, type AppModel, type Offering } from "@livepeer/api-client
 import { StudioScreen, type Medium } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
-import { createGenerationAction, getGenerationAction, listMediaAction } from "@/lib/actions";
+import { cancelGenerationAction, createGenerationAction, getGenerationAction, listMediaAction, listOpenGenerationsAction } from "@/lib/actions";
 import { uploadFile } from "@/lib/upload";
 
 export function Studio({ medium, offerings, withdrawn, models, initialPrompt, signedIn }: { medium: Medium; offerings: Offering[]; withdrawn: string[]; models: AppModel[]; initialPrompt: string; signedIn: boolean }) {
@@ -22,6 +22,8 @@ export function Studio({ medium, offerings, withdrawn, models, initialPrompt, si
       quote={quoteCredits}
       createGeneration={createGenerationAction}
       getGeneration={getGenerationAction}
+      cancelGeneration={cancelGenerationAction}
+      {...(signedIn ? { listOpenGenerations: listOpenGenerationsAction } : {})}
     />
   );
 }
