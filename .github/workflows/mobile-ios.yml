@@ -130,14 +130,15 @@ jobs:
       # --disabledJob` looks like the way to do this, but the services start all the same.
       #
       # A pull request reads the copy the daily run on main keeps. With none, because the runner image brought a new
-      # device or a new build of the iOS runtime, a run prepares its own. Change the v in the key with the list.
+      # device or a new build of the iOS runtime, it tests on the device as it comes, which is slower, and the next
+      # daily or manual run prepares one, which takes about eight minutes. Change the v in the key with the list.
       - name: Choose a simulator
         run: |
           read -r SIMULATOR RUNTIME < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .key as $runtime | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($runtime)"][0]')
           BUILD=$(xcrun simctl list runtimes -j | jq -r --arg id "$RUNTIME" '.runtimes[] | select(.identifier == $id) | .buildversion')
           echo "SIMULATOR=$SIMULATOR" >> "$GITHUB_ENV"
           echo "SIMULATOR_DATA=$HOME/Library/Developer/CoreSimulator/Devices/$SIMULATOR/data" >> "$GITHUB_ENV"
-          echo "SIMULATOR_KEY=prepared-simulator-$RUNTIME-$BUILD-$SIMULATOR-v2" >> "$GITHUB_ENV"
+          echo "SIMULATOR_KEY=prepared-simulator-$RUNTIME-$BUILD-$SIMULATOR-v3" >> "$GITHUB_ENV"
       - name: Put back the prepared simulator
         id: prepared
         uses: actions/cache/restore@v4
@@ -147,10 +148,10 @@ jobs:
       # Spotlight on the Mac indexes everything the job writes.
       - name: Switch off Spotlight
         run: sudo mdutil -a -i off > /dev/null
-      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
-      # whole screen on every frame, and the runner has little to draw it with.
+      # One job prepares it and the other tests on the device as it comes.
       - name: Prepare a simulator
-        if: steps.prepared.outputs.cache-hit != 'true'
+        id: prepare
+        if: steps.prepared.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && strategy.job-index == 0
         env:
           UNUSED: >-
             amsengagementd apsd calaccessd callservicesd chronod diagnosticd duetexpertd healthappd healthd homed
@@ -160,7 +161,6 @@ jobs:
           xcrun simctl boot "$SIMULATOR"
           xcrun simctl bootstatus "$SIMULATOR" > /dev/null
           for service in $UNUSED; do xcrun simctl spawn "$SIMULATOR" launchctl disable "system/com.apple.$service"; done
-          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
           xcrun simctl shutdown "$SIMULATOR"
           xcrun simctl boot "$SIMULATOR"
           xcrun simctl bootstatus "$SIMULATOR" > /dev/null
@@ -172,7 +172,7 @@ jobs:
           done
           xcrun simctl shutdown "$SIMULATOR"
       - name: Keep the prepared simulator for later runs
-        if: steps.prepared.outputs.cache-hit != 'true' && strategy.job-index == 0
+        if: steps.prepare.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.SIMULATOR_DATA }}
@@ -212,8 +212,12 @@ jobs:
         run: xcrun simctl boot "$SIMULATOR"
       - name: Fetch the app and its tests
         run: bash "$RUNNER_TEMP/fetch.sh" tests Build
-      - name: Wait for the simulator
-        run: xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
+      # whole screen on every frame, and the runner has little to draw it with.
+      - name: Wait for the simulator, and turn on Reduce Motion
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
       # Nothing keeps the result bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute).
       - name: Test
         run: >-
