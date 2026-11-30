@@ -152,7 +152,7 @@ export function mockCostSummary(start: string, end: string): CostSummary {
   const totals = empty();
   const byApp = new Map<string, Record<CostClass, number>>();
   for (const job of jobs) {
-    const cls: CostClass = job.state === "running" ? "pending" : job.state === "failed" ? "failed_after_payment" : "delivered";
+    const cls: CostClass = job.state === "running" ? "pending" : job.state === "failed" ? "failed_after_payment" : job.state === "uncertain" ? "uncertain" : "delivered";
     const usd = mockWholesale(job);
     totals[cls] += usd;
     const row = byApp.get(job.app) ?? empty();

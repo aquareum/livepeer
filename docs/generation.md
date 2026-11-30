@@ -252,7 +252,7 @@ after a picture, and corrects the table.
 | `failed`, runner error or timeout, paid | The same | `failed` | Yes | Yes |
 | `failed`, `result_not_stored` | "The result was too large to keep" | `result_too_large` | Yes | Yes |
 | `succeeded`, then not collected in time | "The result was lost" | `result_lost` | Yes | Yes |
-| `uncertain` | "We couldn't confirm what happened. You may have been charged." | `outcome_unknown` | Maybe | No, the operator decides |
+| `uncertain` | "We couldn't confirm what happened. You may have been charged.", then "2 credits were charged." once the engine has settled the cost | `outcome_unknown` | Maybe | No, the operator decides |
 
 Try again makes a new generation with a new id. It never reuses a paid job's reference.
 
@@ -442,9 +442,13 @@ to set there. This plan leaves them at the defaults.
   library, cancelling, and finding work again after the app was closed all worked with no app code changed.
   The run found that a job which had finished but not been read still took one of the four places. A full
   list is now asked about before a fifth is refused.
-- **Not checked.** No real runner has been asked for a picture. The Railway engine's offerings and its
-  runner's description have not been read. The description recorded on 17 November declares
-  `openai.images.v1`.
+- **The first paid picture, 30 November.** One job on Railway, approved by the owner. The studio read the
+  runner's description, quoted 2 credits and submitted it. The one `text-to-image` runner answered 502 after 19
+  seconds with payment sent, so the job ended `uncertain` and no picture came of it. It cost $0.0200207. The
+  price an offering carries is what the runner registered in dollars, and the fee is paid in ether, so the
+  two differ slightly. What a job took is therefore said to the nearest credit, and at least one, where the
+  quote still rounds up. The console's costs and overview left unconfirmed fees out and now count them.
+- **Not checked.** No real runner's answer has been read, and nothing has been written to Railway's bucket.
 - Deleting a picture deletes its generation record, and with it the prompt. A generation that failed has no
   library item to delete, so its record stays until the account is deleted. Slice 3's round should remove
   those after 30 days.

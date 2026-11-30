@@ -54,6 +54,16 @@ describe("operator client, token use", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).tenant_id).toBeUndefined();
   });
 
+  it("counts what was paid for unconfirmed work as a cost", async () => {
+    const fees = (usd: string) => ({ fee_eth: "0", fee_usd: usd, row_count: 1 });
+    const summary = { start: "", end: "", by_class: { delivered: fees("0.10"), failed_after_payment: fees("0.02"), uncertain: fees("0.03"), pending: fees("0") }, jobs_with_cost: 3, jobs_pending: 0, by_app: {} };
+    vi.stubGlobal("fetch", vi.fn(async (url: URL | string) => new Response(JSON.stringify(String(url).includes("/v1/costs/summary") ? summary : []), { status: 200 })));
+    const client = createOperatorClient({ engine, provider: createMockProvider(), env: {}, pricing });
+    const { data } = await client.getOverview();
+    expect(data.wholesale_usd).toBeCloseTo(0.15, 6);
+    expect(data.margin_usd).toBeCloseTo(0.13 - 0.15, 6);
+  });
+
   it("makes no engine call in mock-only mode", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

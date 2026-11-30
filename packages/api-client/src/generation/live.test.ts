@@ -251,6 +251,27 @@ describe("how it can fail", () => {
     later();
     finish("job-1", { state: "failed", failure: { kind: "runner_error", message: "", payment_sent: true } });
     state.cost = { status: "observed", fees: { fee_usd: "0.005" } };
+    expect((await api.getGeneration(id)).data).toMatchObject({ credits_charged: 1, credits_final: true, failure: { message: "It didn’t work. 1 credit was charged." } });
+  });
+
+  it("says what an unconfirmed job took, to the nearest credit, once the engine has settled it", async () => {
+    const { api, state, later, finish } = setup();
+    const { id } = (await api.createGeneration(request)).data;
+    later();
+    finish("job-1", { state: "uncertain", failure: { kind: "runner_error", message: "HTTP 502", payment_sent: true } });
+    state.cost = { status: "pending", fees: { fee_usd: "0" } };
+    expect((await api.getGeneration(id)).data).toMatchObject({ failure: { message: "We couldn’t confirm what happened. You may have been charged." }, credits_charged: 2, credits_final: false });
+    // What a runner asking $0.02 was really paid on 30 November: the fee is in ether, and a hair over.
+    state.cost = { status: "observed", fees: { fee_usd: "0.020020705496132274" } };
+    expect((await api.getGeneration(id)).data).toMatchObject({ failure: { message: "We couldn’t confirm what happened. 2 credits were charged." }, credits_charged: 2, credits_final: true });
+  });
+
+  it("calls a fee of less than a credit one credit, as the quote does", async () => {
+    const { api, state, later, finish } = setup();
+    const { id } = (await api.createGeneration(request)).data;
+    later();
+    finish("job-1", { state: "failed", failure: { kind: "runner_error", message: "", payment_sent: true } });
+    state.cost = { status: "observed", fees: { fee_usd: "0.000001" } };
     expect((await api.getGeneration(id)).data).toMatchObject({ credits_charged: 1, credits_final: true });
   });
 });

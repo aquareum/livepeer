@@ -55,20 +55,23 @@ export function failureOf(job: Pick<AsyncJob, "state" | "failure">): GenerationF
 }
 
 const UNCHARGED = "Nothing was charged.";
-const CHARGED = "You may have been charged.";
+const MAYBE = "You may have been charged.";
+/** What is said about the money: nothing left the balance, this many credits did, or nobody can say yet. */
+const money = (charged: number | null): string => (charged === null ? MAYBE : charged === 0 ? UNCHARGED : charged === 1 ? "1 credit was charged." : `${charged} credits were charged.`);
 
-function words(code: GenerationFailureCode, paid: boolean): GenerationFailure {
-  const money = paid ? CHARGED : UNCHARGED;
+/** `charged` is null until the engine has settled what it cost. */
+function words(code: GenerationFailureCode, charged: number | null): GenerationFailure {
+  const cost = money(charged);
   const said: Record<GenerationFailureCode, string> = {
     cancelled: `Cancelled. ${UNCHARGED}`,
-    no_capacity: `Nobody could take this in time. ${money}`,
-    not_available: `This isn’t available right now. ${money}`,
-    insufficient_credits: `There weren’t enough credits for this. ${money}`,
-    account_paused: `Your account can’t run this right now. ${money}`,
-    failed: `It didn’t work. ${money}`,
-    result_too_large: `The result was too large to keep. ${money}`,
-    result_lost: `The result was lost. ${money}`,
-    outcome_unknown: `We couldn’t confirm what happened. ${money}`,
+    no_capacity: `Nobody could take this in time. ${cost}`,
+    not_available: `This isn’t available right now. ${cost}`,
+    insufficient_credits: `There weren’t enough credits for this. ${cost}`,
+    account_paused: `Your account can’t run this right now. ${cost}`,
+    failed: `It didn’t work. ${cost}`,
+    result_too_large: `The result was too large to keep. ${cost}`,
+    result_lost: `The result was lost. ${cost}`,
+    outcome_unknown: `We couldn’t confirm what happened. ${cost}`,
   };
   return { code, message: said[code] };
 }
@@ -85,6 +88,8 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
 
   /** What leaves the balance: the engine debits the wholesale price, so that is what is quoted (G5). */
   const credits = (usd: number): number => Math.max(0, Math.ceil(usd * pricing.creditsPerUsd - 1e-9));
+  /** What a job took, to the nearest credit. A fee is turned into dollars as it is paid, so a fixed $0.02 ends as $0.02002. */
+  const took = (usd: number): number => (usd > 0 ? Math.max(1, Math.round(usd * pricing.creditsPerUsd)) : 0);
   const price = async (app: string): Promise<{ credits: number; approximate: boolean } | null> => {
     const rate = (await offering(app))?.rate_high;
     const usd = Number(rate?.price_usd ?? Number.NaN);
@@ -166,7 +171,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     if (withCost && ended(record) && record.paid && record.job_id && record.user_id === account.userId) {
       const cost = await readJobCost(engine, record.job_id).catch(() => null);
       const usd = Number(cost?.fees.fee_usd ?? Number.NaN);
-      if (cost && cost.status !== "pending" && Number.isFinite(usd)) charged = { credits: credits(usd), final: true };
+      if (cost && cost.status !== "pending" && Number.isFinite(usd)) charged = { credits: took(usd), final: true };
     }
     return {
       id: record.id,
@@ -177,7 +182,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       inputs: record.inputs,
       credits_charged: charged.credits,
       credits_final: charged.final,
-      failure: record.failure_code ? words(record.failure_code, record.paid && !(charged.final && charged.credits === 0)) : null,
+      failure: record.failure_code ? words(record.failure_code, charged.final ? charged.credits : null) : null,
       media_id: record.media_id,
       image: record.media_id && record.request.kind === "image" ? `/api/media/${record.media_id}` : null,
       created_at: record.created_at,
