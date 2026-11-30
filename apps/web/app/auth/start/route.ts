@@ -4,7 +4,7 @@ import { THEME_COOKIE } from "@livepeer/ui";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { seal } from "@/lib/auth/seal";
-import { FLOW_COOKIE, authProvider, sessionSecret } from "@/lib/auth/session";
+import { FLOW_COOKIE, authProvider, sessionSecret, signInAtProvider } from "@/lib/auth/session";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import type { SignInMethod } from "@/lib/auth/types";
 import { signInMethods } from "@/lib/auth/methods";
@@ -34,7 +34,9 @@ export async function GET(request: NextRequest) {
   const forConsole = native?.flow.purpose === "operator";
   // The development operator sign-in is for the console: on the web, or in the app when it asks for the console.
   const allowed = method === "operator" ? (await authProvider()).id === "mock" && (!native || forConsole) : method !== undefined && offered.includes(method);
-  if (!method || !allowed) {
+  // No method, on an instance whose provider's own page is where one is picked: straight there.
+  const atProvider = !native && params.get("method") === null && (await signInAtProvider());
+  if (!atProvider && (!method || !allowed)) {
     if (native) return native.fail("method");
     // No method, or one this instance doesn't offer: go to the sign-in screen to choose.
     const url = new URL("/sign-in", origin);
@@ -54,7 +56,7 @@ export async function GET(request: NextRequest) {
   // The theme on the person's screen: the app's cookie, or what a native app says.
   const asked = params.get("theme") ?? request.cookies.get(THEME_COOKIE)?.value;
   const theme = asked === "light" || asked === "dark" ? asked : undefined;
-  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, method, ...(email ? { email } : {}), ...(forConsole || params.get("fresh") === "1" ? { fresh: true } : {}), ...(theme ? { theme } : {}) });
+  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || params.get("fresh") === "1" ? { fresh: true } : {}), ...(theme ? { theme } : {}) });
   const response = NextResponse.redirect(new URL(target, origin));
   const next = safeNext(params.get("next"));
   const invitation = invitationIn(next);

@@ -60,7 +60,9 @@ export function JoinTeam({ brand, instance, invitation, viewer, current, fresh, 
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-[420px] rounded-sheet border border-hairline bg-card p-8 text-center">
-        <BrandSymbol brand={brand} className="mx-auto h-7 w-auto" />
+        <div className="flex justify-center">
+          <BrandSymbol brand={brand} className="h-7 w-auto" />
+        </div>
         {!waiting ? (
           <>
             <h1 className="mt-6 text-title font-semibold tracking-[-0.01em]">{GONE[invitation.state as keyof typeof GONE]}</h1>

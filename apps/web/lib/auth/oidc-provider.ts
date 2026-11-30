@@ -94,7 +94,7 @@ export function oidcProvider(options: OidcOptions): AuthProvider {
         code_challenge: createHash("sha256").update(codeVerifier).digest("base64url"),
         code_challenge_method: "S256",
         // Tell the provider what was picked, so it can skip its own chooser.
-        [options.methodParam ?? "connection"]: method,
+        ...(method ? { [options.methodParam ?? "connection"]: method } : {}),
         ...(email ? { login_hint: email } : {}),
         // A sign-in that must be new: the provider asks again even when it has a session for this browser.
         ...(fresh ? { prompt: "login", max_age: "0" } : {}),

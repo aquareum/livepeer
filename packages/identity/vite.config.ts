@@ -23,6 +23,9 @@ export default defineConfig({
         { name: "IDENTITY_SYMBOL_TINT", default: "true" },
         // The instance's colour overrides, as `theme` in its config: {"dark":{...},"light":{...}}.
         { name: "IDENTITY_THEME", default: "" },
+        // Where someone can look around without an account: the app's address. Empty on an instance with
+        // no app to look around, which offers no such way out.
+        { name: "IDENTITY_BROWSE_URL", default: "" },
       ],
     }),
   ],

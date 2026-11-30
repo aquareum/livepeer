@@ -89,4 +89,12 @@ describe("who an OIDC sign-in says signed in", () => {
     expect(new URL(await signIn.authorizationUrl({ ...base, theme: "light" })).searchParams.get("ui_theme")).toBe("light");
     expect(new URL(await signIn.authorizationUrl(base)).searchParams.has("ui_theme")).toBe(false);
   });
+
+  it("names the method picked on the app's page, and none when the provider's own page is where it is picked", async () => {
+    provider(answer({}), answer({}));
+    const base = { redirectUri: "https://app.example.test/auth/callback", state: "s", codeVerifier: "v" };
+    const signIn = oidcProvider({ issuer: ISSUER, clientId: "web_test", methodParam: "kc_idp_hint" });
+    expect(new URL(await signIn.authorizationUrl({ ...base, method: "google" })).searchParams.get("kc_idp_hint")).toBe("google");
+    expect(new URL(await signIn.authorizationUrl(base)).searchParams.has("kc_idp_hint")).toBe(false);
+  });
 });

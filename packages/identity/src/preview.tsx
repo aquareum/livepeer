@@ -10,7 +10,7 @@ import { applyTheme } from "./login/theme";
  * The mark is the one the app serves in development.
  */
 const { getKcContextMock } = createGetKcContextMock({
-  kcContextExtension: { themeName: themeNames[0]!, properties: { ...kcEnvDefaults, IDENTITY_SYMBOL_URL: "/livepeer-symbol.svg" } } satisfies KcContextExtension,
+  kcContextExtension: { themeName: themeNames[0]!, properties: { ...kcEnvDefaults, IDENTITY_SYMBOL_URL: "/livepeer-symbol.svg", IDENTITY_BROWSE_URL: "http://localhost:3000/" } } satisfies KcContextExtension,
   kcContextExtensionPerPage: {} satisfies KcContextExtensionPerPage,
   overrides: { realm: { displayName: "Livepeer", registrationEmailAsUsername: true, internationalizationEnabled: false } },
   overridesPerPage: {},

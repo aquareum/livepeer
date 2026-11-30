@@ -233,6 +233,8 @@ function identityLook(config, appAddress) {
     IDENTITY_SYMBOL_URL: symbol.startsWith("/") ? `${appAddress}${symbol}` : symbol,
     IDENTITY_SYMBOL_TINT: config?.logo?.tint === false ? "false" : "true",
     IDENTITY_THEME: config?.theme ? JSON.stringify(config.theme) : "",
+    // "Look around without an account", where there is an app to look around.
+    IDENTITY_BROWSE_URL: config?.surfaces?.app === false ? "" : `${appAddress}/`,
   };
 }
 
@@ -289,7 +291,7 @@ async function setup(options) {
   const identityPort = String(current.IDENTITY_PORT || 8180);
   const identityUrl = current.IDENTITY_URL || identityAddress(config, identityPort);
   if (options.identity && config.auth?.provider !== "oidc") {
-    config = { ...config, auth: { ...config.auth, provider: "oidc", oidc: { issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, clientId: IDENTITY_CLIENT, methodParam: "kc_idp_hint" }, methods: ["email", "passkey"] } };
+    config = { ...config, auth: { ...config.auth, provider: "oidc", oidc: { issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, clientId: IDENTITY_CLIENT, methodParam: "kc_idp_hint", signInPage: "provider" }, methods: ["email", "passkey"] } };
     if (configAction === "kept") configAction = "updated (sign-in)";
   }
 

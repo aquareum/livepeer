@@ -16,7 +16,7 @@ test("setup --identity points a new instance at the bundle's own sign-in, and ke
   const first = run(dir, "--identity", "--port", "3200");
   assert.equal(first.status, 0, first.stderr);
   assert.deepEqual(JSON.parse(first.stdout).identity, { url: "http://identity.localhost:8180/identity", issuer: "http://identity.localhost:8180/identity/realms/livepeer", admin_console: "http://identity.localhost:8180/identity/admin" });
-  assert.deepEqual(config(dir).auth.oidc, { issuer: "http://identity.localhost:8180/identity/realms/livepeer", clientId: "livepeer", methodParam: "kc_idp_hint" });
+  assert.deepEqual(config(dir).auth.oidc, { issuer: "http://identity.localhost:8180/identity/realms/livepeer", clientId: "livepeer", methodParam: "kc_idp_hint", signInPage: "provider" });
   assert.deepEqual(config(dir).auth.methods, ["email", "passkey"]);
   const made = env(dir);
   assert.equal(made.IDENTITY_APP_URL, "http://localhost:3200");
@@ -63,14 +63,17 @@ test("setup gives the sign-in pages the instance's mark and colours, and follows
   assert.equal(first.IDENTITY_SYMBOL_URL, "http://localhost:3200/brand/livepeer-symbol.svg");
   assert.equal(first.IDENTITY_SYMBOL_TINT, "true");
   assert.equal(first.IDENTITY_THEME, "");
+  assert.equal(first.IDENTITY_BROWSE_URL, "http://localhost:3200/");
 
-  const changed = { ...config(dir), logo: { symbol: "https://cdn.example.test/mark.png", tint: false }, theme: { dark: { primary: "#40bf86" } } };
+  const changed = { ...config(dir), surfaces: { ...config(dir).surfaces, app: false }, logo: { symbol: "https://cdn.example.test/mark.png", tint: false }, theme: { dark: { primary: "#40bf86" } } };
   writeFileSync(path.join(dir, "instance.config.json"), JSON.stringify(changed));
   assert.equal(run(dir).status, 0);
   const second = env(dir);
   assert.equal(second.IDENTITY_SYMBOL_URL, "https://cdn.example.test/mark.png");
   assert.equal(second.IDENTITY_SYMBOL_TINT, "false");
   assert.deepEqual(JSON.parse(second.IDENTITY_THEME), { dark: { primary: "#40bf86" } });
+  // No app to look around, so no way out to it.
+  assert.equal(second.IDENTITY_BROWSE_URL, "");
   // What the realm was made with is still kept.
   assert.equal(second.OIDC_CLIENT_SECRET, first.OIDC_CLIENT_SECRET);
 });

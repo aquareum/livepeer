@@ -216,10 +216,17 @@ pages there are on sample data.
 Not checked. The theme with a real Google client, the passkey pages beyond how
 they look on sample data, and the theme on the project's own instance.
 
+One sign-in page, from the owner's review. The app's page and the provider's now looked the same and came
+one after the other. `auth.oidc.signInPage: "provider"`, which `setup --identity` sets, sends Sign in
+straight to the provider's page, with no method named, and the app's page shows only to say a sign-in
+didn't complete. Checked from the app against the same Keycloak: Sign in arrived on the provider's page in
+the app's theme, and the Google path with an address an account already had ended signed in on the page
+it began from. This also closes the gap where a sign-in that began at the app's Google button reached
+Keycloak with no theme, since it now begins on a page that has it.
+
 Tried and dropped. Making the theme Keycloak's default for every realm (`KC_SPI_THEME_DEFAULT`) would have
 spared an existing realm a setting, but Keycloak then looks for the theme's admin pages too and its
 console answers 500. So a realm made before the pages has its login theme set by hand, once.
 
-Left for later. A sign-in that begins at a provider (the app's Google button) reaches Keycloak with no
-page to read `ui_theme` from, so the "You already have an account" page is dark for someone in the light
-theme. And a passkey still goes through the sign-in page.
+Left for later. The phones still name a method, so they pass through the app's choice first, and an
+instance moved to its own provider before this needs `signInPage` added to its config by hand.

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { signInMethods } from "@/lib/auth/methods";
-import { authProvider, getSession } from "@/lib/auth/session";
+import { authProvider, getSession, signInAtProvider } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
 import { invitationIn } from "@/lib/operators/links";
 
@@ -37,8 +37,13 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   // A sign-in that began on an invitation to the team lets a new person in, whatever sign-up is set to.
   const invited = invitationIn(next) !== null;
 
+  // Where the provider's own page is the sign-in page, this one is only for saying what went wrong.
+  const atProvider = await signInAtProvider();
+  const direct = `/auth/start?next=${encodeURIComponent(next)}${again ? "&fresh=1" : ""}`;
+  if (atProvider && !error) redirect(direct);
+
   const config = await instance();
-  const offered: string[] = await signInMethods();
+  const offered: string[] = atProvider ? [] : await signInMethods();
   const providers = PROVIDERS.filter((provider) => offered.includes(provider.method));
   const email = offered.includes("email");
   const passkey = offered.includes("passkey");
@@ -50,12 +55,20 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-[420px] overflow-hidden rounded-sheet border border-hairline bg-card">
         <div className="p-8">
-          <BrandSymbol brand={brandOf(config)} className="mx-auto h-7 w-auto" />
+          <div className="flex justify-center">
+            <BrandSymbol brand={brandOf(config)} className="h-7 w-auto" />
+          </div>
           <h1 className="mt-6 text-center text-title font-semibold tracking-[-0.01em]">{again ? `Sign in again to ${config.name}` : `Sign in to ${config.name}`}</h1>
           {error ? (
             <p role="alert" className="mt-3 text-center text-body text-destructive">
-              {ERRORS[error] ?? ERRORS.failed}
+              {atProvider && !(error in ERRORS && error !== "failed") ? "Sign-in didn’t complete." : (ERRORS[error] ?? ERRORS.failed)}
             </p>
+          ) : null}
+
+          {atProvider ? (
+            <Button asChild variant="primary" size="lg" className="mt-7 w-full">
+              <a href={direct}>Try again</a>
+            </Button>
           ) : null}
 
           {providers.length > 0 ? (
@@ -109,7 +122,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
 
         <div className="border-t border-hairline bg-muted px-8 py-5 text-center text-body text-muted-foreground">
           {invited ? <p>You’re signing in to answer an invitation. A first sign-in makes your account.</p> : null}
-          {!invited && signUp === "open" ? <p>New here? Signing in for the first time creates your account.</p> : null}
+          {!invited && signUp === "open" && !atProvider ? <p>New here? Signing in for the first time creates your account.</p> : null}
           {!invited && signUp === "invite" ? <p>This instance is invitation only. Open the link you were sent to join.</p> : null}
           {!invited && signUp === "closed" ? <p>This instance isn’t taking new accounts.</p> : null}
           {config.surfaces.app ? (

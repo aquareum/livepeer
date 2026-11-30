@@ -23,6 +23,8 @@ export default function Login({ kcContext, i18n }: PageProps<Extract<KcContext, 
   const { msg, msgStr } = i18n;
   const [sending, setSending] = useState(false);
   const name = instanceName(kcContext);
+  // The way back for someone who only wanted a look: an address of the instance's own, or nothing.
+  const browse = /^https?:\/\//.test(kcContext.properties.IDENTITY_BROWSE_URL) ? kcContext.properties.IDENTITY_BROWSE_URL : "";
 
   useScript({ webAuthnButtonId: PASSKEY_BUTTON, kcContext, i18n });
   useEffect(() => {
@@ -39,10 +41,19 @@ export default function Login({ kcContext, i18n }: PageProps<Extract<KcContext, 
       kcContext={kcContext}
       title={`Sign in to ${name}`}
       footer={
-        canRegister ? (
-          <p>
-            {msg("noAccount")} <a href={url.registrationUrl}>Create an account</a>.
-          </p>
+        canRegister || browse ? (
+          <>
+            {canRegister ? (
+              <p>
+                {msg("noAccount")} <a href={url.registrationUrl}>Create an account</a>.
+              </p>
+            ) : null}
+            {browse ? (
+              <p className={canRegister ? "mt-1" : undefined}>
+                Or <a href={browse}>look around without an account</a>.
+              </p>
+            ) : null}
+          </>
         ) : undefined
       }
     >

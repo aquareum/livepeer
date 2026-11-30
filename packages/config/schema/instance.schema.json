@@ -262,6 +262,14 @@
               "default": "connection",
               "description": "Authorization request parameter that tells the provider which method the user picked (for example \"connection\" or \"kc_idp_hint\")."
             },
+            "signInPage": {
+              "enum": [
+                "app",
+                "provider"
+              ],
+              "default": "app",
+              "description": "Whose page people choose how to sign in on. \"app\": this app's, which hands the choice to the provider. \"provider\": the provider's own, which is opened directly; for a provider whose page offers every method itself, such as the bundle's own."
+            },
             "operatorClaim": {
               "type": "object",
               "additionalProperties": false,

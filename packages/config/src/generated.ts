@@ -144,6 +144,10 @@ export interface InstanceConfig {
        */
       methodParam?: string;
       /**
+       * Whose page people choose how to sign in on. "app": this app's, which hands the choice to the provider. "provider": the provider's own, which is opened directly; for a provider whose page offers every method itself, such as the bundle's own.
+       */
+      signInPage?: "app" | "provider";
+      /**
        * Where the provider says someone is an operator. Without it, a top-level "roles" or "groups" claim containing "operator".
        */
       operatorClaim?: {

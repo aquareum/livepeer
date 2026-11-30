@@ -149,6 +149,7 @@ services:
       IDENTITY_SYMBOL_URL: ${IDENTITY_SYMBOL_URL:-}
       IDENTITY_SYMBOL_TINT: ${IDENTITY_SYMBOL_TINT:-true}
       IDENTITY_THEME: ${IDENTITY_THEME:-}
+      IDENTITY_BROWSE_URL: ${IDENTITY_BROWSE_URL:-}
     ports: ["127.0.0.1:${IDENTITY_PORT:-8180}:${IDENTITY_PORT:-8180}"]
     networks: { default: { aliases: [identity.localhost] } }
     depends_on: { identity-db: { condition: service_completed_successfully } }

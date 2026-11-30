@@ -220,6 +220,10 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
   Setup made that account, and it is yours to keep. Nothing an instance needs day to day is done there:
   the owner gets in with the link from `setup`, the team is invited from the operator console, and people
   register themselves. It is for the extras, such as Google after the first start, or an SMTP account.
+- **One sign-in page.** `setup --identity` sets `auth.oidc.signInPage` to `"provider"`, so Sign in in the
+  app opens Keycloak's page directly: it has every way to sign in, and making an account. The app's own
+  page then shows only when a sign-in didn't complete. An instance pointed at Keycloak before this adds
+  that setting to its config.
 - **How it looks.** Its pages are the app's own sign-in card, in the theme the person has on screen, with
   the instance's name, mark (`logo.symbol`) and colours (`theme`). `setup` passes those on each time it
   runs, so a change to the config shows after `./livepeer setup`. A realm made before the pages existed

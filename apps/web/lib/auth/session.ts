@@ -31,6 +31,15 @@ export async function authProvider(): Promise<AuthProvider> {
 }
 
 /**
+ * Whether people pick how to sign in on the provider's own page, which the app then opens directly: the
+ * bundle's own sign-in, whose page has every method and looks like the app's.
+ */
+export async function signInAtProvider(): Promise<boolean> {
+  const auth = (await instance()).auth;
+  return auth?.provider === "oidc" && auth.oidc?.signInPage === "provider";
+}
+
+/**
  * A new session for someone who has just signed in. `operatorSource` says on whose word they are an
  * operator; `authenticatedAt` is when the provider says they actually signed in; `builderKey` is their own
  * engine key (`builderKeyFor`), or null when the instance has none to give.
