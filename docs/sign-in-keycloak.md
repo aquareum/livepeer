@@ -178,3 +178,8 @@ owner's to look at and was not checked here.
   start, an SMTP account for password reset, giving someone the `operator` role) could each be one
   `./livepeer` command that calls Keycloak's admin API, so nobody opens the console at all. Not planned
   or built.
+- **Google, on the project's instance.** Switched on after the first start, as `deploy/README.md` says. The
+  project owner signed in with Google using the address they had registered with. Keycloak said the
+  account already exists, asked for its password once, and linked the two: still one Keycloak user, with
+  the same id, and the same owner. Google's consent screen starts in testing mode, where only listed test
+  users get in, until it is published.
