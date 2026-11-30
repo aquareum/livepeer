@@ -61,6 +61,8 @@ export default defineRailway(() => {
       // Only read when sign-in is a real identity provider that needs one.
       OIDC_CLIENT_SECRET: preserve(),
       DATABASE_URL: db.env.DATABASE_URL,
+      // The pre-deploy command also makes the database the instance's own sign-in keeps its records in.
+      ...(identity ? { IDENTITY_DATABASE: "keycloak" } : {}),
       // Railway's buckets are private, so files pass through the app's own address.
       S3_BUCKET: ref(media, "BUCKET"),
       S3_ACCESS_KEY_ID: ref(media, "ACCESS_KEY_ID"),
@@ -82,9 +84,13 @@ export default defineRailway(() => {
   });
 
   // Keycloak with the instance's realm built in (deploy/images/identity). It keeps its records in a database
-  // of its own, `keycloak`, on the instance's Postgres, which is made once by hand (docs/railway.md). Its
-  // address is asked for with `railway domain --service identity`, like the app's. The admin password is the
-  // person's to set. The realm reads the app's address, the name and the client secret once, when it is made.
+  // of its own, `keycloak`, on the instance's Postgres, which the app's pre-deploy command makes. Its address
+  // is asked for with `railway domain --service identity`, like the app's.
+  //
+  // Keycloak makes its admin once, the first time it starts, from the name and password here, and it will
+  // not start with a name and no password. So the service fails until KC_BOOTSTRAP_ADMIN_PASSWORD is set,
+  // which is what keeps it from ever starting with no admin at all. The realm reads the app's address, the
+  // name and the client secret once as well, when it is made.
   const own = identity
     ? [
         service("identity", {

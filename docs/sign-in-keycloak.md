@@ -133,4 +133,53 @@ people in through it. What was done, what a person has to do, and what was check
 - The identity service holds its own copy of the client secret, and the app is given the same value when
   it is pointed there. Reading the app's would have made the realm with the secret of whatever provider
   the instance used before.
-- Keycloak's database is made by hand on Railway. In the Compose bundle a one-shot service makes it.
+- Keycloak's database was made by hand on Railway that day. In the Compose bundle a one-shot service
+  makes it.
+
+### After slice 3, no steps for a person on Railway (30 November 2026)
+
+- The migration step makes Keycloak's database when `IDENTITY_DATABASE` names one, and the Railway file
+  sets it. Nobody needs `railway ssh`.
+- The agent makes the admin password and pipes it in unseen, as it does every other generated secret.
+  `docs/railway.md` section 6 has the commands in order.
+- Checked on a local Keycloak. It makes its admin only on its very first start. Started once with no
+  admin, it never makes one from the variables afterwards, and a deleted admin is not made again. So the
+  Railway file keeps naming the admin, which makes a first start without a password impossible, at the
+  cost of one failed deploy before the password is set. And the variable is harmless to leave once a
+  permanent admin has replaced the temporary one.
+
+
+### Slice 4, the proof (30 November 2026)
+
+On the project's own instance, with no hosted provider anywhere in the path.
+
+| Part | What ran it |
+| --- | --- |
+| Sign-in | Keycloak 26.8.2, the `identity` service on the instance's Railway project |
+| Jobs | The engine on its `releases/m4` line, in its `both` role |
+| Payments | Clearinghouse Batteries and the livepeer/node remote signer, with the instance's own wallet |
+
+- The project owner registered in Keycloak with an email and a password and came back as a new person.
+- At that sign-in the instance issued the person an engine key and an allocation of $2 from its grant.
+- The owner then sent chat messages from the app. The engine recorded four jobs for that person between
+  18:44 and 18:45 UTC, all `succeeded`, on the app `anlivepeer/chat/gemma4-26b`, each with a cost record.
+- The person's allocation shows $0.00048 spent of $2. The grant's spend rose by the same amount.
+
+Read from the engine with the reader token. The console's own view of those jobs and costs was the
+owner's to look at and was not checked here.
+
+### Afterwards (30 November 2026)
+
+- The project owner replaced Keycloak's temporary admin on the project's instance with a named one. It
+  took seven steps in Keycloak's console, which is too many to ask of someone setting an instance up, and
+  none of it is needed. The docs now say the admin setup makes is theirs to keep, and put the replacement
+  under an optional heading.
+- **Later, if self-hosters ask.** The extras that do need Keycloak's console today (Google after the first
+  start, an SMTP account for password reset, giving someone the `operator` role) could each be one
+  `./livepeer` command that calls Keycloak's admin API, so nobody opens the console at all. Not planned
+  or built.
+- **Google, on the project's instance.** Switched on after the first start, as `deploy/README.md` says. The
+  project owner signed in with Google using the address they had registered with. Keycloak said the
+  account already exists, asked for its password once, and linked the two: still one Keycloak user, with
+  the same id, and the same owner. Google's consent screen starts in testing mode, where only listed test
+  users get in, until it is published.
