@@ -146,18 +146,54 @@ export interface GenerationInput {
   image: string | null;
 }
 
-/** An async generation job. Mocked: the engine's async jobs return 501 today. */
+/**
+ * Why a generation didn't finish, in words a tile can branch on. `cancelled` is the person's own doing and
+ * cost nothing; `outcome_unknown` is a job that may have been paid for and whose end nobody saw.
+ */
+export type GenerationFailureCode =
+  | "cancelled"
+  | "no_capacity"
+  | "not_available"
+  | "insufficient_credits"
+  | "account_paused"
+  | "failed"
+  | "result_too_large"
+  | "result_lost"
+  | "outcome_unknown";
+
+export interface GenerationFailure {
+  code: GenerationFailureCode;
+  /** One sentence for the person, saying what happened and whether it cost anything. */
+  message: string;
+}
+
+/** An async generation job, as the instance follows it (docs/generation.md). */
 export interface Generation {
   id: string;
   state: GenerationState;
-  progress: number;
+  /** How far along it is, from 0 to 1, when whoever runs it says. The engine doesn't, so this is null. */
+  progress: number | null;
+  /** How long a job like this usually takes once it starts, in seconds, when that is known. */
+  typical_seconds: number | null;
   /** Exactly what was asked for. */
   request: GenerationRequest;
   /** The request's inputs, each with its title and still. Empty for a job made from words alone. */
   inputs: GenerationInput[];
+  /** What it costs: the quote while it is in flight, and what was really charged once `credits_final`. */
   credits_charged: number;
+  credits_final: boolean;
+  /** Set when the state is `failed`. A cancelled job is a failed one whose code is `cancelled`. */
+  failure: GenerationFailure | null;
+  /** The library item it became, once it has succeeded and been kept. */
+  media_id: string | null;
   created_at: string;
   artwork: MockArtwork;
+}
+
+/** Which generations to list. */
+export interface GenerationFilter {
+  /** Only those still waiting or being made. */
+  open?: boolean;
 }
 
 export type DataSource = "live" | "mock";
@@ -838,6 +874,10 @@ export interface StudioMedium {
 /** What one result of a draft would cost. */
 export interface Quote {
   credits: number;
+  /** The price is an estimate: the capability is charged by the time it takes. */
+  approximate: boolean;
+  /** Whether the account's balance covers it now. */
+  affordable: boolean;
 }
 
 /** The answer to a change that has nothing else to say. */

@@ -37,7 +37,7 @@ import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore } from "./mock/conversations";
 import type { Owner } from "./mock/shared";
-import { createStoredGeneration, generationOwner, latency, readStoredGeneration } from "./mock/store";
+import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, quoteCredits, readStoredGeneration } from "./mock/store";
 import { createMockProvider } from "./provider/mock";
 import {
   balanceInCredits,
@@ -72,6 +72,8 @@ import type {
   CreditBalance,
   DataSource,
   Generation,
+  GenerationFilter,
+  Quote,
   ExampleApp,
   GenerationRequest,
   LiveDestination,
@@ -203,6 +205,15 @@ export interface ApiClient {
 
   createGeneration(request: GenerationRequest): Promise<Sourced<Generation>>;
   getGeneration(id: string): Promise<Sourced<Generation | null>>;
+  /** The account's generations, newest first. `open` leaves only those still waiting or being made. */
+  listGenerations(filter?: GenerationFilter): Promise<Sourced<Generation[]>>;
+  /**
+   * Cancels a generation that is still waiting, which costs nothing. One a runner already has can't be
+   * stopped: `GenerationRefused`, `already_started`. Null when there is no such generation.
+   */
+  cancelGeneration(id: string): Promise<Sourced<Generation | null>>;
+  /** What one result of a draft would cost, and whether the account can pay for it now. */
+  quoteGeneration(request: GenerationRequest): Promise<Sourced<Quote>>;
 
   listConversations(): Promise<Sourced<ConversationSummary[]>>;
   getConversation(id: string): Promise<Sourced<Conversation | null>>;
@@ -327,6 +338,31 @@ export class NotOffered extends Error {
   }
 }
 
+/** Why a generation wasn't started, or couldn't be cancelled. `code` is stable; the message is for the person. */
+export class GenerationRefused extends Error {
+  readonly code: "insufficient_credits" | "too_many_in_progress" | "already_started";
+
+  constructor(code: GenerationRefused["code"], message: string) {
+    super(message);
+    this.name = "GenerationRefused";
+    this.code = code;
+  }
+}
+
+/** Something this instance offers that nothing on the network can do right now. */
+export class NotAvailable extends Error {
+  readonly app: string;
+
+  constructor(app: string, message = `Nothing on the network offers ${app} right now.`) {
+    super(message);
+    this.name = "NotAvailable";
+    this.app = app;
+  }
+}
+
+/** How many generations one account may have waiting or being made at once (docs/generation.md, G9). */
+export const OPEN_GENERATIONS_LIMIT = 4;
+
 /** The conversations this process keeps in memory when it is given no store: mock-only mode, and tests. */
 export function processConversations(): ConversationStore {
   return shared("conversations.store", memoryConversations);
@@ -433,6 +469,28 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   /** The uploads a message attaches, which the mock agent can't look up for itself. */
   const attachedUploads = async (input: SendMessageInput): Promise<MediaItem[]> => (input.attachment_ids?.length ? (await uploads()).filter((item) => input.attachment_ids?.includes(item.id)) : []);
   /**
+   * Whether this instance runs on the network. Sample results are for a mock-only instance: on the network,
+   * what is still mocked and has no runner is refused and not answered with a sample (docs/generation.md, G3).
+   */
+  const onTheNetwork = !isMockOnly(env) && !!engine;
+  let networkApps: Promise<Set<string>> | null = null;
+  /** Whether a runner offers an app now. Always true off the network, where the mock offers everything. */
+  const onNetwork = async (app: string): Promise<boolean> => {
+    if (!onTheNetwork || !engine) return true;
+    networkApps ??= listOfferingsLive(engine).then((offerings) => new Set(offerings.map((offering) => offering.app)));
+    return (await networkApps).has(app);
+  };
+  const mustBeOnNetwork = async (app: string): Promise<void> => {
+    if (!(await onNetwork(app))) throw new NotAvailable(app);
+  };
+  /** The generations of the account being worked in, with each finished one saved to its library. */
+  const generationsHere = (filter?: GenerationFilter): Generation[] => {
+    const all = listStoredGenerations(workspaceId, filter);
+    for (const generation of all) if (generation.state === "succeeded") addGenerationToLibrary(generation, generationOwner(generation.id) ?? null);
+    return all;
+  };
+
+  /**
    * The engine as the signed-in user, when the agent runs on the live language model. Null leaves the agent
    * and its model menu on the mock together, so invented and real models are never mixed.
    */
@@ -445,21 +503,32 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     return agentModelsFrom(offerings, models).filter((model) => offers(model.app));
   };
   /** How a message is decided: by the live model when there is one to ask, otherwise by the mock agent. */
-  const agentFor = (input: SendMessageInput): AgentOptions => {
-    const can: RouteOptions = { image: offers("text-to-image"), video: offers("text-to-video") };
+  const agentFor = async (input: SendMessageInput): Promise<AgentOptions> => {
     const live = agentEngine();
-    if (!live) return { can };
+    if (!live) return { can: { image: offers("text-to-image"), video: offers("text-to-video"), animate: offers("image-to-video"), watch: true } };
+    // An instance on the network makes only what a runner offers, and says so about the rest.
+    const onOffer = async (): Promise<RouteOptions> => ({
+      image: offers("text-to-image") && (await onNetwork("text-to-image")),
+      video: offers("text-to-video") && (await onNetwork("text-to-video")),
+      animate: offers("image-to-video") && (await onNetwork("image-to-video")),
+      watch: false,
+    });
+    // What was attached or cast decides the turn before the model is asked, so the network is read first.
+    // Otherwise it is read with the decision, and a slow engine doesn't hold up the message.
+    const given = (input.attachment_ids?.length ?? 0) > 0 || !!input.character_slug || /https?:\/\/\S+/.test(input.text);
+    const before: RouteOptions = given ? await onOffer() : { image: offers("text-to-image"), video: offers("text-to-video"), animate: offers("image-to-video"), watch: false };
     return {
-      can,
+      can: before,
       ...(options.background ? { background: options.background } : {}),
       think: async (history) => {
+        const can = given ? before : await onOffer();
         // The model the person picked, or on Auto the first with a runner free.
         const models = input.agent_model ? [] : await liveAgentModels();
         const app = input.agent_model ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? "chat";
         const answer = await chatLive(live, { app, messages: routingMessages(history, can), max_tokens: ROUTE_MAX_TOKENS, operation_ref: `agent-${crypto.randomUUID()}` });
         const route = parseRoute(answer);
         if (!route) throw new Error("The model answered with nothing.");
-        return { route, app };
+        return { route, app, can };
       },
     };
   };
@@ -661,6 +730,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const named = [request.first_frame, request.last_frame, request.source, ...(request.references ?? [])].some(Boolean);
       const inputs = resolveInputs(request, named ? [...(await uploads()), ...listStoredMedia({}, workspaceId)] : []);
       await mustSpend();
+      // The engine queues a job for an app nobody runs and lets it wait an hour, so the name is checked here.
+      await mustBeOnNetwork(request.app);
+      if (generationsHere({ open: true }).length >= OPEN_GENERATIONS_LIMIT) {
+        throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
+      }
+      const credits = quoteCredits(request);
+      // An account with no allocation at all is the engine's to refuse; one that is short is told the price.
+      const allocation = await provider.budgets.getAllocation(accountId);
+      if (allocation && balanceInCredits(allocation, pricing) < credits) {
+        throw new GenerationRefused("insufficient_credits", `This costs ${credits} credits and the balance doesn't cover it. Nothing was started.`);
+      }
       await latency(240, 480);
       return mock(createStoredGeneration(request, 0, owner, inputs));
     },
@@ -671,6 +751,25 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const generation = madeIn !== undefined && (madeIn?.scope ?? null) === workspaceId ? readStoredGeneration(id) : null;
       if (generation?.state === "succeeded") addGenerationToLibrary(generation, madeIn ?? null);
       return mock(generation);
+    },
+
+    async listGenerations(filter) {
+      await latency(60, 140);
+      return mock(generationsHere(filter));
+    },
+    async cancelGeneration(id) {
+      await latency(80, 160);
+      const madeIn = generationOwner(id);
+      if (madeIn === undefined || (madeIn?.scope ?? null) !== workspaceId) return mock(null);
+      const cancelled = cancelStoredGeneration(id);
+      if (cancelled === "started") throw new GenerationRefused("already_started", "It's already being made, so it can't be stopped now.");
+      return mock(cancelled);
+    },
+    async quoteGeneration(request) {
+      mustOffer(request.app);
+      const credits = quoteCredits(request);
+      const allocation = await provider.budgets.getAllocation(accountId);
+      return mock({ credits, approximate: false, affordable: !allocation || balanceInCredits(allocation, pricing) >= credits });
     },
 
     async listConversations() {
@@ -685,7 +784,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       mustOffer(input.app);
       mustOffer(input.agent_model);
       await mustSpend();
-      const agent = agentFor(input);
+      const agent = await agentFor(input);
       if (!agent.think) await latency(200, 380);
       return { data: await createStoredConversation(chats, input, await attachedUploads(input), agent), source: agent.think ? "live" : "mock" };
     },
@@ -693,7 +792,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       mustOffer(input.app);
       mustOffer(input.agent_model);
       await mustSpend();
-      const agent = agentFor(input);
+      const agent = await agentFor(input);
       if (!agent.think) await latency(200, 380);
       return { data: await sendStoredMessage(chats, conversationId, input, await attachedUploads(input), agent), source: agent.think ? "live" : "mock" };
     },
@@ -840,6 +939,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async analyseVideo({ source, question }) {
+      if (onTheNetwork) throw new NotAvailable("video-understanding", "Nothing on the network can watch a video yet.");
       await latency(900, 1600);
       return mock(analyseStoredVideo(source, question));
     },

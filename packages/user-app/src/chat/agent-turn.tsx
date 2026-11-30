@@ -17,6 +17,7 @@ export interface AgentTurnProps {
   /** The models behind the apps on offer, so each step can say which one did the work. */
   models: ReadonlyArray<AppModel>;
   onOpenInStudio: (generation: Generation) => void;
+  onCancel?: (generation: Generation) => void;
   onOpenMoment: (moment: VideoMoment) => void;
 }
 
@@ -65,7 +66,7 @@ function StepRow({ step, last, model }: { step: AgentStep; last: boolean; model:
  * One agent turn. While it works, each tool call shows as a step; when it finishes the steps fold
  * into a one-line summary that opens again in place.
  */
-export function AgentTurn({ message, generations, models, onOpenInStudio, onOpenMoment }: AgentTurnProps) {
+export function AgentTurn({ message, generations, models, onOpenInStudio, onCancel, onOpenMoment }: AgentTurnProps) {
   const working = message.state === "working";
   const [expanded, setExpanded] = useState(false);
   const open = working || expanded;
@@ -118,7 +119,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onOpen
         {generations.length > 0 ? (
           <ul className={cn("mt-3 grid gap-3", generations.length > 1 ? "grid-cols-1 sm:grid-cols-3" : "max-w-[460px] grid-cols-1")}>
             {generations.map((generation) => (
-              <GenerationTile key={generation.id} generation={generation} caption={false} onOpenInStudio={onOpenInStudio} />
+              <GenerationTile key={generation.id} generation={generation} caption={false} onOpenInStudio={onOpenInStudio} {...(onCancel ? { onCancel } : {})} />
             ))}
           </ul>
         ) : null}

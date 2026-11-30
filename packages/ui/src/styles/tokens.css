@@ -194,6 +194,17 @@ html[data-theme="light"] {
   --animate-breathe: breathe 2.4s ease-in-out infinite;
   --animate-drift: drift 18s ease-in-out infinite alternate;
   --animate-settle: settle 1.4s var(--ease-out-expo) both;
+  --animate-sweep: sweep 1.6s ease-in-out infinite;
+}
+
+/* A bar for work whose length isn't known: a short run that crosses the track. */
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
 }
 
 @keyframes breathe {

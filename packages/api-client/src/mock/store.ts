@@ -1,5 +1,5 @@
 import { resolveInputs } from "../generation-inputs";
-import type { Generation, GenerationInput, GenerationRequest, MockArtwork } from "../types";
+import type { Generation, GenerationFailure, GenerationFilter, GenerationInput, GenerationRequest, MockArtwork } from "../types";
 import type { Owner } from "./shared";
 
 /** Realistic latency for mocked calls. */
@@ -10,10 +10,22 @@ export function latency(min = 180, max = 420): Promise<void> {
 
 const RENDER_MS: Record<GenerationRequest["kind"], number> = { video: 9000, image: 2600, audio: 4200 };
 const QUEUE_MS = 1200;
+/**
+ * Words in a prompt that make the mock take a path a real job can: `#wait` holds the job in the queue long
+ * enough to cancel it, and `#fail` ends it without a result. Listed in docs/data-sources.md.
+ */
+const WAITS = /#wait\b/i;
+const FAILS = /#fail\b/i;
+const LONG_QUEUE_MS = 45_000;
+
+const CANCELLED: GenerationFailure = { code: "cancelled", message: "Cancelled. Nothing was charged." };
+const DID_NOT_WORK: GenerationFailure = { code: "failed", message: "It didn’t work. Nothing was charged." };
 
 interface StoredGeneration {
   generation: Generation;
   startedAt: number;
+  /** When its owner cancelled it, while it was still waiting. */
+  cancelledAt: number | null;
   /** The workspace it was made in and by whom; null in a personal account. */
   owner: Owner | null;
 }
@@ -49,14 +61,18 @@ export function createStoredGeneration(request: GenerationRequest, startDelayMs 
   const generation: Generation = {
     id: `gen_${Date.now().toString(36)}${sequence.toString(36)}`,
     state: "queued",
-    progress: 0,
+    progress: null,
+    typical_seconds: Math.round(RENDER_MS[request.kind] / 1000),
     request,
     inputs,
     credits_charged: quoteCredits(request),
+    credits_final: false,
+    failure: null,
+    media_id: null,
     created_at: new Date().toISOString(),
     artwork: artworkFor(request.prompt, sequence),
   };
-  generations.set(generation.id, { generation, startedAt: Date.now() + startDelayMs, owner });
+  generations.set(generation.id, { generation, startedAt: Date.now() + startDelayMs, cancelledAt: null, owner });
   return generation;
 }
 
@@ -67,8 +83,21 @@ export function createStoredGeneration(request: GenerationRequest, startDelayMs 
 export function restoreStoredGeneration(id: string, request: GenerationRequest, startAt: number, owner: Owner | null): void {
   if (generations.has(id)) return;
   const variant = [...id].reduce((total, char) => total + char.charCodeAt(0), 0);
-  const generation: Generation = { id, state: "queued", progress: 0, request, inputs: resolveInputs(request, []), credits_charged: quoteCredits(request), created_at: new Date(startAt).toISOString(), artwork: artworkFor(request.prompt, variant) };
-  generations.set(id, { generation, startedAt: startAt, owner });
+  const generation: Generation = {
+    id,
+    state: "queued",
+    progress: null,
+    typical_seconds: Math.round(RENDER_MS[request.kind] / 1000),
+    request,
+    inputs: resolveInputs(request, []),
+    credits_charged: quoteCredits(request),
+    credits_final: false,
+    failure: null,
+    media_id: null,
+    created_at: new Date(startAt).toISOString(),
+    artwork: artworkFor(request.prompt, variant),
+  };
+  generations.set(id, { generation, startedAt: startAt, cancelledAt: null, owner });
 }
 
 /** Whose a generation is, so its result is saved to the right library. Undefined when there is no such generation. */
@@ -76,15 +105,49 @@ export function generationOwner(id: string): Owner | null | undefined {
   return generations.get(id)?.owner;
 }
 
+/** Forgets every generation, so one test's work in flight doesn't count against the next. */
+export function forgetStoredGenerations(): void {
+  generations.clear();
+}
+
+/** The id a finished generation has in the library. */
+export const mediaIdOf = (generationId: string): string => `med_${generationId}`;
+
+function resolve(stored: StoredGeneration): Generation {
+  const { generation } = stored;
+  if (stored.cancelledAt !== null) return { ...generation, state: "failed", credits_charged: 0, credits_final: true, failure: CANCELLED };
+  const elapsed = Date.now() - stored.startedAt;
+  const queue = WAITS.test(generation.request.prompt) ? LONG_QUEUE_MS : QUEUE_MS;
+  if (elapsed < queue) return generation;
+  if (elapsed - queue < RENDER_MS[generation.request.kind]) return { ...generation, state: "running" };
+  if (FAILS.test(generation.request.prompt)) return { ...generation, state: "failed", credits_charged: 0, credits_final: true, failure: DID_NOT_WORK };
+  return { ...generation, state: "succeeded", credits_final: true, media_id: mediaIdOf(generation.id) };
+}
+
 export function readStoredGeneration(id: string): Generation | null {
   const stored = generations.get(id);
+  return stored ? resolve(stored) : null;
+}
+
+/** A scope's generations, newest first. `null` is the personal account the mock shares. */
+export function listStoredGenerations(scope: string | null, filter: GenerationFilter = {}): Generation[] {
+  return [...generations.values()]
+    .filter((stored) => (stored.owner?.scope ?? null) === scope)
+    .map(resolve)
+    .filter((generation) => !filter.open || generation.state === "queued" || generation.state === "running")
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+/**
+ * Cancels a generation that is still waiting. Answers with it as it now is, or with `"started"` when a
+ * runner already has it, which nothing can stop. Cancelling a cancelled one answers with it again.
+ */
+export function cancelStoredGeneration(id: string): Generation | "started" | null {
+  const stored = generations.get(id);
   if (!stored) return null;
-  const elapsed = Date.now() - stored.startedAt;
-  if (elapsed < QUEUE_MS) return { ...stored.generation, state: "queued", progress: 0 };
-  const progress = Math.min(1, (elapsed - QUEUE_MS) / RENDER_MS[stored.generation.request.kind]);
-  return {
-    ...stored.generation,
-    state: progress >= 1 ? "succeeded" : "running",
-    progress,
-  };
+  const now = resolve(stored);
+  if (now.failure?.code === "cancelled") return now;
+  if (now.state !== "queued") return "started";
+  stored.cancelledAt = Date.now();
+  return resolve(stored);
 }

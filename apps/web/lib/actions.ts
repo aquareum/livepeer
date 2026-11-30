@@ -32,7 +32,7 @@ import type {
   WorkspaceInvitation,
   WorkspaceRole,
 } from "@livepeer/api-client";
-import { UploadRefused } from "@livepeer/api-client";
+import { GenerationRefused, InputRefused, NotAvailable, UploadRefused } from "@livepeer/api-client";
 import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -50,12 +50,38 @@ async function client() {
   return await api();
 }
 
-export async function createGenerationAction(request: GenerationRequest): Promise<Generation> {
-  return (await (await client()).createGeneration(request)).data;
+/** A generation, or the words to show when it wasn't started or couldn't be cancelled. A thrown error's message doesn't reach the browser in production. */
+export type GenerationOutcome = { generation: Generation } | { refused: string };
+
+function refusal(cause: unknown): { refused: string } {
+  if (cause instanceof GenerationRefused || cause instanceof InputRefused || cause instanceof NotAvailable) return { refused: cause.message };
+  throw cause;
+}
+
+export async function createGenerationAction(request: GenerationRequest): Promise<GenerationOutcome> {
+  try {
+    return { generation: (await (await client()).createGeneration(request)).data };
+  } catch (cause) {
+    return refusal(cause);
+  }
 }
 
 export async function getGenerationAction(id: string): Promise<Generation | null> {
   return (await (await client()).getGeneration(id)).data;
+}
+
+/** What the account has waiting or being made, so a page opened again finds its work. */
+export async function listOpenGenerationsAction(): Promise<Generation[]> {
+  return (await (await client()).listGenerations({ open: true })).data;
+}
+
+export async function cancelGenerationAction(id: string): Promise<GenerationOutcome | null> {
+  try {
+    const generation = (await (await client()).cancelGeneration(id)).data;
+    return generation ? { generation } : null;
+  } catch (cause) {
+    return refusal(cause);
+  }
 }
 
 /**

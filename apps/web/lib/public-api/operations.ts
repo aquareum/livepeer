@@ -1,4 +1,4 @@
-import type { NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, GenerationRequest, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 
 import type { Moderation } from "../moderation/moderation";
 import type { AuditLog } from "../operator-devices/audit";
@@ -95,8 +95,6 @@ export interface Context {
   studioMediums: () => Promise<StudioMedium[]>;
   /** Who can see a job on this instance, in the words every surface uses. */
   privacy: () => Promise<PrivacyDescription>;
-  /** What one result of a draft would cost, in credits, as the web's studio quotes it. */
-  quote: (request: GenerationRequest) => number;
 }
 
 /**
@@ -142,10 +140,16 @@ const REFUSED: Record<string, number> = { too_large: 413, unsupported_type: 415,
  * caller with no library of their own, and 503 when the instance has nowhere to keep files. The refusal is told by its name, not its class: this file is also
  * read by the client generator, which imports only types.
  */
-/** A generation's input the API client refused, as an answer a client can act on by its code. */
-function inputError(cause: unknown): unknown {
-  if (!(cause instanceof Error) || cause.name !== "InputRefused") return cause;
+const NOT_STARTED: Record<string, number> = { insufficient_credits: 402, too_many_in_progress: 429, already_started: 409 };
+
+/**
+ * A generation the API client refused, as an answer a client can act on by its code: an input it can't use,
+ * a balance that doesn't cover it (402), too many already in flight (429), or a cancel that came too late (409).
+ */
+function generationError(cause: unknown): unknown {
+  if (!(cause instanceof Error) || (cause.name !== "InputRefused" && cause.name !== "GenerationRefused")) return cause;
   const code = (cause as Error & { code?: string }).code;
+  if (cause.name === "GenerationRefused") return new ApiError(NOT_STARTED[code ?? ""] ?? 400, cause.message, code);
   return new ApiError(code === "input_not_found" ? 404 : 400, cause.message, code);
 }
 
@@ -471,27 +475,27 @@ export const OPERATIONS: Operation[] = [
   { name: "list_studio_mediums", description: "List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.", method: "GET", path: "/studio", output: ["StudioMedium"], public: true, input: object({}), run: async ({ studioMediums }) => studioMediums() },
   {
     name: "quote_generation",
-    description: "What one result of a generation would cost in credits, before starting it.",
+    description: "What one result of a generation would cost in credits, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
     method: "GET",
     path: "/generations/quote",
     output: "Quote",
     public: true,
     input: object({ kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use"), duration_seconds: { type: ["number", "null"] }, resolution: { enum: ["720p", "1080p", null] } }, ["kind", "app"]),
-    run: async ({ quote }, input) =>
-      ({
-        credits: quote({
+    run: async ({ client }, input) =>
+      (
+        await client.quoteGeneration({
           kind: input.kind as "video" | "image" | "audio",
           app: str(input, "app"),
           prompt: "",
           aspect: "16:9",
           duration_seconds: input.duration_seconds === undefined || input.duration_seconds === null || input.duration_seconds === "" ? null : Number(input.duration_seconds),
           resolution: input.resolution === "1080p" ? "1080p" : input.resolution === "720p" ? "720p" : null,
-        }),
-      }),
+        })
+      ).data,
   },
   {
     name: "create_generation",
-    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused with insufficient_credits when the balance doesn't cover it and too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
     method: "POST",
     path: "/generations",
     output: "Generation",
@@ -518,11 +522,27 @@ export const OPERATIONS: Operation[] = [
           })
         ).data;
       } catch (cause) {
-        throw inputError(cause);
+        throw generationError(cause);
       }
     },
   },
-  { name: "get_generation", description: "Check a generation's state and progress.", method: "GET", path: "/generations/{id}", output: "Generation", input: object({ id: text("Generation id") }, ["id"]), run: async ({ client }, input) => found((await client.getGeneration(str(input, "id"))).data, "Generation") },
+  { name: "get_generation", description: "Check a generation. It is queued, then running, then succeeded with the library item it became (media_id) or failed with why (failure). progress is null unless whoever runs the job reports it.", method: "GET", path: "/generations/{id}", output: "Generation", input: object({ id: text("Generation id") }, ["id"]), run: async ({ client }, input) => found((await client.getGeneration(str(input, "id"))).data, "Generation") },
+  { name: "list_generations", description: "List the account's generations, newest first. Pass open to list only those still waiting or being made, which is how a client finds work it started before it was closed.", method: "GET", path: "/generations", output: ["Generation"], input: object({ open: { type: "boolean", description: "Only those still waiting or being made" } }), run: async ({ client }, input) => (await client.listGenerations(input.open === true || input.open === "true" ? { open: true } : {})).data },
+  {
+    name: "cancel_generation",
+    description: "Cancel a generation that is still waiting. Nothing is charged. One that is already being made can't be stopped and answers 409 already_started.",
+    method: "POST",
+    path: "/generations/{id}/cancel",
+    output: "Generation",
+    input: object({ id: text("Generation id") }, ["id"]),
+    run: async ({ client }, input) => {
+      try {
+        return found((await client.cancelGeneration(str(input, "id"))).data, "Generation");
+      } catch (cause) {
+        throw generationError(cause);
+      }
+    },
+  },
   { name: "list_conversations", description: "List the user's conversations with the agent, newest first.", method: "GET", path: "/conversations", output: ["ConversationSummary"], input: object({}), run: async ({ client }) => (await client.listConversations()).data },
   {
     name: "create_conversation",

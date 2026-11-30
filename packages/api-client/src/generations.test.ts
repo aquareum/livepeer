@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { forgetStoredGenerations } from "./mock/store";
+import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT, createApiClient, createMockProvider, type GenerationRequest } from "./index";
+
+const adam = { id: "usr_demo_adam", name: "Adam Soffer" };
+const picture = (prompt = "A lighthouse at dusk"): GenerationRequest => ({ kind: "image", app: "text-to-image", prompt, aspect: "1:1", duration_seconds: null, resolution: null });
+const video = (seconds = 5): GenerationRequest => ({ kind: "video", app: "text-to-video", prompt: "The tide comes in", aspect: "16:9", duration_seconds: seconds, resolution: "720p" });
+const mockOnly = (more: Parameters<typeof createApiClient>[0] = {}) => createApiClient({ env: { MOCK_ONLY: "1" }, user: adam, provider: createMockProvider(), ...more });
+const refused = (code: GenerationRefused["code"]) => expect.objectContaining({ name: "GenerationRefused", code });
+
+beforeEach(() => {
+  forgetStoredGenerations();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("a generation, start to finish", () => {
+  it("waits, is made, and becomes a library item, with no percentage made up along the way", async () => {
+    const api = mockOnly();
+    const made = (await api.createGeneration(picture())).data;
+    expect(made).toMatchObject({ state: "queued", progress: null, typical_seconds: 3, credits_charged: 4, credits_final: false, failure: null, media_id: null });
+
+    vi.advanceTimersByTime(2000);
+    expect((await api.getGeneration(made.id)).data).toMatchObject({ state: "running", progress: null });
+
+    vi.advanceTimersByTime(4000);
+    const done = (await api.getGeneration(made.id)).data;
+    expect(done).toMatchObject({ state: "succeeded", credits_final: true, media_id: `med_${made.id}` });
+    expect((await api.listMedia()).data.some((item) => item.id === done?.media_id)).toBe(true);
+  });
+
+  it("ends without a result, and without a charge, when the job fails", async () => {
+    const api = mockOnly();
+    const made = (await api.createGeneration(picture("A lighthouse #fail"))).data;
+    vi.advanceTimersByTime(6000);
+    expect((await api.getGeneration(made.id)).data).toMatchObject({ state: "failed", credits_charged: 0, credits_final: true, media_id: null, failure: { code: "failed" } });
+  });
+});
+
+describe("cancelling", () => {
+  it("cancels a job that is still waiting, for nothing, and answers the same a second time", async () => {
+    const api = mockOnly();
+    const made = (await api.createGeneration(picture("A lighthouse #wait"))).data;
+    vi.advanceTimersByTime(5000);
+    const cancelled = (await api.cancelGeneration(made.id)).data;
+    expect(cancelled).toMatchObject({ state: "failed", credits_charged: 0, credits_final: true, failure: { code: "cancelled" } });
+    expect((await api.cancelGeneration(made.id)).data).toEqual(cancelled);
+
+    vi.advanceTimersByTime(120_000);
+    expect((await api.getGeneration(made.id)).data?.failure?.code).toBe("cancelled");
+  });
+
+  it("can't stop one a runner already has", async () => {
+    const api = mockOnly();
+    const made = (await api.createGeneration(picture())).data;
+    vi.advanceTimersByTime(2000);
+    await expect(api.cancelGeneration(made.id)).rejects.toEqual(refused("already_started"));
+    expect((await api.getGeneration(made.id)).data?.state).toBe("running");
+  });
+
+  it("answers nothing for a generation that isn't the account's", async () => {
+    const provider = createMockProvider();
+    const made = (await mockOnly({ provider }).createGeneration(picture("A lighthouse #wait"))).data;
+    expect((await mockOnly({ provider, workspaceId: "wsp_northlight" }).cancelGeneration(made.id)).data).toBeNull();
+    expect((await mockOnly({ provider }).cancelGeneration("gen_nothing")).data).toBeNull();
+  });
+});
+
+describe("what is in flight", () => {
+  it("lists an account's generations newest first, and only the open ones when asked", async () => {
+    const provider = createMockProvider();
+    const api = mockOnly({ provider });
+    const first = (await api.createGeneration(picture("First"))).data;
+    vi.advanceTimersByTime(10_000);
+    const second = (await api.createGeneration(picture("Second #wait"))).data;
+    await mockOnly({ provider, workspaceId: "wsp_northlight" }).createGeneration(picture("Theirs #wait"));
+
+    expect((await api.listGenerations()).data.map((entry) => entry.id)).toEqual([second.id, first.id]);
+    expect((await api.listGenerations({ open: true })).data.map((entry) => entry.id)).toEqual([second.id]);
+    // A finished one found by listing is in the library, as one found by reading it is.
+    expect((await api.listMedia()).data.some((item) => item.id === `med_${first.id}`)).toBe(true);
+  });
+
+  it(`refuses a job past ${OPEN_GENERATIONS_LIMIT} in flight, and takes one again when a place frees`, async () => {
+    const api = mockOnly();
+    const open = [];
+    for (let index = 0; index < OPEN_GENERATIONS_LIMIT; index += 1) open.push((await api.createGeneration(picture(`Shot ${index} #wait`))).data);
+    await expect(api.createGeneration(picture())).rejects.toEqual(refused("too_many_in_progress"));
+    await api.cancelGeneration(open[0]?.id ?? "");
+    expect((await api.createGeneration(picture())).data.state).toBe("queued");
+  });
+});
+
+describe("the price, before anything starts", () => {
+  it("quotes a draft and says the balance covers it", async () => {
+    expect((await mockOnly().quoteGeneration(picture())).data).toEqual({ credits: 4, approximate: false, affordable: true });
+  });
+
+  it("says when the balance doesn't cover it, and starts nothing", async () => {
+    // Adam has $24.80 left of his allowance, which at ten credits a dollar is 248. Thirty seconds at 1080p is 528.
+    const api = mockOnly({ pricing: { creditsPerUsd: 10, default: 1.3 } });
+    const long = { ...video(30), resolution: "1080p" as const };
+    expect((await api.quoteGeneration(long)).data).toMatchObject({ credits: 528, affordable: false });
+    await expect(api.createGeneration(long)).rejects.toEqual(refused("insufficient_credits"));
+    expect((await api.listGenerations()).data).toEqual([]);
+  });
+});
+
+describe("an instance on the network", () => {
+  const offering = (app: string) => ({ app, modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "2026-11-29T00:00:00Z" });
+  const onNetwork = (apps: string[]) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: URL | string) => (new URL(String(url)).pathname === "/v1/offerings" ? Response.json(apps.map(offering)) : new Response(null, { status: 404 }))));
+    return createApiClient({ env: {}, engine: { url: "https://engine.example" }, user: adam, provider: createMockProvider() });
+  };
+
+  it("starts nothing for a capability no runner offers, which the engine would leave waiting for an hour", async () => {
+    const api = onNetwork(["chat", "text-to-image"]);
+    await expect(api.createGeneration(video())).rejects.toBeInstanceOf(NotAvailable);
+    expect((await api.createGeneration(picture())).data.state).toBe("queued");
+  });
+
+  it("doesn't answer a question about a video with a sample", async () => {
+    await expect(onNetwork(["chat"]).analyseVideo({ source: "https://example.test/clip.mp4", question: "What happens?" })).rejects.toBeInstanceOf(NotAvailable);
+  });
+
+  it("still answers with a sample on a mock-only instance", async () => {
+    expect((await mockOnly().analyseVideo({ source: "https://example.test/clip.mp4", question: "What happens?" })).data.summary).toBeTruthy();
+  });
+});

@@ -1,4 +1,4 @@
-import { MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, operatorCan, quoteCredits, createApiClient, createMockProvider, createOperatorClient, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
+import { MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, operatorCan, createApiClient, createMockProvider, createOperatorClient, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 import { describe, expect, it, vi } from "vitest";
@@ -48,7 +48,7 @@ await openTestDatabase();
 const desk = moderation(postgresModerationStore(testDatabase()));
 const audit = auditLog(testAudit());
 const alerts: AlertsAccess = { offered: async () => true, accepts: () => true, reportFiled: vi.fn(), phoneAdded: vi.fn(), test: async () => "sent" };
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, studioMediums, quote: quoteCredits };
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -414,8 +414,23 @@ describe("public API operations", () => {
       input_app: null,
       inputs: [{ role: "source", label: "Source video", accepts: ["video"], required: true }, { role: "reference", label: "Guide image", accepts: ["image"], required: false }],
     });
-    expect(await run("quote_generation", { kind: "video", app: "text-to-video", duration_seconds: "10", resolution: "1080p" })).toEqual({ credits: 176 });
-    expect(await run("quote_generation", { kind: "image", app: "text-to-image" })).toEqual({ credits: 4 });
+    expect(await run("quote_generation", { kind: "video", app: "text-to-video", duration_seconds: "10", resolution: "1080p" })).toEqual({ credits: 176, approximate: false, affordable: true });
+    expect(await run("quote_generation", { kind: "image", app: "text-to-image" })).toEqual({ credits: 4, approximate: false, affordable: true });
+  });
+  it("lists what is in flight, cancels a waiting job and says when one can't be stopped", async () => {
+    const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, client: createApiClient({ env: { MOCK_ONLY: "1" }, workspaceId: "wsp_northlight", provider: createMockProvider() }) }, input);
+    const ids = async (input: Record<string, unknown>) => ((await run("list_generations", input)) as Array<{ id: string }>).map((entry) => entry.id);
+    const draft = { kind: "image", app: "text-to-image", aspect: "1:1" };
+    const waiting = (await run("create_generation", { ...draft, prompt: "A harbour at dawn #wait" })) as { id: string };
+    expect(await ids({ open: "true" })).toContain(waiting.id);
+    expect(await run("cancel_generation", { id: waiting.id })).toMatchObject({ state: "failed", credits_charged: 0, failure: { code: "cancelled" } });
+    expect(await ids({ open: true })).not.toContain(waiting.id);
+    expect(await ids({})).toContain(waiting.id);
+
+    const started = (await run("create_generation", { ...draft, prompt: "A harbour at dusk" })) as { id: string };
+    await new Promise((resolve) => setTimeout(resolve, 1400));
+    await expect(run("cancel_generation", { id: started.id })).rejects.toMatchObject({ status: 409, code: "already_started" });
+    await expect(run("cancel_generation", { id: "gen_nothing" })).rejects.toMatchObject({ status: 404 });
   });
   it("lists characters for guests, keeps adults-only ones off, and lets a person report and block", async () => {
     const run = (name: string, input: Record<string, unknown>, account: Account | null = adam) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, account }, input);

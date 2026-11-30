@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { completeRoute, parseRoute, routeAsText, routingMessages } from "./route";
 
-const everything = { image: true, video: true };
+const everything = { image: true, video: true, animate: true, watch: true };
 
 describe("reading the model's decision", () => {
   it("reads the action from the first line and the text from the rest", () => {
@@ -54,7 +54,7 @@ describe("a choice with nothing under it", () => {
 
 describe("what the model is sent", () => {
   it("offers only what the instance can make", () => {
-    const [system] = routingMessages([{ role: "user", content: "A lighthouse at dusk" }], { image: true, video: false });
+    const [system] = routingMessages([{ role: "user", content: "A lighthouse at dusk" }], { image: true, video: false, animate: false, watch: true });
     expect(system?.content).toContain("(reply, ask, image)");
     expect(system?.content).not.toContain("film:");
     expect(routingMessages([], everything)[0]?.content).toContain("(reply, ask, image, video, film)");
