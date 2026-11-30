@@ -234,6 +234,15 @@ describe("how it can fail", () => {
     expect(storage.keys()).toEqual([]);
   });
 
+  it("says nothing was charged once the engine says an unconfirmed job cost nothing", async () => {
+    const { api, state, later, finish } = setup();
+    const { id } = (await api.createGeneration(request)).data;
+    later();
+    finish("job-1", { state: "uncertain", failure: { kind: "runner_error", message: "" } });
+    state.cost = { status: "none", fees: { fee_usd: "0" } };
+    expect((await api.getGeneration(id)).data).toMatchObject({ failure: { code: "outcome_unknown", message: "We couldn’t confirm what happened. Nothing was charged." }, credits_charged: 0, credits_final: true });
+  });
+
   it("shows what a failed job really cost once the engine knows", async () => {
     const { api, state, later, finish } = setup();
     const { id } = (await api.createGeneration(request)).data;

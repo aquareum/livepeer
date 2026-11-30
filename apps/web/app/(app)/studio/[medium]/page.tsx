@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { Studio } from "@/components/studio";
 import { apiFor } from "@/lib/api";
+import { mockMode } from "@/lib/auth/secret";
 import { getSession } from "@/lib/auth/session";
 import { studioOfferings } from "@/lib/catalogue";
 import { isDev } from "@/lib/env";
@@ -40,7 +41,7 @@ export default async function StudioPage({
           sources={[
             { name: "listOfferings", source: offerings.source },
             { name: "listRunners (models)", source: models.source },
-            { name: "createGeneration", source: "mock" },
+            { name: "createGeneration", source: mockMode() ? "mock" : "live" },
           ]}
         />
       ) : null}

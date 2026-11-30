@@ -68,7 +68,7 @@ function words(code: GenerationFailureCode, paid: boolean): GenerationFailure {
     failed: `It didn’t work. ${money}`,
     result_too_large: `The result was too large to keep. ${money}`,
     result_lost: `The result was lost. ${money}`,
-    outcome_unknown: `We couldn’t confirm what happened. ${CHARGED}`,
+    outcome_unknown: `We couldn’t confirm what happened. ${money}`,
   };
   return { code, message: said[code] };
 }
@@ -84,7 +84,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   const offering = async (app: string): Promise<Offering | undefined> => (await (read ??= options.offerings())).find((entry) => entry.app === app);
 
   /** What leaves the balance: the engine debits the wholesale price, so that is what is quoted (G5). */
-  const credits = (usd: number): number => Math.ceil(usd * pricing.creditsPerUsd - 1e-9);
+  const credits = (usd: number): number => Math.max(0, Math.ceil(usd * pricing.creditsPerUsd - 1e-9));
   const price = async (app: string): Promise<{ credits: number; approximate: boolean } | null> => {
     const rate = (await offering(app))?.rate_high;
     const usd = Number(rate?.price_usd ?? Number.NaN);
@@ -177,7 +177,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       inputs: record.inputs,
       credits_charged: charged.credits,
       credits_final: charged.final,
-      failure: record.failure_code ? words(record.failure_code, record.paid) : null,
+      failure: record.failure_code ? words(record.failure_code, record.paid && !(charged.final && charged.credits === 0)) : null,
       media_id: record.media_id,
       image: record.media_id && record.request.kind === "image" ? `/api/media/${record.media_id}` : null,
       created_at: record.created_at,

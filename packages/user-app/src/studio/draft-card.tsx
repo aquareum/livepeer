@@ -28,7 +28,7 @@ export interface DraftCardProps {
   onModeChange: (mode: string) => void;
   offerings: ReadonlyArray<Offering>;
   models: ReadonlyArray<AppModel>;
-  credits: number;
+  credits: number | null;
   /** How a signed-in person fills a slot. Absent for a guest. */
   sources?: SlotSources | undefined;
   onGuest?: (() => void) | undefined;
@@ -165,7 +165,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
         )}
         <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-caption text-muted-foreground" title="Credits this draft will cost">
           <Coins className="size-3.5" aria-hidden />
-          <RollingNumber value={credits} />
+          {credits === null ? "–" : <RollingNumber value={credits} />}
         </span>
       </motion.div>
     </motion.div>
