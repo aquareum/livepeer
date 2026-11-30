@@ -42,6 +42,10 @@ const LANGUAGE_APP = /^chat$|(^|\/)chat\//;
 export function isLanguageApp(app: string): boolean {
   return LANGUAGE_APP.test(app);
 }
+/** Whether anything on offer can run the agent, its model named or not. */
+export function hasLanguageModel(offerings: ReadonlyArray<Pick<Offering, "app">>): boolean {
+  return offerings.some((offering) => isLanguageApp(offering.app));
+}
 const NAMED_MODEL = /(^|\/)chat\/([^/]+)$/;
 
 /**

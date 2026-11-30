@@ -51,6 +51,11 @@ export interface ComposerProps {
    * sign in. `characters` says whether the instance has characters switched on.
    */
   guest?: { signIn: () => void; characters: boolean };
+  /**
+   * No language model is on offer, so words alone can't be answered. What is attached, cast or linked still
+   * can be: it says what to do without one.
+   */
+  chatUnavailable?: boolean;
   /** One line tall until typed in, for the foot of a conversation. */
   compact?: boolean;
 }
@@ -99,6 +104,7 @@ export function Composer({
   textareaRef,
   placeholder = "A slow push along a harbour at first light…",
   compact = false,
+  chatUnavailable = false,
   loadLibrary,
   loadCharacters,
   upload,
@@ -170,7 +176,8 @@ export function Composer({
     onChange({ ...value, attachments: attached ? value.attachments.filter((entry) => entry.id !== item.id) : [...value.attachments, item] });
   };
   const localRef = useRef<HTMLTextAreaElement | null>(null);
-  const canSend = value.prompt.trim().length > 0 || value.attachments.length > 0;
+  const needsModel = value.attachments.length === 0 && !value.cast && !/https?:\/\/\S+/.test(value.prompt);
+  const canSend = (value.prompt.trim().length > 0 || value.attachments.length > 0) && !(chatUnavailable && needsModel);
   const showVideoParams = value.app !== null && isVideoApp(value.app);
 
   useEffect(() => {
@@ -246,6 +253,11 @@ export function Composer({
           compact ? "min-h-[36px]" : "min-h-[56px]",
         )}
       />
+      {chatUnavailable && needsModel ? (
+        <p role="status" className="px-4 pb-2 text-caption text-muted-foreground">
+          Chat isn’t available right now, because no language model is being offered. Reload the page to check again.
+        </p>
+      ) : null}
       <motion.div layout="position" className="flex items-center gap-1 pl-1">
         {loadLibrary || guest ? (
         <button

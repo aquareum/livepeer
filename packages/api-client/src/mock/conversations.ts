@@ -12,6 +12,7 @@ import type {
   SendMessageInput,
   VideoAnalysis,
 } from "../types";
+import { NotAvailable } from "../generation/refusals";
 import { readStoredCharacter } from "./characters";
 import { listStoredMedia } from "./library";
 import { analyseStoredVideo } from "./live";
@@ -577,10 +578,11 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
         const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
         settle(latest, current, carryOut(route, input, can ?? agent.can), input, null, routeAsText(route), app);
       }),
-    () =>
-      finish((latest, current) =>
-        settle(latest, current, { ...nothingMade(input), script: [step("plan", "Read the request", "The model that runs the agent didn't answer.", null, 0)], reply: NO_ANSWER }, input, null, null, input.agent_model ?? null),
-      ),
+    (cause: unknown) =>
+      finish((latest, current) => {
+        const said = cause instanceof NotAvailable ? { detail: "No model is available to run the agent.", reply: cause.message } : { detail: "The model that runs the agent didn't answer.", reply: NO_ANSWER };
+        settle(latest, current, { ...nothingMade(input), script: [step("plan", "Read the request", said.detail, null, 0)], reply: said.reply }, input, null, null, input.agent_model ?? null);
+      }),
   );
   if (agent.background) agent.background(work);
 }

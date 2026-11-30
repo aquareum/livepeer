@@ -1,6 +1,6 @@
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource } from "./data-sources";
-import { agentModelsFrom, isLanguageApp } from "./runner-model";
+import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
 import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { createStoredKey, listStoredKeys, readStoredPreferences, revokeStoredKey, runStoredCapability, updateStoredPreferences, verifyStoredKey } from "./mock/account";
 import { createStoredCharacter, listStoredCharacters, readStoredCharacter, type CharacterFilter } from "./mock/characters";
@@ -40,7 +40,7 @@ import type { Owner } from "./mock/shared";
 import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, quoteCredits, readStoredGeneration } from "./mock/store";
 import { createLiveGenerations } from "./generation/live";
 import type { AppProfile } from "./generation/profiles";
-import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
+import { GenerationRefused, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
 import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
 import {
@@ -106,7 +106,7 @@ export * from "./provider";
 export { DATA_SOURCES, isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
-export { agentModelsFrom, appModel, runnerModel } from "./runner-model";
+export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runner-model";
 export * from "./operator";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
@@ -502,9 +502,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
    * and its model menu on the mock together, so invented and real models are never mixed.
    */
   const agentEngine = (): EngineConfig | null => (resolveSource("sendMessage", env) === "live" && engine && options.builderKey ? { url: engine.url, token: options.builderKey } : null);
-  const liveAgentModels = async (): Promise<AgentModel[]> => {
+  const liveAgentModels = async (read?: Offering[]): Promise<AgentModel[]> => {
     if (!engine) return [];
-    const offerings = await listOfferingsLive(engine);
+    const offerings = read ?? (await listOfferingsLive(engine));
     const languageApps = [...new Set(offerings.map((offering) => offering.app).filter(isLanguageApp))];
     const models = options.describeApps ? await options.describeApps(languageApps) : [];
     return agentModelsFrom(offerings, models).filter((model) => offers(model.app));
@@ -530,8 +530,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       think: async (history) => {
         const can = given ? before : await onOffer();
         // The model the person picked, or on Auto the first with a runner free.
-        const models = input.agent_model ? [] : await liveAgentModels();
-        const app = input.agent_model ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? "chat";
+        const offerings = (await listOfferingsLive(live)).filter((offering) => offers(offering.app));
+        // A job nobody can run fails before it starts, so it isn't sent.
+        if (!hasLanguageModel(offerings)) throw new NotAvailable("chat", NO_CHAT);
+        if (input.agent_model && !offerings.some((offering) => offering.app === input.agent_model)) {
+          throw new NotAvailable(input.agent_model, "That model isn't available right now, so nothing was made or charged. Pick another, or Auto.");
+        }
+        const models = input.agent_model ? [] : await liveAgentModels(offerings);
+        const app = input.agent_model ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? offerings.find((offering) => isLanguageApp(offering.app))?.app ?? "chat";
         const answer = await chatLive(live, { app, messages: routingMessages(history, can), max_tokens: ROUTE_MAX_TOKENS, operation_ref: `agent-${crypto.randomUUID()}` });
         const route = parseRoute(answer);
         if (!route) throw new Error("The model answered with nothing.");

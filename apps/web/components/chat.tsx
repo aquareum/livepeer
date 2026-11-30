@@ -14,6 +14,7 @@ import { uploadFile } from "@/lib/upload";
 interface ChatProps {
   offerings: Offering[];
   agentModels: AgentModel[];
+  chatUnavailable: boolean;
   models: AppModel[];
   characters: boolean;
   /** Whose conversations on this device this one belongs with. */
@@ -22,13 +23,14 @@ interface ChatProps {
   instanceKeepsChats: boolean;
 }
 
-function Screen({ conversation, generations, offerings, agentModels, models, characters, deviceAccount }: Omit<ChatProps, "instanceKeepsChats"> & { conversation: Conversation; generations?: Record<string, Generation> }) {
+function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, deviceAccount }: Omit<ChatProps, "instanceKeepsChats"> & { conversation: Conversation; generations?: Record<string, Generation> }) {
   const router = useRouter();
   return (
     <ChatScreen
       conversation={conversation}
       offerings={offerings}
       agentModels={agentModels}
+      chatUnavailable={chatUnavailable}
       models={models}
       getConversation={getConversationAction}
       sendMessage={sendMessageAction}

@@ -13,6 +13,8 @@ export interface ChatScreenProps {
   offerings: ReadonlyArray<Offering>;
   /** The language models the agent can run on, for its model menu. */
   agentModels: ReadonlyArray<AgentModel>;
+  /** No language model is on offer, so a message in words can't be answered. */
+  chatUnavailable?: boolean;
   /** The models behind the other apps, named in the agent's steps. */
   models: ReadonlyArray<AppModel>;
   getConversation: (id: string) => Promise<Conversation | null>;
@@ -50,7 +52,7 @@ function CastLabel({ cast }: { cast: CharacterCast }) {
 }
 const EMPTY: ComposerValue = { attachments: [], cast: null, prompt: "", app: null, model: null, aspect: "16:9", durationSeconds: 5 };
 
-export function ChatScreen({ conversation: initial, offerings, agentModels, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations }: ChatScreenProps) {
+export function ChatScreen({ conversation: initial, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations }: ChatScreenProps) {
   const [conversation, setConversation] = useState(initial);
   // Steps name the model that did each piece of work, the agent's own model included.
   const stepModels = useMemo<AppModel[]>(
@@ -178,7 +180,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, mode
             {error}
           </p>
         ) : null}
-        <Composer value={value} onChange={setValue} onSubmit={submit} offerings={offerings} agentModels={agentModels} placeholder="Ask for a change, or describe the next shot…" compact loadLibrary={loadLibrary} upload={upload} {...(loadCharacters ? { loadCharacters } : {})} />
+        <Composer value={value} onChange={setValue} onSubmit={submit} offerings={offerings} agentModels={agentModels} chatUnavailable={chatUnavailable} placeholder="Ask for a change, or describe the next shot…" compact loadLibrary={loadLibrary} upload={upload} {...(loadCharacters ? { loadCharacters } : {})} />
       </div>
     </div>
   );

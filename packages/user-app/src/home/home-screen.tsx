@@ -13,6 +13,8 @@ export interface HomeScreenProps {
   offerings: ReadonlyArray<Offering>;
   /** The language models the agent can run on, for its model menu. */
   agentModels: ReadonlyArray<AgentModel>;
+  /** No language model is on offer, so a request in words can't be answered. */
+  chatUnavailable?: boolean;
   /** Hands the request to the next screen. */
   onSubmit: (value: ComposerValue) => void | Promise<void>;
   /** Footage behind the composer, from the instance config. */
@@ -38,7 +40,7 @@ const STARTER_ICONS: Record<string, LucideIcon> = {
 
 const EMPTY: ComposerValue = { attachments: [], cast: null, prompt: "", app: null, model: null, aspect: "16:9", durationSeconds: 5 };
 
-export function HomeScreen({ starters, offerings, agentModels, onSubmit, loadLibrary, loadCharacters, upload, guest, cast = null, backdrop }: HomeScreenProps) {
+export function HomeScreen({ starters, offerings, agentModels, chatUnavailable = false, onSubmit, loadLibrary, loadCharacters, upload, guest, cast = null, backdrop }: HomeScreenProps) {
   const [value, setValue] = useState<ComposerValue>(() =>
     cast ? { ...EMPTY, cast, app: offerings.some((offering) => offering.app === "image-to-video") ? "image-to-video" : null } : EMPTY,
   );
@@ -81,6 +83,7 @@ export function HomeScreen({ starters, offerings, agentModels, onSubmit, loadLib
             onSubmit={onSubmit}
             offerings={offerings}
             agentModels={agentModels}
+            chatUnavailable={chatUnavailable}
             textareaRef={textareaRef}
             {...(loadLibrary ? { loadLibrary } : {})}
             {...(loadCharacters ? { loadCharacters } : {})}
@@ -93,7 +96,7 @@ export function HomeScreen({ starters, offerings, agentModels, onSubmit, loadLib
           {starters.map((entry) => {
             const Icon = STARTER_ICONS[entry.id] ?? Film;
             return (
-              <Chip key={entry.id} disabled={starting !== null} onClick={() => void start(entry)} className="glass h-9 border-glass-edge px-3.5 text-body text-foreground/85">
+              <Chip key={entry.id} disabled={starting !== null || chatUnavailable} onClick={() => void start(entry)} className="glass h-9 border-glass-edge px-3.5 text-body text-foreground/85 disabled:opacity-50">
                 <Icon aria-hidden />
                 {entry.label}
               </Chip>

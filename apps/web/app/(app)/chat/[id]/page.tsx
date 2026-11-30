@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { Chat } from "@/components/chat";
 import { api } from "@/lib/api";
-import { composerOfferings } from "@/lib/catalogue";
+import { chatUnavailable, composerOfferings } from "@/lib/catalogue";
 import { charactersEnabled } from "@/lib/content";
 import { deviceAccount } from "@/lib/device-account";
 import { isDev } from "@/lib/env";
@@ -23,7 +23,7 @@ export default async function ChatPage({ params }: Props) {
   const [conversation, offerings, agentModels] = await Promise.all([client.getConversation(id), client.listOfferings(), client.listAgentModels()]);
   const offered = await composerOfferings(offerings.data);
   const models = await appModels(offered);
-  const props = { offerings: offered, agentModels: agentModels.data, models: models.data, characters: await charactersEnabled(), deviceAccount: await deviceAccount(), instanceKeepsChats: (await instance()).privacy?.retainChats ?? false };
+  const props = { offerings: offered, agentModels: agentModels.data, chatUnavailable: chatUnavailable(agentModels, offerings.data), models: models.data, characters: await charactersEnabled(), deviceAccount: await deviceAccount(), instanceKeepsChats: (await instance()).privacy?.retainChats ?? false };
   return (
     <>
       <Chat id={id} conversation={conversation.data} {...props} />
