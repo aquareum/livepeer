@@ -1,5 +1,6 @@
 export { cn } from "./lib/cn";
 export { DURATION, EASE_OUT_EXPO, LAYOUT_SPRING, PANEL_VARIANTS, STAGGER } from "./lib/motion";
+export { createOperationRefs, useOperationRefs, type OperationRefs } from "./lib/operation-ref";
 export { Button, type ButtonProps } from "./components/button";
 export { Chip, type ChipProps } from "./components/chip";
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./components/segmented";

@@ -1,10 +1,11 @@
 "use client";
 
 import type { DataSource, OperatorWorkspace, OperatorWorkspaceDetail, Plan, UsageEntry } from "@livepeer/api-client";
-import { Button, Chip, Sheet } from "@livepeer/ui";
+import { Button, Chip, Sheet, useOperationRefs } from "@livepeer/ui";
 import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
+import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { ago, count, dateTime, day, label, usd } from "../components/format";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
 import { ConsolePage, GapNote, Panel, Stat, Status } from "../components/parts";
@@ -61,7 +62,7 @@ export interface WorkspaceDetailProps {
   Link: LinkType;
   setStatus: (status: "active" | "paused") => Promise<void>;
   assignPlan: (planId: string | null) => Promise<void>;
-  topUp: (amountUsd: number) => Promise<void>;
+  topUp: (amountUsd: number, operationRef: string) => Promise<AddMoneyResult>;
   sources: Sources;
 }
 
@@ -73,6 +74,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
   const [error, setError] = useState<string | null>(null);
   const [suspending, setSuspending] = useState(false);
   const [adding, setAdding] = useState(false);
+  const refs = useOperationRefs();
   const [amount, setAmount] = useState(50);
   // A plan changes what the workspace is billed, so picking one asks before it saves.
   const [choosing, setChoosing] = useState<PlanChoice>(null);
@@ -92,6 +94,18 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
     } finally {
       setBusy(null);
     }
+  };
+
+  const addCredit = async () => {
+    setAdding(false);
+    setBusy("topup");
+    setError(null);
+    const what = String(amount);
+    // The server didn't answer: the same amount tried again carries the same reference, so it is added once.
+    const result = await topUp(amount, refs.of(what)).catch((): AddMoneyResult => ({ ok: false, error: UNCONFIRMED_ADDITION }));
+    if (result.ok) refs.done(what);
+    else setError(result.error);
+    setBusy(null);
   };
 
   return (
@@ -230,7 +244,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             <Chip key={value} role="radio" aria-checked={amount === value} selected={amount === value} onClick={() => setAmount(value)} className="font-mono">{usd(value, 0)}</Chip>
           ))}
         </div>
-        <Button variant="primary" className="w-full" disabled={busy !== null} onClick={() => { setAdding(false); void run("topup", () => topUp(amount)); }}>
+        <Button variant="primary" className="w-full" disabled={busy !== null} onClick={() => void addCredit()}>
           Add {usd(amount, 0)}
         </Button>
       </Sheet>

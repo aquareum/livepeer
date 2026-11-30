@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { UnsupportedByProvider, balanceInCredits, createBatteriesProvider, createMockProvider, creditsFor, topUpCredits } from "./index";
+import { OutcomeUnknown, UnsupportedByProvider, balanceInCredits, createBatteriesProvider, createMockProvider, creditsFor, isOperationRef, topUpCredits } from "./index";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -49,9 +49,26 @@ describe("mock provider", () => {
   it("a credit pack is a one-off allocation top-up", async () => {
     const provider = createMockProvider();
     const before = await provider.budgets.getAllocation("usr_demo_adam");
-    const after = await provider.budgets.topUpAllocation("usr_demo_adam", usd("25.00"));
+    const after = await provider.budgets.topUpAllocation("usr_demo_adam", usd("25.00"), "ref-1");
     expect(Number(after.available.amount)).toBeCloseTo(Number(before?.available.amount) + 25);
     expect(Number(after.spent.amount)).toBe(Number(before?.spent.amount));
+  });
+
+  it("adds once per reference, and refuses a reference used for something else", async () => {
+    const { budgets } = createMockProvider();
+    const first = await budgets.topUpAllocation("usr_demo_adam", usd("25.00"), "ref-1");
+    expect(await budgets.topUpAllocation("usr_demo_adam", usd("25.00"), "ref-1")).toEqual(first);
+    expect(Number((await budgets.topUpAllocation("usr_demo_adam", usd("25.00"), "ref-2")).granted.amount)).toBeCloseTo(Number(first.granted.amount) + 25);
+    await expect(budgets.topUpAllocation("usr_demo_adam", usd("50.00"), "ref-1")).rejects.toThrow();
+    const grant = await budgets.createGrant({ label: "Pilot", amount: usd("100.00") });
+    const funded = await budgets.fundGrant(grant.id, usd("10.00"), "ref-3");
+    expect(funded.funded.amount).toBe("110.00");
+    expect(await budgets.fundGrant(grant.id, usd("10.00"), "ref-3")).toEqual(funded);
+  });
+
+  it("takes as a reference what the engine takes", () => {
+    for (const ref of ["a", crypto.randomUUID(), "x".repeat(200)]) expect(isOperationRef(ref)).toBe(true);
+    for (const ref of ["", "x".repeat(201), "two words", "a\u0000", 5, undefined, null]) expect(isOperationRef(ref)).toBe(false);
   });
 
   it("provisions an allocation from a grant and refuses to over-allocate", async () => {
@@ -295,14 +312,56 @@ describe("batteries provider", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     await expect(provider().budgets.createGrant({ label: "Second", amount: usd("10") })).rejects.toBeInstanceOf(UnsupportedByProvider);
-    await expect(provider().budgets.fundGrant("tenant_1", usd("10"))).rejects.toBeInstanceOf(UnsupportedByProvider);
+    await expect(provider().budgets.fundGrant("tenant_1", usd("10"), "ref-1")).rejects.toBeInstanceOf(UnsupportedByProvider);
     expect(fetchMock).not.toHaveBeenCalled();
 
     const withKey = createBatteriesProvider({ url: "http://engine.test", reader: "reader", admin: "admin", clearinghouse: "clearinghouse" });
-    expect((await withKey.budgets.fundGrant("tenant_1", usd("10"))).id).toBe("tenant_1");
+    expect((await withKey.budgets.fundGrant("tenant_1", usd("10"), "ref-1")).id).toBe("tenant_1");
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe("http://engine.test/v1/clearinghouse/tenants/tenant_1/grant/top-up");
     expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer clearinghouse");
-    expect(JSON.parse(String(init?.body)).operation_ref).toBeTruthy();
+    expect(JSON.parse(String(init?.body)).operation_ref).toBe("ref-1");
+  });
+
+  /** An engine that adds each reference once, and can lose the answer to the first try. */
+  const ledger = (first: "lost" | "busy" | 502 | "unread") => {
+    const refs = new Set<string>();
+    let total = 2;
+    let tries = 0;
+    let reads = 0;
+    const fetchMock = vi.fn(async (_url: URL | string, init?: RequestInit) => {
+      const allowance = () => new Response(JSON.stringify({ allocation_id: "alc_1", status: "active", granted: usd(String(total)), spent: usd("0"), available: usd(String(total)) }), { status: 200 });
+      if (init?.method !== "POST") return ++reads === 1 && first === "unread" ? new Response("{}", { status: 500 }) : allowance();
+      const body = JSON.parse(String(init.body)) as { operation_ref: string; amount: { amount: string } };
+      if (++tries === 1 && first === "busy") return new Response(JSON.stringify({ error: "busy", code: "operation_in_progress" }), { status: 409 });
+      if (!refs.has(body.operation_ref)) total += Number(body.amount.amount);
+      refs.add(body.operation_ref);
+      if (tries === 1 && first === "lost") throw new DOMException("The operation timed out.", "TimeoutError");
+      if (tries === 1 && first === 502) return new Response("bad gateway", { status: 502 });
+      return new Response(null, { status: 204 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+
+  it.each(["lost", "busy", 502, "unread"] as const)("adds a top-up once when it is tried again after an answer nobody can read (%s)", async (first) => {
+    const fetchMock = ledger(first);
+    await expect(provider().budgets.topUpAllocation("actor-1", usd("5"), "ref-5")).rejects.toMatchObject({ name: "OutcomeUnknown", operationRef: "ref-5" });
+    expect((await provider().budgets.topUpAllocation("actor-1", usd("5"), "ref-5")).granted).toEqual(usd("7"));
+    const sent = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST").map(([, init]) => JSON.parse(String(init?.body)).operation_ref);
+    expect(sent).toEqual(["ref-5", "ref-5"]);
+  });
+
+  it("a refusal is known to have added nothing, and keeps the engine's code for it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "used", code: "operation_conflict" }), { status: 409 })));
+    await expect(provider().budgets.topUpAllocation("actor-1", usd("5"), "ref-5")).rejects.toMatchObject({ name: "EngineError", status: 409, code: "operation_conflict" });
+  });
+
+  it("gives the engine longer than the engine gives the provider", async () => {
+    ledger("unread");
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    await provider().budgets.topUpAllocation("actor-1", usd("5"), "ref-5").catch((error: unknown) => expect(error).toBeInstanceOf(OutcomeUnknown));
+    expect(timeout.mock.calls[0]![0]).toBeGreaterThan(30_000);
+    timeout.mockRestore();
   });
 });

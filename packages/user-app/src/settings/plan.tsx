@@ -2,7 +2,7 @@
 
 import type { CreditBalance, Money, Plan, PlanAndCredits } from "@livepeer/api-client";
 import { topUpCredits } from "@livepeer/api-client/provider";
-import { Badge, Button, Card, RollingNumber, Section, Sheet, cn } from "@livepeer/ui";
+import { Badge, Button, Card, RollingNumber, Section, Sheet, cn, useOperationRefs } from "@livepeer/ui";
 import { Check, Coins } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
@@ -12,9 +12,9 @@ import { useCredits } from "../shell/credits";
 export interface PlanSettingsProps {
   account: PlanAndCredits;
   balance: CreditBalance;
-  buyPack: (packId: string) => Promise<CreditBalance>;
+  buyPack: (packId: string, operationRef: string) => Promise<CreditBalance>;
   /** A top-up of the user's own amount; offered when the account has a top-up range. */
-  buyCredits: (amount: Money) => Promise<CreditBalance>;
+  buyCredits: (amount: Money, operationRef: string) => Promise<CreditBalance>;
   changePlan: (planId: string | null) => Promise<PlanAndCredits["plan"]>;
   /**
    * In a workspace where the reader isn't the owner: the workspace and its owner. The plan and balance are
@@ -177,6 +177,7 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
   const amountRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const refs = useOperationRefs();
   const { features } = account.provider;
   const range = account.top_up;
 
@@ -195,12 +196,14 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
     setBusy("pack");
     setError(null);
     try {
-      const next = custom && range ? await buyCredits({ amount: value.toFixed(2), currency: range.min.currency }) : await buyPack(packId as string);
+      const what = custom ? `amount ${value.toFixed(2)}` : `pack ${packId}`;
+      const next = custom && range ? await buyCredits({ amount: value.toFixed(2), currency: range.min.currency }, refs.of(what)) : await buyPack(packId as string, refs.of(what));
+      refs.done(what);
       add(next.credits - credits);
       setAllowance(next.allowance);
       setBuying(false);
     } catch {
-      setError("The purchase didn't go through. You weren't charged.");
+      setError("We couldn't confirm that purchase. Try the same one again. It won't be added twice.");
     } finally {
       setBusy(null);
     }

@@ -2,8 +2,8 @@
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
 import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
-import { EngineError } from "@livepeer/api-client";
-import type { CapabilityRow, InstanceSettings } from "@livepeer/operator-console";
+import { EngineError, OutcomeUnknown, isOperationRef } from "@livepeer/api-client";
+import { UNCONFIRMED_ADDITION, type AddMoneyResult, type CapabilityRow, type InstanceSettings } from "@livepeer/operator-console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
@@ -26,6 +26,25 @@ function explain(error: unknown): string {
     return "The engine refused this with the configured admin token. ENGINE_ADMIN_TOKEN must be an admin key; see System.";
   }
   return error instanceof Error && error.message ? error.message : "That didn't go through. Nothing was changed.";
+}
+
+/**
+ * Adds money, and answers with the reason when it doesn't go through: an error thrown from an action loses its
+ * words in production, and here they decide whether trying again is safe. `operationRef` is the page's own
+ * reference for this one addition, so trying again can't add it twice.
+ */
+async function addMoney<T>(amountUsd: number, operationRef: string, add: (amount: { amount: string; currency: string }) => Promise<T>): Promise<AddMoneyResult<T>> {
+  if (!isOperationRef(operationRef)) return { ok: false, error: "That addition can't be identified. Reload the page and try again." };
+  if (!Number.isFinite(amountUsd) || amountUsd <= 0) return { ok: false, error: "The amount has to be more than nothing." };
+  try {
+    return { ok: true, value: await add(usd(amountUsd)) };
+  } catch (error) {
+    if (error instanceof OutcomeUnknown) return { ok: false, error: UNCONFIRMED_ADDITION };
+    // The one refusal of a top-up the engine gives no code for.
+    if (error instanceof EngineError && error.status === 409 && error.code === null) return { ok: false, error: "The grant doesn't have that much left to give out. Nothing was added." };
+    if (error instanceof EngineError && error.status !== 401 && error.status !== 403) return { ok: false, error: `The engine refused this (${error.code ?? error.status}). Nothing was added.` };
+    return { ok: false, error: explain(error) };
+  }
 }
 
 export async function retryJobAction(id: string): Promise<EngineJob | null> {
@@ -51,13 +70,12 @@ export async function assignPlanAction(userId: string, planId: string | null): P
   revalidatePath("/operator/users", "layout");
 }
 
-export async function topUpUserAction(userId: string, amountUsd: number): Promise<void> {
-  try {
-    await (await operatorApi("adjust_account")).provider.budgets.topUpAllocation(userId, usd(amountUsd));
-  } catch (error) {
-    throw new Error(explain(error));
-  }
+export async function topUpUserAction(userId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> {
+  const { budgets } = (await operatorApi("adjust_account")).provider;
+  const result = await addMoney(amountUsd, operationRef, (amount) => budgets.topUpAllocation(userId, amount, operationRef));
+  // Also after a try whose outcome isn't known: the page then shows what the account really holds.
   revalidatePath("/operator/users", "layout");
+  return result.ok ? { ok: true, value: undefined } : result;
 }
 
 /** Suspends or resumes a workspace. Its members stay signed in and keep their own accounts. */
@@ -76,13 +94,11 @@ export async function assignWorkspacePlanAction(workspaceId: string, planId: str
   revalidatePath("/operator/workspaces", "layout");
 }
 
-export async function topUpWorkspaceAction(workspaceId: string, amountUsd: number): Promise<void> {
-  try {
-    await (await operatorApi("adjust_account")).provider.budgets.topUpAllocation(workspaceId, usd(amountUsd));
-  } catch (error) {
-    throw new Error(explain(error));
-  }
+export async function topUpWorkspaceAction(workspaceId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> {
+  const { budgets } = (await operatorApi("adjust_account")).provider;
+  const result = await addMoney(amountUsd, operationRef, (amount) => budgets.topUpAllocation(workspaceId, amount, operationRef));
   revalidatePath("/operator/workspaces", "layout");
+  return result.ok ? { ok: true, value: undefined } : result;
 }
 
 export async function savePlanAction(id: string | null, input: Omit<Plan, "id">): Promise<Plan> {
@@ -125,12 +141,9 @@ export async function createGrantAction(input: { label: string; amountUsd: numbe
   }
 }
 
-export async function fundGrantAction(id: string, amountUsd: number): Promise<Grant> {
-  try {
-    return await (await operatorApi("manage_grants")).provider.budgets.fundGrant(id, usd(amountUsd));
-  } catch (error) {
-    throw new Error(explain(error));
-  }
+export async function fundGrantAction(id: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult<Grant>> {
+  const { budgets } = (await operatorApi("manage_grants")).provider;
+  return addMoney(amountUsd, operationRef, (amount) => budgets.fundGrant(id, amount, operationRef));
 }
 
 /**

@@ -176,6 +176,16 @@ export function createMockProvider(): PaymentProvider {
   const usageOf = (filter: { userId?: string; memberId?: string }) =>
     state.usage.filter((entry) => (!filter.userId || entry.user_id === filter.userId) && (!filter.memberId || entry.member_id === filter.memberId));
 
+  /** The additions made, by reference, with what each one was: a repeat adds nothing, and a reused reference is refused. */
+  const added = new Map<string, string>();
+  const addOnce = (operationRef: string, request: string, add: () => void) => {
+    const made = added.get(operationRef);
+    if (made !== undefined && made !== request) throw new Error("That reference was already used for a different amount or account.");
+    if (made !== undefined) return;
+    add();
+    added.set(operationRef, request);
+  };
+
   const membersOf = (workspaceId: string) => state.members.filter((entry) => entry.workspace_id === workspaceId);
   const toWorkspace = (workspace: State["workspaces"][number]): Workspace => ({ ...workspace, member_count: membersOf(workspace.id).length });
   const workspaceOf = (workspaceId: string) => must(state.workspaces.find((entry) => entry.id === workspaceId), "workspace");
@@ -246,9 +256,11 @@ export function createMockProvider(): PaymentProvider {
         state.grants.push(grant);
         return { ...grant };
       },
-      async fundGrant(grantId, amount) {
+      async fundGrant(grantId, amount, operationRef) {
         const grant = must(state.grants.find((entry) => entry.id === grantId), "grant");
-        grant.funded = usd(num(grant.funded) + num(amount));
+        addOnce(operationRef, `grant ${grantId} ${num(amount)}`, () => {
+          grant.funded = usd(num(grant.funded) + num(amount));
+        });
         return { ...grant };
       },
       async getAllocation(userId) {
@@ -263,10 +275,12 @@ export function createMockProvider(): PaymentProvider {
         state.allocations = state.allocations.filter((entry) => entry.user_id !== userId).concat(allocation);
         return { ...allocation };
       },
-      async topUpAllocation(userId, amount) {
+      async topUpAllocation(userId, amount, operationRef) {
         const allocation = must(allocationOf(userId), "allocation");
-        allocation.granted = usd(num(allocation.granted) + num(amount));
-        allocation.available = usd(num(allocation.available) + num(amount));
+        addOnce(operationRef, `allocation ${userId} ${num(amount)}`, () => {
+          allocation.granted = usd(num(allocation.granted) + num(amount));
+          allocation.available = usd(num(allocation.available) + num(amount));
+        });
         return { ...allocation };
       },
     },

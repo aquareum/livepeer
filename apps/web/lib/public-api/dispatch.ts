@@ -1,3 +1,5 @@
+import { OutcomeUnknown } from "@livepeer/api-client";
+
 import { ApiError, roleRefused, type Context, type Operation } from "./operations";
 
 /**
@@ -21,7 +23,13 @@ const target = (input: Record<string, unknown>): string | null => (typeof input.
 export async function runOperation(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
   if (context.via !== "operator_device") {
     if (!roleAllows(operation, context)) throw roleRefused();
-    return operation.run(context, input);
+    try {
+      return await operation.run(context, input);
+    } catch (cause) {
+      // A caller who named no reference is told the one that was used: it is the only safe one to repeat with.
+      if (cause instanceof OutcomeUnknown) throw new ApiError(504, `It isn't known yet whether this was added. Repeat the request with operation_ref ${cause.operationRef}, and it is added once.`, "outcome_unknown");
+      throw cause;
+    }
   }
 
   const session = context.operatorDevice;
