@@ -25,9 +25,10 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       // After "You already have an account": the sign-in page that proves it.
       federatedIdentityConfirmReauthenticateMessage: "Enter your password to connect {0} to your account.",
       federatedIdentityConfirmLinkMessage: "An account here already uses the {0} {1}.",
-      pageExpiredMsg1: "To start signing in again,",
-      pageExpiredMsg2: "To carry on where you were,",
-      doClickHere: "click here",
+      "webauthn-login-title": "Sign in with your passkey",
+      "webauthn-doAuthenticate": "Use your passkey",
+      updatePasswordTitle: "Choose a new password",
+      doSubmit: "Continue",
     },
   })
   .build();

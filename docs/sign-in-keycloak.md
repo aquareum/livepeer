@@ -193,7 +193,8 @@ K8 left Keycloak's own pages in place "at first". They are now ours.
   @livepeer/identity dev` shows any page on sample data (`/?page=register.ftl&ui_theme=light`).
 - The identity image builds the theme (a JAR, which needs a JDK and Maven, both in the build stage only)
   and the realm names it. The image's context is now the repository.
-- Drawn by hand: sign in, create an account, "You already have an account", and the error page. Every
+- Drawn by hand: sign in, create an account, "You already have an account", a page that timed out, and the
+  error page. Every
   other page of Keycloak's sits in the same card with our fields and buttons, through a map of its class
   names. Keycloak's stylesheet is never loaded. The decisions are 151 to 155 in `docs/design-proposals.md`.
 - The realm asks a new person for an email, a password and a name, and no longer offers "Remember me".
@@ -205,10 +206,14 @@ K8 left Keycloak's own pages in place "at first". They are now ours.
 
 Checked on a real Keycloak 26.8.2 built from the image, with the app's dev server. A sign-in arrived in
 the light theme with the email filled in. A wrong password showed our sentence under the fields. A new
-person registered with three fields and came back signed in under the name they gave. Each page was
-looked at in dark, light and at phone width.
+person registered with three fields and came back signed in under the name they gave. With a second realm
+standing in for Google, someone whose address an account already had was shown "You already have an
+account", gave the password once, and came back signed in. `docs/screenshots/identity` has sign in, a refused
+sign-in, create an account and the two linking pages from that Keycloak in dark and light, on a desktop and
+at phone width, and the error page in both themes on a desktop. The timed-out, passkey and new-password
+pages there are on sample data.
 
-Not checked. Google's pages against a real Google client with the theme on, the passkey pages beyond how
+Not checked. The theme with a real Google client, the passkey pages beyond how
 they look on sample data, and the theme on the project's own instance.
 
 Tried and dropped. Making the theme Keycloak's default for every realm (`KC_SPI_THEME_DEFAULT`) would have

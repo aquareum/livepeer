@@ -6,7 +6,7 @@ import { applyTheme } from "./login/theme";
 
 /**
  * `pnpm dev` only. Shows a page on Keycloakify's sample data, with no Keycloak behind it:
- *   /?page=login.ftl            any page id; add &ui_theme=light, &state=refused|google|linking
+ *   /?page=login.ftl            any page id; add &ui_theme=light, &state=refused|plain
  * The mark is the one the app serves in development.
  */
 const { getKcContextMock } = createGetKcContextMock({
@@ -31,13 +31,14 @@ export default function Preview() {
       overrides.login = { username: "ola@example.test" };
       overrides.messagesPerField = { existsError: (...fields: string[]) => fields.includes("password"), getFirstError: () => "That email and password don’t match an account.", exists: () => false, get: () => "", printIfExists: () => undefined };
     }
-    if (state === "linking") {
-      overrides.login = { username: "ola@example.test" };
-      overrides.social = { displayInfo: false, providers: [] };
-      overrides.message = { type: "info", summary: "Enter your password to connect Google to your account." };
-    }
   }
   if (pageId === "login-idp-link-confirm.ftl") overrides.idpAlias = "google";
   applyTheme("");
-  return <KcPage kcContext={getKcContextMock({ pageId, overrides } as Parameters<typeof getKcContextMock>[0])} />;
+  const kcContext = getKcContextMock({ pageId, overrides } as Parameters<typeof getKcContextMock>[0]);
+  // The sample data asks for Keycloak's own five fields. These are what our realm asks for (realm.json).
+  if (kcContext.pageId === "register.ftl") {
+    const { email, firstName } = kcContext.profile.attributesByName;
+    kcContext.profile.attributesByName = { email: { ...email!, validators: {} }, firstName: { ...firstName!, displayName: "Name" } };
+  }
+  return <KcPage kcContext={kcContext} />;
 }
