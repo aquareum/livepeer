@@ -22,7 +22,7 @@ step, how to tell it worked, and where people get stuck.
 | | A. One server (recommended) | B. Vercel and managed services |
 | --- | --- | --- |
 | What runs where | Everything on one Linux server, from this repository's Compose bundle | The web app on Vercel, Postgres on Neon, files in an S3 bucket, the engine on a server anyway |
-| Accounts the person needs | A server provider, a domain, an identity provider | Vercel, Neon, a storage provider, a domain, an identity provider, and a server provider once the engine is real |
+| Accounts the person needs | A server provider and a domain | Vercel, Neon, a storage provider, a domain, an identity provider, and a server provider once the engine is real |
 | Steps only the person can do | About five | About a dozen |
 | Choose it when | They want it running with the least to manage. This is the default | They already run on Vercel, or want no server for the web app |
 
@@ -35,12 +35,12 @@ Ask for these before starting, so nothing stalls halfway.
 | Need | Why | Who |
 | --- | --- | --- |
 | A domain or subdomain they can point at the instance | HTTPS, and sign-in's return address | Person |
-| An OpenID Connect identity provider, with a client for this instance | Real sign-in. The built-in test sign-in lets anyone in as the test operator, so it must never face the internet | Person creates the client. PymtHouse is the planned default; any OIDC provider works |
+| Real sign-in | The built-in test sign-in lets anyone in as the test operator, so it must never face the internet | Path A: nobody, the bundle runs its own (Keycloak). Path B, or a provider they already use: Person creates a client there |
 | For the real network only: a funded Ethereum keystore, its password and an Arbitrum One RPC address | The signer pays for compute | Person. Skip in mock-only mode |
 
-The identity provider's client needs one setting: an allowed redirect address of
-`https://<domain>/auth/callback`. From it you need the issuer address and the client id (not secret), and
-the person keeps the client secret for step A5.
+Any OpenID Connect provider works in place of the bundle's own (Keycloak, Auth0, PymtHouse and others).
+Its client needs one setting: an allowed redirect address of `https://<domain>/auth/callback`. From it you
+need the issuer address and the client id (not secret), and the person keeps the client secret for step A5.
 
 ## Path A: one server
 
@@ -93,25 +93,37 @@ ssh -L 3000:127.0.0.1:3000 <server>
 
 Every sign-in method there signs in as a test user. Tell them this is a preview on mock data.
 
-### A5. Real sign-in (Person, then Agent)
+### A5. Real sign-in (Agent)
 
-1. **Person:** create the identity provider's client with redirect address
-   `https://<domain>/auth/callback`, and give you the issuer and client id.
-2. **Agent:** in `instance.config.json` set the domain and sign-in:
+The bundle runs its own identity provider, Keycloak, so this step needs no account anywhere
+(`deploy/README.md`, "The bundle's own sign-in").
 
-   ```json
-   "domain": "<domain>",
-   "auth": { "provider": "oidc", "oidc": { "issuer": "<issuer>", "clientId": "<client id>" }, "signUp": "open" }
-   ```
+1. In `instance.config.json` set `"domain": "<domain>"`. Do this first: the sign-in service reads the
+   instance's address once, the first time it starts.
+2. `./livepeer setup --identity --json`. It starts the service, points `auth` in the config at
+   `https://<domain>/identity`, generates its secrets into `.env`, and waits for it.
+3. Set `"signUp": "closed"` in `auth` if only the team should get in for now, and run
+   `./livepeer setup --json` again.
 
-   Use `"signUp": "closed"` if only the team should get in for now. Add `"methods": [...]` with only the
-   methods the provider's own login page offers.
-3. **Person:** on the server, open `.env` in an editor and paste the client secret after
-   `OIDC_CLIENT_SECRET=`, on that one line, with no quotes, spaces or line break after it.
-4. **Agent:** `./livepeer setup --json`, which restarts the app with the new config.
+People sign in with an email address and a password, or a passkey. For Google as well, the person makes a
+Google OAuth client first and its three values go in `.env` before step 2 (`deploy/README.md`).
+
+Check: `./livepeer doctor --json` has `sign-in` passing. The address itself answers once the instance is
+published in A6, at `https://<domain>/identity/realms/livepeer/.well-known/openid-configuration`.
+
+Tell the person that Keycloak has a console of its own at `https://<domain>/identity/admin`, user `admin`,
+with the password on the `IDENTITY_ADMIN_PASSWORD` line of `.env`. They read it there themselves. Don't
+print it.
+
+**With another provider instead (Person, then Agent).** The person creates the provider's client with
+redirect address `https://<domain>/auth/callback` and gives you the issuer and client id. Set
+`"auth": { "provider": "oidc", "oidc": { "issuer": "<issuer>", "clientId": "<client id>" }, "signUp": "open" }`
+with only the `"methods"` the provider's login page offers. The person pastes the client secret after
+`OIDC_CLIENT_SECRET=` in `.env`, on that one line. Then `./livepeer setup --json`. If the provider keeps
+roles somewhere other than a `roles` or `groups` claim, see `auth.oidc.operatorClaim` in `deploy/README.md`.
 
 Check: `curl -s -o /dev/null -w '%{redirect_url}\n' 'http://127.0.0.1:3000/auth/start?method=email'`
-prints an address at the identity provider, not at the instance.
+prints an address at the identity provider, not at the instance's own sign-in page.
 
 ### A6. Publish it (Agent)
 

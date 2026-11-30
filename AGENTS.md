@@ -32,6 +32,7 @@ and an existing `instance.config.json` are kept (`"config":"kept"`, `"env":[]`).
 | `--preset full\|headless` | Preset to start from. `headless` serves the operator console, API and MCP, with no customer-facing app (as with a headless CMS). |
 | `--config <file>` | Use this instance config instead of a preset. |
 | `--mock-only` | Run without engine keys. This is also the default when `ENGINE_URL` is empty. |
+| `--identity` | Also start the bundle's own sign-in (Keycloak) and point the config at it. The output gains `identity` (`url`, `issuer`, `admin_console`). Set the config's `domain` first on a server: the service reads the instance's address once. Later runs keep it on without the flag. |
 | `--network` | Also start the engine, payment provider and signer (needs keys, see `deploy/README.md`). Follow it with `./livepeer connect-engine --grant-usd <amount> --json`, which gives the instance its grant and its engine keys. The amount is the person's to choose. |
 | `--no-start` | Write files only; don't start containers. |
 | `--port <n>` | Host port for the app (default 3000). |
@@ -119,8 +120,8 @@ The engine version is pinned per release in `release.config.json`, so the app an
   with the step and the identity provider's error code (`docker logs livepeer-app-1 2>&1 | grep '\[auth\]'`).
   `invalid_client` is a wrong `OIDC_CLIENT_SECRET`.
 - **Visitors see "This instance has only its test sign-in"**: the instance is published but still uses the
-  presets' test sign-in, which answers only from the server and private networks. Connect an identity
-  provider (`deploy/README.md`, "Sign-in on a public address").
+  presets' test sign-in, which answers only from the server and private networks. Start the bundle's
+  own (`./livepeer setup --identity`) or connect another (`deploy/README.md`, "Sign-in on a public address").
 - **Health is 500 right after changing config**: the config is invalid. Run `./livepeer doctor`.
 
 ## Working on the code

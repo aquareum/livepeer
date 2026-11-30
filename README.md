@@ -57,6 +57,15 @@ To connect a real engine, set `ENGINE_URL`, `ENGINE_READER_TOKEN` and `ENGINE_AD
 `./livepeer setup` again. To start the engine, payment provider and signer from the same bundle, see
 [deploy/README.md](deploy/README.md).
 
+A first run signs people in with a test sign-in, which is only for looking around. For real sign-in that
+depends on no outside service, the bundle runs its own identity provider (Keycloak):
+
+```bash
+./livepeer setup --identity
+```
+
+Any other OpenID Connect provider works too. Both are in [deploy/README.md](deploy/README.md).
+
 ```bash
 ./livepeer doctor      # checks config, keys, engine and provider, and says what to fix
 ./livepeer upgrade     # moves the app and its pinned engine to this checkout's release
