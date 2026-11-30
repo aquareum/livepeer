@@ -282,7 +282,8 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       const today = list.data.filter((job) => Date.parse(job.created_at) >= dayStart.getTime());
       const week = Date.now() - 7 * 24 * 3600_000;
       const usd = (cls: keyof CostSummary["by_class"]) => Number(costs.data.by_class[cls]?.fee_usd ?? 0);
-      const wholesale = usd("delivered") + usd("failed_after_payment");
+      // The network was paid for work nobody could confirm, as it was for work that failed.
+      const wholesale = usd("delivered") + usd("failed_after_payment") + usd("uncertain");
       const revenue = usd("delivered") * pricing.default;
       // Same terms as today's figures: users pay for delivered work, the network is paid for failed
       // work too. Earlier days are worked out per job; today is the cost summary itself, so the
@@ -293,12 +294,12 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
         const next = day.getTime() + 24 * 3600_000;
         const that = list.data.filter((job) => Date.parse(job.created_at) >= day.getTime() && Date.parse(job.created_at) < next);
         const cost = (state: EngineJob["state"]) => that.filter((job) => job.state === state).reduce((total, job) => total + mockWholesale(job), 0);
-        return { day: day.toISOString().slice(0, 10), revenue_usd: cost("succeeded") * pricing.default, wholesale_usd: cost("succeeded") + cost("failed") };
+        return { day: day.toISOString().slice(0, 10), revenue_usd: cost("succeeded") * pricing.default, wholesale_usd: cost("succeeded") + cost("failed") + cost("uncertain") };
       });
       const stats: OverviewStats = {
         active_users: new Set(list.data.filter((job) => Date.parse(job.created_at) >= week).map((job) => job.actor_id)).size,
         jobs_today: today.length,
-        jobs_failed_today: today.filter((job) => job.state === "failed").length,
+        jobs_failed_today: today.filter((job) => job.state === "failed" || job.state === "uncertain").length,
         revenue_usd: revenue,
         wholesale_usd: wholesale,
         margin_usd: revenue - wholesale,

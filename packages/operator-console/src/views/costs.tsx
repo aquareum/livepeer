@@ -13,18 +13,20 @@ export interface CostsViewProps {
 }
 
 const fee = (summary: CostSummary["by_class"] | Partial<CostSummary["by_class"]>, cls: CostClass) => Number(summary[cls]?.fee_usd ?? 0);
+/** Paid to the network with nothing to show for it: work that failed, and work nobody could confirm. */
+const lostFee = (summary: Parameters<typeof fee>[0]) => fee(summary, "failed_after_payment") + fee(summary, "uncertain");
 
 export function CostsView({ summary, days, markup, sources }: CostsViewProps) {
   const rows = Object.entries(summary.by_app)
     .map(([app, classes]) => {
       const delivered = fee(classes, "delivered");
-      const lost = fee(classes, "failed_after_payment");
+      const lost = lostFee(classes);
       const rate = markup.perApp[app] ?? markup.default;
       return { app, delivered, lost, pending: fee(classes, "pending"), retail: delivered * rate, margin: delivered * rate - delivered - lost, rate };
     })
     .sort((a, b) => b.retail - a.retail);
   const delivered = fee(summary.by_class, "delivered");
-  const lost = fee(summary.by_class, "failed_after_payment");
+  const lost = lostFee(summary.by_class);
   const retail = rows.reduce((total, row) => total + row.retail, 0);
 
   return (
@@ -32,7 +34,7 @@ export function CostsView({ summary, days, markup, sources }: CostsViewProps) {
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Retail revenue" value={usd(retail)} />
         <Stat label="Wholesale, delivered" value={usd(delivered)} hint={`${count(summary.jobs_with_cost)} jobs with a cost`} />
-        <Stat label="Paid, then failed" value={usd(lost)} hint="charged by the network, nothing delivered" tone={lost > 0 ? "negative" : undefined} />
+        <Stat label="Paid, then failed" value={usd(lost)} hint="charged by the network, no confirmed result" tone={lost > 0 ? "negative" : undefined} />
         <Stat label="Still pending" value={usd(fee(summary.by_class, "pending"))} hint={`${count(summary.jobs_pending)} jobs`} />
         <Stat label="Margin" value={usd(retail - delivered - lost)} tone={retail - delivered - lost >= 0 ? "positive" : "negative"} />
       </div>
