@@ -384,6 +384,31 @@ to set there. This plan leaves them at the defaults.
 - A storage limit, a retail price list, or any record of money in the instance's database.
 - Thumbnails. A tile loads the picture itself through `/api/media/{id}`.
 
+## 16. Built so far
+
+**Slice 1, shapes on the mock (29 November 2026).**
+
+- `Generation` has `progress` as a number or null, `typical_seconds`, `failure`, `media_id` and
+  `credits_final`. The mock reports no percentage, so a mock-only instance shows what a real one will.
+- `listGenerations`, `cancelGeneration` and `quoteGeneration` are in the API client, with the operations
+  `list_generations`, `cancel_generation` and a fuller `quote_generation`. `createGeneration` refuses a fifth
+  job in flight and a job the balance doesn't cover.
+- The web studio and chat show Waiting, Making it, Cancel, each failure and Try again. A studio opened
+  again finds work in flight.
+- G3 is in. On an instance on the network, a capability no runner offers is refused before anything is
+  queued, a question about a video is refused, and the agent says in words what it can't do there.
+- The mock takes a real job's paths from the prompt. `#wait` holds a job in the queue for 45 seconds and
+  `#fail` ends it failed.
+- **Departures from the plan.**
+  - The `generations` table and the `GenerationStore` move to slice 2. The mock keeps its jobs in memory, as
+    `docs/database.md` requires of mock data, so in slice 1 nothing would have called the store.
+  - `typical_seconds` is a field the plan did not name. G4's "usually about N seconds" needs it.
+  - The web studio still prices a draft in the browser from the mock's list. It asks the instance when
+    prices come from offerings, in slice 2.
+  - The agent's choices gained two facts beside picture and video. One says whether a shot can start from
+    a picture, and one whether a video can be watched.
+- The questions for Mike are Q39 to Q44 in `docs/engine-requests.md`.
+
 ## Sources
 
 - The engine's `docs/contracts/engine.md` (async jobs, results, cancel, polling, failures),

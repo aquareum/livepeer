@@ -165,6 +165,8 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
                 <TileAction label="Cancel" onClick={() => onCancel(generation)}><X className="size-4" /></TileAction>
               </div>
             ) : null}
+            {/* The words sit on a shade of their own, so they read over artwork of any brightness. */}
+            <span aria-hidden className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/60 to-transparent" />
             <div className="absolute inset-x-3 bottom-3 flex flex-col gap-1.5" role="status" aria-live="polite">
               <div className="flex items-center gap-2.5">
                 <span className="text-caption font-medium text-white">{STATE_LABEL[generation.state]}</span>
@@ -178,9 +180,9 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
                 <span className="text-right font-mono text-[11px] tabular-nums text-white/80">{percent === null ? clock(elapsed) : `${percent}%`}</span>
               </div>
               {generation.state === "running" && generation.typical_seconds !== null ? (
-                <span className="text-[11px] text-white/70">About {generation.typical_seconds} seconds. It can’t be stopped now.</span>
+                <span className="text-[11px] text-white/80">About {generation.typical_seconds} seconds. It can’t be stopped now.</span>
               ) : generation.state === "queued" && onCancel ? (
-                <span className="text-[11px] text-white/70">Cancelling now costs nothing.</span>
+                <span className="text-[11px] text-white/80">Cancelling now costs nothing.</span>
               ) : null}
             </div>
           </>
