@@ -1,0 +1,396 @@
+# Making pictures, video and the library real
+
+29 November 2026. A plan for approval. Nothing here is built.
+
+The chat's words come from the network and are paid for. Everything the agent or the studio makes is
+still a mock generation, and the library is sample data plus real uploads. The engine we pin (`4b900e4`
+on `releases/m4`) now has async jobs, so this plan moves generation and the library onto them.
+
+Section 2 lists the decisions that are the project owner's. Each has a recommendation. The rest of the
+plan assumes the recommendations.
+
+## 1. What is true today
+
+### 1.1 The engine at the pin
+
+Read from `docs/contracts/engine.md`, `payments.md`, `events.md` and `RELIABILITY.md` at `4b900e4`.
+
+| | What the engine does |
+| --- | --- |
+| Start | `POST /v1/jobs` with `"mode": "async"` answers 202 with the job, `queued`. Nothing is paid yet. A repeat with the same `operation_ref` answers with the same job |
+| Follow | `GET /v1/jobs/{id}`. States are `queued`, `running`, `succeeded`, `failed` and `uncertain`. Polling is the only way to learn a job ended. The engine asks for one read a second (`Retry-After: 1`). There is no percentage |
+| Events | `GET /v1/events` still answers 501. The feed is a later ticket (ISS-46) |
+| Result | `GET /v1/jobs/{id}/result` answers with the runner's answer, once the job has succeeded. Only the actor the job belongs to can read it. A tenant admin and an auditor get 404 |
+| How long | A stored result is kept 7 days by default (`LPB_RETENTION_RESULTS_DAYS`), then answers 410 |
+| How large | A result over 16 MiB is not stored (`LPB_ASYNC_RESULT_MAX_BYTES`). The job ends `failed`, `result_not_stored`, and the runner was paid |
+| Waiting | A job waits up to an hour for a worker or a runner (`LPB_ASYNC_QUEUE_TTL_S`), then ends `failed`, `no_capacity`, unpaid. At most 1,000 jobs wait at once |
+| Cancel | `POST /v1/jobs/{id}/cancel` works only while the job is `queued`. A cancelled job cost nothing. A running job can't be stopped |
+| Cost | `GET /v1/jobs/{id}/cost` gives `fees` (what the allocation lost) and `billable` (the part that delivered). It is `pending` until the payment provider's usage arrives |
+| Refunds | None. The engine classifies a charge and says the application decides what to bill |
+| Inputs | A URL in a payload is passed to the runner unchanged and the runner fetches it. The engine hosts no media |
+
+A runner's answer is JSON, in one of two shapes. The runner standard's `openai.images.v1` profile answers
+with the picture inline as base64. Its `fal.*` profiles, which cover every video model in the registry,
+answer with a URL to a file the model provider hosts, and that URL expires on the provider's schedule.
+Either way the engine's stored result is a short-lived copy of an answer, not a library.
+
+### 1.2 The network
+
+Read from a local engine's public `GET /v1/offerings` on 29 November 2026 (28 offerings, engine
+`v0.3.0rc1`). Read-only, no job was run.
+
+| Capability | On the network | Wholesale price |
+| --- | --- | --- |
+| `text-to-image` | Yes, one runner | $0.02 a job |
+| `image-edit` | Yes, one runner | $0.02 a job |
+| `music` | Yes, one runner | $0.02 a job |
+| `media/ffmpeg-*` (extract a frame, trim, merge, images to video) | Yes | $0.000001 a job |
+| `text-to-video`, `image-to-video`, `video-to-video` | **No** | |
+| A video understanding capability | **No** | |
+
+So pictures can be real now. Video can't until an orchestrator offers it (Q4 in
+`docs/engine-requests.md`). The Railway instance's engine has its own discovery list. Slice 2 starts by
+reading what it sees, and the runner's description, before anything is built against it.
+
+### 1.3 The app
+
+- `createGeneration` and `getGeneration` are mocks that keep a job in one process's memory and invent its
+  progress from a clock.
+- There is no `listGenerations`. A studio or phone that restarts mid-render finds its job only if it kept
+  the id.
+- `quoteCredits` is an invented price list. Nothing checks the balance before a job starts.
+- The library (`listMedia`, `deleteMedia`) is sample items merged with real uploads from `media_files`.
+- The agent's `image`, `video` and `film` choices each start a mock generation.
+- `analyseVideo` is a mock.
+- Uploads are real. Files are in object storage and records in Postgres (`docs/media-storage.md`), and
+  the instance keeps each person's sealed builder key in `builder_keys`.
+
+## 2. Decisions for the project owner
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| G1 | Who keeps the library? `docs/database.md` (D8) said jobs and the library belong to the engine and should not go in our database. The engine keeps a result for 7 days and hosts no media, so that no longer holds for the library. | The instance keeps it. A generated file goes in the instance's bucket and its record in Postgres, beside uploads. The job stays the engine's. The instance stores which job made which file, and no amounts of money. |
+| G2 | What ships first? | Pictures (`text-to-image`), from the studio and then from the agent. Then `image-edit`, which needs input files. Video is built when the network offers it, on the same path. |
+| G3 | What does a live instance show for things still mocked after this (video understanding, and video and film while the network has none)? Today a live instance answers them with sample results. | Off on a live instance, with a plain line that the network doesn't offer it yet. Sample results stay in `MOCK_ONLY`. Video is already hidden when no runner offers it. |
+| G4 | The engine reports no percentage. What does a tile show while it waits? | No invented percentage. "Waiting" or "Making it", the time so far, and "usually about N seconds" from the instance's own recent jobs of that capability. `Generation.progress` becomes `number \| null`. |
+| G5 | What price is quoted? A person's balance is their allocation, and the engine debits it at wholesale. The config's markup (1.3 by default) is not applied by anyone today, so a marked-up quote would not match what leaves the balance. | Quote what will leave the balance. While Clearinghouse Batteries is the provider that is wholesale turned into credits. The markup applies when a provider that charges retail is connected (Q6). A picture is then 2 credits at today's price. |
+| G6 | What happens when a person can't afford a job? | The instance refuses before it submits, with `insufficient_credits` and the price. No hold is placed on the balance, since that would be a second ledger. The engine stays the real gate. A job whose allocation is spent ends unpaid. |
+| G7 | A job can fail after the runner was paid, and the engine has already debited the person. Who absorbs that? | The instance gives it back. When a generation's cost is final and it delivered nothing, the instance tops the person's allocation up by the fee, once, with the admin token, out of the instance's grant. A limit per account per day guards against abuse. A job that ended `uncertain` is not given back automatically. It shows in the console for the operator to decide. |
+| G8 | How long is a generated file kept, and is there a limit? | Until the person deletes it or their account. No storage limit per account in this work. The console's System page shows how much is stored. |
+| G9 | How many jobs may one account have in flight? The engine's queue is shared by everyone on it. | Four. A fifth is refused with `too_many_in_progress`. An operator setting, in the instance config. |
+| G10 | A result is readable only with the owner's own key. If a person closes the app, the result still has to be copied out before the engine drops it. | The instance collects it with the person's kept key (`builder_keys`), for jobs that person started and for nothing else. This is the first time a person's key is used while they are away, so it is the owner's call. The alternative is that an uncollected result is lost after 7 days. |
+| G11 | Cancelling works only while a job waits. | A Cancel button while it waits. Once it is being made the button goes and the tile says it can't be stopped now. A cancelled job costs nothing. |
+| G12 | May an operator cancel a waiting job from the console? | Yes, for an Owner and a Member, with the admin token. Operators never see what a job made. The engine refuses them the result, and the console links to no library file. |
+| G13 | Paid testing. | Ask before the first paid job, as the standing rule says. The proposal is up to 50 pictures ($1.00 wholesale) across slices 2 and 3 on the Railway instance, from the owner's own account. No paid job runs in CI or in a pull request preview. |
+| G14 | "Ask before spending credits in chat" is saved in Settings and nothing acts on it. Once the agent spends real credits, does it wait for a yes? | Not for a picture, which costs 2 credits. The agent's reply states the price. It waits for a yes before video, as the setting's own words say, and that step is built with video in slice 6. |
+
+## 3. Which functions change
+
+| Function | Today | After | Engine routes | Token |
+| --- | --- | --- | --- | --- |
+| `quoteGeneration` (new name for `quoteCredits`, behind `quote_generation`) | Invented prices | Live. The offering's rate, turned into credits (section 7) | `GET /v1/offerings` | none |
+| `createGeneration` | Mock | Live for capabilities whose wire profile the app knows. Checks inputs, the limit of G9 and the balance, then submits | `POST /v1/jobs`, `mode: "async"` | the person's builder key |
+| `getGeneration` | Mock | Live. Reads the instance's record, asks the engine when the job is still open, and collects the result when it has succeeded | `GET /v1/jobs/{id}`, `GET /v1/jobs/{id}/result`, `GET /v1/jobs/{id}/cost` | builder key |
+| `listGenerations` (new) | | The account's generations, newest first, with a filter for those still open | none, the instance's record | builder key |
+| `cancelGeneration` (new) | | Cancels a waiting job | `POST /v1/jobs/{id}/cancel` | builder key |
+| `listMedia`, `deleteMedia` | Sample items plus uploads | Live. Uploads and collected generations, from `media_files` | none | session |
+| `requestUpload`, `completeUpload`, `getMediaUrl` | Marked mock because the library was | Live, unchanged in behaviour | none | session |
+| `createConversation`, `sendMessage` | Live words, mock generations | The `image` choice calls the live `createGeneration`. `video` and `film` follow when video does | as `createGeneration` | builder key |
+| `analyseVideo` | Mock | Unchanged, and off on a live instance (G3) | | |
+| `runCapability` | Mock | Out of scope | | |
+| Operator `listJobs` | Live | Unchanged. Async jobs appear with their `queued` state | `GET /v1/jobs` | reader |
+| Operator `getEngineHealth` | Live | Also reads `queued_jobs` and `oldest_queued_s` | `GET /readyz` | none |
+| Operator `cancelJob` (new) | | Cancels a waiting job (G12) | `POST /v1/jobs/{id}/cancel` | admin |
+| Operator `retryJob` | Mock | Unchanged. The engine has no retry route |  | |
+
+In `MOCK_ONLY` every one of these answers from the mock, in the same shapes, kept in memory. Nothing
+made up goes into the database, as with conversations.
+
+## 4. The instance's record of a generation
+
+A new table, `generations`, behind a `GenerationStore` interface in the API client (Postgres in the
+app, memory in `MOCK_ONLY` and in the package's tests).
+
+| Column | What it holds |
+| --- | --- |
+| `id` | The generation's id. Also the job's `operation_ref`, so a retried submit can never start a second job |
+| `user_id`, `workspace_id` | Whose it is, as opaque ids. The same pair `media_files` uses |
+| `job_id` | The engine's job |
+| `request` | The `GenerationRequest` as asked, so a tile can show it and "make another" can reuse it |
+| `inputs` | The described inputs, as `Generation.inputs` has them today |
+| `state` | `queued`, `running`, `succeeded`, `failed` |
+| `failure_code` | Why it failed, from the list in section 8 |
+| `media_id` | The library item, once collected |
+| `result_expires_at` | When the engine drops its copy |
+| `checked_at`, `collecting_until` | When the engine was last asked, and a short lease so two requests never collect the same result twice |
+| `given_back_at` | When a failed job's fee was given back (G7). Makes the give-back happen once |
+| `created_at`, `ended_at` | Times |
+
+It holds the prompt, which is the person's content. So does the conversations table. It holds no price
+and no balance. What a job cost is always read from the engine.
+
+`media_files` gains `source` (`upload` or `generation`), `generation_id`, `prompt` and `app`, and `kind`
+gains `audio` when music is built. A generated file's key is `generated/{media id}`.
+
+### Shape changes to `Generation`
+
+- `progress` is `number | null` (G4).
+- `failure` is `{ code, message } | null`. A cancelled job is `failed` with code `cancelled`, as the
+  engine has it.
+- `media_id` is the library item once there is one.
+- `credits_charged` is the quote until the engine's cost is final, and `credits_final` says which.
+- `artwork` stays for the mock and for a tile with no still yet.
+
+The real response wins over the mock, so the mock and its tests change to these shapes.
+
+## 5. Starting a job
+
+1. Check the capability is offered and its inputs are allowed and in the caller's library (as today).
+   The engine doesn't check at submit that an app exists, so a wrong name would wait the queue's hour.
+   The instance therefore refuses any app that is not in the current offerings before it submits.
+2. Find the runner's wire profile. The offering doesn't carry it (R1), so the server reads the runner's
+   description with the reader token, as it already does for model names (`describeApps`).
+3. Look the profile up in a small table in the API client, `generation/profiles.ts`. Each entry knows
+   how to build the payload from a `GenerationRequest` and how to read the answer. The first entry is
+   whichever profile the network's `text-to-image` runner declares (`openai.images.v1` on 17 November).
+   A capability whose profile has no entry is not offered in the studio. Nothing is sent on a guess.
+4. Refuse if the account has four jobs open (G9) or can't afford the quote (G6).
+5. Write the `generations` row, then submit with `operation_ref` set to the row's id. If the submit's
+   answer is lost, the next read submits again and the engine answers with the same job.
+6. Answer with the generation, `queued`.
+
+Sizes are asked for so that an answer stays well under the engine's 16 MiB limit. A 1024-pixel PNG is
+about 3 MiB as base64. The profile entry sets the largest size it will ask for.
+
+`max_attempts` is 2 for pictures, as chat uses. `timeout_s` is set per kind (120 seconds for a picture,
+to be checked against real jobs in slice 2).
+
+### Input files
+
+`image-edit` and every video-from-something capability need a file the runner can fetch. The instance
+hands the job a signed GET address from its own storage, in the field the profile names. The address is
+valid for the queue's hour plus the job's timeout. Two things are unsettled and go to Mike (Q32, Q33).
+On an instance whose storage is reached through the app (`S3_PUBLIC_ENDPOINT=app`, which is the Compose
+bundle and Railway), that address is on the instance, so the instance must be reachable from the
+network. A development machine is not, and refuses such a job with `inputs_unreachable` before
+submitting.
+
+## 6. Following a job, and collecting what it made
+
+**Clients poll the instance, as they do now.** `get_generation` with the backoff the phones already use
+(700 ms, then 1.5 s, 3 s, 5 s) and `ETag`, so an unchanged read costs nothing. This needs no change on
+web, iOS or Android beyond the new shapes.
+
+**The instance asks the engine in two places.**
+
+- On a read. `getGeneration` answers from its row. If the job is open and the engine was last asked
+  more than a second ago, it asks again and updates the row.
+- On the round that already runs every minute (the server's timer, or `/api/cron/alerts` on a host with
+  none). It looks at open generations nobody has read lately, so a job is followed and collected with
+  the app closed. It uses the person's kept key (G10).
+
+Neither needs a process that stays up, so the same code works on a serverless host.
+
+**Server-sent events wait for the engine's feed**, as `docs/mobile/plan.md` section 6 already says.
+Until then the instance would only be polling on the client's behalf.
+
+**Collecting.** When the engine says `succeeded`:
+
+1. Take the row's lease, so one request collects.
+2. Read the result with the owner's key and hand it to the profile entry.
+3. For an inline answer, decode it and send the bytes to storage. For a provider's URL, fetch it and
+   stream it to storage. That fetch is the one place the instance follows an address a runner chose, so
+   it is guarded. Only `https`, only public addresses (checked after the name resolves, and again on a
+   redirect), a size limit per kind, and the media type must match the kind.
+4. Write the `media_files` row, then mark the generation `succeeded` with its `media_id`.
+
+Until step 4 the client sees `running`. If storage is down, the lease lapses and the next read or round
+tries again, up to `result_expires_at`. After that the generation fails with `result_lost`.
+
+A video's still for its tile can come from `media/ffmpeg-extract-frame` on the network, which costs a
+ten-thousandth of a cent. That belongs to the video slice.
+
+### The library
+
+`listMedia` reads `media_files`. A generated item's title is the start of its prompt. Its description and
+tags are empty, because nothing on the network can look at a picture yet, and search matches the title
+and the prompt. In a workspace `made_by` names the member. Deleting an item deletes its file and row.
+Deleting an account deletes the person's own items. The sample library stays in `MOCK_ONLY` only.
+
+Settings ▸ Privacy says who can see a job. It gains a line saying what is made is kept in the
+instance's storage until deleted.
+
+## 7. Price and allowance
+
+- **A fixed-price offering** (`unit: fixed`, which is every picture and music runner today) is quoted
+  exactly, from the offering's higher rate.
+- **A per-second offering** is quoted as "about", from the median of the instance's own recent jobs of
+  that capability, or "at most" from the job's timeout when there are none. `Quote` gains
+  `approximate`.
+- `Quote` also gains `affordable`, so a client can say so before the person presses the button.
+- The check before submitting is the quote against `getCreditBalance`. Two jobs started at the same
+  moment can both pass it. The engine then refuses whichever the allocation can't pay, unpaid.
+- When the job has ended and its cost is no longer `pending`, `credits_charged` becomes the engine's
+  `fees` turned into credits.
+- "Ask before spending credits in chat" is a saved setting that nothing reads today. Its own words say
+  the agent waits before it generates video. G14 decides what it means for pictures.
+
+`getCreditBalance` is listed as a mock in `docs/data-sources.md` but goes through the provider, which is
+Batteries on the Railway instance. Slice 2 checks that the balance a person sees there falls by the fee
+after a picture, and corrects the table.
+
+## 8. Failures, cancelling and giving back
+
+| The engine says | The person sees | `failure.code` | Charged | Given back (G7) |
+| --- | --- | --- | --- | --- |
+| Refused at submit, queue full (503) | "Busy right now. Try again in a moment." Nothing was started | none, an error answer | No | |
+| `failed`, `abandoned`, `cancelled` | "Cancelled" | `cancelled` | No | |
+| `failed`, `no_capacity` after the queue's hour | "Nobody could take this in time" with Try again | `no_capacity` | No | |
+| `failed`, `no_offering` | "This isn't available right now" | `not_available` | No | |
+| `failed`, `not_provisioned` or `payment` | "Out of credits" with a way to add some, or "Your account is paused" | `insufficient_credits`, `account_paused` | No | |
+| `failed`, runner error, nothing paid | "It didn't work" with Try again | `failed` | No | |
+| `failed`, runner error or timeout, paid | The same | `failed` | Yes | Yes |
+| `failed`, `result_not_stored` | "The result was too large to keep" | `result_too_large` | Yes | Yes |
+| `succeeded`, then not collected in time | "The result was lost" | `result_lost` | Yes | Yes |
+| `uncertain` | "We couldn't confirm what happened. You may have been charged." | `outcome_unknown` | Maybe | No, the operator decides |
+
+Try again makes a new generation with a new id. It never reuses a paid job's reference.
+
+**Cancelling** is section 2's G11. `cancelGeneration` on a job that has started answers 409
+`already_started` with the generation, and the client refreshes the tile.
+
+**Giving back** runs on the minute round. It looks for generations that failed, whose engine cost is
+final, whose `billable` is zero and `fees` are not, and that have no `given_back_at`. It tops the
+allocation up by `fees` through the provider interface (`budgets.topUpAllocation`) and writes the time
+in the same step. The amount comes from the engine each time and is never stored. The console's job
+page shows that it happened.
+
+## 9. The agent
+
+- The `image` choice calls the live `createGeneration` with `text-to-image`. The agent's message is done
+  once the job is started. The tile then follows the generation by its id, as a studio tile does, and a
+  failure shows in the tile.
+- The agent already offers `video` only when a video capability is on offer, so on today's network it
+  doesn't. `film` needs video and is off with it. Assembling shots into a film with the network's ffmpeg
+  tools is its own piece of work, after video.
+- A cast character's portrait is an input file, so it follows section 5's input rules.
+- The mock agent and its mock generations stay for `MOCK_ONLY`.
+
+## 10. The console
+
+- **Status and System.** Jobs waiting, and how long the oldest has waited, from `/readyz`. The engine's
+  docs say to watch the age, so "The oldest job has waited N minutes" joins the list of what needs
+  attention past ten minutes, and can be sent to an operator's phone as an alert like the others.
+- **System** also shows generations waiting to be collected, how many were lost, and how much the
+  library stores.
+- **Jobs.** A waiting job shows as Waiting with its age. A job's page shows that it was async, how long
+  it waited, whether its result is still held and until when, its cost class, and whether the fee was
+  given back. A waiting job has Cancel (G12).
+- **Phones.** `operator_list_jobs` takes `queued` as a status. Cancelling from a phone is not added.
+- `retryJob` stays mocked and `uncertain` jobs are listed for a decision, with the fee.
+
+## 11. The native apps
+
+They only call `/api/v1`, so each change starts in `apps/web/lib/public-api/operations.ts`.
+
+| Operation | Change |
+| --- | --- |
+| `create_generation` | Input unchanged. Output is the new `Generation`. New refusals `insufficient_credits`, `too_many_in_progress`, `inputs_unreachable` |
+| `get_generation` | Output is the new `Generation` |
+| `cancel_generation` (new) | `POST /generations/{id}/cancel` |
+| `list_generations` (new) | `GET /generations`, with `open` to list only work in flight |
+| `quote_generation` | Output gains `approximate` and `affordable` |
+| `search_library`, `delete_media` | Unchanged |
+
+Then `corepack pnpm mobile:generate`, iOS first and Android from the same spec. On both.
+
+- A tile handles no percentage, Waiting, Cancel, each failure in section 8 and Try again.
+- The studio and the chat ask `list_generations` for open work when the app opens or comes back to the
+  foreground, so a render started before the app was closed is found again.
+- The studio says when a draft can't be afforded, from the quote.
+- Polling is unchanged.
+
+`progress` becoming nullable breaks a build made before it. Neither app is released, so the change is
+made cleanly, as `request_upload`'s was. The fixtures in `docs/mobile/fixtures/` are captured again
+from a mock-only instance. Each changed screen is screenshotted in dark and light into
+`docs/screenshots/mobile/`, and the decisions are logged in `docs/design-proposals.md`.
+
+Telling a person their video is ready with a notification is not in this plan. It needs push tokens for
+users' phones, which only operators' phones have today.
+
+## 12. Tests
+
+- **The profile table.** For each entry, the payload built from a request, and the answer read back,
+  against the examples in the runner standard's registry.
+- **The live functions against a fake engine** in the package's tests. Submit, a repeated submit, each
+  state, each failure in section 8, cancel while waiting and after starting, a result that has expired.
+- **The store.** One contract run against memory and Postgres (PGlite), including the collecting lease
+  with two callers at once.
+- **Collecting.** An inline answer and a URL answer into the memory storage driver. The URL guard
+  against a private address, a redirect to one, a wrong type and a file over the limit.
+- **Quote and balance.** Fixed and per-second offerings, the refusal when short, and the limit of four.
+- **Giving back.** Once and only once, never for `uncertain`, and the daily limit.
+- **Operations.** The new and changed ones, and that `MOCK_ONLY` answers the same shapes.
+- **Main flows.** The studio and the chat making a picture, cancelling one and seeing one fail, on web
+  (the existing flow tests) and in both apps' UI tests, all against `MOCK_ONLY`. The mock gets a
+  documented way to produce each state.
+- **A real engine.** Unpaid first. Start the pinned engine locally with no signer and check submit,
+  read, cancel and the queue's time limit, as `docs/engine-m4.md` did for the reads. Then the paid
+  checks of G13 on the Railway instance, by hand, after asking.
+
+## 13. Slices
+
+Each is a commit and a pull request, with screenshots of changed screens in dark, light and at mobile
+width reviewed against `docs/design-brief.md`.
+
+| # | Slice | Paid |
+| --- | --- | --- |
+| 1 | **Shapes and records, on the mock.** The `Generation` changes, `listGenerations`, `cancelGeneration`, the `GenerationStore` and its table, the operations, `mobile:generate`, and the web, iOS and Android screens for waiting, cancelling and failing. G3's switch for a live instance. `docs/data-sources.md` and `docs/ui-actions.md` | No |
+| 2 | **Pictures from the studio, live.** Read the Railway engine's offerings and the picture runner's description. The profile table with its first entry, the live submit, read and collect, generated files in storage, the library from `media_files`, the quote and the balance check | Yes, after asking |
+| 3 | **The agent, and jobs nobody is watching.** The agent's picture choice on the live path. The minute round follows and collects with the kept key, reads final cost and gives back | Yes, a few |
+| 4 | **The console.** Queue health and its alert, the job page, Cancel, what is waiting to be collected, storage used. The phones' `queued` filter | No |
+| 5 | **Input files.** Signed addresses for inputs, then `image-edit`, with the portrait of a cast character on the same path. Depends on Q32 and Q33 | Yes, a few |
+| 6 | **Video, when the network has it.** The URL-shaped answer and its guarded fetch if slice 2 didn't need it, larger files, a still from the network's frame tool, then the agent's `video` and `film` choices. Music fits here or earlier if wanted | Yes |
+
+Slices 1 to 4 make pictures real end to end. Slice 5 can swap with 4. Slice 6 is blocked by the network
+and not by us.
+
+## 14. For Mike
+
+To add to `docs/engine-requests.md` in slice 1, where R2 is marked landed in part (async jobs, results
+and cancel are in, sessions and events are not) and Q27 answered in part.
+
+- Can a job report how far along it is, or will the events feed carry anything beyond start and finish?
+- Could an instance read a result on its user's behalf with one credential of its own, so it need not
+  use each person's key to collect a result (G10)?
+- Will a video runner's answer always be a URL? A file of any length won't fit in a 16 MiB result. Is
+  the standard's storage grant, where a runner writes straight to the caller's bucket, coming to the
+  engine?
+- Could the engine say how long a job may wait and how long a result is kept, so the interface can say
+  so without the operator repeating the settings to the app?
+- For a per-second offering, is there any way to ask what a job is likely to cost before it runs?
+- When is the events feed (ISS-46) expected?
+- Q32 and Q33 as they stand, which slice 5 needs.
+
+The Railway instance runs its own engine, so the queue's hour, the 7 days and the 16 MiB limit are ours
+to set there. This plan leaves them at the defaults.
+
+## 15. What this does not do
+
+- Live sessions, character calls and anything else on `POST /v1/sessions`.
+- Server-sent events and notifications to users' phones.
+- Video understanding, descriptions and tags, and search by what is in a picture.
+- User API keys, which are still mocked. A generation started with one works only once keys are real.
+- A storage limit, a retail price list, or any record of money in the instance's database.
+- Thumbnails. A tile loads the picture itself through `/api/media/{id}`.
+
+## Sources
+
+- The engine's `docs/contracts/engine.md` (async jobs, results, cancel, polling, failures),
+  `payments.md` (cost classification), `events.md` and `RELIABILITY.md` (the `LPB_ASYNC_*` settings),
+  all at `4b900e4`.
+- The runner standard's registry at `d1e9760`, entries `openai.images.v1` and `fal.*`.
+- `GET /v1/offerings` and `GET /readyz` on a local engine, 29 November 2026.
+- This repository's `packages/api-client/src` (`index.ts`, `mock/store.ts`, `generation-inputs.ts`,
+  `builder-access.ts`), `packages/db/src/schema.ts`, `apps/web/lib/public-api/operations.ts`, and
+  `docs/media-storage.md`, `docs/database.md`, `docs/engine-m4.md`, `docs/mobile/plan.md`.
