@@ -6,10 +6,11 @@ import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
-import { ago, count, dateTime, day, label, usd } from "../components/format";
+import { ago, count, day, label, usd } from "../components/format";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
 import { ConsolePage, GapNote, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
 type LinkType = ComponentType<{ href: string; className?: string; children: ReactNode }>;
@@ -202,7 +203,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
           columns={[
             { key: "label", header: "Key", cell: (key) => key.label || key.id },
             { key: "state", header: "Status", cell: (key) => <Status value={key.revoked ? "revoked" : "active"} /> },
-            { key: "created", header: "Created", cell: (key) => dateTime(key.created), mono: true, align: "right" },
+            { key: "created", header: "Created", cell: (key) => <When at={key.created} />, mono: true, align: "right" },
           ]}
         />
       </Panel>
@@ -219,7 +220,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} />, wide: true },
             { key: "wholesale", header: "Wholesale", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: true },
             { key: "credits", header: "Credits", cell: (entry) => count(entry.credits), mono: true, align: "right" },
-            { key: "when", header: "When", cell: (entry) => dateTime(entry.created_at), mono: true, align: "right" },
+            { key: "when", header: "When", cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
           ]}
         />
       </Panel>

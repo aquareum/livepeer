@@ -4,9 +4,10 @@ import type { BillingSettings, DataSource, Payment } from "@livepeer/api-client"
 import { Button, Sheet, Switch } from "@livepeer/ui";
 import { useState } from "react";
 
-import { dateTime, usd } from "../components/format";
+import { usd } from "../components/format";
 import { ConsolePage, Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 import { OwnersOnly, useOperatorCan } from "../shell/role";
 
 export interface BillingViewProps {
@@ -75,7 +76,7 @@ export function BillingView({ settings: initial, payments: initialPayments, upda
               { key: "user", header: "User", cell: (payment) => payment.user_name },
               { key: "what", header: "For", cell: (payment) => payment.description },
               { key: "amount", header: "Amount", cell: (payment) => usd(payment.amount.amount), mono: true, align: "right" },
-              { key: "when", header: "Attempted", cell: (payment) => dateTime(payment.created_at), mono: true, align: "right" },
+              { key: "when", header: "Attempted", cell: (payment) => <When at={payment.created_at} />, mono: true, align: "right" },
             ]}
           />
         </Panel>
@@ -93,7 +94,7 @@ export function BillingView({ settings: initial, payments: initialPayments, upda
             { key: "status", header: "Status", cell: (payment) => <Status value={payment.status} /> },
             { key: "invoice", header: "Invoice", cell: (payment) => payment.invoice_id ?? "—", mono: true, wide: true },
             { key: "amount", header: "Amount", cell: (payment) => usd(payment.amount.amount), mono: true, align: "right" },
-            { key: "when", header: "Date", cell: (payment) => dateTime(payment.created_at), mono: true, align: "right", wide: true },
+            { key: "when", header: "Date", cell: (payment) => <When at={payment.created_at} />, mono: true, align: "right", wide: true },
             ...(can("adjust_account") ? [{ key: "act", header: "", align: "right" as const, cell: (payment: Payment) => (payment.status === "paid" ? <Button size="sm" variant="ghost" onClick={() => setRefunding(payment)}>Refund</Button> : null) }] : []),
           ]}
         />

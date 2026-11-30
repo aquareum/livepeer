@@ -2,9 +2,10 @@ import type { OperatorAuditEntry, OperatorPhone } from "@livepeer/api-client";
 import { X } from "lucide-react";
 import type { ComponentType } from "react";
 
-import { ago, dateTime } from "../components/format";
+import { ago } from "../components/format";
 import { Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 import type { ConsoleLinkProps } from "../shell/console-shell";
 
 const EVENT: Record<OperatorAuditEntry["event"], string> = { sign_in: "signed in", sign_out: "signed out", unlock: "unlocked", change: "changed", refused: "refused", revoked: "revoked", alert: "alerted" };
@@ -19,7 +20,7 @@ export function PhoneActivityPanel({ entries }: { entries: OperatorAuditEntry[] 
         rowKey={(entry) => entry.id}
         empty="Nothing yet. Activity from operators' phones appears here."
         columns={[
-          { key: "at", header: "When", cell: (entry) => dateTime(entry.at), mono: true },
+          { key: "at", header: "When", cell: (entry) => <When at={entry.at} />, mono: true },
           { key: "event", header: "What", cell: (entry) => <Status value={EVENT[entry.event]} /> },
           {
             key: "who",

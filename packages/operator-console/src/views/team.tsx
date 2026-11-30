@@ -5,9 +5,10 @@ import { Badge, Button, Segmented, Sheet } from "@livepeer/ui";
 import { Check, Copy, UserPlus } from "lucide-react";
 import { useState } from "react";
 
-import { dateTime, day } from "../components/format";
+import { day } from "../components/format";
 import { ConsolePage, Panel } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 
 type Changed = { ok: true; team: OperatorTeam } | { ok: false; error: string };
 
@@ -163,8 +164,8 @@ export function TeamView({ team: initial, me, origin, invite, revokeInvitation, 
             columns={[
               { key: "role", header: "Role", cell: (invitation) => OPERATOR_ROLE_COPY[invitation.role].name },
               { key: "by", header: "Invited by", cell: (invitation) => invitation.invited_by ?? "A former owner", wide: true },
-              { key: "made", header: "Made", cell: (invitation) => dateTime(invitation.created_at), mono: true, align: "right", wide: true },
-              { key: "expires", header: "Expires", cell: (invitation) => dateTime(invitation.expires_at), mono: true, align: "right" },
+              { key: "made", header: "Made", cell: (invitation) => <When at={invitation.created_at} />, mono: true, align: "right", wide: true },
+              { key: "expires", header: "Expires", cell: (invitation) => <When at={invitation.expires_at} />, mono: true, align: "right" },
               { key: "act", header: "", align: "right", cell: (invitation) => <Button size="sm" variant="ghost" onClick={() => setRevoking(invitation)}>Revoke</Button> },
             ]}
           />
@@ -192,7 +193,7 @@ export function TeamView({ team: initial, me, origin, invite, revokeInvitation, 
           <div className="flex flex-col gap-3">
             <p className="break-all rounded-field bg-muted px-3 py-2.5 font-mono text-[12px]">{link}</p>
             <p className="text-caption text-muted-foreground">
-              Anyone with it can join as {inviting.made.role === "owner" ? "an owner" : `a ${inviting.made.role}`} until it's used or expires on {dateTime(inviting.made.expires_at)}.
+              Anyone with it can join as {inviting.made.role === "owner" ? "an owner" : `a ${inviting.made.role}`} until it's used or expires on <When at={inviting.made.expires_at} />.
             </p>
             <div className="flex gap-2">
               <Button className="flex-1" onClick={() => void copy()}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy link"}</Button>

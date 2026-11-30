@@ -2,9 +2,10 @@ import type { DataSource, EngineHealth, EngineJob, OverviewStats } from "@livepe
 import { cn, Tooltip } from "@livepeer/ui";
 import type { ReactNode } from "react";
 
-import { ago, count, dateTime, label, usd } from "../components/format";
-import { ConsolePage, Panel, Stat, Status } from "../components/parts";
+import { ago, count, label, usd } from "../components/format";
+import { ConsolePage, JobStatus, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 
 export interface OverviewProps {
   stats: OverviewStats;
@@ -152,8 +153,8 @@ export function OverviewView({ stats, health, recent, names, sources }: Overview
           columns={[
             { key: "app", header: "Capability", cell: (job) => label(job.app) },
             { key: "user", header: "User", cell: (job) => (names[job.actor_id] ?? job.actor_id), wide: true },
-            { key: "state", header: "Status", cell: (job) => <Status value={job.state} /> },
-            { key: "when", header: "Started", cell: (job) => dateTime(job.created_at), mono: true, align: "right" },
+            { key: "state", header: "Status", cell: (job) => <JobStatus job={job} /> },
+            { key: "when", header: "Started", cell: (job) => <When at={job.created_at} />, mono: true, align: "right" },
           ]}
         />
       </Panel>

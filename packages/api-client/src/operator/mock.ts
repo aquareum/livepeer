@@ -22,7 +22,9 @@ export function mockJobs(limit = 60): EngineJob[] {
   return Array.from({ length: limit }, (_, index) => {
     const app = APPS[(index * 7) % APPS.length] as string;
     const created = now - index * 0.37 * HOUR - (index % 5) * 240_000;
-    const failed = index % 13 === 6;
+    // Paid, then no answer: the engine can't say how it ended.
+    const uncertain = index % 13 === 6 && index % 2 === 0;
+    const failed = index % 13 === 6 && !uncertain;
     const running = index === 0;
     const duration = /video/.test(app) ? 9200 + (index % 4) * 1800 : 900 + (index % 6) * 260;
     const orchestrator = ORCHESTRATORS[index % ORCHESTRATORS.length] as string;
@@ -36,7 +38,7 @@ export function mockJobs(limit = 60): EngineJob[] {
       app,
       capability: null,
       model: null,
-      state: running ? "running" : failed ? "failed" : "succeeded",
+      state: running ? "running" : uncertain ? "uncertain" : failed ? "failed" : "succeeded",
       attempts: [
         {
           job_id: id,
@@ -45,15 +47,15 @@ export function mockJobs(limit = 60): EngineJob[] {
           orchestrator_url: orchestrator,
           allocation_id: `alc_${(USERS[index % USERS.length] as string).slice(9)}`,
           payment_sent: true,
-          outcome: running ? "in_flight" : failed ? "unreachable" : "succeeded",
-          status_code: running ? null : failed ? 502 : 200,
+          outcome: running ? "in_flight" : uncertain ? "http" : failed ? "unreachable" : "succeeded",
+          status_code: running ? null : failed || uncertain ? 502 : 200,
           started_at: new Date(created + 40).toISOString(),
           ended_at: running ? null : new Date(created + duration).toISOString(),
           timings: running ? null : { challenge_ms: 38 + (index % 9), signing_ms: 61 + (index % 14), response_ms: duration },
         },
       ],
-      failure: failed
-        ? { kind: "unreachable", message: "The runner closed the connection before answering.", status_code: 502, body: null, payment_sent: true, reason: null }
+      failure: failed || uncertain
+        ? { kind: uncertain ? "runner_error" : "unreachable", message: uncertain ? `HTTP 502 from ${orchestrator}/apps/${app}` : "The runner closed the connection before answering.", status_code: 502, body: null, payment_sent: true, reason: null }
         : null,
       created_at: new Date(created).toISOString(),
       started_at: new Date(created + 40).toISOString(),
