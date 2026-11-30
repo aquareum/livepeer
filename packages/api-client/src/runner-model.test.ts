@@ -8,6 +8,10 @@ const standard = JSON.stringify({ runner_contract: 1, model: { name: "qwen3.8-27
 const operatorOwn = JSON.stringify({ blueclaw: 1, model_id: "Qwen3.8-27B", name: "Qwen 3.8 27B", category: "chat", max_context: 131072 });
 
 describe("runner models", () => {
+  it("reads a model named beside its limits, as ai.nullworks.xyz names one", () => {
+    expect(runnerModel(JSON.stringify({ inference_contract: 1, limits: { context_tokens: 28672 }, model_name: "gemma4:26b" }))).toEqual({ model: "gemma4:26b", context_tokens: 28672 });
+  });
+
   it("reads both live description shapes", () => {
     expect(runnerModel(standard)).toEqual({ model: "qwen3.8-27b", context_tokens: 4096 });
     expect(runnerModel(operatorOwn)).toEqual({ model: "Qwen3.8-27B", context_tokens: 131072 });

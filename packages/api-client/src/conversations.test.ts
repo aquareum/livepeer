@@ -346,6 +346,18 @@ describe("conversations (the language model decides)", () => {
     expect(jobs).toHaveLength(0);
   });
 
+  it("names the model as its runner does, which the chat profile requires, and never guesses one", async () => {
+    const jobs = engine("reply\nYes.", ["someone/chat/gemma4-26b"]);
+    const send = async (model: string | null) => {
+      const client = createApiClient({ ...live, describeApps: async () => (model ? [{ app: "someone/chat/gemma4-26b", model, context_tokens: null }] : []) });
+      await settled(client, (await client.createConversation(input("Are you there?"))).data.id, 1);
+      return (jobs.at(-1)?.body.payload as { model?: string } | undefined)?.model;
+    };
+    expect(await send("gemma4:26b")).toBe("gemma4:26b");
+    expect(await send(null)).toBeUndefined();
+    expect(await send("gemma4:26b or gemma4:27b")).toBeUndefined();
+  });
+
   it("doesn't ask the model about what was attached or cast: that already says what to make", async () => {
     const jobs = engine("reply\nunused");
     const client = createApiClient(live);
