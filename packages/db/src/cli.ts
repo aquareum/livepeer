@@ -1,9 +1,12 @@
-import { migrate } from "./migrate";
+import { ensureDatabase, migrate } from "./migrate";
 
 /**
  * `migrate <folder>`: brings the database to this release's schema and prints one line of JSON saying what it
  * did. It runs as the Compose bundle's `migrate` service, as `pnpm db:migrate`, and in a serverless host's
  * build. The address is never printed: it holds the password.
+ *
+ * With `IDENTITY_DATABASE` set it first makes a database of that name on the same server if there is none,
+ * for the instance's own sign-in on a host with nothing else to make it (docs/railway.md).
  */
 async function main(): Promise<number> {
   const folder = process.argv[2];
@@ -17,7 +20,9 @@ async function main(): Promise<number> {
     return 1;
   }
   try {
-    process.stdout.write(`${JSON.stringify(await migrate({ url, folder }))}\n`);
+    const beside = process.env.IDENTITY_DATABASE;
+    const made = beside ? { identity_database: (await ensureDatabase({ url, name: beside })) ? "made" : "there" } : {};
+    process.stdout.write(`${JSON.stringify({ ...(await migrate({ url, folder })), ...made })}\n`);
     return 0;
   } catch (error) {
     process.stderr.write(`migrate: failed, and nothing was changed: ${error instanceof Error ? error.message : String(error)}\n`);

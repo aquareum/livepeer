@@ -41,3 +41,33 @@ export async function migrate({ url, folder }: { url: string; folder: string }):
     await client.end();
   }
 }
+
+/** A database name that can be written into a statement as it is: lower-case letters, digits and underscores. */
+export function isDatabaseName(name: string): boolean {
+  return /^[a-z_][a-z0-9_]{0,62}$/.test(name);
+}
+
+/**
+ * Makes another database on the same server when it isn't there, for a service beside the app that keeps
+ * its own records (the instance's own sign-in). Nothing is put in it. Answers whether this run made it.
+ */
+export async function ensureDatabase({ url, name }: { url: string; name: string }): Promise<boolean> {
+  if (!isDatabaseName(name)) throw new Error(`"${name}" is not a database name this makes: use lower-case letters, digits and underscores`);
+  const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000 });
+  await client.connect();
+  try {
+    const found = await client.query("select 1 from pg_database where datname = $1", [name]);
+    if (found.rowCount) return false;
+    try {
+      // The name can't be a parameter here. It was checked above.
+      await client.query(`create database ${name}`);
+      return true;
+    } catch (error) {
+      // Another run made it between the look and the statement.
+      if ((error as { code?: string }).code === "42P04") return false;
+      throw error;
+    }
+  } finally {
+    await client.end();
+  }
+}

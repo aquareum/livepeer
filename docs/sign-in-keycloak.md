@@ -133,4 +133,18 @@ people in through it. What was done, what a person has to do, and what was check
 - The identity service holds its own copy of the client secret, and the app is given the same value when
   it is pointed there. Reading the app's would have made the realm with the secret of whatever provider
   the instance used before.
-- Keycloak's database is made by hand on Railway. In the Compose bundle a one-shot service makes it.
+- Keycloak's database was made by hand on Railway that day. In the Compose bundle a one-shot service
+  makes it.
+
+### After slice 3, no steps for a person on Railway (30 November 2026)
+
+- The migration step makes Keycloak's database when `IDENTITY_DATABASE` names one, and the Railway file
+  sets it. Nobody needs `railway ssh`.
+- The agent makes the admin password and pipes it in unseen, as it does every other generated secret.
+  `docs/railway.md` section 6 has the commands in order.
+- Checked on a local Keycloak. It makes its admin only on its very first start. Started once with no
+  admin, it never makes one from the variables afterwards, and a deleted admin is not made again. So the
+  Railway file keeps naming the admin, which makes a first start without a password impossible, at the
+  cost of one failed deploy before the password is set. And the variable is harmless to leave once a
+  permanent admin has replaced the temporary one.
+
