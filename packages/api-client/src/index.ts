@@ -225,9 +225,10 @@ export interface ApiClient {
 
   getCreditBalance(): Promise<Sourced<CreditBalance>>;
   getAccount(): Promise<Sourced<PlanAndCredits>>;
-  buyCreditPack(packId: string): Promise<Sourced<CreditBalance>>;
-  /** A one-off top-up of an amount the user chooses, within the operator's limits. */
-  buyCredits(amount: Money): Promise<Sourced<CreditBalance>>;
+  /** `operationRef` names this one purchase (`isOperationRef`): a repeat with the same one adds nothing more. */
+  buyCreditPack(packId: string, operationRef: string): Promise<Sourced<CreditBalance>>;
+  /** A one-off top-up of an amount the user chooses, within the operator's limits. Added once per `operationRef`. */
+  buyCredits(amount: Money, operationRef: string): Promise<Sourced<CreditBalance>>;
   changePlan(planId: string | null): Promise<Sourced<Plan | null>>;
   getUsage(): Promise<Sourced<Usage>>;
 
@@ -758,7 +759,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         provider: { id: provider.id, name: provider.name, features: provider.features },
       });
     },
-    async buyCreditPack(packId) {
+    async buyCreditPack(packId, operationRef) {
       await allow("manage_billing");
       await latency(400, 700);
       const pack = (await provider.plans.listCreditPacks()).find((entry) => entry.id === packId && entry.active);
@@ -767,10 +768,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await provider.budgets.topUpAllocation(accountId, {
         amount: (pack.credits / pricing.creditsPerUsd).toFixed(2),
         currency: pack.price.currency,
-      });
+      }, operationRef);
       return mock(await balance());
     },
-    async buyCredits(amount) {
+    async buyCredits(amount, operationRef) {
       await allow("manage_billing");
       await latency(400, 700);
       if (!provider.features.custom_top_up) throw new UnsupportedByProvider(provider.name, "top-ups of the user's own amount");
@@ -782,7 +783,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       // Like a pack, a one-off top-up of the user's allocation, at the rate of the largest pack it reaches.
       const credits = topUpCredits(value, packs, pricing.creditsPerUsd);
-      await provider.budgets.topUpAllocation(accountId, { amount: (credits / pricing.creditsPerUsd).toFixed(2), currency: amount.currency });
+      await provider.budgets.topUpAllocation(accountId, { amount: (credits / pricing.creditsPerUsd).toFixed(2), currency: amount.currency }, operationRef);
       return mock(await balance());
     },
     async changePlan(planId) {

@@ -32,7 +32,7 @@ import type {
   WorkspaceInvitation,
   WorkspaceRole,
 } from "@livepeer/api-client";
-import { UploadRefused } from "@livepeer/api-client";
+import { UploadRefused, isOperationRef } from "@livepeer/api-client";
 import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -170,12 +170,18 @@ export async function updatePreferencesAction(patch: Partial<Preferences>): Prom
   return (await (await client()).updatePreferences(patch)).data;
 }
 
-export async function buyCreditPackAction(packId: string): Promise<CreditBalance> {
-  return (await (await client()).buyCreditPack(packId)).data;
+/** The reference a page made for one purchase, so a purchase tried again is the same one. */
+function checkedRef(value: unknown): string {
+  if (!isOperationRef(value)) throw new Error("That purchase can't be identified. Reload the page and try again.");
+  return value;
 }
 
-export async function buyCreditsAction(amount: Money): Promise<CreditBalance> {
-  return (await (await client()).buyCredits(amount)).data;
+export async function buyCreditPackAction(packId: string, operationRef: string): Promise<CreditBalance> {
+  return (await (await client()).buyCreditPack(packId, checkedRef(operationRef))).data;
+}
+
+export async function buyCreditsAction(amount: Money, operationRef: string): Promise<CreditBalance> {
+  return (await (await client()).buyCredits(amount, checkedRef(operationRef))).data;
 }
 
 export async function changePlanAction(planId: string | null): Promise<Plan | null> {

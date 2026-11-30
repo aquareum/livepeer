@@ -3,6 +3,7 @@ import { EngineError } from "../live/engine";
 import type { TenantGrant } from "../operator/types";
 import type { Allowance } from "../types";
 import {
+  OutcomeUnknown,
   UnsupportedByProvider,
   type Allocation,
   type Grant,
@@ -21,6 +22,14 @@ function addAmounts(a: string, b: string): string {
   return places === 0 ? digits : `${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
+/** The engine gives Batteries 30 seconds to answer, so a call that moves money waits longer than that for the engine. */
+const MONEY_TIMEOUT_MS = 35_000;
+
+/** The engine's `code` for a refusal, which only some refusals carry. */
+function refusalCode(body: unknown): string | null {
+  return typeof body === "object" && body !== null && "code" in body && typeof body.code === "string" ? body.code : null;
+}
+
 /**
  * Clearinghouse Batteries, reached through the engine. It is a budget ledger: the tenant's one grant and
  * its allocations are live; it has no users, plans, credit packs or invoices, and says so.
@@ -32,16 +41,19 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
   const unsupported = (operation: string) => async (): Promise<never> => {
     throw new UnsupportedByProvider("Clearinghouse Batteries", operation);
   };
-  const call = async <T>(method: "GET" | "POST", path: string, token: string | undefined, body?: unknown): Promise<T> => {
+  const call = async <T>(method: "GET" | "POST", path: string, token: string | undefined, body?: unknown, timeoutMs = 8000): Promise<T> => {
     const config: EngineConfig = { url: engine.url, ...(token ? { token } : {}) };
     const response = await fetch(new URL(path, config.url), {
       method,
       headers: { ...(config.token ? { Authorization: `Bearer ${config.token}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
       cache: "no-store",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`);
+    if (!response.ok) {
+      const code = refusalCode(await response.json().catch(() => null));
+      throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`, code);
+    }
     // A write that returns nothing answers 204.
     return (response.status === 204 ? undefined : await response.json()) as T;
   };
@@ -60,6 +72,23 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
   // A tenant's own routes name no tenant: the engine acts on the tenant of the credential.
   const allocationPath = (userId: string) => `/v1/clearinghouse/actors/${encodeURIComponent(userId)}/allocation`;
   const input = (amount: Money) => ({ amount: amount.amount, currency: amount.currency });
+  /**
+   * Adds money once per reference, then reads what it was added to. Only an engine that answered and refused
+   * is known to have added nothing. A read that fails after the money moved is as unknown as a lost answer.
+   */
+  const addOnce = async <T>(path: string, token: string | undefined, amount: Money, operationRef: string, read: () => Promise<T>): Promise<T> => {
+    try {
+      await call("POST", path, token, { amount: input(amount), operation_ref: operationRef }, MONEY_TIMEOUT_MS);
+    } catch (error) {
+      if (error instanceof EngineError && error.status < 500 && error.status !== 408 && error.code !== "operation_in_progress") throw error;
+      throw new OutcomeUnknown(operationRef);
+    }
+    try {
+      return await read();
+    } catch {
+      throw new OutcomeUnknown(operationRef);
+    }
+  };
   const readAllocation = async (userId: string): Promise<Allocation | null> => {
     try {
       const allowance = await call<Allowance>("GET", `/v1/allowance?actor_id=${encodeURIComponent(userId)}`, engine.reader);
@@ -99,20 +128,19 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
         return [await readGrant()];
       },
       createGrant: unsupported("creating a grant (an instance has one, made when its engine is set up)"),
-      async fundGrant(id, amount) {
+      async fundGrant(id, amount, operationRef) {
         if (!engine.clearinghouse) throw new UnsupportedByProvider("Clearinghouse Batteries", "topping up the grant from here (it needs a clearinghouse admin token; top it up on the host)");
-        await call("POST", `/v1/clearinghouse/tenants/${encodeURIComponent(id)}/grant/top-up`, engine.clearinghouse, { amount: input(amount), operation_ref: crypto.randomUUID() });
-        return readGrant();
+        return addOnce(`/v1/clearinghouse/tenants/${encodeURIComponent(id)}/grant/top-up`, engine.clearinghouse, amount, operationRef, readGrant);
       },
       getAllocation: readAllocation,
+      // A second allotment is refused (`already_allotted`), so a fresh reference can't give it twice.
       // The allocation is drawn from the tenant's grant, the only one there is, so the grant is not named.
       async provisionAllocation({ userId, amount }) {
         await call("POST", allocationPath(userId), engine.admin, { amount: input(amount), operation_ref: crypto.randomUUID() });
         return (await readAllocation(userId)) as Allocation;
       },
-      async topUpAllocation(userId, amount) {
-        await call("POST", `${allocationPath(userId)}/top-up`, engine.admin, { amount: input(amount), operation_ref: crypto.randomUUID() });
-        return (await readAllocation(userId)) as Allocation;
+      async topUpAllocation(userId, amount, operationRef) {
+        return addOnce(`${allocationPath(userId)}/top-up`, engine.admin, amount, operationRef, async () => (await readAllocation(userId)) as Allocation);
       },
     },
 

@@ -159,6 +159,8 @@ function uploadError(cause: unknown): unknown {
 const object = (properties: Schema, required: string[] = []): Schema => ({ type: "object", properties, required, additionalProperties: false });
 const text = (description: string): Schema => ({ type: "string", description });
 const str = (input: Record<string, unknown>, key: string): string => String(input[key] ?? "");
+/** How a caller names one addition of money: what `isOperationRef` takes, as a pattern the schema can carry. */
+const OPERATION_REF = "^[\\x21-\\x7e]{1,200}$";
 const REPORT_REASONS: readonly ReportReason[] = ["sexual", "hateful", "violent", "impersonation", "spam", "other"];
 const aspect = { enum: ["16:9", "9:16", "1:1"], default: "16:9" };
 const JOB_STATES = ["queued", "running", "succeeded", "failed", "uncertain"] as const;
@@ -774,7 +776,20 @@ export const OPERATIONS: Operation[] = [
       return { ok };
     },
   },
-  { name: "operator_top_up_user", description: "Operator: add credit to a user's allocation, as a one-off adjustment.", method: "POST", path: "/operator/users/{id}/top-up", input: object({ id: text("User id"), amount_usd: { type: "number", exclusiveMinimum: 0 } }, ["id", "amount_usd"]), operator: true, needs: "adjust_account", run: async (context, input) => operator(context).provider.budgets.topUpAllocation(str(input, "id"), { amount: Number(input.amount_usd).toFixed(2), currency: "USD" }) },
+  {
+    name: "operator_top_up_user",
+    description: "Operator: add credit to a user's allocation, as a one-off adjustment. Send your own operation_ref to make a retry safe: the same one is added once.",
+    method: "POST",
+    path: "/operator/users/{id}/top-up",
+    input: object({ id: text("User id"), amount_usd: { type: "number", exclusiveMinimum: 0 }, operation_ref: { ...text("Your reference for this one addition, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference, never a new one"), pattern: OPERATION_REF } }, ["id", "amount_usd"]),
+    operator: true,
+    needs: "adjust_account",
+    run: async (context, input) => {
+      const operationRef = input.operation_ref ?? crypto.randomUUID();
+      if (typeof operationRef !== "string" || !new RegExp(OPERATION_REF).test(operationRef)) throw new ApiError(400, "operation_ref is 1 to 200 printable characters without spaces.");
+      return operator(context).provider.budgets.topUpAllocation(str(input, "id"), { amount: Number(input.amount_usd).toFixed(2), currency: "USD" }, operationRef);
+    },
+  },
   { name: "operator_assign_plan", description: "Operator: assign a plan to a user, or remove it with a null plan_id.", method: "POST", path: "/operator/users/{id}/plan", input: object({ id: text("User id"), plan_id: { type: ["string", "null"] } }, ["id"]), operator: true, needs: "adjust_account", run: async (context, input) => ({ plan: await operator(context).provider.plans.assignPlan(str(input, "id"), typeof input.plan_id === "string" ? input.plan_id : null) }) },
   {
     name: "operator_list_jobs",

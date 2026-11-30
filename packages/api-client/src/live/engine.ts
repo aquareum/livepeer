@@ -8,11 +8,14 @@ export interface EngineConfig {
 
 export class EngineError extends Error {
   readonly status: number;
+  /** The engine's own name for the refusal, where it gives one, such as `operation_in_progress`. */
+  readonly code: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code: string | null = null) {
     super(message);
     this.name = "EngineError";
     this.status = status;
+    this.code = code;
   }
 }
 

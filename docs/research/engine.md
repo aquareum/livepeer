@@ -1110,8 +1110,7 @@ result with `Idempotent-Replayed: true`. One still running is 409 `operation_in_
 `LPB_OPERATION_STALE_S` (120 s) a repeat resumes it. A refusal before anything applied frees the reference. A timeout
 does not, so **repeat with the same reference, never a new one**.
 
-Our client makes a fresh `operation_ref` for every call, so a retry after a lost answer is a second command.
-Section 9 item 13.
+A top-up of ours carries one reference for as long as it is tried (section 9 item 13).
 
 ### 6.3 Cost
 
@@ -1228,9 +1227,12 @@ Environment variables, prefix `LPB_`. Full table in `docs/RELIABILITY.md`.
 10. **Immediate answers are kept nowhere.** The client holds the only copy.
 11. **An operator cannot see anyone's result.** Only the owner's own key reads it.
 12. **`POST /v1/jobs` returns the runner's raw answer.** The job id is only in a header.
-13. **Our writes do not reuse a reference.** `crypto.randomUUID()` per call in `operator/live.ts` and
-    `provider/batteries.ts` means a retried allotment or top-up is a new command. An allotment is caught by
-    `already_allotted`. A top-up is not, and would be applied twice. Make the reference per user action.
+13. **A new reference is a new command.** A top-up sent again under a new reference is added twice (**recorded**). Ours
+    takes its reference from whoever asked, keeps it until the top-up is confirmed and repeats with it, so it is
+    added once (**recorded**: a lost answer then a repeat, one addition; one still running then a repeat, one
+    addition). Issuing a key and giving a first allotment still make one per call in `operator/live.ts` and
+    `provider/batteries.ts`. An allotment is caught by `already_allotted`, and a repeated key issue answers without
+    its token, so a new reference is the right one there.
 14. **Persistent apps are unusable**, and a plain job to one may reserve a paid session (5.2).
 
 **Lists**
