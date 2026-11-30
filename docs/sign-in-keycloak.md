@@ -116,3 +116,10 @@ Worth knowing. On an instance with no owner and no engine admin token, the first
 open `/operator` is offered ownership. That is how the first owner gets in on hosts without the bundle
 (`deploy/README.md`, "Your first operator"), and it is the same with any provider. With open registration
 it means a public instance should have its owner before its address is shared.
+
+### Slice 2, docs (30 November 2026)
+
+`docs/agent-runbook.md` no longer asks the person for an identity provider on path A. Step A5 is the
+bundle's own sign-in and is the agent's alone, with another provider as the alternative, and PymtHouse is
+one example among several. `README.md` and `AGENTS.md` name the flag. `docs/railway.md` waits for slice 3,
+when there is something true to say about Railway.
