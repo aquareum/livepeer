@@ -485,7 +485,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   /** The generations of the account being worked in, with each finished one saved to its library. */
   const generationsHere = (filter?: GenerationFilter): Generation[] => {
-    const all = listStoredGenerations(workspaceId, filter);
+    const all = listStoredGenerations(workspaceId, user.id, filter);
     for (const generation of all) if (generation.state === "succeeded") addGenerationToLibrary(generation, generationOwner(generation.id) ?? null);
     return all;
   };
@@ -742,7 +742,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         throw new GenerationRefused("insufficient_credits", `This costs ${credits} credits and the balance doesn't cover it. Nothing was started.`);
       }
       await latency(240, 480);
-      return mock(createStoredGeneration(request, 0, owner, inputs));
+      return mock(createStoredGeneration(request, 0, owner, inputs, user.id));
     },
     async getGeneration(id) {
       await latency(60, 140);

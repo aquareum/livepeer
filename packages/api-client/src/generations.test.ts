@@ -100,6 +100,15 @@ describe("what is in flight", () => {
     expect((await api.listMedia()).data.some((item) => item.id === `med_${first.id}`)).toBe(true);
   });
 
+  it("keeps each person's own work apart", async () => {
+    const provider = createMockProvider();
+    const mine = (await mockOnly({ provider }).createGeneration(picture("Mine #wait"))).data;
+    const ines = mockOnly({ provider, user: { id: "usr_demo_ines", name: "Inés Castellanos" } });
+    expect((await ines.listGenerations()).data).toEqual([]);
+    await ines.createGeneration(picture("Hers #wait"));
+    expect((await mockOnly({ provider }).listGenerations({ open: true })).data.map((entry) => entry.id)).toEqual([mine.id]);
+  });
+
   it(`refuses a job past ${OPEN_GENERATIONS_LIMIT} in flight, and takes one again when a place frees`, async () => {
     const api = mockOnly();
     const open = [];

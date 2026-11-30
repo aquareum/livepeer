@@ -454,7 +454,7 @@ function snapshot(record: ConversationRecord): Conversation {
       const turn = record.turns[message.id];
       if (!turn) return message;
       // What a turn made can be shown again after a restart: it is made again from what was asked for.
-      for (const made of turn.made) restoreStoredGeneration(made.id, made.request, made.startAt, record.owner.workspace);
+      for (const made of turn.made) restoreStoredGeneration(made.id, made.request, made.startAt, record.owner.workspace, record.owner.userId);
       return resolveTurn(turn);
     }),
   };
@@ -492,7 +492,7 @@ function settle(record: ConversationRecord, turn: StoredTurn, planned: Planned, 
       duration_seconds: planned.kind === "image" ? null : input.duration_seconds,
       resolution: planned.kind === "image" ? null : "720p",
     };
-    return { id: createStoredGeneration(request, delay, record.owner.workspace).id, request, startAt: Date.now() + delay };
+    return { id: createStoredGeneration(request, delay, record.owner.workspace, undefined, record.owner.userId).id, request, startAt: Date.now() + delay };
   });
   turn.message.generation_ids = turn.made.map((made) => made.id);
   turn.script = script;
