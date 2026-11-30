@@ -335,4 +335,6 @@ waits on the images being published.
   until their session ends, eight hours at most. To see the new sign-in, sign out or use a private window.
 - **Every id changes.** People are new to the instance after a change of provider. What the old ids made
   stays in the database under them.
-- Not checked: passkeys, Google, and how much memory the service uses on Railway.
+- Afterwards: Google sign-in, the app's own design on the sign-in pages and one sign-in page, all recorded
+  in `docs/sign-in-keycloak.md`.
+- Not checked: passkeys, and how much memory the service uses on Railway.

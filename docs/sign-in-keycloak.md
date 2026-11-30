@@ -213,8 +213,7 @@ sign-in, create an account and the two linking pages from that Keycloak in dark 
 at phone width, and the error page in both themes on a desktop. The timed-out, passkey and new-password
 pages there are on sample data.
 
-Not checked. The theme with a real Google client, the passkey pages beyond how
-they look on sample data, and the theme on the project's own instance.
+Not checked. The passkey pages beyond how they look on sample data.
 
 One sign-in page, from the owner's review. The app's page and the provider's now looked the same and came
 one after the other. `auth.oidc.signInPage: "provider"`, which `setup --identity` sets, sends Sign in
@@ -230,3 +229,17 @@ console answers 500. So a realm made before the pages has its login theme set by
 
 Left for later. The phones still name a method, so they pass through the app's choice first, and an
 instance moved to its own provider before this needs `signInPage` added to its config by hand.
+
+### The pages on the project's instance (30 November 2026)
+
+Both services were redeployed on the images from pull request 91, after the Railway file set three
+variables (`IDENTITY_DATABASE` on the app, `IDENTITY_SYMBOL_URL` and `IDENTITY_BROWSE_URL` on the identity
+service). The realm was made before the pages existed, so the project owner set its login theme to
+`livepeer` in Keycloak's console. Then `signInPage: "provider"` went into the instance's config.
+
+Checked there. Sign in goes straight to the provider's page, which follows the app's theme in dark and
+light with the instance's mark, Google, and the way to look around, and no console errors. The app's page
+shows Try again after a failed sign-in. The project owner signed in with Google through the new page.
+
+That realm still asks for a first and a last name and offers "Remember me", since a realm is made once and
+those changed afterwards. A new instance asks for three fields and does not.
