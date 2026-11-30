@@ -3,10 +3,15 @@ name: Mobile iOS
 # The iOS app, built and tested against a mock-only instance (docs/mobile/plan.md section 14).
 # Not a required check until it is stable.
 #
-# macOS minutes count ten times against the plan and a fresh simulator takes minutes to boot, so this runs only
-# when it's worth it: when a pull request that touches the iOS app (or what it shares with Android) is opened or
-# marked ready for review, and when asked, by adding the run-ios label or starting it by hand. Not on every push:
-# changes are built and tested on a simulator locally before they're pushed. Not after merging either.
+# A test Mac has 3 cores and 7 GB, and the simulator alone can fill it. With the web app's install, its dev server
+# and the Swift build on the same Mac, every step took several times longer than it does alone. So each has its own
+# runner, all started at once: the instance is built on Linux, the app on a Mac with no simulator, and two more Macs
+# boot simulators meanwhile and pick both up when they're ready.
+#
+# Runs when a pull request that touches the iOS app (or what it shares with Android) is opened or marked ready for
+# review, and when asked, by adding the run-ios label or starting it by hand. Not on every push: changes are built
+# and tested on a simulator locally before they're pushed. Daily on main too, which keeps the prepared simulator that
+# pull requests start from (below) ready for them.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, labeled]
@@ -17,6 +22,8 @@ on:
       - "docs/mobile/dev.instance.config.json"
       - "apps/web/lib/public-api/**"
       - ".github/workflows/mobile-ios.yml"
+  schedule:
+    - cron: "0 9 * * *"
   workflow_dispatch:
 
 # Queued, not cancelled: a label that doesn't ask for a run would otherwise cancel one that's under way.
@@ -24,87 +31,211 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  MOCK_ONLY: "1"
-  INSTANCE_CONFIG: docs/mobile/dev.instance.config.json
+permissions:
+  contents: read
+  actions: read # The test jobs watch for the artifacts the other two upload.
 
 jobs:
-  ios:
-    if: >-
+  # The production build, so nothing is compiled when the app first asks for it. It needs only Node to run.
+  instance:
+    name: Mock-only instance
+    if: &wanted >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
       (github.event.action == 'labeled' && github.event.label.name == 'run-ios') ||
       (github.event.action != 'labeled' && !github.event.pull_request.draft)
-    # Xcode 27 and iOS 27, matching local development. GitHub still labels this image a preview.
-    runs-on: xcode-27
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      # A simulator's first boot sets up every system service on the device. On this 3-core runner it took 4 to 5
-      # minutes and kept the machine busy through checkout, the build and the tests. The result is the same on every
-      # run, so it's kept: the booted device's data is cached and put back before the boot, and the device starts as
-      # one that has booted before. A pull request reads caches saved on main or by its own earlier runs, so a run
-      # started by hand on main stores one every pull request can use. The key changes, and the first boot happens
-      # again, when the runner image brings a new device or a new build of the iOS runtime.
-      - name: Choose a simulator
-        run: |
-          read -r SIMULATOR RUNTIME < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .key as $runtime | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($runtime)"][0]')
-          BUILD=$(xcrun simctl list runtimes -j | jq -r --arg id "$RUNTIME" '.runtimes[] | select(.identifier == $id) | .buildversion')
-          echo "SIMULATOR=$SIMULATOR" >> "$GITHUB_ENV"
-          echo "SIMULATOR_DATA=$HOME/Library/Developer/CoreSimulator/Devices/$SIMULATOR/data" >> "$GITHUB_ENV"
-          echo "SIMULATOR_KEY=booted-simulator-$RUNTIME-$BUILD-$SIMULATOR-v1" >> "$GITHUB_ENV"
-      - name: Put back a simulator that has booted before
-        id: booted
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.SIMULATOR_DATA }}
-          key: ${{ env.SIMULATOR_KEY }}
-      # Started before everything else, so it boots while the rest gets ready.
-      - name: Boot the simulator
-        run: xcrun simctl boot "$SIMULATOR"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      # Started now and waited for just before the tests, so the build runs while it starts.
-      - name: Start a mock-only instance
+      - run: pnpm build
+        env:
+          MOCK_ONLY: "1"
+      # The standalone server, with what it reads beside it: the site's own files, the dev config and the
+      # migrations for its embedded database.
+      - name: Pack the instance
         run: |
-          export SESSION_SECRET="$(openssl rand -hex 32)"
-          nohup pnpm dev > instance.log 2>&1 &
-      # The instance compiles each route the first time it's asked for: ask now, during the build, so the tests
-      # don't wait for it. Sign-in's start and callback, then the API.
-      - name: Warm the instance
-        run: |
-          (curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
-           curl -sL -o /dev/null -c cookies -b cookies "http://localhost:3100/auth/start?method=email&email=adam@example.test&client=ios&challenge=$(openssl rand -hex 22 | cut -c1-43)&state=warm-the-instance" || true
-          ) > /dev/null 2>&1 &
+          mkdir instance
+          cp -R apps/web/.next/standalone/. instance/
+          cp -R apps/web/.next/static instance/apps/web/.next/static
+          cp -R apps/web/public instance/apps/web/public
+          mkdir -p instance/packages/db instance/docs/mobile
+          cp -R packages/db/migrations instance/packages/db/migrations
+          cp docs/mobile/dev.instance.config.json instance/docs/mobile/
+          tar -czf instance.tgz -C instance .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instance
+          path: instance.tgz
+          compression-level: 0
+          retention-days: 1
+
+  build:
+    name: Build
+    if: *wanted
+    # Xcode 27 and iOS 27, matching local development. GitHub still labels this image a preview.
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
       - name: Metal toolchain, for the home screen's shader
         run: xcodebuild -downloadComponent MetalToolchain
-      # The build doesn't need the simulator, so it runs while the simulator finishes booting.
       - name: Build
         working-directory: apps/ios
-        run: xcodebuild -project Livepeer.xcodeproj -scheme LivepeerAllTests -destination "platform=iOS Simulator,id=$SIMULATOR" build-for-testing
-      # Unit and UI tests in one pass: Xcode starts up and launches the tests once. Nothing keeps the result
-      # bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute on this runner).
-      - name: Unit and UI tests
-        working-directory: apps/ios
+        run: >-
+          xcodebuild -project Livepeer.xcodeproj -scheme LivepeerAllTests
+          -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/build"
+          ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO build-for-testing
+      - name: Pack the app and its tests
+        run: tar -czf tests.tgz -C "$RUNNER_TEMP/build/Build/Products" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests
+          path: tests.tgz
+          compression-level: 0
+          retention-days: 1
+
+  test:
+    name: Tests (${{ matrix.name }})
+    if: *wanted
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The second takes everything the first doesn't, so a new test always runs.
+        include:
+          - name: unit, studio and workspaces
+            tests: >-
+              -only-testing:LivepeerTests
+              -only-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
+              -only-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
+          - name: everything else
+            tests: >-
+              -skip-testing:LivepeerTests
+              -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
+              -skip-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # The unit tests read their fixtures from where they were compiled. First, since it takes seconds now and minutes
+      # beside a boot.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/mobile
+      # An iPhone's simulator starts everything a phone does. On this Mac that's a boot of minutes and a load average
+      # past 500 that outlasts the tests, most of it widgets, Health, Siri and the log they all write to. So the
+      # device is prepared once: those services are switched off in it (launchd keeps that in the device's data), it's
+      # left to settle, and its data is cached. A run puts that back before it boots. `simctl boot
+      # --disabledJob` looks like the way to do this, but the services start all the same.
+      #
+      # A pull request reads the copy the daily run on main keeps. With none, because the runner image brought a new
+      # device or a new build of the iOS runtime, it tests on the device as it comes, which is slower, and the next
+      # daily or manual run prepares one, which takes about eight minutes. Change the v in the key with the list.
+      - name: Choose a simulator
         run: |
-          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
-          xcrun simctl bootstatus "$SIMULATOR" -b > /dev/null
-          xcodebuild -project Livepeer.xcodeproj -scheme LivepeerAllTests -destination "platform=iOS Simulator,id=$SIMULATOR" -collect-test-diagnostics never test-without-building
-      # Kept without the app and its tests, so the next run starts from the device as it booted.
-      - name: Shut the simulator down to keep it
-        if: success() && steps.booted.outputs.cache-hit != 'true'
+          read -r SIMULATOR RUNTIME < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .key as $runtime | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($runtime)"][0]')
+          BUILD=$(xcrun simctl list runtimes -j | jq -r --arg id "$RUNTIME" '.runtimes[] | select(.identifier == $id) | .buildversion')
+          echo "SIMULATOR=$SIMULATOR" >> "$GITHUB_ENV"
+          echo "SIMULATOR_DATA=$HOME/Library/Developer/CoreSimulator/Devices/$SIMULATOR/data" >> "$GITHUB_ENV"
+          echo "SIMULATOR_KEY=prepared-simulator-$RUNTIME-$BUILD-$SIMULATOR-v3" >> "$GITHUB_ENV"
+      - name: Put back the prepared simulator
+        id: prepared
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.SIMULATOR_DATA }}
+          key: ${{ env.SIMULATOR_KEY }}
+      # Spotlight on the Mac indexes everything the job writes.
+      - name: Switch off Spotlight
+        run: sudo mdutil -a -i off > /dev/null
+      # One job prepares it and the other tests on the device as it comes.
+      - name: Prepare a simulator
+        id: prepare
+        if: steps.prepared.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && strategy.job-index == 0
+        env:
+          UNUSED: >-
+            amsengagementd apsd calaccessd callservicesd chronod diagnosticd duetexpertd healthappd healthd homed
+            intelligencecontextd intelligenceflowd intelligencetasksd mediaanalysisd newsd photoanalysisd PosterBoard
+            remindd sharingd siriactionsd
         run: |
-          xcrun simctl uninstall "$SIMULATOR" org.livepeer.app.dev
-          xcrun simctl uninstall "$SIMULATOR" org.livepeer.app.dev.uitests.xctrunner
+          xcrun simctl boot "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+          for service in $UNUSED; do xcrun simctl spawn "$SIMULATOR" launchctl disable "system/com.apple.$service"; done
           xcrun simctl shutdown "$SIMULATOR"
-      - name: Keep the booted simulator for later runs
-        if: success() && steps.booted.outputs.cache-hit != 'true'
+          xcrun simctl boot "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+          # Until the Mac is half idle, or four minutes.
+          for _ in $(seq 1 24); do
+            idle=$(top -l 2 -n 0 -s 2 | awk '/CPU usage/ { idle = $7 } END { print int(idle) }')
+            [ "$idle" -ge 50 ] && break
+            sleep 8
+          done
+          xcrun simctl shutdown "$SIMULATOR"
+      - name: Keep the prepared simulator for later runs
+        if: steps.prepare.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.SIMULATOR_DATA }}
           key: ${{ env.SIMULATOR_KEY }}
+      # A boot takes two or three minutes, so it goes on while the other jobs finish and this one fetches.
+      - name: Boot the simulator
+        run: xcrun simctl boot "$SIMULATOR"
+      # `fetch.sh <artifact> <job>` waits for what another job uploads, and ends if that job didn't.
+      - name: Fetch what the other jobs make
+        run: |
+          cat > "$RUNNER_TEMP/fetch.sh" <<'EOF'
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          until gh api "$run/artifacts?name=$1" -q '.artifacts[].id' | grep -q .; do
+            case "$(gh api "$run/jobs" -q ".jobs[] | select(.name == \"$2\") | .conclusion")" in
+              failure | cancelled | timed_out) echo "$2 didn't finish."; exit 1 ;;
+            esac
+            sleep 5
+          done
+          # A Mac whose simulator is booting can fail to reach GitHub, so a download is tried again.
+          download="$RUNNER_TEMP/download-$1"
+          tries=0
+          until rm -rf "$download" && gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$download"; do
+            tries=$((tries + 1))
+            [ "$tries" -lt 10 ] || exit 1
+            sleep 5
+          done
+          mkdir "$RUNNER_TEMP/$1"
+          tar -xzf "$download/$1.tgz" -C "$RUNNER_TEMP/$1"
+          EOF
+          bash "$RUNNER_TEMP/fetch.sh" instance "Mock-only instance"
+      - name: Start the instance
+        working-directory: ${{ runner.temp }}/instance
+        env:
+          MOCK_ONLY: "1"
+          INSTANCE_CONFIG: docs/mobile/dev.instance.config.json
+          PORT: "3100"
+        run: |
+          SESSION_SECRET="$(openssl rand -hex 32)" nohup node apps/web/server.js > "$RUNNER_TEMP/instance.log" 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
+      - name: Fetch the app and its tests
+        run: bash "$RUNNER_TEMP/fetch.sh" tests Build
+      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
+      # whole screen on every frame, and the runner has little to draw it with.
+      - name: Wait for the simulator, and turn on Reduce Motion
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+      # Nothing keeps the result bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute).
+      - name: Test
+        run: >-
+          xcodebuild -xctestrun "$(ls "$RUNNER_TEMP"/tests/*.xctestrun)"
+          -destination "platform=iOS Simulator,id=$SIMULATOR" -collect-test-diagnostics never
+          ${{ matrix.tests }} test-without-building
+      # Left running, its processes take the runner half a minute to end one by one.
+      - name: Shut the simulator down
+        if: always()
+        run: xcrun simctl shutdown "$SIMULATOR"
       - name: Instance log
         if: failure()
-        run: tail -n 200 instance.log
+        run: tail -n 200 "$RUNNER_TEMP/instance.log"

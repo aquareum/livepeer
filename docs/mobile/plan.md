@@ -496,11 +496,10 @@ notifications, their own purchasing and content choices, and time for store revi
   for a genuine device session. Android stores it in the app's `TokenVault` from inside the app's process;
   iOS passes it at launch in `LIVEPEER_UI_TEST_SESSION`, which only a Debug build reads (`signed-out` clears
   the vault). Tests find things by what a screen reader hears, not by private identifiers.
-- **CI.** Two new jobs, `ios` (macOS runner) and `android` (Linux runner), each started only when its
+- **CI.** Two new workflows, iOS and Android, each started only when its
   paths, `packages/mobile-codegen` or `docs/mobile/openapi.json` change. Each starts a mock-only instance,
   builds and runs its tests. The existing `check` and `install` jobs are unchanged, apart from the
-  generated-code check added to `check`. The new jobs are not required status checks until they are
-  stable.
+  generated-code check added to `check`. The new checks are not required until they are stable.
 - **Docs.** `CLAUDE.md` (mobile rules), `README.md` (folders, how to run each app, mobile is opt-in),
   `AGENTS.md` (non-interactive build and test commands), `docs/ui-actions.md` and `docs/data-sources.md`
   with a mobile column, `docs/design-proposals.md` with each mobile decision.
@@ -594,12 +593,15 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
 - **When CI runs.** Each app's check runs when a pull request that touches it (or what the apps share) is opened
   or marked ready, and when asked: add the `run-ios` or `run-android` label (remove and add it again for another
   run) or start Mobile iOS or Mobile Android by hand. Not on every push, since changes are built and tested on a
-  simulator and an emulator locally first, and not after merging. Each takes 8 to 10 minutes; macOS minutes
-  count ten times, so an iOS run costs about 97 billed minutes and an Android run about 8. On iOS the
-  build takes about a minute and a fresh simulator's boot about six, so the job boots it first and builds while it
-  boots, then runs unit and UI tests in one pass (the `LivepeerAllTests` scheme): about 12 minutes down to
-  about 10. The instance compiles each route on first use, so the job asks for sign-in and the API during
-  the build, not the tests. Android caches Gradle and a booted emulator between runs.
+  simulator and an emulator locally first, and not after merging. Android takes 8 to 10 minutes and caches
+  Gradle and a booted emulator between runs. Mobile iOS also runs daily on main, to keep its prepared simulator.
+- **How the iOS run is kept short.** Four jobs start at once: the instance (a production build, on Linux), the
+  app (on a Mac with no simulator), and two Macs that each boot a simulator and take half the tests once both
+  are ready. Doing it all on one small Mac took 9 to 19 minutes, since the simulator alone can fill it. The
+  simulator starts from a cached copy with the services no test uses switched off, which is why the daily run on
+  main matters. Without a copy, after the runner image changes, a pull request tests on the device as it comes
+  until the next daily or manual run prepares one. A run with the copy takes 7 to 10 minutes
+  once it has its Macs; GitHub is sometimes short of them, and cancels a job that gets none for 15 minutes.
 
 ### Slice 6: Settings (20 November 2026)
 
