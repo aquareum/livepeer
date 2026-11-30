@@ -415,6 +415,35 @@ to set there. This plan leaves them at the defaults.
   app does with the answer on Android, and the server's answer on both.
 - The questions for Mike are Q39 to Q44 in `docs/engine-requests.md`.
 
+**Slice 2, pictures from the studio (30 November 2026).**
+
+- `createGeneration`, `getGeneration`, `listGenerations`, `cancelGeneration`, `quoteGeneration`, the
+  library and a person's own balance are live on an instance that has an engine and isn't mock-only. The
+  service is `packages/api-client/src/generation`, and the record is the `generations` table.
+- One wire profile is spoken, `openai.images.v1`. An app whose runners declare anything else, or don't
+  agree with each other, is left out of the studio and refused. The engine picks the runner, so a request
+  built for one would fail on another after payment.
+- What a job makes is checked to be a PNG, written to storage under `generated/`, and joins the library
+  in `media_files`. Someone with no key of their own makes nothing and is shown no sample library.
+- The web studio asks the instance for the price. Tiles show the picture, and Download now downloads it.
+- **Departures from the plan.**
+  - `submission` is kept on the record, so a submit whose answer was lost is sent again word for word. The
+    engine compares the whole request, not only its reference.
+  - Refusals gained `account_paused`, `busy` and `not_yours` (cancelling another member's job).
+  - In a workspace only the person who started a job can have it followed, because only their key reads
+    it. Others see what was last recorded.
+  - A list shows the quote. What a job really cost is read when one generation is read.
+  - The URL-shaped answer and its guarded fetch are not built. Nothing needs them until slice 6.
+- **Checked unpaid.** The engine at the pin was run over its own test fakes, with no signer, no wallet and
+  no network. The API client, and then the whole web app, ran against it over HTTP. Queueing, a lost
+  submit, following, collecting, cancelling, an uncertain end, the limit of four, the price and the
+  balance all behaved as above.
+- **Not checked.** No real runner has been asked for a picture. The Railway engine's offerings and its
+  runner's description have not been read. The description recorded on 17 November declares
+  `openai.images.v1`.
+- Until slice 3 the agent's picture choice is still a mock generation, and a job is followed only while
+  its person has the app open.
+
 ## Sources
 
 - The engine's `docs/contracts/engine.md` (async jobs, results, cancel, polling, failures),

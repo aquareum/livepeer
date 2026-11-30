@@ -229,6 +229,8 @@ idle, like `db` does when `DATABASE_URL` is set.
 
 ## 10. Generated media
 
+**Built for pictures on 30 November 2026** (`docs/generation.md`, slice 2). The server writes the file itself through `ObjectStorage.write`, the one method that carries bytes. What follows is how it was first planned.
+
 Nothing generated is stored today: the mocked generations point at static files in `apps/web/public`. When
 jobs go live, a result is copied into the same bucket under `generated/` by the server, streamed from the
 engine to storage (never buffered, and not a request body), or written there by the engine itself if it can
