@@ -81,6 +81,16 @@ describe.skipIf(!live)("the S3 driver against a real server", () => {
     expect(await storage.head(name)).toEqual({ size: file.byteLength, contentType: "image/png" });
   });
 
+  it("keeps a file the server writes itself, and replaces it", async () => {
+    const own = `${name}_made`;
+    await storage.write(own, file, "image/png");
+    expect(await storage.head(own)).toEqual({ size: file.byteLength, contentType: "image/png" });
+    await storage.write(own, file.slice(0, 4), "image/png");
+    const served = await fetch(await storage.signGet(own, { expiresInSeconds: 300 }));
+    expect([...new Uint8Array(await served.arrayBuffer())]).toEqual([...file.slice(0, 4)]);
+    await storage.remove(own);
+  });
+
   it("serves it only at a signed address, then removes it", async () => {
     const address = await storage.signGet(name, { expiresInSeconds: 300 });
     const served = await fetch(address);
