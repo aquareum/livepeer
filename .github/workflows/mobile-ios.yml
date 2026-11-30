@@ -104,31 +104,18 @@ jobs:
     name: Tests (${{ matrix.name }})
     if: *wanted
     runs-on: xcode-27
-    timeout-minutes: 14
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
+        # The second takes everything the first doesn't, so a new test always runs.
         include:
-          - name: A widgets
-            disable: chronod newsd weatherd tipsd healthappd fitcore fitcore.session
+          - name: unit, studio and workspaces
             tests: >-
-              -skip-testing:LivepeerTests
-              -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
-              -skip-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
-          - name: B plus intelligence
-            disable: chronod newsd weatherd tipsd healthappd fitcore fitcore.session siriknowledged siriinferenced assistantd assistant_service photoanalysisd mediaanalysisd mediaanalysisd.service suggestd proactiveeventtrackerd knowledgeconstructiond intelligenceplatformd intelligencecontextd intelligenceflowd spotlightknowledged spotlightknowledged.updater generativeexperiencesd hybridsearchd
-            tests: >-
-              -skip-testing:LivepeerTests
-              -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
-              -skip-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
-          - name: C plus diagnostics
-            disable: chronod newsd weatherd tipsd healthappd fitcore fitcore.session siriknowledged siriinferenced assistantd assistant_service photoanalysisd mediaanalysisd mediaanalysisd.service suggestd proactiveeventtrackerd knowledgeconstructiond intelligenceplatformd intelligencecontextd intelligenceflowd spotlightknowledged spotlightknowledged.updater generativeexperiencesd hybridsearchd feedbackd diagnosticextensionsd
-            tests: >-
-              -skip-testing:LivepeerTests
-              -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
-              -skip-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
-          - name: D plus network
-            disable: chronod newsd weatherd tipsd healthappd fitcore fitcore.session siriknowledged siriinferenced assistantd assistant_service photoanalysisd mediaanalysisd mediaanalysisd.service suggestd proactiveeventtrackerd knowledgeconstructiond intelligenceplatformd intelligencecontextd intelligenceflowd spotlightknowledged spotlightknowledged.updater generativeexperiencesd hybridsearchd feedbackd diagnosticextensionsd apsd gamed rapportd sharingd managedappdistributiond WebBookmarks.webbookmarksd
+              -only-testing:LivepeerTests
+              -only-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
+              -only-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
+          - name: everything else
             tests: >-
               -skip-testing:LivepeerTests
               -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
@@ -148,18 +135,12 @@ jobs:
           echo "SIMULATOR=$SIMULATOR" >> "$GITHUB_ENV"
           echo "SIMULATOR_DATA=$HOME/Library/Developer/CoreSimulator/Devices/$SIMULATOR/data" >> "$GITHUB_ENV"
           echo "SIMULATOR_KEY=booted-simulator-$RUNTIME-$BUILD-$SIMULATOR-v1" >> "$GITHUB_ENV"
-          (while sleep 10; do date -u +%T; sysctl -n vm.loadavg vm.swapusage; ps -Aceo pcpu,rss,comm -r | head -9; done) > "$RUNNER_TEMP/samples.txt" 2>&1 &
       - name: Put back a simulator that has booted before
         id: booted
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.SIMULATOR_DATA }}
           key: ${{ env.SIMULATOR_KEY }}
-      - name: Boot the simulator
-        run: |
-          sudo mdutil -a -i off > /dev/null
-          xcrun simctl boot "$SIMULATOR" $(for job in ${{ matrix.disable }}; do echo "--disabledJob=com.apple.$job"; done)
-          (xcrun simctl bootstatus "$SIMULATOR" -b > /dev/null; echo "BOOTED $(date -u +%T)" >> "$RUNNER_TEMP/samples.txt") &
       # The unit tests read their fixtures from where they were compiled.
       - uses: actions/checkout@v4
         with:
@@ -187,21 +168,41 @@ jobs:
         run: |
           SESSION_SECRET="$(openssl rand -hex 32)" nohup node apps/web/server.js > "$RUNNER_TEMP/instance.log" 2>&1 &
           curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
+      # Booting fills the machine, so it comes after everything else is in place. The widgets, the suggestions and
+      # the crash reports of a phone nobody is holding are most of it, and none of these services has a part in
+      # installing or running the app. Spotlight is off because it indexes everything the job writes.
+      - name: Boot the simulator
+        env:
+          UNUSED: >-
+            chronod newsd weatherd tipsd healthappd fitcore fitcore.session
+            siriknowledged siriinferenced assistantd assistant_service photoanalysisd mediaanalysisd
+            mediaanalysisd.service suggestd proactiveeventtrackerd knowledgeconstructiond intelligenceplatformd
+            intelligencecontextd intelligenceflowd spotlightknowledged spotlightknowledged.updater
+            generativeexperiencesd hybridsearchd feedbackd diagnosticextensionsd
+        run: |
+          sudo mdutil -a -i off > /dev/null
+          xcrun simctl boot "$SIMULATOR" $(for job in $UNUSED; do echo "--disabledJob=com.apple.$job"; done)
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
       # The aurora is a shader drawn over the whole screen on every frame, and the runner has little to draw it
       # with. With Reduce Motion on it holds still, as it does for anyone who asks for that.
-      - name: Wait for the simulator, and turn on Reduce Motion
-        run: |
-          xcrun simctl bootstatus "$SIMULATOR" -b > /dev/null
-          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+      - name: Turn on Reduce Motion
+        run: xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
       # Nothing keeps the result bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute).
       - name: Test
         run: >-
           xcodebuild -xctestrun "$(ls "$RUNNER_TEMP"/tests/*.xctestrun)"
           -destination "platform=iOS Simulator,id=$SIMULATOR" -collect-test-diagnostics never
           ${{ matrix.tests }} test-without-building
-      - name: Samples
-        if: always()
-        run: cat "$RUNNER_TEMP/samples.txt"
+      - name: CHECK still
+        if: strategy.job-index == 0
+        run: |
+          xcrun simctl launch "$SIMULATOR" org.livepeer.app.dev; sleep 15
+          for i in 1 2; do xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/shot$i.png"; sleep 4; done
+      - uses: actions/upload-artifact@v4
+        if: strategy.job-index == 0
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shot*.png
       # Kept without the app and its tests, so the next run starts from the device as it booted.
       - name: Shut the simulator down to keep it
         if: success() && steps.booted.outputs.cache-hit != 'true' && strategy.job-index == 0
