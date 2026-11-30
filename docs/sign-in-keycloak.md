@@ -167,3 +167,14 @@ On the project's own instance, with no hosted provider anywhere in the path.
 
 Read from the engine with the reader token. The console's own view of those jobs and costs was the
 owner's to look at and was not checked here.
+
+### Afterwards (30 November 2026)
+
+- The project owner replaced Keycloak's temporary admin on the project's instance with a named one. It
+  took seven steps in Keycloak's console, which is too many to ask of someone setting an instance up, and
+  none of it is needed. The docs now say the admin setup makes is theirs to keep, and put the replacement
+  under an optional heading.
+- **Later, if self-hosters ask.** The extras that do need Keycloak's console today (Google after the first
+  start, an SMTP account for password reset, giving someone the `operator` role) could each be one
+  `./livepeer` command that calls Keycloak's admin API, so nobody opens the console at all. Not planned
+  or built.

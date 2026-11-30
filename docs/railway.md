@@ -138,11 +138,12 @@ that issuer, and `/auth/start?method=email` on the app redirects there.
   list is expected.
 - **Wait for the app before step 2.** The apply redeploys the app, whose pre-deploy step makes the
   `keycloak` database. `/api/health` answering again says it has.
-- **The admin is the person's.** Keycloak's console is at `https://<identity address>/identity/admin`, user
-  `admin`, with the password in the `identity` service's variables in Railway, where they read it
-  themselves. Keycloak calls an admin made this way temporary. It works for as long as they keep it. For a
-  permanent one they add a user in the `master` realm with the `admin` role and delete `admin`. The
-  variable then opens nothing, and it stays where it is: without it Keycloak does not start.
+- **The admin is made for the person, and is theirs to keep.** Keycloak's console is at
+  `https://<identity address>/identity/admin`, user `admin`, with the password in the `identity` service's
+  variables in Railway, where they read it themselves. Nothing in this flow needs them to open it.
+  Keycloak calls an admin made this way temporary, which is a label: it does not expire. Replacing it with
+  a named admin is optional (`deploy/README.md`, "Optional: a named admin for Keycloak"). Don't present it
+  as a step.
 - **The realm is made once.** The app's address, the name and the client secret are read the first time
   only. After that they are changed in Keycloak's console.
 - **An instance that already has people** gets new ids for all of them when its provider changes, and a

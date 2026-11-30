@@ -217,6 +217,9 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
   your identity provider". Give it in Keycloak's console (Users, the person, Role mapping). The owner link
   and invitations work as they do with any provider.
 - **Its console.** `<IDENTITY_URL>/admin`, user `admin`, with the password in `IDENTITY_ADMIN_PASSWORD`.
+  Setup made that account, and it is yours to keep. Nothing an instance needs day to day is done there:
+  the owner gets in with the link from `setup`, the team is invited from the operator console, and people
+  register themselves. It is for the extras, such as Google after the first start, or an SMTP account.
 - **Read once.** The realm is made the first time the service starts. After that the app's address, the
   name, the client secret and Google are changed in Keycloak's console, not in `.env`.
 - **Its records.** Names, email addresses and password hashes are in a database called `keycloak` on the
@@ -224,6 +227,26 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
 - **Memory.** About 600 MB.
 
 `./livepeer doctor` checks that it answers and that it calls itself what the config calls it.
+
+### Optional: a named admin for Keycloak
+
+Keycloak calls the admin that setup makes temporary and shows a banner saying so. That is a label. The
+account does not expire, and an instance can run on it for good. Its password sits in `.env`, or in the
+host's variables, beside every other secret of the instance.
+
+For a public instance you may want an admin of your own, whose password is nowhere but with you. In
+Keycloak's console, in the `master` realm: add a user and switch "Email verified" on, set its password
+with "Temporary" off, and give it the realm role `admin`. Sign out, sign in as the new user, and only then
+delete `admin`. Keep `IDENTITY_ADMIN_PASSWORD` (on Railway, `KC_BOOTSTRAP_ADMIN_PASSWORD`) where it is: it
+opens nothing once that user is gone, and Keycloak does not start without it. Keycloak makes its admin
+from those settings only the first time it ever starts.
+
+### Google, after the first start
+
+The realm already has a Google provider, switched off. Make a Google OAuth client (a web application)
+with the redirect address `<IDENTITY_URL>/realms/livepeer/broker/google/endpoint`. In Keycloak's console,
+in the `livepeer` realm, open Identity providers, `google`, put in the client's id and secret, and switch
+it on. Then add `"google"` to `auth.methods` in the instance's config.
 
 ### Another Keycloak, or another provider
 
