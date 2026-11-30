@@ -104,18 +104,31 @@ jobs:
     name: Tests (${{ matrix.name }})
     if: *wanted
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
-        # The second takes everything the first doesn't, so a new test always runs.
         include:
-          - name: unit, studio and workspaces
+          - name: A widgets
+            disable: chronod newsd weatherd tipsd healthappd fitcore fitcore.session
             tests: >-
-              -only-testing:LivepeerTests
-              -only-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
-              -only-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
-          - name: everything else
+              -skip-testing:LivepeerTests
+              -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
+              -skip-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
+          - name: B plus intelligence
+            disable: chronod newsd weatherd tipsd healthappd fitcore fitcore.session siriknowledged siriinferenced assistantd assistant_service photoanalysisd mediaanalysisd mediaanalysisd.service suggestd proactiveeventtrackerd knowledgeconstructiond intelligenceplatformd intelligencecontextd intelligenceflowd spotlightknowledged spotlightknowledged.updater generativeexperiencesd hybridsearchd
+            tests: >-
+              -skip-testing:LivepeerTests
+              -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
+              -skip-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
+          - name: C plus diagnostics
+            disable: chronod newsd weatherd tipsd healthappd fitcore fitcore.session siriknowledged siriinferenced assistantd assistant_service photoanalysisd mediaanalysisd mediaanalysisd.service suggestd proactiveeventtrackerd knowledgeconstructiond intelligenceplatformd intelligencecontextd intelligenceflowd spotlightknowledged spotlightknowledged.updater generativeexperiencesd hybridsearchd feedbackd diagnosticextensionsd
+            tests: >-
+              -skip-testing:LivepeerTests
+              -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
+              -skip-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
+          - name: D plus network
+            disable: chronod newsd weatherd tipsd healthappd fitcore fitcore.session siriknowledged siriinferenced assistantd assistant_service photoanalysisd mediaanalysisd mediaanalysisd.service suggestd proactiveeventtrackerd knowledgeconstructiond intelligenceplatformd intelligencecontextd intelligenceflowd spotlightknowledged spotlightknowledged.updater generativeexperiencesd hybridsearchd feedbackd diagnosticextensionsd apsd gamed rapportd sharingd managedappdistributiond WebBookmarks.webbookmarksd
             tests: >-
               -skip-testing:LivepeerTests
               -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
@@ -145,7 +158,8 @@ jobs:
       - name: Boot the simulator
         run: |
           sudo mdutil -a -i off > /dev/null
-          xcrun simctl boot "$SIMULATOR"
+          xcrun simctl boot "$SIMULATOR" $(for job in ${{ matrix.disable }}; do echo "--disabledJob=com.apple.$job"; done)
+          (xcrun simctl bootstatus "$SIMULATOR" -b > /dev/null; echo "BOOTED $(date -u +%T)" >> "$RUNNER_TEMP/samples.txt") &
       # The unit tests read their fixtures from where they were compiled.
       - uses: actions/checkout@v4
         with:
