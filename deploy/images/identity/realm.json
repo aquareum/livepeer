@@ -1,0 +1,68 @@
+{
+  "realm": "livepeer",
+  "displayName": "${IDENTITY_NAME:Livepeer}",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "verifyEmail": false,
+  "rememberMe": true,
+  "bruteForceProtected": true,
+  "webAuthnPolicyPasswordlessPasskeysEnabled": true,
+  "roles": {
+    "realm": [
+      { "name": "operator", "description": "Runs this instance: whoever has it is an owner of the operator console." }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "livepeer",
+      "name": "${IDENTITY_NAME:Livepeer}",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "${APP_URL}",
+      "baseUrl": "/",
+      "redirectUris": ["${APP_URL}/auth/callback"],
+      "webOrigins": [],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "identityProviders": [
+    {
+      "alias": "google",
+      "providerId": "google",
+      "enabled": "${GOOGLE_SIGN_IN:false}",
+      "trustEmail": true,
+      "config": {
+        "clientId": "${GOOGLE_CLIENT_ID:not-set}",
+        "clientSecret": "${GOOGLE_CLIENT_SECRET:not-set}",
+        "defaultScope": "openid profile email",
+        "syncMode": "IMPORT"
+      }
+    }
+  ]
+}

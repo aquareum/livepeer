@@ -36,6 +36,7 @@ Options
   --config <file>            Use this instance config instead of a preset (setup)
   --mock-only                Run without engine keys; every function is mocked (setup)
   --network                  Also start the engine, payment provider and signer (setup, upgrade)
+  --identity                 Also start the bundle's own sign-in (Keycloak) and point the instance at it (setup; kept on afterwards)
   --no-start                 Write files but don't start containers (setup)
   --port <n>                 Port for the app (setup; default: 3000)
   --dir <path>               Instance directory (default: the repository root)
@@ -130,12 +131,15 @@ function release() {
     PROVIDER_REF: config.provider.ref,
     SIGNER_REPO: repository(config.signer.repo),
     SIGNER_REF: config.signer.ref,
+    IDENTITY_IMAGE: config.identity.image,
+    IDENTITY_VERSION: config.identity.version,
   };
 }
 
-function compose(dir, args, { network = false, capture = false } = {}) {
+function compose(dir, args, { network = false, identity = false, capture = false } = {}) {
   const base = ["compose", "-f", path.join(ROOT, "deploy/compose.yaml"), "--env-file", path.join(dir, ".env")];
   if (network) base.push("--profile", "network");
+  if (identity) base.push("--profile", "identity");
   return spawnSync("docker", [...base, ...args], {
     cwd: dir,
     encoding: "utf8",
@@ -201,6 +205,37 @@ function startFailure(dir, up) {
   return `docker compose up failed${up.stderr ? `: ${up.stderr.trim().split("\n").pop()}` : ""}`;
 }
 
+/** The realm and client the bundle's own sign-in is built with (deploy/images/identity/realm.json). */
+const IDENTITY_REALM = "livepeer";
+const IDENTITY_CLIENT = "livepeer";
+
+/** An instance runs the bundle's own sign-in once setup has said where it is. */
+const hasIdentity = (env) => Boolean(env.IDENTITY_URL);
+
+/**
+ * Where the bundle's own sign-in is reached. On a server it shares the instance's domain, under /identity.
+ * On this machine it is a `.localhost` name, which a browser sends here and the app finds on the bundle's
+ * network.
+ */
+function identityAddress(config, port) {
+  return config?.domain ? `https://${config.domain}/identity` : `http://identity.localhost:${port}/identity`;
+}
+
+/** Waits for the bundle's own sign-in to answer for its realm, on this machine's side of its port. */
+async function waitForIdentity(port, seconds) {
+  const url = `http://127.0.0.1:${port}/identity/realms/${IDENTITY_REALM}/.well-known/openid-configuration`;
+  const deadline = Date.now() + seconds * 1000;
+  while (Date.now() < deadline) {
+    try {
+      if ((await fetch(url, { signal: AbortSignal.timeout(3000) })).ok) return true;
+    } catch {
+      // Not listening yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  return false;
+}
+
 async function setup(options) {
   const { json } = options;
   const dir = path.resolve(options.dir ?? ROOT);
@@ -228,15 +263,27 @@ async function setup(options) {
     config = preset;
     configAction = "written";
   }
+  // .env is read here because the sign-in address below depends on a port it may name.
+  const envFile = path.join(dir, ".env");
+  const template = existsSync(envFile) ? readFileSync(envFile, "utf8") : readFileSync(path.join(ROOT, ".env.example"), "utf8");
+  const current = parseEnv(template);
+
+  // The bundle's own sign-in: asked for now, or already this instance's. Asking for it points the config
+  // at it, unless the config already names an identity provider, which is then left as it is.
+  const identity = options.identity || hasIdentity(current);
+  const identityPort = String(current.IDENTITY_PORT || 8180);
+  const identityUrl = current.IDENTITY_URL || identityAddress(config, identityPort);
+  if (options.identity && config.auth?.provider !== "oidc") {
+    config = { ...config, auth: { ...config.auth, provider: "oidc", oidc: { issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, clientId: IDENTITY_CLIENT, methodParam: "kc_idp_hint" }, methods: ["email", "passkey"] } };
+    if (configAction === "kept") configAction = "updated (sign-in)";
+  }
+
   const issues = await validate(config);
   if (issues.length > 0) fail(EXIT.config, `instance config is invalid:\n  ${issues.join("\n  ")}`, json);
   if (configAction !== "kept") writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   say(`instance.config.json ${configAction}`);
 
   // 2. .env: generate what can be generated, never overwrite a value that is already set.
-  const envFile = path.join(dir, ".env");
-  const template = existsSync(envFile) ? readFileSync(envFile, "utf8") : readFileSync(path.join(ROOT, ".env.example"), "utf8");
-  const current = parseEnv(template);
   const haveEngine = Boolean(current.ENGINE_URL);
   const mockOnly = options["mock-only"] || (!haveEngine && !options.network);
   const updates = {
@@ -247,6 +294,17 @@ async function setup(options) {
     ...storageSecrets(),
     APP_PORT: String(options.port || current.APP_PORT || 3000),
     MOCK_ONLY: mockOnly ? "1" : "",
+    // What the bundle's own sign-in is made with the first time it starts. Each is kept once set.
+    ...(identity
+      ? {
+          IDENTITY_URL: identityUrl,
+          IDENTITY_PORT: identityPort,
+          IDENTITY_APP_URL: publicAddress(config, options.port || current.APP_PORT),
+          IDENTITY_NAME: config.name,
+          IDENTITY_ADMIN_PASSWORD: randomBytes(24).toString("base64url"),
+          OIDC_CLIENT_SECRET: randomBytes(32).toString("base64url"),
+        }
+      : {}),
   };
   if (options.network && !haveEngine) updates.ENGINE_URL = "http://engine:8080";
   const pins = Object.keys(release());
@@ -261,7 +319,7 @@ async function setup(options) {
   // 3. Start the bundle and wait for the health check.
   if (!options["no-start"]) {
     if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required. Install Docker, or pass --no-start.", json);
-    const up = compose(dir, ["up", "-d", "--build"], { network: options.network, capture: json });
+    const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity, capture: json });
     if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
     result.migrations = migrations(dir);
     if (result.migrations) say(`database migrated (migrations applied: ${result.migrations.applied})`);
@@ -270,7 +328,13 @@ async function setup(options) {
     result.started = true;
     result.health = health.body;
     say(`ready at ${result.url}`);
+    if (identity) {
+      // Keycloak takes up to a minute the first time, while it builds its database and the realm.
+      if (!(await waitForIdentity(identityPort, 180))) fail(EXIT.health, `sign-in did not become ready at ${identityUrl}. Run: docker compose -f deploy/compose.yaml logs identity`, json);
+      say(`sign-in ready at ${identityUrl} (Keycloak; its console is at ${identityUrl}/admin, user "admin", password IDENTITY_ADMIN_PASSWORD in .env)`);
+    }
   }
+  if (identity) result.identity = { url: identityUrl, issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, admin_console: `${identityUrl}/admin` };
 
   // 4. A new instance has nobody who can open its console. The first setup prints the way in, once.
   if (merged.changed.includes("SESSION_SECRET")) {
@@ -378,6 +442,26 @@ async function doctor(options) {
   add("env file", existsSync(envFile), existsSync(envFile) ? ".env present" : ".env not found", "Run: livepeer setup --no-start");
   add("SESSION_SECRET", (env.SESSION_SECRET ?? "").length >= 32, (env.SESSION_SECRET ?? "") ? "set" : "missing", "Run: livepeer setup --no-start (generates one), or set a 32+ character value in .env");
   add("database address", Boolean(env.DATABASE_URL || env.POSTGRES_PASSWORD), env.DATABASE_URL ? "DATABASE_URL set" : env.POSTGRES_PASSWORD ? "the bundle's own Postgres" : "neither DATABASE_URL nor POSTGRES_PASSWORD is set", "Run: livepeer setup --no-start (generates POSTGRES_PASSWORD for the bundle's Postgres), or set DATABASE_URL in .env");
+  // Sign-in through an identity provider: it has to answer, and call itself what the config calls it, or
+  // every sign-in ends on "Sign-in didn't complete". The bundle's own is asked on this machine's side.
+  if (config?.auth?.provider === "oidc" && config.auth.oidc) {
+    const { issuer } = config.auth.oidc;
+    const ours = hasIdentity(env) && issuer === `${env.IDENTITY_URL}/realms/${IDENTITY_REALM}`;
+    const base = ours ? `http://127.0.0.1:${env.IDENTITY_PORT || 8180}/identity/realms/${IDENTITY_REALM}` : issuer.replace(/\/$/, "");
+    let detail = "not reachable";
+    let ok = false;
+    try {
+      const response = await fetch(`${base}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(5000) });
+      const said = response.ok ? (await response.json()).issuer : null;
+      ok = said === issuer;
+      detail = ok ? `${ours ? "the bundle's own (Keycloak)" : "the identity provider"} answers as ${issuer}` : said ? `the provider calls itself ${said}, and the config says ${issuer}` : `the provider answered ${response.status}`;
+    } catch {
+      // Reported as not reachable.
+    }
+    add("sign-in", ok, detail, ours ? "Start it: livepeer setup --identity. If it is running, IDENTITY_URL in .env and auth.oidc.issuer in the config must name the same address" : "Check auth.oidc.issuer in the config against the provider's own issuer address");
+    if (ours || env.OIDC_CLIENT_SECRET) add("OIDC_CLIENT_SECRET", Boolean(env.OIDC_CLIENT_SECRET), env.OIDC_CLIENT_SECRET ? "set" : "missing", "Run: livepeer setup --identity (generates one)");
+  }
+
   // Alerts to operators' phones go straight to Apple and Google with the publisher's own credentials.
   if (config?.surfaces?.mobileConsole === true) {
     const iphone = mockOnly ? { ok: true, detail: "recorded, not sent (mock-only mode)" } : alertsToIphone(env, config);
@@ -621,7 +705,7 @@ async function upgrade(options) {
   const merged = mergeEnv(readFileSync(envFile, "utf8"), { ...pins, POSTGRES_PASSWORD: randomBytes(24).toString("base64url"), ...storageSecrets() }, { overwrite: Object.keys(pins) });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
   if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required.", json);
-  const up = compose(dir, ["up", "-d", "--build"], { network: options.network, capture: json });
+  const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity: hasIdentity(parseEnv(merged.text)), capture: json });
   if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
   const migrated = migrations(dir);
   const url = `http://localhost:${parseEnv(merged.text).APP_PORT || 3000}`;
@@ -648,6 +732,7 @@ try {
       "host-top-up": { type: "boolean", default: false },
       "mock-only": { type: "boolean", default: false },
       network: { type: "boolean", default: false },
+      identity: { type: "boolean", default: false },
       "no-start": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },

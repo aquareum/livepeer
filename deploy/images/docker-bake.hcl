@@ -12,6 +12,8 @@ variable "PROVIDER_REPO" {}
 variable "PROVIDER_REF" {}
 variable "SIGNER_REPO" {}
 variable "SIGNER_REF" {}
+variable "IDENTITY_IMAGE" {}
+variable "IDENTITY_VERSION" {}
 # Railway and most hosts run amd64. Set to "linux/arm64" to try an image on an Apple silicon Mac.
 variable "PLATFORM" { default = "linux/amd64" }
 
@@ -19,9 +21,9 @@ variable "APP_VERSION" { default = "local" }
 # A commit to tag the app image with as well, so a host can pin to one build.
 variable "APP_SHA" { default = "" }
 
-group "default" { targets = ["app", "engine", "paid", "discovery"] }
-# What changes only when a pin or the network images' own files change.
-group "network" { targets = ["engine", "paid", "discovery"] }
+group "default" { targets = ["app", "engine", "paid", "discovery", "identity"] }
+# What changes only when a pin or these images' own files change.
+group "network" { targets = ["engine", "paid", "discovery", "identity"] }
 
 target "app" {
   context    = "."
@@ -69,4 +71,13 @@ target "discovery" {
   contexts   = { signer = "target:signer" }
   platforms  = [PLATFORM]
   tags       = ["${REGISTRY}/${ORG}/livepeer-discovery:${substr(SIGNER_REF, 0, 12)}"]
+}
+
+# Keycloak with the instance's realm built in (docs/sign-in-keycloak.md).
+target "identity" {
+  context    = "deploy"
+  dockerfile = "images/identity/Dockerfile"
+  args       = { KEYCLOAK_IMAGE = IDENTITY_IMAGE, KEYCLOAK_VERSION = IDENTITY_VERSION }
+  platforms  = [PLATFORM]
+  tags       = ["${REGISTRY}/${ORG}/livepeer-identity:${IDENTITY_VERSION}"]
 }

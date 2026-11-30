@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const bin = fileURLToPath(new URL("../bin/livepeer.mjs", import.meta.url));
+const run = (dir, ...args) => spawnSync(process.execPath, [bin, "setup", "--no-start", "--json", "--dir", dir, ...args], { encoding: "utf8" });
+const env = (dir) => Object.fromEntries(readFileSync(path.join(dir, ".env"), "utf8").split("\n").filter((line) => /^[A-Z0-9_]+=/.test(line)).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+const config = (dir) => JSON.parse(readFileSync(path.join(dir, "instance.config.json"), "utf8"));
+
+test("setup --identity points a new instance at the bundle's own sign-in, and keeps it on", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "livepeer-identity-"));
+  const first = run(dir, "--identity", "--port", "3200");
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(JSON.parse(first.stdout).identity, { url: "http://identity.localhost:8180/identity", issuer: "http://identity.localhost:8180/identity/realms/livepeer", admin_console: "http://identity.localhost:8180/identity/admin" });
+  assert.deepEqual(config(dir).auth.oidc, { issuer: "http://identity.localhost:8180/identity/realms/livepeer", clientId: "livepeer", methodParam: "kc_idp_hint" });
+  assert.deepEqual(config(dir).auth.methods, ["email", "passkey"]);
+  const made = env(dir);
+  assert.equal(made.IDENTITY_APP_URL, "http://localhost:3200");
+  assert.ok(made.IDENTITY_ADMIN_PASSWORD.length >= 32 && made.OIDC_CLIENT_SECRET.length >= 32);
+  // No secret is in what setup prints.
+  assert.ok(!first.stdout.includes(made.IDENTITY_ADMIN_PASSWORD) && !first.stdout.includes(made.OIDC_CLIENT_SECRET));
+
+  // A later setup without the flag keeps the service and every value it was made with.
+  const again = run(dir);
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(JSON.parse(again.stdout).identity.url, made.IDENTITY_URL);
+  assert.deepEqual(env(dir), made);
+});
+
+test("setup --identity uses the instance's domain, and leaves a config that names another provider alone", () => {
+  const onDomain = mkdtempSync(path.join(tmpdir(), "livepeer-identity-"));
+  const preset = JSON.parse(readFileSync(new URL("../../config/presets/full.json", import.meta.url), "utf8"));
+  delete preset.$schema;
+  writeFileSync(path.join(onDomain, "instance.config.json"), JSON.stringify({ ...preset, domain: "video.example.test" }));
+  assert.equal(run(onDomain, "--identity").status, 0);
+  assert.equal(config(onDomain).auth.oidc.issuer, "https://video.example.test/identity/realms/livepeer");
+  assert.equal(env(onDomain).IDENTITY_APP_URL, "https://video.example.test");
+
+  const elsewhere = mkdtempSync(path.join(tmpdir(), "livepeer-identity-"));
+  const theirs = { provider: "oidc", oidc: { issuer: "https://id.example.test", clientId: "web_1" } };
+  writeFileSync(path.join(elsewhere, "instance.config.json"), JSON.stringify({ ...preset, auth: theirs }));
+  assert.equal(run(elsewhere, "--identity").status, 0);
+  assert.deepEqual(config(elsewhere).auth, theirs);
+});
+
+test("setup without --identity starts no sign-in of its own", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "livepeer-identity-"));
+  const plain = run(dir);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(JSON.parse(plain.stdout).identity, undefined);
+  assert.equal(env(dir).IDENTITY_URL, "");
+  assert.equal(config(dir).auth.provider, "mock");
+});

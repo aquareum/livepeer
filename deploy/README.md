@@ -20,9 +20,11 @@ INSTANCE_DIR=$PWD docker compose -f deploy/compose.yaml --env-file .env up -d
 | `discovery` | `network` | livepeer/node's discovery service, which the engine reads |
 | `clearinghouse` | `network` | Clearinghouse Batteries, the payment provider |
 | `signer` | `network` | The livepeer/node remote signer |
+| `identity` | `identity` | Keycloak, the bundle's own sign-in, with its realm built in |
+| `identity-db` | `identity` | Postgres' own image, run once on every `up`: makes Keycloak's database, then exits |
 
 Without the `network` profile only the app, its database and its storage start, in mock-only mode or pointed at an engine
-you already run (`ENGINE_URL`).
+you already run (`ENGINE_URL`). The `identity` profile is separate from it: either can run without the other.
 
 ## Database
 
@@ -180,12 +182,70 @@ The presets sign in with a test sign-in that lets anyone in as a sample user, or
 That is fine for a first look and never for an instance people can reach, so a production build offers it
 only to the machine the instance runs on and to private networks, and not at all once the config names a
 public `domain`. Anyone else who tries is told the instance needs an identity provider. To publish an
-instance, connect one first: `auth.provider` `"oidc"` with its issuer and client id in the config, and
-`OIDC_CLIENT_SECRET` in `.env`. Until then you can look at it from the server, or through an SSH tunnel
+instance, connect one first: the bundle's own (`./livepeer setup --identity`, below), or any other with
+`auth.provider` `"oidc"`, its issuer and client id in the config, and `OIDC_CLIENT_SECRET` in `.env`. Until then you can look at it from the server, or through an SSH tunnel
 (`ssh -L 3000:127.0.0.1:3000 <server>`, then `http://localhost:3000`).
 
 `ALLOW_TEST_SIGN_IN=1` in `.env` turns this off, for a demo that is meant to be open to anyone, or one
 something else in front of it already protects.
+
+## The bundle's own sign-in
+
+The bundle can run its own identity provider, so an instance's sign-in depends on nobody else. It is
+[Keycloak](https://www.keycloak.org), run as its maintainers publish it, with one realm built in
+(`images/identity/realm.json`). The plan and its decisions are in `docs/sign-in-keycloak.md`.
+
+```bash
+./livepeer setup --identity
+```
+
+That starts the `identity` service, points `auth` in `instance.config.json` at it, and writes what it needs
+to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_PASSWORD` and
+`OIDC_CLIENT_SECRET`). A config that already names an identity provider is left as it is. Later runs of
+`setup` and `upgrade` keep the service on.
+
+- **Where it is.** On a server it shares the instance's domain, at `https://<domain>/identity`, and the
+  proxy in front passes `/identity/*` to `127.0.0.1:8180` (`templates/vps/Caddyfile`). On your own machine
+  it is `http://identity.localhost:8180/identity`.
+- **What people can sign in with.** An email address and a password, or a passkey. Anyone can make an
+  account; who the instance lets in is still `auth.signUp`. Password reset and email verification are off
+  until Keycloak has an SMTP account (its console, Realm settings, Email).
+- **Google.** Set `GOOGLE_SIGN_IN=true`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` before the
+  first start, with `<IDENTITY_URL>/realms/livepeer/broker/google/endpoint` as the Google client's redirect
+  address, and add `"google"` to `auth.methods`.
+- **Operators.** Whoever has the realm role `operator` is an owner of the console, shown on Team as "From
+  your identity provider". Give it in Keycloak's console (Users, the person, Role mapping). The owner link
+  and invitations work as they do with any provider.
+- **Its console.** `<IDENTITY_URL>/admin`, user `admin`, with the password in `IDENTITY_ADMIN_PASSWORD`.
+- **Read once.** The realm is made the first time the service starts. After that the app's address, the
+  name, the client secret and Google are changed in Keycloak's console, not in `.env`.
+- **Its records.** Names, email addresses and password hashes are in a database called `keycloak` on the
+  bundle's Postgres. The app's own tables hold none of them. Back it up with the rest (`pg_dumpall`).
+- **Memory.** About 600 MB.
+
+`./livepeer doctor` checks that it answers and that it calls itself what the config calls it.
+
+### Another Keycloak, or another provider
+
+Any OpenID Connect provider works: set `auth.oidc.issuer` and `clientId`, and `OIDC_CLIENT_SECRET` in
+`.env`. A provider says who is an operator with a `roles` or `groups` claim containing `operator`. Where it
+keeps roles somewhere else, name the place:
+
+```json
+"auth": {
+  "provider": "oidc",
+  "oidc": {
+    "issuer": "https://id.example.com/realms/acme",
+    "clientId": "livepeer",
+    "methodParam": "kc_idp_hint",
+    "operatorClaim": { "path": "realm_access.roles", "value": "operator" }
+  }
+}
+```
+
+`realm_access.roles` is where Keycloak puts realm roles unless a mapper says otherwise. They are in the
+access token by default, so add them to the ID token or userinfo (the `roles` client scope's "realm roles"
+mapper has a switch for each).
 
 ## Your first operator
 

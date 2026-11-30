@@ -1,5 +1,7 @@
 # Terminates TLS and forwards to the app container, which listens on loopback only.
 {$DOMAIN} {
 	encode zstd gzip
+	# The bundle's own sign-in, when it runs (`livepeer setup --identity`).
+	reverse_proxy /identity/* 127.0.0.1:8180
 	reverse_proxy 127.0.0.1:3000
 }

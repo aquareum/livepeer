@@ -261,6 +261,27 @@
               "type": "string",
               "default": "connection",
               "description": "Authorization request parameter that tells the provider which method the user picked (for example \"connection\" or \"kc_idp_hint\")."
+            },
+            "operatorClaim": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path"
+              ],
+              "description": "Where the provider says someone is an operator. Without it, a top-level \"roles\" or \"groups\" claim containing \"operator\".",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The claim that holds a person's roles, in the ID token or userinfo: a name such as \"roles\", a path such as \"realm_access.roles\", or a namespaced name such as \"https://example.com/roles\"."
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "default": "operator",
+                  "description": "The role that means operator."
+                }
+              }
             }
           }
         },

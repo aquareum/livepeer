@@ -140,3 +140,19 @@ describe("what a new account starts with", () => {
     expect(() => validateConfig(withStart({ grantId: "grant_new", allowanceUsd: 2 }))).toThrow(ConfigError);
   });
 });
+
+describe("where a provider says who is an operator", () => {
+  const withClaim = (operatorClaim: unknown) => ({ ...preset("full"), auth: { provider: "oidc", oidc: { issuer: "https://id.example.test/realms/livepeer", clientId: "livepeer", operatorClaim } } });
+
+  it("takes a claim's path, and the role that means operator, which is operator unless said", () => {
+    expect(validateConfig(withClaim({ path: "realm_access.roles" })).auth?.oidc?.operatorClaim).toEqual({ path: "realm_access.roles", value: "operator" });
+    expect(validateConfig(withClaim({ path: "https://example.com/roles", value: "admin" })).auth?.oidc?.operatorClaim).toEqual({ path: "https://example.com/roles", value: "admin" });
+  });
+
+  it("refuses a claim with no path, and anything it doesn't know", () => {
+    expect(() => validateConfig(withClaim({ path: "roles" }))).not.toThrow();
+    expect(() => validateConfig(withClaim({ value: "admin" }))).toThrow(ConfigError);
+    expect(() => validateConfig(withClaim({ path: "" }))).toThrow(ConfigError);
+    expect(() => validateConfig(withClaim({ path: "roles", values: { owner: "admin" } }))).toThrow(ConfigError);
+  });
+});
