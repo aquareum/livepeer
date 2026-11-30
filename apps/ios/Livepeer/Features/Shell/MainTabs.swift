@@ -132,6 +132,7 @@ struct MainTabs: View {
         .onChange(of: account.signedIn) { _, signedIn in
             if !signedIn {
                 support.signedOut()
+                studio.signedOut()
                 homePath.removeAll()
             }
         }

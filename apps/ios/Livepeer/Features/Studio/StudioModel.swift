@@ -64,9 +64,20 @@ final class StudioModel {
     private var retrying: Set<String> = []
     /// Why the last Generate didn't start, in words for the person.
     var error: String?
+    /// Goes up at sign-out: an answer to a question the last person asked is dropped.
+    private var era = 0
     private let api: API
 
     init(api: API) { self.api = api }
+
+    /// What one person made isn't the next one's to see.
+    func signedOut() {
+        era += 1
+        made = [:]
+        generating = false
+        retrying = []
+        error = nil
+    }
 
     var medium: StudioMedium? { mediums.first { $0.kind == kind } }
 
@@ -181,6 +192,7 @@ final class StudioModel {
         let references = ids(.reference)
         let (firstFrame, lastFrame, source) = (ids(.firstFrame).first, ids(.lastFrame).first, ids(.source).first)
         let prompt = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let asked = era
         // Each variant is its own request: some may start while another is refused.
         let outcomes = await withTaskGroup(of: Result<Generation, Error>.self) { group in
             for _ in 0..<draft.variants {
@@ -196,6 +208,7 @@ final class StudioModel {
             for await outcome in group { all.append(outcome) }
             return all
         }
+        guard asked == era else { return false }
         let started = outcomes.compactMap { try? $0.get() }
         made[kind, default: []].insert(contentsOf: started, at: 0)
         if let failure = outcomes.lazy.compactMap({ outcome -> Error? in if case .failure(let error) = outcome { error } else { nil } }).first {
@@ -215,7 +228,8 @@ final class StudioModel {
 
     /// Shows work started before the studio was opened, or while the app was away, so it is followed again.
     func findOpen() async {
-        guard let open = try? await api.listGenerations(open: true) else { return }
+        let asked = era
+        guard let open = try? await api.listGenerations(open: true), asked == era else { return }
         // Still in flight, so newer than anything finished here: it goes first, in the order the instance lists it.
         for generation in open.reversed() where !made.values.joined().contains(where: { $0.id == generation.id }) {
             made[generation.request.kind, default: []].insert(generation, at: 0)
