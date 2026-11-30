@@ -54,6 +54,17 @@ describe("the agent, when what it started fails", () => {
     expect(agent.text).toMatch(/didn't work/);
     expect(agent.text).not.toMatch(/Here's the picture/);
   });
+
+  it("says it was cancelled when the person cancelled all of it", async () => {
+    const api = mockOnly();
+    const created = (await api.createConversation({ text: "Make a picture of a lighthouse in a storm #wait", app: null, aspect: "1:1", duration_seconds: 5 })).data;
+    vi.advanceTimersByTime(10_000);
+    const working = (await api.getConversation(created.id)).data?.messages[1];
+    if (working?.role !== "agent") throw new Error("expected the agent's turn");
+    await api.cancelGeneration(working.generation_ids[0] ?? "");
+    const agent = (await api.getConversation(created.id)).data?.messages[1];
+    expect(agent?.role === "agent" ? agent.text : null).toMatch(/You cancelled that/);
+  });
 });
 
 describe("cancelling", () => {

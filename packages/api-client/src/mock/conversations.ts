@@ -412,6 +412,7 @@ function titleFor(text: string): string {
 
 /** How long a model may take to decide before the turn is given up: past the job's own time limit and retry. */
 const DECIDE_LIMIT_MS = 3 * 60_000;
+const CANCELLED_TURN = "You cancelled that before it started, so nothing was made and nothing was charged.";
 const NOTHING_CAME = "That didn't work, so there is nothing to show, and nothing was charged. Ask again and I'll have another go.";
 const NO_ANSWER = "The model that runs me didn't answer, so I haven't made anything. Send that again in a moment.";
 
@@ -432,12 +433,14 @@ function resolveTurn(turn: StoredTurn): AgentMessage {
   });
   const done = elapsed >= cursor;
   // A turn whose every job failed doesn't say "here it is" beside tiles that say otherwise.
-  const nothingCame = turn.made.length > 0 && turn.made.every((made) => readStoredGeneration(made.id)?.state === "failed");
+  const ended = turn.made.map((made) => readStoredGeneration(made.id));
+  const nothingCame = ended.length > 0 && ended.every((made) => made?.state === "failed");
+  const cancelled = nothingCame && ended.every((made) => made?.failure?.code === "cancelled");
   return {
     ...turn.message,
     steps,
     state: done ? "done" : "working",
-    text: done ? (nothingCame ? NOTHING_CAME : turn.reply) : null,
+    text: done ? (cancelled ? CANCELLED_TURN : nothingCame ? NOTHING_CAME : turn.reply) : null,
     analysis: done ? turn.analysis : null,
     generation_ids: elapsed >= turn.generateAt ? turn.message.generation_ids : [],
     elapsed_ms: Math.min(elapsed, cursor),
