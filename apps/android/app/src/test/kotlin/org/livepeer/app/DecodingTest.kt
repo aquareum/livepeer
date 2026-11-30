@@ -18,6 +18,7 @@ import org.livepeer.app.generated.Offering
 import org.livepeer.app.generated.PromptStarter
 import org.livepeer.app.generated.ShowcaseItem
 import org.livepeer.app.generated.SignInMethodName
+import org.livepeer.app.studio.inputStill
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.Assert.assertEquals
@@ -73,6 +74,23 @@ class DecodingTest {
         assertFalse(generation.creditsFinal)
         assertNull(generation.failure)
         assertNull(generation.mediaId)
+    }
+
+    /** A live instance's answer for a picture it made. The fixtures come from a mock-only one, which keeps no files. */
+    @Test
+    fun aPictureThatWasMadeCarriesItsAddress() {
+        val made = ApiTransport.json.decodeFromString(
+            Generation.serializer(),
+            """{"id":"gen_a","state":"succeeded","progress":null,"typical_seconds":null,"request":{"app":"text-to-image","kind":"image","aspect":"1:1","prompt":"A risograph poster with a bold geometric sun","resolution":null,"duration_seconds":null},"inputs":[],"credits_charged":2,"credits_final":false,"failure":null,"media_id":"med_a","image":"/api/media/med_a","created_at":"2026-11-30T03:23:13.113Z","artwork":{"hues":[197,299,41],"seed":38}}""",
+        )
+        assertEquals(GenerationState.Succeeded, made.state)
+        assertFalse(made.inFlight)
+        assertEquals("/api/media/med_a", made.image)
+        assertEquals("med_a", made.mediaId)
+        // It is the still the tile shows: there is no input to fall back on.
+        assertNull(made.inputStill)
+        // An answer without one, as an older instance gives, still decodes.
+        assertNull(fixture("get_generation", Generation.serializer()).image)
     }
 
     @Test

@@ -438,6 +438,10 @@ to set there. This plan leaves them at the defaults.
   no network. The API client, and then the whole web app, ran against it over HTTP. Queueing, a lost
   submit, following, collecting, cancelling, an uncertain end, the limit of four, the price and the
   balance all behaved as above.
+- **The phones.** Both apps ran against that same instance. The price, waiting, the picture in its tile, the
+  library, cancelling, and finding work again after the app was closed all worked with no app code changed.
+  The run found that a job which had finished but not been read still took one of the four places. A full
+  list is now asked about before a fifth is refused.
 - **Not checked.** No real runner has been asked for a picture. The Railway engine's offerings and its
   runner's description have not been read. The description recorded on 17 November declares
   `openai.images.v1`.

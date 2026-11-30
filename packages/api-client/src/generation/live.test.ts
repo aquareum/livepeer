@@ -280,6 +280,21 @@ describe("cancelling, limits and whose it is", () => {
     expect(submits).toHaveLength(4);
   });
 
+  it("counts nothing that has ended, though nobody has asked about it since", async () => {
+    const { api, later, finish, jobs } = setup();
+    const made = [];
+    for (let index = 0; index < 4; index += 1) made.push((await api.createGeneration(request)).data);
+    later();
+    for (const id of ["job-1", "job-2"]) finish(id, succeeded);
+    expect((await api.createGeneration(request)).data.state).toBe("queued");
+    expect((await api.listMedia()).data.map((item) => item.id).sort()).toEqual((await api.listGenerations()).data.flatMap((entry) => entry.media_id ?? []).sort());
+    expect((await api.listMedia()).data).toHaveLength(2);
+    // Two ended, so there is room for one more and no further.
+    await api.createGeneration(request);
+    await expect(api.createGeneration(request)).rejects.toMatchObject({ code: "too_many_in_progress" });
+    expect(jobs.size).toBe(6);
+  });
+
   it("is its own account's, and nobody else's", async () => {
     const { api, client } = setup();
     const { id } = (await api.createGeneration(request)).data;

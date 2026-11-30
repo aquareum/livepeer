@@ -185,6 +185,14 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     };
   };
 
+  /** Stores a new one if there is room. What has ended since anyone last asked takes up no room, so a full list is asked about first. */
+  const place = async (record: GenerationRecord): Promise<boolean> => {
+    if (await store.insert(record, OPEN_GENERATIONS_LIMIT)) return true;
+    const open = await store.list(account, { open: true, limit: LIST });
+    const fresh = await Promise.all(open.map(refresh));
+    return fresh.some(ended) && store.insert(record, OPEN_GENERATIONS_LIMIT);
+  };
+
   const find = async (id: string): Promise<GenerationRecord | null> => {
     const record = await store.get(id);
     return record && owns(record) ? record : null;
@@ -203,7 +211,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       const id = `gen_${token()}`;
       const submission: AsyncJobBody = { app: request.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
       const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null };
-      if (!(await store.insert(record, OPEN_GENERATIONS_LIMIT))) {
+      if (!(await place(record))) {
         throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }
       try {
