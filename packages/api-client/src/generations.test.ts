@@ -41,6 +41,21 @@ describe("a generation, start to finish", () => {
   });
 });
 
+describe("the agent, when what it started fails", () => {
+  it("says nothing came of it, where it would have said here it is", async () => {
+    const api = mockOnly();
+    const sent = { text: "Make a picture of a lighthouse in a storm #fail", app: null, aspect: "1:1" as const, duration_seconds: 5 };
+    const created = (await api.createConversation(sent)).data;
+    vi.advanceTimersByTime(30_000);
+    const agent = (await api.getConversation(created.id)).data?.messages[1];
+    if (agent?.role !== "agent") throw new Error("expected the agent's turn");
+    expect(agent.state).toBe("done");
+    expect(agent.generation_ids).toHaveLength(1);
+    expect(agent.text).toMatch(/didn't work/);
+    expect(agent.text).not.toMatch(/Here's the picture/);
+  });
+});
+
 describe("cancelling", () => {
   it("cancels a job that is still waiting, for nothing, and answers the same a second time", async () => {
     const api = mockOnly();
