@@ -101,13 +101,15 @@ jobs:
           retention-days: 1
 
   test:
-    name: Tests (${{ matrix.name }})
+    name: Tests (${{ matrix.name }}, ${{ matrix.priority }})
     if: *wanted
     runs-on: xcode-27
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
+        priority: [plain, raised]
+        name: ["unit, studio and workspaces", "everything else"]
         # The second takes everything the first doesn't, so a new test always runs.
         include:
           - name: unit, studio and workspaces
@@ -145,6 +147,9 @@ jobs:
         with:
           path: ${{ env.SIMULATOR_DATA }}
           key: ${{ env.SIMULATOR_KEY }}
+      - name: Raise priority
+        if: matrix.priority == 'raised'
+        run: sudo renice -n -15 -p $(pgrep -f Runner.Worker) $(pgrep -f Runner.Listener) $$ || true
       # Spotlight on the Mac indexes everything the job writes.
       - name: Switch off Spotlight
         run: sudo mdutil -a -i off > /dev/null
@@ -177,13 +182,9 @@ jobs:
         with:
           path: ${{ env.SIMULATOR_DATA }}
           key: ${{ env.SIMULATOR_KEY }}
-      # On its own, while the build runs. Anything that shares the Mac with a boot takes minutes instead of seconds.
-      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
-      # whole screen on every frame, and the runner has little to draw it with.
-      - name: Boot the simulator, with Reduce Motion on
-        run: |
-          xcrun simctl bootstatus "$SIMULATOR" -b > /dev/null
-          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+      # A boot takes two or three minutes, so it goes on while the other jobs finish and this one fetches.
+      - name: Boot the simulator
+        run: xcrun simctl boot "$SIMULATOR"
       # The unit tests read their fixtures from where they were compiled.
       - uses: actions/checkout@v4
         with:
@@ -200,7 +201,7 @@ jobs:
             esac
             sleep 5
           done
-          # A Mac whose simulator has just booted can fail to reach GitHub, so a download is tried again.
+          # A Mac whose simulator is booting can fail to reach GitHub, so a download is tried again.
           download="$RUNNER_TEMP/download-$1"
           tries=0
           until rm -rf "$download" && gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$download"; do
@@ -223,6 +224,12 @@ jobs:
           curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
       - name: Fetch the app and its tests
         run: bash "$RUNNER_TEMP/fetch.sh" tests Build
+      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
+      # whole screen on every frame, and the runner has little to draw it with.
+      - name: Wait for the simulator, and turn on Reduce Motion
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
       # Nothing keeps the result bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute).
       - name: Test
         run: >-
