@@ -5,8 +5,9 @@ interface RunnerDescription {
 }
 
 /**
- * The model a runner serves, read from its description. Two shapes are live: the standard envelope
- * (`model.name`, `limits.context_tokens`) and an operator's own (`model_id`, `max_context`).
+ * The model a runner serves, read from its description. Three shapes are live: the standard envelope
+ * (`model.name`, `limits.context_tokens`), one with `model_name` beside `limits`, and an operator's own
+ * (`model_id`, `max_context`).
  * Anything else, or no model, is `null`.
  */
 export function runnerModel(metadata: string | null): { model: string; context_tokens: number | null } | null {
@@ -21,7 +22,7 @@ export function runnerModel(metadata: string | null): { model: string; context_t
   const record = parsed as Record<string, unknown>;
   const envelope = typeof record.model === "object" && record.model !== null ? (record.model as Record<string, unknown>) : null;
   const limits = typeof record.limits === "object" && record.limits !== null ? (record.limits as Record<string, unknown>) : null;
-  const model = typeof envelope?.name === "string" ? envelope.name : typeof record.model_id === "string" ? record.model_id : null;
+  const model = typeof envelope?.name === "string" ? envelope.name : typeof record.model_name === "string" ? record.model_name : typeof record.model_id === "string" ? record.model_id : null;
   if (!model) return null;
   const context = typeof limits?.context_tokens === "number" ? limits.context_tokens : typeof record.max_context === "number" ? record.max_context : null;
   return { model, context_tokens: context };

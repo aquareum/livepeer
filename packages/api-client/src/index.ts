@@ -538,7 +538,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         }
         const models = input.agent_model ? [] : await liveAgentModels(offerings);
         const app = input.agent_model ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? offerings.find((offering) => isLanguageApp(offering.app))?.app ?? "chat";
-        const answer = await chatLive(live, { app, messages: routingMessages(history, can), max_tokens: ROUTE_MAX_TOKENS, operation_ref: `agent-${crypto.randomUUID()}` });
+        // The name its runners declare, never one guessed from the app's. Runners that name different models get none.
+        const declared = (await options.describeApps?.([app]))?.find((entry) => entry.app === app)?.model ?? null;
+        const model = declared?.includes(" or ") ? null : declared;
+        const answer = await chatLive(live, { app, model, messages: routingMessages(history, can), max_tokens: ROUTE_MAX_TOKENS, operation_ref: `agent-${crypto.randomUUID()}` });
         const route = parseRoute(answer);
         if (!route) throw new Error("The model answered with nothing.");
         return { route, app, can };

@@ -65,6 +65,8 @@ export async function runJobLive<T>(config: EngineConfig, body: JobRequestBody):
 export interface ChatRequest {
   /** The language app to run, as discovery names it. */
   app: string;
+  /** The model as its runner names it, which `openai.chat.v1` requires. Null when the runner names none, or several. */
+  model: string | null;
   messages: ReadonlyArray<{ role: "system" | "user" | "assistant"; content: string }>;
   max_tokens: number;
   operation_ref: string;
@@ -81,7 +83,7 @@ export async function chatLive(config: EngineConfig, request: ChatRequest): Prom
     path: "/v1/chat/completions",
     method: "POST",
     payload: {
-      // No `model`: an app serves one, and the reference console's chat job names none.
+      ...(request.model ? { model: request.model } : {}),
       messages: request.messages,
       max_tokens: request.max_tokens,
       temperature: 0.3,
