@@ -265,3 +265,30 @@ waits on the images being published.
 - `deploy/compose.yaml` and `deploy/config/`.
 - The engine's `deploy/dev-stack/config/init-secrets.py` and builder-core-console's `deploy/first-run.sh`,
   for which credentials exist and who holds each.
+
+**Slice 6, the instance's own sign-in (30 November 2026).** The plan is `docs/sign-in-keycloak.md`.
+
+- `LIVEPEER_IDENTITY=1` adds one service, `identity`: Keycloak from the `livepeer-identity` image, with
+  the realm built in. A plan showed that as the only change.
+- **Its database is made by hand, once.** Keycloak keeps its records in a database called `keycloak` on
+  the instance's Postgres, and nothing makes one for it. Before the service can start:
+  `railway ssh --service db -- sh -c 'createdb -U "$PGUSER" keycloak'`. The first `railway ssh` from a
+  machine asks to trust Railway's host key, which a person answers.
+- **What it is given.** `railway domain --service identity` for its address, which `KC_HOSTNAME` reads.
+  `OIDC_CLIENT_SECRET`, made with `openssl rand` and piped to `railway variable set --stdin`. And
+  `KC_BOOTSTRAP_ADMIN_PASSWORD`, which the person sets in Railway's variable editor. Keycloak does not
+  start with an admin name and no password, so the service fails until that is set. Two failed deploys in
+  the list from before then are expected.
+- **Pointing the app at it.** The app's `OIDC_CLIENT_SECRET` was set from the identity service's own, by
+  pipe, and `auth` in `INSTANCE_CONFIG_JSON` became the issuer
+  `https://<identity address>/identity/realms/livepeer`, client `livepeer`, `methodParam` `kc_idp_hint`
+  and the methods `email` and `passkey`. One redeploy of the app.
+- **Checked.** Keycloak answers over HTTPS behind Railway's proxy under the address it was given, accepts
+  the app's return address and refuses another. The project owner registered with an email and a
+  password and came back as a new person, joined as an owner with a link from
+  `./livepeer invite-operator`, and was issued an engine key.
+- **A session outlives the switch.** Someone signed in before the change stays signed in as who they were
+  until their session ends, eight hours at most. To see the new sign-in, sign out or use a private window.
+- **Every id changes.** People are new to the instance after a change of provider. What the old ids made
+  stays in the database under them.
+- Not checked: passkeys, Google, and how much memory the service uses on Railway.
