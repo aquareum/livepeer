@@ -124,7 +124,8 @@ openssl rand -base64 32 | tr -d '\n' | railway variable set KC_BOOTSTRAP_ADMIN_P
 
 # 3. Point the app at it: in the instance's config, set auth to
 #    { "provider": "oidc", "oidc": { "issuer": "https://<identity address>/identity/realms/livepeer",
-#      "clientId": "livepeer", "methodParam": "kc_idp_hint" }, "signUp": "open", "methods": ["email", "passkey"] }
+#      "clientId": "livepeer", "methodParam": "kc_idp_hint", "signInPage": "provider" }, "signUp": "open",
+#      "methods": ["email", "passkey"] }
 jq -c . instance.config.json | railway variable set INSTANCE_CONFIG_JSON --stdin --service app
 ```
 

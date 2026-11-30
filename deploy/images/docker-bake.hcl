@@ -73,10 +73,11 @@ target "discovery" {
   tags       = ["${REGISTRY}/${ORG}/livepeer-discovery:${substr(SIGNER_REF, 0, 12)}"]
 }
 
-# Keycloak with the instance's realm built in (docs/sign-in-keycloak.md).
+# Keycloak with the instance's realm and its sign-in pages built in (docs/sign-in-keycloak.md). The pages
+# are packages/identity, so the context is the repository.
 target "identity" {
-  context    = "deploy"
-  dockerfile = "images/identity/Dockerfile"
+  context    = "."
+  dockerfile = "deploy/images/identity/Dockerfile"
   args       = { KEYCLOAK_IMAGE = IDENTITY_IMAGE, KEYCLOAK_VERSION = IDENTITY_VERSION }
   platforms  = [PLATFORM]
   tags       = ["${REGISTRY}/${ORG}/livepeer-identity:${IDENTITY_VERSION}"]

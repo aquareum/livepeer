@@ -7,9 +7,11 @@ export { Segmented, type SegmentedOption, type SegmentedProps } from "./componen
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/popover";
 export { RollingNumber, type RollingNumberProps } from "./components/rolling-number";
 export { BrandProvider, BrandSymbol, BrandWordmark, type Brand } from "./components/logo";
+export { THEME_COOKIE } from "./lib/theme-cookie";
 export { THEME_INIT_SCRIPT, ThemeProvider, useTheme, type ThemePreference } from "./components/theme";
 export { Switch } from "./components/switch";
 export { Sheet, type SheetProps } from "./components/sheet";
 export { Tooltip, type TooltipProps } from "./components/tooltip";
 export { BrandBadge } from "./components/brand-badge";
 export { Badge, Card, EmptyState, Field, Input, Page, Row, Section, TabNav, Textarea, type TabLink } from "./components/layout";
+export { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } from "./components/provider-marks";

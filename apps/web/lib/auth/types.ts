@@ -52,12 +52,14 @@ export interface AuthProvider {
     redirectUri: string;
     state: string;
     codeVerifier: string;
-    /** The method picked on the sign-in screen. */
-    method: SignInMethod;
+    /** The method picked on the sign-in screen. None when the provider's own page is where it is picked. */
+    method?: SignInMethod;
     /** The email typed on the sign-in screen, for the email method. */
     email?: string;
     /** Ask the person to sign in again now, whatever session the provider already has for this browser. */
     fresh?: boolean;
+    /** The theme the person is looking at, for a provider whose own pages can follow it. */
+    theme?: "light" | "dark";
   }): Promise<string>;
   /** Exchanges the callback's code for an identity, and when the provider says the person actually signed in. */
   exchange(input: { code: string; redirectUri: string; codeVerifier: string }): Promise<Exchanged>;

@@ -106,6 +106,10 @@ export default defineRailway(() => {
             KC_BOOTSTRAP_ADMIN_USERNAME: "admin",
             KC_BOOTSTRAP_ADMIN_PASSWORD: preserve(),
             IDENTITY_NAME: process.env.LIVEPEER_IDENTITY_NAME ?? "Livepeer",
+            // "Look around without an account" on its sign-in page leads to the app.
+            IDENTITY_BROWSE_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}/",
+            // The mark on its sign-in pages: the one the app serves, unless another address is given.
+            IDENTITY_SYMBOL_URL: process.env.LIVEPEER_IDENTITY_SYMBOL_URL ?? "https://${{app.RAILWAY_PUBLIC_DOMAIN}}/brand/livepeer-symbol.svg",
             APP_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}",
             // The client secret the realm is made with. The app is given the same value when it is pointed here,
             // so an instance that signs in some other way today keeps doing so until then.

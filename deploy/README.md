@@ -192,8 +192,8 @@ something else in front of it already protects.
 ## The bundle's own sign-in
 
 The bundle can run its own identity provider, so an instance's sign-in depends on nobody else. It is
-[Keycloak](https://www.keycloak.org), run as its maintainers publish it, with one realm built in
-(`images/identity/realm.json`). The plan and its decisions are in `docs/sign-in-keycloak.md`.
+[Keycloak](https://www.keycloak.org), run as its maintainers publish it, with one realm and its sign-in pages built in
+(`packages/identity`). The plan and its decisions are in `docs/sign-in-keycloak.md`.
 
 ```bash
 ./livepeer setup --identity
@@ -207,8 +207,8 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
 - **Where it is.** On a server it shares the instance's domain, at `https://<domain>/identity`, and the
   proxy in front passes `/identity/*` to `127.0.0.1:8180` (`templates/vps/Caddyfile`). On your own machine
   it is `http://identity.localhost:8180/identity`.
-- **What people can sign in with.** An email address and a password, or a passkey. Anyone can make an
-  account; who the instance lets in is still `auth.signUp`. Password reset and email verification are off
+- **What people can sign in with.** An email address and a password, or a passkey. Making an account asks
+  for an email, a password and a name. Anyone can make one; who the instance lets in is still `auth.signUp`. Password reset and email verification are off
   until Keycloak has an SMTP account (its console, Realm settings, Email).
 - **Google.** Set `GOOGLE_SIGN_IN=true`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` before the
   first start, with `<IDENTITY_URL>/realms/livepeer/broker/google/endpoint` as the Google client's redirect
@@ -220,6 +220,15 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
   Setup made that account, and it is yours to keep. Nothing an instance needs day to day is done there:
   the owner gets in with the link from `setup`, the team is invited from the operator console, and people
   register themselves. It is for the extras, such as Google after the first start, or an SMTP account.
+- **One sign-in page.** `setup --identity` sets `auth.oidc.signInPage` to `"provider"`, so Sign in in the
+  app opens Keycloak's page directly: it has every way to sign in, and making an account. The app's own
+  page then shows only when a sign-in didn't complete. An instance pointed at Keycloak before this adds
+  that setting to its config.
+- **How it looks.** Its pages are the app's own sign-in card, in the theme the person has on screen, with
+  the instance's name, mark (`logo.symbol`) and colours (`theme`). `setup` passes those on each time it
+  runs, so a change to the config shows after `./livepeer setup`. A realm made before the pages existed
+  shows Keycloak's own until its login theme is set: in Keycloak's console, the `livepeer` realm, Realm
+  settings, Themes, Login theme, `livepeer`.
 - **Read once.** The realm is made the first time the service starts. After that the app's address, the
   name, the client secret and Google are changed in Keycloak's console, not in `.env`.
 - **Its records.** Names, email addresses and password hashes are in a database called `keycloak` on the

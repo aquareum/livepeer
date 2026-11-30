@@ -116,7 +116,7 @@ services:
     depends_on: { db: { condition: service_healthy } }
     restart: "no"
 
-  # The instance's own sign-in: Keycloak, with the realm in images/identity/realm.json built in
+  # The instance's own sign-in: Keycloak, with its realm and sign-in pages (packages/identity) built in
   # (docs/sign-in-keycloak.md). It is served under /identity, at IDENTITY_URL. On a server that is
   # https://<domain>/identity, passed on by the same proxy as the app. On this machine it is
   # http://identity.localhost:<port>/identity, a name browsers send to this machine and the app finds on
@@ -125,8 +125,8 @@ services:
     profiles: [identity]
     image: ${REGISTRY}/${ORG}/livepeer-identity:${IDENTITY_VERSION:-local}
     build:
-      context: .
-      dockerfile: images/identity/Dockerfile
+      context: ..
+      dockerfile: deploy/images/identity/Dockerfile
       args: { KEYCLOAK_IMAGE: "${IDENTITY_IMAGE:-}", KEYCLOAK_VERSION: "${IDENTITY_VERSION:-}" }
     environment:
       KC_HOSTNAME: ${IDENTITY_URL:-}
@@ -144,6 +144,12 @@ services:
       GOOGLE_SIGN_IN: ${GOOGLE_SIGN_IN:-false}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-set}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-set}
+      # How the sign-in pages look (packages/identity): the instance's mark and its own colours. Read each
+      # time the service starts, so these follow the instance's config when setup is run again.
+      IDENTITY_SYMBOL_URL: ${IDENTITY_SYMBOL_URL:-}
+      IDENTITY_SYMBOL_TINT: ${IDENTITY_SYMBOL_TINT:-true}
+      IDENTITY_THEME: ${IDENTITY_THEME:-}
+      IDENTITY_BROWSE_URL: ${IDENTITY_BROWSE_URL:-}
     ports: ["127.0.0.1:${IDENTITY_PORT:-8180}:${IDENTITY_PORT:-8180}"]
     networks: { default: { aliases: [identity.localhost] } }
     depends_on: { identity-db: { condition: service_completed_successfully } }
