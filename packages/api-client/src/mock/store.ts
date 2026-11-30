@@ -71,6 +71,7 @@ export function createStoredGeneration(request: GenerationRequest, startDelayMs 
     credits_final: false,
     failure: null,
     media_id: null,
+    image: null,
     created_at: new Date().toISOString(),
     artwork: artworkFor(request.prompt, sequence),
   };
@@ -96,6 +97,7 @@ export function restoreStoredGeneration(id: string, request: GenerationRequest, 
     credits_final: false,
     failure: null,
     media_id: null,
+    image: null,
     created_at: new Date(startAt).toISOString(),
     artwork: artworkFor(request.prompt, variant),
   };

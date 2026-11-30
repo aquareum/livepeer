@@ -333,7 +333,8 @@ export const builderKeys = pgTable("builder_keys", {
 });
 
 /**
- * A file someone sent from a device: a ticket to send it while `pending`, an item in a library once `stored`.
+ * A file someone sent from a device, or one a job made: a ticket to send it while `pending`, an item in a
+ * library once `stored`. A made file is written by the server and its `id` is its generation's.
  * The file itself is in object storage under `object_key`; nothing of it is here. A row that stays pending
  * past `expires_at` was abandoned, and the sweep removes it and whatever arrived for it.
  */
@@ -354,8 +355,51 @@ export const mediaFiles = pgTable(
     aspect: text("aspect", { enum: ["16:9", "9:16", "1:1"] }).notNull(),
     objectKey: text("object_key").notNull(),
     state: text("state", { enum: ["pending", "stored"] }).notNull(),
+    /** Sent from a device, or made by a job. */
+    source: text("source", { enum: ["upload", "generation"] }).notNull().default("upload"),
+    /** What a made file was asked for with. Null for an upload. */
+    app: text("app"),
+    prompt: text("prompt"),
     createdAt: time("created_at").notNull(),
     expiresAt: time("expires_at").notNull(),
   },
   (table) => [uniqueIndex("media_files_media_id").on(table.mediaId), index("media_files_user_id").on(table.userId), index("media_files_workspace_id").on(table.workspaceId), index("media_files_state_expires_at").on(table.state, table.expiresAt)],
+);
+
+/**
+ * A generation: the engine's job someone started, and the library item it became. The job and what it cost are
+ * the engine's; this is what the instance needs to ask about it, and to copy its result out before the engine
+ * drops it. It holds no price and no balance.
+ */
+export const generations = pgTable(
+  "generations",
+  {
+    /** Also the job's `operation_ref`, so sending it again never starts a second job. */
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    /** The workspace it was made in. Null: the person's own account. */
+    workspaceId: text("workspace_id"),
+    app: text("app").notNull(),
+    /** The engine's id for the job. Null until the engine has answered. */
+    jobId: text("job_id"),
+    /** Exactly what was sent, so that sending it again is the same request. */
+    submission: jsonb("submission").notNull(),
+    profile: text("profile").notNull(),
+    request: jsonb("request").notNull(),
+    inputs: jsonb("inputs").notNull(),
+    state: text("state", { enum: ["queued", "running", "succeeded", "failed"] }).notNull(),
+    failureCode: text("failure_code"),
+    /** Whether a runner was paid. Says nothing of how much, which is the engine's to answer. */
+    paid: boolean("paid").notNull().default(false),
+    mediaId: text("media_id"),
+    /** When the engine drops its copy of the result. */
+    resultExpiresAt: time("result_expires_at"),
+    checkedAt: time("checked_at"),
+    /** Until when one request has the result to itself, so two never copy it at once. */
+    collectingUntil: time("collecting_until"),
+    createdAt: time("created_at").notNull(),
+    startedAt: time("started_at"),
+    endedAt: time("ended_at"),
+  },
+  (table) => [index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt)],
 );

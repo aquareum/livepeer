@@ -4,7 +4,9 @@ import type { Offering } from "@livepeer/api-client";
 import { capabilitiesFor, filterCapabilities, placeCapability, type Surface } from "@livepeer/config";
 import type { CatalogueEntry } from "@livepeer/user-app";
 
+import { mockMode } from "./auth/secret";
 import { instance } from "./instance";
+import { describeProfile } from "./models";
 
 const SURFACE_LABEL: Record<Surface, string> = { chat: "Chat", studio: "Studio", characters: "Characters", library: "Library", live: "Live mode" };
 const KIND_LABEL = {
@@ -45,9 +47,15 @@ export async function mediaActions(offerings: Offering[]): Promise<Offering[]> {
   );
 }
 
-/** Capabilities the studio runs: those offered and placed in the studio. */
+/**
+ * Capabilities the studio runs: those offered and placed in the studio. On the network, only those this app
+ * knows how to ask for: the rest would be refused when someone pressed Generate.
+ */
 export async function studioOfferings(offerings: Offering[]): Promise<Offering[]> {
   const { capabilities } = await instance();
-  return capabilitiesFor("studio", filterCapabilities(offerings, capabilities), capabilities?.overrides);
+  const placed = capabilitiesFor("studio", filterCapabilities(offerings, capabilities), capabilities?.overrides);
+  if (mockMode()) return placed;
+  const known = await Promise.all(placed.map(async (offering) => (await describeProfile(offering.app)) !== null));
+  return placed.filter((_offering, index) => known[index]);
 }
 

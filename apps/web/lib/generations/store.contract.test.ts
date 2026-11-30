@@ -1,0 +1,124 @@
+import { memoryGenerations, type GenerationRecord, type GenerationStore } from "@livepeer/api-client";
+import { schema } from "@livepeer/db";
+import { testDatabase } from "@livepeer/db/testing";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { postgresGenerationStore } from "./postgres";
+
+const at = (minute: number, second = 0): string => new Date(Date.UTC(2026, 10, 30, 12, minute, second)).toISOString();
+const made = (id: string, extra: Partial<GenerationRecord> = {}): GenerationRecord => ({
+  id,
+  user_id: "usr_adam",
+  workspace_id: null,
+  app: "text-to-image",
+  job_id: null,
+  submission: { app: "text-to-image", path: "/v1/images/generations", method: "POST", mode: "async", payload: { prompt: "A lighthouse" }, timeout_s: 120, max_attempts: 2, operation_ref: id },
+  profile: "openai.images.v1",
+  request: { kind: "image", app: "text-to-image", prompt: "A lighthouse", aspect: "1:1", duration_seconds: null, resolution: null },
+  inputs: [],
+  state: "queued",
+  failure_code: null,
+  paid: false,
+  media_id: null,
+  result_expires_at: null,
+  checked_at: null,
+  collecting_until: null,
+  created_at: at(0),
+  started_at: null,
+  ended_at: null,
+  ...extra,
+});
+const mine = { userId: "usr_adam", workspaceId: null };
+
+const implementations: Array<[string, () => Promise<{ fresh: () => Promise<GenerationStore>; close: () => Promise<void> }>]> = [
+  [
+    "Postgres",
+    async () => {
+      const { db, close } = await testDatabase();
+      return {
+        fresh: async () => {
+          await db.delete(schema.generations);
+          return postgresGenerationStore(db);
+        },
+        close,
+      };
+    },
+  ],
+  ["memory", async () => ({ fresh: async () => memoryGenerations(), close: async () => undefined })],
+];
+
+describe.each(implementations)("generations over %s", (_kind, open) => {
+  let opened: Awaited<ReturnType<(typeof implementations)[number][1]>>;
+  let store: GenerationStore;
+  beforeAll(async () => {
+    opened = await open();
+  });
+  beforeEach(async () => {
+    store = await opened.fresh();
+  });
+  afterAll(() => opened.close());
+
+  it("keeps one as it was given", async () => {
+    const entry = made("gen_1", { workspace_id: "wsp_north", state: "running", job_id: "job", started_at: at(1), checked_at: at(2), result_expires_at: at(50) });
+    expect(await store.insert(entry, 4)).toBe(true);
+    expect(await store.get("gen_1")).toEqual(entry);
+    expect(await store.get("gen_none")).toBeNull();
+  });
+
+  it("lists an account's own, newest first, and only the open ones when asked", async () => {
+    await store.insert(made("gen_old", { state: "succeeded", created_at: at(0) }), 4);
+    await store.insert(made("gen_new", { created_at: at(5) }), 4);
+    await store.insert(made("gen_rae", { user_id: "usr_rae" }), 4);
+    await store.insert(made("gen_team", { workspace_id: "wsp_north" }), 4);
+    expect((await store.list(mine, { limit: 10 })).map((row) => row.id)).toEqual(["gen_new", "gen_old"]);
+    expect((await store.list(mine, { limit: 1 })).map((row) => row.id)).toEqual(["gen_new"]);
+    expect((await store.list(mine, { open: true, limit: 10 })).map((row) => row.id)).toEqual(["gen_new"]);
+    expect((await store.list({ userId: "usr_rae", workspaceId: "wsp_north" }, { limit: 10 })).map((row) => row.id)).toEqual(["gen_team"]);
+  });
+
+  it("never passes the limit, even when several are asked for at once", async () => {
+    const taken = await Promise.all(Array.from({ length: 7 }, (_, index) => store.insert(made(`gen_${index}`), 4)));
+    expect(taken.filter(Boolean)).toHaveLength(4);
+    expect(await store.insert(made("gen_rae", { user_id: "usr_rae" }), 4)).toBe(true);
+    const [first] = await store.list(mine, { open: true, limit: 1 });
+    await store.change(first?.id ?? "", { state: "failed", failure_code: "cancelled", ended_at: at(1) });
+    expect(await store.insert(made("gen_after"), 4)).toBe(true);
+  });
+
+  it("leaves one that has ended alone", async () => {
+    await store.insert(made("gen_1"), 4);
+    expect(await store.change("gen_1", { state: "running", job_id: "job", started_at: at(1) })).toMatchObject({ state: "running", job_id: "job" });
+    expect(await store.change("gen_1", { state: "succeeded", media_id: "med_1", ended_at: at(2) })).toMatchObject({ state: "succeeded", media_id: "med_1" });
+    expect(await store.change("gen_1", { state: "running" })).toMatchObject({ state: "succeeded", media_id: "med_1" });
+    expect(await store.change("gen_none", { state: "running" })).toBeNull();
+  });
+
+  it("gives the result to one caller at a time, and to another once the first's time is up", async () => {
+    await store.insert(made("gen_1", { state: "running" }), 4);
+    const now = new Date(at(1));
+    const taken = await Promise.all([1, 2, 3].map(() => store.claim("gen_1", now, new Date(at(2)))));
+    expect(taken.filter(Boolean)).toHaveLength(1);
+    expect(await store.claim("gen_1", new Date(at(3)), new Date(at(4)))).toBe(true);
+    await store.change("gen_1", { state: "succeeded", ended_at: at(3) });
+    expect(await store.claim("gen_1", new Date(at(9)), new Date(at(10)))).toBe(false);
+  });
+
+  it("knows how long an app's jobs usually take", async () => {
+    expect(await store.typicalMs("text-to-image")).toBeNull();
+    for (const [index, seconds] of [4, 30, 6].entries()) await store.insert(made(`gen_${index}`, { state: "succeeded", started_at: at(1), ended_at: at(1, seconds) }), 9);
+    await store.insert(made("gen_failed", { state: "failed", started_at: at(1), ended_at: at(1, 50) }), 9);
+    expect(await store.typicalMs("text-to-image")).toBe(6000);
+  });
+
+  it("forgets a person's own and leaves a workspace's", async () => {
+    await store.insert(made("gen_1"), 4);
+    await store.insert(made("gen_team", { workspace_id: "wsp_north" }), 4);
+    expect(await store.forget("usr_adam")).toBe(1);
+    expect(await store.get("gen_1")).toBeNull();
+    expect(await store.get("gen_team")).not.toBeNull();
+    await store.delete("gen_team");
+    expect(await store.get("gen_team")).toBeNull();
+  });
+});

@@ -17,15 +17,24 @@ const record = (row: typeof files.$inferSelect): UploadRecord => ({
   aspect: row.aspect,
   object_key: row.objectKey,
   state: row.state,
+  source: row.source,
+  app: row.app,
+  prompt: row.prompt,
   created_at: row.createdAt.toISOString(),
   expires_at: row.expiresAt.toISOString(),
 });
+
+const values = (entry: UploadRecord): typeof files.$inferInsert => ({ id: entry.id, mediaId: entry.media_id, userId: entry.user_id, workspaceId: entry.workspace_id, kind: entry.kind, contentType: entry.content_type, sizeBytes: entry.size_bytes, title: entry.title, aspect: entry.aspect, objectKey: entry.object_key, state: entry.state, source: entry.source, app: entry.app, prompt: entry.prompt, createdAt: new Date(entry.created_at), expiresAt: new Date(entry.expires_at) });
 
 /** Upload tickets and the files they became, in Postgres: a ticket asked of one server is good on the next. */
 export function postgresUploadRecords(db: Database): UploadRecords {
   return {
     async insert(entry) {
-      await db.insert(files).values({ id: entry.id, mediaId: entry.media_id, userId: entry.user_id, workspaceId: entry.workspace_id, kind: entry.kind, contentType: entry.content_type, sizeBytes: entry.size_bytes, title: entry.title, aspect: entry.aspect, objectKey: entry.object_key, state: entry.state, createdAt: new Date(entry.created_at), expiresAt: new Date(entry.expires_at) });
+      await db.insert(files).values(values(entry));
+    },
+    async insertOnce(entry) {
+      await db.insert(files).values(values(entry)).onConflictDoNothing({ target: files.id });
+      return (await this.find(entry.id)) ?? entry;
     },
     async find(id) {
       const [row] = await db.select().from(files).where(eq(files.id, id));

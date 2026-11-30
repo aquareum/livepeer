@@ -118,6 +118,8 @@ export interface EngineFailure {
 export interface AsyncJob {
   id: string;
   state: "queued" | "running" | "succeeded" | "failed" | "uncertain";
+  /** The runner calls it made, in order. A job that failed over may have paid one before the last. */
+  attempts: Array<{ payment_sent?: boolean }>;
   failure: EngineFailure | null;
   result: { storage: "inline" | "stored"; expires_at?: string | null } | null;
   created_at: string;
@@ -147,7 +149,11 @@ async function ask(config: EngineConfig, method: "GET" | "POST", path: string, b
     cache: "no-store",
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!response.ok) throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`, codeOf(await response.json().catch(() => null)));
+  if (!response.ok) {
+    const code = codeOf(await response.json().catch(() => null));
+    // The engine says when to come back only when it is full and has kept nothing. Any other 503 may not be its own.
+    throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`, code ?? (response.status === 503 && response.headers.has("retry-after") ? "busy" : null));
+  }
   return response;
 }
 

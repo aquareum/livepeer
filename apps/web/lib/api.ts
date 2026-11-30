@@ -10,7 +10,8 @@ import { conversationStore } from "./conversations";
 import { env } from "./env";
 import { instance } from "./instance";
 import { instanceMedia } from "./media";
-import { describeApps } from "./models";
+import { generationStore } from "./generations";
+import { describeApps, describeProfile } from "./models";
 
 /**
  * The API client for the signed-in user. Discovery is public, so it is read without a
@@ -58,6 +59,7 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
   const url = config.engine?.url ?? env("ENGINE_URL");
   const mockOnly = env("MOCK_ONLY");
   const conversations = conversationStore();
+  const generations = generationStore();
   return createApiClient({
     ...(url ? { engine: { url } } : {}),
     // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
@@ -67,6 +69,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     ...(conversations ? { conversations } : {}),
     keepConversations: config.privacy?.retainChats ?? false,
     describeApps: async (apps) => (await describeApps(apps)).data,
+    describeProfile,
+    ...(generations ? { generations } : {}),
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     ...(scope === "offered" ? { offers: (app: string) => isCapabilityEnabled(app, config.capabilities) } : {}),
     ...(user ? { user } : {}),

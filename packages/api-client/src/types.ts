@@ -186,6 +186,8 @@ export interface Generation {
   failure: GenerationFailure | null;
   /** The library item it became, once it has succeeded and been kept. */
   media_id: string | null;
+  /** The instance's own address for the picture it became. Null for a video, and until there is one. */
+  image: string | null;
   created_at: string;
   artwork: MockArtwork;
 }

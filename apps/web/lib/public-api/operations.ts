@@ -140,7 +140,7 @@ const REFUSED: Record<string, number> = { too_large: 413, unsupported_type: 415,
  * caller with no library of their own, and 503 when the instance has nowhere to keep files. The refusal is told by its name, not its class: this file is also
  * read by the client generator, which imports only types.
  */
-const NOT_STARTED: Record<string, number> = { insufficient_credits: 402, too_many_in_progress: 429, already_started: 409 };
+const NOT_STARTED: Record<string, number> = { insufficient_credits: 402, account_paused: 403, not_yours: 403, too_many_in_progress: 429, busy: 503, already_started: 409 };
 
 /**
  * A generation the API client refused, as an answer a client can act on by its code: an input it can't use,
