@@ -112,6 +112,13 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     expect(await store.typicalMs("text-to-image")).toBe(6000);
   });
 
+  it("removes the one behind a library item that was deleted", async () => {
+    await store.insert(made("gen_1", { state: "succeeded", media_id: "med_1" }), 4);
+    await store.insert(made("gen_2", { state: "succeeded", media_id: "med_2" }), 4);
+    await store.deleteMade("med_1");
+    expect((await store.list(mine, { limit: 9 })).map((row) => row.id)).toEqual(["gen_2"]);
+  });
+
   it("forgets a person's own and leaves a workspace's", async () => {
     await store.insert(made("gen_1"), 4);
     await store.insert(made("gen_team", { workspace_id: "wsp_north" }), 4);

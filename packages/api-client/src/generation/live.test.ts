@@ -103,6 +103,8 @@ describe("a picture, as a real job", () => {
     expect((await api.listGenerations({ open: true })).data).toEqual([]);
     expect((await api.deleteMedia(done?.media_id ?? "")).data).toBe(true);
     expect(storage.keys()).toEqual([]);
+    // The words it was asked for in go with it.
+    expect((await api.listGenerations()).data).toEqual([]);
     expect(jobs.size).toBe(1);
   });
 

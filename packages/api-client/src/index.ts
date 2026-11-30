@@ -825,6 +825,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     async deleteMedia(id) {
       const removed = mediaAccount ? await media.remove(mediaAccount, id) : false;
+      if (removed) await options.generations?.deleteMade(id);
       if (removed || onTheNetwork) return { data: removed, source: onTheNetwork ? "live" : "mock" };
       await latency(80, 160);
       return mock(deleteStoredMedia(id, workspaceId));

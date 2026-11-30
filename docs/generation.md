@@ -441,6 +441,9 @@ to set there. This plan leaves them at the defaults.
 - **Not checked.** No real runner has been asked for a picture. The Railway engine's offerings and its
   runner's description have not been read. The description recorded on 17 November declares
   `openai.images.v1`.
+- Deleting a picture deletes its generation record, and with it the prompt. A generation that failed has no
+  library item to delete, so its record stays until the account is deleted. Slice 3's round should remove
+  those after 30 days.
 - Until slice 3 the agent's picture choice is still a mock generation, and a job is followed only while
   its person has the app open.
 

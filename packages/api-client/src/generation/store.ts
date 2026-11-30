@@ -50,6 +50,8 @@ export interface GenerationStore {
   /** How long an app's recent jobs took once started, in milliseconds: the middle one. Null with none. */
   typicalMs(app: string): Promise<number | null>;
   delete(id: string): Promise<void>;
+  /** Removes the one that became a library item, with the words it was asked for in, when the item is deleted. */
+  deleteMade(mediaId: string): Promise<void>;
   /** Removes a person's own generations. A workspace's stay. */
   forget(userId: string): Promise<number>;
 }
@@ -101,6 +103,9 @@ export function memoryGenerations(): GenerationStore {
     },
     async delete(id) {
       rows.delete(id);
+    },
+    async deleteMade(mediaId) {
+      for (const row of rows.values()) if (row.media_id === mediaId) rows.delete(row.id);
     },
     async forget(userId) {
       const own = [...rows.values()].filter((row) => row.user_id === userId && row.workspace_id === null);

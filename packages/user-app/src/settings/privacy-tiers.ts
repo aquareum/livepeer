@@ -2,9 +2,9 @@ import type { PrivacyDescription, PrivacyTier } from "@livepeer/api-client/types
 
 /** What the instance sees and keeps, by whether its operator keeps chats. */
 const KEPT_ON_DEVICE =
-  "Processes your prompt to send the job. Your conversations are kept on your device; the instance holds one only until an hour after your last message, so the agent can carry on. What you save to your library is kept until you delete it. It knows who you are, because you're signed in.";
+  "Processes your prompt to send the job. Your conversations are kept on your device; the instance holds one only until an hour after your last message, so the agent can carry on. What you make, with the words you asked for, and what you upload are kept in your library until you delete them. It knows who you are, because you're signed in.";
 const KEPT_ON_SERVER =
-  "Processes your prompt to send the job, and keeps your conversations on its servers so you can return to them from any device, until you delete them. What you save to your library is kept until you delete it. It knows who you are, because you're signed in.";
+  "Processes your prompt to send the job, and keeps your conversations on its servers so you can return to them from any device, until you delete them. What you make, with the words you asked for, and what you upload are kept in your library until you delete them. It knows who you are, because you're signed in.";
 
 const TIERS: PrivacyTier[] = [
   {

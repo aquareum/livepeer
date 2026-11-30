@@ -83,6 +83,9 @@ export function postgresGenerationStore(db: Database): GenerationStore {
     async delete(id) {
       await db.delete(rows).where(eq(rows.id, id));
     },
+    async deleteMade(mediaId) {
+      await db.delete(rows).where(eq(rows.mediaId, mediaId));
+    },
     async forget(userId) {
       return (await db.delete(rows).where(and(eq(rows.userId, userId), isNull(rows.workspaceId))).returning({ id: rows.id })).length;
     },
