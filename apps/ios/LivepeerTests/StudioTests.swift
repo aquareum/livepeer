@@ -39,7 +39,32 @@ struct StudioTests {
         #expect(try fixture("get_generation", as: Generation.self).inputs.isEmpty)
     }
 
-    @Test func aQuoteIsCredits() throws {
-        #expect(try fixture("quote_generation", as: Quote.self).credits == 55)
+    @Test func aQuoteIsCreditsAndWhetherTheBalanceCoversThem() throws {
+        let quote = try fixture("quote_generation", as: Quote.self)
+        #expect(quote.credits == 55)
+        #expect(quote.affordable && !quote.approximate)
+    }
+
+    @Test func aRefusalIsShownInTheInstancesWords() {
+        let short = APIError(status: 402, message: "That costs 55 credits and you have 12.", code: "insufficient_credits")
+        #expect(StudioModel.words(for: short) == short.message)
+        let busy = APIError(status: 429, message: "Four are already being made. Wait for one to finish.", code: "too_many_in_progress")
+        #expect(StudioModel.words(for: busy) == busy.message)
+        let input = APIError(status: 400, message: "That picture can't be used here.", code: "input_wrong_kind")
+        #expect(StudioModel.words(for: input) == input.message)
+        // Anything else is not the person's to read.
+        #expect(StudioModel.words(for: APIError(status: 500, message: "upstream timeout", code: nil)) == "That didn’t start. Nothing was charged — try again.")
+        #expect(StudioModel.words(for: URLError(.notConnectedToInternet)) == "That didn’t start. Nothing was charged — try again.")
+    }
+
+    @Test func tryAgainIsOfferedUnlessSomethingElseIsNeededFirst() throws {
+        var failed = try fixture("get_generation_failed", as: Generation.self)
+        #expect(failed.canRetry)
+        #expect(try fixture("cancel_generation", as: Generation.self).canRetry)
+        failed.failure?.code = .insufficientCredits
+        #expect(!failed.canRetry)
+        failed.failure?.code = .accountPaused
+        #expect(!failed.canRetry)
+        #expect(try !fixture("get_generation", as: Generation.self).canRetry)
     }
 }

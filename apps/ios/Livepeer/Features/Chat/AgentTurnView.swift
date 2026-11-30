@@ -7,6 +7,8 @@ struct AgentTurnView: View {
     let generations: [String: Generation]
     let labels: [String: String]
     let aspect: String
+    /// Cancels a shot that is still waiting.
+    let cancel: (Generation) -> Void
     @State private var expanded = false
     @Environment(\.palette) private var palette
     @Environment(\.motion) private var motion
@@ -37,7 +39,7 @@ struct AgentTurnView: View {
                     VStack(spacing: 12) {
                         ForEach(turn.generationIds, id: \.self) { id in
                             VStack(alignment: .leading, spacing: 6) {
-                                GenerationTile(generation: generations[id], aspect: generations[id]?.request.aspect.rawValue ?? aspect)
+                                GenerationTile(generation: generations[id], aspect: generations[id]?.request.aspect.rawValue ?? aspect, cancel: cancel)
                                 if let generation = generations[id], generation.state == .succeeded {
                                     Button { openInStudio(generation.request.kind, generation.request.prompt) } label: {
                                         Label("Open in the studio", systemImage: "arrow.up.right")
