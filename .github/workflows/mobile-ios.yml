@@ -145,20 +145,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: docs/mobile
-      - name: Wait for the build and the instance
+      # `fetch.sh <artifact> <job>` waits for what another job uploads, and ends if that job didn't.
+      - name: Fetch what the other jobs make
         run: |
-          # Both, or a job that won't upload its own: a failure there ends the wait here.
-          for artifact in instance tests; do
-            until gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$artifact" -q '.artifacts[].id' | grep -q .; do
-              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" -q '.jobs[] | select(.name == "Build" or .name == "Mock-only instance") | .conclusion' | grep -qE 'failure|cancelled|timed_out'; then
-                echo "The build or the instance failed." && exit 1
-              fi
-              sleep 5
-            done
-            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$RUNNER_TEMP"
-            mkdir "$RUNNER_TEMP/$artifact"
-            tar -xzf "$RUNNER_TEMP/$artifact.tgz" -C "$RUNNER_TEMP/$artifact"
+          cat > "$RUNNER_TEMP/fetch.sh" <<'EOF'
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          until gh api "$run/artifacts?name=$1" -q '.artifacts[].id' | grep -q .; do
+            case "$(gh api "$run/jobs" -q ".jobs[] | select(.name == \"$2\") | .conclusion")" in
+              failure | cancelled | timed_out) echo "$2 didn't finish."; exit 1 ;;
+            esac
+            sleep 5
           done
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/$1"
+          tar -xzf "$RUNNER_TEMP/$1.tgz" -C "$RUNNER_TEMP/$1"
+          EOF
+          bash "$RUNNER_TEMP/fetch.sh" instance "Mock-only instance"
       - name: Start the instance
         working-directory: ${{ runner.temp }}/instance
         env:
@@ -168,7 +171,7 @@ jobs:
         run: |
           SESSION_SECRET="$(openssl rand -hex 32)" nohup node apps/web/server.js > "$RUNNER_TEMP/instance.log" 2>&1 &
           curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
-      # Booting fills the machine, so it comes after everything else is in place. The widgets, the suggestions and
+      # Booting fills the machine for minutes, so it starts once the instance runs and goes on during the build. The widgets, the suggestions and
       # the crash reports of a phone nobody is holding are most of it, and none of these services has a part in
       # installing or running the app. Spotlight is off because it indexes everything the job writes.
       - name: Boot the simulator
@@ -182,34 +185,30 @@ jobs:
         run: |
           sudo mdutil -a -i off > /dev/null
           xcrun simctl boot "$SIMULATOR" $(for job in $UNUSED; do echo "--disabledJob=com.apple.$job"; done)
-          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+      - name: Fetch the app and its tests
+        run: bash "$RUNNER_TEMP/fetch.sh" tests Build
       # The aurora is a shader drawn over the whole screen on every frame, and the runner has little to draw it
       # with. With Reduce Motion on it holds still, as it does for anyone who asks for that.
-      - name: Turn on Reduce Motion
-        run: xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+      - name: Wait for the simulator, and turn on Reduce Motion
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
       # Nothing keeps the result bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute).
       - name: Test
         run: >-
           xcodebuild -xctestrun "$(ls "$RUNNER_TEMP"/tests/*.xctestrun)"
           -destination "platform=iOS Simulator,id=$SIMULATOR" -collect-test-diagnostics never
           ${{ matrix.tests }} test-without-building
-      - name: CHECK still
-        if: strategy.job-index == 0
-        run: |
-          xcrun simctl launch "$SIMULATOR" org.livepeer.app.dev; sleep 15
-          for i in 1 2; do xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/shot$i.png"; sleep 4; done
-      - uses: actions/upload-artifact@v4
-        if: strategy.job-index == 0
-        with:
-          name: shots
-          path: ${{ runner.temp }}/shot*.png
       # Kept without the app and its tests, so the next run starts from the device as it booted.
-      - name: Shut the simulator down to keep it
+      - name: Clean the simulator to keep it
         if: success() && steps.booted.outputs.cache-hit != 'true' && strategy.job-index == 0
         run: |
           xcrun simctl uninstall "$SIMULATOR" org.livepeer.app.dev
           xcrun simctl uninstall "$SIMULATOR" org.livepeer.app.dev.uitests.xctrunner
-          xcrun simctl shutdown "$SIMULATOR"
+      # Left running, its processes take the runner half a minute to end one by one.
+      - name: Shut the simulator down
+        if: always()
+        run: xcrun simctl shutdown "$SIMULATOR"
       - name: Keep the booted simulator for later runs
         if: success() && steps.booted.outputs.cache-hit != 'true' && strategy.job-index == 0
         uses: actions/cache/save@v4
