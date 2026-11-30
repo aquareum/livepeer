@@ -1,57 +1,229 @@
 name: Mobile iOS
+
+# The iOS app, built and tested against a mock-only instance (docs/mobile/plan.md section 14).
+# Not a required check until it is stable.
+#
+# A test Mac has 3 cores and 7 GB, and the simulator alone can fill it. With the web app's install, its dev server
+# and the Swift build on the same Mac, every step took several times longer than it does alone. So each has its own
+# runner, all started at once: the instance is built on Linux, the app on a Mac with no simulator, and two more Macs
+# boot simulators meanwhile and pick both up when they're ready.
+#
+# Runs when a pull request that touches the iOS app (or what it shares with Android) is opened or marked ready for
+# review, and when asked, by adding the run-ios label or starting it by hand. Not on every push: changes are built
+# and tested on a simulator locally before they're pushed. Daily on main too, which keeps the prepared simulator that
+# pull requests start from (below) ready for them.
 on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, labeled]
+    paths:
+      - "apps/ios/**"
+      - "packages/mobile-codegen/src/**"
+      - "docs/mobile/openapi.json"
+      - "docs/mobile/dev.instance.config.json"
+      - "apps/web/lib/public-api/**"
+      - ".github/workflows/mobile-ios.yml"
+  schedule:
+    - cron: "0 9 * * *"
   workflow_dispatch:
+
+# Queued, not cancelled: a label that doesn't ask for a run would otherwise cancel one that's under way.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
-  actions: read
+  actions: read # The test jobs watch for the artifacts the other two upload.
+
 jobs:
-  probe:
-    name: ${{ matrix.name }}
+  # The production build, so nothing is compiled when the app first asks for it. It needs only Node to run.
+  instance:
+    name: Mock-only instance
+    if: &wanted >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'run-ios') ||
+      (github.event.action != 'labeled' && !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          MOCK_ONLY: "1"
+      # The standalone server, with what it reads beside it: the site's own files, the dev config and the
+      # migrations for its embedded database.
+      - name: Pack the instance
+        run: |
+          mkdir instance
+          cp -R apps/web/.next/standalone/. instance/
+          cp -R apps/web/.next/static instance/apps/web/.next/static
+          cp -R apps/web/public instance/apps/web/public
+          mkdir -p instance/packages/db instance/docs/mobile
+          cp -R packages/db/migrations instance/packages/db/migrations
+          cp docs/mobile/dev.instance.config.json instance/docs/mobile/
+          tar -czf instance.tgz -C instance .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instance
+          path: instance.tgz
+          compression-level: 0
+          retention-days: 1
+
+  build:
+    name: Build
+    if: *wanted
+    # Xcode 27 and iOS 27, matching local development. GitHub still labels this image a preview.
     runs-on: xcode-27
-    timeout-minutes: 22
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Metal toolchain, for the home screen's shader
+        run: xcodebuild -downloadComponent MetalToolchain
+      - name: Build
+        working-directory: apps/ios
+        run: >-
+          xcodebuild -project Livepeer.xcodeproj -scheme LivepeerAllTests
+          -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/build"
+          ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO build-for-testing
+      - name: Pack the app and its tests
+        run: tar -czf tests.tgz -C "$RUNNER_TEMP/build/Build/Products" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests
+          path: tests.tgz
+          compression-level: 0
+          retention-days: 1
+
+  test:
+    name: Tests (${{ matrix.name }})
+    if: *wanted
+    runs-on: xcode-27
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
+        # The second takes everything the first doesn't, so a new test always runs.
         include:
-          - { name: logs, out: "diagnosticd apsd" }
-          - { name: hostlogs, host: "1" }
-          - { name: both, out: "diagnosticd apsd", host: "1" }
-          - { name: wide, out: "diagnosticd apsd chronod healthappd healthd newsd amsengagementd homed sharingd callservicesd intelligenceflowd intelligencecontextd intelligencetasksd duetexpertd PosterBoard photoanalysisd mediaanalysisd siriactionsd remindd calaccessd", persist: "1" }
+          - name: unit, studio and workspaces
+            tests: >-
+              -only-testing:LivepeerTests
+              -only-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
+              -only-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
+          - name: everything else
+            tests: >-
+              -skip-testing:LivepeerTests
+              -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
+              -skip-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
     env:
       GH_TOKEN: ${{ github.token }}
-      OFF: ${{ matrix.off }}
-      LIST: chronod newsd weatherd tipsd healthappd fitcore fitcore.session siriknowledged siriinferenced assistantd assistant_service photoanalysisd mediaanalysisd mediaanalysisd.service suggestd proactiveeventtrackerd knowledgeconstructiond intelligenceplatformd intelligencecontextd intelligenceflowd spotlightknowledged spotlightknowledged.updater generativeexperiencesd hybridsearchd feedbackd diagnosticextensionsd
-      MORE: liveactivitiesd healthd healthrecordsd healthcontentd healtheventsd finhealthd fitnessintelligenced sleepd remindd navd routined peopled revisiond replicatord fileindexerd accessibility.axassetsd nanoprefsyncd.2 wcd gamed rapportd sharingd managedappdistributiond WebBookmarks.webbookmarksd calaccessd contacts.postersyncd mediastream.mstreamd activitysharingd ScreenTimeAgent ScreenTimeSettingsAgent callintelligenced intelligencetasksd biomesyncd searchd corespotlightservice sirittsd assistant_cdmd coresymbolicationd
     steps:
-      - name: Probe
+      # An iPhone's simulator starts everything a phone does. On this Mac that's a boot of minutes and a load average
+      # past 500 that outlasts the tests, most of it widgets, Health, Siri and the log they all write to. So the
+      # device is prepared once: those services are switched off in it (launchd keeps that in the device's data), it's
+      # left to settle, and its data is cached. A run puts that back and boots it in about a minute. `simctl boot
+      # --disabledJob` looks like the way to do this, but the services start all the same.
+      #
+      # A pull request reads the copy the daily run on main keeps. With none, because the runner image brought a new
+      # device or a new build of the iOS runtime, a run prepares its own. Change the v in the key with the list.
+      - name: Choose a simulator
         run: |
-          S=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | .udid][0]')
-          echo "S=$S" >> $GITHUB_ENV
-          sudo mdutil -a -i off >/dev/null
-          gh run download 46348646692 --repo $GITHUB_REPOSITORY -n tests; mkdir t; tar -xzf tests.tgz -C t
-      - name: Cache key
+          read -r SIMULATOR RUNTIME < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .key as $runtime | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($runtime)"][0]')
+          BUILD=$(xcrun simctl list runtimes -j | jq -r --arg id "$RUNTIME" '.runtimes[] | select(.identifier == $id) | .buildversion')
+          echo "SIMULATOR=$SIMULATOR" >> "$GITHUB_ENV"
+          echo "SIMULATOR_DATA=$HOME/Library/Developer/CoreSimulator/Devices/$SIMULATOR/data" >> "$GITHUB_ENV"
+          echo "SIMULATOR_KEY=prepared-simulator-$RUNTIME-$BUILD-$SIMULATOR-v2" >> "$GITHUB_ENV"
+      - name: Put back the prepared simulator
+        id: prepared
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.SIMULATOR_DATA }}
+          key: ${{ env.SIMULATOR_KEY }}
+      # Spotlight on the Mac indexes everything the job writes.
+      - name: Switch off Spotlight
+        run: sudo mdutil -a -i off > /dev/null
+      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
+      # whole screen on every frame, and the runner has little to draw it with.
+      - name: Prepare a simulator
+        if: steps.prepared.outputs.cache-hit != 'true'
+        env:
+          UNUSED: >-
+            amsengagementd apsd calaccessd callservicesd chronod diagnosticd duetexpertd healthappd healthd homed
+            intelligencecontextd intelligenceflowd intelligencetasksd mediaanalysisd newsd photoanalysisd PosterBoard
+            remindd sharingd siriactionsd
         run: |
-          read -r SIM RT < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .key as $r | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($r)"][0]')
-          B=$(xcrun simctl list runtimes -j | jq -r --arg id "$RT" '.runtimes[] | select(.identifier == $id) | .buildversion')
-          echo "DATA=$HOME/Library/Developer/CoreSimulator/Devices/$SIM/data" >> $GITHUB_ENV
-          echo "KEY=booted-simulator-$RT-$B-$SIM-v1" >> $GITHUB_ENV
-      - uses: actions/cache/restore@v4
-        with: { path: "${{ env.DATA }}", key: "${{ env.KEY }}" }
-      - name: Measure
+          xcrun simctl boot "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+          for service in $UNUSED; do xcrun simctl spawn "$SIMULATOR" launchctl disable "system/com.apple.$service"; done
+          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "$SIMULATOR"
+          xcrun simctl boot "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+          # Until the Mac is half idle, or four minutes.
+          for _ in $(seq 1 24); do
+            idle=$(top -l 2 -n 0 -s 2 | awk '/CPU usage/ { idle = $7 } END { print int(idle) }')
+            [ "$idle" -ge 50 ] && break
+            sleep 8
+          done
+          xcrun simctl shutdown "$SIMULATOR"
+      - name: Keep the prepared simulator for later runs
+        if: steps.prepared.outputs.cache-hit != 'true' && strategy.job-index == 0
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.SIMULATOR_DATA }}
+          key: ${{ env.SIMULATOR_KEY }}
+      # The unit tests read their fixtures from where they were compiled.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/mobile
+      # `fetch.sh <artifact> <job>` waits for what another job uploads, and ends if that job didn't.
+      - name: Fetch what the other jobs make
         run: |
-          boot() { a=$(date +%s); xcrun simctl boot $S; offnow; xcrun simctl bootstatus $S >/dev/null; echo "BOOTED after $(( $(date +%s)-a ))s"; }
-          offnow() { for j in ${{ matrix.out }}; do xcrun simctl spawn $S launchctl disable system/com.apple.$j; xcrun simctl spawn $S launchctl bootout system/com.apple.$j 2>&1 | head -1; done; echo "off after $(( $(date +%s)-a ))s"; }
-          idle() { top -l 2 -n 0 -s 2 | grep "CPU usage" | tail -1 | sed -E 's/.* ([0-9.]+)% idle.*/\1/'; }
-          settle() { a=$(date +%s); for i in $(seq 1 24); do x=$(idle); [ ${x%.*} -ge 50 ] && break; sleep 8; done; echo "SETTLED after $(( $(date +%s)-a ))s idle $x"; }
-          echo "--- host log clients"; ps -Aeo pid,ppid,args | grep -iE "log stream|diagnosticd|provjob|hosted-compute" | grep -v grep | cut -c1-250
-          if [ -n "${{ matrix.host }}" ]; then sudo launchctl bootout system/com.apple.diagnosticd; sudo launchctl disable system/com.apple.diagnosticd; sudo killall diagnosticd; sudo log config --mode level:off; fi
-          if [ -n "${{ matrix.persist }}" ]; then boot; settle; xcrun simctl shutdown $S; echo "--- second boot"; find $DATA -name 'disabled*.plist' | head; offnow() { echo same; }; fi
-          boot
-          a=$(date +%s); xcrun simctl install $S t/Debug-iphonesimulator/Livepeer.app; echo "INSTALLED after $(( $(date +%s)-a ))s"
-          a=$(date +%s); xcrun simctl launch $S org.livepeer.app.dev; echo "LAUNCHED after $(( $(date +%s)-a ))s"
-          settle
-          echo "--- cpu time"; ps -Aeo time,pid,args | sort -rn -t: -k1,1 -k2,2 | head -24 | sed -E 's#/private/var/run/com.apple.security.cryptexd[^ ]*RuntimeRoot#SIM#' | cut -c1-140
-          echo "--- disabled"; xcrun simctl spawn $S launchctl print-disabled system | grep -iE "diag|apsd|chron" 
-          echo "--- listed"; xcrun simctl spawn $S launchctl list | grep -E "chronod|apsd|diagnosticd|healthd"
-          echo "--- apsd says"; xcrun simctl spawn $S log show --last 2m --style compact 2>/dev/null | awk '{print $5}' | sed 's/\[.*//' | sort | uniq -c | sort -rn | head -8
-          xcrun simctl spawn $S log show --last 1m --style compact --predicate 'process == "apsd"' 2>/dev/null | tail -6 | cut -c1-260
+          cat > "$RUNNER_TEMP/fetch.sh" <<'EOF'
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          until gh api "$run/artifacts?name=$1" -q '.artifacts[].id' | grep -q .; do
+            case "$(gh api "$run/jobs" -q ".jobs[] | select(.name == \"$2\") | .conclusion")" in
+              failure | cancelled | timed_out) echo "$2 didn't finish."; exit 1 ;;
+            esac
+            sleep 5
+          done
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/$1"
+          tar -xzf "$RUNNER_TEMP/$1.tgz" -C "$RUNNER_TEMP/$1"
+          EOF
+          bash "$RUNNER_TEMP/fetch.sh" instance "Mock-only instance"
+      - name: Start the instance
+        working-directory: ${{ runner.temp }}/instance
+        env:
+          MOCK_ONLY: "1"
+          INSTANCE_CONFIG: docs/mobile/dev.instance.config.json
+          PORT: "3100"
+        run: |
+          SESSION_SECRET="$(openssl rand -hex 32)" nohup node apps/web/server.js > "$RUNNER_TEMP/instance.log" 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
+      # It boots while the build finishes.
+      - name: Boot the simulator
+        run: xcrun simctl boot "$SIMULATOR"
+      - name: Fetch the app and its tests
+        run: bash "$RUNNER_TEMP/fetch.sh" tests Build
+      - name: Wait for the simulator
+        run: xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+      # Nothing keeps the result bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute).
+      - name: Test
+        run: >-
+          xcodebuild -xctestrun "$(ls "$RUNNER_TEMP"/tests/*.xctestrun)"
+          -destination "platform=iOS Simulator,id=$SIMULATOR" -collect-test-diagnostics never
+          ${{ matrix.tests }} test-without-building
+      # Left running, its processes take the runner half a minute to end one by one.
+      - name: Shut the simulator down
+        if: always()
+        run: xcrun simctl shutdown "$SIMULATOR"
+      - name: Instance log
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/instance.log"
