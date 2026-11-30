@@ -407,6 +407,12 @@ to set there. This plan leaves them at the defaults.
     prices come from offerings, in slice 2.
   - The agent's choices gained two facts beside picture and video. One says whether a shot can start from
     a picture, and one whether a video can be watched.
+- iOS and Android have the same states, Cancel, Try again and open work, and show a refusal in the instance's
+  own words. Both now clear the studio's results at sign-out, which neither did.
+- A conversation kept on a phone by a build made before this no longer opens from the phone, because
+  the saved generation lacks the new fields. Neither app is released.
+- Not tried in either running app: cancelling a job a runner has just taken. Unit tests cover what each
+  app does with the answer on Android, and the server's answer on both.
 - The questions for Mike are Q39 to Q44 in `docs/engine-requests.md`.
 
 ## Sources

@@ -3,10 +3,10 @@ package org.livepeer.app.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.livepeer.app.api.ApiError
+import org.livepeer.app.api.attempt
 import org.livepeer.app.generated.Api
 import org.livepeer.app.generated.Conversation
 import org.livepeer.app.generated.Generation
-import org.livepeer.app.generated.GenerationState
 import org.livepeer.app.generated.Message
 import org.livepeer.app.generated.AgentMessageState
 import org.livepeer.app.home.Draft
@@ -43,7 +43,8 @@ data class ConversationState(
         get() = conversation?.messages.orEmpty().flatMap { (it as? Message.Agent)?.value?.generationIds.orEmpty() }
 
     val pendingGenerations: List<String>
-        get() = generationIds.filter { id -> id !in lostGenerations && generations[id]?.state.let { it == null || it == GenerationState.Queued || it == GenerationState.Running } }
+        // One that has succeeded or failed is never asked about again.
+        get() = generationIds.filter { id -> id !in lostGenerations && generations[id]?.inFlight != false }
 
     /** True while there is something to wait for: a turn in progress or a shot still rendering. */
     val working: Boolean
@@ -140,7 +141,8 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
         }
         val found = read.mapNotNull { it.second.getOrNull() }
         val lost = read.filter { (it.second.exceptionOrNull() as? ApiError)?.status == 404 }.map { it.first }
-        if (found.isNotEmpty() || lost.isNotEmpty()) _state.update { it.copy(generations = it.generations + found.associateBy { generation -> generation.id }, lostGenerations = it.lostGenerations + lost) }
+        if (found.isNotEmpty()) settle(found)
+        if (lost.isNotEmpty()) _state.update { it.copy(lostGenerations = it.lostGenerations + lost) }
         keepOnPhone()
     }
 
@@ -152,6 +154,28 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
         if (chat == lastKept) return
         chats.keep(chat)
         lastKept = chat
+    }
+
+    /** Cancels a shot that is still waiting. One a runner took in the meantime is read again, and shows as being made. */
+    fun cancel(generation: Generation) {
+        viewModelScope.launch {
+            val fresh = try {
+                api.cancelGeneration(generation.id)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Anything else: still waiting as far as anyone knows, and the tile keeps its Cancel.
+                if ((error as? ApiError)?.code != "already_started") return@launch
+                attempt { api.getGeneration(generation.id) } ?: return@launch
+            }
+            settle(listOf(fresh))
+            keepOnPhone()
+        }
+    }
+
+    /** Takes newer readings of some shots. One that has ended stays ended, whatever order the answers arrive in. */
+    private fun settle(fresh: List<Generation>) = _state.update { state ->
+        state.copy(generations = state.generations + fresh.filter { state.generations[it.id]?.let { known -> known.inFlight || !it.inFlight } ?: true }.associateBy { it.id })
     }
 
     fun retry() {

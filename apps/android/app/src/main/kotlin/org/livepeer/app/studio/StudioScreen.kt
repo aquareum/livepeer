@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +47,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -93,7 +96,16 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
     // Follows what is rendering while the screen is in front.
     LaunchedEffect(state.rendering, state.results.size) { if (state.rendering) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { studio.follow() } }
 
-    val short = signedIn && state.cost != null && me != null && state.cost!! > me!!.balance.credits
+    // Work started before the studio was opened, or while the app was away, is found again.
+    LaunchedEffect(signedIn, state.mediums.isEmpty()) { if (signedIn && state.mediums.isNotEmpty()) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { studio.findOpen() } }
+    // What a job really cost, or gave back, is known when it ends.
+    var wasRendering by remember { mutableStateOf(state.rendering) }
+    LaunchedEffect(state.rendering) {
+        if (wasRendering && !state.rendering) scope.launch { account.refresh(); studio.requote() }
+        wasRendering = state.rendering
+    }
+
+    val short = signedIn && state.short(me?.balance?.credits)
     val ready = state.ready && !short
 
     TabPage("Studio", accountButton) {
@@ -112,7 +124,10 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
                             .pressable(enabled = ready) {
                                 scope.launch {
                                     // A guest signs in here and carries on: the draft stays as it is.
-                                    if (account.requireSignIn("Sign in to generate. Your draft stays here.") && studio.generate()) account.refresh()
+                                    if (account.requireSignIn("Sign in to generate. Your draft stays here.") && studio.generate()) {
+                                        account.refresh()
+                                        studio.requote()
+                                    }
                                 }
                             }
                             .semantics { contentDescription = if (short) "Not enough credits" else "Generate${state.cost?.let { ", $it credits" }.orEmpty()}" },
@@ -139,10 +154,10 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
                             modifier = Modifier.fillMaxWidth().background(palette.muted, shape).padding(12.dp),
                         )
                     }
-                    state.error?.let { BasicText(it, style = TypeSize.Caption.style().copy(color = palette.destructive)) }
+                    state.error?.let { BasicText(it, style = TypeSize.Caption.style().copy(color = palette.destructive), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 }
 
-                Stage(state, studio)
+                Stage(state, studio, account)
             }
         }
     }
@@ -195,8 +210,9 @@ private fun DraftCard(state: StudioState, studio: StudioModel, support: Composer
 
 /** Results, newest first, each rendering in place; or what will land here. */
 @Composable
-private fun Stage(state: StudioState, studio: StudioModel) {
+private fun Stage(state: StudioState, studio: StudioModel, account: Account) {
     val palette = LocalPalette.current
+    val scope = rememberCoroutineScope()
     val empty = state.medium?.empty
     if (state.results.isEmpty() && empty != null) {
         val dash = palette.input
@@ -221,7 +237,16 @@ private fun Stage(state: StudioState, studio: StudioModel) {
             for (row in state.results.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (generation in row) {
-                        Box(Modifier.weight(1f).pressable(label = "Use these words again") { studio.reuse(generation) }) { GenerationTile(generation, generation.request.aspect.value) }
+                        key(generation.id) {
+                            Box(Modifier.weight(1f).pressable(label = "Use these words again") { studio.reuse(generation) }) {
+                                GenerationTile(
+                                    generation,
+                                    generation.request.aspect.value,
+                                    cancel = { scope.launch { studio.cancel(it) } },
+                                    retry = { scope.launch { if (studio.retry(it)) account.refresh() } },
+                                )
+                            }
+                        }
                     }
                     repeat(columns - row.size) { Box(Modifier.weight(1f)) }
                 }
