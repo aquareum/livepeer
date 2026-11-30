@@ -77,3 +77,42 @@ Someone who would sooner not run it can still point the instance at any OIDC pro
 - That an unknown `kc_idp_hint`, such as `email`, falls through to Keycloak's own form.
 - Whether revoking an allocation returns what is unspent to the grant.
 - Passkeys in the phones' system browser session (Q12 in `docs/engine-requests.md`).
+
+## What is built
+
+### Slice 1, the service and the claim (30 November 2026)
+
+- `deploy/images/identity`: Keycloak 26.8.2 (pinned as `identity` in `release.config.json`) with the realm
+  `livepeer` built in. One confidential client, `livepeer`, with PKCE required, and a realm role `operator`
+  sent as a top-level `roles` claim in the ID token and userinfo. Email and password, passkeys, and Google
+  when its three variables are set at the first start. The image holds no secret.
+- The `identity` profile in `deploy/compose.yaml`, with `identity-db`, which makes a `keycloak` database on
+  the bundle's Postgres. `./livepeer setup --identity` writes its settings, points the config at it and
+  waits for it. Later `setup` and `upgrade` runs keep it on. `./livepeer doctor` checks that it answers
+  under the issuer the config names.
+- `auth.oidc.operatorClaim` (`path`, and `value`, which is `operator` unless said), read from the ID token
+  and userinfo. This is A2 in `docs/operator-invitations.md`. A3, a provider naming Member and Viewer, is
+  not built.
+- `deploy/README.md` has a section on it.
+
+Proven on this machine, twice. First with the app's dev server against the image, then through the bundle
+as `./livepeer setup --identity` starts it. Both times a new person registered with an email and password
+and came back signed in, was refused the console, and after being given the `operator` role in Keycloak
+signed in again as an owner "From your identity provider".
+
+Checked along the way.
+
+- A realm import takes the client secret, the app's address and the name from the environment.
+- `kc_idp_hint=email`, which names no identity provider, falls through to Keycloak's own form.
+- A request without PKCE, or with another redirect address, is refused.
+- Keycloak used 1.8 GB with no limit and about 510 MB with the image's 512 MB heap.
+- The `keycloak` database is separate. The app's database has none of its tables.
+
+Not yet checked. Passkeys were switched on and offered on the form but not used to sign in. Google was
+not tried, since it needs a Google client. Nothing ran behind a proxy, so the server path
+(`https://<domain>/identity` through Caddy) and Railway are unproven until slice 3.
+
+Worth knowing. On an instance with no owner and no engine admin token, the first person to sign in and
+open `/operator` is offered ownership. That is how the first owner gets in on hosts without the bundle
+(`deploy/README.md`, "Your first operator"), and it is the same with any provider. With open registration
+it means a public instance should have its owner before its address is shared.

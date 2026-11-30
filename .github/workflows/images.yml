@@ -1,7 +1,7 @@
 name: Images
 
 # Publishes the images a host without Compose runs (docs/railway.md, section 4): the app, the pinned engine,
-# and the payment provider and signer as one image. The registry, organisation and pins come from
+# the payment provider and signer as one image, and the instance's own sign-in. The registry, organisation and pins come from
 # release.config.json, so nothing here names them.
 on:
   push:
@@ -60,7 +60,7 @@ jobs:
         run: node deploy/images/pins.mjs >> "$GITHUB_ENV"
       - name: Sign in to the registry
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
-      - name: Build and publish the engine and the payment image
+      - name: Build and publish the engine, the payment image and sign-in
         run: |
           docker buildx bake -f deploy/images/docker-bake.hcl network --push \
             --set "*.cache-from=type=gha,scope=network" --set "*.cache-to=type=gha,scope=network,mode=max"

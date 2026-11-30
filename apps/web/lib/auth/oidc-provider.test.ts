@@ -63,4 +63,22 @@ describe("who an OIDC sign-in says signed in", () => {
     provider(answer({ access_token: "at" }), answer({ name: "Nobody in particular" }));
     await expect(exchange()).rejects.toThrow("no sub in the ID token or userinfo");
   });
+
+  it("finds an operator where the instance says the provider keeps roles", async () => {
+    const signIn = (operatorClaim: { path: string; value?: string }, claims: Record<string, unknown>) => {
+      provider(answer({ access_token: "at", id_token: idToken({ sub: "u1", ...claims }) }), answer({ error: "invalid_token" }, 401));
+      return oidcProvider({ issuer: ISSUER, clientId: "web_test", operatorClaim }).exchange({ code: "c", redirectUri: "https://app.example.test/auth/callback", codeVerifier: "v" }).then((result) => result.identity.role);
+    };
+    // Keycloak's realm roles, one object down.
+    expect(await signIn({ path: "realm_access.roles" }, { realm_access: { roles: ["offline_access", "operator"] } })).toBe("operator");
+    expect(await signIn({ path: "realm_access.roles" }, { realm_access: { roles: ["builder"] } })).toBe("user");
+    // A namespaced claim, whose name has dots of its own, and a role under another name.
+    expect(await signIn({ path: "https://example.com/roles", value: "admin" }, { "https://example.com/roles": ["admin"] })).toBe("operator");
+    // One role given as a string.
+    expect(await signIn({ path: "role", value: "staff" }, { role: "staff" })).toBe("operator");
+    // A named claim is the only one read: the defaults no longer count.
+    expect(await signIn({ path: "realm_access.roles" }, { roles: ["operator"], groups: ["operator"] })).toBe("user");
+    expect(await signIn({ path: "realm_access.roles" }, { realm_access: "operator" })).toBe("user");
+    expect(await signIn({ path: "toString" }, {})).toBe("user");
+  });
 });

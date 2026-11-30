@@ -143,6 +143,19 @@ export interface InstanceConfig {
        * Authorization request parameter that tells the provider which method the user picked (for example "connection" or "kc_idp_hint").
        */
       methodParam?: string;
+      /**
+       * Where the provider says someone is an operator. Without it, a top-level "roles" or "groups" claim containing "operator".
+       */
+      operatorClaim?: {
+        /**
+         * The claim that holds a person's roles, in the ID token or userinfo: a name such as "roles", a path such as "realm_access.roles", or a namespaced name such as "https://example.com/roles".
+         */
+        path: string;
+        /**
+         * The role that means operator.
+         */
+        value?: string;
+      };
     };
     signUp?: "open" | "invite" | "closed";
     /**

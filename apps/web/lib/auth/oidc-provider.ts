@@ -14,8 +14,11 @@ export interface OidcOptions {
   issuer: string;
   clientId: string;
   clientSecret?: string;
-  /** Claim that marks an operator: a `roles` or `groups` array containing this value. */
-  operatorRole?: string;
+  /**
+   * Where the provider says someone is an operator: the claim that holds their roles, and the role that
+   * means operator. Without it, a top-level `roles` or `groups` array containing `operator`.
+   */
+  operatorClaim?: { path: string; value?: string };
   /** Authorization parameter naming the chosen method, e.g. "connection" or "kc_idp_hint". */
   methodParam?: string;
 }
@@ -45,6 +48,28 @@ function idTokenClaims(idToken: string | undefined): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+/**
+ * The claim a path names. A claim whose own name is the whole path wins, since a namespaced name such as
+ * `https://example.com/roles` has dots in it; otherwise each dot goes one object down, as in
+ * `realm_access.roles`.
+ */
+function claimAt(claims: Record<string, unknown>, path: string): unknown {
+  if (Object.hasOwn(claims, path)) return claims[path];
+  let value: unknown = claims;
+  for (const key of path.split(".")) {
+    if (!value || typeof value !== "object" || Array.isArray(value) || !Object.hasOwn(value, key)) return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return value;
+}
+
+/** Whether the claims call this person an operator. A role list is an array of strings, or one string. */
+function saysOperator(claims: Record<string, unknown>, operatorClaim: OidcOptions["operatorClaim"]): boolean {
+  const found = operatorClaim ? [claimAt(claims, operatorClaim.path)] : [claims.roles, claims.groups];
+  const roles = found.flatMap((value) => (Array.isArray(value) ? value : typeof value === "string" ? [value] : []));
+  return roles.includes(operatorClaim?.value ?? "operator");
 }
 
 /** Authorization-code flow with PKCE against any OpenID Connect issuer. */
@@ -108,12 +133,11 @@ export function oidcProvider(options: OidcOptions): AuthProvider {
       // The two must be about one person (OpenID Connect Core 5.3.2), or userinfo's answer is not used.
       const claims = typeof fromToken.sub === "string" && typeof fromUserinfo.sub === "string" && fromToken.sub !== fromUserinfo.sub ? fromToken : { ...fromToken, ...fromUserinfo };
       if (typeof claims.sub !== "string" || !claims.sub) throw userinfoError instanceof Error ? userinfoError : new Error("OIDC sign-in named nobody: no sub in the ID token or userinfo");
-      const roles = [claims.roles, claims.groups].flatMap((value) => (Array.isArray(value) ? value : []));
       const identity: Identity = {
         userId: String(claims.sub),
         name: String(claims.name ?? claims.preferred_username ?? claims.email ?? claims.sub),
         email: typeof claims.email === "string" ? claims.email : null,
-        role: roles.includes(options.operatorRole ?? "operator") ? "operator" : "user",
+        role: saysOperator(claims, options.operatorClaim) ? "operator" : "user",
       };
       const signedInAt = fromToken.auth_time;
       return { identity, authenticatedAt: typeof signedInAt === "number" && Number.isFinite(signedInAt) ? signedInAt : null };

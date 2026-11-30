@@ -14,5 +14,9 @@
   "signer": {
     "repo": "livepeer/node",
     "ref": "eee09c41f46d64a34bfd9ed3c9cb649536490f13"
+  },
+  "identity": {
+    "image": "quay.io/keycloak/keycloak",
+    "version": "26.8.2"
   }
 }

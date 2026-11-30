@@ -18,6 +18,8 @@ const pins = {
   PROVIDER_REF: config.provider.ref,
   SIGNER_REPO: repository(config.signer.repo),
   SIGNER_REF: config.signer.ref,
+  IDENTITY_IMAGE: config.identity.image,
+  IDENTITY_VERSION: config.identity.version,
 };
 
 for (const [name, value] of Object.entries(pins)) {

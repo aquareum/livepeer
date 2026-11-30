@@ -22,7 +22,7 @@ export async function authProvider(): Promise<AuthProvider> {
   const auth = (await instance()).auth;
   if (auth?.provider === "oidc" && auth.oidc) {
     const secret = env("OIDC_CLIENT_SECRET");
-    return oidcProvider({ issuer: auth.oidc.issuer, clientId: auth.oidc.clientId, ...(auth.oidc.methodParam ? { methodParam: auth.oidc.methodParam } : {}), ...(secret ? { clientSecret: secret } : {}) });
+    return oidcProvider({ issuer: auth.oidc.issuer, clientId: auth.oidc.clientId, ...(auth.oidc.methodParam ? { methodParam: auth.oidc.methodParam } : {}), ...(auth.oidc.operatorClaim ? { operatorClaim: auth.oidc.operatorClaim } : {}), ...(secret ? { clientSecret: secret } : {}) });
   }
   if (!isDev && !mockMode()) {
     throw new Error('auth.provider is "mock", which is only available in development or with MOCK_ONLY=1.');

@@ -42,7 +42,7 @@ surfaces { app, console, api, mcp, mobile }                     booleans; mobile
 mobile { ios { bundleId, minimumVersion }, android { applicationId, minimumVersion } }   the apps built for it
 capabilities { allow: string[], block: string[] }               glob rules on discovered app names
 capabilityOverrides { [app]: { surfaces?, enabled?, label? } }
-auth { provider: "mock" | "oidc", oidc { issuer, clientId } , signUp: "open" | "invite" | "closed" }
+auth { provider: "mock" | "oidc", oidc { issuer, clientId, methodParam, operatorClaim { path, value } }, signUp: "open" | "invite" | "closed" }
 payments { provider: "batteries" | "pymthouse" | "mock" }
 pricing { markup: { default: number, perApp: { [app]: number } }, creditsPerUsd: number }
 content { characters: boolean, adultContent: boolean }
