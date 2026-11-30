@@ -148,3 +148,22 @@ people in through it. What was done, what a person has to do, and what was check
   cost of one failed deploy before the password is set. And the variable is harmless to leave once a
   permanent admin has replaced the temporary one.
 
+
+### Slice 4, the proof (30 November 2026)
+
+On the project's own instance, with no hosted provider anywhere in the path.
+
+| Part | What ran it |
+| --- | --- |
+| Sign-in | Keycloak 26.8.2, the `identity` service on the instance's Railway project |
+| Jobs | The engine on its `releases/m4` line, in its `both` role |
+| Payments | Clearinghouse Batteries and the livepeer/node remote signer, with the instance's own wallet |
+
+- The project owner registered in Keycloak with an email and a password and came back as a new person.
+- At that sign-in the instance issued the person an engine key and an allocation of $2 from its grant.
+- The owner then sent chat messages from the app. The engine recorded four jobs for that person between
+  18:44 and 18:45 UTC, all `succeeded`, on the app `anlivepeer/chat/gemma4-26b`, each with a cost record.
+- The person's allocation shows $0.00048 spent of $2. The grant's spend rose by the same amount.
+
+Read from the engine with the reader token. The console's own view of those jobs and costs was the
+owner's to look at and was not checked here.
