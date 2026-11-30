@@ -23,7 +23,8 @@ small follow-up, not part of this work.
 ## 2. What changes on the wire
 
 Compared from the engine's own `docs/generated/openapi.json` at the two commits: 31 operations become 54,
-with 40 added, 17 removed and 20 schemas changed.
+with 40 added, 17 removed and 20 schemas changed. The engine itself serves two more than that file
+(`docs/research/engine.md` 0.2).
 
 ### 2.1 Routes the app calls
 
@@ -219,7 +220,8 @@ at mobile width, reviewed against `docs/design-brief.md`.
   `connect-engine` through Compose.
 - Screenshot files for `docs/screenshots/`. The changed screens were looked at in a browser in the dark
   theme at desktop width only.
-- A full rewrite of `docs/research/engine.md` for the new line. It carries a note at the top for now.
+- `docs/research/engine.md` was rewritten for the new line on 29 November 2026, from a throwaway engine at
+  the pin. Its section 9 item 13 is a fault in our client that the rewrite found.
 
 **Worth knowing for later.** The engine now has a `work` role that pays through a clearinghouse someone
 else runs (`LPB_CLEARINGHOUSE_URL`, a tenant admin key and a tenant id). An instance set up that way runs
