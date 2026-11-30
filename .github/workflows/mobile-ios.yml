@@ -193,9 +193,16 @@ jobs:
             esac
             sleep 5
           done
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$RUNNER_TEMP"
+          # A Mac whose simulator is booting can fail to reach GitHub, so a download is tried again.
+          download="$RUNNER_TEMP/download-$1"
+          tries=0
+          until rm -rf "$download" && gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$download"; do
+            tries=$((tries + 1))
+            [ "$tries" -lt 10 ] || exit 1
+            sleep 5
+          done
           mkdir "$RUNNER_TEMP/$1"
-          tar -xzf "$RUNNER_TEMP/$1.tgz" -C "$RUNNER_TEMP/$1"
+          tar -xzf "$download/$1.tgz" -C "$RUNNER_TEMP/$1"
           EOF
           bash "$RUNNER_TEMP/fetch.sh" instance "Mock-only instance"
       - name: Start the instance
