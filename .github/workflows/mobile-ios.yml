@@ -101,15 +101,13 @@ jobs:
           retention-days: 1
 
   test:
-    name: Tests (${{ matrix.name }}, ${{ matrix.priority }})
+    name: Tests (${{ matrix.name }})
     if: *wanted
     runs-on: xcode-27
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        priority: [plain, raised]
-        name: ["unit, studio and workspaces", "everything else"]
         # The second takes everything the first doesn't, so a new test always runs.
         include:
           - name: unit, studio and workspaces
@@ -128,7 +126,7 @@ jobs:
       # An iPhone's simulator starts everything a phone does. On this Mac that's a boot of minutes and a load average
       # past 500 that outlasts the tests, most of it widgets, Health, Siri and the log they all write to. So the
       # device is prepared once: those services are switched off in it (launchd keeps that in the device's data), it's
-      # left to settle, and its data is cached. A run puts that back and boots it in about a minute. `simctl boot
+      # left to settle, and its data is cached. A run puts that back before it boots. `simctl boot
       # --disabledJob` looks like the way to do this, but the services start all the same.
       #
       # A pull request reads the copy the daily run on main keeps. With none, because the runner image brought a new
@@ -147,9 +145,6 @@ jobs:
         with:
           path: ${{ env.SIMULATOR_DATA }}
           key: ${{ env.SIMULATOR_KEY }}
-      - name: Raise priority
-        if: matrix.priority == 'raised'
-        run: sudo renice -n -15 -p $(pgrep -f Runner.Worker) $(pgrep -f Runner.Listener) $$ || true
       # Spotlight on the Mac indexes everything the job writes.
       - name: Switch off Spotlight
         run: sudo mdutil -a -i off > /dev/null
