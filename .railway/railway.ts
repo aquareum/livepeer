@@ -5,6 +5,10 @@
 //   LIVEPEER_NETWORK=1 railway config apply  # the same, with the engine, discovery and payment services
 //   LIVEPEER_NETWORK=1 LIVEPEER_APP_ENGINE=1 railway config apply
 //                                            # and the app reads from the engine, once it has its engine keys
+//   LIVEPEER_IDENTITY=1 railway config apply # with the instance's own sign-in (Keycloak), beside any of the above
+//
+// Each flag adds services, and an apply without a flag that was used before plans to delete what it added,
+// volumes included. Read the plan first, and keep the flags an instance was made with.
 //
 // The instance's own config (its name, domain, sign-in, features) lives in Railway, as the app's
 // INSTANCE_CONFIG_JSON, and this file keeps whatever is there. Until it is set the app runs the built-in
@@ -30,6 +34,9 @@ const network = process.env.LIVEPEER_NETWORK === "1";
 // The app stays on sample data until the instance has its place on the engine (`ENGINE_ADMIN_TOKEN` and
 // `ENGINE_READER_TOKEN` set on the app), so starting the network services changes nothing people see.
 const appOnEngine = network && process.env.LIVEPEER_APP_ENGINE === "1";
+// The instance's own sign-in (docs/sign-in-keycloak.md). The app is pointed at it in INSTANCE_CONFIG_JSON,
+// once the service has its address.
+const identity = process.env.LIVEPEER_IDENTITY === "1";
 // Where the volumes live. Railway put the first ones in its default region; moving a volume is destructive,
 // so the file names the region it is in.
 const region = process.env.LIVEPEER_RAILWAY_REGION ?? "us-west2";
@@ -74,7 +81,35 @@ export default defineRailway(() => {
     },
   });
 
-  if (!network) return project("livepeer", { resources: [db, media, app] });
+  // Keycloak with the instance's realm built in (deploy/images/identity). It keeps its records in a database
+  // of its own, `keycloak`, on the instance's Postgres, which is made once by hand (docs/railway.md). Its
+  // address is asked for with `railway domain --service identity`, like the app's. The admin password is the
+  // person's to set. The realm reads the app's address, the name and the client secret once, when it is made.
+  const own = identity
+    ? [
+        service("identity", {
+          source: image(`${registry}/livepeer-identity:${pins.identity.version}`),
+          healthcheck: "/identity/realms/livepeer/.well-known/openid-configuration",
+          env: {
+            PORT: "8080",
+            KC_HTTP_PORT: "8080",
+            KC_HOSTNAME: "https://${{RAILWAY_PUBLIC_DOMAIN}}/identity",
+            KC_DB_URL: "jdbc:postgresql://${{db.PGHOST}}:${{db.PGPORT}}/keycloak",
+            KC_DB_USERNAME: "${{db.PGUSER}}",
+            KC_DB_PASSWORD: "${{db.PGPASSWORD}}",
+            KC_BOOTSTRAP_ADMIN_USERNAME: "admin",
+            KC_BOOTSTRAP_ADMIN_PASSWORD: preserve(),
+            IDENTITY_NAME: process.env.LIVEPEER_IDENTITY_NAME ?? "Livepeer",
+            APP_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}",
+            // The client secret the realm is made with. The app is given the same value when it is pointed here,
+            // so an instance that signs in some other way today keeps doing so until then.
+            OIDC_CLIENT_SECRET: preserve(),
+          },
+        }),
+      ]
+    : [];
+
+  if (!network) return project("livepeer", { resources: [db, media, app, ...own] });
 
   // Clearinghouse Batteries and the signer in one container (deploy/images/paid). Every value is a secret.
   const paidState = volume("paid-state", { region, sizeMB: 1024 });
@@ -121,6 +156,6 @@ export default defineRailway(() => {
   });
 
   return project("livepeer", {
-    resources: [db, media, app, paidState, paid, discovery, engineData, engine],
+    resources: [db, media, app, ...own, paidState, paid, discovery, engineData, engine],
   });
 });

@@ -123,3 +123,14 @@ it means a public instance should have its owner before its address is shared.
 bundle's own sign-in and is the agent's alone, with another provider as the alternative, and PymtHouse is
 one example among several. `README.md` and `AGENTS.md` name the flag. `docs/railway.md` waits for slice 3,
 when there is something true to say about Railway.
+
+### Slice 3, Railway (30 November 2026)
+
+`.railway/railway.ts` runs the service behind `LIVEPEER_IDENTITY=1`, and the project's own instance signs
+people in through it. What was done, what a person has to do, and what was checked are in
+`docs/railway.md`, "Slice 6". Two things differ from the plan.
+
+- The identity service holds its own copy of the client secret, and the app is given the same value when
+  it is pointed there. Reading the app's would have made the realm with the secret of whatever provider
+  the instance used before.
+- Keycloak's database is made by hand on Railway. In the Compose bundle a one-shot service makes it.
