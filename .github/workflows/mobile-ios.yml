@@ -177,6 +177,13 @@ jobs:
         with:
           path: ${{ env.SIMULATOR_DATA }}
           key: ${{ env.SIMULATOR_KEY }}
+      # On its own, while the build runs. Anything that shares the Mac with a boot takes minutes instead of seconds.
+      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
+      # whole screen on every frame, and the runner has little to draw it with.
+      - name: Boot the simulator, with Reduce Motion on
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" -b > /dev/null
+          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
       # The unit tests read their fixtures from where they were compiled.
       - uses: actions/checkout@v4
         with:
@@ -193,7 +200,7 @@ jobs:
             esac
             sleep 5
           done
-          # A Mac whose simulator is booting can fail to reach GitHub, so a download is tried again.
+          # A Mac whose simulator has just booted can fail to reach GitHub, so a download is tried again.
           download="$RUNNER_TEMP/download-$1"
           tries=0
           until rm -rf "$download" && gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$download"; do
@@ -214,17 +221,8 @@ jobs:
         run: |
           SESSION_SECRET="$(openssl rand -hex 32)" nohup node apps/web/server.js > "$RUNNER_TEMP/instance.log" 2>&1 &
           curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
-      # It boots while the build finishes.
-      - name: Boot the simulator
-        run: xcrun simctl boot "$SIMULATOR"
       - name: Fetch the app and its tests
         run: bash "$RUNNER_TEMP/fetch.sh" tests Build
-      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
-      # whole screen on every frame, and the runner has little to draw it with.
-      - name: Wait for the simulator, and turn on Reduce Motion
-        run: |
-          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
-          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
       # Nothing keeps the result bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute).
       - name: Test
         run: >-
