@@ -600,7 +600,8 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
   are ready. Doing it all on one small Mac took 9 to 19 minutes, since the simulator alone can fill it. The
   simulator starts from a cached copy with the services no test uses switched off, which is why the daily run on
   main matters. Without a copy, after the runner image changes, a pull request tests on the device as it comes
-  until the next daily or manual run prepares one. A run with the copy takes about 7 minutes.
+  until the next daily or manual run prepares one. A run with the copy takes 7 to 10 minutes
+  once it has its Macs; GitHub is sometimes short of them, and cancels a job that gets none for 15 minutes.
 
 ### Slice 6: Settings (20 November 2026)
 
