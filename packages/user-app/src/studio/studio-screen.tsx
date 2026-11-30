@@ -99,16 +99,17 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   );
 
   // Takes a newer reading of a generation. One that ended costing less than was quoted gives the rest back.
+  const known = useRef(generations);
+  known.current = generations;
   const settle = useCallback(
     (updates: ReadonlyArray<Generation | null>) => {
-      setGenerations((current) =>
-        current.map((entry) => {
-          const update = updates.find((candidate) => candidate?.id === entry.id);
-          if (!update) return entry;
-          if (!entry.credits_final && update.credits_final && update.credits_charged < entry.credits_charged) add(entry.credits_charged - update.credits_charged);
-          return update;
-        }),
-      );
+      const fresh = updates.filter((update): update is Generation => update !== null);
+      const back = fresh.reduce((total, update) => {
+        const before = known.current.find((entry) => entry.id === update.id);
+        return before && !before.credits_final && update.credits_final ? total + Math.max(0, before.credits_charged - update.credits_charged) : total;
+      }, 0);
+      if (back > 0) add(back);
+      setGenerations((current) => current.map((entry) => fresh.find((update) => update.id === entry.id) ?? entry));
     },
     [add],
   );

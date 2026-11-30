@@ -178,9 +178,9 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
                 <span className="text-right font-mono text-[11px] tabular-nums text-white/80">{percent === null ? clock(elapsed) : `${percent}%`}</span>
               </div>
               {generation.state === "running" && generation.typical_seconds !== null ? (
-                <span className="text-[11px] text-white/70">Usually about {generation.typical_seconds} seconds. It can’t be stopped now.</span>
+                <span className="text-[11px] text-white/70">About {generation.typical_seconds} seconds. It can’t be stopped now.</span>
               ) : generation.state === "queued" && onCancel ? (
-                <span className="text-[11px] text-white/70">Waiting for a runner. Cancelling now costs nothing.</span>
+                <span className="text-[11px] text-white/70">Cancelling now costs nothing.</span>
               ) : null}
             </div>
           </>

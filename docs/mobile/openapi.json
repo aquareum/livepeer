@@ -1028,7 +1028,7 @@
     "/generations/quote": {
       "get": {
         "operationId": "quote_generation",
-        "summary": "What one result of a generation would cost in credits, before starting it.",
+        "summary": "What one result of a generation would cost in credits, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
         "security": [],
         "parameters": [
           {
@@ -1103,7 +1103,7 @@
     "/generations": {
       "post": {
         "operationId": "create_generation",
-        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused with insufficient_credits when the balance doesn't cover it and too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1213,12 +1213,111 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "list_generations",
+        "summary": "List the account's generations, newest first. Pass open to list only those still waiting or being made, which is how a client finds work it started before it was closed.",
+        "parameters": [
+          {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only those still waiting or being made"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Generation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/generations/{id}": {
       "get": {
         "operationId": "get_generation",
-        "summary": "Check a generation's state and progress.",
+        "summary": "Check a generation. It is queued, then running, then succeeded with the library item it became (media_id) or failed with why (failure). progress is null unless whoever runs the job reports it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generation id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/generations/{id}/cancel": {
+      "post": {
+        "operationId": "cancel_generation",
+        "summary": "Cancel a generation that is still waiting. Nothing is charged. One that is already being made can't be stopped and answers 409 already_started.",
         "parameters": [
           {
             "name": "id",
@@ -4852,7 +4951,18 @@
             "$ref": "#/components/schemas/GenerationState"
           },
           "progress": {
-            "type": "number"
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "How far along it is, from 0 to 1, when whoever runs it says. The engine doesn't, so this is null."
+          },
+          "typical_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "How long a job like this usually takes once it starts, in seconds, when that is known."
           },
           "request": {
             "$ref": "#/components/schemas/GenerationRequest",
@@ -4866,7 +4976,29 @@
             "description": "The request's inputs, each with its title and still. Empty for a job made from words alone."
           },
           "credits_charged": {
-            "type": "number"
+            "type": "number",
+            "description": "What it costs: the quote while it is in flight, and what was really charged once `credits_final`."
+          },
+          "credits_final": {
+            "type": "boolean"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the state is `failed`. A cancelled job is a failed one whose code is `cancelled`."
+          },
+          "media_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library item it became, once it has succeeded and been kept."
           },
           "created_at": {
             "type": "string"
@@ -4879,14 +5011,18 @@
           "id",
           "state",
           "progress",
+          "typical_seconds",
           "request",
           "inputs",
           "credits_charged",
+          "credits_final",
+          "failure",
+          "media_id",
           "created_at",
           "artwork"
         ],
         "additionalProperties": false,
-        "description": "An async generation job. Mocked: the engine's async jobs return 501 today."
+        "description": "An async generation job, as the instance follows it (docs/generation.md)."
       },
       "GenerationState": {
         "type": "string",
@@ -5026,6 +5162,38 @@
           "reference",
           "source"
         ]
+      },
+      "GenerationFailure": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/GenerationFailureCode"
+          },
+          "message": {
+            "type": "string",
+            "description": "One sentence for the person, saying what happened and whether it cost anything."
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "GenerationFailureCode": {
+        "type": "string",
+        "enum": [
+          "cancelled",
+          "no_capacity",
+          "not_available",
+          "insufficient_credits",
+          "account_paused",
+          "failed",
+          "result_too_large",
+          "result_lost",
+          "outcome_unknown"
+        ],
+        "description": "Why a generation didn't finish, in words a tile can branch on. `cancelled` is the person's own doing and cost nothing; `outcome_unknown` is a job that may have been paid for and whose end nobody saw."
       },
       "Grant": {
         "type": "object",
@@ -6671,10 +6839,20 @@
         "properties": {
           "credits": {
             "type": "number"
+          },
+          "approximate": {
+            "type": "boolean",
+            "description": "The price is an estimate: the capability is charged by the time it takes."
+          },
+          "affordable": {
+            "type": "boolean",
+            "description": "Whether the account's balance covers it now."
           }
         },
         "required": [
-          "credits"
+          "credits",
+          "approximate",
+          "affordable"
         ],
         "additionalProperties": false,
         "description": "What one result of a draft would cost."
