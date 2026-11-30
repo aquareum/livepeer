@@ -146,6 +146,8 @@ The real response wins over the mock, so the mock and its tests change to these 
 ## 5. Starting a job
 
 1. Check the capability is offered and its inputs are allowed and in the caller's library (as today).
+   The engine doesn't check at submit that an app exists, so a wrong name would wait the queue's hour.
+   The instance therefore refuses any app that is not in the current offerings before it submits.
 2. Find the runner's wire profile. The offering doesn't carry it (R1), so the server reads the runner's
    description with the reader token, as it already does for model names (`describeApps`).
 3. Look the profile up in a small table in the API client, `generation/profiles.ts`. Each entry knows
