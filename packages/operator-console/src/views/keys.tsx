@@ -5,9 +5,10 @@ import { Button, Chip, Field, Input, Sheet } from "@livepeer/ui";
 import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import { dateTime } from "../components/format";
+
 import { ConsolePage, Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
 export interface KeysViewProps {
@@ -73,7 +74,7 @@ export function KeysView({ keys: initial, issue, revoke, sources }: KeysViewProp
             { key: "kind", header: "Kind", cell: (key) => KIND_LABEL[key.kind], mono: true },
             { key: "actor", header: "Account", cell: (key) => key.actor_id, mono: true, wide: true },
             { key: "status", header: "Status", cell: (key) => <Status value={key.revoked_at ? "revoked" : "active"} /> },
-            { key: "created", header: "Created", cell: (key) => dateTime(key.created_at), mono: true, align: "right", wide: true },
+            { key: "created", header: "Created", cell: (key) => <When at={key.created_at} />, mono: true, align: "right", wide: true },
             ...(can("manage_keys") ? [{ key: "act", header: "", align: "right" as const, cell: (key: AccessKey) => (key.revoked_at ? null : <Button size="sm" variant="ghost" onClick={() => setRevoking(key)}>Revoke</Button>) }] : []),
           ]}
         />

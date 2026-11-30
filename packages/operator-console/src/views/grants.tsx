@@ -6,9 +6,10 @@ import { Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
-import { dateTime, usd } from "../components/format";
+import { usd } from "../components/format";
 import { ConsolePage, GapNote, Panel } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
 export interface GrantsViewProps {
@@ -134,7 +135,7 @@ export function GrantsView({ grants: initial, unavailable, create, fund, canCrea
             { key: "allocated", header: "Allocated", cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right" },
             { key: "spent", header: "Spent", cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
             { key: "free", header: "Unallocated", cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.allocated.amount)), mono: true, align: "right", wide: true },
-            { key: "created", header: "Created", cell: (grant) => (grant.created_at ? dateTime(grant.created_at) : "—"), mono: true, align: "right", wide: true },
+            { key: "created", header: "Created", cell: (grant) => (grant.created_at ? <When at={grant.created_at} /> : "—"), mono: true, align: "right", wide: true },
             ...(can("manage_grants") && canFund ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>Add funding</Button> }] : []),
           ]}
         />

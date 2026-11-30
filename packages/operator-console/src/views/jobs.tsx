@@ -5,8 +5,9 @@ import { Button, Chip } from "@livepeer/ui";
 import { ChevronRight, RotateCw } from "lucide-react";
 import { Fragment, useState } from "react";
 
-import { dateTime, host, label } from "../components/format";
-import { ConsolePage, Status } from "../components/parts";
+import { host, label } from "../components/format";
+import { ConsolePage, JobStatus, wasPaid } from "../components/parts";
+import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
 export interface JobsViewProps {
@@ -80,14 +81,19 @@ export function JobsView({ jobs: initial, names, retry, sources }: JobsViewProps
                       </td>
                       <td className="h-10 px-3">{label(job.app)}</td>
                       <td className="hidden h-10 px-3 md:table-cell">{(names[job.actor_id] ?? job.actor_id)}</td>
-                      <td className="h-10 px-3"><Status value={job.state} /></td>
+                      <td className="h-10 px-3"><JobStatus job={job} /></td>
                       <td className="hidden h-10 px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{duration(job)}</td>
-                      <td className="h-10 whitespace-nowrap px-3 pr-4 text-right font-mono text-[12px] text-muted-foreground">{dateTime(job.created_at)}</td>
+                      <td className="h-10 whitespace-nowrap px-3 pr-4 text-right font-mono text-[12px] text-muted-foreground"><When at={job.created_at} /></td>
                     </tr>
                     {expanded ? (
                       <tr className="bg-muted">
                         <td colSpan={6} className="px-4 py-3">
                           <p className="font-mono text-[11px] text-subtle-foreground">{job.id} · {job.app} · {job.mode}</p>
+                          {job.state === "uncertain" ? (
+                            <p className="mt-2 max-w-[80ch] text-[13px] text-foreground">
+                              {wasPaid(job) ? "A runner was paid, and no answer came back." : "A payment may have been sent, and no answer came back."} The work may have been done. The engine doesn’t run it again by itself, so it can’t pay twice.
+                            </p>
+                          ) : null}
                           {job.failure ? (
                             <p className="mt-2 text-[13px] text-destructive">
                               {job.failure.kind}: {job.failure.message}

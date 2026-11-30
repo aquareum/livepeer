@@ -1,4 +1,4 @@
-import type { DataSource } from "@livepeer/api-client";
+import type { DataSource, EngineJob } from "@livepeer/api-client";
 import { Badge, cn, Tooltip } from "@livepeer/ui";
 import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
@@ -108,6 +108,15 @@ const STATUS_TONE: Record<string, "neutral" | "live" | "warn"> = {
 export function Status({ value }: { value: string }) {
   return <Badge tone={STATUS_TONE[value] ?? "neutral"}>{value.replace(/_/g, " ")}</Badge>;
 }
+
+/** Where a job stands. `uncertain` is the engine's word for one it can't say the end of, which is said in full. */
+export function JobStatus({ job }: { job: Pick<EngineJob, "state" | "attempts"> }) {
+  if (job.state !== "uncertain") return <Status value={job.state} />;
+  return <Badge tone="warn" className="whitespace-nowrap">{wasPaid(job) ? "paid, no result" : "outcome not known"}</Badge>;
+}
+
+/** Whether any runner was paid for a job. */
+export const wasPaid = (job: Pick<EngineJob, "attempts">): boolean => job.attempts.some((attempt) => attempt.payment_sent);
 
 /** A short notice inside a view, such as why a panel is empty. Page-wide caveats go in ConsolePage's note. */
 export function GapNote({ children, className }: { children: ReactNode; className?: string }) {

@@ -4,9 +4,10 @@ import type { CharacterReport, ReportReason } from "@livepeer/api-client";
 import { Button, Sheet } from "@livepeer/ui";
 import { useState } from "react";
 
-import { dateTime } from "../components/format";
+
 import { ConsolePage, GapNote, Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
 export interface ReportsViewProps {
@@ -68,7 +69,7 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
             { key: "character", header: "Character", cell: character },
             { key: "reason", header: "Reason", cell: (report) => REASON_LABEL[report.reason] },
             { key: "note", header: "Their words", cell: (report) => report.note ?? <span className="text-subtle-foreground">—</span>, wide: true },
-            { key: "created", header: "Reported", cell: (report) => dateTime(report.created_at), mono: true, align: "right", wide: true },
+            { key: "created", header: "Reported", cell: (report) => <When at={report.created_at} />, mono: true, align: "right", wide: true },
             ...(can("resolve_report") ? [{
               key: "act",
               header: "",
@@ -93,7 +94,7 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
             columns={[
               { key: "character", header: "Character", cell: character },
               { key: "reason", header: "Reason", cell: (report) => REASON_LABEL[report.reason] },
-              { key: "created", header: "Reported", cell: (report) => dateTime(report.created_at), mono: true, wide: true },
+              { key: "created", header: "Reported", cell: (report) => <When at={report.created_at} />, mono: true, wide: true },
               { key: "state", header: "Decision", align: "right", cell: (report) => <Status value={STATE_LABEL[report.state]} /> },
             ]}
           />

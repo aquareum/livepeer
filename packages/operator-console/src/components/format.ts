@@ -6,8 +6,9 @@ export const usd = (value: number | string | null | undefined, digits = 2): stri
 
 export const count = (value: number): string => new Intl.NumberFormat("en").format(value);
 
-export const dateTime = (value: string | null | undefined): string =>
-  value ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : "—";
+/** In the zone given, or where this runs. On a page use `When`, which knows where the reader is. */
+export const dateTime = (value: string | null | undefined, timeZone?: string): string =>
+  value ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", ...(timeZone ? { timeZone } : {}) }).format(new Date(value)) : "—";
 
 export function ago(value: string | null | undefined, now = Date.now()): string {
   if (!value) return "never";

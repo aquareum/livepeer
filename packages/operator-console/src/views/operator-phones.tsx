@@ -4,9 +4,10 @@ import type { OperatorPhone } from "@livepeer/api-client";
 import { Badge, Button, Sheet } from "@livepeer/ui";
 import { useEffect, useState } from "react";
 
-import { ago, dateTime, day } from "../components/format";
+import { ago, day } from "../components/format";
 import { Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
 export interface OperatorPhonesProps {
@@ -108,10 +109,10 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
               ),
             },
             { key: "person", header: "Operator", cell: (phone) => phone.user_name },
-            { key: "added", header: "Added", cell: (phone) => dateTime(phone.created_at), mono: true, wide: true },
+            { key: "added", header: "Added", cell: (phone) => <When at={phone.created_at} />, mono: true, wide: true },
             { key: "used", header: "Last used", cell: (phone) => <Ago at={phone.last_used_at} />, mono: true },
             { key: "unlocked", header: "Last unlocked", cell: (phone) => (phone.last_unlocked_at ? <Ago at={phone.last_unlocked_at} /> : "never"), mono: true, wide: true },
-            { key: "expires", header: "Signs in again", cell: (phone) => dateTime(phone.expires_at), mono: true, wide: true },
+            { key: "expires", header: "Signs in again", cell: (phone) => <When at={phone.expires_at} />, mono: true, wide: true },
             { key: "alerts", header: "Alerts", cell: (phone) => <Alerts phone={phone} />, wide: true },
             { key: "act", header: "", align: "right", cell: (phone) => (anyones || phone.user_id === me ? <Button size="sm" variant="ghost" onClick={() => setAsking(phone)}>Revoke</Button> : null) },
           ]}
