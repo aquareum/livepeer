@@ -20,5 +20,8 @@ export class NotAvailable extends Error {
   }
 }
 
+/** What the agent says when nothing on the network can answer. */
+export const NO_CHAT = "Chat isn't available right now: no language model is being offered. Nothing was made or charged. Try again later.";
+
 /** How many generations one account may have waiting or being made at once (docs/generation.md, G9). */
 export const OPEN_GENERATIONS_LIMIT = 4;

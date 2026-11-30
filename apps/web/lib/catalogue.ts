@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Offering } from "@livepeer/api-client";
+import { hasLanguageModel, type AgentModel, type Offering, type Sourced } from "@livepeer/api-client";
 import { capabilitiesFor, filterCapabilities, placeCapability, type Surface } from "@livepeer/config";
 import type { CatalogueEntry } from "@livepeer/user-app";
 
@@ -37,6 +37,14 @@ export async function catalogue(offerings: Offering[]): Promise<CatalogueEntry[]
 export async function composerOfferings(offerings: Offering[]): Promise<Offering[]> {
   const { capabilities } = await instance();
   return capabilitiesFor("chat", filterCapabilities(offerings, capabilities), capabilities?.overrides);
+}
+
+/**
+ * Whether the agent has nobody to answer it. Only the live agent needs a language model on offer; the mock one
+ * answers by itself.
+ */
+export function chatUnavailable(agentModels: Sourced<AgentModel[]>, offerings: Offering[]): boolean {
+  return agentModels.source === "live" && !hasLanguageModel(offerings);
 }
 
 /** Capabilities offered as actions on existing media. */

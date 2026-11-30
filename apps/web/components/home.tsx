@@ -11,6 +11,7 @@ export interface HomeProps {
   starters: PromptStarter[];
   offerings: Offering[];
   agentModels: AgentModel[];
+  chatUnavailable: boolean;
   signedIn: boolean;
   /** Whether the instance has characters switched on. */
   characters: boolean;

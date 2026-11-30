@@ -269,7 +269,7 @@ describe("conversations (the language model decides)", () => {
   });
 
   it("shows the model the conversation so far, in the form it answers in", async () => {
-    const jobs = engine("ask\nShould that be a picture or a video?");
+    const jobs = engine("ask\nShould that be a picture or a video?", ["chat", "blueclaw/chat/qwen3.8-27b"]);
     const client = createApiClient(live);
     const created = (await client.createConversation(input("A lighthouse at dusk"))).data;
     expect((await settled(client, created.id, 1)).text).toBe("Should that be a picture or a video?");
@@ -315,6 +315,35 @@ describe("conversations (the language model decides)", () => {
     const agent = await settled(client, created.id, 1);
     expect(agent).toMatchObject({ state: "done", generation_ids: [] });
     expect(agent.text).toMatch(/didn't answer, so I haven't made anything/);
+  });
+
+  it("submits no job, and says chat isn't available, when nothing on the network can answer", async () => {
+    const jobs = engine("reply\nunused", ["text-to-image"]);
+    const client = createApiClient(live);
+    const created = (await client.createConversation(input("What aspect ratio suits a phone?"))).data;
+    const agent = await settled(client, created.id, 1);
+    expect(agent).toMatchObject({ state: "done", generation_ids: [], steps: [{ detail: "No model is available to run the agent." }] });
+    expect(agent.text).toMatch(/^Chat isn't available right now/);
+    expect(jobs).toHaveLength(0);
+  });
+
+  it("answers again in the same conversation once a model is back", async () => {
+    engine("reply\nunused", []);
+    const client = createApiClient(live);
+    const created = (await client.createConversation(input("What aspect ratio suits a phone?"))).data;
+    await settled(client, created.id, 1);
+    const jobs = engine("reply\n9:16.", ["blueclaw/chat/qwen3.8-27b"]);
+    await client.sendMessage(created.id, input("And now?"));
+    expect((await settled(client, created.id, 3)).text).toBe("9:16.");
+    expect(jobs[0]?.body.app).toBe("blueclaw/chat/qwen3.8-27b");
+  });
+
+  it("says so when the model that was picked has gone, and doesn't use another", async () => {
+    const jobs = engine("reply\nunused");
+    const client = createApiClient(live);
+    const created = (await client.createConversation({ ...input("What aspect ratio suits a phone?"), agent_model: "blueclaw/chat/qwen3.8-27b" })).data;
+    expect((await settled(client, created.id, 1)).text).toMatch(/That model isn't available right now/);
+    expect(jobs).toHaveLength(0);
   });
 
   it("doesn't ask the model about what was attached or cast: that already says what to make", async () => {
