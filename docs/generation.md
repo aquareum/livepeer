@@ -517,9 +517,15 @@ fault looks to be the runner's, and its operator has been written a report to se
   reader token and the cancel the admin token. A viewer saw no Cancel, a member did, and a member made a viewer with
   the sheet open was refused by the server. Both phones were built and run against the mock-only instance as a
   viewer, in dark and light. Android's unit tests and iOS's 88 pass.
-- **Not checked.** A real engine's queue, cancel or cost through the console, and the Railway instance. Given-back
-  fees and uncollected results were seen only as mock data; the stores behind them are tested on Postgres and in
-  memory. The new alert arriving on a phone, and its line on a phone's Status, are covered by tests and were not
+- **Checked on the engine's own code, unpaid.** The engine at the pin was then run over its own test fakes, with no
+  signer, no wallet and no network, and the whole web app against it. The queue and its age, a job 23 minutes old in
+  what needs attention, an operator's cancel, losing the race to a worker, each cost class, a result held,
+  one too large and one lost, and the uncertain filter with its fee all read as above. The reader token was refused a
+  cancel (403) and the admin token a result (404). Two fees were given back to the cent, also slice 3's first run on the engine's
+  code, and the uncertain one was not. It found one fault, now fixed. On the Waiting filter, a job a worker had just
+  taken left the list along with the line saying it wasn't cancelled. What came of a cancel is now said above the list.
+- **Not checked.** The Railway instance, and a real runner or payment. Results waiting to be collected were seen only
+  as mock data; the stores behind them are tested on Postgres and in memory. The new alert arriving on a phone, and its line on a phone's Status, are covered by tests and were not
   seen. Android's Alerts page shows no switches without a Firebase project, so the new one was seen on iOS only. The
   phones' existing UI tests were not run here. An owner's and a member's phones were not tried, but nothing new
   there depends on the role.

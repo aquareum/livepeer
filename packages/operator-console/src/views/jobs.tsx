@@ -1,7 +1,7 @@
 "use client";
 
 import { ranMs, wasCancelled, type DataSource, type EngineJob, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
-import { Button, Chip, Sheet } from "@livepeer/ui";
+import { Button, Chip, Sheet, cn } from "@livepeer/ui";
 import { ChevronRight, RotateCw } from "lucide-react";
 import { Fragment, useState, type ComponentType, type ReactNode } from "react";
 
@@ -65,8 +65,8 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
   const [details, setDetails] = useState<Record<string, DetailState>>({});
   const [asking, setAsking] = useState<EngineJob | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  /** What came of a cancel that didn't end the job, said beside the job it was asked of. */
-  const [said, setSaid] = useState<{ id: string; message: string } | null>(null);
+  /** What came of the last cancel. Said above the list, since the job may no longer be in the filter it was cancelled from. */
+  const [said, setSaid] = useState<{ ok: boolean; message: string } | null>(null);
   const fees = new Map((uncertain ?? []).map((entry) => [entry.job.id, entry]));
   const shown =
     filter === "all" ? jobs
@@ -90,15 +90,17 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
 
   const onCancel = async () => {
     if (!asking) return;
-    const { id } = asking;
+    const { id, app } = asking;
+    const whose = `${names[asking.actor_id] ?? asking.actor_id}’s ${label(app).toLowerCase()} job`;
+    setSaid(null);
     setCancelling(true);
     const result = await cancel(id).catch((): CancelJobResult => ({ ok: false, error: "That didn’t reach the engine. Reload to see whether the job is still waiting." }));
     setCancelling(false);
     setAsking(null);
-    if (!result.ok) return setSaid({ id, message: result.error });
+    if (!result.ok) return setSaid({ ok: false, message: `${whose} wasn’t cancelled. ${result.error}` });
     const next = result.job;
     if (next) setJobs((current) => current.map((job) => (job.id === id ? next : job)));
-    setSaid(result.cancelled ? null : { id, message: "It had stopped waiting before this, so it wasn’t cancelled." });
+    setSaid(result.cancelled ? { ok: true, message: `${whose} was cancelled. It cost nothing.` } : { ok: false, message: `${whose} wasn’t cancelled. It had stopped waiting by then.` });
     if (result.cancelled) read(id);
   };
 
@@ -119,6 +121,7 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
           </Chip>
         ))}
       </div>
+      <p role="status" className={cn("text-[13px]", said && "mb-3", said && !said.ok ? "text-destructive" : "text-muted-foreground")}>{said?.message}</p>
       {priced ? (
         <GapNote>
           {uncertain ? "The engine can’t say how these ended, so nothing is given back by itself. Each is yours to decide." : "What these cost couldn’t be read. Reload to try again."}
@@ -191,7 +194,6 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
                               </li>
                             ))}
                           </ol>
-                          {said?.id === job.id ? <p role="status" className="mt-2 text-[13px] text-muted-foreground">{said.message}</p> : null}
                           {can("cancel_job") && job.state === "queued" ? (
                             <Button size="sm" variant="outline" className="mt-3" onClick={() => setAsking(job)}>Cancel</Button>
                           ) : null}

@@ -90,12 +90,12 @@ Reads use `ENGINE_READER_TOKEN`; writes use `ENGINE_ADMIN_TOKEN`.
 
 | Function | Source | Endpoint | Token | Notes |
 |----------|--------|----------|-------|-------|
-| `getEngineHealth` | live | `GET /readyz` | none | Verified against the running engine. `queued_jobs` and `oldest_queued_s` are in the pin's schema; a queue with jobs in it has only been seen on a stand-in engine. |
+| `getEngineHealth` | live | `GET /readyz` | none | Verified against the running engine. `queued_jobs` and `oldest_queued_s` are in the pin's schema; a queue with jobs in it was read from the engine's code at the pin, run over its own fakes, on 1 December 2026. |
 | `listOfferings` | live | `GET /v1/offerings` | none | Verified. The user client lists only what the instance offers (`offers`, from `capabilities.allow`/`block`) and refuses to run anything else (`NotOffered`, 403 `not_offered` on the API); the same holds for `listAgentModels`. |
 | `listJobs` | live | `GET /v1/jobs?limit=` | reader | Verified. No filter by state, app or actor (engine request R4). Of an answer it keeps only `storage` and `expires_at`: its type, size, hash and address are dropped. |
-| `getJobDetail` | live | `GET /v1/jobs/{id}/cost`, and the instance's `generations` row with that `job_id` | reader | What a job cost and what became of it. Only the row's state, failure code and times are read, never the request, the owner or the library item. Run against a stand-in engine. |
-| `listUncertainJobs` | live | `GET /v1/jobs?limit=500`, then `GET /v1/jobs/{id}/cost` for up to 40 of them | reader | One cost read per job, since projections stop at 25 (R4). A cost that can't be read is null. Run against a stand-in engine. |
-| `cancelJob` | live | `POST /v1/jobs/{id}/cancel`; on 409 `job_not_queued`, `GET /v1/jobs/{id}` | admin, and reader for the read back | Owner and Member (`cancel_job`). Run against a stand-in engine, not a real one. |
+| `getJobDetail` | live | `GET /v1/jobs/{id}/cost`, and the instance's `generations` row with that `job_id` | reader | What a job cost and what became of it. Only the row's state, failure code and times are read, never the request, the owner or the library item. Verified unpaid against the engine's code at the pin. |
+| `listUncertainJobs` | live | `GET /v1/jobs?limit=500`, then `GET /v1/jobs/{id}/cost` for up to 40 of them | reader | One cost read per job, since projections stop at 25 (R4). A cost that can't be read is null. Verified unpaid against the engine's code at the pin. |
+| `cancelJob` | live | `POST /v1/jobs/{id}/cancel`; on 409 `job_not_queued`, `GET /v1/jobs/{id}` | admin, and reader for the read back | Owner and Member (`cancel_job`). Verified unpaid against the engine's code at the pin. |
 | `getGenerationTally` | live (the instance's own state) | `generations` and `media_files`, counted | none | Waiting to be collected, lost in 30 days, files and bytes in every library. A finished job counts as waiting when the engine gave it a date to drop it. |
 | `listActors` | live | `GET /v1/clearinghouse/actors` | reader | Verified against the engine at `4b900e4` on 29 November 2026. |
 | `listAccessKeys` | live | `GET /v1/keys` | reader | Verified against the engine at `4b900e4` on 29 November 2026. |
