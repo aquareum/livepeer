@@ -35,7 +35,7 @@ export interface CapabilitiesViewProps {
 
 const SURFACES = ["chat", "studio", "characters", "library", "live"];
 
-function wholesale(offering: Offering): string {
+function networkPrice(offering: Offering): string {
   const low = offering.rate_low?.price_usd;
   if (!low) return "—";
   const perSecond = offering.rate_low?.unit === "seconds";
@@ -103,7 +103,7 @@ export function CapabilitiesView({ rows: initial, defaultMarkup, update, sources
                 <th scope="col" className="h-9 pl-4 pr-3 font-medium">Capability</th>
                 {placing ? <th scope="col" className="hidden h-9 px-3 font-medium lg:table-cell">Appears in</th> : null}
                 <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">Runners</th>
-                <th scope="col" className="h-9 px-3 text-right font-medium">Wholesale</th>
+                <th scope="col" className="h-9 px-3 text-right font-medium">Network price</th>
                 <th scope="col" className="h-9 px-3 text-right font-medium">Markup</th>
                 <th scope="col" className="h-9 pl-3 pr-4 text-right font-medium">Offered</th>
               </tr>
@@ -141,7 +141,7 @@ export function CapabilitiesView({ rows: initial, defaultMarkup, update, sources
                       </div>
                     </td> : null}
                     <td className="hidden px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{offering.ready_count}/{offering.runner_count}</td>
-                    <td className="px-3 text-right font-mono text-[12px] text-muted-foreground">{wholesale(offering)}</td>
+                    <td className="px-3 text-right font-mono text-[12px] text-muted-foreground">{networkPrice(offering)}</td>
                     <td className="px-3 text-right">
                       <Input
                         type="number"
