@@ -1,9 +1,9 @@
 import "server-only";
 
 import { and, desc, eq, isNull, schema, type Database } from "@livepeer/db";
-import type { ConversationStore, StoredConversation, StoredMessage } from "@livepeer/api-client/conversation-store";
+import type { ConversationStore, StoredConversation, StoredImage, StoredImageSummary, StoredMessage } from "@livepeer/api-client/conversation-store";
 
-const { conversations, conversationMessages } = schema;
+const { conversations, conversationImages, conversationMessages } = schema;
 
 /** Conversation store backed by the instance's Postgres database. */
 export function postgresConversationStore(db: Database): ConversationStore {
@@ -103,6 +103,64 @@ export function postgresConversationStore(db: Database): ConversationStore {
         .where(eq(conversationMessages.conversationId, conversationId))
         .orderBy(conversationMessages.createdAt);
       return rows.map(toMessage);
+    },
+
+    async addImage(image) {
+      await db.insert(conversationImages).values({
+        id: image.id,
+        conversationId: image.conversationId,
+        messageId: image.messageId,
+        prompt: image.prompt,
+        contentType: image.contentType,
+        width: image.width,
+        height: image.height,
+        bytes: image.bytes,
+        jobId: image.jobId,
+        createdAt: new Date(image.createdAt),
+      });
+    },
+
+    async listImages(conversationId) {
+      const rows = await db
+        .select({
+          id: conversationImages.id,
+          conversationId: conversationImages.conversationId,
+          messageId: conversationImages.messageId,
+          prompt: conversationImages.prompt,
+          width: conversationImages.width,
+          height: conversationImages.height,
+          createdAt: conversationImages.createdAt,
+        })
+        .from(conversationImages)
+        .where(eq(conversationImages.conversationId, conversationId))
+        .orderBy(conversationImages.createdAt);
+      return rows.map((row): StoredImageSummary => ({
+        id: row.id,
+        conversationId: row.conversationId,
+        messageId: row.messageId,
+        prompt: row.prompt,
+        width: row.width,
+        height: row.height,
+        createdAt: row.createdAt.toISOString(),
+      }));
+    },
+
+    async getImage(id) {
+      const [row] = await db.select().from(conversationImages).where(eq(conversationImages.id, id)).limit(1);
+      if (!row) return null;
+      const image: StoredImage = {
+        id: row.id,
+        conversationId: row.conversationId,
+        messageId: row.messageId,
+        prompt: row.prompt,
+        contentType: "image/png",
+        width: row.width,
+        height: row.height,
+        bytes: row.bytes,
+        jobId: row.jobId,
+        createdAt: row.createdAt.toISOString(),
+      };
+      return image;
     },
   };
 }

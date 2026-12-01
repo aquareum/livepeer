@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ConversationStore, StoredConversation, StoredMessage } from "../conversation-store";
+import type { ConversationStore, StoredConversation, StoredImage, StoredMessage } from "../conversation-store";
 import { createApiClient } from "../index";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -9,6 +9,7 @@ afterEach(() => vi.unstubAllGlobals());
 function memoryStore(): ConversationStore {
   const conversations = new Map<string, StoredConversation>();
   const messages = new Map<string, StoredMessage[]>();
+  const images = new Map<string, StoredImage>();
 
   return {
     async create(record) {
@@ -46,6 +47,25 @@ function memoryStore(): ConversationStore {
     },
     async listMessages(conversationId) {
       return messages.get(conversationId) ?? [];
+    },
+    async addImage(image) {
+      images.set(image.id, image);
+    },
+    async listImages(conversationId) {
+      return [...images.values()]
+        .filter((image) => image.conversationId === conversationId)
+        .map((image) => ({
+          id: image.id,
+          conversationId: image.conversationId,
+          messageId: image.messageId,
+          prompt: image.prompt,
+          width: image.width,
+          height: image.height,
+          createdAt: image.createdAt,
+        }));
+    },
+    async getImage(id) {
+      return images.get(id) ?? null;
     },
   };
 }
@@ -265,5 +285,68 @@ describe("live conversations", () => {
     const call = jobCalls[0] as unknown as [URL | string, RequestInit];
     const body = JSON.parse(call[1].body as string);
     expect(body.app).toBe("northlight/chat/gemma-3-27b");
+  });
+
+  it("draws a picture when the model calls generate_image", async () => {
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const fetchMock = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith("/v1/offerings")) {
+        return new Response(JSON.stringify([
+          {
+            app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: null,
+            rate_status: "ok", stale: false, runner_count: 1, ready_count: 1, observed_at: "2026-11-25T00:00:00Z",
+          },
+        ]), { status: 200 });
+      }
+      if (path.includes("/v1/runners")) {
+        return new Response(JSON.stringify([
+          { metadata: JSON.stringify({ model: { name: "black-forest-labs/FLUX.2-klein-4B" } }) },
+        ]), { status: 200 });
+      }
+      const body = JSON.parse(String(init?.body ?? "{}")) as { path?: string };
+      if (body.path === "/v1/images/generations") {
+        return new Response(JSON.stringify({ data: [{ b64_json: png }] }), {
+          status: 200,
+          headers: { "Livepeer-Job-Id": "job_image" },
+        });
+      }
+      return new Response(JSON.stringify({
+        choices: [{
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [{ function: { name: "generate_image", arguments: JSON.stringify({ prompt: "a red circle" }) } }],
+          },
+          finish_reason: "tool_calls",
+        }],
+      }), { status: 200, headers: { "Livepeer-Job-Id": "job_chat" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = createApiClient({
+      engine: { url: "http://engine.test", token: "lpk_test" },
+      env: {},
+      user: { id: "usr_alice", name: "Alice" },
+      conversationStore: memoryStore(),
+    });
+
+    const created = await client.createConversation(input("Draw a red circle"));
+    const agent = created.data.messages[1];
+    expect(agent).toMatchObject({ role: "agent", text: "Drew “a red circle”." });
+    if (agent?.role !== "agent") throw new Error("expected an agent message");
+    expect(agent.generation_ids).toHaveLength(1);
+    const generation = (await client.getGeneration(agent.generation_ids[0]!)).data;
+    expect(generation?.request.first_frame?.startsWith("data:image/png;base64,")).toBe(true);
+    expect(generation?.request.aspect).toBe("1:1");
+
+    const jobs = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/v1/jobs"));
+    const imageCall = jobs[1] as unknown as [URL | string, RequestInit];
+    expect(JSON.parse(imageCall[1].body as string).payload).toEqual({
+      model: "black-forest-labs/FLUX.2-klein-4B",
+      prompt: "a red circle",
+      n: 1,
+      size: "512x512",
+    });
   });
 });

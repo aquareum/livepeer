@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 /**
  * The instance's tables, as Drizzle definitions. This file is the source of the row types and of every
@@ -13,6 +13,19 @@ import { bigint, boolean, doublePrecision, index, integer, jsonb, pgTable, prima
  */
 
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+/** A picture's bytes. Drizzle has no built-in bytea column. */
+const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+  toDriver(value) {
+    return Buffer.from(value);
+  },
+  fromDriver(value) {
+    return value instanceof Uint8Array ? value : Buffer.from(value);
+  },
+});
 
 /** A user's phone, signed in to the app. */
 export const deviceSessions = pgTable(
@@ -308,5 +321,30 @@ export const conversationMessages = pgTable(
   },
   (table) => [
     index("conversation_messages_conversation_id").on(table.conversationId),
+  ],
+);
+
+/** A picture a chat turn drew, kept so the conversation can show it again. */
+export const conversationImages = pgTable(
+  "conversation_images",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => conversationMessages.id, { onDelete: "cascade" }),
+    prompt: text("prompt").notNull(),
+    contentType: text("content_type").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    bytes: bytea("bytes").notNull(),
+    jobId: text("job_id"),
+    createdAt: time("created_at").notNull(),
+  },
+  (table) => [
+    index("conversation_images_conversation_id").on(table.conversationId),
+    index("conversation_images_message_id").on(table.messageId),
   ],
 );

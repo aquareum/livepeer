@@ -57,6 +57,13 @@
       "when": 1795633939421,
       "tag": "0007_clear_doorman",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795643606211,
+      "tag": "0008_green_madame_hydra",
+      "breakpoints": true
     }
   ]
 }

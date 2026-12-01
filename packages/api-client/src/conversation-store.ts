@@ -51,4 +51,27 @@ export interface ConversationStore {
   ): Promise<void>;
   addMessage(message: StoredMessage): Promise<void>;
   listMessages(conversationId: string): Promise<StoredMessage[]>;
+  addImage(image: StoredImage): Promise<void>;
+  /** Pictures in a conversation, without their bytes. */
+  listImages(conversationId: string): Promise<StoredImageSummary[]>;
+  /** One picture, including its bytes. Null when it is not in the store. */
+  getImage(id: string): Promise<StoredImage | null>;
+}
+
+/** A picture drawn in a conversation, without the file. */
+export interface StoredImageSummary {
+  id: string;
+  conversationId: string;
+  messageId: string;
+  prompt: string;
+  width: number;
+  height: number;
+  createdAt: string;
+}
+
+/** A picture drawn in a conversation, including the PNG. */
+export interface StoredImage extends StoredImageSummary {
+  contentType: "image/png";
+  bytes: Uint8Array;
+  jobId: string | null;
 }

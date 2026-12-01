@@ -40,3 +40,11 @@ export function listOfferingsLive(config: EngineConfig): Promise<Offering[]> {
 export function getAllowanceLive(config: EngineConfig): Promise<Allowance> {
   return get<Allowance>(config, "/v1/allowance");
 }
+
+/** GET /v1/runners?app= — the runners advertising one app, including their description. */
+export function listRunnersLive(
+  config: EngineConfig,
+  app: string,
+): Promise<Array<{ metadata: string | null }>> {
+  return get(config, `/v1/runners?app=${encodeURIComponent(app)}`);
+}

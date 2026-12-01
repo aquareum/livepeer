@@ -1,8 +1,8 @@
 import { isMockOnly, resolveSource } from "./data-sources";
-import { agentModelsFrom, chooseLanguageApp, isLanguageApp } from "./runner-model";
-import { EngineError, getAllowanceLive, listOfferingsLive, type EngineConfig } from "./live/engine";
-import { assistantText, runChatJob, type ChatTurn } from "./live/jobs";
-import type { ConversationStore, StoredConversation, StoredMessage } from "./conversation-store";
+import { agentModelsFrom, chooseLanguageApp, isLanguageApp, runnerModel } from "./runner-model";
+import { EngineError, getAllowanceLive, listOfferingsLive, listRunnersLive, type EngineConfig } from "./live/engine";
+import { GENERATE_IMAGE_TOOL, assistantText, imagePrompts, runChatJob, runImageJob, type ChatTurn } from "./live/jobs";
+import type { ConversationStore, StoredConversation, StoredImage, StoredImageSummary, StoredMessage } from "./conversation-store";
 import { createStoredKey, listStoredKeys, readStoredPreferences, revokeStoredKey, runStoredCapability, updateStoredPreferences, verifyStoredKey } from "./mock/account";
 import { createStoredCharacter, listStoredCharacters, readStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -98,7 +98,7 @@ export * from "./types";
 export * from "./provider";
 export { DATA_SOURCES, isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 export { EngineError, type EngineConfig } from "./live/engine";
-export { assistantText, runChatJob, type ChatJobRequest, type ChatJobResult, type ChatCompletion, type ChatTurn } from "./live/jobs";
+export { GENERATE_IMAGE_TOOL, assistantText, imagePrompts, pngFromImagesResponse, runChatJob, runImageJob, type ChatJobRequest, type ChatJobResult, type ChatCompletion, type ChatTurn } from "./live/jobs";
 export type { ConversationStore, StoredConversation, StoredMessage } from "./conversation-store";
 export { quoteCredits } from "./mock/store";
 export { agentModelsFrom, appModel, chooseLanguageApp, runnerModel } from "./runner-model";
@@ -404,7 +404,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   }
 
   /** Convert stored messages to the rich Message[] the UI expects. */
-  function toUiMessages(stored: StoredMessage[]): Message[] {
+  function toUiMessages(stored: StoredMessage[], images: StoredImageSummary[]): Message[] {
+    const pictures = new Map<string, string[]>();
+    for (const image of images) {
+      const ids = pictures.get(image.messageId) ?? [];
+      ids.push(image.id);
+      pictures.set(image.messageId, ids);
+    }
     return stored.map((msg): Message => {
       if (msg.role === "user") {
         return {
@@ -416,6 +422,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           created_at: msg.createdAt,
         };
       }
+      const generationIds = pictures.get(msg.id) ?? [];
       return {
         id: msg.id,
         role: "agent",
@@ -429,9 +436,19 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
             app: msg.agentModel ?? "chat",
             state: "done",
           },
+          ...(generationIds.length > 0
+            ? [{
+              id: `stp_${msg.id}_image`,
+              kind: "tool" as const,
+              title: "Drew a picture",
+              detail: "Generated with text-to-image.",
+              app: "text-to-image",
+              state: "done" as const,
+            }]
+            : []),
         ],
         text: msg.content,
-        generation_ids: [],
+        generation_ids: generationIds,
         analysis: null,
         elapsed_ms: 0,
         created_at: msg.createdAt,
@@ -439,12 +456,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     });
   }
 
-  function toUiConversation(record: StoredConversation, messages: StoredMessage[]): Conversation {
+  async function toUiConversation(record: StoredConversation, messages: StoredMessage[]): Promise<Conversation> {
+    const images = await store!.listImages(record.id);
     return {
       id: record.id,
       title: record.title,
       updated_at: record.updatedAt,
-      messages: toUiMessages(messages),
+      messages: toUiMessages(messages, images),
     };
   }
 
@@ -464,7 +482,25 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     }));
   }
 
-  /** Run a chat completion and store the result. Returns the assistant's stored message. */
+  /** The model name an openai.images.v1 runner reports, when one is ready. Null skips the picture tool. */
+  async function readyImageModel(): Promise<string | null> {
+    if (!engine) return null;
+    const offerings = await listOfferingsLive(engine);
+    const ready = offerings.some((offering) => offering.app === "text-to-image" && offering.ready_count > 0);
+    if (!ready) return null;
+    try {
+      const runners = await listRunnersLive(engine, "text-to-image");
+      for (const runner of runners) {
+        const described = runnerModel(runner.metadata);
+        if (described) return described.model;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  /** Run a chat completion, draw any picture it asked for, and store the reply. */
   async function runAndStoreReply(
     conversationId: string,
     messages: StoredMessage[],
@@ -472,6 +508,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   ): Promise<StoredMessage> {
     const app = await resolveLanguageApp(agentModel);
     const turns = buildChatTurns(messages);
+    const imageModel = await readyImageModel();
+    const assistantId = nextId("msg");
     const result = await runChatJob(engine!, {
       app,
       path: "/v1/chat/completions",
@@ -481,14 +519,44 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         messages: turns,
         stream: false,
         chat_template_kwargs: { enable_thinking: false },
+        ...(imageModel ? { tools: [GENERATE_IMAGE_TOOL], tool_choice: "auto" as const } : {}),
       },
       timeout_s: 55,
-      operation_ref: conversationId,
+      operation_ref: assistantId,
     });
-    const reply = assistantText(result.completion);
+    const prompts = imageModel ? imagePrompts(result.completion) : [];
+    let reply = assistantText(result.completion);
+    const drawn: StoredImage[] = [];
+    for (const prompt of prompts) {
+      const imageId = nextId("img");
+      try {
+        const picture = await runImageJob(engine!, {
+          app: "text-to-image",
+          model: imageModel ?? "",
+          prompt,
+          operationRef: imageId,
+        });
+        drawn.push({
+          id: imageId,
+          conversationId,
+          messageId: assistantId,
+          prompt,
+          contentType: "image/png",
+          width: picture.width,
+          height: picture.height,
+          bytes: picture.bytes,
+          jobId: picture.jobId,
+          createdAt: new Date().toISOString(),
+        });
+        if (!reply) reply = `Drew “${prompt}”.`;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "the picture did not come back";
+        reply = reply ? `${reply}\n\nThe picture did not come back: ${reason}` : `The picture did not come back: ${reason}`;
+      }
+    }
     const now = new Date().toISOString();
     const assistantMsg: StoredMessage = {
-      id: nextId("msg"),
+      id: assistantId,
       conversationId,
       role: "assistant",
       content: reply,
@@ -498,6 +566,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       createdAt: now,
     };
     await store!.addMessage(assistantMsg);
+    for (const image of drawn) await store!.addImage(image);
     await store!.touch(conversationId, now);
     return assistantMsg;
   }
@@ -683,6 +752,34 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(createStoredGeneration(request, 0, owner));
     },
     async getGeneration(id) {
+      if (liveConversations) {
+        const image = await store!.getImage(id);
+        if (image) {
+          const owned = await store!.get(image.conversationId, user.id, workspaceId);
+          if (!owned) return { data: null, source: "live" as const };
+          const encoded = Buffer.from(image.bytes).toString("base64");
+          return {
+            data: {
+              id: image.id,
+              state: "succeeded" as const,
+              progress: 1,
+              request: {
+                kind: "image" as const,
+                app: "text-to-image",
+                prompt: image.prompt,
+                aspect: "1:1" as const,
+                duration_seconds: null,
+                resolution: null,
+                first_frame: `data:image/png;base64,${encoded}`,
+              },
+              credits_charged: 0,
+              created_at: image.createdAt,
+              artwork: { hues: [28, 46, 18] as [number, number, number], seed: image.width + image.height },
+            },
+            source: "live" as const,
+          };
+        }
+      }
       await latency(60, 140);
       // A generation is read in the account it was made in.
       const madeIn = generationOwner(id);
@@ -707,7 +804,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         const record = await store!.get(id, user.id, workspaceId);
         if (!record) return { data: null, source: "live" as const };
         const messages = await store!.listMessages(id);
-        return { data: toUiConversation(record, messages), source: "live" as const };
+        return { data: await toUiConversation(record, messages), source: "live" as const };
       }
       await latency(60, 140);
       return mock(readStoredConversation(id, home));
@@ -741,7 +838,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         };
         await store!.addMessage(userMsg);
         const assistantMsg = await runAndStoreReply(conversationId, [userMsg], input.agent_model);
-        return { data: toUiConversation(record, [userMsg, assistantMsg]), source: "live" as const };
+        return { data: await toUiConversation(record, [userMsg, assistantMsg]), source: "live" as const };
       }
       await latency(200, 380);
       return mock(createStoredConversation(input, home));
@@ -769,7 +866,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         await runAndStoreReply(conversationId, prior, input.agent_model ?? record.agentModel);
         const allMessages = await store!.listMessages(conversationId);
         return {
-          data: toUiConversation({ ...record, updatedAt: now }, allMessages),
+          data: await toUiConversation({ ...record, updatedAt: now }, allMessages),
           source: "live" as const,
         };
       }

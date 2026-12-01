@@ -1,5 +1,8 @@
 "use server";
 
+/** A chat turn can wait on a language reply and then a picture. */
+export const maxDuration = 120;
+
 import type {
   ApiKey,
   CapabilityRun,

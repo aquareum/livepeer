@@ -4,7 +4,7 @@
   "registry": "ghcr.io",
   "engine": {
     "repo": "NE-Build-Track/livepeer-builder-core",
-    "ref": "ee5975e6e475997d76918ab5ce2ab477291324b7"
+    "ref": "6ec83958081f62ec5914a07eee6bbd6d6698439a"
   },
   "provider": {
     "repo": "livepeer/clearinghouse-batteries",
