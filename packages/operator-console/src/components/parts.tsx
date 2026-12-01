@@ -58,10 +58,20 @@ export function ConsolePage({ title, description, actions, sources, note, childr
   );
 }
 
-export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "positive" | "negative" | undefined }) {
+/** A headline figure. `about` is a sentence or two on what the figure counts, shown from an info mark beside the label. */
+export function Stat({ label, value, hint, tone, about }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "positive" | "negative" | undefined; about?: string | undefined }) {
   return (
     <div className="rounded-card border border-hairline bg-card px-4 py-3">
-      <p className="text-[12px] text-subtle-foreground">{label}</p>
+      <p className="flex items-center gap-1 text-[12px] text-subtle-foreground">
+        {label}
+        {about ? (
+          <Tooltip content={about}>
+            <button type="button" aria-label={`About ${label}`} className="inline-flex size-4 items-center justify-center rounded-full opacity-60 outline-none transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring">
+              <Info aria-hidden className="size-3" />
+            </button>
+          </Tooltip>
+        ) : null}
+      </p>
       <p className={cn("mt-1 text-[22px] font-semibold leading-7 tabular-nums tracking-[-0.01em]", tone === "positive" && "text-brand", tone === "negative" && "text-destructive")}>{value}</p>
       {hint ? <p className="mt-0.5 font-mono text-[11px] text-subtle-foreground">{hint}</p> : null}
     </div>

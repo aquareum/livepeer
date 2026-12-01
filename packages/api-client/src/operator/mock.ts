@@ -151,18 +151,21 @@ export function mockWholesale(job: EngineJob): number {
 export function mockCostSummary(start: string, end: string): CostSummary {
   const jobs = mockJobs(200).filter((job) => job.created_at >= start && job.created_at < end);
   const empty = (): Record<CostClass, number> => ({ delivered: 0, failed_after_payment: 0, uncertain: 0, pending: 0 });
-  const totals = empty();
-  const byApp = new Map<string, Record<CostClass, number>>();
+  // Each class keeps its total and how many cost rows made it up, as the engine's `row_count` does.
+  const totals = { usd: empty(), rows: empty() };
+  const byApp = new Map<string, typeof totals>();
   for (const job of jobs) {
     const cls: CostClass = job.state === "running" ? "pending" : job.state === "failed" ? "failed_after_payment" : job.state === "uncertain" ? "uncertain" : "delivered";
     const usd = mockWholesale(job);
-    totals[cls] += usd;
-    const row = byApp.get(job.app) ?? empty();
-    row[cls] += usd;
+    const row = byApp.get(job.app) ?? { usd: empty(), rows: empty() };
+    for (const sum of [totals, row]) {
+      sum.usd[cls] += usd;
+      sum.rows[cls] += 1;
+    }
     byApp.set(job.app, row);
   }
-  const toFees = (row: Record<CostClass, number>) =>
-    Object.fromEntries((Object.keys(row) as CostClass[]).map((cls) => [cls, fees(row[cls])])) as Record<CostClass, Fees>;
+  const toFees = (sum: typeof totals) =>
+    Object.fromEntries((Object.keys(sum.usd) as CostClass[]).map((cls) => [cls, fees(sum.usd[cls], sum.rows[cls])])) as Record<CostClass, Fees>;
   return {
     start,
     end,
