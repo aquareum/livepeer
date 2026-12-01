@@ -78,6 +78,28 @@ every service runs a published image.
 
 The registry, organisation and pins come from `release.config.json`, as they do for Compose.
 
+### Redeploying the app on merge
+
+A merge publishes the app again under the pinned version, and an instance keeps the build it has until
+someone redeploys it. That is what a self-hoster should want. Railway's image updates look for a higher
+version when the tag is a version; its documentation doesn't say they notice a new image under the same one.
+
+An instance that should take every merge follows the `main` tag instead. The `Follow main` workflow moves it
+to main's newest commit once CI and Images have both passed for that commit. Railway redeploys a tag that is
+not a version when a new image is pushed to it. No Railway token is kept in GitHub.
+
+1. Apply with `LIVEPEER_FOLLOW_MAIN=1` beside the instance's other flags, reading the plan first. An apply
+   without it returns the app to the pinned version.
+2. In the dashboard, on the `app` service only: Settings, Source, Configure Auto Updates, with the window set
+   to Anytime. Railway's page on updates gives no way to do this from the project file or the CLI.
+
+- It is not immediate. Railway says its check can be a few hours behind. To have a build now, redeploy `app`.
+- Each redeploy runs the app's migrations first, and the health check must pass before it takes traffic.
+- The engine, discovery, the signer and the sign-in service are not followed. They move when a pin does.
+- To stop, turn the updates off and apply without the flag.
+
+Source: https://docs.railway.com/deployments/image-auto-updates (read 1 December 2026).
+
 ## 5. Secrets
 
 The project file never holds a secret. Each secret variable is written as `preserve()`, which keeps
