@@ -6,10 +6,10 @@
 //   LIVEPEER_NETWORK=1 LIVEPEER_APP_ENGINE=1 railway config apply
 //                                            # and the app reads from the engine, once it has its engine keys
 //   LIVEPEER_IDENTITY=1 railway config apply # with the instance's own sign-in (Keycloak), beside any of the above
-//   LIVEPEER_FOLLOW_MAIN=1 railway config apply # with the app on main's newest tested build, beside any of the above
+//   LIVEPEER_FOLLOW_MAIN=1 railway config apply # with the app built from main on every merge, beside any of the above
 //
 // Each flag adds services, and an apply without a flag that was used before plans to delete what it added,
-// volumes included (LIVEPEER_FOLLOW_MAIN adds none: without it the app returns to the pinned version). Read
+// volumes included (LIVEPEER_FOLLOW_MAIN adds none: without it the app returns to the published image). Read
 // the plan first, and keep the flags an instance was made with.
 //
 // The instance's own config (its name, domain, sign-in, features) lives in Railway, as the app's
@@ -23,7 +23,7 @@
 // No secret is written here. A secret variable is `preserve()`, which keeps whatever value Railway already
 // holds, and the value is put there once with `railway variable set` (docs/railway.md, section 5).
 import { readFileSync } from "node:fs";
-import { bucket, defineRailway, image, postgres, preserve, project, ref, service, volume } from "railway/iac";
+import { bucket, defineRailway, github, image, postgres, preserve, project, ref, service, volume } from "railway/iac";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -39,9 +39,9 @@ const appOnEngine = network && process.env.LIVEPEER_APP_ENGINE === "1";
 // The instance's own sign-in (docs/sign-in-keycloak.md). The app is pointed at it in INSTANCE_CONFIG_JSON,
 // once the service has its address.
 const identity = process.env.LIVEPEER_IDENTITY === "1";
-// The app from main's newest tested build instead of the pinned version (docs/railway.md, section 4). Only the
-// app: the engine, the signer and what they hold move when a pin does.
-const appTag = process.env.LIVEPEER_FOLLOW_MAIN === "1" ? "main" : pins.version;
+// The app built by Railway from main, once CI has passed for the commit, instead of the published image
+// (docs/railway.md, section 4). Only the app: the engine, the signer and what they hold move when a pin does.
+const followMain = process.env.LIVEPEER_FOLLOW_MAIN === "1";
 // Where the volumes live. Railway put the first ones in its default region; moving a volume is destructive,
 // so the file names the region it is in.
 const region = process.env.LIVEPEER_RAILWAY_REGION ?? "us-west2";
@@ -54,7 +54,9 @@ export default defineRailway(() => {
   const media = bucket("media", { region: "iad" });
 
   const app = service("app", {
-    source: image(`${registry}/livepeer:${appTag}`),
+    ...(followMain
+      ? { source: github(`${pins.org}/${pins.repo}`, { branch: "main", checkSuites: true }), build: { builder: "DOCKERFILE" as const, dockerfilePath: "Dockerfile" } }
+      : { source: image(`${registry}/livepeer:${pins.version}`) }),
     preDeploy: "node migrate.cjs migrations",
     healthcheck: "/api/health",
     env: {
