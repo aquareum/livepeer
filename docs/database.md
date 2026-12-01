@@ -179,7 +179,7 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
-| `alert_state` | One row: `engine_down`, `engine_streak`, `jobs_failing`, `jobs_last_seen_at`, `jobs_read_at`, `reports_last_sent_at`, `reports_unannounced`, `round_claimed_at` | PK a constant |
+| `alert_state` | One row: `engine_down`, `engine_streak`, `jobs_failing`, `jobs_last_seen_at`, `jobs_read_at`, `queue_waiting`, `queue_last_seen_at`, `reports_last_sent_at`, `reports_unannounced`, `round_claimed_at` | PK a constant |
 | `push_refusals` | `platform`, `at`, `detail` | PK `platform` |
 | `push_outbox` | `id`, `at`, `platform`, `environment`, `payload` jsonb | PK `id`. Mock-only; newest 50 kept |
 

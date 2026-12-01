@@ -82,7 +82,11 @@ import org.livepeer.app.console.outcome
 import org.livepeer.app.console.rowKey
 import org.livepeer.app.console.standing
 import org.livepeer.app.console.stateLine
+import org.livepeer.app.console.created
+import org.livepeer.app.console.stateNow
 import org.livepeer.app.console.stateWord
+import org.livepeer.app.console.took
+import org.livepeer.app.console.waited
 import org.livepeer.app.console.summary
 import org.livepeer.app.console.tone
 import org.livepeer.app.console.word
@@ -649,6 +653,33 @@ class ConsoleTest {
         model.load()
         assertEquals(Phase.Loaded, model.state.value.phase)
         assertEquals(jobs, model.state.value.jobs)
+    }
+
+    @Test
+    fun aWaitingJobInWords() {
+        val job = fixture("operator_list_jobs_waiting", ListSerializer(EngineJob.serializer())).first()
+        val from = job.created!!
+        assertEquals("Waiting", job.stateWord)
+        assertEquals(Tone.Active, job.tone)
+        assertEquals("Waiting\u00A042\u00A0s", job.stateNow(from + 42_000))
+        assertEquals("Waiting\u00A023\u00A0min", job.stateNow(from + 23 * 60_000 + 9_000))
+        assertEquals(listOf(ConsoleFormat.tail(job.id)), job.facts)
+
+        // Its wait and its run are told apart once a runner has taken it.
+        val ran = job.copy(state = JobState.Succeeded, startedAt = java.time.Instant.ofEpochMilli(from + 30_000).toString(), completedAt = java.time.Instant.ofEpochMilli(from + 40_000).toString())
+        assertEquals(30.0, ran.waited(0)!!, 0.01)
+        assertEquals(10.0, ran.took!!, 0.01)
+
+        // One someone ended while it waited didn't fail, and never ran.
+        val cancelled = job.copy(state = JobState.Failed, completedAt = java.time.Instant.ofEpochMilli(from + 60_000).toString(), failure = failed.first().failure!!.copy(kind = "abandoned", reason = "cancelled"))
+        assertEquals("Cancelled", cancelled.stateLine)
+        assertEquals(Tone.Quiet, cancelled.tone)
+        assertFalse("abandoned" in cancelled.facts)
+
+        assertEquals(listOf("1 h", "1 h 5 min"), listOf(ConsoleFormat.wait(3600.0), ConsoleFormat.wait(3900.0)))
+        assertEquals("2, oldest 3 min", ConsoleFormat.queue(2.0, 187.4))
+        assertEquals("0", ConsoleFormat.queue(0.0, null))
+        assertEquals("queued", JobFilter.Waiting.status)
     }
 
     @Test

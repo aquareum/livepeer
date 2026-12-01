@@ -72,7 +72,7 @@ class OperatorApi(private val transport: OperatorTransport) {
     suspend fun operatorSetUserStatus(id: String, status: String, proof: OperatorProof): Done =
         transport.send(Done.serializer(), "POST", "/operator/users/${ApiTransport.escape(id)}/status", query = emptyMap(), body = mapOf("status" to JsonPrimitive(status)), proof = proof)
 
-    /** Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state, and page back with the created_at of the last job seen. Needs the console unlocked on this phone. */
+    /** Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), and page back with the created_at of the last job seen. Needs the console unlocked on this phone. */
     suspend fun operatorListJobs(limit: Double? = null, status: String? = null, before: String? = null): List<EngineJob> =
         transport.send(ListSerializer(EngineJob.serializer()), "GET", "/operator/jobs", query = mapOf("limit" to limit?.let { JsonPrimitive(it) }, "status" to status?.let { JsonPrimitive(it) }, "before" to before?.let { JsonPrimitive(it) }), body = null, proof = null)
 

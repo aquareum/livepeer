@@ -25,5 +25,6 @@ export const instanceMedia: MediaStore = {
   urlFor: (id) => media().urlFor(id),
   remove: (account, id) => media().remove(account, id),
   forget: (userId) => media().forget(userId),
+  stored: () => media().stored(),
   sweep: () => media().sweep(),
 };

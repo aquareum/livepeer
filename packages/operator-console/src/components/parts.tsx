@@ -1,7 +1,10 @@
-import type { DataSource, EngineJob } from "@livepeer/api-client";
+import { LONG_WAIT_S, wasCancelled, type DataSource, type EngineHealth, type EngineJob } from "@livepeer/api-client";
 import { Badge, cn, Tooltip } from "@livepeer/ui";
 import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
+
+import { count, wait } from "./format";
+import { Waited } from "./when";
 
 /** A console page: dense header, optional actions, content. */
 export function ConsolePage({ title, description, actions, sources, note, children }: {
@@ -119,10 +122,22 @@ export function Status({ value }: { value: string }) {
   return <Badge tone={STATUS_TONE[value] ?? "neutral"}>{value.replace(/_/g, " ")}</Badge>;
 }
 
-/** Where a job stands. `uncertain` is the engine's word for one it can't say the end of, which is said in full. */
-export function JobStatus({ job }: { job: Pick<EngineJob, "state" | "attempts"> }) {
+/**
+ * Where a job stands. One that is queued is waiting, with how long; `uncertain` is the engine's word for one it
+ * can't say the end of, which is said in full; and one someone ended while it waited didn't fail.
+ */
+export function JobStatus({ job }: { job: Pick<EngineJob, "state" | "attempts" | "failure" | "created_at"> }) {
+  if (job.state === "queued") return <Badge className="whitespace-nowrap">waiting <span className="font-mono"><Waited since={job.created_at} /></span></Badge>;
+  if (wasCancelled(job)) return <Badge>cancelled</Badge>;
   if (job.state !== "uncertain") return <Status value={job.state} />;
   return <Badge tone="warn" className="whitespace-nowrap">{wasPaid(job) ? "paid, no result" : "outcome not known"}</Badge>;
+}
+
+/** How many jobs are waiting and how long the oldest has, in red once that is too long: the queue isn't being drained. */
+export function Queue({ health }: { health: Pick<EngineHealth, "queued_jobs" | "oldest_queued_s"> }) {
+  const { queued_jobs: queued, oldest_queued_s: oldest } = health;
+  if (oldest === null || oldest === undefined) return <>{count(queued ?? 0)}</>;
+  return <span className={cn(oldest >= LONG_WAIT_S && "text-destructive")}>{count(queued)}, oldest {wait(oldest * 1000)}</span>;
 }
 
 /** Whether any runner was paid for a job. */

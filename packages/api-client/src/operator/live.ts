@@ -1,5 +1,5 @@
-import { EngineError } from "../live/engine";
-import type { AccessKey, CostSummary, EngineHealth, EngineJob, IssuableKeyKind, KnownActor, Runner, TenantGrant } from "./types";
+import { EngineError, codeOf } from "../live/engine";
+import type { AccessKey, CostSummary, EngineHealth, EngineJob, EngineJobCost, IssuableKeyKind, KnownActor, Runner, TenantGrant } from "./types";
 
 export interface OperatorEngine {
   url: string;
@@ -17,15 +17,23 @@ async function request<T>(engine: OperatorEngine, token: string | undefined, met
     cache: "no-store",
     signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`);
+  if (!response.ok) throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`, codeOf(await response.json().catch(() => null)));
   // A write that returns nothing answers 204.
   return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+/** A job without what its answer was: how large, what type and where. The operator is only told whether it is held. */
+export function withoutAnswer(job: EngineJob): EngineJob {
+  const { result } = job;
+  return { ...job, result: result ? { storage: result.storage, expires_at: result.expires_at ?? null } : null };
 }
 
 /** Reads use the reader token. Nothing here uses the admin token for a read. */
 export const read = {
   health: (engine: OperatorEngine) => request<EngineHealth>(engine, undefined, "GET", "/readyz"),
-  jobs: (engine: OperatorEngine, limit: number) => request<EngineJob[]>(engine, engine.reader, "GET", `/v1/jobs?limit=${limit}`),
+  jobs: async (engine: OperatorEngine, limit: number) => (await request<EngineJob[]>(engine, engine.reader, "GET", `/v1/jobs?limit=${limit}`)).map(withoutAnswer),
+  job: async (engine: OperatorEngine, id: string) => withoutAnswer(await request<EngineJob>(engine, engine.reader, "GET", `/v1/jobs/${encodeURIComponent(id)}`)),
+  jobCost: (engine: OperatorEngine, id: string) => request<EngineJobCost>(engine, engine.reader, "GET", `/v1/jobs/${encodeURIComponent(id)}/cost`),
   actors: (engine: OperatorEngine) => request<KnownActor[]>(engine, engine.reader, "GET", "/v1/clearinghouse/actors"),
   keys: (engine: OperatorEngine) => request<AccessKey[]>(engine, engine.reader, "GET", "/v1/keys"),
   key: (engine: OperatorEngine, keyId: string) => request<AccessKey>(engine, engine.reader, "GET", `/v1/keys/${encodeURIComponent(keyId)}`),
@@ -64,6 +72,8 @@ export const write = {
         }),
   /** Answers with nothing. Read the key back to see when it was revoked. */
   revokeKey: (engine: OperatorEngine, keyId: string) => request<void>(engine, engine.admin, "POST", `/v1/keys/${encodeURIComponent(keyId)}/revoke`),
+  /** Only a job that is still queued. 409 `job_not_queued` once a worker has it, or it has ended. */
+  cancelJob: async (engine: OperatorEngine, id: string) => withoutAnswer(await request<EngineJob>(engine, engine.admin, "POST", `/v1/jobs/${encodeURIComponent(id)}/cancel`)),
   setAllocationStatus: (engine: OperatorEngine, actorId: string, status: "active" | "paused") =>
     request<unknown>(engine, engine.admin, "POST", `/v1/clearinghouse/actors/${encodeURIComponent(actorId)}/allocation/status`, { status }),
 };

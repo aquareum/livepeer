@@ -335,6 +335,7 @@ describe("alerts on an operator's phone", () => {
       kinds: [
         { kind: "engine_not_ready", label: "The engine stops being ready", on: false },
         { kind: "jobs_failing", label: "Jobs are failing", on: false },
+        { kind: "jobs_waiting", label: "A job is left waiting", on: false },
         { kind: "reports_waiting", label: "A report is waiting", on: false },
       ],
       until: null,
@@ -360,7 +361,7 @@ describe("alerts on an operator's phone", () => {
 
     const on = await turnOn(device, input.kinds);
     expect(on.status).toBe(200);
-    expect(on.body).toMatchObject({ offered: true, state: "on", kinds: [{ kind: "engine_not_ready", on: true }, { kind: "jobs_failing", on: false }, { kind: "reports_waiting", on: true }], until: expect.any(String) });
+    expect(on.body).toMatchObject({ offered: true, state: "on", kinds: [{ kind: "engine_not_ready", on: true }, { kind: "jobs_failing", on: false }, { kind: "jobs_waiting", on: false }, { kind: "reports_waiting", on: true }], until: expect.any(String) });
     expect(await lastAudit()).toMatchObject({ event: "change", operation: "operator_set_alerts", detail: "alerts on: engine_not_ready, reports_waiting", device_id: device.id });
     expect((await call("operator_get_alerts", { token: device.token })).body).toEqual(on.body);
     expect((await operatorDevices().list()).find((entry) => entry.id === device.id)).toMatchObject({ alerts: "on", signed_out: false });

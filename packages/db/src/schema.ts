@@ -279,6 +279,9 @@ export const alertState = pgTable("alert_state", {
   jobsLastSeenAt: time("jobs_last_seen_at"),
   /** When recent jobs were last read: they are read less often than the engine is asked. */
   jobsReadAt: time("jobs_read_at"),
+  /** Whether phones have been told the oldest waiting job has waited too long, and when that was last so. */
+  queueWaiting: boolean("queue_waiting").notNull().default(false),
+  queueLastSeenAt: time("queue_last_seen_at"),
   reportsLastSentAt: time("reports_last_sent_at"),
   reportsUnannounced: boolean("reports_unannounced").notNull().default(false),
   /** When a round of checks was last started. Whoever moves this forward runs the round; nobody else does. */
@@ -404,5 +407,5 @@ export const generations = pgTable(
     settleAt: time("settle_at"),
     givenBackAt: time("given_back_at"),
   },
-  (table) => [index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt), index("generations_settle").on(table.settleAt), index("generations_given_back").on(table.userId, table.givenBackAt)],
+  (table) => [index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt), index("generations_job_id").on(table.jobId), index("generations_settle").on(table.settleAt), index("generations_given_back").on(table.userId, table.givenBackAt)],
 );

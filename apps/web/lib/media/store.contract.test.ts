@@ -29,7 +29,7 @@ const implementations: Array<[string, () => Promise<Opened>]> = [
     async () => {
       let records = memoryUploadRecords();
       // Handed out through one object, so a reset is seen by the tests that already hold it.
-      const through: UploadRecords = { insert: (r) => records.insert(r), insertOnce: (r) => records.insertOnce(r), find: (id) => records.find(id), findStoredMedia: (id) => records.findStoredMedia(id), markStored: (id) => records.markStored(id), listStored: (a) => records.listStored(a), abandoned: (n, l) => records.abandoned(n, l), delete: (id) => records.delete(id) };
+      const through: UploadRecords = { insert: (r) => records.insert(r), insertOnce: (r) => records.insertOnce(r), find: (id) => records.find(id), findStoredMedia: (id) => records.findStoredMedia(id), markStored: (id) => records.markStored(id), listStored: (a) => records.listStored(a), abandoned: (n, l) => records.abandoned(n, l), stored: () => records.stored(), delete: (id) => records.delete(id) };
       return { records: through, reset: async () => void (records = memoryUploadRecords()), close: async () => undefined };
     },
   ],
@@ -81,6 +81,16 @@ describe.each(implementations)("upload records over %s", (_kind, open) => {
     expect((await records.listStored({ userId: "usr_adam", workspaceId: null })).map((row) => row.id)).toEqual(["upl_new", "upl_old"]);
     expect((await records.listStored({ userId: "usr_adam", workspaceId: "wsp_north" })).map((row) => row.id)).toEqual(["upl_shared_theirs", "upl_shared"]);
     expect(await records.listStored({ userId: "usr_adam", workspaceId: "wsp_other" })).toEqual([]);
+  });
+
+  it("counts what every library holds between them, and nothing that never arrived", async () => {
+    const { records } = opened;
+    expect(await records.stored()).toEqual({ files: 0, bytes: 0 });
+    await records.insert(upload("upl_mine", { state: "stored", size_bytes: 3_000_000_000 }));
+    await records.insert(upload("upl_theirs", { state: "stored", user_id: "usr_ines", size_bytes: 2_500_000_000 }));
+    await records.insert(upload("upl_shared", { state: "stored", workspace_id: "wsp_north", source: "generation", size_bytes: 12 }));
+    await records.insert(upload("upl_pending", { size_bytes: 99 }));
+    expect(await records.stored()).toEqual({ files: 3, bytes: 5_500_000_012 });
   });
 
   it("finds what was abandoned: pending past its time, oldest first, never a stored file", async () => {

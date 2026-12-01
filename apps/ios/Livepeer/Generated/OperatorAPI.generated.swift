@@ -79,7 +79,7 @@ struct OperatorAPI<Transport: OperatorTransport>: Sendable {
         try await transport.send("POST", "/operator/users/\(APITransport.escape(id))/status", query: [:], body: ["status": .string(status)], proof: proof)
     }
 
-    /// Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state, and page back with the created_at of the last job seen.
+    /// Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), and page back with the created_at of the last job seen.
     /// Needs the console unlocked on this phone.
     func operatorListJobs(limit: Double? = nil, status: String? = nil, before: String? = nil) async throws -> [EngineJob] {
         try await transport.send("GET", "/operator/jobs", query: ["limit": limit.map { .number($0) }, "status": status.map { .string($0) }, "before": before.map { .string($0) }], body: nil, proof: nil)

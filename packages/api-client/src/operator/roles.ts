@@ -10,6 +10,8 @@ export type OperatorAction =
   /** Top up a user or a workspace, assign a plan, refund a payment. */
   | "adjust_account"
   | "retry_job"
+  /** End a job that is still waiting (docs/generation.md, G12). */
+  | "cancel_job"
   /** Keep up or take down a reported character. */
   | "resolve_report"
   /** Switch a capability on or off. */
@@ -28,7 +30,7 @@ export type OperatorAction =
 /** Highest first. */
 export const OPERATOR_ROLES = ["owner", "member", "viewer"] as const satisfies readonly OperatorRole[];
 
-const MEMBER: readonly OperatorAction[] = ["suspend_account", "adjust_account", "retry_job", "resolve_report", "switch_capability", "block_compute"];
+const MEMBER: readonly OperatorAction[] = ["suspend_account", "adjust_account", "retry_job", "cancel_job", "resolve_report", "switch_capability", "block_compute"];
 
 /**
  * Owners decide what the instance is, what it charges and who runs it. Members look after people and jobs.
@@ -41,7 +43,7 @@ export function operatorCan(role: OperatorRole, action: OperatorAction): boolean
 /** A role's name and what it may do, in the words the console uses wherever a role is chosen or shown. */
 export const OPERATOR_ROLE_COPY: Record<OperatorRole, { name: string; can: string }> = {
   owner: { name: "Owner", can: "Everything, including pricing, keys, settings and the team." },
-  member: { name: "Member", can: "Looks after people and jobs: suspend, top up, refund, retry, decide reports, switch a capability off." },
+  member: { name: "Member", can: "Looks after people and jobs: suspend, top up, refund, retry or cancel a job, decide reports, switch a capability off." },
   viewer: { name: "Viewer", can: "Sees everything and changes nothing." },
 };
 

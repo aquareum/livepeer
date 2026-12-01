@@ -1,4 +1,4 @@
-import type { EngineMoney } from "../types";
+import type { EngineMoney, GenerationFailureCode, GenerationState } from "../types";
 /** Operator-side types. The engine shapes are as documented in docs/research/engine.md §4. */
 
 import type { WorkspaceInvitation, WorkspaceMember } from "../provider/types";
@@ -35,6 +35,16 @@ export interface JobFailure {
   reason: string | null;
 }
 
+/**
+ * Where the engine has an async job's answer. Only what says whether it is still held is read: what the answer
+ * was, how large and where it is served are its owner's.
+ */
+export interface JobResultHold {
+  storage: "inline" | "stored";
+  /** When the engine drops it. Null for an answer that was never stored, or one kept as long as its job. */
+  expires_at: string | null;
+}
+
 /** `GET /v1/jobs` item. */
 export interface EngineJob {
   id: string;
@@ -48,10 +58,69 @@ export interface EngineJob {
   state: JobState;
   attempts: JobAttempt[];
   failure: JobFailure | null;
+  result: JobResultHold | null;
   created_at: string;
-  /** When a runner took the job. A queued async job has none yet. */
+  /** When a worker took an async job. Null while it waits, and for an immediate job, which starts when it is created. */
   started_at: string | null;
   completed_at: string | null;
+}
+
+/** `GET /v1/jobs/{id}/cost`. `fees` is final once the status is `observed` or `corrected`, and `none` cost nothing. */
+export interface EngineJobCost {
+  status: "none" | "pending" | "observed" | "corrected";
+  fees: Fees;
+  /** The part that delivered something. */
+  billable: Fees;
+  attempts: Array<{ attempt_number: number; cost_class: CostClass; fees: Fees }>;
+}
+
+/**
+ * What the instance's own record says became of a job: times and a state, and nothing of what was asked for or
+ * made. An operator never sees either (docs/generation.md, G12).
+ */
+export interface JobOutcome {
+  job_id: string;
+  state: GenerationState;
+  failure_code: GenerationFailureCode | null;
+  ended_at: string | null;
+  /** When what it cost is next looked at to be given back. Null: nothing is due. */
+  settle_at: string | null;
+  given_back_at: string | null;
+}
+
+/** What a job's row opens to, beside the job itself. */
+export interface OperatorJobDetail {
+  /** Null when the engine couldn't say what the job cost. */
+  cost: EngineJobCost | null;
+  /** Null for a job this instance didn't start, or has since forgotten. */
+  outcome: JobOutcome | null;
+}
+
+/** A job nobody can say the end of, with what it took. The operator decides what to do about it (G7). */
+export interface UncertainJob {
+  job: EngineJob;
+  /** Null when the engine couldn't say. */
+  cost: EngineJobCost | null;
+}
+
+/** Cancelling a waiting job: the job as it now is, and whether it was this that ended it. */
+export interface JobCancellation {
+  cancelled: boolean;
+  /** A runner had already taken it, or it had ended. Null when the engine didn't hand the job back. */
+  job: EngineJob | null;
+}
+
+/** Where the instance's own part of generation stands, in counts. */
+export interface GenerationTally {
+  /** Finished at the engine and not yet copied into a library. */
+  to_collect: number;
+  /** When the engine drops the first of those. Null with none. */
+  collect_by: string | null;
+  /** Finished and never copied out, of those the instance still remembers: 30 days. */
+  lost: number;
+  /** Files in every library, and their size. */
+  stored_files: number;
+  stored_bytes: number;
 }
 
 /** `GET /v1/clearinghouse/actors` item: the tenant's allotted actors and the people an identity provider signed in. */

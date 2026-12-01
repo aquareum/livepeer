@@ -1,5 +1,5 @@
 import { MOCK_OFFERINGS } from "../mock/offerings";
-import type { AccessKey, BillingSettings, CostClass, CostSummary, EngineHealth, EngineJob, Fees, IssuableKeyKind, KnownActor, Payment, Runner } from "./types";
+import type { AccessKey, BillingSettings, CostClass, CostSummary, EngineHealth, EngineJob, EngineJobCost, Fees, GenerationTally, JobCancellation, JobOutcome, OperatorJobDetail, IssuableKeyKind, KnownActor, Payment, Runner } from "./types";
 
 const USERS = ["usr_demo_adam", "usr_demo_sam", "usr_demo_ines", "usr_demo_tomas", "usr_demo_priya"];
 const NAMES: Record<string, string> = {
@@ -17,7 +17,52 @@ const anchor = () => Math.floor(Date.now() / HOUR) * HOUR;
 
 const fees = (usd: number, rows = 1): Fees => ({ fee_eth: (usd / 3600).toFixed(9), fee_usd: usd.toFixed(6), row_count: rows });
 
+/** The apps a person's picture or music is queued for, which is what the instance runs as async jobs. */
+const QUEUED_APPS = ["text-to-image", "image-edit", "music"];
+const DAY = 24 * HOUR;
+/** Waiting jobs an operator has cancelled, and when. Held in memory, as the engine would hold it. */
+const cancelled = new Map<string, string>();
+const WAITING = ["0193fffe-7c2e-7a10-9f3b-00a1b2c3d4e1", "0193fffd-7c2e-7a10-9f3b-00a1b2c3d4e0"] as const;
+
+/** Two jobs in the queue: one asked for a moment ago, one a few minutes back. */
+function mockWaiting(now: number): EngineJob[] {
+  return WAITING.map((id, index) => {
+    const ended = cancelled.get(id) ?? null;
+    const created = ended ? Date.parse(ended) - (2 + index * 2) * 60_000 : Math.floor(now / 60_000) * 60_000 - (1 + index * 2) * 60_000;
+    return {
+      id,
+      actor_id: USERS[index + 2] as string,
+      tenant_id: "default",
+      operation_ref: `gen_waiting_${index + 1}`,
+      mode: "async",
+      app: "text-to-image",
+      capability: null,
+      model: null,
+      state: ended ? "failed" : "queued",
+      attempts: [],
+      failure: ended ? { kind: "abandoned", message: "cancelled before it ran", status_code: null, body: null, payment_sent: false, reason: "cancelled" } : null,
+      result: null,
+      created_at: new Date(created).toISOString(),
+      started_at: null,
+      completed_at: ended,
+    };
+  });
+}
+
+export function mockCancelJob(id: string): JobCancellation {
+  const job = mockJobs(200).find((entry) => entry.id === id) ?? null;
+  if (job?.state !== "queued") return { cancelled: false, job };
+  cancelled.set(id, new Date().toISOString());
+  return { cancelled: true, job: mockWaiting(Date.now()).find((entry) => entry.id === id) ?? null };
+}
+
 export function mockJobs(limit = 60): EngineJob[] {
+  const waiting = mockWaiting(Date.now());
+  const ran = mockRun(Math.max(0, limit - waiting.length));
+  return [...waiting, ...ran].slice(0, limit).sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+function mockRun(limit: number): EngineJob[] {
   const now = anchor();
   return Array.from({ length: limit }, (_, index) => {
     const app = APPS[(index * 7) % APPS.length] as string;
@@ -27,14 +72,17 @@ export function mockJobs(limit = 60): EngineJob[] {
     const failed = index % 13 === 6 && !uncertain;
     const running = index === 0;
     const duration = /video/.test(app) ? 9200 + (index % 4) * 1800 : 900 + (index % 6) * 260;
+    const async = QUEUED_APPS.includes(app);
+    const waited = async ? 2_000 + (index % 4) * 9_000 : 0;
+    const started = created + waited;
     const orchestrator = ORCHESTRATORS[index % ORCHESTRATORS.length] as string;
     const id = `0193${(4096 + index).toString(16)}-7c2e-7a10-9f3b-${(0xa1b2c3d4e5 + index * 977).toString(16).padStart(12, "0")}`;
     return {
       id,
       actor_id: USERS[index % USERS.length] as string,
       tenant_id: "default",
-      operation_ref: null,
-      mode: "immediate",
+      operation_ref: async ? `gen_${index}` : null,
+      mode: async ? "async" : "immediate",
       app,
       capability: null,
       model: null,
@@ -49,17 +97,18 @@ export function mockJobs(limit = 60): EngineJob[] {
           payment_sent: true,
           outcome: running ? "in_flight" : uncertain ? "http" : failed ? "unreachable" : "succeeded",
           status_code: running ? null : failed || uncertain ? 502 : 200,
-          started_at: new Date(created + 40).toISOString(),
-          ended_at: running ? null : new Date(created + duration).toISOString(),
+          started_at: new Date(started + 40).toISOString(),
+          ended_at: running ? null : new Date(started + duration).toISOString(),
           timings: running ? null : { challenge_ms: 38 + (index % 9), signing_ms: 61 + (index % 14), response_ms: duration },
         },
       ],
       failure: failed || uncertain
         ? { kind: uncertain ? "runner_error" : "unreachable", message: uncertain ? `HTTP 502 from ${orchestrator}/apps/${app}` : "The runner closed the connection before answering.", status_code: 502, body: null, payment_sent: true, reason: null }
         : null,
+      result: running || failed || uncertain ? null : async ? { storage: "stored", expires_at: new Date(started + duration + 7 * DAY).toISOString() } : { storage: "inline", expires_at: null },
       created_at: new Date(created).toISOString(),
-      started_at: new Date(created + 40).toISOString(),
-      completed_at: running ? null : new Date(created + duration).toISOString(),
+      started_at: async ? new Date(started).toISOString() : null,
+      completed_at: running ? null : new Date(started + duration).toISOString(),
     };
   });
 }
@@ -148,8 +197,42 @@ function mockWholesale(job: EngineJob): number {
   return offering?.rate_low?.unit === "seconds" ? low * 12 : low;
 }
 
+/** What one job cost, and what became of it, as the engine and the instance's own record would say. */
+export function mockJobDetail(id: string): OperatorJobDetail {
+  const job = mockJobs(200).find((entry) => entry.id === id);
+  if (!job) return { cost: null, outcome: null };
+  const none = fees(0, 0);
+  const paid = job.attempts.length > 0;
+  const total = paid ? fees(mockWholesale(job)) : none;
+  const cls: CostClass = job.state === "running" || job.state === "queued" ? "pending" : job.state === "failed" ? "failed_after_payment" : job.state === "uncertain" ? "uncertain" : "delivered";
+  const pending = cls === "pending";
+  const cost: EngineJobCost = {
+    status: pending ? "pending" : paid ? "observed" : "none",
+    fees: pending ? none : total,
+    billable: cls === "delivered" ? total : none,
+    attempts: paid ? [{ attempt_number: 1, cost_class: cls, fees: pending ? none : total }] : [],
+  };
+  const lostFee = job.state === "failed" && paid;
+  const outcome: JobOutcome | null =
+    job.mode === "immediate"
+      ? null
+      : {
+          job_id: id,
+          state: job.state === "uncertain" ? "failed" : job.state,
+          failure_code: job.state === "uncertain" ? "outcome_unknown" : job.state !== "failed" ? null : paid ? "failed" : "cancelled",
+          ended_at: job.completed_at,
+          settle_at: null,
+          given_back_at: lostFee && job.completed_at ? new Date(Date.parse(job.completed_at) + 3 * 60_000).toISOString() : null,
+        };
+  return { cost, outcome };
+}
+
+export function mockTally(): GenerationTally {
+  return { to_collect: 1, collect_by: new Date(anchor() + 6 * DAY).toISOString(), lost: 0, stored_files: 1284, stored_bytes: 5_613_000_000 };
+}
+
 export function mockCostSummary(start: string, end: string): CostSummary {
-  const jobs = mockJobs(200).filter((job) => job.created_at >= start && job.created_at < end);
+  const jobs = mockJobs(200).filter((job) => job.created_at >= start && job.created_at < end && job.attempts.length > 0);
   const empty = (): Record<CostClass, number> => ({ delivered: 0, failed_after_payment: 0, uncertain: 0, pending: 0 });
   // Each class keeps its total and how many cost rows made it up, as the engine's `row_count` does.
   const totals = { usd: empty(), rows: empty() };
@@ -177,6 +260,7 @@ export function mockCostSummary(start: string, end: string): CostSummary {
 }
 
 export function mockHealth(): EngineHealth {
+  const waiting = mockWaiting(Date.now()).filter((job) => job.state === "queued");
   return {
     ready: true,
     discovery_fresh: true,
@@ -185,8 +269,8 @@ export function mockHealth(): EngineHealth {
     cost_sync_at: new Date(Date.now() - 140_000).toISOString(),
     cost_sync_error: null,
     running_jobs: 1,
-    queued_jobs: 0,
-    oldest_queued_s: null,
+    queued_jobs: waiting.length,
+    oldest_queued_s: waiting.length === 0 ? null : Math.max(...waiting.map((job) => (Date.now() - Date.parse(job.created_at)) / 1000)),
     cost_sync_set_aside: 0,
     role: "both",
     version: "mock",

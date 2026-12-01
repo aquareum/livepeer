@@ -5,7 +5,8 @@ export { UNCONFIRMED_ADDITION, type AddMoneyResult } from "./components/add-mone
 export { OverviewView, type OverviewProps } from "./views/overview";
 export { UserDetailView, UsersView, type UserDetailProps, type UserRow } from "./views/users";
 export { WorkspaceDetailView, WorkspacesView, type WorkspaceDetailProps, type WorkspacesViewProps } from "./views/workspaces";
-export { JobsView, type JobsViewProps } from "./views/jobs";
+export { ConsoleLoading } from "./components/loading";
+export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs";
 export { CostsView, type CostsViewProps } from "./views/costs";
 export { PricingView, type PricingViewProps } from "./views/pricing";
 export { BillingView, type BillingViewProps } from "./views/billing";

@@ -105,6 +105,32 @@ struct ConsoleTests {
         #expect(failed.summary.contains("Attempt 1: unreachable on orch-ams-2.example.test"))
     }
 
+    @Test func aWaitingJob() throws {
+        let job = try #require(try fixture("operator_list_jobs_waiting", as: [EngineJob].self).first)
+        let created = try #require(job.created)
+        #expect(job.state == .queued && job.mode == .async && job.stateWord == "Waiting" && job.tone == .active)
+        #expect(job.stateNow(created.addingTimeInterval(42)) == "Waiting\u{00A0}42\u{00A0}s")
+        #expect(job.stateNow(created.addingTimeInterval(23 * 60 + 9)) == "Waiting\u{00A0}23\u{00A0}min")
+        #expect(job.took == nil && job.facts == [ConsoleFormat.tail(job.id)])
+
+        // Its wait and its run are told apart once a runner has taken it.
+        var ran = job
+        ran.state = .succeeded
+        ran.startedAt = created.addingTimeInterval(30).ISO8601Format()
+        ran.completedAt = created.addingTimeInterval(40).ISO8601Format()
+        #expect(abs((ran.waited(now: .now) ?? 0) - 30) < 1.1 && abs((ran.took ?? 0) - 10) < 1.1)
+
+        // One someone ended while it waited didn't fail, and never ran.
+        var cancelled = job
+        cancelled.state = .failed
+        cancelled.completedAt = created.addingTimeInterval(60).ISO8601Format()
+        cancelled.failure = JobFailure(kind: "abandoned", message: "cancelled before it ran", statusCode: nil, body: nil, paymentSent: false, reason: "cancelled")
+        #expect(cancelled.stateWord == "Cancelled" && cancelled.tone == .quiet && cancelled.took == nil && !cancelled.facts.contains("abandoned"))
+
+        #expect(ConsoleFormat.wait(3600) == "1 h" && ConsoleFormat.wait(3900) == "1 h 5 min")
+        #expect(ConsoleFormat.queue(2, oldest: 187.4) == "2, oldest 3 min" && ConsoleFormat.queue(0, oldest: nil) == "0")
+    }
+
     // MARK: Facts
 
     @Test func facts() {
@@ -215,6 +241,7 @@ struct ConsoleTests {
         await model.load()
         #expect(model.phase == .loaded && model.jobs.isEmpty)
         #expect(JobsModel.Filter.failed.emptyMessage == "Nothing has failed.")
+        #expect(JobsModel.Filter.waiting.status == "queued" && JobsModel.Filter.waiting.emptyMessage == "Nothing is waiting.")
         let failing = JobsModel { _, _, _ in throw URLError(.timedOut) }
         await failing.load()
         #expect(failing.phase == .failed("The jobs didn't load. Check your connection."))

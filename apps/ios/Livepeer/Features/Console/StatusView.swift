@@ -143,6 +143,8 @@ struct StatusView: View {
                 RowRule()
                 ServiceRow(name: "Cost sync", good: status.service.costSyncError == nil, word: status.service.costSyncError == nil ? "Synced" : "Failing", seen: ConsoleFormat.date(status.service.costSyncAt), now: timeline.date, detail: status.service.costSyncError)
                 RowRule()
+                FactRow(name: "Jobs waiting", value: ConsoleFormat.queue(status.service.queuedJobs, oldest: status.service.oldestQueuedS))
+                RowRule()
                 FactRow(name: "Engine version", value: status.service.engineVersion)
             }
         }
@@ -317,6 +319,6 @@ private extension OperatorStatus {
         operator: nil,
         attention: [],
         today: OperatorStatusToday(activeUsers: 0, jobs: 0, failed: 0, revenueUsd: 0, wholesaleUsd: 0, marginUsd: 0, revenueEstimated: false),
-        service: OperatorStatusService(engineReady: true, discoveryFresh: true, discoveryObservedAt: nil, costSyncAt: nil, costSyncError: nil, runningJobs: 0, engineVersion: "0.0.0")
+        service: OperatorStatusService(engineReady: true, discoveryFresh: true, discoveryObservedAt: nil, costSyncAt: nil, costSyncError: nil, runningJobs: 0, queuedJobs: 0, oldestQueuedS: nil, engineVersion: "0.0.0")
     )
 }

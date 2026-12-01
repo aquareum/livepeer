@@ -19,6 +19,8 @@ export function alertNotification(instanceName: string, alert: Alert): PushNotif
         : { title, body: ATTENTION.engineNotReady, kind: alert.kind, opens: "status", collapse: "console-engine_not_ready", lifeSeconds: HOUR, channel: "console_service", urgent: true };
     case "jobs_failing":
       return { title, body: ATTENTION.jobsFailing(whole(alert.count)), kind: alert.kind, opens: "jobs", collapse: "console-jobs_failing", lifeSeconds: HOUR, channel: "console_service", urgent: false };
+    case "jobs_waiting":
+      return { title, body: ATTENTION.jobsWaiting(whole(alert.count)), kind: alert.kind, opens: "jobs", collapse: "console-jobs_waiting", lifeSeconds: HOUR, channel: "console_service", urgent: false };
     case "reports_waiting":
       return { title, body: ATTENTION.reportsWaiting(whole(alert.count)), kind: alert.kind, opens: "reports", collapse: "console-reports_waiting", lifeSeconds: 12 * HOUR, channel: "console_reports", urgent: false };
     case "phone_added":

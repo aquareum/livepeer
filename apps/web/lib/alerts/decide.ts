@@ -1,4 +1,4 @@
-import type { OperatorAlertKind } from "@livepeer/api-client";
+import { LONG_WAIT_S, type OperatorAlertKind } from "@livepeer/api-client";
 
 import { FAILING_JOBS } from "../public-api/operations";
 
@@ -6,6 +6,8 @@ import { FAILING_JOBS } from "../public-api/operations";
 export const ENGINE_CHECKS = 2;
 /** Failing jobs can alert again only after Status has not listed them for this long. */
 export const JOBS_CLEAR_MS = 30 * 60_000;
+/** A job left waiting can alert again only after none has waited that long for this long. */
+export const QUEUE_CLEAR_MS = 30 * 60_000;
 /** While reports are waiting, phones are told of more at most this often. */
 export const REPORTS_EVERY_MS = 60 * 60_000;
 
@@ -20,6 +22,8 @@ export interface AlertState {
     told: string[];
   };
   jobs: { failing: boolean; lastSeenAt: number | null };
+  /** Whether phones have been told a job has been left waiting, and when one last was. */
+  queue: { waiting: boolean; lastSeenAt: number | null };
   reports: {
     /** When phones were last told while reports have been waiting. Null once the queue has emptied. */
     lastSentAt: number | null;
@@ -28,13 +32,15 @@ export interface AlertState {
   };
 }
 
-export const quietState = (): AlertState => ({ engine: { down: false, streak: 0, told: [] }, jobs: { failing: false, lastSeenAt: null }, reports: { lastSentAt: null, unannounced: false } });
+export const quietState = (): AlertState => ({ engine: { down: false, streak: 0, told: [] }, jobs: { failing: false, lastSeenAt: null }, queue: { waiting: false, lastSeenAt: null }, reports: { lastSentAt: null, unannounced: false } });
 
 /** One thing the instance noticed: on the watcher's checks, or as it happened. */
 export type Observation =
   | { type: "engine"; ready: boolean }
   /** How many jobs failed in the last hour. */
   | { type: "jobs"; failed: number }
+  /** How long the oldest waiting job has waited, in seconds. Null when none is. */
+  | { type: "queue"; oldest: number | null }
   /** A new report was filed, and this many are waiting now. */
   | { type: "report_filed"; waiting: number }
   /** How many reports are waiting, on a check. */
@@ -79,6 +85,15 @@ export function decide(previous: AlertState, observation: Observation, now: numb
         return { state, alerts: started ? [alert("jobs_failing", { count: observation.failed })] : [] };
       }
       if (state.jobs.failing && state.jobs.lastSeenAt !== null && now - state.jobs.lastSeenAt >= JOBS_CLEAR_MS) state.jobs = { failing: false, lastSeenAt: null };
+      return { state, alerts: [] };
+    }
+    case "queue": {
+      if (observation.oldest !== null && observation.oldest >= LONG_WAIT_S) {
+        const started = !state.queue.waiting;
+        state.queue = { waiting: true, lastSeenAt: now };
+        return { state, alerts: started ? [alert("jobs_waiting", { count: Math.floor(observation.oldest / 60) })] : [] };
+      }
+      if (state.queue.waiting && state.queue.lastSeenAt !== null && now - state.queue.lastSeenAt >= QUEUE_CLEAR_MS) state.queue = { waiting: false, lastSeenAt: null };
       return { state, alerts: [] };
     }
     case "report_filed": {

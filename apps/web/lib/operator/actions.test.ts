@@ -10,6 +10,9 @@ import { describe, expect, it } from "vitest";
  */
 const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhonesAction", "removeOperatorAction"];
 
+/** Reads a page asks for after it has loaded. Every operator may read, so they name no change, and make none. */
+const READS = { readJobDetailAction: "getJobDetail" } as const;
+
 const source = readFileSync(path.join(import.meta.dirname, "actions.ts"), "utf8");
 const actions = source.split(/\n(?=export async function )/).slice(1).map((body) => ({ name: /^export async function (\w+)/.exec(body)![1]!, body }));
 
@@ -17,10 +20,18 @@ describe("the console's server actions", () => {
   it("each name the change they make, so the caller's role is checked", () => {
     expect(actions.length).toBeGreaterThan(20);
     for (const { name, body } of actions) {
-      if (OWN.includes(name)) continue;
+      if (OWN.includes(name) || name in READS) continue;
       expect(body, name).toMatch(/(operatorApi|requireOperator)\((?!\))/);
       // No bare guard beside it that would hand back a client without the check.
       expect(body, name).not.toMatch(/operatorApi\(\)/);
+    }
+  });
+
+  it("let a read through for every operator, and only as that one read", () => {
+    for (const [name, call] of Object.entries(READS)) {
+      const { body } = actions.find((action) => action.name === name)!;
+      expect(body.match(/operatorApi\(/g), name).toHaveLength(1);
+      expect(body, name).toMatch(new RegExp(`\\(await operatorApi\\(\\)\\)\\.${call}\\(`));
     }
   });
 

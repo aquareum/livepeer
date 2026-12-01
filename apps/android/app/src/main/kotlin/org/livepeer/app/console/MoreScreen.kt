@@ -443,6 +443,8 @@ fun SystemScreen(model: ConsoleRead<EngineHealth>, unlocks: Int, onBack: () -> U
             FactRow("Engine role", health.role)
             RowRule()
             FactRow("Running now", ConsoleFormat.count(health.runningJobs))
+            RowRule()
+            FactRow("Jobs waiting", ConsoleFormat.queue(health.queuedJobs, health.oldestQueuedS))
         }
         BasicText(
             "The instance's own setup checks are on the web console's System page.",

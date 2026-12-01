@@ -1841,6 +1841,7 @@ lasts.
 |---|---|---|---|---|
 | `engine_not_ready` | The engine answers not ready, or can't be reached, on two checks a minute apart | Not while it lasts | It answers ready on two checks | "The engine isn't ready". When it ends: "The engine is ready again" (decision 15 below) |
 | `jobs_failing` | Status's own rule holds: 5 or more jobs failed in the last hour (`FAILING_JOBS`) | Not while it lasts | Status hasn't listed it for 30 minutes | "14 jobs failed in the last hour" |
+| `jobs_waiting` (added 1 December 2026) | The oldest job in the engine's queue has waited ten minutes (`LONG_WAIT_S`) | Not while it lasts | None has waited that long for 30 minutes | "The oldest job has waited 12 minutes" |
 | `reports_waiting` | A report is filed and the queue was empty | While the queue isn't empty: only when more have been filed, and at most once an hour | The queue is empty | "1 report is waiting", "4 reports are waiting" |
 | `phone_added` | A phone enrols for the console (decision 12 below) | Each time | — | "A phone was added to the console" |
 

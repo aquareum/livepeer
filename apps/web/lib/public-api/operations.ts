@@ -202,6 +202,7 @@ const operatorPhone = (context: Context): OperatorDeviceRecord => {
 export const ALERT_CHOICES: ReadonlyArray<{ kind: OperatorAlertKind; label: string }> = [
   { kind: "engine_not_ready", label: "The engine stops being ready" },
   { kind: "jobs_failing", label: "Jobs are failing" },
+  { kind: "jobs_waiting", label: "A job is left waiting" },
   { kind: "reports_waiting", label: "A report is waiting" },
 ];
 
@@ -813,7 +814,7 @@ export const OPERATIONS: Operation[] = [
   { name: "operator_assign_plan", description: "Operator: assign a plan to a user, or remove it with a null plan_id.", method: "POST", path: "/operator/users/{id}/plan", input: object({ id: text("User id"), plan_id: { type: ["string", "null"] } }, ["id"]), operator: true, needs: "adjust_account", run: async (context, input) => ({ plan: await operator(context).provider.plans.assignPlan(str(input, "id"), typeof input.plan_id === "string" ? input.plan_id : null) }) },
   {
     name: "operator_list_jobs",
-    description: "Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state, and page back with the created_at of the last job seen.",
+    description: "Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), and page back with the created_at of the last job seen.",
     method: "GET",
     path: "/operator/jobs",
     output: ["EngineJob"],
@@ -1088,6 +1089,11 @@ export const OPERATIONS: Operation[] = [
 
 /** Failures in the last hour at or above this are worth an operator's attention. */
 export const FAILING_JOBS = 5;
+/**
+ * A job that has waited this long, in seconds, is worth an operator's attention. The api-client's own figure,
+ * said again: this file is also read to generate the phones' models, where it can import types alone.
+ */
+export const LONG_WAIT_S = 10 * 60;
 /** Cost sync older than this is late. */
 const COST_SYNC_LATE_MS = 2 * 3600_000;
 
@@ -1100,11 +1106,12 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 export const ATTENTION = {
   engineNotReady: "The engine isn't ready",
   jobsFailing: (failed: number) => `${plural(failed, "job", "jobs")} failed in the last hour`,
+  jobsWaiting: (minutes: number) => `The oldest job has waited ${plural(minutes, "minute", "minutes")}`,
   reportsWaiting: (waiting: number) => (waiting === 1 ? "1 report is waiting" : `${waiting} reports are waiting`),
 } as const;
 
-/** How many of these jobs failed in the hour before `now`. */
-export const failedInLastHour = (jobs: EngineJob[], now: number): number => jobs.filter((job) => job.state === "failed" && now - Date.parse(job.created_at) < 3600_000).length;
+/** How many of these jobs failed in the hour before `now`. One someone cancelled while it waited didn't fail. */
+export const failedInLastHour = (jobs: EngineJob[], now: number): number => jobs.filter((job) => job.state === "failed" && job.failure?.reason !== "cancelled" && now - Date.parse(job.created_at) < 3600_000).length;
 
 /** The widest list of jobs the engine is asked for when counting failures. */
 export const FAILURES_WINDOW = JOBS_WINDOW;
@@ -1124,6 +1131,10 @@ async function status(client: OperatorClient, role: OperatorRole, moderation: Mo
     attention.push({ kind: "costs_not_synced", message: hours === null ? "Costs have never synced" : hours < 1 ? "Cost sync is failing" : `Costs haven't synced for ${hours} h`, count: hours, opens: "status" });
   }
   if (failedLastHour >= FAILING_JOBS) attention.push({ kind: "jobs_failing", message: ATTENTION.jobsFailing(failedLastHour), count: failedLastHour, opens: "jobs" });
+  if (service.oldest_queued_s !== null && service.oldest_queued_s >= LONG_WAIT_S) {
+    const minutes = Math.floor(service.oldest_queued_s / 60);
+    attention.push({ kind: "jobs_waiting", message: ATTENTION.jobsWaiting(minutes), count: minutes, opens: "jobs" });
+  }
   if (waiting > 0) attention.push({ kind: "reports_waiting", message: ATTENTION.reportsWaiting(waiting), count: waiting, opens: "reports" });
   return {
     checked_at: new Date(now).toISOString(),
@@ -1131,7 +1142,7 @@ async function status(client: OperatorClient, role: OperatorRole, moderation: Mo
     operator,
     attention,
     today: { active_users: overview.data.active_users, jobs: overview.data.jobs_today, failed: overview.data.jobs_failed_today, revenue_usd: overview.data.revenue_usd, wholesale_usd: overview.data.wholesale_usd, margin_usd: overview.data.margin_usd, revenue_estimated: overview.data.revenue_estimated },
-    service: { engine_ready: service.ready, discovery_fresh: service.discovery_fresh, discovery_observed_at: service.discovery_observed_at, cost_sync_at: service.cost_sync_at, cost_sync_error: service.cost_sync_error, running_jobs: service.running_jobs, engine_version: service.version },
+    service: { engine_ready: service.ready, discovery_fresh: service.discovery_fresh, discovery_observed_at: service.discovery_observed_at, cost_sync_at: service.cost_sync_at, cost_sync_error: service.cost_sync_error, running_jobs: service.running_jobs, queued_jobs: service.queued_jobs, oldest_queued_s: service.oldest_queued_s, engine_version: service.version },
   };
 }
 

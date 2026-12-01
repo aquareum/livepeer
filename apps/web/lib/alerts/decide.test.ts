@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { FAILING_JOBS } from "../public-api/operations";
-import { ENGINE_CHECKS, JOBS_CLEAR_MS, REPORTS_EVERY_MS, decide, quietState, type AlertState, type Observation } from "./decide";
+import { LONG_WAIT_S } from "@livepeer/api-client";
+
+import { FAILING_JOBS, LONG_WAIT_S as STATUS_WAIT_S } from "../public-api/operations";
+import { ENGINE_CHECKS, JOBS_CLEAR_MS, QUEUE_CLEAR_MS, REPORTS_EVERY_MS, decide, quietState, type AlertState, type Observation } from "./decide";
 
 const MINUTE = 60_000;
 const start = Date.parse("2026-11-21T09:00:00Z");
@@ -61,6 +63,31 @@ describe("failing jobs", () => {
   });
 });
 
+describe("a job left waiting", () => {
+  const queue = (oldest: number | null): Observation => ({ type: "queue", oldest });
+
+  it("alerts once the oldest has waited ten minutes, with how many, and not again while it lasts", () => {
+    expect([LONG_WAIT_S, STATUS_WAIT_S]).toEqual([600, 600]);
+    expect(run([queue(null), queue(599), queue(600), queue(660), queue(4000)]).sent).toEqual([[], [], ["jobs_waiting 10"], [], []]);
+    expect(run([queue(1439.9)]).sent).toEqual([["jobs_waiting 23"]]);
+  });
+
+  it("doesn't alert each time one oldest job goes and the next reaches the line", () => {
+    expect(run([queue(610), queue(300), queue(600), queue(null), queue(700)], quietState(), 5 * MINUTE).sent.flat()).toEqual(["jobs_waiting 10"]);
+  });
+
+  it("can alert again after half an hour with none left that long", () => {
+    const quiet = Array.from({ length: QUEUE_CLEAR_MS / (5 * MINUTE) + 1 }, () => queue(12));
+    expect(run([queue(900), ...quiet, queue(900)], quietState(), 5 * MINUTE).sent.flat()).toEqual(["jobs_waiting 15", "jobs_waiting 15"]);
+  });
+
+  it("leaves what is known of the engine, failures and reports alone", () => {
+    const { queue: _queue, ...rest } = run([queue(900)]).state;
+    const { queue: _quiet, ...before } = quietState();
+    expect(rest).toEqual(before);
+  });
+});
+
 describe("reports", () => {
   it("alerts when one is filed and nobody has been told, with how many are waiting", () => {
     expect(run([{ type: "report_filed", waiting: 1 }]).sent).toEqual([["reports_waiting 1"]]);
@@ -100,6 +127,7 @@ it("never changes the state it was given", () => {
   const before = quietState();
   decide(before, engine(false), start);
   decide(before, jobs(50), start);
+  decide(before, { type: "queue", oldest: 5000 }, start);
   decide(before, { type: "report_filed", waiting: 3 }, start);
   expect(before).toEqual(quietState());
 });

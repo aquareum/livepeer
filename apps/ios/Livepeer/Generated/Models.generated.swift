@@ -645,8 +645,9 @@ struct EngineJob: Codable, Sendable, Hashable {
     var state: JobState
     var attempts: [JobAttempt]
     var failure: JobFailure?
+    var result: JobResultHold?
     var createdAt: String
-    /// When a runner took the job. A queued async job has none yet.
+    /// When a worker took an async job. Null while it waits, and for an immediate job, which starts when it is created.
     var startedAt: String?
     var completedAt: String?
 
@@ -662,6 +663,7 @@ struct EngineJob: Codable, Sendable, Hashable {
         case state
         case attempts
         case failure
+        case result
         case createdAt = "created_at"
         case startedAt = "started_at"
         case completedAt = "completed_at"
@@ -737,6 +739,29 @@ struct JobFailure: Codable, Sendable, Hashable {
         case body
         case paymentSent = "payment_sent"
         case reason
+    }
+}
+
+enum JobResultHoldStorage: String, Codable, Sendable, Hashable, CaseIterable {
+    case inline = "inline"
+    case stored = "stored"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// Where the engine has an async job's answer. Only what says whether it is still held is read: what the answer was, how large and where it is served are its owner's.
+struct JobResultHold: Codable, Sendable, Hashable {
+    var storage: JobResultHoldStorage
+    /// When the engine drops it. Null for an answer that was never stored, or one kept as long as its job.
+    var expiresAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case storage
+        case expiresAt = "expires_at"
     }
 }
 
@@ -1447,6 +1472,7 @@ struct OperatorAlertChoice: Codable, Sendable, Hashable {
 enum OperatorAlertKind: String, Codable, Sendable, Hashable, CaseIterable {
     case engineNotReady = "engine_not_ready"
     case jobsFailing = "jobs_failing"
+    case jobsWaiting = "jobs_waiting"
     case reportsWaiting = "reports_waiting"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
@@ -1554,6 +1580,9 @@ struct OperatorStatusService: Codable, Sendable, Hashable {
     var costSyncAt: String?
     var costSyncError: String?
     var runningJobs: Double
+    /// Jobs waiting for a runner, and how long the oldest has waited, in seconds.
+    var queuedJobs: Double
+    var oldestQueuedS: Double?
     var engineVersion: String
 
     enum CodingKeys: String, CodingKey {
@@ -1563,6 +1592,8 @@ struct OperatorStatusService: Codable, Sendable, Hashable {
         case costSyncAt = "cost_sync_at"
         case costSyncError = "cost_sync_error"
         case runningJobs = "running_jobs"
+        case queuedJobs = "queued_jobs"
+        case oldestQueuedS = "oldest_queued_s"
         case engineVersion = "engine_version"
     }
 }
@@ -1607,6 +1638,7 @@ enum OperatorAttentionKind: String, Codable, Sendable, Hashable, CaseIterable {
     case discoveryStale = "discovery_stale"
     case costsNotSynced = "costs_not_synced"
     case jobsFailing = "jobs_failing"
+    case jobsWaiting = "jobs_waiting"
     case reportsWaiting = "reports_waiting"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"

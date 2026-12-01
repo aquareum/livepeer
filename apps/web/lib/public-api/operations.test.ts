@@ -238,10 +238,27 @@ describe("public API operations", () => {
     expect(after.attention).toContainEqual({ kind: "reports_waiting", message: "1 report is waiting", count: 1, opens: "reports" });
   });
 
+  it("says when the oldest job has waited ten minutes, and doesn't count a cancelled job as a failure", async () => {
+    const client = owner.operator!;
+    const health = (await client.getEngineHealth()).data;
+    const jobs = (await client.listJobs(1)).data;
+    const cancelled = Array.from({ length: 9 }, (_, index) => ({ ...jobs[0]!, id: `job_${index}`, state: "failed" as const, created_at: new Date().toISOString(), failure: { kind: "abandoned", message: "", status_code: null, body: null, payment_sent: false, reason: "cancelled" } }));
+    const status = async (oldest: number | null) => {
+      const operator = { ...client, getEngineHealth: async () => ({ data: { ...health, queued_jobs: 2, oldest_queued_s: oldest }, source: "mock" as const }), listJobs: async () => ({ data: cancelled, source: "mock" as const }) };
+      return (await OPERATIONS.find((operation) => operation.name === "operator_status")!.run({ ...base, ...owner, operator }, {})) as { attention: Array<{ kind: string }>; service: Record<string, unknown> };
+    };
+    expect((await status(1439)).attention).toContainEqual({ kind: "jobs_waiting", message: "The oldest job has waited 23 minutes", count: 23, opens: "jobs" });
+    expect((await status(1439)).service).toMatchObject({ queued_jobs: 2, oldest_queued_s: 1439 });
+    for (const oldest of [null, 599]) expect((await status(oldest)).attention.filter((entry) => entry.kind.startsWith("jobs_"))).toEqual([]);
+  });
+
   it("filters and pages the operator's jobs, and searches users, on the server", async () => {
     const run = (name: string, input: Record<string, unknown> = {}) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, ...owner }, input);
     const all = (await run("operator_list_jobs", { limit: 30 })) as Array<{ id: string; state: string; created_at: string }>;
     expect(all.length).toBe(30);
+    const waiting = (await run("operator_list_jobs", { status: "queued" })) as typeof all;
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting.every((job) => job.state === "queued")).toBe(true);
     const failed = (await run("operator_list_jobs", { status: "failed", limit: "10" })) as typeof all;
     expect(failed.length).toBeGreaterThan(0);
     expect(failed.every((job) => job.state === "failed")).toBe(true);
