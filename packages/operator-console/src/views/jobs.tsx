@@ -15,10 +15,13 @@ export interface JobsViewProps {
   /** Display names by actor id. */
   names: Record<string, string>;
   retry: (id: string) => Promise<EngineJob | null>;
+  /** The status to open on, when a link from another view asked for one. Anything that isn't a filter is ignored. */
+  status?: string | undefined;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
 const FILTERS = ["all", "running", "failed", "succeeded"] as const;
+type JobsFilter = (typeof FILTERS)[number];
 
 function duration(job: EngineJob): string {
   if (!job.completed_at) return "—";
@@ -26,10 +29,10 @@ function duration(job: EngineJob): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
-export function JobsView({ jobs: initial, names, retry, sources }: JobsViewProps) {
+export function JobsView({ jobs: initial, names, retry, status, sources }: JobsViewProps) {
   const can = useOperatorCan();
   const [jobs, setJobs] = useState(initial);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
+  const [filter, setFilter] = useState<JobsFilter>(FILTERS.find((value) => value === status) ?? "all");
   const [open, setOpen] = useState<string | null>(null);
   const [retrying, setRetrying] = useState<string | null>(null);
   const shown = filter === "all" ? jobs : jobs.filter((job) => (filter === "failed" ? job.state === "failed" || job.state === "uncertain" : job.state === filter));
