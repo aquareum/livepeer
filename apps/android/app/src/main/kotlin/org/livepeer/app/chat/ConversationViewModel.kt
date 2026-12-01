@@ -7,6 +7,7 @@ import org.livepeer.app.api.attempt
 import org.livepeer.app.generated.Api
 import org.livepeer.app.generated.Conversation
 import org.livepeer.app.generated.Generation
+import org.livepeer.app.generated.GenerationState
 import org.livepeer.app.generated.Message
 import org.livepeer.app.generated.AgentMessageState
 import org.livepeer.app.home.Draft
@@ -43,7 +44,7 @@ data class ConversationState(
         get() = conversation?.messages.orEmpty().flatMap { (it as? Message.Agent)?.value?.generationIds.orEmpty() }
 
     val pendingGenerations: List<String>
-        // One that has succeeded or failed is never asked about again.
+        // One that has ended is not waited on again.
         get() = generationIds.filter { id -> id !in lostGenerations && generations[id]?.inFlight != false }
 
     /** True while there is something to wait for: a turn in progress or a shot still rendering. */
@@ -78,8 +79,10 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
         }
         readPhoneCopy()
         val started = TimeSource.Monotonic.markNow()
+        var failed = _state.value.generations.values.filter { it.state == GenerationState.Failed }.map { it.id }
         while (true) {
-            refresh()
+            refresh(failed)
+            failed = emptyList()
             if (!_state.value.working || _state.value.loadFailed || _state.value.nowhere != null) return
             val elapsed = started.elapsedNow()
             delay(if (elapsed < 10.seconds) 700.milliseconds else if (elapsed < 30.seconds) 1500.milliseconds else if (elapsed < 90.seconds) 3.seconds else 5.seconds)
@@ -101,7 +104,11 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
         }
     }
 
-    private suspend fun refresh() {
+    /**
+     * `failed` names shots that failed, asked about once as the conversation opens: what one cost may have been
+     * settled, or given back, since. What the instance no longer has stays as it was kept.
+     */
+    private suspend fun refresh(failed: List<String> = emptyList()) {
         try {
             val fresh = api.getConversation(id)
             _state.update {
@@ -127,7 +134,7 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
             return // A dropped poll is retried on the next turn of the loop.
         }
         val read = coroutineScope {
-            _state.value.pendingGenerations.map { id ->
+            (_state.value.pendingGenerations + failed).map { id ->
                 async {
                     try {
                         id to Result.success(api.getGeneration(id))

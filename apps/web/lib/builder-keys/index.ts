@@ -49,6 +49,15 @@ export async function forgetBuilderKey(userId: string): Promise<void> {
 }
 
 /**
+ * The key already kept for someone, for following the jobs they started while they are away. Never makes
+ * one. In development the one fixed builder's stands in for everyone's, as it does at sign-in.
+ */
+export async function keptBuilderKey(userId: string): Promise<string | null> {
+  const shortcut = isDev ? env("BUILDER_API_KEY") : undefined;
+  return shortcut ?? (await store(sessionSecret()).get(userId))?.token ?? null;
+}
+
+/**
  * The engine key a person's session carries, made for them the first time they sign in. Null when the
  * instance can't give one; the reason goes to the server's log, where the operator can read it, and the
  * console's System page says the same. Signing in never fails over this.

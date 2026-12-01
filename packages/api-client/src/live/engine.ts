@@ -132,7 +132,10 @@ export interface AsyncJob {
 /** `GET /v1/jobs/{id}/cost`. Final once the status is `observed` or `corrected`; `none` cost nothing. */
 export interface JobCost {
   status: "none" | "pending" | "observed" | "corrected";
+  /** What every attempt took from the allocation. */
   fees: { fee_usd: string | null };
+  /** The part of it that delivered something. Zero for a job that failed. */
+  billable?: { fee_usd: string | null };
 }
 
 export interface AsyncJobBody extends JobRequestBody {

@@ -28,6 +28,8 @@ const made = (id: string, extra: Partial<GenerationRecord> = {}): GenerationReco
   created_at: at(0),
   started_at: null,
   ended_at: null,
+  settle_at: null,
+  given_back_at: null,
   ...extra,
 });
 const mine = { userId: "usr_adam", workspaceId: null };
@@ -110,6 +112,43 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     for (const [index, seconds] of [4, 30, 6].entries()) await store.insert(made(`gen_${index}`, { state: "succeeded", started_at: at(1), ended_at: at(1, seconds) }), 9);
     await store.insert(made("gen_failed", { state: "failed", started_at: at(1), ended_at: at(1, 50) }), 9);
     expect(await store.typicalMs("text-to-image")).toBe(6000);
+  });
+
+  it("finds open ones nobody has asked about lately, the longest unasked first", async () => {
+    await store.insert(made("gen_late", { checked_at: at(5) }), 9);
+    await store.insert(made("gen_new", { checked_at: at(20) }), 9);
+    await store.insert(made("gen_never"), 9);
+    await store.insert(made("gen_done", { state: "succeeded", checked_at: at(1) }), 9);
+    expect((await store.unattended(new Date(at(10)), 9)).map((row) => row.id)).toEqual(["gen_never", "gen_late"]);
+    expect(await store.unattended(new Date(at(10)), 1)).toHaveLength(1);
+  });
+
+  it("keeps when a failure's cost is due a look, and what was given back", async () => {
+    await store.insert(made("gen_due"), 9);
+    await store.insert(made("gen_sooner"), 9);
+    await store.change("gen_due", { state: "failed", paid: true, ended_at: at(1), settle_at: at(3) });
+    await store.change("gen_sooner", { state: "failed", paid: true, ended_at: at(1), settle_at: at(2) });
+    expect(await store.toSettle(new Date(at(1)), 9)).toEqual([]);
+    expect((await store.toSettle(new Date(at(3)), 9)).map((row) => row.id)).toEqual(["gen_sooner", "gen_due"]);
+    // Recorded after it has ended, which nothing else is.
+    await store.settle("gen_due", { settle_at: null, given_back_at: at(4) });
+    await store.settle("gen_sooner", { settle_at: at(9) });
+    expect(await store.get("gen_due")).toMatchObject({ settle_at: null, given_back_at: at(4) });
+    expect(await store.get("gen_sooner")).toMatchObject({ settle_at: at(9), given_back_at: null });
+    expect(await store.givenBackSince("usr_adam", new Date(at(4)))).toBe(1);
+    expect(await store.givenBackSince("usr_adam", new Date(at(5)))).toBe(0);
+    expect(await store.givenBackSince("usr_rae", new Date(at(0)))).toBe(0);
+  });
+
+  it("forgets old failures, and nothing that succeeded, is open or is still to be looked at", async () => {
+    await store.insert(made("gen_old", { state: "failed", ended_at: at(1) }), 9);
+    await store.insert(made("gen_new", { state: "failed", ended_at: at(9) }), 9);
+    await store.insert(made("gen_due", { state: "failed", ended_at: at(1), settle_at: at(2) }), 9);
+    await store.insert(made("gen_kept", { state: "succeeded", ended_at: at(1) }), 9);
+    await store.insert(made("gen_open"), 9);
+    expect(await store.forgetFailed(new Date(at(5)))).toBe(1);
+    expect(await store.get("gen_old")).toBeNull();
+    expect(await store.list(mine, { limit: 9 })).toHaveLength(4);
   });
 
   it("removes the one behind a library item that was deleted", async () => {

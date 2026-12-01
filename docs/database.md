@@ -338,7 +338,8 @@ lease in a file keeps a second process quiet. A serverless function has no "betw
   `Authorization: Bearer $CRON_SECRET`; the route answers 404 unless that header matches, and when
   `CRON_SECRET` is unset. When `CRON_SECRET` is set the in-process timer isn't started, so the two never
   race for no reason and no host has to be detected by name.
-- The round also does the sweeping: expired codes and nonces, and the audit log's trim.
+- The round also does the sweeping: expired codes and nonces, and the audit log's trim. Since slice 3 of
+  `docs/generation.md` it follows open generations, gives back what failures cost and forgets old ones.
 
 **The engine rule survives the move.** "Not ready on two checks a minute apart" needs a check a minute.
 Vercel Cron runs per minute on Pro; on Hobby a cron may run only once a day, so alerts there need either Pro

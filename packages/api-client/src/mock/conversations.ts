@@ -5,6 +5,7 @@ import type {
   CharacterCast,
   Conversation,
   ConversationSummary,
+  Generation,
   GenerationRequest,
   HistoryEntry,
   MediaItem,
@@ -12,7 +13,7 @@ import type {
   SendMessageInput,
   VideoAnalysis,
 } from "../types";
-import { NotAvailable } from "../generation/refusals";
+import { GenerationRefused, NotAvailable } from "../generation/refusals";
 import { readStoredCharacter } from "./characters";
 import { listStoredMedia } from "./library";
 import { analyseStoredVideo } from "./live";
@@ -29,6 +30,8 @@ interface MadeGeneration {
   request: GenerationRequest;
   /** When it left the queue, in milliseconds since 1970. */
   startAt: number;
+  /** A real job, which the instance keeps itself. Nothing of it is the mock's to make again. */
+  real?: boolean;
 }
 
 interface StoredTurn {
@@ -332,6 +335,41 @@ function routeFromWords(input: SendMessageInput, asked: Asked | null): { route: 
   return { route: { action: "ask", text: QUESTIONS[EITHER] ?? "" }, asks: { app: EITHER, subject: text } };
 }
 
+/** A turn a model decided, carried out. */
+interface CarriedOut {
+  planned: Planned;
+  /** The job it started, when it started one. */
+  started?: MadeGeneration;
+}
+
+const credits = (count: number): string => (count === 1 ? "1 credit" : `${count} credits`);
+const START_LOST = "Something went wrong as I started that picture. Look in your library before asking again, in case it's there.";
+
+/**
+ * Carries out a turn that makes a picture as a real job. The turn is done once the job has started, and says
+ * what it costs; the tile then follows the job, and a failure shows there. A refusal is said in words.
+ */
+async function startPicture(prompt: string, input: SendMessageInput, make: (request: GenerationRequest) => Promise<Generation>): Promise<CarriedOut> {
+  const request: GenerationRequest = { kind: "image", app: "text-to-image", prompt, aspect: input.aspect, duration_seconds: null, resolution: null };
+  try {
+    const generation = await make(request);
+    return {
+      planned: {
+        generate: 1,
+        kind: "image",
+        app: request.app,
+        prompt,
+        script: [step("plan", "Choose a capability", "text-to-image fits a single still.", null, 0), step("tool", "Start the picture", input.aspect, request.app, 0)],
+        reply: `I've started the picture, for ${credits(generation.credits_charged)}. Tell me what to change and I'll make another.`,
+      },
+      started: { id: generation.id, request, startAt: Date.now(), real: true },
+    };
+  } catch (cause) {
+    const reply = cause instanceof GenerationRefused || cause instanceof NotAvailable ? cause.message : START_LOST;
+    return { planned: { ...nothingMade(input), script: [step("plan", "Read the request", "The picture wasn't started.", null, 0)], reply } };
+  }
+}
+
 /** Carries a route out as a turn. A choice this instance can't make is answered in words, and nothing is made. */
 function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions): Planned {
   const spec = `${input.duration_seconds}s, ${input.aspect}`;
@@ -458,7 +496,7 @@ function snapshot(record: ConversationRecord): Conversation {
       const turn = record.turns[message.id];
       if (!turn) return message;
       // What a turn made can be shown again after a restart: it is made again from what was asked for.
-      for (const made of turn.made) restoreStoredGeneration(made.id, made.request, made.startAt, record.owner.workspace, record.owner.userId);
+      for (const made of turn.made) if (!made.real) restoreStoredGeneration(made.id, made.request, made.startAt, record.owner.workspace, record.owner.userId);
       return resolveTurn(turn);
     }),
   };
@@ -474,7 +512,7 @@ function transcript(record: ConversationRecord): RouterTurn[] {
 }
 
 /** Fills in a turn once it is known what it does. `thoughtBy` is the app whose model decided, when a model did. */
-function settle(record: ConversationRecord, turn: StoredTurn, planned: Planned, input: SendMessageInput, firstFrame: string | null, said: string | null, thoughtBy?: string | null): void {
+function settle(record: ConversationRecord, turn: StoredTurn, planned: Planned, input: SendMessageInput, firstFrame: string | null, said: string | null, thoughtBy?: string | null, started?: MadeGeneration): void {
   const elapsed = Date.now() - turn.startedAt;
   const model = thoughtBy ?? input.agent_model ?? null;
   // Planning is done by the language model that ran the agent. A decision a model made took as long as it took.
@@ -486,7 +524,7 @@ function settle(record: ConversationRecord, turn: StoredTurn, planned: Planned, 
   const generateIndex = script.findIndex((entry) => entry.kind === "tool" && (planned.kind === "image" ? entry.app === "text-to-image" : /-to-video$/.test(entry.app ?? "")));
   const generateAt = script.slice(0, Math.max(0, generateIndex)).reduce((total, entry) => total + entry.ms, 0);
   const delay = Math.max(0, generateAt - elapsed);
-  turn.made = Array.from({ length: planned.generate }, (_, index) => {
+  turn.made = started ? [started] : Array.from({ length: planned.generate }, (_, index) => {
     const request: GenerationRequest = {
       kind: planned.kind,
       app: planned.app,
@@ -523,6 +561,8 @@ export interface AgentOptions {
   can: RouteOptions;
   /** The live agent's decision. Without it the mock agent decides from the words. */
   think?: Think;
+  /** Starts a real job for a picture. Without it a picture is the mock's. */
+  make?: (request: GenerationRequest) => Promise<Generation>;
   /** Keeps the host alive until the decision has landed, where a host stops work once it has answered. */
   background?: (work: Promise<void>) => void;
 }
@@ -572,18 +612,22 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
         if (current) change(latest, current);
       })
       .then(() => undefined);
-  const work = agent.think(history).then(
-    ({ route: chosen, app, can }) =>
-      finish((latest, current) => {
-        const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
-        settle(latest, current, carryOut(route, input, can ?? agent.can), input, null, routeAsText(route), app);
-      }),
-    (cause: unknown) =>
-      finish((latest, current) => {
-        const said = cause instanceof NotAvailable ? { detail: "No model is available to run the agent.", reply: cause.message } : { detail: "The model that runs the agent didn't answer.", reply: NO_ANSWER };
-        settle(latest, current, { ...nothingMade(input), script: [step("plan", "Read the request", said.detail, null, 0)], reply: said.reply }, input, null, null, input.agent_model ?? null);
-      }),
-  );
+  const work = agent
+    .think(history)
+    .then(async ({ route: chosen, app, can = agent.can }) => {
+      const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
+      // Started before the conversation is changed, which happens in one step and may be tried again.
+      const { planned, started }: CarriedOut = route.action === "image" && can.image && agent.make ? await startPicture(route.prompt, input, agent.make) : { planned: carryOut(route, input, can) };
+      return { route, planned, started, app };
+    })
+    .then(
+      ({ route, planned, started, app }) => finish((latest, current) => settle(latest, current, planned, input, null, started || planned.generate > 0 || route.action !== "image" ? routeAsText(route) : routeAsText({ action: "reply", text: planned.reply }), app, started)),
+      (cause: unknown) =>
+        finish((latest, current) => {
+          const said = cause instanceof NotAvailable ? { detail: "No model is available to run the agent.", reply: cause.message } : { detail: "The model that runs the agent didn't answer.", reply: NO_ANSWER };
+          settle(latest, current, { ...nothingMade(input), script: [step("plan", "Read the request", said.detail, null, 0)], reply: said.reply }, input, null, null, input.agent_model ?? null);
+        }),
+    );
   if (agent.background) agent.background(work);
 }
 

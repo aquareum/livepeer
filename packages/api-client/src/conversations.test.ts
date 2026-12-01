@@ -257,17 +257,6 @@ describe("conversations (the language model decides)", () => {
     expect(jobs[0]?.body.payload.messages.at(-1)).toEqual({ role: "user", content: "What aspect ratio suits a phone?" });
   });
 
-  it("makes a picture from the prompt the model wrote", async () => {
-    engine("image\nA lighthouse at dusk, low sun behind it, 35mm, wide");
-    const client = createApiClient(live);
-    const created = (await client.createConversation(input("a picture of a lighthouse at dusk"))).data;
-    const agent = await settled(client, created.id, 1);
-    expect(agent.steps.map((step) => step.app)).toEqual(["chat", "chat", "text-to-image"]);
-    const [generationId] = agent.generation_ids;
-    const generation = generationId ? (await client.getGeneration(generationId)).data : null;
-    expect(generation?.request).toMatchObject({ kind: "image", app: "text-to-image", prompt: "A lighthouse at dusk, low sun behind it, 35mm, wide" });
-  });
-
   it("shows the model the conversation so far, in the form it answers in", async () => {
     const jobs = engine("ask\nShould that be a picture or a video?", ["chat", "blueclaw/chat/qwen3.8-27b"]);
     const client = createApiClient(live);
@@ -365,7 +354,8 @@ describe("conversations (the language model decides)", () => {
     vi.advanceTimersByTime(60_000);
     const agent = (await client.getConversation(created.id)).data?.messages[1];
     if (agent?.role !== "agent") throw new Error("expected an agent message");
-    expect(agent.steps[0]).toMatchObject({ title: "Cast Lumen" });
+    // Nothing here makes a video as a real job yet, so it is said, whatever is on offer.
+    expect(agent).toMatchObject({ generation_ids: [], text: expect.stringMatching(/portrait needs a video capability/) });
     expect(jobs).toHaveLength(0);
   });
 

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { TYPICAL_OF, middle, type GenerationChange, type GenerationRecord, type GenerationStore } from "@livepeer/api-client";
-import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or, schema, sql, type Database } from "@livepeer/db";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, schema, sql, type Database } from "@livepeer/db";
 
 const { generations: rows } = schema;
 
@@ -28,6 +28,8 @@ const record = (row: typeof rows.$inferSelect): GenerationRecord => ({
   created_at: row.createdAt.toISOString(),
   started_at: iso(row.startedAt),
   ended_at: iso(row.endedAt),
+  settle_at: iso(row.settleAt),
+  given_back_at: iso(row.givenBackAt),
 });
 
 const changed = (change: GenerationChange): Partial<typeof rows.$inferInsert> => ({
@@ -41,6 +43,8 @@ const changed = (change: GenerationChange): Partial<typeof rows.$inferInsert> =>
   ...(change.collecting_until !== undefined ? { collectingUntil: date(change.collecting_until) } : {}),
   ...(change.started_at !== undefined ? { startedAt: date(change.started_at) } : {}),
   ...(change.ended_at !== undefined ? { endedAt: date(change.ended_at) } : {}),
+  ...(change.settle_at !== undefined ? { settleAt: date(change.settle_at) } : {}),
+  ...(change.given_back_at !== undefined ? { givenBackAt: date(change.given_back_at) } : {}),
 });
 
 const open = inArray(rows.state, ["queued", "running"]);
@@ -75,6 +79,22 @@ export function postgresGenerationStore(db: Database): GenerationStore {
     async claim(id, now, until) {
       const free = or(isNull(rows.collectingUntil), lt(rows.collectingUntil, now));
       return (await db.update(rows).set({ collectingUntil: until }).where(and(eq(rows.id, id), open, free)).returning({ id: rows.id })).length > 0;
+    },
+    async unattended(since, limit) {
+      return (await db.select().from(rows).where(and(open, or(isNull(rows.checkedAt), lt(rows.checkedAt, since)))).orderBy(sql`${rows.checkedAt} asc nulls first`).limit(limit)).map(record);
+    },
+    async toSettle(now, limit) {
+      return (await db.select().from(rows).where(and(eq(rows.state, "failed"), lte(rows.settleAt, now))).orderBy(asc(rows.settleAt)).limit(limit)).map(record);
+    },
+    async settle(id, change) {
+      await db.update(rows).set(changed(change)).where(eq(rows.id, id));
+    },
+    async givenBackSince(userId, since) {
+      const [given] = await db.select({ total: count() }).from(rows).where(and(eq(rows.userId, userId), gte(rows.givenBackAt, since)));
+      return given?.total ?? 0;
+    },
+    async forgetFailed(before) {
+      return (await db.delete(rows).where(and(eq(rows.state, "failed"), isNull(rows.settleAt), lt(rows.endedAt, before))).returning({ id: rows.id })).length;
     },
     async typicalMs(app) {
       const recent = await db.select({ startedAt: rows.startedAt, endedAt: rows.endedAt }).from(rows).where(and(eq(rows.app, app), eq(rows.state, "succeeded"), isNotNull(rows.startedAt), isNotNull(rows.endedAt))).orderBy(desc(rows.createdAt)).limit(TYPICAL_OF);

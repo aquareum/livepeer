@@ -1,17 +1,12 @@
-import { EngineError, cancelJob, readAllowance, readJob, readJobCost, readJobResult, submitJob, type AsyncJob, type AsyncJobBody, type EngineConfig } from "../live/engine";
+import { EngineError, cancelJob, readAllowance, readJobCost, submitJob, type AsyncJobBody, type EngineConfig } from "../live/engine";
 import type { MediaStore } from "../media";
 import type { MarkupRule } from "../provider/types";
 import type { Generation, GenerationFailure, GenerationFailureCode, GenerationFilter, GenerationInput, GenerationRequest, MediaItem, Offering, Quote } from "../types";
+import { createFollower, ended, refusedOutright } from "./follow";
+import type { AppProfile } from "./profiles";
 import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./refusals";
-import { UnreadableAnswer, WIRE_PROFILES, type AppProfile } from "./profiles";
 import type { GenerationAccount, GenerationRecord, GenerationStore } from "./store";
 
-/** A job is asked about at most this often, whoever is reading it: what the engine asks for. */
-const ASK_EVERY_MS = 1000;
-/** How long one request has a result to itself while it copies it. */
-const COLLECT_MS = 90_000;
-/** How long a submit whose answer was lost is sent again before it is given up. */
-const SUBMIT_FOR_MS = 60 * 60_000;
 /** How many generations are listed. */
 const LIST = 100;
 
@@ -40,27 +35,13 @@ export interface LiveGenerations {
 
 const token = (): string => globalThis.crypto.randomUUID().replace(/-/g, "");
 
-/** Why the engine says a job ended, as a tile says it. */
-export function failureOf(job: Pick<AsyncJob, "state" | "failure">): GenerationFailureCode {
-  if (job.state === "uncertain") return "outcome_unknown";
-  const { kind, reason } = job.failure ?? { kind: "", reason: null };
-  if (reason === "cancelled") return "cancelled";
-  if (kind === "no_capacity") return "no_capacity";
-  if (kind === "no_offering") return "not_available";
-  if (kind === "not_provisioned" || reason === "allowance_exhausted") return "insufficient_credits";
-  if (reason === "not_authorized") return "account_paused";
-  if (kind === "payment_unknown") return "outcome_unknown";
-  if (kind === "result_not_stored") return "result_too_large";
-  return "failed";
-}
-
 const UNCHARGED = "Nothing was charged.";
 const MAYBE = "You may have been charged.";
-/** What is said about the money: nothing left the balance, this many credits did, or nobody can say yet. */
-const money = (charged: number | null): string => (charged === null ? MAYBE : charged === 0 ? UNCHARGED : charged === 1 ? "1 credit was charged." : `${charged} credits were charged.`);
+/** What is said about the money: nothing left the balance, it was given back, this many credits did, or nobody can say yet. */
+const money = (charged: number | "returned" | null): string => (charged === "returned" ? "What it cost was given back." : charged === null ? MAYBE : charged === 0 ? UNCHARGED : charged === 1 ? "1 credit was charged." : `${charged} credits were charged.`);
 
 /** `charged` is null until the engine has settled what it cost. */
-function words(code: GenerationFailureCode, charged: number | null): GenerationFailure {
+function words(code: GenerationFailureCode, charged: number | "returned" | null): GenerationFailure {
   const cost = money(charged);
   const said: Record<GenerationFailureCode, string> = {
     cancelled: `Cancelled. ${UNCHARGED}`,
@@ -75,9 +56,6 @@ function words(code: GenerationFailureCode, charged: number | null): GenerationF
   };
   return { code, message: said[code] };
 }
-
-/** An answer that can't have started anything, as opposed to one that was lost on the way. */
-const refusedOutright = (cause: unknown): cause is EngineError => cause instanceof EngineError && cause.status >= 400 && cause.status < 500 && cause.status !== 408 && cause.status !== 429;
 
 export function createLiveGenerations(options: LiveGenerationsOptions): LiveGenerations {
   const { engine, account, store, pricing } = options;
@@ -108,67 +86,15 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   };
 
   const owns = (record: GenerationRecord): boolean => (account.workspaceId ? record.workspace_id === account.workspaceId : record.workspace_id === null && record.user_id === account.userId);
-  const ended = (record: GenerationRecord): boolean => record.state === "succeeded" || record.state === "failed";
-
-  const fail = (record: GenerationRecord, code: GenerationFailureCode, paid: boolean): Promise<GenerationRecord | null> => store.change(record.id, { state: "failed", failure_code: code, paid, ended_at: stamp(), collecting_until: null });
-
-  /** Copies a finished job's result into the library. Only one caller at a time, and safe to try again. */
-  const collect = async (record: GenerationRecord, job: AsyncJob): Promise<GenerationRecord | null> => {
-    const at = now();
-    if (!(await store.claim(record.id, new Date(at), new Date(at + COLLECT_MS)))) return store.get(record.id);
-    const letGo = () => store.change(record.id, { collecting_until: null });
-    try {
-      // Read with the profile it was sent with: a runner that has since changed its mind doesn't change this answer.
-      const reader = WIRE_PROFILES.find((entry) => entry.id === record.profile);
-      if (!reader || (record.request.kind !== "image" && record.request.kind !== "video")) return await fail(record, "result_lost", true);
-      const made = reader.read(await readJobResult(engine, job.id));
-      const kept = await options.media.keepMade(
-        { userId: record.user_id, workspaceId: record.workspace_id },
-        { generationId: record.id, kind: record.request.kind, app: record.app, prompt: record.request.prompt, aspect: record.request.aspect, bytes: made.bytes, contentType: made.contentType },
-      );
-      return await store.change(record.id, { state: "succeeded", media_id: kept.id, paid: true, started_at: job.started_at ?? record.started_at, ended_at: job.completed_at ?? stamp(), collecting_until: null });
-    } catch (cause) {
-      if (cause instanceof UnreadableAnswer) return fail(record, "result_lost", true);
-      if (cause instanceof EngineError && (cause.status === 404 || cause.status === 410)) return fail(record, "result_lost", true);
-      if (cause instanceof EngineError && cause.code === "result_too_large") return fail(record, "result_too_large", true);
-      // The engine or storage didn't answer. The engine keeps its copy for days, so the next read tries again.
-      const gone = job.result?.expires_at ? Date.parse(job.result.expires_at) < now() : false;
-      return gone ? fail(record, "result_lost", true) : letGo();
-    }
-  };
-
-  /** Asks the engine where a job is and records it. An engine that doesn't answer changes nothing. */
-  const refresh = async (record: GenerationRecord): Promise<GenerationRecord> => {
-    // A job is its own person's to read, so another member of the workspace sees what was last recorded.
-    if (ended(record) || record.user_id !== account.userId) return record;
-    if (record.checked_at !== null && now() - Date.parse(record.checked_at) < ASK_EVERY_MS) return record;
-    await store.change(record.id, { checked_at: stamp() });
-    let job: AsyncJob;
-    try {
-      job = record.job_id ? await readJob(engine, record.job_id) : await submitJob(engine, record.submission);
-    } catch (cause) {
-      if (cause instanceof EngineError && (cause.status === 401 || cause.status === 403)) return record;
-      // The engine no longer has the job, or has another under this name: nobody can say how it ended.
-      if (record.job_id ? cause instanceof EngineError && cause.status === 404 : cause instanceof EngineError && cause.status === 409) return (await fail(record, "outcome_unknown", true)) ?? record;
-      if (!record.job_id && refusedOutright(cause)) return (await fail(record, cause.status === 402 ? "insufficient_credits" : "failed", false)) ?? record;
-      if (!record.job_id && now() - Date.parse(record.created_at) > SUBMIT_FOR_MS) return (await fail(record, "outcome_unknown", true)) ?? record;
-      return record;
-    }
-    const about = { job_id: job.id, started_at: job.started_at ?? record.started_at, ...(job.result?.expires_at ? { result_expires_at: job.result.expires_at } : {}) };
-    if (job.state === "queued" || job.state === "running") return (await store.change(record.id, { ...about, state: job.state })) ?? record;
-    if (job.state === "succeeded") {
-      const running = (await store.change(record.id, { ...about, state: "running" })) ?? record;
-      return (await collect(running, job)) ?? running;
-    }
-    const paid = job.state === "uncertain" || (job.failure?.payment_sent ?? false) || job.attempts.some((attempt) => attempt.payment_sent);
-    await store.change(record.id, about);
-    return (await fail(record, failureOf(job), paid)) ?? record;
-  };
+  const { fail, follow } = createFollower({ engine, store, media: options.media, now });
+  /** Asks about one of the person's own. A job is its own person's to read, so another member of the workspace sees what was last recorded. */
+  const refresh = async (record: GenerationRecord): Promise<GenerationRecord> => (record.user_id === account.userId ? follow(record) : record);
 
   const view = async (record: GenerationRecord, withCost: boolean): Promise<Generation> => {
     const [quoted, typical] = await Promise.all([price(record.app).catch(() => null), ended(record) ? null : store.typicalMs(record.app).catch(() => null)]);
-    let charged = { credits: record.state === "failed" && !record.paid ? 0 : (quoted?.credits ?? 0), final: record.state === "failed" && !record.paid };
-    if (withCost && ended(record) && record.paid && record.job_id && record.user_id === account.userId) {
+    const returned = record.given_back_at !== null;
+    let charged = returned ? { credits: 0, final: true } : { credits: record.state === "failed" && !record.paid ? 0 : (quoted?.credits ?? 0), final: record.state === "failed" && !record.paid };
+    if (withCost && !returned && ended(record) && record.paid && record.job_id && record.user_id === account.userId) {
       const cost = await readJobCost(engine, record.job_id).catch(() => null);
       const usd = Number(cost?.fees.fee_usd ?? Number.NaN);
       if (cost && cost.status !== "pending" && Number.isFinite(usd)) charged = { credits: took(usd), final: true };
@@ -182,7 +108,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       inputs: record.inputs,
       credits_charged: charged.credits,
       credits_final: charged.final,
-      failure: record.failure_code ? words(record.failure_code, charged.final ? charged.credits : null) : null,
+      failure: record.failure_code ? words(record.failure_code, returned ? "returned" : charged.final ? charged.credits : null) : null,
       media_id: record.media_id,
       image: record.media_id && record.request.kind === "image" ? `/api/media/${record.media_id}` : null,
       created_at: record.created_at,
@@ -215,7 +141,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
 
       const id = `gen_${token()}`;
       const submission: AsyncJobBody = { app: request.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
-      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null };
+      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null };
       if (!(await place(record))) {
         throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }

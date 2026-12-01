@@ -2,6 +2,7 @@ import "server-only";
 
 import { devices } from "../devices";
 import { env } from "../env";
+import { generationRound } from "../generations/round";
 import { media } from "../media";
 import { moderation } from "../moderation";
 import { buildReaderClient } from "../operator/client";
@@ -39,9 +40,21 @@ export async function runAlertRound(): Promise<boolean> {
   await Promise.all([devices().sweep(), operatorDevices().sweep(), operators().sweep()]);
   // Uploads that were asked for and never finished. Storage not answering must not stop the checks.
   await media().sweep().catch(() => 0);
+  // What people asked for, followed and collected with nobody watching. Beside the checks, so neither holds up the other.
+  const generations = generationRound().catch((cause: unknown) => console.error(`[generations] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
+  try {
+    await check(service, round, now);
+  } finally {
+    await generations;
+  }
+  return true;
+}
+
+/** What an operator's phone is told of. */
+async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: number | null }, now: number): Promise<void> {
   // With the console off on phones, or no phone listening, there is nobody to tell and nothing is asked.
-  if (!(await mobileConsoleEnabled()) || !(await operatorDevices().anyAlerts())) return true;
+  if (!(await mobileConsoleEnabled()) || !(await operatorDevices().anyAlerts())) return;
   const client = await buildReaderClient();
 
   // An engine that can't be reached is not ready, whatever the reason.
@@ -58,7 +71,6 @@ export async function runAlertRound(): Promise<boolean> {
 
   await service.observe({ type: "reports", waiting: (await moderation().reports()).filter((report) => report.state === "open").length });
   await service.endings();
-  return true;
 }
 
 /** Where the checks stand, for the System page, `doctor` and the health check. */

@@ -452,8 +452,41 @@ to set there. This plan leaves them at the defaults.
 - Deleting a picture deletes its generation record, and with it the prompt. A generation that failed has no
   library item to delete, so its record stays until the account is deleted. Slice 3's round should remove
   those after 30 days.
-- Until slice 3 the agent's picture choice is still a mock generation, and a job is followed only while
-  its person has the app open.
+
+**A second paid picture, 1 December 2026.** Approved by the owner, after the runner listed itself free. The same
+runner answered 502 again, 10.4 seconds in and after payment, at 1024x1024. It took 2 credits. Not retried. The
+fault looks to be the runner's, and its operator has been written a report to send.
+
+**Slice 3, the agent and jobs nobody is watching (1 December 2026).**
+
+- The minute round follows every open job nobody has asked about for 30 seconds and copies what it made, with
+  the key kept for the person who started it (G10). It runs beside the operator's checks, so neither holds up the
+  other, and starts nothing new after 30 seconds. `packages/api-client/src/generation/round.ts` holds it.
+- What a failure cost is given back once. The round reads the job's cost with the reader token. When it is final it
+  tops up the person's allocation by the fee, with the admin token and a reference named for the generation, so a
+  repeat adds nothing. The tile then says "What it cost was given back." An `uncertain` job is never given back.
+- A cost that isn't final is looked at again after two minutes, and a give-back that failed after an hour.
+- Failures, and the words they were asked for in, are removed 30 days after they ended.
+- The agent's picture is a real job. Its turn ends when the job has started and says the price, and the tile follows
+  the job by its id. A refusal is said in words.
+- On an instance on the network the agent no longer offers video, or makes anything up for a caller with no key.
+- **Departures from the plan.**
+  - The daily limit in G7 had no number. It is 10 fees a person. Past it the operator decides.
+  - A result that was delivered and then lost is given back though the engine calls it billable, since the
+    table in section 8 says so and the person got nothing.
+  - The table gained `settle_at` beside `given_back_at`: when a failure's cost is next looked at.
+  - A fee is given back to the person who started the job. In a workspace it is their key that paid.
+  - A job nobody could ask about for 8 days, such as one whose person's key is gone, ends as `outcome_unknown`.
+- **Checked unpaid.** The whole web app ran against a stand-in engine over HTTP, with nothing real behind it. A
+  picture asked for in chat was collected by the round with no page open, and one that failed after payment was
+  given back. The top-up was not sent to a real engine. The run found that a failed tile kept on the device still
+  said it was charged after the fee was given back. The web and both phones now ask about failed tiles once as a
+  conversation opens, and keep their copy if the instance no longer has it. Android's unit tests pass. The iOS app
+  compiles without its Metal shader, since this machine lacks the Metal toolchain, and was not run.
+- **Not checked.** A real runner's answer, the round on Railway, and a give-back on a real engine.
+- A server that stops between starting a picture and writing the turn leaves a turn that says it made nothing.
+  The picture still goes to the library.
+- Not done here: the console showing what was given back, which is slice 4.
 
 ## Sources
 

@@ -400,6 +400,9 @@ export const generations = pgTable(
     createdAt: time("created_at").notNull(),
     startedAt: time("started_at"),
     endedAt: time("ended_at"),
+    /** When what a failed one cost is next looked at, to be given back. Null: nothing to look at. */
+    settleAt: time("settle_at"),
+    givenBackAt: time("given_back_at"),
   },
-  (table) => [index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt)],
+  (table) => [index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt), index("generations_settle").on(table.settleAt), index("generations_given_back").on(table.userId, table.givenBackAt)],
 );

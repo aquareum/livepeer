@@ -110,6 +110,24 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
     };
   }, [working, rendering, conversation.id, generationIds]);
 
+  // What a failed one cost may have been settled, or given back, since this device kept it. Asked once as the
+  // conversation opens; what the instance no longer has stays as it was kept.
+  useEffect(() => {
+    let gone = false;
+    const failed = Object.values(initialGenerations ?? {}).filter((generation) => generation.state === "failed");
+    for (const { id } of failed) {
+      void calls.current
+        .getGeneration(id)
+        .then((latest) => {
+          if (latest && !gone) setGenerations((current) => ({ ...current, [id]: latest }));
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      gone = true;
+    };
+  }, []);
+
   const cancel = useMemo(
     () =>
       cancelGeneration
