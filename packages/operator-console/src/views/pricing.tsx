@@ -130,7 +130,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
   const set = (patch: Partial<Omit<Plan, "id">>) => setEditing((current) => (current ? { ...current, value: { ...current.value, ...patch } } : current));
 
   return (
-    <ConsolePage title="Pricing and plans" description="How wholesale network cost becomes what your users pay." sources={sources}>
+    <ConsolePage title="Pricing and plans" description="How network cost becomes what your users pay." sources={sources}>
       <OwnersOnly allowed={can("set_pricing")} what="pricing">
       <Panel title="Payment provider" description={`Connected: ${provider.name}`}>
         <div className="flex flex-wrap gap-1.5 rounded-card border border-hairline bg-card p-3">
@@ -143,7 +143,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
         </div>
       </Panel>
 
-      <Panel title="Markup" description="A retail price is the wholesale cost times a markup, converted to credits. Set in instance.config.json under pricing.">
+      <Panel title="Markup" description="A retail price is the network cost times a markup, converted to credits. Set in instance.config.json under pricing.">
         <div className="grid overflow-hidden rounded-card border border-hairline bg-card max-sm:divide-y max-sm:divide-hairline sm:grid-cols-3 sm:divide-x sm:divide-hairline">
           <Stat label="Default markup" value={`${markup.default.toFixed(2)}×`} />
           <Stat label="Credits per dollar" value={count(markup.creditsPerUsd)} />

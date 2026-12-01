@@ -220,7 +220,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, works
           columns={[
             { key: "app", header: "Capability", cell: (entry) => label(entry.app) },
             { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} /> },
-            { key: "wholesale", header: "Wholesale", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: true },
+            { key: "cost", header: "Network cost", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: true },
             { key: "credits", header: "Credits", cell: (entry) => count(entry.credits), mono: true, align: "right" },
             { key: "when", header: "When", cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
           ]}
