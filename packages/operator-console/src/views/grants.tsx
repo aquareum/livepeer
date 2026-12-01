@@ -101,26 +101,26 @@ export function GrantsView({ grants: initial, unavailable, create, fund, canCrea
       title="Grants"
       description={canCreate ? "A grant is a pool of funding. Allocations are per-user budgets carved out of a grant." : "The grant is this instance's pool of funding. Allocations are per-user budgets carved out of it."}
       sources={sources}
+      note={newAccountsLive ? undefined : "New accounts are given nothing yet: this instance is on sample data. The choice takes effect once it runs on the network with Clearinghouse Batteries."}
       actions={can("manage_grants") && canCreate ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />New grant</Button> : null}
     >
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
-      <Panel
-        title="New accounts"
-        description="What a person gets the first time they sign in. Their account and its key are made for them."
-        actions={can("manage_grants") && grants.length > 0 ? <Button size="sm" onClick={openStart}>{startGrant ? "Change" : "Choose a grant"}</Button> : null}
-      >
-        <p className="max-w-[80ch] text-[13px]">
-          {startGrant && start
-            ? `Each new person starts with ${usd(start.allowance.amount)} from ${startGrant.label}.`
-            : start
-              ? "The grant new accounts started from is no longer on the engine, so nobody new can run anything. Choose another."
-              : grants.length > 0
-                ? "No grant is chosen, so nobody new can run anything."
-                : canCreate
-                  ? "No grant is chosen, so nobody new can run anything. Create a grant first."
-                  : "No grant is chosen, so nobody new can run anything."}
-        </p>
-        {newAccountsLive ? null : <GapNote className="mb-0 mt-2">This instance is on sample data, so nothing is given out yet. The choice takes effect once it runs on the network with Clearinghouse Batteries.</GapNote>}
+      <Panel title="New accounts">
+        {/* One row in a card, like the grants under it: what newcomers get, and the button that changes it beside it. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-hairline bg-card py-2.5 pl-4 pr-3">
+          <p className="min-w-0 max-w-[80ch] text-[13px]">
+            {startGrant && start ? (
+              <>Each new person starts with <span className="font-mono font-medium">{usd(start.allowance.amount)}</span> from {startGrant.label}.</>
+            ) : start ? (
+              "The grant new accounts started from is no longer on the engine, so nobody new can run anything. Choose another."
+            ) : canCreate && grants.length === 0 ? (
+              "No grant is chosen, so nobody new can run anything. Create a grant first."
+            ) : (
+              "No grant is chosen, so nobody new can run anything."
+            )}
+          </p>
+          {can("manage_grants") && grants.length > 0 ? <Button size="sm" className="shrink-0" onClick={openStart}>{startGrant ? "Change" : "Choose a grant"}</Button> : null}
+        </div>
       </Panel>
       <Panel title={canCreate ? "All grants" : "Grant"}>
         {canFund || unavailable ? null : <GapNote>Funding is added to the grant on the host that runs the engine. To add it from here, as an Owner, set ENGINE_CLEARINGHOUSE_TOKEN to a clearinghouse admin key.</GapNote>}

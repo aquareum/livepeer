@@ -5,9 +5,9 @@ import { Button, Sheet } from "@livepeer/ui";
 import { useState } from "react";
 
 
-import { ConsolePage, GapNote, Panel, Status } from "../components/parts";
+import { ConsolePage, Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
-import { When } from "../components/when";
+import { Ago, When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
 export interface ReportsViewProps {
@@ -55,21 +55,28 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
     </span>
   );
 
+  // How long it has waited first: the stores hold the operator to a time, and the date alone doesn't say how much is left.
+  const reported = (report: CharacterReport) => (
+    <span className="flex flex-col items-end">
+      <span className="text-foreground"><Ago at={report.created_at} /></span>
+      <span className="text-[11px] text-subtle-foreground"><When at={report.created_at} /></span>
+    </span>
+  );
+
   return (
     <ConsolePage title="Reports" description="Shared characters people reported. Keep a character up, or take it off the instance for everyone.">
-      <GapNote>The App Store and Google Play require that reports get a decision within the time you publish in your terms. People who report are never named.</GapNote>
       {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
-      <Panel title={open.length === 0 ? "Open" : `Open (${open.length})`}>
+      <Panel title={open.length === 0 ? "Open" : `Open (${open.length})`} description={open.length === 0 ? undefined : "People who report are never named."}>
         <Table
           caption="Open reports"
           rows={open}
           rowKey={(report) => report.id}
-          empty="Nothing waiting. New reports appear here."
+          empty="Nothing waiting. New reports appear here, and the App Store and Google Play expect each one decided within the time in your terms."
           columns={[
             { key: "character", header: "Character", cell: character },
             { key: "reason", header: "Reason", cell: (report) => REASON_LABEL[report.reason] },
             { key: "note", header: "Their words", cell: (report) => report.note ?? <span className="text-subtle-foreground">—</span>, wide: true },
-            { key: "created", header: "Reported", cell: (report) => <When at={report.created_at} />, mono: true, align: "right", wide: true },
+            { key: "created", header: "Reported", cell: reported, mono: true, align: "right", wide: true },
             ...(can("resolve_report") ? [{
               key: "act",
               header: "",
