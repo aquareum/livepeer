@@ -1,0 +1,57 @@
+name: Follow main
+
+# Moves the app image's `main` tag to the newest commit on main once CI and Images have both passed for it. An
+# instance that follows main (docs/railway.md, section 4) is redeployed when the tag moves. Images publishes
+# without waiting for CI, so this tag, not the version, is the one that is safe to follow.
+#
+# Either workflow may finish last, so both start this one. It looks only at main's newest commit, whichever run
+# started it: a slow run for an older commit can't move the tag back.
+on:
+  workflow_run:
+    workflows: [CI, Images]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  packages: write
+
+concurrency:
+  group: follow-main
+
+jobs:
+  promote:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: ready
+        name: Did CI and Images pass for this commit?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          ready=true
+          for workflow in ci.yml images.yml; do
+            passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&event=push&head_sha=$sha&status=success" --jq .total_count)"
+            echo "$workflow passed for $sha: $passed"
+            if [ "$passed" -eq 0 ]; then ready=false; fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha:0:12}" >> "$GITHUB_OUTPUT"
+      - if: steps.ready.outputs.ready == 'true'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.ready.outputs.ready == 'true'
+        name: Move the tag
+        env:
+          GITHUB_REGISTRY_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.ready.outputs.sha }}
+        run: |
+          node deploy/images/pins.mjs > "$RUNNER_TEMP/pins"
+          . "$RUNNER_TEMP/pins"
+          echo "$GITHUB_REGISTRY_TOKEN" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$REGISTRY/$ORG/livepeer:main" "$REGISTRY/$ORG/livepeer:sha-$SHA"
