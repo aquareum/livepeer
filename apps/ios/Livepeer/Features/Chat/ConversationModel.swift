@@ -58,7 +58,7 @@ final class ConversationModel {
         generationIds.filter { id in
             guard !lostGenerations.contains(id) else { return false }
             guard let state = generations[id]?.state else { return true }
-            // One that has succeeded or failed is never asked about again.
+            // One that has ended is not waited on again.
             return state == .queued || state == .running
         }
     }
@@ -84,8 +84,10 @@ final class ConversationModel {
         }
         readPhoneCopy()
         let started = ContinuousClock.now
+        var failed = generations.values.filter { $0.state == .failed }.map(\.id)
         while !Task.isCancelled {
-            await refresh()
+            await refresh(also: failed)
+            failed = []
             guard working, !loadFailed, nowhere == nil else { return }
             let elapsed = ContinuousClock.now - started
             let pause: Duration = elapsed < .seconds(10) ? .milliseconds(700) : elapsed < .seconds(30) ? .milliseconds(1500) : elapsed < .seconds(90) ? .seconds(3) : .seconds(5)
@@ -104,7 +106,9 @@ final class ConversationModel {
         generations.merge(kept.generations) { current, _ in current }
     }
 
-    private func refresh() async {
+    /// `also` names shots that failed, asked about once as the conversation opens: what one cost may have been
+    /// settled, or given back, since. What the instance no longer has stays as it was kept.
+    private func refresh(also failed: [String] = []) async {
         do {
             let fresh = try await api.getConversation(id: id)
             conversation = conversation.map { ChatHistory.merge(local: $0, fromInstance: fresh) } ?? fresh
@@ -125,7 +129,7 @@ final class ConversationModel {
             return // A dropped poll is retried on the next turn of the loop.
         }
         await withTaskGroup(of: (String, Result<Generation, Error>).self) { group in
-            for id in pendingGenerations {
+            for id in pendingGenerations + failed {
                 group.addTask { [api] in
                     do { return (id, .success(try await api.getGeneration(id: id))) } catch { return (id, .failure(error)) }
                 }

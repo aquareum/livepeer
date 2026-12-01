@@ -32,6 +32,10 @@ export interface GenerationRecord {
   created_at: string;
   started_at: string | null;
   ended_at: string | null;
+  /** When what a failed one cost is next looked at, to be given back. Null: nothing to look at. */
+  settle_at: string | null;
+  /** When what it cost was given back. */
+  given_back_at: string | null;
 }
 
 export type GenerationChange = Partial<Omit<GenerationRecord, "id" | "user_id" | "workspace_id" | "app" | "submission" | "profile" | "request" | "inputs" | "created_at">>;
@@ -47,6 +51,16 @@ export interface GenerationStore {
   change(id: string, change: GenerationChange): Promise<GenerationRecord | null>;
   /** Takes the result to copy until a moment, unless someone else has it or it has ended. */
   claim(id: string, now: Date, until: Date): Promise<boolean>;
+  /** Open ones nobody has asked about since a moment, the longest unasked first. */
+  unattended(since: Date, limit: number): Promise<GenerationRecord[]>;
+  /** Failed ones whose cost is due a look, the longest due first. */
+  toSettle(now: Date, limit: number): Promise<GenerationRecord[]>;
+  /** Records the look: when to look again, or null for never, and when it was given back. */
+  settle(id: string, change: { settle_at: string | null; given_back_at?: string }): Promise<void>;
+  /** How many of a person's have been given back since a moment. */
+  givenBackSince(userId: string, since: Date): Promise<number>;
+  /** Removes failed ones that ended before a moment and have nothing left to look at. Answers with how many. */
+  forgetFailed(before: Date): Promise<number>;
   /** How long an app's recent jobs took once started, in milliseconds: the middle one. Null with none. */
   typicalMs(app: string): Promise<number | null>;
   delete(id: string): Promise<void>;
@@ -92,6 +106,26 @@ export function memoryGenerations(): GenerationStore {
       if (!row || !open(row) || (row.collecting_until !== null && Date.parse(row.collecting_until) > now.getTime())) return false;
       row.collecting_until = until.toISOString();
       return true;
+    },
+    async unattended(since, limit) {
+      const asked = (row: GenerationRecord): number => (row.checked_at === null ? 0 : Date.parse(row.checked_at));
+      return structuredClone([...rows.values()].filter((row) => open(row) && asked(row) < since.getTime()).sort((a, b) => asked(a) - asked(b)).slice(0, limit));
+    },
+    async toSettle(now, limit) {
+      const due = (row: GenerationRecord): number => (row.settle_at === null ? Infinity : Date.parse(row.settle_at));
+      return structuredClone([...rows.values()].filter((row) => row.state === "failed" && due(row) <= now.getTime()).sort((a, b) => due(a) - due(b)).slice(0, limit));
+    },
+    async settle(id, change) {
+      const row = rows.get(id);
+      if (row) Object.assign(row, change);
+    },
+    async givenBackSince(userId, since) {
+      return [...rows.values()].filter((row) => row.user_id === userId && row.given_back_at !== null && Date.parse(row.given_back_at) >= since.getTime()).length;
+    },
+    async forgetFailed(before) {
+      const old = [...rows.values()].filter((row) => row.state === "failed" && row.settle_at === null && row.ended_at !== null && Date.parse(row.ended_at) < before.getTime());
+      for (const row of old) rows.delete(row.id);
+      return old.length;
     },
     async typicalMs(app) {
       const took = [...rows.values()]

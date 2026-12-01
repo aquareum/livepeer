@@ -1,7 +1,7 @@
 import { memoryStorage } from "@livepeer/storage/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createApiClient, createMediaStore, memoryGenerations, memoryUploadRecords, type GenerationRequest } from "../index";
+import { createApiClient, createMediaStore, memoryGenerations, memoryUploadRecords, runGenerationRound, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
 import type { AsyncJob } from "../live/engine";
 import { appProfile } from "./profiles";
 
@@ -16,13 +16,15 @@ type Answer = { status: number; body?: unknown; headers?: Record<string, string>
 function engine() {
   const jobs = new Map<string, Job>();
   const asked: string[] = [];
-  const state = { available: "1.00", status: "active", cost: { status: "observed", fees: { fee_usd: "0.0199" } } as unknown, unit: "fixed", result: JSON.stringify({ created: 1, data: [{ b64_json: PNG }] }), override: null as ((method: string, path: string) => Answer | "lost" | "lost after" | null) | null };
+  const state = { says: "reply\nHello.", available: "1.00", status: "active", cost: { status: "observed", fees: { fee_usd: "0.0199" } } as unknown, unit: "fixed", result: JSON.stringify({ created: 1, data: [{ b64_json: PNG }] }), override: null as ((method: string, path: string) => Answer | "lost" | "lost after" | null) | null };
   const submits: string[] = [];
   const handle = (method: string, path: string, body: string, auth: string | null): Answer => {
-    if (path === "/v1/offerings") return { status: 200, body: [{ app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: state.unit, price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }] };
-    if (auth !== "Bearer lpk_adam") return { status: 401, body: { error: "no" } };
+    if (path === "/v1/offerings") return { status: 200, body: [{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, { app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: state.unit, price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }] };
+    // A job's cost is an operator's to read too, with the reader token.
+    if (auth !== "Bearer lpk_adam" && !(auth === "Bearer reader" && path.endsWith("/cost"))) return { status: 401, body: { error: "no" } };
     if (path === "/v1/allowance") return { status: 200, body: { allocation_id: "a", status: state.status, granted: { amount: "5", currency: "USD" }, spent: { amount: "4", currency: "USD" }, available: { amount: state.available, currency: "USD" } } };
     if (path === "/v1/jobs" && method === "POST") {
+      if (!body.includes('"mode":"async"')) return { status: 200, body: { choices: [{ message: { content: state.says } }] } };
       submits.push(body);
       const ref = (JSON.parse(body) as { operation_ref: string }).operation_ref;
       const known = [...jobs.values()].find((job) => job.ref === ref);
@@ -355,5 +357,227 @@ describe("the price", () => {
     const { api, state } = setup();
     state.unit = "seconds";
     expect((await api.quoteGeneration(request)).data).toEqual({ credits: 240, approximate: true, affordable: false });
+  });
+});
+
+const FAILED_PAID: Partial<AsyncJob> = { state: "failed", attempts: [{ payment_sent: true }], failure: { kind: "runner_error", message: "boom", payment_sent: true } };
+
+describe("with nobody watching", () => {
+  function away() {
+    const made = setup();
+    const topped: Array<{ userId: string; amount: string; ref: string }> = [];
+    const reported: string[] = [];
+    const topUp = vi.fn(async (userId: string, amount: { amount: string }, ref: string) => {
+      topped.push({ userId, amount: amount.amount, ref });
+      return {} as never;
+    });
+    const media = createMediaStore({ records: memoryUploadRecords(), storage: made.storage });
+    const round = (more: Partial<Parameters<typeof runGenerationRound>[0]> = {}) =>
+      runGenerationRound({ store: made.generations, media, engineUrl: "https://engine.example", keyOf: async (userId) => (userId === "usr_real_adam" ? "lpk_adam" : null), reader: "reader", topUp, report: (message) => reported.push(message), ...more });
+    return { ...made, topped, topUp, reported, round };
+  }
+  const MINUTE = 60_000;
+
+  it("follows a job and copies what it made, with its owner's own key", async () => {
+    const { api, generations, round, later, finish, storage, asked } = away();
+    const { id } = (await api.createGeneration(request)).data;
+    finish("job-1", succeeded);
+    // Someone has only just asked about it, so it is left to them.
+    expect(await round()).toEqual({ followed: 0, givenBack: 0, forgotten: 0 });
+    later(MINUTE);
+    expect((await round()).followed).toBe(1);
+    expect(await generations.get(id)).toMatchObject({ state: "succeeded", settle_at: null });
+    expect(storage.keys()).toEqual([`generated/${id}`]);
+    later(MINUTE);
+    expect((await round()).followed).toBe(0);
+    expect(asked.filter((entry) => entry.endsWith("/result"))).toHaveLength(1);
+  });
+
+  it("copies once when two rounds run at the same moment", async () => {
+    const { api, round, later, finish, asked } = away();
+    await api.createGeneration(request);
+    finish("job-1", succeeded);
+    later(MINUTE);
+    await Promise.all([round(), round()]);
+    expect(asked.filter((entry) => entry.endsWith("/result"))).toHaveLength(1);
+  });
+
+  it("uses nobody else's key, and gives up past the time the engine keeps a result", async () => {
+    const { api, generations, round, later, asked } = away();
+    const { id } = (await api.createGeneration(request)).data;
+    later(MINUTE);
+    const before = asked.length;
+    await round({ keyOf: async () => null });
+    expect(asked).toHaveLength(before);
+    expect((await generations.get(id))?.state).toBe("queued");
+    later(9 * 24 * 60 * MINUTE);
+    await round({ keyOf: async () => null });
+    expect(await generations.get(id)).toMatchObject({ state: "failed", failure_code: "outcome_unknown", settle_at: null });
+  });
+
+  it("goes on to the rest when one of them fails, and starts nothing once its time is up", async () => {
+    const { api, generations, round, later, finish, reported, state } = away();
+    const first = (await api.createGeneration(request)).data;
+    const second = (await api.createGeneration(request)).data;
+    finish("job-2", succeeded);
+    later(MINUTE);
+    expect((await round({ budgetMs: 0 })).followed).toBe(0);
+    let calls = 0;
+    await round({ keyOf: async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("the database is away");
+      return "lpk_adam";
+    } });
+    expect(reported).toEqual([`${first.id}: Error`]);
+    expect((await generations.get(second.id))?.state).toBe("succeeded");
+    state.override = () => "lost";
+    later(MINUTE);
+    await round();
+    expect((await generations.get(first.id))?.state).toBe("queued");
+  });
+
+  it("gives back what a failure cost, once, and says so", async () => {
+    const { api, round, later, finish, topped, state, generations } = away();
+    const { id } = (await api.createGeneration(request)).data;
+    finish("job-1", FAILED_PAID);
+    state.cost = { status: "pending", fees: { fee_usd: null } };
+    later(MINUTE);
+    await round();
+    expect(topped).toEqual([]);
+    state.cost = { status: "observed", fees: { fee_usd: "0.020114622927375474" }, billable: { fee_usd: "0" } };
+    later(3 * MINUTE);
+    expect((await round()).givenBack).toBe(1);
+    later(3 * MINUTE);
+    expect((await round()).givenBack).toBe(0);
+    expect(topped).toEqual([{ userId: "usr_real_adam", amount: "0.020114622927375474", ref: `giveback-${id}` }]);
+    expect((await generations.get(id))?.given_back_at).not.toBeNull();
+    expect((await api.getGeneration(id)).data).toMatchObject({ credits_charged: 0, credits_final: true, failure: { code: "failed", message: "It didn’t work. What it cost was given back." } });
+  });
+
+  it("sends the same name again when it can't tell whether the last one was added", async () => {
+    const { api, round, later, finish, topUp, generations } = away();
+    const { id } = (await api.createGeneration(request)).data;
+    finish("job-1", FAILED_PAID);
+    topUp.mockRejectedValueOnce(new OutcomeUnknown(`giveback-${id}`));
+    later(MINUTE);
+    expect((await round()).givenBack).toBe(0);
+    later(61 * MINUTE);
+    topUp.mockRejectedValueOnce(new EngineError(409, "conflict", "operation_conflict"));
+    expect((await round()).givenBack).toBe(1);
+    expect(new Set(topUp.mock.calls.map((call) => call[2]))).toEqual(new Set([`giveback-${id}`]));
+    expect((await generations.get(id))?.settle_at).toBeNull();
+  });
+
+  it("gives nothing back for one nobody can be sure of, one that cost nothing, or one that delivered", async () => {
+    const { api, round, later, finish, topUp, state } = away();
+    await api.createGeneration(request);
+    finish("job-1", { ...FAILED_PAID, state: "uncertain" });
+    await api.createGeneration(request);
+    finish("job-2", { state: "failed", failure: { kind: "runner_error", message: "boom" } });
+    later(MINUTE);
+    await round();
+    expect(topUp).not.toHaveBeenCalled();
+    await api.createGeneration(request);
+    finish("job-3", FAILED_PAID);
+    state.cost = { status: "observed", fees: { fee_usd: "0.02" }, billable: { fee_usd: "0.02" } };
+    later(MINUTE);
+    await round();
+    expect(topUp).not.toHaveBeenCalled();
+  });
+
+  it("gives back a result that was paid for, delivered and then lost", async () => {
+    const { api, round, later, finish, topped, state } = away();
+    await api.createGeneration(request);
+    finish("job-1", succeeded);
+    state.result = "not a picture";
+    state.cost = { status: "observed", fees: { fee_usd: "0.02" }, billable: { fee_usd: "0.02" } };
+    later(MINUTE);
+    await round();
+    expect(topped).toMatchObject([{ amount: "0.02" }]);
+  });
+
+  it("stops at the day's limit", async () => {
+    const { api, round, later, finish, topped, reported } = away();
+    for (let index = 1; index <= GIVE_BACKS_A_DAY + 1; index += 1) {
+      await api.createGeneration(request);
+      finish(`job-${index}`, FAILED_PAID);
+      later(MINUTE);
+      await round();
+    }
+    expect(topped).toHaveLength(GIVE_BACKS_A_DAY);
+    expect(reported.at(-1)).toMatch(/limit/);
+  });
+
+  it("forgets a failure, and its words, after thirty days", async () => {
+    const { api, round, later, finish, generations } = away();
+    const { id } = (await api.createGeneration(request)).data;
+    finish("job-1", { state: "failed", failure: { kind: "runner_error", message: "boom" } });
+    later(MINUTE);
+    await round();
+    later(29 * 24 * 60 * MINUTE);
+    expect((await round()).forgotten).toBe(0);
+    later(2 * 24 * 60 * MINUTE);
+    expect((await round()).forgotten).toBe(1);
+    expect(await generations.get(id)).toBeNull();
+  });
+
+  it("reads a fee as a top-up takes it", () => {
+    expect(feeAmount("0.0200207")).toBe("0.0200207");
+    expect(feeAmount("0.0200000000000000009")).toBe("0.02");
+    expect(feeAmount("3")).toBe("3");
+    for (const none of ["0", "0.000", "1E-7", "-1", "", null, undefined]) expect(feeAmount(none)).toBeNull();
+  });
+});
+
+describe("a picture the agent makes", () => {
+  const ask = { text: "a picture of a lighthouse at dusk", app: null, aspect: "16:9" as const, duration_seconds: 5 };
+  async function said(api: ReturnType<typeof createApiClient>, id: string) {
+    return vi.waitFor(async () => {
+      const message = (await api.getConversation(id)).data?.messages[1];
+      if (message?.role !== "agent" || message.state !== "done") throw new Error("still deciding");
+      return message;
+    });
+  }
+
+  it("is a real job, said with its price, and followed by its tile", async () => {
+    const { api, state, submits, later, finish } = setup();
+    state.says = "image\nA lighthouse at dusk, 35mm";
+    const message = await said(api, (await api.createConversation(ask)).data.id);
+    expect(message.text).toMatch(/^I've started the picture, for 2 credits\./);
+    expect(message.steps.map((step) => step.app)).toEqual(["chat", "text-to-image"]);
+    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: "text-to-image", mode: "async", payload: { prompt: "A lighthouse at dusk, 35mm", size: "1280x720" } });
+    const [id = ""] = message.generation_ids;
+    expect((await api.getGeneration(id)).data?.state).toBe("queued");
+    later();
+    finish("job-1", succeeded);
+    expect((await api.getGeneration(id)).data).toMatchObject({ state: "succeeded", request: { prompt: "A lighthouse at dusk, 35mm" } });
+    expect((await api.listMedia()).data).toHaveLength(1);
+  });
+
+  it("says why in words when it is refused, and makes nothing", async () => {
+    const { api, state, submits } = setup();
+    state.says = "image\nA lighthouse";
+    state.available = "0.01";
+    const message = await said(api, (await api.createConversation(ask)).data.id);
+    expect(message).toMatchObject({ generation_ids: [], text: expect.stringMatching(/balance doesn't cover it/) });
+    expect(submits).toEqual([]);
+  });
+
+  it("is never offered where this instance doesn't know how to ask for one", async () => {
+    const { api, state, submits, runners } = setup();
+    runners.list = [{ metadata: null }];
+    state.says = "image\nA lighthouse";
+    const message = await said(api, (await api.createConversation(ask)).data.id);
+    expect(message).toMatchObject({ generation_ids: [], text: expect.stringMatching(/Pictures aren't offered here/) });
+    expect(submits).toEqual([]);
+  });
+
+  it("is never made up for someone with no key on an instance on the network", async () => {
+    const { client, submits } = setup();
+    const guest = client({ builderKey: undefined } as never);
+    const { id } = (await guest.createConversation(ask)).data;
+    vi.advanceTimersByTime(60_000);
+    expect((await guest.getConversation(id)).data?.messages[1]).toMatchObject({ generation_ids: [] });
+    expect(submits).toEqual([]);
   });
 });
