@@ -424,6 +424,8 @@ struct SystemView: View {
                 FactRow(name: "Engine role", value: health.role)
                 RowRule()
                 FactRow(name: "Running now", value: ConsoleFormat.count(health.runningJobs))
+                RowRule()
+                FactRow(name: "Jobs waiting", value: ConsoleFormat.queue(health.queuedJobs, oldest: health.oldestQueuedS))
             }
             Text("The instance's own setup checks are on the web console's System page.")
                 .text(.body)

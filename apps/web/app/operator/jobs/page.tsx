@@ -1,23 +1,46 @@
 import { JobsView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
 
-import { retryJobAction } from "@/lib/operator/actions";
+import { ConsoleLink } from "@/components/console";
+import { cancelJobAction, readJobDetailAction, retryJobAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { actorNames } from "@/lib/operator/names";
 
 export const metadata: Metadata = { title: "Jobs" };
 
+/** How many jobs the page shows. Any that haven't ended are shown too, however many newer ones there are. */
+const SHOWN = 100;
+/** The most the engine lists. */
+const WINDOW = 500;
+
 export default async function JobsPage({ searchParams }: { searchParams: Promise<{ status?: string | string[] }> }) {
   const { status } = await searchParams;
   const client = await operatorApi();
-  const [jobs, actors] = await Promise.all([client.listJobs(100), client.listActors()]);
+  const [jobs, uncertain, actors, workspaces] = await Promise.all([
+    client.listJobs(WINDOW),
+    client.listUncertainJobs().catch(() => null),
+    client.listActors(),
+    client.provider.features.workspaces ? client.provider.workspaces.list() : [],
+  ]);
+  const shared = new Set(workspaces.map((workspace) => workspace.id));
   return (
     <JobsView
-      jobs={jobs.data}
+      jobs={jobs.data.filter((job, index) => index < SHOWN || job.state === "queued" || job.state === "running")}
+      uncertain={uncertain?.data ?? null}
       names={await actorNames(client, actors.data)}
+      accounts={Object.fromEntries(actors.data.map(({ actor_id: id }) => [id, `/operator/${shared.has(id) ? "workspaces" : "users"}/${encodeURIComponent(id)}`]))}
+      readDetail={readJobDetailAction}
+      cancel={cancelJobAction}
       retry={retryJobAction}
       status={typeof status === "string" ? status : undefined}
-      sources={[{ name: "listJobs", source: jobs.source }, { name: "retryJob", source: "mock" }]}
+      Link={ConsoleLink}
+      sources={[
+        { name: "listJobs", source: jobs.source },
+        ...(uncertain ? [{ name: "listUncertainJobs", source: uncertain.source }] : []),
+        { name: "getJobDetail", source: jobs.source },
+        { name: "cancelJob", source: jobs.source },
+        { name: "retryJob", source: "mock" },
+      ]}
     />
   );
 }

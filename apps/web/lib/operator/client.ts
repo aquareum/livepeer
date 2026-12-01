@@ -5,7 +5,9 @@ import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, moc
 import { getSession } from "../auth/session";
 import type { Session } from "../auth/types";
 import { env } from "../env";
+import { generationStore } from "../generations";
 import { instance } from "../instance";
+import { instanceMedia } from "../media";
 import { operators } from "../operators";
 import { configCapabilityStore } from "./settings";
 
@@ -90,5 +92,7 @@ async function build(readOnly: boolean): Promise<OperatorClient> {
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     pricing: await pricing(),
     capabilities: configCapabilityStore(config),
+    generations: generationStore() ?? undefined,
+    media: instanceMedia,
   });
 }

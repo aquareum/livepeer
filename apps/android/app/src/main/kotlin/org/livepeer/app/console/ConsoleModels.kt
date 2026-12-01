@@ -118,6 +118,7 @@ class StatusModel(private val now: () -> Long = System::currentTimeMillis, priva
 
 enum class JobFilter(val label: String, /** The state the instance filters by; none for all. */ val status: String?, val emptyMessage: String) {
     All("All", null, "No jobs have run yet."),
+    Waiting("Waiting", "queued", "Nothing is waiting."),
     Failed("Failed", "failed", "Nothing has failed."),
     Running("Running", "running", "Nothing is running."),
 }
@@ -191,7 +192,7 @@ class JobsModel(private val page: suspend (status: String?, before: String?, lim
 }
 
 val EngineJob.tone: Tone
-    get() = when (state) {
+    get() = if (wasCancelled) Tone.Quiet else when (state) {
         JobState.Failed, JobState.Uncertain -> Tone.Bad
         JobState.Running, JobState.Queued -> Tone.Active
         JobState.Succeeded, JobState.Unknown -> Tone.Quiet

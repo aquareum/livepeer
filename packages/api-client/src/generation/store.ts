@@ -1,4 +1,5 @@
 import type { AsyncJobBody } from "../live/engine";
+import type { JobOutcome } from "../operator/types";
 import type { GenerationFailureCode, GenerationInput, GenerationRequest, GenerationState } from "../types";
 
 /** Whose a generation is: the person who started it, and the workspace they were working in. */
@@ -68,6 +69,10 @@ export interface GenerationStore {
   deleteMade(mediaId: string): Promise<void>;
   /** Removes a person's own generations. A workspace's stay. */
   forget(userId: string): Promise<number>;
+  /** What became of an engine job, for the operator: never what was asked for, what was made or whose it is. */
+  outcomeOf(jobId: string): Promise<JobOutcome | null>;
+  /** Across every account: how many the engine has finished that aren't copied yet, the first to be dropped, and how many have been lost since a moment. */
+  tally(lostSince: Date): Promise<{ to_collect: number; collect_by: string | null; lost: number }>;
 }
 
 /** How many recent jobs "usually takes" is read from. */
@@ -145,6 +150,15 @@ export function memoryGenerations(): GenerationStore {
       const own = [...rows.values()].filter((row) => row.user_id === userId && row.workspace_id === null);
       for (const row of own) rows.delete(row.id);
       return own.length;
+    },
+    async outcomeOf(jobId) {
+      const row = [...rows.values()].find((entry) => entry.job_id === jobId);
+      return row ? { job_id: jobId, state: row.state, failure_code: row.failure_code, ended_at: row.ended_at, settle_at: row.settle_at, given_back_at: row.given_back_at } : null;
+    },
+    async tally(lostSince) {
+      const waiting = [...rows.values()].filter((row) => open(row) && row.result_expires_at !== null).map((row) => row.result_expires_at as string);
+      const lost = [...rows.values()].filter((row) => row.state === "failed" && row.failure_code === "result_lost" && row.ended_at !== null && Date.parse(row.ended_at) >= lostSince.getTime());
+      return { to_collect: waiting.length, collect_by: waiting.sort()[0] ?? null, lost: lost.length };
     },
   };
 }

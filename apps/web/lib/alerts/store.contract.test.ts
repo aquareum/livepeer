@@ -62,7 +62,7 @@ describe.each(implementations)("the alerts store over %s", (_kind, open) => {
 
   it("takes the state through the rules as one step, and keeps every part of it", async () => {
     expect(await opened.store.advance((state) => ({ state, result: state }))).toEqual(quietState());
-    const changed = { engine: { down: true, streak: 1, told: ["opd_1", "opd_2"] }, jobs: { failing: true, lastSeenAt: T0 }, reports: { lastSentAt: T0 + 5, unannounced: true } };
+    const changed = { engine: { down: true, streak: 1, told: ["opd_1", "opd_2"] }, jobs: { failing: true, lastSeenAt: T0 }, queue: { waiting: true, lastSeenAt: T0 + 3 }, reports: { lastSentAt: T0 + 5, unannounced: true } };
     expect(await opened.store.advance(() => ({ state: changed, result: "said" }))).toBe("said");
     expect(await opened.store.advance((state) => ({ state, result: state }))).toEqual(changed);
 

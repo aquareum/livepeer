@@ -488,6 +488,45 @@ fault looks to be the runner's, and its operator has been written a report to se
   The picture still goes to the library.
 - Not done here: the console showing what was given back, which is slice 4.
 
+**Slice 4, the console (1 December 2026).**
+
+- Jobs waiting, and how long the oldest has, are on Overview and System, and on Status and System on both phones.
+  Past ten minutes "The oldest job has waited N minutes" is in what needs attention (`operator_status`), and
+  `jobs_waiting` is a fourth alert an operator can choose. A phone that already has alerts on doesn't get it until
+  it is switched on there.
+- System counts what is waiting to be collected, what was lost in 30 days, and what every library holds.
+- A waiting job reads Waiting with its age. An open row says how it was run, how long it waited and ran, whether its
+  result is held and until when, its cost and class, and whether the fee was given back. Uncertain jobs have their
+  own filter with the fee, and a link to the account to top up.
+- `cancelJob` cancels a waiting job with the admin token, for an Owner or a Member.
+- For the console the `generations` table gives a state, a failure code and times, for one job or as counts.
+  `GenerationStore.outcomeOf` and `tally` select no other column. Of a job's answer the console keeps only whether
+  it is held and until when.
+- Phones gained a Waiting filter on Jobs, the wait on a job's page, and the new alert's switch. The instance already
+  took `queued` as a status. Nothing can be cancelled from a phone.
+- **Departures from the plan.**
+  - A cancelled job no longer counts as a failure, on Overview, on Status or in the failing-jobs alert. Otherwise an
+    operator cancelling five jobs would be alerted that jobs are failing.
+  - "Took" is now "Ran" and leaves out the wait, on the web and on both phones.
+  - The console has an error page of its own, and Jobs and System a loading page. They had none.
+  - A cost is read when a row opens, one job at a time, since the engine has no list of costs (R4).
+  - There is no way to mark an uncertain job as decided, so its filter keeps it until it leaves the engine's newest 500.
+- **Checked.** The web console ran against a mock-only instance in dark, light and at mobile width, and against a
+  stand-in engine over HTTP, with nothing real behind it. There a job was cancelled, another was taken by a runner
+  between the question and the answer, the oldest had waited 23 minutes, and the engine was stopped. Reads used the
+  reader token and the cancel the admin token. A viewer saw no Cancel, a member did, and a member made a viewer with
+  the sheet open was refused by the server. Both phones were built and run against the mock-only instance as a
+  viewer, in dark and light. Android's unit tests and iOS's 88 pass.
+- **Not checked.** A real engine's queue, cancel or cost through the console, and the Railway instance. Given-back
+  fees and uncollected results were seen only as mock data; the stores behind them are tested on Postgres and in
+  memory. The new alert arriving on a phone, and its line on a phone's Status, are covered by tests and were not
+  seen. Android's Alerts page shows no switches without a Firebase project, so the new one was seen on iOS only. The
+  phones' existing UI tests were not run here. An owner's and a member's phones were not tried, but nothing new
+  there depends on the role.
+- **Left as it was.** A failed job carries the first 4,096 characters of the runner's error answer (`failure.body`).
+  Phones show it, and the web sends it to the page without showing it. A runner that repeats the prompt in its
+  error would show it to an operator, against G12. That was so before this slice and is for the owner to decide.
+
 ## Sources
 
 - The engine's `docs/contracts/engine.md` (async jobs, results, cancel, polling, failures),

@@ -4,23 +4,31 @@ import SwiftUI
 @Observable
 final class JobsModel {
     enum Filter: String, CaseIterable, Identifiable {
-        case all, failed, running
+        case all, waiting, failed, running
 
         var id: Self { self }
         var label: String {
             switch self {
             case .all: "All"
+            case .waiting: "Waiting"
             case .failed: "Failed"
             case .running: "Running"
             }
         }
 
         /// The state the instance filters by; none for all.
-        var status: String? { self == .all ? nil : rawValue }
+        var status: String? {
+            switch self {
+            case .all: nil
+            case .waiting: "queued"
+            case .failed, .running: rawValue
+            }
+        }
 
         var emptyMessage: String {
             switch self {
             case .all: "No jobs have run yet."
+            case .waiting: "Nothing is waiting."
             case .failed: "Nothing has failed."
             case .running: "Nothing is running."
             }

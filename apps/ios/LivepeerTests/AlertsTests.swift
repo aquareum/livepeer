@@ -88,8 +88,8 @@ struct AlertsTests {
         let read = try JSONDecoder().decode(OperatorAlerts.self, from: Data(text("operator_get_alerts").utf8))
         #expect(read.offered)
         #expect(read.state == .on)
-        #expect(read.kinds.map(\.label) == ["The engine stops being ready", "Jobs are failing", "A report is waiting"])
-        #expect(read.kinds.map(\.on) == [true, false, true])
+        #expect(read.kinds.map(\.label) == ["The engine stops being ready", "Jobs are failing", "A job is left waiting", "A report is waiting"])
+        #expect(read.kinds.map(\.on) == [true, false, false, true])
         #expect(try JSONDecoder().decode(OperatorAlerts.self, from: Data(text("operator_set_alerts").utf8)).state == .on)
         #expect(try JSONDecoder().decode(Done.self, from: Data(text("operator_test_alert").utf8)).ok)
         // No answer about alerts ever carries the push token.

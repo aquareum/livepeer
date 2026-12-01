@@ -19,6 +19,26 @@ export function ago(value: string | null | undefined, now = Date.now()): string 
   return `${Math.round(seconds / 86400)}d ago`;
 }
 
+/** How long something took or has lasted: "900 ms", "9.2 s", "4 min", "1 h 5 min". */
+export function span(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 60) return `${minutes} min`;
+  return minutes % 60 === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/** How long something has waited, to the second until it has been a minute: it is read while it counts. */
+export const wait = (ms: number): string => (ms < 60_000 ? `${Math.floor(ms / 1000)} s` : span(ms));
+
+/** A size as people say it: "5.6 GB". */
+export function size(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  const step = bytes < 1 ? 0 : Math.min(units.length - 1, Math.floor(Math.log10(bytes) / 3));
+  const value = bytes / 1000 ** step;
+  return `${step === 0 || value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[step]}`;
+}
+
 /** A day without its time, "Dec 21": for something that ends on a date. */
 export const day = (value: string | null | undefined): string => (value ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(value)) : "—");
 

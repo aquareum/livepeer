@@ -2,9 +2,20 @@
 
 import { useSyncExternalStore } from "react";
 
-import { dateTime } from "./format";
+import { dateTime, wait } from "./format";
 
 const never = () => () => {};
+
+const everySecond = (changed: () => void) => {
+  const timer = setInterval(changed, 1000);
+  return () => clearInterval(timer);
+};
+
+/** How long ago something began, counting. A server's clock isn't the reader's, so nothing is said until the browser takes over. */
+export function Waited({ since }: { since: string }) {
+  const text = useSyncExternalStore(everySecond, () => wait(Math.max(0, Date.now() - Date.parse(since))), () => "");
+  return <>{text}</>;
+}
 
 /**
  * A date and time where the reader is. A server doesn't know where that is, so what it sends says UTC, and the

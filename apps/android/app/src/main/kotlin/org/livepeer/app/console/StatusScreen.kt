@@ -166,6 +166,8 @@ private fun Sections(status: OperatorStatus, open: (OperatorAttentionOpens) -> U
         RowRule()
         ServiceRow("Cost sync", service.costSyncError == null, if (service.costSyncError == null) "Synced" else "Failing", ConsoleFormat.millis(service.costSyncAt), now, detail = service.costSyncError)
         RowRule()
+        FactRow("Jobs waiting", ConsoleFormat.queue(service.queuedJobs, service.oldestQueuedS))
+        RowRule()
         FactRow("Engine version", service.engineVersion)
     }
 }
@@ -303,5 +305,5 @@ private val PLACEHOLDER = OperatorStatus(
     operator = null,
     attention = emptyList(),
     today = OperatorStatusToday(activeUsers = 0.0, jobs = 0.0, failed = 0.0, revenueUsd = 0.0, wholesaleUsd = 0.0, marginUsd = 0.0, revenueEstimated = false),
-    service = OperatorStatusService(engineReady = true, discoveryFresh = true, runningJobs = 0.0, engineVersion = "0.0.0"),
+    service = OperatorStatusService(engineReady = true, discoveryFresh = true, runningJobs = 0.0, queuedJobs = 0.0, engineVersion = "0.0.0"),
 )

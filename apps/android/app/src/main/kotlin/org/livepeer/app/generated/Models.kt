@@ -587,8 +587,9 @@ data class EngineJob(
     @SerialName("state") val state: JobState,
     @SerialName("attempts") val attempts: List<JobAttempt>,
     @SerialName("failure") val failure: JobFailure? = null,
+    @SerialName("result") val result: JobResultHold? = null,
     @SerialName("created_at") val createdAt: String,
-    /** When a runner took the job. A queued async job has none yet. */
+    /** When a worker took an async job. Null while it waits, and for an immediate job, which starts when it is created. */
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
 )
@@ -641,6 +642,29 @@ data class JobFailure(
     @SerialName("body") val body: String? = null,
     @SerialName("payment_sent") val paymentSent: Boolean,
     @SerialName("reason") val reason: String? = null,
+)
+
+@Serializable(with = JobResultHoldStorage.Serializer::class)
+enum class JobResultHoldStorage(val value: String) {
+    Inline("inline"),
+    Stored("stored"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<JobResultHoldStorage> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("JobResultHoldStorage", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): JobResultHoldStorage = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: JobResultHoldStorage) = encoder.encodeString(value.value)
+    }
+}
+
+/** Where the engine has an async job's answer. Only what says whether it is still held is read: what the answer was, how large and where it is served are its owner's. */
+@Serializable
+data class JobResultHold(
+    @SerialName("storage") val storage: JobResultHoldStorage,
+    /** When the engine drops it. Null for an answer that was never stored, or one kept as long as its job. */
+    @SerialName("expires_at") val expiresAt: String? = null,
 )
 
 /** An async generation job, as the instance follows it (docs/generation.md). */
@@ -1245,6 +1269,7 @@ data class OperatorAlertChoice(
 enum class OperatorAlertKind(val value: String) {
     EngineNotReady("engine_not_ready"),
     JobsFailing("jobs_failing"),
+    JobsWaiting("jobs_waiting"),
     ReportsWaiting("reports_waiting"),
 
     /** A value this build doesn't know, from a newer instance. */
@@ -1331,6 +1356,9 @@ data class OperatorStatusService(
     @SerialName("cost_sync_at") val costSyncAt: String? = null,
     @SerialName("cost_sync_error") val costSyncError: String? = null,
     @SerialName("running_jobs") val runningJobs: Double,
+    /** Jobs waiting for a runner, and how long the oldest has waited, in seconds. */
+    @SerialName("queued_jobs") val queuedJobs: Double,
+    @SerialName("oldest_queued_s") val oldestQueuedS: Double? = null,
     @SerialName("engine_version") val engineVersion: String,
 )
 
@@ -1371,6 +1399,7 @@ enum class OperatorAttentionKind(val value: String) {
     DiscoveryStale("discovery_stale"),
     CostsNotSynced("costs_not_synced"),
     JobsFailing("jobs_failing"),
+    JobsWaiting("jobs_waiting"),
     ReportsWaiting("reports_waiting"),
 
     /** A value this build doesn't know, from a newer instance. */

@@ -16,7 +16,7 @@ beforeEach(emptyDatabase);
 const DAY = 86_400_000;
 const sam = { userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator" as const };
 const rae = { userId: "usr_demo_rae", name: "Rae Lindqvist", email: "rae@example.test", role: "operator" as const };
-const ALL = ["engine_not_ready", "jobs_failing", "reports_waiting"] as const;
+const ALL = ["engine_not_ready", "jobs_failing", "jobs_waiting", "reports_waiting"] as const;
 
 /** An instance with a sender that hands over what it is given, or answers as it is told to for a push token. */
 function setup() {
@@ -72,8 +72,9 @@ describe("who is told", () => {
     const none = await enrol(rae, "Rae's iPad", null);
     await engineDown(alerts);
     await alerts.observe({ type: "jobs", failed: 14 });
+    await alerts.observe({ type: "queue", oldest: 725 });
     await alerts.observe({ type: "report_filed", waiting: 3 });
-    expect(to(everything.pushToken)).toEqual(["The engine isn't ready", "14 jobs failed in the last hour", "3 reports are waiting"]);
+    expect(to(everything.pushToken)).toEqual(["The engine isn't ready", "14 jobs failed in the last hour", "The oldest job has waited 12 minutes", "3 reports are waiting"]);
     expect(to(reportsOnly.pushToken)).toEqual(["3 reports are waiting"]);
     expect(to(none.pushToken)).toEqual([]);
   });

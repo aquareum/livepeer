@@ -58,8 +58,10 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
   const client = await buildReaderClient();
 
   // An engine that can't be reached is not ready, whatever the reason.
-  const ready = await answered(client.getEngineHealth()).then((health) => health.data.ready, () => false);
-  await service.observe({ type: "engine", ready });
+  const health = await answered(client.getEngineHealth()).then((answer) => answer.data, () => null);
+  await service.observe({ type: "engine", ready: health?.ready ?? false });
+  // An engine that didn't answer says nothing of its queue, so nothing is concluded from that.
+  if (health) await service.observe({ type: "queue", oldest: health.oldest_queued_s ?? null });
 
   if (round.jobsReadAt === null || now - round.jobsReadAt >= JOBS_EVERY_MS) {
     const jobs = await answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null);

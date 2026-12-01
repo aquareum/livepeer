@@ -52,6 +52,19 @@ nonisolated enum ConsoleFormat {
         return whole % 60 == 0 ? "\(whole / 60) min" : "\(whole / 60) min \(whole % 60) s"
     }
 
+    /// How long something has waited, in whole steps, as it counts: "42 s", "3 min", "1 h 5 min".
+    static func wait(_ seconds: TimeInterval) -> String {
+        let whole = Int(max(0, seconds))
+        if whole < 60 { return "\(whole) s" }
+        if whole < 3600 { return "\(whole / 60) min" }
+        return whole / 60 % 60 == 0 ? "\(whole / 3600) h" : "\(whole / 3600) h \(whole / 60 % 60) min"
+    }
+
+    /// The jobs waiting and how long the oldest has: "2, oldest 3 min".
+    static func queue(_ jobs: Double, oldest: Double?) -> String {
+        oldest.map { "\(count(jobs)), oldest \(wait($0))" } ?? count(jobs)
+    }
+
     static func milliseconds(_ value: Double) -> String { "\(Int(value.rounded())) ms" }
 
     /// What a job ran, in words: "text-to-video" reads "Text to video".
@@ -81,15 +94,26 @@ nonisolated enum ConsoleFormat {
 nonisolated extension EngineJob {
     var created: Date? { ConsoleFormat.date(createdAt) }
 
-    /// How long it ran, once it has finished.
+    /// How long it ran, once it has finished. A job that only ever waited ran for no time at all.
     var took: TimeInterval? {
-        guard let start = created, let end = ConsoleFormat.date(completedAt) else { return nil }
+        guard let start = ConsoleFormat.date(startedAt) ?? (mode == .async ? nil : created), let end = ConsoleFormat.date(completedAt) else { return nil }
         return end.timeIntervalSince(start)
     }
 
+    /// Whether someone ended it while it waited, which isn't a failure.
+    var wasCancelled: Bool { state == .failed && failure?.reason == "cancelled" }
+
+    /// How long an async job waited for a runner, or has so far. Nothing for one that ran at once.
+    func waited(now: Date) -> TimeInterval? {
+        guard mode == .async, let created else { return nil }
+        guard let until = ConsoleFormat.date(startedAt) ?? ConsoleFormat.date(completedAt) ?? (state == .queued ? now : nil) else { return nil }
+        return max(0, until.timeIntervalSince(created))
+    }
+
     var stateWord: String {
-        switch state {
-        case .queued: "Queued"
+        if wasCancelled { return "Cancelled" }
+        return switch state {
+        case .queued: "Waiting"
         case .running: "Running"
         case .succeeded: "Done"
         case .failed: "Failed"
@@ -98,11 +122,17 @@ nonisolated extension EngineJob {
         }
     }
 
+    /// The state, with how long it has been so while it waits: "Waiting 3 min".
+    func stateNow(_ now: Date) -> String {
+        guard state == .queued, let waited = waited(now: now) else { return stateWord }
+        return "\(stateWord) \(ConsoleFormat.wait(waited))".replacingOccurrences(of: " ", with: "\u{00A0}")
+    }
+
     /// The facts on a row's second line, after the state. Each holds together when the line wraps.
     var facts: [String] {
         var facts: [String] = []
-        if let kind = failure?.kind { facts.append(kind) } else if let took { facts.append(ConsoleFormat.duration(took)) }
-        facts.append(attempts.count == 1 ? "1 attempt" : "\(attempts.count) attempts")
+        if !wasCancelled, let kind = failure?.kind { facts.append(kind) } else if let took { facts.append(ConsoleFormat.duration(took)) }
+        if !attempts.isEmpty { facts.append(attempts.count == 1 ? "1 attempt" : "\(attempts.count) attempts") }
         facts.append(ConsoleFormat.tail(id))
         return facts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
     }
@@ -110,7 +140,7 @@ nonisolated extension EngineJob {
     /// The job in a few lines, for the share sheet.
     var summary: String {
         var lines = ["\(ConsoleFormat.name(ofApp: app)): \(stateWord.lowercased())", "Job \(id)", "User \(actorId)"]
-        if let created { lines.append("Started \(ConsoleFormat.moment(created))") }
+        if let created { lines.append("Asked for \(ConsoleFormat.moment(created))") }
         if let took { lines.append("Took \(ConsoleFormat.duration(took))") }
         if let failure {
             lines.append("Failure: \(failure.message)")

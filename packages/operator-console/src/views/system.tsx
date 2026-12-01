@@ -1,8 +1,9 @@
-import type { DataSource, EngineHealth, OperatorAuditEntry } from "@livepeer/api-client";
+import type { DataSource, EngineHealth, GenerationTally, OperatorAuditEntry } from "@livepeer/api-client";
 
-import { ago } from "../components/format";
-import { ConsolePage, Panel, Status } from "../components/parts";
+import { ago, count, size } from "../components/format";
+import { ConsolePage, Panel, Queue, Status } from "../components/parts";
 import { Table } from "../components/table";
+import { When } from "../components/when";
 import { OperatorPhonesPanel, type OperatorPhonesProps } from "./operator-phones";
 import { PhoneActivityPanel } from "./phone-activity";
 
@@ -16,6 +17,8 @@ export interface SystemCheck {
 export interface SystemViewProps {
   health: EngineHealth | null;
   healthError: string | null;
+  /** The instance's own part of generation. Null when it couldn't be read. */
+  tally: GenerationTally | null;
   provider: { name: string; id: string };
   versions: { app: string; enginePinned: string; engineRunning: string | null };
   checks: SystemCheck[];
@@ -29,7 +32,7 @@ export interface SystemViewProps {
   alerts: Array<{ to: string; detail: string }> | null;
 }
 
-export function SystemView({ health, healthError, provider, versions, checks, dataSources, sources, phones, phoneActivity, alerts }: SystemViewProps) {
+export function SystemView({ health, healthError, tally, provider, versions, checks, dataSources, sources, phones, phoneActivity, alerts }: SystemViewProps) {
   const passing = checks.filter((check) => check.ok).length;
   return (
     <ConsolePage title="System" description="Whether the instance, the engine and the payment provider are connected and healthy." sources={sources}>
@@ -40,6 +43,7 @@ export function SystemView({ health, healthError, provider, versions, checks, da
               ["Engine", health ? <Status key="e" value={health.ready ? "ready" : "failed"} /> : <Status key="e" value="failed" />],
               ["Discovery", health ? health.discovery_error ?? `fresh, ${ago(health.discovery_observed_at)}` : healthError ?? "unknown"],
               ["Cost sync", health ? health.cost_sync_error ?? ago(health.cost_sync_at) : "unknown"],
+              ["Jobs waiting", health ? <Queue key="q" health={health} /> : "unknown"],
               ["Engine role", health?.role ?? "unknown"],
               ["Payment provider", `${provider.name} (${provider.id})`],
               ...(alerts ?? []).map((entry) => [`Alerts to ${entry.to}`, entry.detail]),
@@ -66,6 +70,25 @@ export function SystemView({ health, healthError, provider, versions, checks, da
           </dl>
         </Panel>
       </div>
+
+      <Panel title="Generation" description="What people have asked for and been given, in counts. What was asked for, and what was made, is theirs.">
+        {tally ? (
+          <dl className="divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px]">
+            {[
+              ["Waiting to be collected", tally.collect_by ? <span key="c">{count(tally.to_collect)}, the first by <When at={tally.collect_by} /></span> : count(tally.to_collect)],
+              ["Lost in the last 30 days", <span key="l" className={tally.lost > 0 ? "text-destructive" : undefined}>{count(tally.lost)}</span>],
+              ["Kept in libraries", tally.stored_files === 0 ? "nothing yet" : `${size(tally.stored_bytes)} in ${count(tally.stored_files)} ${tally.stored_files === 1 ? "file" : "files"}`],
+            ].map(([term, value]) => (
+              <div key={String(term)} className="flex min-h-9 items-center justify-between gap-4 px-4 py-1.5">
+                <dt className="text-muted-foreground">{term}</dt>
+                <dd className="text-right font-mono text-[12px]">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <div className="rounded-card border border-dashed border-input px-6 py-8 text-center text-[13px] text-muted-foreground">These counts couldn’t be read from the instance’s database. Reload to try again.</div>
+        )}
+      </Panel>
 
       <Panel title="Doctor" description={`${passing} of ${checks.length} checks pass. The same checks as \`livepeer doctor\`.`}>
         <ul className="divide-y divide-hairline rounded-card border border-hairline bg-card">

@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { UploadRecord, UploadRecords } from "@livepeer/api-client";
-import { and, asc, desc, eq, isNull, lt, schema, type Database } from "@livepeer/db";
+import { and, asc, count, desc, eq, isNull, lt, schema, sum, type Database } from "@livepeer/db";
 
 const { mediaFiles: files } = schema;
 
@@ -54,6 +54,10 @@ export function postgresUploadRecords(db: Database): UploadRecords {
     },
     async abandoned(now, limit) {
       return (await db.select().from(files).where(and(eq(files.state, "pending"), lt(files.expiresAt, now))).orderBy(asc(files.expiresAt)).limit(limit)).map(record);
+    },
+    async stored() {
+      const [kept] = await db.select({ files: count(), bytes: sum(files.sizeBytes) }).from(files).where(eq(files.state, "stored"));
+      return { files: kept?.files ?? 0, bytes: Number(kept?.bytes ?? 0) };
     },
     async delete(id) {
       await db.delete(files).where(eq(files.id, id));

@@ -3,7 +3,7 @@ import { cn, Tooltip } from "@livepeer/ui";
 import type { ReactNode } from "react";
 
 import { ago, count, label, usd } from "../components/format";
-import { ConsolePage, JobStatus, Panel, Stat, Status } from "../components/parts";
+import { ConsolePage, JobStatus, Panel, Queue, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 
@@ -133,6 +133,7 @@ export function OverviewView({ stats, health, recent, names, sources }: Overview
               ["Discovery", health.discovery_error ?? `fresh, ${ago(health.discovery_observed_at)}`],
               ["Cost sync", health.cost_sync_error ?? ago(health.cost_sync_at)],
               ["Running jobs", count(health.running_jobs)],
+              ["Jobs waiting", <Queue key="q" health={health} />],
               ["Version", health.version],
             ].map(([term, value]) => (
               <div key={String(term)} className="flex min-h-9 flex-1 items-center justify-between px-4">

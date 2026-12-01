@@ -13,6 +13,7 @@ const ONLY = "alerts";
 const stateOf = (row: typeof alertState.$inferSelect): AlertState => ({
   engine: { down: row.engineDown, streak: row.engineStreak, told: row.engineTold },
   jobs: { failing: row.jobsFailing, lastSeenAt: row.jobsLastSeenAt?.getTime() ?? null },
+  queue: { waiting: row.queueWaiting, lastSeenAt: row.queueLastSeenAt?.getTime() ?? null },
   reports: { lastSentAt: row.reportsLastSentAt?.getTime() ?? null, unannounced: row.reportsUnannounced },
 });
 
@@ -42,6 +43,8 @@ export function postgresAlertsStore(db: Database): AlertsStore {
             engineTold: next.state.engine.told,
             jobsFailing: next.state.jobs.failing,
             jobsLastSeenAt: when(next.state.jobs.lastSeenAt),
+            queueWaiting: next.state.queue.waiting,
+            queueLastSeenAt: when(next.state.queue.lastSeenAt),
             reportsLastSentAt: when(next.state.reports.lastSentAt),
             reportsUnannounced: next.state.reports.unannounced,
           })

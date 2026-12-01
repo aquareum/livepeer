@@ -78,7 +78,7 @@ describe("operator client, mock data", () => {
   it("mock jobs have the engine's shape", async () => {
     const [job] = (await mockClient().listJobs(5)).data;
     expect(Object.keys(job!).sort()).toEqual(
-      ["actor_id", "app", "attempts", "capability", "completed_at", "created_at", "failure", "id", "mode", "model", "operation_ref", "started_at", "state", "tenant_id"],
+      ["actor_id", "app", "attempts", "capability", "completed_at", "created_at", "failure", "id", "mode", "model", "operation_ref", "result", "started_at", "state", "tenant_id"],
     );
   });
 
@@ -98,7 +98,7 @@ describe("operator client, mock data", () => {
     const client = mockClient();
     const operators = (await client.listComputeOperators()).data;
     expect(operators.length).toBeGreaterThan(0);
-    expect(operators.reduce((total, entry) => total + entry.jobs, 0)).toBe(200);
+    expect(operators.reduce((total, entry) => total + entry.jobs, 0)).toBe((await client.listJobs(200)).data.reduce((total, job) => total + job.attempts.length, 0));
     await client.setComputeOperatorBlocked(operators[0]!.orchestrator_url, true);
     expect((await client.listComputeOperators()).data[0]?.status).toBe("blocked");
   });

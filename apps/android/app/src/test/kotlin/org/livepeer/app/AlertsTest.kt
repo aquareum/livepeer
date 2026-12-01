@@ -100,8 +100,8 @@ class AlertsTest {
         val read = ApiTransport.json.decodeFromString(OperatorAlerts.serializer(), text("operator_get_alerts"))
         assertTrue(read.offered)
         assertEquals(OperatorAlertsState.On, read.state)
-        assertEquals(listOf("The engine stops being ready", "Jobs are failing", "A report is waiting"), read.kinds.map { it.label })
-        assertEquals(listOf(true, false, true), read.kinds.map { it.on })
+        assertEquals(listOf("The engine stops being ready", "Jobs are failing", "A job is left waiting", "A report is waiting"), read.kinds.map { it.label })
+        assertEquals(listOf(true, false, false, true), read.kinds.map { it.on })
         assertEquals(OperatorAlertsState.On, ApiTransport.json.decodeFromString(OperatorAlerts.serializer(), text("operator_set_alerts")).state)
         assertTrue(ApiTransport.json.decodeFromString(Done.serializer(), text("operator_test_alert")).ok)
         // No answer about alerts ever carries the push token.

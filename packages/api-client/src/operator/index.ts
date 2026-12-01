@@ -3,11 +3,18 @@ import { listOfferingsLive } from "../live/engine";
 import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
 import type { Sourced } from "../index";
+import { EngineError } from "../live/engine";
+import type { GenerationStore } from "../generation/store";
+import type { MediaStore } from "../media";
 import type { PaymentProvider, Workspace } from "../provider/types";
 import type { Offering } from "../types";
+import { wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
 import {
   mockActors,
+  mockCancelJob,
+  mockJobDetail,
+  mockTally,
   setMockActorStatus,
   mockBilling,
   mockCostSummary,
@@ -32,15 +39,21 @@ import type {
   CostSummary,
   EngineHealth,
   EngineJob,
+  EngineJobCost,
+  GenerationTally,
   IssuableKeyKind,
+  JobCancellation,
   KnownActor,
+  OperatorJobDetail,
   OperatorWorkspace,
   OperatorWorkspaceDetail,
   OverviewStats,
   Payment,
   Runner,
+  UncertainJob,
 } from "./types";
 
+export * from "./jobs";
 export * from "./roles";
 export * from "./types";
 export type { OperatorEngine } from "./live";
@@ -53,6 +66,10 @@ export const OPERATOR_DATA_SOURCES = {
   getEngineHealth: "live",
   listOfferings: "live",
   listJobs: "live",
+  getJobDetail: "live",
+  listUncertainJobs: "live",
+  cancelJob: "live",
+  getGenerationTally: "live",
   listActors: "live",
   listAccessKeys: "live",
   getCostSummary: "live",
@@ -82,6 +99,14 @@ export interface OperatorClient {
   getEngineHealth(): Promise<Sourced<EngineHealth>>;
   listOfferings(): Promise<Sourced<Offering[]>>;
   listJobs(limit?: number): Promise<Sourced<EngineJob[]>>;
+  /** What a job cost, and what the instance's record says became of it. Never what it was asked for or made. */
+  getJobDetail(id: string): Promise<Sourced<OperatorJobDetail>>;
+  /** Jobs nobody can say the end of, newest first, with what each took: the operator's to decide about (G7). */
+  listUncertainJobs(): Promise<Sourced<UncertainJob[]>>;
+  /** Ends a job that is still waiting, which then costs nothing. One a runner has taken is left alone and handed back (G12). */
+  cancelJob(id: string): Promise<Sourced<JobCancellation>>;
+  /** What is waiting to be copied into a library, what was lost, and how much the libraries hold. */
+  getGenerationTally(): Promise<Sourced<GenerationTally>>;
   retryJob(id: string): Promise<Sourced<EngineJob | null>>;
   listActors(): Promise<Sourced<KnownActor[]>>;
   setActorStatus(actorId: string, status: "active" | "paused"): Promise<Sourced<boolean>>;
@@ -144,7 +169,18 @@ export interface OperatorClientOptions {
   pricing: { creditsPerUsd: number; default: number };
   /** Defaults to memory. */
   capabilities?: CapabilityStore;
+  /** What the instance kept of the jobs it started. Only what an operator may be told is asked of it. */
+  generations?: Pick<GenerationStore, "outcomeOf" | "tally"> | undefined;
+  media?: Pick<MediaStore, "stored"> | undefined;
 }
+
+/** How far back uncertain jobs are looked for: the most the engine lists. */
+const UNCERTAIN_WINDOW = 500;
+/** How many uncertain jobs are listed, each a read of its cost, and how many are read at once. */
+const UNCERTAIN_LISTED = 40;
+const COSTS_AT_ONCE = 8;
+/** How long a lost generation is remembered: the instance forgets failures after this. */
+const LOST_FOR_MS = 30 * 24 * 3600_000;
 
 function median(values: number[]): number | null {
   if (values.length === 0) return null;
@@ -165,6 +201,9 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   };
 
   const jobs = (limit: number) => fromEngine((e) => read.jobs(e, limit), () => mockJobs(limit));
+
+  /** What a job took. One that can't be read is said to be unknown, and never holds up the rest. */
+  const costOf = (e: OperatorEngine, id: string): Promise<EngineJobCost | null> => read.jobCost(e, id).catch(() => null);
 
   /** A workspace joined with its owner's name, plan and budget. */
   const describeWorkspace = async (workspace: Workspace): Promise<OperatorWorkspace & { plan_id: string | null }> => {
@@ -233,6 +272,49 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       return mock(MOCK_OFFERINGS);
     },
     listJobs: (limit = 50) => jobs(limit),
+    getJobDetail: (id) =>
+      fromEngine(
+        async (e) => {
+          const [cost, outcome] = await Promise.all([costOf(e, id), options.generations?.outcomeOf(id) ?? null]);
+          return { cost, outcome };
+        },
+        () => mockJobDetail(id),
+      ),
+    listUncertainJobs: () =>
+      fromEngine(
+        async (e) => {
+          const uncertain = (await read.jobs(e, UNCERTAIN_WINDOW)).filter((job) => job.state === "uncertain").slice(0, UNCERTAIN_LISTED);
+          const listed: UncertainJob[] = [];
+          for (let at = 0; at < uncertain.length; at += COSTS_AT_ONCE) {
+            listed.push(...(await Promise.all(uncertain.slice(at, at + COSTS_AT_ONCE).map(async (job) => ({ job, cost: await costOf(e, job.id) })))));
+          }
+          return listed;
+        },
+        () => mockJobs(UNCERTAIN_LISTED * 4).filter((job) => job.state === "uncertain").map((job) => ({ job, cost: mockJobDetail(job.id).cost })),
+      ),
+    async cancelJob(id) {
+      if (live && engine) {
+        try {
+          return { data: { cancelled: true, job: await write.cancelJob(engine, id) }, source: "live" };
+        } catch (cause) {
+          if (!(cause instanceof EngineError) || cause.code !== "job_not_queued") throw cause;
+          return { data: { cancelled: false, job: await read.job(engine, id).catch(() => null) }, source: "live" };
+        }
+      }
+      await latency(200, 400);
+      return mock(mockCancelJob(id));
+    },
+    async getGenerationTally() {
+      if (live) {
+        const [tally, stored] = await Promise.all([
+          options.generations?.tally(new Date(Date.now() - LOST_FOR_MS)) ?? { to_collect: 0, collect_by: null, lost: 0 },
+          options.media?.stored() ?? { files: 0, bytes: 0 },
+        ]);
+        return { data: { ...tally, stored_files: stored.files, stored_bytes: stored.bytes }, source: "live" };
+      }
+      await latency(100, 200);
+      return mock(mockTally());
+    },
     async retryJob(id) {
       await latency(300, 600);
       const job = mockJobs(200).find((entry) => entry.id === id);
@@ -293,13 +375,14 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
         if (index === 13) return { day: day.toISOString().slice(0, 10), revenue_usd: revenue, wholesale_usd: wholesale };
         const next = day.getTime() + 24 * 3600_000;
         const that = list.data.filter((job) => Date.parse(job.created_at) >= day.getTime() && Date.parse(job.created_at) < next);
-        const cost = (state: EngineJob["state"]) => that.filter((job) => job.state === state).reduce((total, job) => total + mockWholesale(job), 0);
+        // A job no runner was paid for, such as one cancelled while it waited, cost nothing.
+        const cost = (state: EngineJob["state"]) => that.filter((job) => job.state === state && job.attempts.some((attempt) => attempt.payment_sent)).reduce((total, job) => total + mockWholesale(job), 0);
         return { day: day.toISOString().slice(0, 10), revenue_usd: cost("succeeded") * pricing.default, wholesale_usd: cost("succeeded") + cost("failed") + cost("uncertain") };
       });
       const stats: OverviewStats = {
         active_users: new Set(list.data.filter((job) => Date.parse(job.created_at) >= week).map((job) => job.actor_id)).size,
         jobs_today: today.length,
-        jobs_failed_today: today.filter((job) => job.state === "failed" || job.state === "uncertain").length,
+        jobs_failed_today: today.filter((job) => (job.state === "failed" && !wasCancelled(job)) || job.state === "uncertain").length,
         revenue_usd: revenue,
         wholesale_usd: wholesale,
         margin_usd: revenue - wholesale,

@@ -104,7 +104,7 @@ export function listOfferingsLive(config: EngineConfig): Promise<Offering[]> {
 }
 
 /** The engine's own name for a refusal, from an error's body. */
-function codeOf(body: unknown): string | null {
+export function codeOf(body: unknown): string | null {
   return typeof body === "object" && body !== null && "code" in body && typeof body.code === "string" ? body.code : null;
 }
 

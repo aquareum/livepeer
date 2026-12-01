@@ -1,7 +1,7 @@
 import "server-only";
 
 import { TYPICAL_OF, middle, type GenerationChange, type GenerationRecord, type GenerationStore } from "@livepeer/api-client";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, schema, sql, type Database } from "@livepeer/db";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, min, or, schema, sql, type Database } from "@livepeer/db";
 
 const { generations: rows } = schema;
 
@@ -108,6 +108,16 @@ export function postgresGenerationStore(db: Database): GenerationStore {
     },
     async forget(userId) {
       return (await db.delete(rows).where(and(eq(rows.userId, userId), isNull(rows.workspaceId))).returning({ id: rows.id })).length;
+    },
+    // Only these columns are read for the operator: never the request, what was sent, or whose it is.
+    async outcomeOf(jobId) {
+      const [row] = await db.select({ state: rows.state, failureCode: rows.failureCode, endedAt: rows.endedAt, settleAt: rows.settleAt, givenBackAt: rows.givenBackAt }).from(rows).where(eq(rows.jobId, jobId)).limit(1);
+      return row ? { job_id: jobId, state: row.state, failure_code: row.failureCode as GenerationRecord["failure_code"], ended_at: iso(row.endedAt), settle_at: iso(row.settleAt), given_back_at: iso(row.givenBackAt) } : null;
+    },
+    async tally(lostSince) {
+      const [waiting] = await db.select({ total: count(), first: min(rows.resultExpiresAt) }).from(rows).where(and(open, isNotNull(rows.resultExpiresAt)));
+      const [lost] = await db.select({ total: count() }).from(rows).where(and(eq(rows.state, "failed"), eq(rows.failureCode, "result_lost"), gte(rows.endedAt, lostSince)));
+      return { to_collect: waiting?.total ?? 0, collect_by: iso(waiting?.first ?? null), lost: lost?.total ?? 0 };
     },
   };
 }

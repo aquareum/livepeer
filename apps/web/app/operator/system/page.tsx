@@ -1,4 +1,4 @@
-import { DATA_SOURCES, OPERATOR_DATA_SOURCES, isMockOnly, type DataSource, type EngineHealth } from "@livepeer/api-client";
+import { DATA_SOURCES, OPERATOR_DATA_SOURCES, isMockOnly, type DataSource, type EngineHealth, type GenerationTally, type Sourced } from "@livepeer/api-client";
 import { SystemView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
 
@@ -37,6 +37,7 @@ export default async function SystemPage() {
   } catch {
     healthError = "The engine didn't answer.";
   }
+  const tally: Sourced<GenerationTally> | null = await client.getGenerationTally().catch(() => null);
   // The phones added in the last two days, as this operator stands with each: tagged in the list below.
   const session = await getSession();
   const recent = session ? await operatorDevices().newPhones(session.userId) : { announced: [], dismissed: [], marked: [] };
@@ -50,11 +51,12 @@ export default async function SystemPage() {
     <SystemView
       health={health}
       healthError={healthError}
+      tally={tally?.data ?? null}
       provider={{ name: client.provider.name, id: client.provider.id }}
       versions={{ app: release.version, enginePinned: release.engine.ref.slice(0, 12), engineRunning: healthSource === "live" ? (health?.version ?? null) : mockOnly ? "mock-only mode" : null }}
       checks={await runDoctor()}
       dataSources={dataSources}
-      sources={[{ name: "getEngineHealth", source: healthSource }]}
+      sources={[{ name: "getEngineHealth", source: healthSource }, ...(tally ? [{ name: "getGenerationTally", source: tally.source }] : [])]}
       phones={{ phones: await operatorDevices().list(), added: [...recent.announced, ...recent.dismissed].map((phone) => phone.id), unseen: recent.marked.length, seen: seeNewPhonesAction, me: session?.userId ?? "", offered: await mobileConsoleEnabled(), revoke: revokeOperatorPhoneAction, revokeAll: revokeAllOperatorPhonesAction }}
       phoneActivity={await operatorAudit().list(200)}
       alerts={await mobileConsoleEnabled() ? await alertConnections() : null}

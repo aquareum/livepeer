@@ -1,9 +1,9 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
+import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
 import { EngineError, OutcomeUnknown, isOperationRef } from "@livepeer/api-client";
-import { UNCONFIRMED_ADDITION, type AddMoneyResult, type CapabilityRow, type InstanceSettings } from "@livepeer/operator-console";
+import { UNCONFIRMED_ADDITION, type AddMoneyResult, type CapabilityRow, type InstanceSettings, type CancelJobResult } from "@livepeer/operator-console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
@@ -49,6 +49,20 @@ async function addMoney<T>(amountUsd: number, operationRef: string, add: (amount
 
 export async function retryJobAction(id: string): Promise<EngineJob | null> {
   return (await (await operatorApi("retry_job")).retryJob(id)).data;
+}
+
+/** Ends a job that is still waiting. One a runner has taken is handed back as it now is. */
+export async function cancelJobAction(id: string): Promise<CancelJobResult> {
+  try {
+    return { ok: true, ...(await (await operatorApi("cancel_job")).cancelJob(id)).data };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+}
+
+/** A read: what a job's row opens to. */
+export async function readJobDetailAction(id: string): Promise<OperatorJobDetail> {
+  return (await (await operatorApi()).getJobDetail(id)).data;
 }
 
 export async function setUserStatusAction(actorId: string, status: "active" | "paused"): Promise<void> {

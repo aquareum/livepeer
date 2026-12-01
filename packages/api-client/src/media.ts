@@ -75,6 +75,8 @@ export interface UploadRecords {
   listStored(account: MediaAccount): Promise<UploadRecord[]>;
   /** Pending uploads that could no longer be completed at `now`, oldest first. */
   abandoned(now: Date, limit: number): Promise<UploadRecord[]>;
+  /** How many files every account's library holds between them, and their size. */
+  stored(): Promise<{ files: number; bytes: number }>;
   delete(id: string): Promise<void>;
 }
 
@@ -127,6 +129,8 @@ export interface MediaStore {
   remove(account: MediaAccount, mediaId: string): Promise<boolean>;
   /** Removes everything in a person's own library, when their account is deleted. A workspace's files stay. */
   forget(userId: string): Promise<number>;
+  /** How many files the instance keeps in every library, and their size. */
+  stored(): Promise<{ files: number; bytes: number }>;
   /** Removes uploads that were asked for and never completed. Answers with how many. */
   sweep(): Promise<number>;
 }
@@ -251,6 +255,8 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
       return own.length;
     },
 
+    stored: () => records.stored(),
+
     sweep: () => sweep(SWEEP),
   };
 }
@@ -293,6 +299,10 @@ export function memoryUploadRecords(): UploadRecords {
         .sort((a, b) => a.expires_at.localeCompare(b.expires_at))
         .slice(0, limit)
         .map((row) => ({ ...row }));
+    },
+    async stored() {
+      const kept = [...rows.values()].filter((row) => row.state === "stored");
+      return { files: kept.length, bytes: kept.reduce((total, row) => total + row.size_bytes, 0) };
     },
     async delete(id) {
       rows.delete(id);

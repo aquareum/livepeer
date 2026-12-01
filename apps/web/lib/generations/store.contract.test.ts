@@ -167,4 +167,24 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     await store.delete("gen_team");
     expect(await store.get("gen_team")).toBeNull();
   });
+
+  it("tells the operator what became of a job, and nothing of what was asked for or whose it is", async () => {
+    await store.insert(made("gen_1", { job_id: "job_1", state: "failed", failure_code: "failed", paid: true, media_id: "med_1", ended_at: at(3), given_back_at: at(5) }), 4);
+    await store.insert(made("gen_2", { job_id: "job_2", state: "running" }), 4);
+    expect(await store.outcomeOf("job_1")).toEqual({ job_id: "job_1", state: "failed", failure_code: "failed", ended_at: at(3), settle_at: null, given_back_at: at(5) });
+    expect(await store.outcomeOf("job_2")).toEqual({ job_id: "job_2", state: "running", failure_code: null, ended_at: null, settle_at: null, given_back_at: null });
+    expect(await store.outcomeOf("job_none")).toBeNull();
+  });
+
+  it("counts what is finished and not yet copied, with the first to be dropped, and what was lost lately", async () => {
+    expect(await store.tally(new Date(at(0)))).toEqual({ to_collect: 0, collect_by: null, lost: 0 });
+    await store.insert(made("gen_waiting"), 9);
+    await store.insert(made("gen_soon", { state: "running", result_expires_at: at(40) }), 9);
+    await store.insert(made("gen_later", { user_id: "usr_rae", state: "running", result_expires_at: at(50) }), 9);
+    await store.insert(made("gen_kept", { state: "succeeded", result_expires_at: at(30), ended_at: at(2) }), 9);
+    await store.insert(made("gen_lost", { state: "failed", failure_code: "result_lost", result_expires_at: at(1), ended_at: at(6) }), 9);
+    await store.insert(made("gen_lost_long_ago", { state: "failed", failure_code: "result_lost", ended_at: at(1) }), 9);
+    await store.insert(made("gen_failed", { state: "failed", failure_code: "failed", ended_at: at(6) }), 9);
+    expect(await store.tally(new Date(at(5)))).toEqual({ to_collect: 2, collect_by: at(40), lost: 1 });
+  });
 });

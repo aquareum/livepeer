@@ -9,11 +9,17 @@ struct JobDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
-                if let failure = job.failure { FailureCard(failure: failure) }
+                if let failure = job.failure, !job.wasCancelled { FailureCard(failure: failure) }
                 ConsoleSection(title: "Job") {
                     FactRow(name: "User", value: job.actorId, copies: true)
                     if let model = job.model { RowRule(); FactRow(name: "Model", value: model) }
-                    if let created = job.created { RowRule(); FactRow(name: "Started", value: ConsoleFormat.moment(created)) }
+                    if let created = job.created { RowRule(); FactRow(name: "Asked for", value: ConsoleFormat.moment(created)) }
+                    if job.mode == .async {
+                        RowRule()
+                        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                            FactRow(name: "Waited", value: job.waited(now: timeline.date).map { ConsoleFormat.wait($0) } ?? "—")
+                        }
+                    }
                     if let finished = ConsoleFormat.date(job.completedAt) { RowRule(); FactRow(name: "Finished", value: ConsoleFormat.moment(finished)) }
                     if let took = job.took { RowRule(); FactRow(name: "Took", value: ConsoleFormat.duration(took)) }
                     RowRule()
@@ -64,7 +70,7 @@ struct JobDetailView: View {
                 StateDot(tone: job.state == .succeeded ? .good : job.tone)
                 Text(Self.stateLine(for: job))
                     .text(.body, weight: .medium)
-                    .foregroundStyle(job.state == .failed || job.state == .uncertain ? palette.destructive : palette.foreground)
+                    .foregroundStyle(job.tone == .bad ? palette.destructive : palette.foreground)
             }
             .accessibilityElement(children: .combine)
         }

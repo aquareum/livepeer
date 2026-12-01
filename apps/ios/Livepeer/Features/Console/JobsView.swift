@@ -110,7 +110,7 @@ struct JobRow: View {
                         when
                     }
                 }
-                (Text(job.stateWord).foregroundStyle(stateColour)
+                (Text(job.stateNow(now)).foregroundStyle(stateColour)
                     + Text(ConsoleFormat.gap + job.facts.joined(separator: ConsoleFormat.gap)).foregroundStyle(palette.mutedForeground))
                     .text(.caption, mono: true)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
@@ -143,7 +143,8 @@ struct JobRow: View {
 
 extension EngineJob {
     var tone: StateDot.Tone {
-        switch state {
+        if wasCancelled { return .quiet }
+        return switch state {
         case .failed, .uncertain: .bad
         case .running, .queued: .active
         case .succeeded, .unknown: .quiet
@@ -151,5 +152,5 @@ extension EngineJob {
     }
 
     /// Stands in for a row while the first page is on its way.
-    static let placeholder = EngineJob(id: "00000000", actorId: "", tenantId: "", operationRef: nil, mode: .immediate, app: "text-to-video", capability: nil, model: nil, state: .succeeded, attempts: [], failure: nil, createdAt: "2026-01-01T12:00:00Z", startedAt: "2026-01-01T12:00:00Z", completedAt: "2026-01-01T12:00:09Z")
+    static let placeholder = EngineJob(id: "00000000", actorId: "", tenantId: "", operationRef: nil, mode: .immediate, app: "text-to-video", capability: nil, model: nil, state: .succeeded, attempts: [], failure: nil, result: nil, createdAt: "2026-01-01T12:00:00Z", startedAt: "2026-01-01T12:00:00Z", completedAt: "2026-01-01T12:00:09Z")
 }

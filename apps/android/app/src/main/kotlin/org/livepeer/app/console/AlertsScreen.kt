@@ -266,5 +266,6 @@ private fun rememberNotificationPermission(): suspend () -> Boolean {
 private val PLACEHOLDER = listOf(
     OperatorAlertChoice(OperatorAlertKind.EngineNotReady, "The engine stops being ready", false),
     OperatorAlertChoice(OperatorAlertKind.JobsFailing, "Jobs are failing", false),
+    OperatorAlertChoice(OperatorAlertKind.JobsWaiting, "A job is left waiting", false),
     OperatorAlertChoice(OperatorAlertKind.ReportsWaiting, "A report is waiting", false),
 )

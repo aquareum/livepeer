@@ -137,7 +137,7 @@ fun JobRow(job: EngineJob, now: Long) {
             }
             Words(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(color = stateColour)) { append(job.stateWord) }
+                    withStyle(SpanStyle(color = stateColour)) { append(job.stateNow(now)) }
                     append(FACT_GAP + job.facts.joinToString(FACT_GAP))
                 },
                 TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground),
@@ -160,12 +160,16 @@ fun JobDetailScreen(job: EngineJob, onBack: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Share, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(20.dp)) }
     }) {
-        DetailHeader(ConsoleFormat.appName(job.app), if (job.state == JobState.Succeeded) Tone.Good else job.tone, job.stateLine, alarming = job.state == JobState.Failed || job.state == JobState.Uncertain)
-        job.failure?.let { FailureCard(it) }
+        DetailHeader(ConsoleFormat.appName(job.app), if (job.state == JobState.Succeeded) Tone.Good else job.tone, job.stateLine, alarming = job.tone == Tone.Bad)
+        job.failure?.takeUnless { job.wasCancelled }?.let { FailureCard(it) }
         ConsoleSection("Job") {
             FactRow("User", job.actorId, copies = true)
             job.model?.let { RowRule(); FactRow("Model", it) }
-            job.created?.let { RowRule(); FactRow("Started", ConsoleFormat.moment(it)) }
+            job.created?.let { RowRule(); FactRow("Asked for", ConsoleFormat.moment(it)) }
+            if (job.mode == EngineJobMode.Async) {
+                RowRule()
+                FactRow("Waited", job.waited(rememberNow(1_000))?.let(ConsoleFormat::wait) ?: "—")
+            }
             ConsoleFormat.millis(job.completedAt)?.let { RowRule(); FactRow("Finished", ConsoleFormat.moment(it)) }
             job.took?.let { RowRule(); FactRow("Took", ConsoleFormat.duration(it)) }
             RowRule()

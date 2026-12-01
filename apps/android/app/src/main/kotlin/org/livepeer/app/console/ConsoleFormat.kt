@@ -1,6 +1,7 @@
 package org.livepeer.app.console
 
 import org.livepeer.app.generated.EngineJob
+import org.livepeer.app.generated.EngineJobMode
 import org.livepeer.app.generated.JobState
 import java.net.URI
 import java.text.NumberFormat
@@ -59,6 +60,20 @@ object ConsoleFormat {
         return if (whole % 60 == 0) "${whole / 60} min" else "${whole / 60} min ${whole % 60} s"
     }
 
+    /** How long something has waited, in whole steps, as it counts: "42 s", "3 min", "1 h 5 min". */
+    fun wait(seconds: Double): String {
+        val whole = seconds.coerceAtLeast(0.0).toLong()
+        return when {
+            whole < 60 -> "$whole s"
+            whole < 3600 -> "${whole / 60} min"
+            whole / 60 % 60 == 0L -> "${whole / 3600} h"
+            else -> "${whole / 3600} h ${whole / 60 % 60} min"
+        }
+    }
+
+    /** The jobs waiting and how long the oldest has: "2, oldest 3 min". */
+    fun queue(jobs: Double, oldest: Double?): String = if (oldest == null) count(jobs) else "${count(jobs)}, oldest ${wait(oldest)}"
+
     fun milliseconds(value: Double): String = "${value.roundToInt()} ms"
 
     /** What a job ran, in words: "text-to-video" reads "Text to video". */
@@ -80,17 +95,34 @@ object ConsoleFormat {
 
 val EngineJob.created: Long? get() = ConsoleFormat.millis(createdAt)
 
-/** How long it ran, in seconds, once it has finished. */
+/** Whether someone ended it while it waited, which isn't a failure. */
+val EngineJob.wasCancelled: Boolean get() = state == JobState.Failed && failure?.reason == "cancelled"
+
+/** How long an async job waited for a runner, in seconds, or has so far. Nothing for one that ran at once. */
+fun EngineJob.waited(now: Long): Double? {
+    if (mode != EngineJobMode.Async) return null
+    val from = created ?: return null
+    val until = ConsoleFormat.millis(startedAt) ?: ConsoleFormat.millis(completedAt) ?: now.takeIf { state == JobState.Queued } ?: return null
+    return ((until - from) / 1000.0).coerceAtLeast(0.0)
+}
+
+/** The state, with how long it has been so while it waits: "Waiting 3 min". */
+fun EngineJob.stateNow(now: Long): String {
+    val waited = if (state == JobState.Queued) waited(now) else null
+    return if (waited == null) stateWord else "$stateWord ${ConsoleFormat.wait(waited)}".replace(' ', '\u00A0')
+}
+
+/** How long it ran, in seconds, once it has finished. A job that only ever waited ran for no time at all. */
 val EngineJob.took: Double?
     get() {
-        val start = created ?: return null
+        val start = ConsoleFormat.millis(startedAt) ?: created.takeIf { mode != EngineJobMode.Async } ?: return null
         val end = ConsoleFormat.millis(completedAt) ?: return null
         return (end - start) / 1000.0
     }
 
 val EngineJob.stateWord: String
-    get() = when (state) {
-        JobState.Queued -> "Queued"
+    get() = if (wasCancelled) "Cancelled" else when (state) {
+        JobState.Queued -> "Waiting"
         JobState.Running -> "Running"
         JobState.Succeeded -> "Done"
         JobState.Failed -> "Failed"
@@ -101,10 +133,10 @@ val EngineJob.stateWord: String
 /** The facts on a row's second line, after the state. Each holds together when the line wraps. */
 val EngineJob.facts: List<String>
     get() = buildList {
-        val kind = failure?.kind
+        val kind = failure?.kind?.takeUnless { wasCancelled }
         val ran = took
         if (kind != null) add(kind) else if (ran != null) add(ConsoleFormat.duration(ran))
-        add(if (attempts.size == 1) "1 attempt" else "${attempts.size} attempts")
+        if (attempts.isNotEmpty()) add(if (attempts.size == 1) "1 attempt" else "${attempts.size} attempts")
         add(ConsoleFormat.tail(id))
     }.map { it.replace(' ', '\u00A0') }
 
@@ -118,7 +150,7 @@ val EngineJob.summary: String
         add("${ConsoleFormat.appName(app)}: ${stateWord.lowercase()}")
         add("Job $id")
         add("User $actorId")
-        created?.let { add("Started ${ConsoleFormat.moment(it)}") }
+        created?.let { add("Asked for ${ConsoleFormat.moment(it)}") }
         took?.let { add("Took ${ConsoleFormat.duration(it)}") }
         failure?.let { failure ->
             add("Failure: ${failure.message}")
