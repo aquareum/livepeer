@@ -48,10 +48,14 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
     setRemoving(null);
   };
 
+  // On a phone's width the reason, the words and the age sit under the character, so a row is two columns and nothing scrolls sideways.
   const character = (report: CharacterReport) => (
     <span className="flex flex-col">
       <span className="font-medium">{report.character_name}</span>
       <span className="font-mono text-[11px] text-subtle-foreground">by {report.author}</span>
+      <span className="mt-1 md:hidden">{REASON_LABEL[report.reason]}</span>
+      {report.state === "open" && report.note ? <span className="text-muted-foreground md:hidden">“{report.note}”</span> : null}
+      {report.state === "open" ? <span className="mt-1 font-mono text-[11px] text-subtle-foreground md:hidden"><Ago at={report.created_at} /></span> : null}
     </span>
   );
 
@@ -74,7 +78,7 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
           empty="Nothing waiting. New reports appear here, and the App Store and Google Play expect each one decided within the time in your terms."
           columns={[
             { key: "character", header: "Character", cell: character },
-            { key: "reason", header: "Reason", cell: (report) => REASON_LABEL[report.reason] },
+            { key: "reason", header: "Reason", cell: (report) => REASON_LABEL[report.reason], wide: true },
             { key: "note", header: "Their words", cell: (report) => report.note ?? <span className="text-subtle-foreground">—</span>, wide: true },
             { key: "created", header: "Reported", cell: reported, mono: true, align: "right", wide: true },
             ...(can("resolve_report") ? [{
@@ -82,7 +86,7 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
               header: "",
               align: "right" as const,
               cell: (report: CharacterReport) => (
-                <span className="flex justify-end gap-1.5">
+                <span className="flex justify-end gap-1.5 max-md:flex-col max-md:items-end">
                   <Button size="sm" variant="ghost" disabled={busy === report.id} onClick={() => decide(report, "dismissed")}>Keep it up</Button>
                   <Button size="sm" variant="destructive" disabled={busy === report.id} onClick={() => setRemoving(report)}>Take it down</Button>
                 </span>
@@ -100,7 +104,7 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
             empty=""
             columns={[
               { key: "character", header: "Character", cell: character },
-              { key: "reason", header: "Reason", cell: (report) => REASON_LABEL[report.reason] },
+              { key: "reason", header: "Reason", cell: (report) => REASON_LABEL[report.reason], wide: true },
               { key: "created", header: "Reported", cell: (report) => <When at={report.created_at} />, mono: true, wide: true },
               { key: "state", header: "Decision", align: "right", cell: (report) => <Status value={STATE_LABEL[report.state]} /> },
             ]}
