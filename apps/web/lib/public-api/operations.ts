@@ -1118,7 +1118,7 @@ export const FAILURES_WINDOW = JOBS_WINDOW;
 
 /** What the Status screen shows. What counts as wrong is decided here, so the web and phones agree. */
 async function status(client: OperatorClient, role: OperatorRole, moderation: Moderation, operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
-  const [health, overview, jobs] = await Promise.all([client.getEngineHealth(), client.getOverview(), client.listJobs(JOBS_WINDOW)]);
+  const [health, overview, jobs] = await Promise.all([client.getEngineHealth(), client.getOverview(1), client.listJobs(JOBS_WINDOW)]);
   const service = health.data;
   const failedLastHour = failedInLastHour(jobs.data, now);
   const waiting = (await moderation.reports()).filter((report) => report.state === "open").length;

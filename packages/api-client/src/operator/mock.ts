@@ -191,7 +191,7 @@ export function mockRevokeKey(keyId: string): AccessKey | null {
 }
 
 /** Wholesale cost per job, in USD, as the engine would observe it. */
-export function mockWholesale(job: EngineJob): number {
+function mockWholesale(job: EngineJob): number {
   const offering = MOCK_OFFERINGS.find((entry) => entry.app === job.app);
   const low = Number(offering?.rate_low?.price_usd ?? 0.01);
   return offering?.rate_low?.unit === "seconds" ? low * 12 : low;

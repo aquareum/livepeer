@@ -133,7 +133,7 @@ struct RevenueView: View {
                 FactRow(name: "Margin", value: Self.margin(stats.marginUsd, of: stats.revenueUsd))
                 if stats.pendingUsd > 0 {
                     RowRule()
-                    FactRow(name: "Cost not yet settled", value: ConsoleFormat.money(stats.pendingUsd))
+                    FactRow(name: "Paid for jobs in progress", value: ConsoleFormat.money(stats.pendingUsd))
                 }
             }
             if !stats.series.isEmpty {
@@ -222,17 +222,17 @@ struct CostsView: View {
     var body: some View {
         ConsoleReadPage(title: "Network cost", model: model) { summary in
             ConsoleSection(title: "Last \(MoreModels.costDays) days") {
-                FactRow(name: "Paid to the network", value: ConsoleFormat.fee(summary.paid))
+                FactRow(name: "Network cost", value: ConsoleFormat.fee(summary.paid))
                 RowRule()
-                FactRow(name: "For delivered work", value: ConsoleFormat.fee(summary.byClass.delivered.usd))
+                FactRow(name: "On delivered jobs", value: ConsoleFormat.fee(summary.byClass.delivered.usd))
                 RowRule()
-                FactRow(name: "For work that failed", value: ConsoleFormat.fee(summary.byClass.failedAfterPayment.usd))
+                FactRow(name: "On failed jobs", value: ConsoleFormat.fee(summary.byClass.failedAfterPayment.usd))
                 if summary.byClass.uncertain.usd > 0 {
                     RowRule()
-                    FactRow(name: "Outcome not known", value: ConsoleFormat.fee(summary.byClass.uncertain.usd))
+                    FactRow(name: "On jobs with no result", value: ConsoleFormat.fee(summary.byClass.uncertain.usd))
                 }
                 RowRule()
-                FactRow(name: "Not yet settled", value: ConsoleFormat.fee(summary.byClass.pending.usd))
+                FactRow(name: "Paid for jobs in progress", value: ConsoleFormat.fee(summary.byClass.pending.usd))
                 RowRule()
                 FactRow(name: "Jobs with a cost", value: ConsoleFormat.count(summary.jobsWithCost))
             }
@@ -248,11 +248,11 @@ struct CostsView: View {
             }
         } placeholder: {
             ConsoleSection(title: "Last \(MoreModels.costDays) days") {
-                FactRow(name: "Paid to the network", value: "$0.00")
+                FactRow(name: "Network cost", value: "$0.00")
                 RowRule()
-                FactRow(name: "For delivered work", value: "$0.00")
+                FactRow(name: "On delivered jobs", value: "$0.00")
                 RowRule()
-                FactRow(name: "For work that failed", value: "$0.00")
+                FactRow(name: "On failed jobs", value: "$0.00")
             }
         }
     }

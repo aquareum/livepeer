@@ -18,9 +18,9 @@ export interface OverviewProps {
 
 const shortDate = (day: string): string => new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(`${day}T00:00`));
 
-/** What a day earned, split at zero: wholesale and margin above the line, any loss below it. */
-function split({ revenue_usd: revenue, wholesale_usd: wholesale }: OverviewStats["series"][number]) {
-  return { covered: Math.min(revenue, wholesale), margin: Math.max(0, revenue - wholesale), loss: Math.max(0, wholesale - revenue) };
+/** What a day earned, split at zero: network cost and margin above the line, any loss below it. */
+function split({ revenue_usd: revenue, wholesale_usd: cost }: OverviewStats["series"][number]) {
+  return { covered: Math.min(revenue, cost), margin: Math.max(0, revenue - cost), loss: Math.max(0, cost - revenue) };
 }
 
 function Swatch({ className, children }: { className: string; children: ReactNode }) {
@@ -30,16 +30,16 @@ function Swatch({ className, children }: { className: string; children: ReactNod
 /** The fortnight in one line, so the chart has numbers without hovering. */
 function Totals({ series }: { series: OverviewStats["series"] }) {
   const revenue = series.reduce((total, day) => total + day.revenue_usd, 0);
-  const wholesale = series.reduce((total, day) => total + day.wholesale_usd, 0);
+  const cost = series.reduce((total, day) => total + day.wholesale_usd, 0);
   return (
     <p className="font-mono text-[11px] text-muted-foreground">
-      {usd(revenue)} revenue · {usd(wholesale)} wholesale · {usd(revenue - wholesale)} margin
+      {usd(revenue)} revenue · {usd(cost)} network cost · {usd(revenue - cost)} margin
     </p>
   );
 }
 
 /**
- * Fourteen days of revenue, wholesale cost and margin. Each day is a button with its figures in a
+ * Fourteen days of revenue, network cost and margin. Each day is a button with its figures in a
  * tooltip and its label, so the numbers are there for keyboard and screen readers too.
  */
 function Bars({ series, estimated }: { series: OverviewStats["series"]; estimated: boolean }) {
@@ -53,7 +53,7 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
 
   return (
     <div className="flex flex-1 flex-col rounded-card border border-hairline bg-card p-4">
-      <div className="relative flex min-h-[132px] flex-1 gap-1.5" role="group" aria-label="Revenue, wholesale cost and margin per day">
+      <div className="relative flex min-h-[132px] flex-1 gap-1.5" role="group" aria-label="Revenue, network cost and margin per day">
         <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-hairline" style={{ top: `${above}%` }} />
         {days.map((day, index) => {
           const today = index === days.length - 1;
@@ -67,7 +67,7 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
                   <p className="font-medium">{name}</p>
                   <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 font-mono text-[11px]">
                     <dt className="text-muted-foreground">Revenue</dt><dd className="text-right">{usd(day.revenue_usd)}</dd>
-                    <dt className="text-muted-foreground">Wholesale</dt><dd className="text-right">{usd(day.wholesale_usd)}</dd>
+                    <dt className="text-muted-foreground">Network cost</dt><dd className="text-right">{usd(day.wholesale_usd)}</dd>
                     <dt className="text-muted-foreground">Margin</dt><dd className="text-right">{usd(margin)}</dd>
                   </dl>
                   {estimated ? <p className="text-[11px] text-subtle-foreground">Revenue estimated</p> : null}
@@ -76,7 +76,7 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
             >
               <button
                 type="button"
-                aria-label={`${name}: revenue ${usd(day.revenue_usd)}, wholesale ${usd(day.wholesale_usd)}, margin ${usd(margin)}`}
+                aria-label={`${name}: revenue ${usd(day.revenue_usd)}, network cost ${usd(day.wholesale_usd)}, margin ${usd(margin)}`}
                 className="group flex h-full flex-1 flex-col items-center rounded-[4px] outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <span className="flex w-full max-w-[28px] flex-col justify-end" style={{ height: `${above}%` }}>
@@ -94,7 +94,7 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
       <div className="mt-2 flex items-center justify-between text-[11px] text-subtle-foreground">
         <span>{series[0] ? shortDate(series[0].day) : null}</span>
         <span className="flex items-center gap-3">
-          <Swatch className="bg-foreground/20">Wholesale</Swatch>
+          <Swatch className="bg-foreground/20">Network cost</Swatch>
           <Swatch className="bg-foreground/80">Margin</Swatch>
           {down > 0 ? <Swatch className={lossTone}>Loss</Swatch> : null}
         </span>
@@ -105,9 +105,9 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
 }
 
 export function OverviewView({ stats, health, recent, names, sources }: OverviewProps) {
-  // Revenue is worked out from wholesale cost at the default markup until the payment provider reports charges.
+  // Revenue is worked out from network cost at the default markup until the payment provider reports charges.
   const estimate = stats.revenue_estimated ? (
-    <Tooltip content="Wholesale cost at the default markup, until the payment provider reports what users were charged.">
+    <Tooltip content="Network cost at the default markup, until the payment provider reports what users were charged.">
       <span tabIndex={0} className="cursor-help rounded-[2px] underline decoration-subtle-foreground/50 decoration-dotted underline-offset-[3px] outline-none focus-visible:ring-1 focus-visible:ring-ring">estimated</span>
     </Tooltip>
   ) : undefined;
@@ -117,7 +117,7 @@ export function OverviewView({ stats, health, recent, names, sources }: Overview
         <Stat label="Active users, 7 days" value={count(stats.active_users)} />
         <Stat label="Jobs today" value={count(stats.jobs_today)} hint={`${stats.jobs_failed_today} failed`} />
         <Stat label="Revenue today" value={usd(stats.revenue_usd)} hint={estimate} />
-        <Stat label="Wholesale cost today" value={usd(stats.wholesale_usd)} hint={`${usd(stats.pending_usd)} pending`} />
+        <Stat label="Network cost today" value={usd(stats.wholesale_usd)} hint={stats.pending_usd > 0 ? `${usd(stats.pending_usd)} in progress` : undefined} />
         {/* An estimated margin stays neutral: colour would claim a profit or loss the provider hasn’t confirmed. */}
         <Stat label="Margin today" value={usd(stats.margin_usd)} hint={estimate} tone={stats.revenue_estimated ? undefined : stats.margin_usd >= 0 ? "positive" : "negative"} />
       </div>

@@ -190,7 +190,7 @@ fun RevenueScreen(model: ConsoleRead<OverviewStats>, unlocks: Int, onBack: () ->
             FactRow("Margin", marginLine(stats.marginUsd, stats.revenueUsd))
             if (stats.pendingUsd > 0) {
                 RowRule()
-                FactRow("Cost not yet settled", ConsoleFormat.money(stats.pendingUsd))
+                FactRow("Paid for jobs in progress", ConsoleFormat.money(stats.pendingUsd))
             }
         }
         if (stats.series.isNotEmpty()) {
@@ -262,25 +262,25 @@ private fun BarKey(name: String, colour: Color) {
 fun CostsScreen(model: ConsoleRead<CostSummary>, unlocks: Int, onBack: () -> Unit) {
     ReadPage(MorePage.Costs.title, model, unlocks, onBack, placeholder = {
         ConsoleSection("Last ${MoreModels.COST_DAYS} days") {
-            FactRow("Paid to the network", "$0.00")
+            FactRow("Network cost", "$0.00")
             RowRule()
-            FactRow("For delivered work", "$0.00")
+            FactRow("On delivered jobs", "$0.00")
             RowRule()
-            FactRow("For work that failed", "$0.00")
+            FactRow("On failed jobs", "$0.00")
         }
     }) { summary ->
         ConsoleSection("Last ${MoreModels.COST_DAYS} days") {
-            FactRow("Paid to the network", ConsoleFormat.fee(summary.paid))
+            FactRow("Network cost", ConsoleFormat.fee(summary.paid))
             RowRule()
-            FactRow("For delivered work", ConsoleFormat.fee(summary.byClass.delivered.usd))
+            FactRow("On delivered jobs", ConsoleFormat.fee(summary.byClass.delivered.usd))
             RowRule()
-            FactRow("For work that failed", ConsoleFormat.fee(summary.byClass.failedAfterPayment.usd))
+            FactRow("On failed jobs", ConsoleFormat.fee(summary.byClass.failedAfterPayment.usd))
             if (summary.byClass.uncertain.usd > 0) {
                 RowRule()
-                FactRow("Outcome not known", ConsoleFormat.fee(summary.byClass.uncertain.usd))
+                FactRow("On jobs with no result", ConsoleFormat.fee(summary.byClass.uncertain.usd))
             }
             RowRule()
-            FactRow("Not yet settled", ConsoleFormat.fee(summary.byClass.pending.usd))
+            FactRow("Paid for jobs in progress", ConsoleFormat.fee(summary.byClass.pending.usd))
             RowRule()
             FactRow("Jobs with a cost", ConsoleFormat.count(summary.jobsWithCost))
         }

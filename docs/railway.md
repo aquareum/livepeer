@@ -68,7 +68,7 @@ Variables the image reads:
 ## 4. Images
 
 Railway builds from a branch, not a commit, and only from repositories a project member can push to. So
-every service runs a published image.
+every service runs a published image, unless an instance chooses to have the app built from `main` (below).
 
 | Image | Built from | Published by |
 | --- | --- | --- |
@@ -77,6 +77,28 @@ every service runs a published image.
 | `livepeer-paid` | the payment provider and signer at their pins | this repository's CI |
 
 The registry, organisation and pins come from `release.config.json`, as they do for Compose.
+
+### Deploying the app on merge
+
+A merge publishes the app's image again under the pinned version, and an instance keeps the build it has
+until someone redeploys it. That is what a self-hoster should want.
+
+An instance that should take every merge has Railway build the app from `main` instead. Railway deploys each
+commit once every GitHub Actions run on it has finished, and skips it if one failed ("Wait for CI"). Each
+deployment names its commit. No Railway token is kept in GitHub.
+
+Apply with `LIVEPEER_FOLLOW_MAIN=1` beside the instance's other flags, reading the plan first. An apply
+without it returns the app to the published image.
+
+- It needs Railway's GitHub app on the repository, and a project member who can push to it.
+- Each deployment runs the app's migrations first, and the health check must pass before it takes traffic.
+  Rolling back to an earlier deployment does not undo a migration.
+- Merging is the approval: what reaches `main` reaches the instance, changes that spend money included.
+- The engine, discovery, the signer and the sign-in service don't follow. They move when a pin does.
+- Pull requests never reach the instance's project. PR environments are off there and stay off; previews have
+  their own project (below).
+
+Source: https://docs.railway.com/deployments/github-autodeploys (read 1 December 2026).
 
 ## 5. Secrets
 

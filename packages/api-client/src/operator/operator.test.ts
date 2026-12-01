@@ -64,6 +64,46 @@ describe("operator client, token use", () => {
     expect(data.margin_usd).toBeCloseTo(0.13 - 0.15, 6);
   });
 
+  it("draws each day from the engine's own costs, with no gap or overlap between days", async () => {
+    const fees = (usd: string) => ({ fee_eth: "0", fee_usd: usd, row_count: 1 });
+    const windows: Array<{ start: string; end: string }> = [];
+    const job = { id: "j1", app: "text-to-video", state: "succeeded", actor_id: "a1", attempts: [], created_at: new Date(Date.now() - 3 * 24 * 3600_000).toISOString() };
+    vi.stubGlobal("fetch", vi.fn(async (url: URL | string) => {
+      const at = new URL(String(url));
+      if (!at.pathname.endsWith("/v1/costs/summary")) return new Response(JSON.stringify([job]), { status: 200 });
+      const start = at.searchParams.get("start") as string;
+      windows.push({ start, end: at.searchParams.get("end") as string });
+      const by_class = { delivered: fees("0.01"), failed_after_payment: fees("0.004"), uncertain: fees("0"), pending: fees("0") };
+      return new Response(JSON.stringify({ start, end: "", by_class, jobs_with_cost: 1, jobs_pending: 0, by_app: {} }), { status: 200 });
+    }));
+    const client = createOperatorClient({ engine, provider: createMockProvider(), env: {}, pricing });
+    const { data } = await client.getOverview();
+    expect(data.series).toHaveLength(14);
+    // The job is a capability the samples price, so a day worked out from samples would differ.
+    for (const day of data.series) {
+      expect(day.wholesale_usd).toBeCloseTo(0.014, 6);
+      expect(day.revenue_usd).toBeCloseTo(0.013, 6);
+    }
+    const ordered = [...windows].sort((a, b) => a.start.localeCompare(b.start));
+    ordered.slice(1).forEach((window, index) => expect(window.start).toBe(ordered[index]!.end));
+    for (const window of ordered) expect(new Date(window.start).getHours()).toBe(0);
+    expect(new Set(data.series.map((day) => day.day)).size).toBe(14);
+  });
+
+  it("starts today's money at midnight, like today's jobs, and reads one day when one is asked for", async () => {
+    const windows: string[] = [];
+    const fees = { fee_eth: "0", fee_usd: "0", row_count: 0 };
+    vi.stubGlobal("fetch", vi.fn(async (url: URL | string) => {
+      const at = new URL(String(url));
+      if (!at.pathname.endsWith("/v1/costs/summary")) return new Response("[]", { status: 200 });
+      windows.push(at.searchParams.get("start") as string);
+      return new Response(JSON.stringify({ start: "", end: "", by_class: { delivered: fees, failed_after_payment: fees, uncertain: fees, pending: fees }, jobs_with_cost: 0, jobs_pending: 0, by_app: {} }), { status: 200 });
+    }));
+    const client = createOperatorClient({ engine, provider: createMockProvider(), env: {}, pricing });
+    expect((await client.getOverview(1)).data.series).toHaveLength(1);
+    expect(windows).toEqual([new Date(new Date().setHours(0, 0, 0, 0)).toISOString()]);
+  });
+
   it("makes no engine call in mock-only mode", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
