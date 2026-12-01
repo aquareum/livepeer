@@ -22,7 +22,6 @@ import {
   mockRunners,
   mockSetBlocked,
   mockUpdateBilling,
-  mockWholesale,
 } from "./mock";
 import type {
   AccessKey,
@@ -90,7 +89,8 @@ export interface OperatorClient {
   revokeAccessKey(keyId: string): Promise<Sourced<AccessKey | null>>;
   getCostSummary(days: number): Promise<Sourced<CostSummary>>;
   listRunners(app: string): Promise<Sourced<Runner[]>>;
-  getOverview(): Promise<Sourced<OverviewStats>>;
+  /** Today, and a series of that many days ending today. Each day is one read of the engine's costs. */
+  getOverview(days?: number): Promise<Sourced<OverviewStats>>;
   listComputeOperators(): Promise<Sourced<ComputeOperator[]>>;
   setComputeOperatorBlocked(orchestratorUrl: string, blocked: boolean): Promise<Sourced<boolean>>;
   listPayments(): Promise<Sourced<Payment[]>>;
@@ -152,6 +152,12 @@ function median(values: number[]): number | null {
   return sorted[Math.floor(sorted.length / 2)] ?? null;
 }
 
+/** The days Overview's chart shows. */
+const OVERVIEW_DAYS = 14;
+
+/** The date where the server runs, as YYYY-MM-DD. `toISOString` would give the date in UTC. */
+const calendarDay = (at: Date): string => [at.getFullYear(), String(at.getMonth() + 1).padStart(2, "0"), String(at.getDate()).padStart(2, "0")].join("-");
+
 export function createOperatorClient(options: OperatorClientOptions): OperatorClient {
   const { provider, pricing } = options;
   const capabilities = options.capabilities ?? memoryCapabilityStore();
@@ -164,6 +170,8 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     return mock(fallback());
   };
 
+  const costsBetween = (start: Date, end: Date) =>
+    fromEngine((e) => read.costs(e, start.toISOString(), end.toISOString()), () => mockCostSummary(start.toISOString(), end.toISOString()));
   const jobs = (limit: number) => fromEngine((e) => read.jobs(e, limit), () => mockJobs(limit));
 
   /** A workspace joined with its owner's name, plan and budget. */
@@ -268,45 +276,39 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     },
     getCostSummary(days) {
       const end = new Date();
-      const start = new Date(end.getTime() - days * 24 * 3600_000);
-      return fromEngine((e) => read.costs(e, start.toISOString(), end.toISOString()), () => mockCostSummary(start.toISOString(), end.toISOString()));
+      return costsBetween(new Date(end.getTime() - days * 24 * 3600_000), end);
     },
     listRunners: (app) => fromEngine((e) => read.runners(e, app), () => mockRunners(app)),
 
-    async getOverview() {
-      // Retail revenue isn't known to the engine: it comes from the provider's usage. Until a
-      // provider reports it, revenue is wholesale cost at the instance's default markup.
-      const [list, costs] = await Promise.all([jobs(200), client.getCostSummary(1)]);
-      const dayStart = new Date();
-      dayStart.setHours(0, 0, 0, 0);
-      const today = list.data.filter((job) => Date.parse(job.created_at) >= dayStart.getTime());
-      const week = Date.now() - 7 * 24 * 3600_000;
-      const usd = (cls: keyof CostSummary["by_class"]) => Number(costs.data.by_class[cls]?.fee_usd ?? 0);
-      // The network was paid for work nobody could confirm, as it was for work that failed.
-      const wholesale = usd("delivered") + usd("failed_after_payment") + usd("uncertain");
-      const revenue = usd("delivered") * pricing.default;
-      // Same terms as today's figures: users pay for delivered work, the network is paid for failed
-      // work too. Earlier days are worked out per job; today is the cost summary itself, so the
-      // chart's last bar and the cards above it always agree.
-      const series = Array.from({ length: 14 }, (_, index) => {
-        const day = new Date(dayStart.getTime() - (13 - index) * 24 * 3600_000);
-        if (index === 13) return { day: day.toISOString().slice(0, 10), revenue_usd: revenue, wholesale_usd: wholesale };
-        const next = day.getTime() + 24 * 3600_000;
-        const that = list.data.filter((job) => Date.parse(job.created_at) >= day.getTime() && Date.parse(job.created_at) < next);
-        const cost = (state: EngineJob["state"]) => that.filter((job) => job.state === state).reduce((total, job) => total + mockWholesale(job), 0);
-        return { day: day.toISOString().slice(0, 10), revenue_usd: cost("succeeded") * pricing.default, wholesale_usd: cost("succeeded") + cost("failed") + cost("uncertain") };
+    async getOverview(days = OVERVIEW_DAYS) {
+      const now = new Date();
+      // Midnight to midnight where the server runs, the last one ending now. The engine's window takes its
+      // start and leaves out its end, and goes by when a job was made, so every job is in exactly one day.
+      const starts = Array.from({ length: days }, (_, index) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - index)));
+      // The engine has no figures per day, so each day is asked for.
+      const [list, summaries] = await Promise.all([jobs(200), Promise.all(starts.map((start, index) => costsBetween(start, starts[index + 1] ?? now)))]);
+      // Retail revenue isn't known to the engine: it comes from the provider's usage. Until a provider
+      // reports it, revenue is delivered work's cost at the instance's default markup.
+      const totals = summaries.map(({ data }) => {
+        const usd = (cls: keyof CostSummary["by_class"]) => Number(data.by_class[cls]?.fee_usd ?? 0);
+        // The network was paid for work nobody could confirm, as it was for work that failed.
+        return { revenue_usd: usd("delivered") * pricing.default, wholesale_usd: usd("delivered") + usd("failed_after_payment") + usd("uncertain"), pending_usd: usd("pending") };
       });
+      const dayStart = starts.at(-1) as Date;
+      const latest = totals.at(-1) as (typeof totals)[number];
+      const today = list.data.filter((job) => Date.parse(job.created_at) >= dayStart.getTime());
+      const week = now.getTime() - 7 * 24 * 3600_000;
       const stats: OverviewStats = {
         active_users: new Set(list.data.filter((job) => Date.parse(job.created_at) >= week).map((job) => job.actor_id)).size,
         jobs_today: today.length,
         jobs_failed_today: today.filter((job) => job.state === "failed" || job.state === "uncertain").length,
-        revenue_usd: revenue,
-        wholesale_usd: wholesale,
-        margin_usd: revenue - wholesale,
-        pending_usd: usd("pending"),
+        revenue_usd: latest.revenue_usd,
+        wholesale_usd: latest.wholesale_usd,
+        margin_usd: latest.revenue_usd - latest.wholesale_usd,
+        pending_usd: latest.pending_usd,
         // Until the payment provider reports what users were charged.
         revenue_estimated: true,
-        series,
+        series: totals.map(({ revenue_usd, wholesale_usd }, index) => ({ day: calendarDay(starts[index] as Date), revenue_usd, wholesale_usd })),
       };
       return { data: stats, source: "mock" };
     },
