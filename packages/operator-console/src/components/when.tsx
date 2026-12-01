@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { dateTime, wait } from "./format";
+import { ago, dateTime, wait } from "./format";
 
 const never = () => () => {};
 
@@ -14,6 +14,17 @@ const everySecond = (changed: () => void) => {
 /** How long ago something began, counting. A server's clock isn't the reader's, so nothing is said until the browser takes over. */
 export function Waited({ since }: { since: string }) {
   const text = useSyncExternalStore(everySecond, () => wait(Math.max(0, Date.now() - Date.parse(since))), () => "");
+  return <>{text}</>;
+}
+
+const everyMinute = (changed: () => void) => {
+  const timer = setInterval(changed, 60_000);
+  return () => clearInterval(timer);
+};
+
+/** How long ago something happened, "2d ago", kept current. Nothing is said until the browser takes over, as with `Waited`. */
+export function Ago({ at }: { at: string }) {
+  const text = useSyncExternalStore(everyMinute, () => ago(at), () => "");
   return <>{text}</>;
 }
 
