@@ -39,7 +39,9 @@ describe("runCapabilityLive", () => {
     const run = await runCapabilityLive(ENGINE, OFFERING.app, { prompt: "A lighthouse at dusk" }, PRICING);
 
     expect(calls[0]).toMatchObject({ url: "http://engine.test/v1/jobs", method: "POST", authorization: "Bearer lpk_person" });
-    expect(calls[0]?.body).toMatchObject({ app: OFFERING.app, path: "", payload: { prompt: "A lighthouse at dusk" }, max_attempts: 1, return_http_errors: true });
+    expect(calls[0]?.body).toMatchObject({ app: OFFERING.app, path: "", payload: { prompt: "A lighthouse at dusk" }, max_attempts: 1 });
+    // The engine at the pin refuses return_http_errors on an immediate job with a 400 (only a stream takes it).
+    expect(calls[0]?.body).not.toHaveProperty("return_http_errors");
     expect(calls[1]?.url).toBe("http://engine.test/v1/jobs/job_1/cost");
     expect(run).toMatchObject({ status: 200, response: { output: { images: [{ url: "https://cdn.test/a.jpg" }] } }, credits_charged: 1, credits_final: true });
   });

@@ -41,8 +41,6 @@ export interface JobRequestBody {
   max_attempts: number;
   /** The retry key: at most one job per reference reaches a runner, so a repeat is never charged twice. */
   operation_ref: string;
-  /** Hands back a runner's own error answer instead of the engine's, so the caller sees what the runner said. */
-  return_http_errors?: boolean;
 }
 
 /** A runner's answer to one job, as the engine passes it on. */
@@ -55,9 +53,11 @@ export interface RawJobAnswer {
 }
 
 /**
- * POST /v1/jobs, answered with the runner's own status, content type and body, whatever they are. Paid, like
- * `runJobLive`. Only the engine's own refusals throw (no such app, no allowance, a bad request); with
- * `return_http_errors` a runner's error is an answer.
+ * POST /v1/jobs, answered with the status, content type and body the engine hands back. Paid, like
+ * `runJobLive`. A job that ran and failed is an answer too: the engine names it in `Livepeer-Job-Id` and says
+ * why in its problem body, with a runner's own 4xx status when the runner refused the request. Only the
+ * engine's refusals before any job (no such app, no allowance, a bad request) throw. The engine at the pin
+ * refuses `return_http_errors` outside a stream, so it is never sent.
  */
 export async function runJobRaw(config: EngineConfig, body: JobRequestBody): Promise<RawJobAnswer> {
   if (!config.token) throw new EngineError(401, "A job needs a builder key.");
