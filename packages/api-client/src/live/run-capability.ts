@@ -24,7 +24,6 @@ export async function runCapabilityLive(config: EngineConfig, app: string, reque
     timeout_s: RUN_TIMEOUT_S,
     max_attempts: 1,
     operation_ref: `run-${globalThis.crypto.randomUUID()}`,
-    return_http_errors: true,
   }).catch((cause: unknown) => {
     throw refused(app, cause);
   });
