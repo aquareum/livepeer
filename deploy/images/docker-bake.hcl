@@ -43,7 +43,7 @@ target "engine" {
   tags       = ["${REGISTRY}/${ORG}/livepeer-engine:${ENGINE_REF}"]
 }
 
-# The two below are stages of `paid` and `discovery`, not published by themselves.
+# The two below are stages of `paid`, not published by themselves.
 target "provider" {
   context    = "https://github.com/${PROVIDER_REPO}.git#${PROVIDER_REF}"
   dockerfile = "examples/compose/Dockerfile"
@@ -65,10 +65,11 @@ target "paid" {
   tags = ["${REGISTRY}/${ORG}/livepeer-paid:${substr(PROVIDER_REF, 0, 12)}-${substr(SIGNER_REF, 0, 12)}"]
 }
 
+# Built from the pinned source with one patch (deploy/images/discovery/Dockerfile says why).
 target "discovery" {
   context    = "deploy"
   dockerfile = "images/discovery/Dockerfile"
-  contexts   = { signer = "target:signer" }
+  contexts   = { node = "https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}" }
   platforms  = [PLATFORM]
   tags       = ["${REGISTRY}/${ORG}/livepeer-discovery:${substr(SIGNER_REF, 0, 12)}"]
 }

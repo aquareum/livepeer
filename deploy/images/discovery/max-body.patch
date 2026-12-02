@@ -1,0 +1,20 @@
+--- a/discovery/shared/inventory.go
++++ b/discovery/shared/inventory.go
+@@ -10,7 +10,7 @@
+ 	"github.com/livepeer/node/destination"
+ )
+ 
+-const MaxBody = 1 << 20
++const MaxBody = 8 << 20
+ const ClockSkew = 30 * time.Second
+ 
+ // Runner exposes the fields used to validate and compare an inventory record.
+@@ -34,7 +34,7 @@
+ func Read(body io.Reader) ([]byte, error) {
+ 	data, err := io.ReadAll(io.LimitReader(body, MaxBody+1))
+ 	if err != nil || len(data) > MaxBody {
+-		return nil, errors.New("discovery response unreadable or exceeds 1 MiB")
++		return nil, errors.New("discovery response unreadable or exceeds 8 MiB")
+ 	}
+ 	return data, nil
+ }

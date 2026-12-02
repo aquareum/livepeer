@@ -1,6 +1,9 @@
 # livepeer/node's discovery service, in static mode: it probes these orchestrators and serves what they
 # run at /discovery, which the engine reads (LPB_DISCOVERY_URL). The list is builder-core-console's,
-# with ai.nullworks.xyz added for its language model. An
+# with ai.nullworks.xyz added for its language model. The last address is not an orchestrator: it is the
+# control center's own list of the orchestrators it runs, which the service reads the same way. That
+# answer is over the stock service's 1 MiB limit, so the bundle builds the service with the limit raised
+# (images/discovery/Dockerfile). An
 # orchestrator whose TLS certificate the system trust store rejects is left out at probe time.
 # "unsafe@" allows plain HTTP on an address that is not loopback: it is only reached on the bundle's own
 # network.
@@ -14,5 +17,6 @@ Nodes = [
   "https://orch-eu-central.open-pool.com:443",
   "https://livepeer-ai.xodeapp.xyz:38935",
   "https://ai.nullworks.xyz",
+  "https://controlcenter-api.livepeer.live",
 ]
 RefreshInterval = "30s"
