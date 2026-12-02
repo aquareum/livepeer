@@ -22,7 +22,7 @@ Run it yourself with one command, or have it hosted.
 
 The console, where you run the instance, on the web and on your phone:
 
-<img alt="The operator console on the web and on iPhone: today's users, jobs, revenue, wholesale cost and margin, a 14-day chart, the engine's status and the latest jobs." src="docs/readme/console.jpg" width="100%">
+<img alt="The operator console on the web and on iPhone: the sidebar with every section, today's users, jobs, revenue, network cost and margin, a 14-day chart, the engine's status and the latest jobs." src="docs/readme/console.jpg" width="100%">
 
 The iOS and Android apps have one side for your users and one for you:
 
