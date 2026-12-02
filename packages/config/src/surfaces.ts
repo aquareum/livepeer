@@ -34,6 +34,11 @@ interface Rule {
 
 const persistent = (capability: CapabilityInput) => capability.modes.includes("persistent");
 
+/** A model endpoint named for its host and model, as `fal-kling-o3-t2v`. */
+const ENDPOINT = /^fal-/;
+/** Endpoints that read media and report back: speech to text, models that watch or listen, segmentation. */
+const READS = /-asr$|-omni(-|$)|^fal-sam\d/;
+
 /**
  * Rules in priority order. Discovery gives only an app name and its modes, so placement is
  * decided from those (docs/architecture.md). `name` is the last path segment of the app.
@@ -45,6 +50,13 @@ const RULES: Rule[] = [
     test: (name) => /^live-(transcode|delivery)$/.test(name) || /-live$/.test(name) || /-publish(-|$)/.test(name),
   },
   { kind: "realtime-character", surfaces: ["characters"], test: (name, c) => persistent(c) && /avatar|character/.test(name) },
+  // Hosted model endpoints and media tools that an orchestrator serves only as sessions (the control center's
+  // `storyboard/fal-*` and `ffmpeg-*`). They make or read media on request, so they are named for what they do,
+  // not as Live looks. No surface runs a job through a session yet, so they are placed on none.
+  { kind: "understanding", surfaces: [], test: (name, c) => persistent(c) && ENDPOINT.test(name) && READS.test(name) },
+  { kind: "language", surfaces: [], test: (name, c) => persistent(c) && ENDPOINT.test(name) && /-text$/.test(name) },
+  { kind: "generation", surfaces: [], test: (name, c) => persistent(c) && ENDPOINT.test(name) },
+  { kind: "media-action", surfaces: [], test: (name, c) => persistent(c) && /^ff(mpeg|probe)-/.test(name) },
   { kind: "realtime-session", surfaces: ["live"], test: (_name, c) => persistent(c) },
   {
     kind: "understanding",
