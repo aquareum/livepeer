@@ -267,6 +267,15 @@ address there. A `deploy railway` command should make them from inside the proje
 also has a `work` role that pays through a clearinghouse someone else runs, which is the wallet-free path
 section 8 was waiting on.
 
+**The control center's orchestrators (1 December 2026).** `discovery.toml` now lists
+`https://controlcenter-api.livepeer.live`, the control center's own list of its orchestrators. Its answer
+is about 1.5 MB and the stock discovery service stops at 1 MiB, so `livepeer-discovery` is built from the
+pinned source with that limit raised (`deploy/images/discovery/Dockerfile`, `docs/engine-requests.md` R11).
+Run once on a laptop with the bundle's list, the patched service read five of the eight addresses and
+served 26 orchestrators and 222 app names, 175 of them `storyboard/fal-*` and 17 `ffmpeg-*`. The image
+keeps its tag, so the `discovery` service has to be redeployed by hand to take it. No job was run on the
+new orchestrators, and none of their app names is on the capability list.
+
 **Slice 4, the engine on Railway (29 November 2026).**
 
 - `LIVEPEER_NETWORK=1` added `engine`, `discovery`, `paid` and two volumes. The app stays on sample data

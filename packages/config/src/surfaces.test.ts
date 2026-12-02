@@ -32,6 +32,31 @@ describe("placeCapability", () => {
     expect(placeCapability(session("live/sd-turbo")).kind).toBe("realtime-session");
   });
 
+  it.each([
+    ["storyboard/fal-kling-o3-t2v", "generation"],
+    ["storyboard/fal-flux-schnell", "generation"],
+    ["storyboard/fal-eleven-v4-tts", "generation"],
+    ["storyboard/fal-topaz-upscale", "generation"],
+    ["storyboard/fal-nemotron-asr", "understanding"],
+    ["storyboard/fal-nemotron-omni-video", "understanding"],
+    ["storyboard/fal-sam3", "understanding"],
+    ["storyboard/fal-gemini-text", "language"],
+    ["ffmpeg-trim", "media-action"],
+    ["ffprobe-info", "media-action"],
+  ])("names %s for what it does, on no surface while it runs only as a session", (app, kind) => {
+    expect(placeCapability(session(app))).toEqual({ kind, surfaces: [], mediaAction: false });
+  });
+
+  it("keeps a session that is neither a model endpoint nor a media tool in Live mode", () => {
+    expect(placeCapability(session("live/flux-klein"))).toMatchObject({ kind: "realtime-session", surfaces: ["live"] });
+    expect(placeCapability(session("media/ffmpeg-live")).kind).toBe("stream-support");
+  });
+
+  it("lets an operator place a session-only endpoint anyway", () => {
+    const overrides = { "storyboard/fal-kling-o3-t2v": { surfaces: ["studio" as const] } };
+    expect(placeCapability(session("storyboard/fal-kling-o3-t2v"), overrides).surfaces).toEqual(["studio"]);
+  });
+
   it("sends real-time avatars to characters", () => {
     expect(placeCapability(session("live-avatar"))).toMatchObject({ kind: "realtime-character", surfaces: ["characters"] });
   });

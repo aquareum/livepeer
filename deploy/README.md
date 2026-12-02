@@ -17,7 +17,7 @@ INSTANCE_DIR=$PWD docker compose -f deploy/compose.yaml --env-file .env up -d
 | `storage` | always | Garage, an S3-compatible object store, for uploaded files. No published port |
 | `storage-init` | always | The app image, run once on every `up`: prepares the storage's bucket and key, then exits |
 | `engine` | `network` | The pinned livepeer-builder engine (`lpb serve`) |
-| `discovery` | `network` | livepeer/node's discovery service, which the engine reads |
+| `discovery` | `network` | livepeer/node's discovery service, which the engine reads. Built from the pinned commit with one patch, which raises the size limit on a source's answer (`images/discovery/Dockerfile`) |
 | `clearinghouse` | `network` | Clearinghouse Batteries, the payment provider |
 | `signer` | `network` | The livepeer/node remote signer |
 | `identity` | `identity` | Keycloak, the bundle's own sign-in, with its realm built in |

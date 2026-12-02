@@ -188,16 +188,18 @@ services:
       retries: 3
     restart: unless-stopped
 
-  # livepeer/node's discovery service, from the same image as the signer. It probes the orchestrators in
-  # config/discovery.toml and serves what they run; the engine reads it and keeps no list of its own.
+  # livepeer/node's discovery service, built from the signer's pinned commit with one patch
+  # (images/discovery/Dockerfile says why). It probes the orchestrators in config/discovery.toml and serves
+  # what they run; the engine reads it and keeps no list of its own. The file is mounted over the copy in
+  # the image, so a change to the list needs a restart and no build.
   discovery:
     profiles: [network]
-    image: ${REGISTRY}/${ORG}/livepeer-signer:${SIGNER_REF}
+    image: ${REGISTRY}/${ORG}/livepeer-discovery:${SIGNER_REF}
     build:
-      context: https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}
-      dockerfile: docker/Dockerfile
-    entrypoint: ["/usr/local/bin/livepeer-discovery"]
-    command: [--config, /etc/livepeer/discovery.toml]
+      context: .
+      dockerfile: images/discovery/Dockerfile
+      additional_contexts:
+        node: https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}
     volumes: [./config/discovery.toml:/etc/livepeer/discovery.toml:ro]
     read_only: true
     security_opt: [no-new-privileges:true]

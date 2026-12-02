@@ -60,6 +60,8 @@ Discovery gives `app` and `modes` only, so the mapping is rule-based on those, w
 |--------------------|------|----------|
 | `live-transcode`, `live-delivery`, `*/ffmpeg-live`, `*-publish` | stream support | Live mode output (not listed as a tool) |
 | mode `persistent` and name contains `avatar` | real-time character | characters (call) |
+| mode `persistent` and name `fal-*` (a hosted model endpoint served as a session) | generation; understanding for `*-asr`, `*-omni*`, `fal-sam*`; language for `*-text` | none until the request each one takes is known (`docs/engine-requests.md` R12) |
+| mode `persistent` and name `ffmpeg-*` or `ffprobe-*` | media action | none, for the same reason |
 | mode `persistent` | real-time session | studio Live |
 | `*-understanding`, `transcription`, `translation`, `*-metadata`, `*-extract-frame` | understanding | chat, library |
 | `text-to-*`, `image-to-*`, `video-to-video`, `image-edit`, `music`, `*-to-speech` | generation | chat, studio |
