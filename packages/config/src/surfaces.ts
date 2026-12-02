@@ -52,7 +52,7 @@ const RULES: Rule[] = [
   { kind: "realtime-character", surfaces: ["characters"], test: (name, c) => persistent(c) && /avatar|character/.test(name) },
   // Hosted model endpoints and media tools that an orchestrator serves only as sessions (the control center's
   // `storyboard/fal-*` and `ffmpeg-*`). They make or read media on request, so they are named for what they do,
-  // not as Live looks. No surface runs a job through a session yet, so they are placed on none.
+  // not as Live looks. They declare no wire profile, so no surface knows what to send them: they are placed on none.
   { kind: "understanding", surfaces: [], test: (name, c) => persistent(c) && ENDPOINT.test(name) && READS.test(name) },
   { kind: "language", surfaces: [], test: (name, c) => persistent(c) && ENDPOINT.test(name) && /-text$/.test(name) },
   { kind: "generation", surfaces: [], test: (name, c) => persistent(c) && ENDPOINT.test(name) },
