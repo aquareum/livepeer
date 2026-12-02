@@ -2,6 +2,7 @@ import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from
 import { isMockOnly, resolveSource } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
 import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
+import { runCapabilityLive } from "./live/run-capability";
 import { createStoredKey, listStoredKeys, readStoredPreferences, revokeStoredKey, runStoredCapability, updateStoredPreferences, verifyStoredKey } from "./mock/account";
 import { createStoredCharacter, listStoredCharacters, readStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -733,6 +734,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async runCapability(app, request) {
       mustOffer(app);
       await mustSpend();
+      // On the network a run is a real, paid job with the person's own key, and never answered with a sample.
+      if (onTheNetwork && engine && resolveSource("runCapability", env) === "live") {
+        if (!options.builderKey) return mustBeAble(app);
+        if (!(await onNetwork(app))) throw new NotAvailable(app, "No compute operator is offering this right now, so nothing was sent or charged.");
+        if (typeof request !== "object" || request === null || Array.isArray(request)) throw new NotAvailable(app, "The request body has to be a JSON object, so nothing was sent or charged.");
+        return { data: await runCapabilityLive({ url: engine.url, token: options.builderKey }, app, request as Record<string, unknown>, pricing), source: "live" };
+      }
       await latency(500, 900);
       return mock(runStoredCapability(app, request));
     },

@@ -55,7 +55,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Characters | Report a shared character, with a reason | `report_character` (instance-owned, `apps/web/lib/moderation`); on the web `reportCharacterAction` | Built (slice 5) |
 | Characters | Block a shared character and its author | `block_character` (instance-owned); on the web `blockCharacterAction` | Built (slice 5) |
 | Developers | List capabilities | `listOfferings` | Not on mobile |
-| Developers | Run a capability | `runCapability` | Not on mobile |
+| Developers | Run a capability (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
 | Developers | List, create, revoke keys | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
 | Settings | Change a preference, confirm age, switch adult content | `updatePreferences` | Built (slice 6): shape, length, saving conversations and asking before spending. Adult content is shown, never switched: the API refuses it from a device session (`web_only`) |
 | Settings | See plan, packs and balance | `getAccount`, `getCreditBalance` | Built (slice 6): balance and plan only; packs aren't shown, since nothing is bought on phones (plan §11, option A) |

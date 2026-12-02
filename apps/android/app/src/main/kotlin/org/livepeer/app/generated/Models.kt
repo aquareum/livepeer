@@ -159,6 +159,8 @@ data class CapabilityRun(
     @SerialName("status") val status: Double,
     @SerialName("elapsed_ms") val elapsedMs: Double,
     @SerialName("credits_charged") val creditsCharged: Double,
+    /** Whether `credits_charged` is what the run finally cost. False until the engine has settled it. */
+    @SerialName("credits_final") val creditsFinal: Boolean,
 )
 
 @Serializable(with = CharacterVisibility.Serializer::class)

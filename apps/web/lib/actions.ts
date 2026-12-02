@@ -198,8 +198,15 @@ export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {
   return (await (await client()).revokeApiKey(id)).data;
 }
 
-export async function runCapabilityAction(app: string, request: unknown): Promise<CapabilityRun> {
-  return (await (await client()).runCapability(app, request)).data;
+/** A capability's answer, or the words to show when it wasn't run. */
+export type CapabilityRunOutcome = { run: CapabilityRun } | { refused: string };
+
+export async function runCapabilityAction(app: string, request: unknown): Promise<CapabilityRunOutcome> {
+  try {
+    return { run: (await (await client()).runCapability(app, request)).data };
+  } catch (cause) {
+    return refusal(cause);
+  }
 }
 
 export async function updatePreferencesAction(patch: Partial<Preferences>): Promise<Preferences> {

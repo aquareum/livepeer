@@ -153,6 +153,8 @@ struct CapabilityRun: Codable, Sendable, Hashable {
     var status: Double
     var elapsedMs: Double
     var creditsCharged: Double
+    /// Whether `credits_charged` is what the run finally cost. False until the engine has settled it.
+    var creditsFinal: Bool
 
     enum CodingKeys: String, CodingKey {
         case app
@@ -161,6 +163,7 @@ struct CapabilityRun: Codable, Sendable, Hashable {
         case status
         case elapsedMs = "elapsed_ms"
         case creditsCharged = "credits_charged"
+        case creditsFinal = "credits_final"
     }
 }
 

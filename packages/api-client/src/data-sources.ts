@@ -24,7 +24,8 @@ export const DATA_SOURCES = {
   createConversation: "live",
   sendMessage: "live",
   deleteConversation: "mock",
-  runCapability: "mock",
+  // Live: one paid job with the person's own key, for any app the instance offers.
+  runCapability: "live",
   listMedia: "live",
   deleteMedia: "live",
   requestUpload: "live",

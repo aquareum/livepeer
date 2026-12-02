@@ -77,5 +77,5 @@ const SAMPLE_RESPONSES: Array<[RegExp, unknown]> = [
 
 export function runStoredCapability(app: string, request: unknown): CapabilityRun {
   const sample = SAMPLE_RESPONSES.find(([pattern]) => pattern.test(app))?.[1] ?? { output: { url: "https://media.example.test/out/3a91.bin" } };
-  return { app, request, response: sample, status: 200, elapsed_ms: 640 + (app.length % 7) * 90, credits_charged: /video/.test(app) ? 55 : 2 };
+  return { app, request, response: sample, status: 200, elapsed_ms: 640 + (app.length % 7) * 90, credits_charged: /video/.test(app) ? 55 : 2, credits_final: true };
 }
