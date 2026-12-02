@@ -3869,6 +3869,10 @@
           },
           "credits_charged": {
             "type": "number"
+          },
+          "credits_final": {
+            "type": "boolean",
+            "description": "Whether `credits_charged` is what the run finally cost. False until the engine has settled it."
           }
         },
         "required": [
@@ -3877,7 +3881,8 @@
           "response",
           "status",
           "elapsed_ms",
-          "credits_charged"
+          "credits_charged",
+          "credits_final"
         ],
         "additionalProperties": false
       },

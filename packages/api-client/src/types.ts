@@ -440,6 +440,8 @@ export interface CapabilityRun {
   status: number;
   elapsed_ms: number;
   credits_charged: number;
+  /** Whether `credits_charged` is what the run finally cost. False until the engine has settled it. */
+  credits_final: boolean;
 }
 
 /** A moment an understanding capability found in a video. */

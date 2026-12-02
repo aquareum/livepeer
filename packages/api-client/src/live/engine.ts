@@ -41,6 +41,48 @@ export interface JobRequestBody {
   max_attempts: number;
   /** The retry key: at most one job per reference reaches a runner, so a repeat is never charged twice. */
   operation_ref: string;
+  /** Hands back a runner's own error answer instead of the engine's, so the caller sees what the runner said. */
+  return_http_errors?: boolean;
+}
+
+/** A runner's answer to one job, as the engine passes it on. */
+export interface RawJobAnswer {
+  /** The engine's id for the job, for reading back what it cost. Null if the engine named none. */
+  job_id: string | null;
+  status: number;
+  content_type: string;
+  body: Uint8Array;
+}
+
+/**
+ * POST /v1/jobs, answered with the runner's own status, content type and body, whatever they are. Paid, like
+ * `runJobLive`. Only the engine's own refusals throw (no such app, no allowance, a bad request); with
+ * `return_http_errors` a runner's error is an answer.
+ */
+export async function runJobRaw(config: EngineConfig, body: JobRequestBody): Promise<RawJobAnswer> {
+  if (!config.token) throw new EngineError(401, "A job needs a builder key.");
+  const response = await fetch(new URL("/v1/jobs", config.url), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    signal: AbortSignal.timeout((body.timeout_s + 5) * 1000),
+  });
+  const jobId = response.headers.get("livepeer-job-id");
+  if (!jobId && !response.ok) {
+    throw new EngineError(response.status, `Engine answered ${response.status} for POST /v1/jobs (${body.app})`, await problemCode(response));
+  }
+  return { job_id: jobId, status: response.status, content_type: response.headers.get("content-type") ?? "", body: new Uint8Array(await response.arrayBuffer()) };
+}
+
+/** The `code` of an engine refusal's body, where it has one. */
+async function problemCode(response: Response): Promise<string | null> {
+  try {
+    const problem = (await response.json()) as { code?: unknown };
+    return typeof problem.code === "string" ? problem.code : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

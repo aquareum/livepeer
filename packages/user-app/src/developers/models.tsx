@@ -14,6 +14,8 @@ export interface CatalogueEntry {
   /** Where the instance presents it: "Chat, Studio", or "Catalogue only". */
   placement: string;
   kind: string;
+  /** It only opens a session, so it isn't run with a single request here. */
+  session: boolean;
 }
 
 /** A readable price range. Per-second rates are shown per hour, as operators register them. */
@@ -78,7 +80,7 @@ export function ModelsScreen({ entries }: { entries: CatalogueEntry[] }) {
 export interface ModelScreenProps {
   entry: CatalogueEntry;
   origin: string;
-  run: (app: string, request: unknown) => Promise<CapabilityRun>;
+  run: (app: string, request: unknown) => Promise<{ run: CapabilityRun } | { refused: string }>;
   /** Whether the instance serves its REST API. Without it there is no request to show, only the response. */
   api: boolean;
 }
@@ -94,7 +96,7 @@ export function ModelScreen({ entry, origin, run, api }: ModelScreenProps) {
   const [result, setResult] = useState<CapabilityRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
-  const session = !offering.modes.includes("single-shot");
+  const { session } = entry;
 
   const submit = async () => {
     let parsed: unknown;
@@ -106,10 +108,16 @@ export function ModelScreen({ entry, origin, run, api }: ModelScreenProps) {
     }
     setError(null);
     setRunning(true);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      setError("The request body has to be a JSON object.");
+      return;
+    }
     try {
-      setResult(await run(offering.app, parsed));
+      const outcome = await run(offering.app, parsed);
+      if ("refused" in outcome) setError(outcome.refused);
+      else setResult(outcome.run);
     } catch {
-      setError("The run didn't complete. Nothing was charged.");
+      setError("The run didn't complete. If a runner took it, it shows in your usage.");
     } finally {
       setRunning(false);
     }
@@ -136,7 +144,7 @@ export function ModelScreen({ entry, origin, run, api }: ModelScreenProps) {
             <Button variant="primary" onClick={submit} disabled={running} className="self-start"><Play />{running ? "Running…" : "Run"}</Button>
           </div>
           <div className="flex flex-col gap-3">
-            <p className="text-caption font-medium">{result ? `Response · ${result.status} · ${result.elapsed_ms} ms · ${result.credits_charged} credits` : api ? "Request" : "Response"}</p>
+            <p className="text-caption font-medium">{result ? `Response · ${result.status} · ${result.elapsed_ms} ms · ${result.credits_final ? `${result.credits_charged} credits` : "cost not settled yet"}` : api ? "Request" : "Response"}</p>
             {result ? (
               <CodeBlock code={JSON.stringify(result.response, null, 2)} />
             ) : api ? (

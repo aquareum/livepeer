@@ -34,7 +34,7 @@ This table covers what is built so far. The full client is specified in `docs/ar
 | `listApiKeys`, `createApiKey`, `revokeApiKey` | mock | `GET/POST /v1/keys`, `…/revoke` | admin token | The `.env` admin token is an actor key (403). | Not on mobile |
 | `getPreferences`, `updatePreferences` | mock | Instance-owned store | session | Needs the instance database. | Built (slice 6) |
 | `deleteAccount` | mock, through the provider interface (`identity.deleteUser`) | The identity provider's user deletion | session | Batteries can't delete a user (engine question Q14); the mock provider removes the user, their allocation and plan. | Built (slice 6) |
-| `runCapability` | mock | `POST /v1/jobs` | builder key | Paid; needs a builder key and the owner's go-ahead. | Not on mobile |
+| `runCapability` | live (owner's go-ahead, 2 December 2026) | `POST /v1/jobs` with the body as the payload, one attempt, `return_http_errors`, then `GET /v1/jobs/{id}/cost` | builder key | Paid, from the person's own allowance. Refused without a key of their own, and never answered with a sample on the network. Apps placed as sessions (Live, stream support, calls) aren't run from the model page. | Not on mobile |
 
 ## Added in slice (e)
 

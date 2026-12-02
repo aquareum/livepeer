@@ -1,7 +1,7 @@
 import "server-only";
 
 import { hasLanguageModel, type AgentModel, type Offering, type Sourced } from "@livepeer/api-client";
-import { capabilitiesFor, filterCapabilities, placeCapability, type Surface } from "@livepeer/config";
+import { capabilitiesFor, filterCapabilities, placeCapability, type CapabilityKind, type Surface } from "@livepeer/config";
 import type { CatalogueEntry } from "@livepeer/user-app";
 
 import { mockMode } from "./auth/secret";
@@ -20,6 +20,9 @@ const KIND_LABEL = {
   unmapped: "no dedicated surface",
 } as const;
 
+/** Kinds that only open a session: a single request to one is refused, or worse, half started. */
+const SESSION_KINDS: ReadonlySet<CapabilityKind> = new Set(["realtime-session", "stream-support", "realtime-character"]);
+
 /** The capabilities this instance offers, each with where it is presented. */
 export async function catalogue(offerings: Offering[]): Promise<CatalogueEntry[]> {
   const { capabilities } = await instance();
@@ -29,6 +32,7 @@ export async function catalogue(offerings: Offering[]): Promise<CatalogueEntry[]
       offering,
       kind: KIND_LABEL[placement.kind],
       placement: placement.surfaces.length > 0 ? placement.surfaces.map((surface) => SURFACE_LABEL[surface]).join(", ") : "Catalogue, API and MCP only",
+      session: SESSION_KINDS.has(placement.kind),
     };
   });
 }
