@@ -6,7 +6,7 @@ import { admitted } from "@/lib/auth/sign-up";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import type { Identity } from "@/lib/auth/types";
 import { FLOW_COOKIE, SESSION_COOKIE, authProvider, createSession, sessionSecret } from "@/lib/auth/session";
-import { builderKeyFor } from "@/lib/builder-keys";
+import { engineCredentials } from "@/lib/engine-credentials";
 import { appCallback, devices, mobileEnabled } from "@/lib/devices";
 import { returnToApp, type NativeFailure, type NativeFlow } from "@/lib/devices/flow";
 import { mobileConsoleEnabled, operatorDevices } from "@/lib/operator-devices";
@@ -89,12 +89,12 @@ export async function GET(request: NextRequest) {
 
   if (flow.native && callback) {
     if (!await mobileEnabled()) return fail("mobile_off");
-    const builderKey = await builderKeyFor(identity);
+    // What their engine calls need, made the first time: what they run is paid for from their own budget.
+    await (await engineCredentials()).prepare(identity);
     const handoff = await devices().issueCode({
       // A device session never does operator work, whoever signs in. It records the role only so the app knows
       // whether to offer the console, which has its own session, key and biometric check.
       identity,
-      builderKey: builderKey ? seal(builderKey, sessionSecret()) : null,
       challenge: flow.native.challenge,
       platform: flow.native.platform,
     });
@@ -103,9 +103,9 @@ export async function GET(request: NextRequest) {
 
   const destination = identity.role === "operator" || !flow.next.startsWith("/operator") ? flow.next : "/";
   const response = NextResponse.redirect(new URL(destination, origin));
-  // Their own engine key, made for them the first time: what they run is paid for from their own budget.
-  const builderKey = await builderKeyFor(identity);
-  response.cookies.set(SESSION_COOKIE, seal(createSession(identity, { ...(standing.source ? { operatorSource: standing.source } : {}), authenticatedAt, builderKey }), sessionSecret()), {
+  // What their engine calls need, made the first time: what they run is paid for from their own budget.
+  await (await engineCredentials()).prepare(identity);
+  response.cookies.set(SESSION_COOKIE, seal(createSession(identity, { ...(standing.source ? { operatorSource: standing.source } : {}), authenticatedAt }), sessionSecret()), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

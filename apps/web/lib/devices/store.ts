@@ -14,8 +14,6 @@ export interface DeviceRecord {
   role?: "user" | "operator";
   deviceName: string;
   platform: "ios" | "android";
-  /** The user's builder key, sealed with SESSION_SECRET, as the browser session cookie holds it. */
-  builderKey: string | null;
   /**
    * The workspace the app is working in, or absent for the personal account. Only a pointer, as in the
    * browser's session cookie: membership is asked of the provider on every request.
@@ -35,7 +33,6 @@ export interface PendingCode {
   name: string;
   email: string | null;
   role?: "user" | "operator";
-  builderKey: string | null;
   expiresAt: number;
 }
 

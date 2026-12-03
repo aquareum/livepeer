@@ -142,6 +142,11 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
       async topUpAllocation(userId, amount, operationRef) {
         return addOnce(`${allocationPath(userId)}/top-up`, engine.admin, amount, operationRef, async () => (await readAllocation(userId)) as Allocation);
       },
+      // Batteries takes no payment: what a person buys is added at once, as the operator would add it.
+      async purchase({ accountId, credit, operationRef }) {
+        const allocation = await addOnce(`${allocationPath(accountId)}/top-up`, engine.admin, credit, operationRef, async () => (await readAllocation(accountId)) as Allocation);
+        return { status: "completed", allocation };
+      },
     },
 
     plans: {

@@ -2,7 +2,7 @@ import "server-only";
 
 import { createBatteriesProvider, runGenerationRound, type GenerationRound } from "@livepeer/api-client";
 
-import { keptBuilderKey } from "../builder-keys";
+import { engineCredentials } from "../engine-credentials";
 import { env } from "../env";
 import { instance } from "../instance";
 import { media } from "../media";
@@ -26,7 +26,7 @@ export async function generationRound(): Promise<GenerationRound | null> {
     store,
     media: media(),
     engineUrl: url,
-    keyOf: keptBuilderKey,
+    keyOf: async (userId) => (await engineCredentials()).tokenFor(userId),
     reader,
     topUp: budgets?.topUpAllocation,
     report: (message) => console.error(`[generations] ${message}`),

@@ -6,6 +6,9 @@ Every API client function, whether it is live or mocked, and what blocks the moc
 To switch a function from mock to live: implement it in `packages/api-client/src/live/`, branch on
 `resolveSource()` in `src/index.ts`, set its entry to `"live"` in `data-sources.ts`, and update this table.
 
+"Builder key" in the Token column is the person's engine credential (`engineCredentials`): a builder key on a
+Batteries instance, or a PymtHouse router token on a PymtHouse one (`docs/pymthouse-payments.md`).
+
 | Function | Source | Endpoint (used or planned) | Token | Blocked by | Mobile |
 |----------|--------|----------------------------|-------|------------|--------|
 | `listOfferings` | live | `GET /v1/offerings` | none (public) | — | Slices 2–3 |
@@ -30,7 +33,7 @@ This table covers what is built so far. The full client is specified in `docs/ar
 | `requestUpload`, `completeUpload`, `getMediaUrl` | live | Instance-owned media store (`docs/media-storage.md`): tickets and file records in the instance's database (`media_files`), the files in object storage through the S3 API, or on the instance's disk in `DATA_DIR` when no `S3_BUCKET` is set. `request_upload` (POST /api/v1/uploads) checks a file and answers with a signed address; the client sends the file straight there; `complete_upload` (POST /api/v1/uploads/{id}/complete) checks what arrived and answers with the library item; `/api/media/{id}` redirects to a short-lived signed address | builder key; storage credentials stay on the server | `MOCK_ONLY=1` does not change where files are kept. A caller with no person or workspace behind it (a guest, a personal account's API key while keys are mocked) has no file library: it lists none and is refused with `account_required`. `listMedia` and `deleteMedia` include these uploads. How the engine takes an input file is open (engine-requests Q17); the instance can now hand it a signed address. | Built on iOS and Android (decision 106; storage flow 27 November 2026) |
 | `listAgentModels` | live with the agent | `GET /v1/offerings` plus each language app's runners (`describeApps`, reader token, server-side) | builder key + reader | Follows the agent. When the caller has a builder key the menu lists the language models on the network, and the one picked runs the agent. Without a key, and in `MOCK_ONLY`, it lists the mock agent's models (`mock/agent-models.ts`, real open models with their published context sizes), so invented and real models are never in one list. | Built (slice 2) |
 | `listCharacters`, `getCharacter`, `createCharacter` | mock | Instance-owned store | session | Needs the instance database (not built). | Built (slice 5) |
-| `getCreditBalance`, `getAccount`, `buyCreditPack`, `buyCredits`, `changePlan`, `getUsage` | mock, through the provider interface | `budgets.getAllocation` → `GET /v1/allowance?actor_id=`; plans and packs from the provider | reader / builder key | Batteries has no plans, packs, top-ups of the user's own amount (`buyCredits`, limits from `plans.getTopUpRange`) or per-user usage; PymtHouse isn't wired into the engine. The Batteries provider is implemented and unit-tested, and its allotment and top-ups are verified against the pinned engine (2026-11-29). A top-up takes an `operationRef`: repeating one with the same reference adds nothing more, and `OutcomeUnknown` means it may or may not have been added. | Built (slices 1, 6): balance, plan and usage; nothing is bought on phones |
+| `getCreditBalance`, `getAccount`, `buyCreditPack`, `buyCredits`, `changePlan`, `getUsage` | mock, through the provider interface | `budgets.getAllocation` → `GET /v1/allowance?actor_id=`; plans and packs from the provider | reader / builder key | Batteries has no plans, packs, top-ups of the user's own amount (`buyCredits`, limits from `plans.getTopUpRange`) or per-user usage. With `payments.provider: "pymthouse"` the packs and top-up range come from `payments.pymthouse`, and `buyCreditPack` and `buyCredits` answer `redirect` with PymtHouse's Stripe Checkout (`docs/pymthouse-payments.md`); the balance is the router's `GET /v1/allowance` with the person's router token. The Batteries provider is implemented and unit-tested, and its allotment and top-ups are verified against the pinned engine (2026-11-29). A top-up takes an `operationRef`: repeating one with the same reference adds nothing more, and `OutcomeUnknown` means it may or may not have been added. | Built (slices 1, 6): balance, plan and usage; nothing is bought on phones |
 | `listApiKeys`, `createApiKey`, `revokeApiKey` | mock | `GET/POST /v1/keys`, `…/revoke` | admin token | The `.env` admin token is an actor key (403). | Not on mobile |
 | `getPreferences`, `updatePreferences` | mock | Instance-owned store | session | Needs the instance database. | Built (slice 6) |
 | `deleteAccount` | mock, through the provider interface (`identity.deleteUser`) | The identity provider's user deletion | session | Batteries can't delete a user (engine question Q14); the mock provider removes the user, their allocation and plan. | Built (slice 6) |
@@ -149,8 +152,8 @@ render costs almost nothing.
 **Device sessions** belong to the instance, not the engine or the provider, so they aren't API client
 functions either. They are kept by `apps/web/lib/devices` behind the `DeviceSessionStore` interface: in Postgres
 (`device_sessions`, `device_sign_in_codes`). The store holds
-an HMAC of each token keyed with `SESSION_SECRET`, never the token, and the user's builder key sealed as the
-browser session cookie holds it.
+an HMAC of each token keyed with `SESSION_SECRET`, never the token. Like the browser session, it holds no engine
+credential: the server looks the person's up (`engineCredentials`).
 
 | Operation | Does | Token |
 |-----------|------|-------|

@@ -12,6 +12,8 @@ const PEOPLE = {
 const as = (provider: PaymentProvider, who: keyof typeof PEOPLE, workspaceId: string | null = NORTHLIGHT) =>
   createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: PEOPLE[who], workspaceId });
 
+const RETURN = { success: "https://app.example/settings/plan?checkout=success", cancel: "https://app.example/settings/plan?checkout=cancelled" };
+
 describe("accounts", () => {
   it("lists the personal account first, then workspaces, with the invitations waiting", async () => {
     const { data } = await as(createMockProvider(), "adam", null).listAccounts();
@@ -64,9 +66,10 @@ describe("the main flow: create, invite, join, see members", () => {
 describe("what each role may do", () => {
   it("only the owner changes the plan or buys credit", async () => {
     const provider = createMockProvider();
-    await expect(as(provider, "adam").buyCreditPack("pck_usd25", crypto.randomUUID())).rejects.toBeInstanceOf(NotAllowed);
+    await expect(as(provider, "adam").buyCreditPack("pck_usd25", crypto.randomUUID(), RETURN)).rejects.toBeInstanceOf(NotAllowed);
     await expect(as(provider, "priya").changePlan("pln_creator")).rejects.toBeInstanceOf(NotAllowed);
-    expect((await as(provider, "ines").buyCreditPack("pck_usd25", crypto.randomUUID())).data.credits).toBe(36660 + 2500);
+    const bought = (await as(provider, "ines").buyCreditPack("pck_usd25", crypto.randomUUID(), RETURN)).data;
+    expect(bought.status === "completed" && bought.balance.credits).toBe(36660 + 2500);
     // The workspace was charged, not the owner's own account.
     expect((await as(provider, "ines", null).getCreditBalance()).data.credits).toBe(10810);
   });

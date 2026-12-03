@@ -64,7 +64,7 @@ function setup() {
   const media = createMediaStore({ records: memoryUploadRecords(), storage });
   const runners = { list: [{ metadata: ENVELOPE as string | null }] };
   const client = (more: Parameters<typeof createApiClient>[0] = {}) =>
-    createApiClient({ env: {}, engine: { url: "https://engine.example" }, builderKey: "lpk_adam", user: { id: "usr_real_adam", name: "Adam" }, generations, media, describeProfile: async (app) => appProfile(app, runners.list), pricing: { creditsPerUsd: 100, default: 1.3 }, ...more });
+    createApiClient({ env: {}, engine: { url: "https://engine.example" }, engineToken: "lpk_adam", user: { id: "usr_real_adam", name: "Adam" }, generations, media, describeProfile: async (app) => appProfile(app, runners.list), pricing: { creditsPerUsd: 100, default: 1.3 }, ...more });
   const api = client();
   const later = (ms = 1500) => vi.advanceTimersByTime(ms);
   const finish = (id: string, change: Partial<AsyncJob>) => Object.assign(fake.jobs.get(id) as Job, change);
@@ -574,7 +574,7 @@ describe("a picture the agent makes", () => {
 
   it("is never made up for someone with no key on an instance on the network", async () => {
     const { client, submits } = setup();
-    const guest = client({ builderKey: undefined } as never);
+    const guest = client({ engineToken: undefined } as never);
     const { id } = (await guest.createConversation(ask)).data;
     vi.advanceTimersByTime(60_000);
     expect((await guest.getConversation(id)).data?.messages[1]).toMatchObject({ generation_ids: [] });

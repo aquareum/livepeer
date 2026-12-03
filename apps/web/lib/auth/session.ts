@@ -41,15 +41,13 @@ export async function signInAtProvider(): Promise<boolean> {
 
 /**
  * A new session for someone who has just signed in. `operatorSource` says on whose word they are an
- * operator; `authenticatedAt` is when the provider says they actually signed in; `builderKey` is their own
- * engine key (`builderKeyFor`), or null when the instance has none to give.
+ * operator; `authenticatedAt` is when the provider says they actually signed in.
  */
-export function createSession(identity: Identity, signedIn: { operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null }): Session {
+export function createSession(identity: Identity, signedIn: { operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null }): Session {
   return {
     ...identity,
     ...(identity.role === "operator" && signedIn.operatorSource ? { operatorSource: signedIn.operatorSource } : {}),
     authenticatedAt: signedIn.authenticatedAt ?? null,
-    builderKey: signedIn.builderKey,
     expiresAt: Math.floor(Date.now() / 1000) + SESSION_HOURS * 3600,
   };
 }

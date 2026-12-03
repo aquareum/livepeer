@@ -7,6 +7,7 @@ import { builderAccess } from "../builder-keys";
 import { env } from "../env";
 import { instance } from "../instance";
 import { storageStatus } from "../media/storage";
+import { pymthouseConfig } from "../payments/pymthouse";
 import { pushSetup } from "../push";
 
 /** "just now", "40 seconds ago", "2 minutes ago". */
@@ -79,6 +80,14 @@ export async function runDoctor(): Promise<SystemCheck[]> {
   const ready = await probe(new URL("/readyz", url));
   add("Engine", ready === 200, ready === 200 ? "reachable" : ready === 0 ? "unreachable" : `HTTP ${ready}`, `Check the engine is running at ${url}`);
   if (ready !== 200) return checks;
+
+  // PymtHouse sells credit and makes each person's credential (a router token), so the admin token and the
+  // keys for new sign-ins aren't this instance's: its PymtHouse credentials are.
+  if ((await instance()).payments?.provider === "pymthouse") {
+    const set = pymthouseConfig() !== null;
+    add("Payment provider", set, set ? "PymtHouse: credentials set" : "PymtHouse: credentials missing", "Set PYMTHOUSE_URL, PYMTHOUSE_CLIENT_ID, PYMTHOUSE_M2M_CLIENT_ID, PYMTHOUSE_CLIENT_SECRET and PYMTHOUSE_ROUTER_AUDIENCE in .env (docs/pymthouse-payments.md)");
+    return checks;
+  }
 
   const reader = env("ENGINE_READER_TOKEN");
   const readerStatus = reader ? await probe(new URL("/v1/jobs?limit=1", url), reader) : -1;

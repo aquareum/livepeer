@@ -61,6 +61,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Settings | See plan, packs and balance | `getAccount`, `getCreditBalance` | Built (slice 6): balance and plan only; packs aren't shown, since nothing is bought on phones (plan §11, option A) |
 | Settings | Add credits (a pack) | `buyCreditPack` | Not yet: purchasing is undecided |
 | Settings | Add credits (an amount of their own, within the operator's limits) | `buyCredits` | Not yet: purchasing is undecided |
+| Settings · Plan (web) | Back from a payment page: see that the credit is on its way, then the balance as it lands | `getCreditBalance` (a few reads, 5 seconds apart) | Not on mobile: nothing is bought on phones |
 | Settings | Choose, switch or cancel a plan | `changePlan` | Not yet: purchasing is undecided |
 | Settings | See usage | `getUsage` | Built (slice 6) |
 | Account menu | See the accounts you can work in, with each balance, and invitations waiting | `listAccounts` | iOS and Android: the top of the account tray reads `list_accounts`, with a row for each invitation waiting (`docs/mobile/plan.md` §19) |

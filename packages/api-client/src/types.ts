@@ -78,6 +78,12 @@ export interface CreditBalance {
   allowance: BudgetSummary;
 }
 
+/**
+ * What buying credit came to: the new balance when the credit landed at once, or the payment page to send the
+ * person to. Credit paid for on that page arrives after the payment does, not when the person comes back.
+ */
+export type PurchaseResult = { status: "completed"; balance: CreditBalance } | { status: "redirect"; url: string };
+
 export type MediaKind = "video" | "image" | "audio";
 
 /** Stand-in artwork for mocked media, until real outputs exist. */

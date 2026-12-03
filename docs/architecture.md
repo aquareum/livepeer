@@ -81,8 +81,15 @@ Areas: `discovery`, `jobs`, `generations`, `sessions` (live), `conversations`, `
 `keys`, `costs`, `workspaces` (accounts, members, invitations), `operator.*` (actors, grants, allocations, keys,
 capabilities, compute, settings, system, workspaces).
 
-Tokens, least powerful first: builder key (user-app calls, from the sealed session), reader token (operator
+Tokens, least powerful first: the person's engine credential (user-app calls), reader token (operator
 reads), admin token (operator writes and sign-up provisioning). All server-side.
+
+**A person's engine credential is looked up, never carried.** `engineCredentials()`
+(`apps/web/lib/engine-credentials`) answers what a person sends to the engine, by their id, whenever a call
+needs it: a builder key the instance made and keeps (`payments.provider: "batteries"`, below), or a PymtHouse
+router token minted for them and cached until shortly before it expires (`"pymthouse"`,
+`docs/pymthouse-payments.md`). Neither the session cookie nor a device session holds one. `apiFor(…, spends)`
+asks for it for a person's own calls, and the API client sends it as `engineToken`.
 
 **Where conversations are kept.** The instance's database holds each conversation as one row (`conversations`,
 `apps/web/lib/conversations`), whole, as the API client shapes it. Whether it keeps them is the operator's
@@ -95,8 +102,8 @@ instance that carried on from the history knows only their words. On: conversati
 people see them on every device. Switching keeping off deletes every conversation idle past the hour at once, so
 the Privacy page is true from that moment. The phone apps do the same with files in their own storage (`DeviceChats` on each), one set per person and account, removed when the person signs out or deletes the account.
 
-**A person's builder key is made at sign-in.** `/auth/callback` asks `builderKeyFor` (`apps/web/lib/builder-keys`)
-for the person's key before it writes the session. The first time, `createBuilderAccess`
+**A person's builder key is made at sign-in.** `/auth/callback` calls `engineCredentials().prepare`, which on a
+Batteries instance asks `builderKeyFor` (`apps/web/lib/builder-keys`) for the person's key before it writes the session. The first time, `createBuilderAccess`
 (`packages/api-client/src/builder-access.ts`) opens their allocation from the grant named in
 on the console's Grants page under New accounts, or failing that in `payments.newAccounts`
 (`provisionAllocation`, the engine actor's id is the provider's user id) and issues an
@@ -161,8 +168,8 @@ and the native apps, which work in the personal account only.
 ## Auth
 
 OIDC-shaped interface (`getSession`, `signIn`, `signOut`, roles `user | operator`). The session is an
-AES-256-GCM sealed, httpOnly, SameSite=Lax cookie keyed by `SESSION_SECRET`, holding the user id, role and
-builder key. The key is the person's own, made for them the first time they sign in (below). `BUILDER_API_KEY` is a dev shortcut that a production build ignores. The mock provider and role switcher exist in dev only.
+AES-256-GCM sealed, httpOnly, SameSite=Lax cookie keyed by `SESSION_SECRET`, holding the user id and role. The
+person's engine credential is not in it: the server looks it up by person (`engineCredentials`, above). `BUILDER_API_KEY` is a dev shortcut that a production build ignores. The mock provider and role switcher exist in dev only.
 `/operator/*` is guarded in `proxy.ts` and again in the layout.
 
 **Who is an operator.** Either the sign-in token says so (an OIDC `roles` or `groups` claim; such a person

@@ -7,11 +7,13 @@ import { isCapabilityEnabled } from "@livepeer/config";
 
 import { getSession } from "./auth/session";
 import { conversationStore } from "./conversations";
+import { engineCredentials } from "./engine-credentials";
 import { env } from "./env";
 import { instance } from "./instance";
 import { instanceMedia } from "./media";
 import { generationStore } from "./generations";
 import { describeApps, describeProfile } from "./models";
+import { userAppProvider } from "./payments";
 
 /**
  * The API client for the signed-in user. Discovery is public, so it is read without a
@@ -20,7 +22,7 @@ import { describeApps, describeProfile } from "./models";
 export async function api(): Promise<ApiClient> {
   const session = await getSession();
   if (!session) return apiFor(null);
-  return apiFor({ id: session.userId, name: session.name }, "offered", await workspaceOf(session), false, session.builderKey);
+  return apiFor({ id: session.userId, name: session.name }, "offered", await workspaceOf(session), false, true);
 }
 
 /**
@@ -51,19 +53,23 @@ export async function workspaceOf(session: { userId: string; workspaceId?: strin
  * what the instance offers; `network` lists everything discovered, for comparing the two (the studio uses it to
  * tell a mode the operator withdrew from one no operator offers yet). Never run anything with a `network` client.
  * `workspaceId` is the workspace the person is working in; callers must have checked they belong (`workspaceOf`).
- * `viaApiKey` is for a workspace's API key, which has no person behind it. `builderKey` is the person's own
- * engine key, from their session: it pays for what they run, and without it nothing paid is sent.
+ * `viaApiKey` is for a workspace's API key, which has no person behind it. `spends` says the calls are the
+ * person's own: their engine credential (`engineCredentials`) pays for what they run and reads their balance,
+ * and without it nothing paid is sent.
  */
-export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false, builderKey: string | null = null): Promise<ApiClient> {
+export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false, spends = false): Promise<ApiClient> {
   const config = await instance();
+  // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
+  const engineToken = user && spends && scope === "offered" ? await (await engineCredentials()).tokenFor(user.id) : null;
   const url = config.engine?.url ?? env("ENGINE_URL");
   const mockOnly = env("MOCK_ONLY");
   const conversations = conversationStore();
   const generations = generationStore();
   return createApiClient({
     ...(url ? { engine: { url } } : {}),
-    // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
-    ...(builderKey && scope === "offered" ? { builderKey } : {}),
+    ...(engineToken ? { engineToken } : {}),
+    // Who sells credit and keeps plans: PymtHouse on an instance that sells through it, otherwise the mock.
+    provider: await userAppProvider(),
     background: keepAlive,
     // Kept in the instance's database; for an hour after the last message unless the operator keeps chats.
     ...(conversations ? { conversations } : {}),

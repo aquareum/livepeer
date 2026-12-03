@@ -22,7 +22,6 @@ export function postgresDeviceSessionStore(db: Database, secret: string): Device
     role: row.role,
     deviceName: row.deviceName,
     platform: row.platform,
-    builderKey: row.builderKeySealed,
     workspaceId: row.workspaceId,
     createdAt: row.createdAt.toISOString(),
     lastUsedAt: row.lastUsedAt.toISOString(),
@@ -35,7 +34,6 @@ export function postgresDeviceSessionStore(db: Database, secret: string): Device
     userId: row.userId,
     ...identity.open(row.identitySealed, row.userId),
     role: row.role,
-    builderKey: row.builderKeySealed,
     expiresAt: row.expiresAt.getTime(),
   });
 
@@ -47,7 +45,6 @@ export function postgresDeviceSessionStore(db: Database, secret: string): Device
         platform: code.platform,
         userId: code.userId,
         role: code.role ?? "user",
-        builderKeySealed: code.builderKey,
         identitySealed: identity.seal(code),
         expiresAt: new Date(code.expiresAt),
       });
@@ -64,7 +61,6 @@ export function postgresDeviceSessionStore(db: Database, secret: string): Device
         role: session.role ?? "user",
         deviceName: session.deviceName,
         platform: session.platform,
-        builderKeySealed: session.builderKey,
         identitySealed: identity.seal(session),
         workspaceId: session.workspaceId ?? null,
         createdAt: new Date(session.createdAt),

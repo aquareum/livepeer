@@ -182,6 +182,31 @@ export interface InstanceConfig {
       allowanceUsd: string;
     };
     provider?: "mock" | "batteries" | "pymthouse";
+    /**
+     * What users can buy when the provider is "pymthouse". PymtHouse credits exactly what is paid, so each pack gives its price in credits at pricing.creditsPerUsd. Its address and credentials are environment variables (PYMTHOUSE_*); engine.url is the router (docs/pymthouse-payments.md).
+     */
+    pymthouse?: {
+      /**
+       * Credit packs, by price in USD.
+       */
+      packs?: {
+        /**
+         * Dollars, with at most two decimals.
+         */
+        priceUsd: number;
+        /**
+         * Shown first and marked to users. At most one pack should be.
+         */
+        popular?: boolean;
+      }[];
+      /**
+       * Top-ups of an amount the user chooses, in USD. Leave out to sell packs only. PymtHouse takes $1 to $10,000.
+       */
+      topUp?: {
+        minUsd: number;
+        maxUsd: number;
+      };
+    };
   };
   /**
    * How wholesale network cost becomes credits charged.

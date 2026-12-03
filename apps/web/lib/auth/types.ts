@@ -1,6 +1,6 @@
 export type Role = "user" | "operator";
 
-/** What the sealed session cookie holds. The builder key never leaves the server. */
+/** What the sealed session cookie holds. No engine credential: the server looks it up by person (`engineCredentials`). */
 export interface Session {
   userId: string;
   name: string;
@@ -14,8 +14,6 @@ export interface Session {
   operatorSource?: "claim" | "grant";
   /** Unix seconds of the sign-in itself, as the provider reported it. Null when it didn't say. */
   authenticatedAt?: number | null;
-  /** The signed-in user's engine key (lpk_…), sent on their behalf. */
-  builderKey: string | null;
   /**
    * The workspace the person is working in, or absent for their personal account. Only a pointer: membership
    * and role are read from the provider on every request, so a removed member's cookie opens nothing.

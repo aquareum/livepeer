@@ -83,8 +83,8 @@ export interface Context {
   describeRole: (role: OperatorRole) => { name: string; can: string };
   /** What a new person's account starts with, and whether this instance gives keys out at all. */
   newAccounts: () => Promise<{ start: NewAccounts | null; live: boolean }>;
-  /** Forgets the engine key the instance keeps for a person, revoking it on the engine where it can. */
-  forgetBuilderKey: (userId: string) => Promise<void>;
+  /** Forgets the engine credential the instance keeps for a person, revoking a builder key on the engine where it can. */
+  forgetEngineCredential: (userId: string) => Promise<void>;
   /** This instance, as it describes itself to clients. */
   instance: InstanceDescription;
   /** The readable name of each capability on offer, as the interface shows it. */
@@ -719,7 +719,7 @@ export const OPERATIONS: Operation[] = [
       await context.devices.revokeAll(user.id);
       await context.operatorDevices.revokeUser(user.id, "account deleted");
       await context.moderation.forget(user.id);
-      await context.forgetBuilderKey(user.id);
+      await context.forgetEngineCredential(user.id);
       return { deleted: true };
     },
   },

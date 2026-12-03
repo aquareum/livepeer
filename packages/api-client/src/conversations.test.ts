@@ -219,7 +219,7 @@ function engine(answer: string | (() => Response), apps: string[] = ["chat", "te
   return jobs;
 }
 
-const live = { engine: { url: "https://engine.example" }, builderKey: "lpk_test_builder", env: {}, describeApps: async () => [{ app: "chat", model: "qwen3.8-27b", context_tokens: 4096 }] };
+const live = { engine: { url: "https://engine.example" }, engineToken: "lpk_test_builder", env: {}, describeApps: async () => [{ app: "chat", model: "qwen3.8-27b", context_tokens: 4096 }] };
 
 /** The agent message of a turn, once the model's answer has landed. */
 async function settled(client: ReturnType<typeof createApiClient>, conversationId: string, index: number) {
@@ -361,9 +361,9 @@ describe("conversations (the language model decides)", () => {
 
   it("stays on the mock agent, and its models, without a builder key or in mock-only mode", async () => {
     const jobs = engine("reply\nunused");
-    for (const options of [{ ...live, builderKey: undefined }, { ...live, env: { MOCK_ONLY: "1" } }]) {
-      const { builderKey, ...rest } = options;
-      const client = createApiClient({ ...rest, ...(builderKey ? { builderKey } : {}) });
+    for (const options of [{ ...live, engineToken: undefined }, { ...live, env: { MOCK_ONLY: "1" } }]) {
+      const { engineToken, ...rest } = options;
+      const client = createApiClient({ ...rest, ...(engineToken ? { engineToken } : {}) });
       expect((await client.createConversation(input("What aspect ratio suits a phone?"))).source).toBe("mock");
       expect((await client.listAgentModels()).source).toBe("mock");
     }

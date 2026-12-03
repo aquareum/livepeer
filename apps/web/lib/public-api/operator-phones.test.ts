@@ -120,7 +120,7 @@ const operatorOperations = OPERATIONS.filter((operation) => operation.operator);
 
 describe("a user's device session", () => {
   it("is refused every operator operation with 403, even when the provider marks the person an operator", async () => {
-    const code = await devices().issueCode({ identity: sam, builderKey: null, challenge: TEST_CHALLENGE, platform: "ios" });
+    const code = await devices().issueCode({ identity: sam, challenge: TEST_CHALLENGE, platform: "ios" });
     const { token } = (await devices().redeemCode({ code, verifier: TEST_VERIFIER, deviceName: "Sam's iPhone", platform: "ios" }))!;
     expect(token.startsWith("aqd_")).toBe(true);
     expect(operatorOperations.length).toBeGreaterThan(15);
@@ -272,7 +272,7 @@ describe("an operator device session", () => {
   it("stops on the request after it is revoked from the web console, and the person's user app carries on", async () => {
     const device = await enrol();
     await unlock(device);
-    const code = await devices().issueCode({ identity: sam, builderKey: null, challenge: TEST_CHALLENGE, platform: "ios" });
+    const code = await devices().issueCode({ identity: sam, challenge: TEST_CHALLENGE, platform: "ios" });
     const app = (await devices().redeemCode({ code, verifier: TEST_VERIFIER, deviceName: "Sam's iPhone", platform: "ios" }))!;
     expect((await call("operator_status", { token: device.token })).status).toBe(200);
 
@@ -407,9 +407,9 @@ describe("alerts on an operator's phone", () => {
   });
 
   it("belong to the console's own session: a user's phone, the web console and the operator API token are told so", async () => {
-    const code = await devices().issueCode({ identity: sam, builderKey: null, challenge: TEST_CHALLENGE, platform: "ios" });
+    const code = await devices().issueCode({ identity: sam, challenge: TEST_CHALLENGE, platform: "ios" });
     const app = (await devices().redeemCode({ code, verifier: TEST_VERIFIER, deviceName: "Sam's iPhone", platform: "ios" }))!;
-    const cookie = `${SESSION_COOKIE}=${seal({ ...sam, builderKey: null, expiresAt: Math.floor(Date.now() / 1000) + 3600 }, "a-session-secret-for-the-operator-phone-tests")}`;
+    const cookie = `${SESSION_COOKIE}=${seal({ ...sam, expiresAt: Math.floor(Date.now() / 1000) + 3600 }, "a-session-secret-for-the-operator-phone-tests")}`;
     vi.stubEnv("OPERATOR_API_TOKEN", "an-operator-api-token-for-this-test");
     for (const who of [{ token: app.token }, { cookie }, { token: "an-operator-api-token-for-this-test" }]) {
       for (const [name, input] of [["operator_get_alerts", {}], ["operator_set_alerts", { kinds: ["engine_not_ready"], push_token: PUSH }], ["operator_test_alert", {}]] as const) {
@@ -428,7 +428,7 @@ describe("alerts on an operator's phone", () => {
     const before = (await bodies()).length;
 
     // An ordinary user reports a shared character from the app.
-    const code = await devices().issueCode({ identity: { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user" }, builderKey: null, challenge: TEST_CHALLENGE, platform: "ios" });
+    const code = await devices().issueCode({ identity: { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user" }, challenge: TEST_CHALLENGE, platform: "ios" });
     const adam = (await devices().redeemCode({ code, verifier: TEST_VERIFIER, deviceName: "Adam's iPhone", platform: "ios" }))!;
     const shared = ((await call("list_characters", { token: adam.token })).body as Array<{ slug: string; mine: boolean }>).filter((entry) => !entry.mine);
     const waiting = async () => (await rowsOf<{ state: string }>("character_reports")).filter((entry) => entry.state === "open").length;
@@ -618,7 +618,7 @@ describe("with the console on phones switched off", () => {
   it("refuses an enrolled phone everything with 403 mobile_console_off, enrols no one, and leaves the user app alone", async () => {
     const device = await enrol();
     await unlock(device);
-    const code = await devices().issueCode({ identity: sam, builderKey: null, challenge: TEST_CHALLENGE, platform: "ios" });
+    const code = await devices().issueCode({ identity: sam, challenge: TEST_CHALLENGE, platform: "ios" });
     const app = (await devices().redeemCode({ code, verifier: TEST_VERIFIER, deviceName: "Sam's iPhone", platform: "ios" }))!;
 
     configure({ mobile: true, mobileConsole: false });
@@ -643,7 +643,7 @@ describe("with the console on phones switched off", () => {
     expect((await unlock(device)).status).toBe(200);
     expect((await call("operator_status", { token: device.token })).status).toBe(200);
     // A user's device session is still refused, and an API key finds nothing there.
-    const code = await devices().issueCode({ identity: sam, builderKey: null, challenge: TEST_CHALLENGE, platform: "ios" });
+    const code = await devices().issueCode({ identity: sam, challenge: TEST_CHALLENGE, platform: "ios" });
     const app = (await devices().redeemCode({ code, verifier: TEST_VERIFIER, deviceName: "Sam's iPhone", platform: "ios" }))!;
     expect((await call("get_me", { token: app.token })).code).toBe("mobile_off");
     expect((await call("operator_status", { token: "lpk_an_api_key" })).status).toBe(404);
