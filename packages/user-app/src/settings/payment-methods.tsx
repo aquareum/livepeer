@@ -20,8 +20,10 @@ const RETURNED: Record<"success" | "cancelled", string> = {
   cancelled: "No card was added.",
 };
 
+const capitalised = (word: string) => `${word[0]?.toUpperCase() ?? ""}${word.slice(1)}`;
+/** "Visa ending 4242" for a card, the wallet's name for one without a number (Link), else a plain name. */
 const label = (method: PaymentMethod) =>
-  method.brand && method.last4 ? `${method.brand[0]?.toUpperCase()}${method.brand.slice(1)} ending ${method.last4}` : "Payment method";
+  method.brand ? (method.last4 ? `${capitalised(method.brand)} ending ${method.last4}` : capitalised(method.brand)) : "Payment method";
 const expiry = (method: PaymentMethod) =>
   method.exp_month && method.exp_year ? `Expires ${String(method.exp_month).padStart(2, "0")}/${String(method.exp_year).slice(-2)}` : undefined;
 
