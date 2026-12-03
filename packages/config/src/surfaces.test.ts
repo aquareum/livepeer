@@ -33,9 +33,9 @@ describe("placeCapability", () => {
     expect(placeCapability(session("live/sd-turbo")).kind).toBe("realtime-session");
   });
 
-  it("offers a session endpoint this app knows how to ask where the capability it serves is offered", () => {
-    expect(placeCapability(session("storyboard/fal-flux-schnell"))).toEqual({ kind: "generation", surfaces: ["chat", "studio"], mediaAction: false });
-    expect(placeCapability(session("storyboard/fal-grok-imagine-lite-t2v")).surfaces).toEqual(["chat", "studio"]);
+  it("offers a session endpoint this app knows how to ask in the studio", () => {
+    expect(placeCapability(session("storyboard/fal-flux-schnell"))).toEqual({ kind: "generation", surfaces: ["studio"], mediaAction: false });
+    expect(placeCapability(session("storyboard/fal-grok-imagine-lite-t2v")).surfaces).toEqual(["studio"]);
     expect(capabilityOf("storyboard/fal-flux-schnell")).toBe("text-to-image");
     expect(capabilityOf("storyboard/fal-flux-dev")).toBe("storyboard/fal-flux-dev");
     expect(capabilityOf("text-to-video")).toBe("text-to-video");

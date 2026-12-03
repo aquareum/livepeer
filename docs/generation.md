@@ -592,7 +592,7 @@ What a generation that failed is called is not known, so any other state is read
 - `generation/session.ts` has the profile, the two models and the calls. `follow.ts` asks a session on each
   read once its job has succeeded, and gives up after 30 minutes. A made file is named by its first bytes
   (JPEG, PNG, WebP, MP4, WebM) and anything else is refused.
-- `SESSION_APPS` places the two apps in the studio and chat. The studio's modes run them beside the single
+- `SESSION_APPS` places the two apps in the studio. Chat waits for slice 3. The studio's modes run them beside the single
   request apps, and the picker names each by its model ("FLUX schnell", "Grok Imagine Lite").
 - The mock network lists both, so a mock-only instance shows the picker as a live one does.
 - **Checked.** Tests for every call, refusal and lost answer, and for the follower end to end against a fake
