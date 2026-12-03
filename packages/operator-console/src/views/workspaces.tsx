@@ -29,7 +29,7 @@ export interface WorkspacesViewProps {
 
 export function WorkspacesView({ workspaces, supported, Link, sources }: WorkspacesViewProps) {
   return (
-    <ConsolePage title="Workspaces" description="Shared accounts: several people, each with a role, spending from one budget on one plan." sources={sources}>
+    <ConsolePage title="Workspaces" description="Shared accounts: several people, each with a role, spending from one budget on one plan." {...(supported ? { sources } : {})}>
       {supported ? (
         <Table
           caption="Workspaces"
@@ -48,7 +48,13 @@ export function WorkspacesView({ workspaces, supported, Link, sources }: Workspa
           ]}
         />
       ) : (
-        <GapNote>The connected payment provider has no shared accounts, so every budget here belongs to one person. They're on Users.</GapNote>
+        // Not a caption under the description: with nothing else on the page it has to read as the page's own empty state.
+        <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+          <p className="font-medium text-foreground">No workspaces</p>
+          <p className="mx-auto mt-1 max-w-[52ch]">
+            The connected payment provider has no shared accounts, so every budget belongs to one person. Find them on <Link href="/operator/users" className={LINK}>Users</Link>.
+          </p>
+        </div>
       )}
     </ConsolePage>
   );
