@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { capabilityOf } from "./session-apps";
 import { capabilitiesFor, placeCapability } from "./surfaces";
 
 const single = (app: string) => ({ app, modes: ["single-shot"] });
@@ -32,9 +33,17 @@ describe("placeCapability", () => {
     expect(placeCapability(session("live/sd-turbo")).kind).toBe("realtime-session");
   });
 
+  it("offers a session endpoint this app knows how to ask where the capability it serves is offered", () => {
+    expect(placeCapability(session("storyboard/fal-flux-schnell"))).toEqual({ kind: "generation", surfaces: ["chat", "studio"], mediaAction: false });
+    expect(placeCapability(session("storyboard/fal-grok-imagine-lite-t2v")).surfaces).toEqual(["chat", "studio"]);
+    expect(capabilityOf("storyboard/fal-flux-schnell")).toBe("text-to-image");
+    expect(capabilityOf("storyboard/fal-flux-dev")).toBe("storyboard/fal-flux-dev");
+    expect(capabilityOf("text-to-video")).toBe("text-to-video");
+  });
+
   it.each([
     ["storyboard/fal-kling-o3-t2v", "generation"],
-    ["storyboard/fal-flux-schnell", "generation"],
+    ["storyboard/fal-flux-dev", "generation"],
     ["storyboard/fal-eleven-v4-tts", "generation"],
     ["storyboard/fal-topaz-upscale", "generation"],
     ["storyboard/fal-nemotron-asr", "understanding"],

@@ -12,3 +12,5 @@ export {
   type Surface,
 } from "./surfaces";
 export { colourToHex, parseColour, toHex, type Rgba } from "./colour";
+
+export { SESSION_APPS, capabilityOf, isSessionApp, type SessionApp } from "./session-apps";

@@ -52,4 +52,7 @@ export const MOCK_OFFERINGS: Offering[] = [
   offering("video-transcode", ["single-shot"], "seconds", ["193348697", "0.00000035"], ["386697394", "0.0000007"], 7, 7),
   offering("live-transcode", ["persistent"], "seconds", ["193348697", "0.00000035"], ["386697394", "0.0000007"], 6, 6),
   offering("live-delivery", ["persistent"], "seconds", ["96674348", "0.00000018"], ["193348697", "0.00000035"], 4, 4),
+  // Hosted model endpoints as the control center lists them: sessions, at one price.
+  offering("storyboard/fal-flux-schnell", ["persistent"], "fixed", ["476737024392", "0.0008"], ["476737024392", "0.0008"], 21, 21),
+  offering("storyboard/fal-grok-imagine-lite-t2v", ["persistent"], "fixed", ["11918425609800", "0.02"], ["11918425609800", "0.02"], 21, 21),
 ];

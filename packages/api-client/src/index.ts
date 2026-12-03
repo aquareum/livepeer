@@ -117,6 +117,7 @@ export type { MediaFilter } from "./mock/library";
 export { APP_INPUTS, InputRefused, madeFrom, resolveInputs, stillFrom } from "./generation-inputs";
 export { createLiveGenerations, type LiveGenerations } from "./generation/live";
 export { appProfile, runnerProfile, type AppProfile } from "./generation/profiles";
+export { SESSION_MODELS, knownProfile, sessionAppProfile } from "./generation/session";
 export { GIVE_BACKS_A_DAY, feeAmount, runGenerationRound, type GenerationRound, type GenerationRoundOptions } from "./generation/round";
 export { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
 export { TYPICAL_OF, memoryGenerations, middle, type GenerationAccount, type GenerationChange, type GenerationRecord, type GenerationStore } from "./generation/store";

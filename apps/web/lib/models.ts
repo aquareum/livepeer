@@ -1,6 +1,6 @@
 import "server-only";
 
-import { appModel, appProfile, type AppModel, type AppProfile, type DataSource, type Offering, type Sourced } from "@livepeer/api-client";
+import { appModel, knownProfile, sessionAppProfile, type AppModel, type AppProfile, type DataSource, type Offering, type Sourced } from "@livepeer/api-client";
 import { placeCapability } from "@livepeer/config";
 
 import { instance } from "./instance";
@@ -16,6 +16,12 @@ interface Described {
 
 const cache = new Map<string, Described>();
 
+/** A session app's runners say nothing about themselves, so its model is named as this instance asks for it. */
+function sessionModel(app: string): AppModel | null {
+  const known = sessionAppProfile(app);
+  return known ? { app, model: known.model, context_tokens: null } : null;
+}
+
 /** What one app's runners say about themselves, read with the reader token. */
 async function described(app: string): Promise<Described> {
   const cached = cache.get(app);
@@ -23,7 +29,7 @@ async function described(app: string): Promise<Described> {
   const client = await buildOperatorClient();
   const entry = await client
     .listRunners(app)
-    .then((result) => ({ at: Date.now(), model: appModel(app, result.data), profile: appProfile(app, result.data), source: result.source }))
+    .then((result) => ({ at: Date.now(), model: appModel(app, result.data) ?? sessionModel(app), profile: knownProfile(app, result.data), source: result.source }))
     .catch(() => ({ at: Date.now(), model: null, profile: null, source: "live" as const }));
   cache.set(app, entry);
   return entry;

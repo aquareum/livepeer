@@ -1,4 +1,5 @@
 import type { AgentModel, AppModel, Offering } from "@livepeer/api-client/types";
+import { SESSION_APPS, capabilityOf, isSessionApp } from "@livepeer/config/session-apps";
 
 /**
  * How discovered apps read in menus. Discovery gives only an app name, so names and descriptions are
@@ -104,6 +105,8 @@ const MODEL_ROLES: Record<string, { name: string; description: string }> = {
 
 /** The readable name of any discovered app: a language model by its name, a capability by what it does. */
 export function appName(app: string, model?: AppModel): string {
+  // A session endpoint serves a capability several of them serve, so it goes by its model's name.
+  if (isSessionApp(app)) return SESSION_APPS[app].name;
   if (LANGUAGE_MODEL.test(app)) return model ? modelLabel(model.model) : modelName(lastSegment(app));
   const role = model ? MODEL_ROLES[modelLabel(model.model).toLowerCase()] : undefined;
   return role?.name ?? (KNOWN[app] ?? KNOWN[lastSegment(app)])?.name ?? sentenceCase(lastSegment(app));
@@ -115,19 +118,21 @@ export function appName(app: string, model?: AppModel): string {
  */
 export function workLabel(app: string, model?: AppModel): string {
   const name = appName(app, model);
+  if (isSessionApp(app)) return `${KNOWN[capabilityOf(app)]?.name ?? "Model"} · ${name}`;
   if (!model || LANGUAGE_MODEL.test(app)) return name;
   return `${name} · ${model.model.split(" or ").map(modelLabel).join(" or ")}`;
 }
 
 /** A capability as a menu row, naming the model that does the work when its runners say. */
 export function capabilityEntry(offering: Offering, model?: AppModel): MenuEntry {
-  const known = KNOWN[offering.app] ?? KNOWN[lastSegment(offering.app)];
+  const known = KNOWN[capabilityOf(offering.app)] ?? KNOWN[lastSegment(offering.app)];
   const role = model ? MODEL_ROLES[modelLabel(model.model).toLowerCase()] : undefined;
   const description = role?.description ?? known?.description ?? fallbackDescription(offering.app);
   return {
     app: offering.app,
     name: appName(offering.app, model),
-    description: model ? `${description} · ${model.model.split(" or ").map(modelLabel).join(" or ")}` : description,
+    // A session endpoint is already named for its model.
+    description: model && !isSessionApp(offering.app) ? `${description} · ${model.model.split(" or ").map(modelLabel).join(" or ")}` : description,
     busy: offering.ready_count === 0,
   };
 }

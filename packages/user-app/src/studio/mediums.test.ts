@@ -25,6 +25,17 @@ describe("the studio an instance offers", () => {
     expect(video?.modes.find((mode) => mode.value === "edit")).toMatchObject({ available: false });
   });
 
+  it("runs a mode on a session endpoint the app knows how to ask, and on no other session", () => {
+    const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
+    const sessions = ["storyboard/fal-flux-schnell", "storyboard/fal-grok-imagine-lite-t2v", "storyboard/fal-kling-o3-t2v", "live/sd-turbo"].map(session);
+    const studio = describeStudio(sessions);
+    expect(studio.map((medium) => medium.kind)).toEqual(["video", "image", "audio"]);
+    expect(studio.find((medium) => medium.kind === "image")?.modes.find((mode) => mode.value === "create")).toMatchObject({ app: "storyboard/fal-flux-schnell", available: true });
+    // From words alone: nothing on offer starts from a frame, so the mode shows no slots.
+    expect(studio.find((medium) => medium.kind === "video")?.modes.find((mode) => mode.value === "frames")).toMatchObject({ app: "storyboard/fal-grok-imagine-lite-t2v", available: true, inputs: [], input_app: null });
+    expect(studio.find((medium) => medium.kind === "video")?.modes.find((mode) => mode.value === "edit")).toMatchObject({ available: false });
+  });
+
   it("drops a medium with every mode withdrawn", () => {
     const offered = network.filter((entry) => entry.app !== "music");
     const studio = describeStudio(network, offered);
