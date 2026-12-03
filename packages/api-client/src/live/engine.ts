@@ -173,6 +173,8 @@ export interface AsyncJob {
 
 /** `GET /v1/jobs/{id}/cost`. Final once the status is `observed` or `corrected`; `none` cost nothing. */
 export interface JobCost {
+  /** Present on a list of costs (`/v1/costs/projections`); the single-job read names it in its path. */
+  job_id?: string;
   status: "none" | "pending" | "observed" | "corrected";
   /** What every attempt took from the allocation. */
   fees: { fee_usd: string | null };
@@ -254,4 +256,42 @@ export async function readAllowance(config: EngineConfig): Promise<Allowance | n
     if (cause instanceof EngineError && cause.status === 404) return null;
     throw cause;
   }
+}
+
+/** One of the caller's jobs as `GET /v1/jobs` lists it: the fields a usage list needs. */
+export interface ListedJob {
+  id: string;
+  app: string;
+  state: "queued" | "running" | "succeeded" | "failed" | "uncertain";
+  created_at: string;
+}
+
+/** GET /v1/jobs: the caller's own jobs, newest first. */
+export async function listJobsLive(config: EngineConfig, limit = 25): Promise<ListedJob[]> {
+  return (await (await ask(config, "GET", `/v1/jobs?limit=${limit}`)).json()) as ListedJob[];
+}
+
+/** GET /v1/costs/projections: the costs of the caller's most recent jobs (at most 25). */
+export async function readCostProjections(config: EngineConfig, limit = 25): Promise<JobCost[]> {
+  return (await (await ask(config, "GET", `/v1/costs/projections?limit=${Math.min(25, limit)}`)).json()) as JobCost[];
+}
+
+/** A cost class's total: the USD part is null when a fee has no USD price yet. */
+export interface ClassFees {
+  fee_usd: string | null;
+  row_count: number;
+}
+
+/** GET /v1/costs/summary: the caller's costs over the engine's default window (the last 30 days), by class and by app. */
+export interface CostSummaryLive {
+  start: string;
+  end: string;
+  by_class: Partial<Record<"delivered" | "failed_after_payment" | "uncertain" | "pending", ClassFees>>;
+  jobs_with_cost: number;
+  jobs_pending: number;
+  by_app: Record<string, Partial<Record<"delivered" | "failed_after_payment" | "uncertain" | "pending", ClassFees>>>;
+}
+
+export async function readCostSummary(config: EngineConfig): Promise<CostSummaryLive> {
+  return (await (await ask(config, "GET", "/v1/costs/summary")).json()) as CostSummaryLive;
 }

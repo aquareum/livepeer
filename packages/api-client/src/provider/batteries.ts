@@ -111,7 +111,7 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
   return {
     id: "batteries",
     name: "Clearinghouse Batteries",
-    features: { users: false, grants: true, create_grants: false, fund_grants: Boolean(engine.clearinghouse), plans: false, allowances: false, credit_packs: false, custom_top_up: false, invoices: false, oidc: false, workspaces: false },
+    features: { users: false, grants: true, create_grants: false, fund_grants: Boolean(engine.clearinghouse), plans: false, allowances: false, credit_packs: false, custom_top_up: false, payment_methods: false, invoices: false, oidc: false, workspaces: false },
 
     identity: {
       listUsers: unsupported("listing users"),
@@ -147,6 +147,16 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
         const allocation = await addOnce(`${allocationPath(accountId)}/top-up`, engine.admin, credit, operationRef, async () => (await readAllocation(accountId)) as Allocation);
         return { status: "completed", allocation };
       },
+    },
+
+    // Nothing is paid with a card here, so no card is kept.
+    paymentMethods: {
+      async list() {
+        return [];
+      },
+      add: unsupported("adding a payment method"),
+      setDefault: unsupported("payment methods"),
+      remove: unsupported("payment methods"),
     },
 
     plans: {

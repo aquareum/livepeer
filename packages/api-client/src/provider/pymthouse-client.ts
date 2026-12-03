@@ -49,11 +49,28 @@ export interface RouterToken {
   expiresAt: number;
 }
 
+/** A card PymtHouse keeps for a person, on the app's Stripe account. */
+export interface PymthousePaymentMethod {
+  id: string;
+  type: string;
+  brand: string | null;
+  last4: string | null;
+  expMonth: number | null;
+  expYear: number | null;
+  isDefault: boolean;
+}
+
 export interface PymthouseClient {
   /** A router token for one person, named by their id at this app (`external_user_id`). */
   mintRouterToken(externalUserId: string): Promise<RouterToken>;
   /** A Stripe Checkout for a person's top-up. `amountUsd` is dollars with at most two decimals. */
   createTopUpCheckout(input: { externalUserId: string; amountUsd: string; successUrl: string; cancelUrl: string }): Promise<TopUpCheckout>;
+  /** A person's cards. */
+  listPaymentMethods(externalUserId: string): Promise<PymthousePaymentMethod[]>;
+  /** A setup-only Stripe Checkout that adds a card for the person and charges nothing. */
+  createPaymentMethodCheckout(input: { externalUserId: string; successUrl: string; cancelUrl: string }): Promise<{ checkoutUrl: string }>;
+  setDefaultPaymentMethod(externalUserId: string, paymentMethodId: string): Promise<void>;
+  removePaymentMethod(externalUserId: string, paymentMethodId: string): Promise<void>;
 }
 
 /** PymtHouse decodes each half of the Basic credential as a URL component. */
@@ -73,6 +90,20 @@ async function refusal(response: Response, what: string): Promise<PymthouseError
 export function createPymthouseClient(config: PymthouseConfig): PymthouseClient {
   const authorization = basic(config.m2mClientId, config.m2mClientSecret);
   const app = `/api/v1/apps/${encodeURIComponent(config.clientId)}`;
+  const cards = (externalUserId: string) => `${app}/users/${encodeURIComponent(externalUserId)}/payment-methods`;
+
+  /** A Builder API call with the M2M credential: JSON in and out. */
+  const call = async <T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, what: string, body?: unknown): Promise<T> => {
+    const response = await fetch(new URL(path, config.url), {
+      method,
+      headers: { Authorization: authorization, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) throw await refusal(response, what);
+    return (await response.json()) as T;
+  };
 
   return {
     async mintRouterToken(externalUserId) {
@@ -103,6 +134,20 @@ export function createPymthouseClient(config: PymthouseConfig): PymthouseClient 
       if (!response.ok) throw await refusal(response, "a top-up checkout");
       const answer = (await response.json()) as { checkoutUrl: string; sessionId: string; amountUsdMicros: string | number };
       return { checkoutUrl: answer.checkoutUrl, sessionId: answer.sessionId, amountUsdMicros: String(answer.amountUsdMicros) };
+    },
+
+    async listPaymentMethods(externalUserId) {
+      return (await call<{ paymentMethods: PymthousePaymentMethod[] }>("GET", cards(externalUserId), "the payment methods")).paymentMethods;
+    },
+    async createPaymentMethodCheckout({ externalUserId, successUrl, cancelUrl }) {
+      const answer = await call<{ checkoutUrl: string }>("POST", cards(externalUserId), "a payment method checkout", { successUrl, cancelUrl });
+      return { checkoutUrl: answer.checkoutUrl };
+    },
+    async setDefaultPaymentMethod(externalUserId, paymentMethodId) {
+      await call("PATCH", cards(externalUserId), "a default payment method", { paymentMethodId });
+    },
+    async removePaymentMethod(externalUserId, paymentMethodId) {
+      await call("DELETE", cards(externalUserId), "removing a payment method", { paymentMethodId });
     },
   };
 }

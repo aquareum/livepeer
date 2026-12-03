@@ -1,4 +1,5 @@
 import type {
+  PaymentMethod,
   Allocation,
   CreditPack,
   TopUpRange,
@@ -185,6 +186,12 @@ export function createMockProvider(): PaymentProvider {
     add();
     added.set(operationRef, request);
   };
+  const cards = new Map<string, PaymentMethod[]>();
+  const cardsOf = (accountId: string): PaymentMethod[] => {
+    let held = cards.get(accountId);
+    if (!held) cards.set(accountId, (held = []));
+    return held;
+  };
   const topUp = (userId: string, amount: Money, operationRef: string): Allocation => {
     const allocation = must(allocationOf(userId), "allocation");
     addOnce(operationRef, `allocation ${userId} ${num(amount)}`, () => {
@@ -220,7 +227,7 @@ export function createMockProvider(): PaymentProvider {
   return {
     id: "mock",
     name: "Built-in mock provider",
-    features: { users: true, grants: true, create_grants: true, fund_grants: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, invoices: true, oidc: true, workspaces: true },
+    features: { users: true, grants: true, create_grants: true, fund_grants: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, payment_methods: true, invoices: true, oidc: true, workspaces: true },
 
     identity: {
       async listUsers() {
@@ -289,6 +296,31 @@ export function createMockProvider(): PaymentProvider {
       // Nothing is paid in the mock: a purchase is credit added at once.
       async purchase({ accountId, credit, operationRef }) {
         return { status: "completed", allocation: topUp(accountId, credit, operationRef) };
+      },
+    },
+
+    // Cards in PymtHouse's shape. The mock has no page of its own: adding one adds a test card at once and
+    // answers the page to come back to, as the provider's page would once the person finished.
+    paymentMethods: {
+      async list(accountId) {
+        return cardsOf(accountId).map((card) => ({ ...card }));
+      },
+      async add(accountId, returnTo) {
+        const cards = cardsOf(accountId);
+        cards.push({ id: id("pm"), brand: "visa", last4: "4242", exp_month: 12, exp_year: new Date().getFullYear() + 3, is_default: cards.length === 0 });
+        return { url: returnTo.success };
+      },
+      async setDefault(accountId, paymentMethodId) {
+        const cards = cardsOf(accountId);
+        must(cards.find((card) => card.id === paymentMethodId), "payment method");
+        for (const card of cards) card.is_default = card.id === paymentMethodId;
+      },
+      async remove(accountId, paymentMethodId) {
+        const cards = cardsOf(accountId);
+        const at = cards.findIndex((card) => card.id === paymentMethodId);
+        must(at >= 0 ? cards[at] : undefined, "payment method");
+        const [gone] = cards.splice(at, 1);
+        if (gone?.is_default && cards[0]) cards[0].is_default = true;
       },
     },
 
