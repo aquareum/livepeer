@@ -176,10 +176,23 @@ export interface ProviderFeatures {
   credit_packs: boolean;
   /** Top-ups of an amount the user chooses. */
   custom_top_up: boolean;
+  /** Cards kept for the person by the provider: listed, added on its hosted page, made the default, removed. */
+  payment_methods: boolean;
   invoices: boolean;
   oidc: boolean;
   /** Shared accounts with members and roles. */
   workspaces: boolean;
+}
+
+/** A card the provider keeps for a person. */
+export interface PaymentMethod {
+  id: string;
+  /** "visa", "mastercard", …; null for a method that isn't a card. */
+  brand: string | null;
+  last4: string | null;
+  exp_month: number | null;
+  exp_year: number | null;
+  is_default: boolean;
 }
 
 /** Where a hosted payment page sends the person back to, paid or not. Absolute URLs. */
@@ -247,6 +260,15 @@ export interface PaymentProvider {
     topUpAllocation(accountId: string, amount: Money, operationRef: string): Promise<Allocation>;
     /** A person buying credit for an account: a credit pack, or an amount of their own. */
     purchase(request: PurchaseRequest): Promise<PurchaseOutcome>;
+  };
+
+  /** The cards an account pays with (`features.payment_methods`). A card is added on the provider's own page. */
+  paymentMethods: {
+    list(accountId: string): Promise<PaymentMethod[]>;
+    /** The provider's page for adding a card, which sends the person back to `returnTo`. */
+    add(accountId: string, returnTo: CheckoutReturn): Promise<{ url: string }>;
+    setDefault(accountId: string, paymentMethodId: string): Promise<void>;
+    remove(accountId: string, paymentMethodId: string): Promise<void>;
   };
 
   plans: {

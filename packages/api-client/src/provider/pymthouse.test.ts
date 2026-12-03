@@ -23,6 +23,15 @@ function fakeClient(): PymthouseClient & { checkouts: unknown[]; mints: string[]
       checkouts.push(input);
       return { checkoutUrl: "https://checkout.stripe.example/cs_test", sessionId: "cs_test", amountUsdMicros: "25000000" };
     },
+    async listPaymentMethods() {
+      return [{ id: "pm_1", type: "card", brand: "visa", last4: "4242", expMonth: 12, expYear: 2030, isDefault: true }];
+    },
+    async createPaymentMethodCheckout(input) {
+      checkouts.push(input);
+      return { checkoutUrl: "https://checkout.stripe.example/cs_setup" };
+    },
+    async setDefaultPaymentMethod() {},
+    async removePaymentMethod() {},
   };
 }
 
@@ -78,6 +87,65 @@ describe("the PymtHouse provider", () => {
     const { provider: p } = provider();
     const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider: p, user: { id: "sub-123", name: "Ada" } });
     expect((await api.buyCreditPack("pck_usd25", "ref-4", RETURN)).data).toEqual({ status: "redirect", url: "https://checkout.stripe.example/cs_test" });
+  });
+});
+
+describe("a person's usage and cards at PymtHouse", () => {
+  it("reads their jobs and what each cost from the router, with their own token, in credits at the balance's rate", async () => {
+    const answers: Record<string, unknown> = {
+      "/v1/jobs": [
+        { id: "j1", app: "anlivepeer/chat/gemma4-26b", state: "succeeded", created_at: "2026-12-03T04:00:00Z" },
+        { id: "j2", app: "image-edit", state: "failed", created_at: "2026-12-03T03:00:00Z" },
+        { id: "j3", app: "image-edit", state: "running", created_at: "2026-12-03T02:00:00Z" },
+      ],
+      "/v1/costs/projections": [
+        { job_id: "j1", status: "observed", fees: { fee_usd: "0.0123" }, billable: { fee_usd: "0.0123" } },
+        { job_id: "j2", status: "observed", fees: { fee_usd: "0.05" }, billable: { fee_usd: "0" } },
+      ],
+      "/v1/costs/summary": {
+        start: "2026-11-03T00:00:00Z",
+        end: "2026-12-03T00:00:00Z",
+        by_class: { delivered: { fee_usd: "0.0123", row_count: 1 }, failed_after_payment: { fee_usd: "0.05", row_count: 1 }, pending: { fee_usd: "9", row_count: 1 } },
+        jobs_with_cost: 2,
+        jobs_pending: 1,
+        by_app: { "image-edit": { failed_after_payment: { fee_usd: "0.05", row_count: 1 } }, "anlivepeer/chat/gemma4-26b": { delivered: { fee_usd: "0.0123", row_count: 1 } } },
+      },
+    };
+    const fetch = vi.fn(async (url: URL | string) => Response.json(answers[new URL(String(url)).pathname]));
+    vi.stubGlobal("fetch", fetch);
+    const { provider: p } = provider();
+    const entries = await p.usage.listUsage({ userId: "sub-123", limit: 3 });
+    expect(entries.map((entry) => [entry.id, entry.app, entry.credits, entry.status])).toEqual([
+      ["j1", "anlivepeer/chat/gemma4-26b", 2, "delivered"],
+      ["j2", "image-edit", 5, "failed_after_payment"],
+      ["j3", "image-edit", 0, "pending"],
+    ]);
+    // A pending fee can still grow, so it isn't counted as spent.
+    expect(await p.usage.getUsageSummary({ userId: "sub-123" })).toEqual({
+      credits: 7,
+      wholesale: { amount: "0.062300", currency: "USD" },
+      jobs: 2,
+      by_app: [
+        { app: "image-edit", credits: 5, jobs: 1 },
+        { app: "anlivepeer/chat/gemma4-26b", credits: 2, jobs: 1 },
+      ],
+    });
+    for (const [, init] of fetch.mock.calls as unknown as Array<[string, RequestInit]>) {
+      expect(new Headers(init.headers).get("authorization")).toBe("Bearer rt_sub-123_1");
+    }
+  });
+
+  it("lists, adds on PymtHouse's page, and changes the person's cards", async () => {
+    const { provider: p, client } = provider();
+    expect(p.features.payment_methods).toBe(true);
+    expect(await p.paymentMethods.list("sub-123")).toEqual([{ id: "pm_1", brand: "visa", last4: "4242", exp_month: 12, exp_year: 2030, is_default: true }]);
+    expect(await p.paymentMethods.add("sub-123", RETURN)).toEqual({ url: "https://checkout.stripe.example/cs_setup" });
+    expect(client.checkouts).toEqual([{ externalUserId: "sub-123", successUrl: RETURN.success, cancelUrl: RETURN.cancel }]);
+  });
+
+  it("shows no sample plans: PymtHouse keeps none for an M4 app yet", async () => {
+    const { provider: p } = provider();
+    expect(p.features).toMatchObject({ plans: false, allowances: false, users: false });
   });
 });
 

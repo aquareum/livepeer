@@ -52,6 +52,11 @@ export const DATA_SOURCES = {
   getAccount: "mock",
   buyCreditPack: "mock",
   buyCredits: "mock",
+  // The provider's: PymtHouse keeps cards for a person; the mock and Batteries keep none.
+  listPaymentMethods: "mock",
+  addPaymentMethod: "mock",
+  setDefaultPaymentMethod: "mock",
+  removePaymentMethod: "mock",
   changePlan: "mock",
   getUsage: "mock",
   listApiKeys: "mock",

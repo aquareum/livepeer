@@ -25,6 +25,7 @@ export { DevicesSettings, type DevicesSettingsProps } from "./settings/devices";
 export { GeneralSettings, type GeneralSettingsProps } from "./settings/general";
 export { PrivacySettings } from "./settings/privacy";
 export { PlanSettings, type PlanSettingsProps } from "./settings/plan";
+export { PaymentMethodsSettings, type PaymentMethodsSettingsProps } from "./settings/payment-methods";
 export { UsageSettings, type UsageSettingsProps } from "./settings/usage";
 export { LiveScreen, type LiveScreenProps } from "./live/live-screen";
 export { StudioHeader, type StudioTab } from "./studio/studio-header";

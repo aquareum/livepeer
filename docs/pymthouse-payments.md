@@ -86,8 +86,23 @@ operation reference for each purchase:
 - `getAllocation(accountId)`: the router's `GET /v1/allowance` with the person's router token.
 - Packs and the top-up range come from the instance config (`payments.pymthouse`). PymtHouse credits what is
   paid, so a pack's credits are its price at the instance's rate.
-- Grants, operator top-ups and provisioning are PymtHouse's, so they are unsupported here. Users, plans, usage
-  and workspaces stay on the mock, in PymtHouse's shape, as on every other instance. Workspaces are off.
+- `usage`: the person's jobs and what each took from their allocation, read from the router with their router
+  token (`GET /v1/jobs`, `GET /v1/costs/projections`, `GET /v1/costs/summary`). A job's credits are its wholesale
+  cost at the instance's rate, the same rate the balance is shown at, so usage and balance agree. Pending costs,
+  which can still grow, are listed but not counted as spent.
+- `paymentMethods`: the person's cards on the app's Stripe account, through PymtHouse's
+  `/api/v1/apps/{app}/users/{person}/payment-methods` (list, a setup-only Checkout to add one, make default,
+  remove). Adding a card charges nothing; buying credit still pays on a top-up Checkout.
+- Grants, operator top-ups and provisioning are PymtHouse's, so they are unsupported here.
+- Plans, allowances and users are off (`features`), so no sample plan is shown. Identity and workspaces stay on
+  the mock, in PymtHouse's shape, as on every other instance; workspaces are off.
+
+### What PymtHouse's Builder API doesn't give an M4 app yet
+
+PymtHouse's subscription, allowance, `usage/balance`, `billing/wallet` balance and `billing/state` reads all come
+from OpenMeter and don't see the M4 allocation, so this app reads none of them: the balance and usage come from
+the router instead. Subscriptions and plan changes, invoices for top-ups, and automatic top-ups for M4 apps wait
+on PymtHouse.
 
 Configuration (`.env.example`):
 

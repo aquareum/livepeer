@@ -45,6 +45,18 @@ describe("credits and plans", () => {
     await expect(api.buyCredits({ amount: "37.00", currency: "USD" }, crypto.randomUUID(), RETURN)).rejects.toThrow();
   });
 
+  it("keeps the person's cards: added on the provider's page, made the default, removed", async () => {
+    const api = client();
+    expect((await api.listPaymentMethods()).data).toEqual([]);
+    expect((await api.addPaymentMethod(RETURN)).data).toEqual({ url: RETURN.success });
+    await api.addPaymentMethod(RETURN);
+    const [first, second] = (await api.listPaymentMethods()).data;
+    expect([first?.is_default, second?.is_default]).toEqual([true, false]);
+    expect((await api.setDefaultPaymentMethod(second!.id)).data.map((card) => card.is_default)).toEqual([false, true]);
+    const left = (await api.removePaymentMethod(second!.id)).data;
+    expect(left.map((card) => [card.id, card.is_default])).toEqual([[first!.id, true]]);
+  });
+
   it("changes and cancels a plan", async () => {
     const api = client();
     expect((await api.getAccount()).data.plan).toBeNull();

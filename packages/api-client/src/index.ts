@@ -49,6 +49,7 @@ import {
   topUpCredits,
   UnsupportedByProvider,
   type CheckoutReturn,
+  type PaymentMethod,
   type CreditPack,
   type MarkupRule,
   type Money,
@@ -255,6 +256,13 @@ export interface ApiClient {
   buyCreditPack(packId: string, operationRef: string, returnTo: CheckoutReturn): Promise<Sourced<PurchaseResult>>;
   /** A one-off top-up of an amount the user chooses, within the operator's limits. Bought once per `operationRef`. */
   buyCredits(amount: Money, operationRef: string, returnTo: CheckoutReturn): Promise<Sourced<PurchaseResult>>;
+  /** The cards the current account pays with, where the provider keeps them (`features.payment_methods`). */
+  listPaymentMethods(): Promise<Sourced<PaymentMethod[]>>;
+  /** The provider's page for adding a card; it sends the person back to `returnTo`. Nothing is charged. */
+  addPaymentMethod(returnTo: CheckoutReturn): Promise<Sourced<{ url: string }>>;
+  /** Makes a card the default, and answers the cards as they now are. */
+  setDefaultPaymentMethod(paymentMethodId: string): Promise<Sourced<PaymentMethod[]>>;
+  removePaymentMethod(paymentMethodId: string): Promise<Sourced<PaymentMethod[]>>;
   changePlan(planId: string | null): Promise<Sourced<Plan | null>>;
   getUsage(): Promise<Sourced<Usage>>;
 
@@ -941,6 +949,24 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const credits = topUpCredits(value, packs, pricing.creditsPerUsd);
       return purchase({ amount: value.toFixed(2), currency: amount.currency }, { amount: (credits / pricing.creditsPerUsd).toFixed(2), currency: amount.currency }, operationRef, returnTo);
     },
+    async listPaymentMethods() {
+      await allow("manage_billing");
+      return { data: await provider.paymentMethods.list(accountId), source: providerSource };
+    },
+    async addPaymentMethod(returnTo) {
+      await allow("manage_billing");
+      return { data: await provider.paymentMethods.add(accountId, returnTo), source: providerSource };
+    },
+    async setDefaultPaymentMethod(paymentMethodId) {
+      await allow("manage_billing");
+      await provider.paymentMethods.setDefault(accountId, paymentMethodId);
+      return { data: await provider.paymentMethods.list(accountId), source: providerSource };
+    },
+    async removePaymentMethod(paymentMethodId) {
+      await allow("manage_billing");
+      await provider.paymentMethods.remove(accountId, paymentMethodId);
+      return { data: await provider.paymentMethods.list(accountId), source: providerSource };
+    },
     async changePlan(planId) {
       await allow("manage_billing");
       await latency(400, 700);
@@ -951,7 +977,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // In a workspace, a member sees what they used themselves; owners and admins see all of it.
       const filter = { userId: accountId, ...(workspaceId && !can(await role(), "view_all_usage") ? { memberId: user.id } : {}) };
       const [summary, entries] = await Promise.all([provider.usage.getUsageSummary(filter), provider.usage.listUsage({ ...filter, limit: 25 })]);
-      return mock({ summary, entries });
+      return { data: { summary, entries }, source: providerSource };
     },
 
     async listApiKeys() {

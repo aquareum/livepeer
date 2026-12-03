@@ -11,6 +11,7 @@ import type {
   Conversation,
   CreatedApiKey,
   CreditBalance,
+  PaymentMethod,
   PurchaseResult,
   Generation,
   GenerationRequest,
@@ -240,6 +241,24 @@ export async function buyCreditPackAction(packId: string, operationRef: string):
 
 export async function buyCreditsAction(amount: Money, operationRef: string): Promise<PurchaseResult> {
   return purchased((await client()).buyCredits(amount, checkedRef(operationRef), await checkoutReturn()));
+}
+
+/** The cards the person pays with, where the provider keeps them. */
+export async function listPaymentMethodsAction(): Promise<PaymentMethod[]> {
+  return (await (await client()).listPaymentMethods()).data;
+}
+
+/** The provider's page for adding a card. The plan page goes there; it sends the person back with `?card=`. */
+export async function addPaymentMethodAction(): Promise<{ url: string }> {
+  return (await (await client()).addPaymentMethod(await checkoutReturn("card"))).data;
+}
+
+export async function setDefaultPaymentMethodAction(id: string): Promise<PaymentMethod[]> {
+  return (await (await client()).setDefaultPaymentMethod(id)).data;
+}
+
+export async function removePaymentMethodAction(id: string): Promise<PaymentMethod[]> {
+  return (await (await client()).removePaymentMethod(id)).data;
 }
 
 /** The balance again, for the plan page while credit paid for elsewhere is on its way. */

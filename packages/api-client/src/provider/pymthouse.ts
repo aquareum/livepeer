@@ -1,6 +1,6 @@
-import { readAllowance } from "../live/engine";
+import { listJobsLive, readAllowance, readCostProjections, readCostSummary, type ClassFees, type CostSummaryLive, type JobCost } from "../live/engine";
 import { createPymthouseClient, type PymthouseClient, type PymthouseConfig, type RouterTokens } from "./pymthouse-client";
-import { UnsupportedByProvider, type Allocation, type CreditPack, type Money, type PaymentProvider, type TopUpRange } from "./types";
+import { UnsupportedByProvider, type Allocation, type CreditPack, type Money, type PaymentProvider, type TopUpRange, type UsageEntry, type UsageSummary } from "./types";
 
 /** What the instance sells through PymtHouse, from its config. Amounts in USD. */
 export interface PymthouseCatalogue {
@@ -16,7 +16,21 @@ const PYMTHOUSE_MIN_USD = 1;
 const PYMTHOUSE_MAX_USD = 10_000;
 const usd = (value: number): Money => ({ amount: value.toFixed(2), currency: "USD" });
 const ZERO = usd(0);
+/** Wholesale amounts are fractions of a cent: kept to six places, as the engine prices them. */
+const usd6 = (value: number): Money => ({ amount: value.toFixed(6), currency: "USD" });
 const money = (value: { amount: string; currency: string } | null): Money => value ?? ZERO;
+
+/** The cost classes the allocation was charged for: everything but `pending`, which can still grow. */
+const CHARGED = ["delivered", "failed_after_payment", "uncertain"] as const;
+const usdOf = (fees: Partial<Record<string, ClassFees>>): number => CHARGED.reduce((sum, name) => sum + Number(fees[name]?.fee_usd ?? 0), 0);
+
+/** What one job cost the person, and how that cost stands. */
+function usageStatus(cost: JobCost | undefined): UsageEntry["status"] {
+  if (!cost || cost.status === "none" || cost.status === "pending") return "pending";
+  const billable = Number(cost.billable?.fee_usd ?? 0);
+  const fees = Number(cost.fees.fee_usd ?? 0);
+  return fees > 0 && billable === 0 ? "failed_after_payment" : "delivered";
+}
 
 /**
  * PymtHouse as the payment front door of an M4 clearinghouse (docs/pymthouse-payments.md). A person's money
@@ -60,8 +74,13 @@ export function createPymthouseProvider(options: {
     ? { enabled: true, min: usd(Math.max(PYMTHOUSE_MIN_USD, catalogue.topUp.minUsd)), max: usd(Math.min(PYMTHOUSE_MAX_USD, catalogue.topUp.maxUsd)) }
     : { enabled: false, min: ZERO, max: ZERO };
 
+  const asPerson = async (accountId: string) => ({ url: router.url, token: await tokens.tokenFor(accountId) });
+  // The allocation is debited at wholesale, and the balance is shown at the instance's rate without a markup,
+  // so usage is shown the same way: a job's credits are what it took from the balance.
+  const creditsOf = (usd: number): number => Math.max(0, Math.ceil(usd * catalogue.creditsPerUsd - 1e-9));
+
   const allocationOf = async (accountId: string): Promise<Allocation | null> => {
-    const allowance = await readAllowance({ url: router.url, token: await tokens.tokenFor(accountId) });
+    const allowance = await readAllowance(await asPerson(accountId));
     if (!allowance) return null;
     return {
       id: allowance.allocation_id,
@@ -79,7 +98,9 @@ export function createPymthouseProvider(options: {
     id: "pymthouse",
     name: "PymtHouse",
     // No workspaces: PymtHouse pays into one person's allocation, and a workspace is only the mock's.
-    features: { ...pending.features, grants: false, create_grants: false, fund_grants: false, credit_packs: packs.length > 0, custom_top_up: range.enabled, workspaces: false },
+    // PymtHouse keeps no plans, allowances or users for an M4 app yet (its subscriptions and balances are
+    // OpenMeter's), so none are shown rather than the mock's sample ones.
+    features: { ...pending.features, users: false, grants: false, create_grants: false, fund_grants: false, plans: false, allowances: false, invoices: false, credit_packs: packs.length > 0, custom_top_up: range.enabled, payment_methods: true, workspaces: false },
 
     identity: pending.identity,
 
@@ -106,6 +127,29 @@ export function createPymthouseProvider(options: {
       },
     },
 
+    // Cards are kept on the app's Stripe account for the person, by PymtHouse; a top-up still pays on Checkout.
+    paymentMethods: {
+      async list(accountId) {
+        return (await pymthouse.listPaymentMethods(accountId)).map((card) => ({
+          id: card.id,
+          brand: card.brand,
+          last4: card.last4,
+          exp_month: card.expMonth,
+          exp_year: card.expYear,
+          is_default: card.isDefault,
+        }));
+      },
+      async add(accountId, returnTo) {
+        return { url: (await pymthouse.createPaymentMethodCheckout({ externalUserId: accountId, successUrl: returnTo.success, cancelUrl: returnTo.cancel })).checkoutUrl };
+      },
+      async setDefault(accountId, id) {
+        await pymthouse.setDefaultPaymentMethod(accountId, id);
+      },
+      async remove(accountId, id) {
+        await pymthouse.removePaymentMethod(accountId, id);
+      },
+    },
+
     plans: {
       ...pending.plans,
       async listCreditPacks() {
@@ -119,7 +163,35 @@ export function createPymthouseProvider(options: {
       updateTopUpRange: unsupported("a top-up range set from the console (set payments.pymthouse.topUp in the instance config)"),
     },
 
-    usage: pending.usage,
+    // A person's usage is their jobs at the router, read with their own token: the router ran them and knows
+    // what each one took from their allocation.
+    usage: {
+      async listUsage({ userId, limit = 25 }) {
+        if (!userId) return [];
+        const engine = await asPerson(userId);
+        const [jobs, costs] = await Promise.all([listJobsLive(engine, limit), readCostProjections(engine, limit)]);
+        const costOf = new Map(costs.map((cost) => [cost.job_id, cost]));
+        return jobs.map((job): UsageEntry => {
+          const cost = costOf.get(job.id);
+          const usd = Number(cost?.fees.fee_usd ?? 0);
+          return { id: job.id, user_id: userId, member_id: userId, key_id: null, app: job.app, wholesale: usd6(usd), credits: creditsOf(usd), status: usageStatus(cost), created_at: job.created_at };
+        });
+      },
+      async getUsageSummary({ userId }) {
+        if (!userId) return { credits: 0, wholesale: ZERO, jobs: 0, by_app: [] };
+        const summary: CostSummaryLive = await readCostSummary(await asPerson(userId));
+        const usd = usdOf(summary.by_class);
+        const byApp: UsageSummary["by_app"] = Object.entries(summary.by_app)
+          // The summary counts an app's costed attempts, not its jobs: the same number but for a job that failed over.
+          .map(([app, fees]) => ({ app, credits: creditsOf(usdOf(fees)), jobs: CHARGED.reduce((sum, name) => sum + (fees[name]?.row_count ?? 0), 0) }))
+          .sort((a, b) => b.credits - a.credits);
+        return { credits: creditsOf(usd), wholesale: usd6(usd), jobs: summary.jobs_with_cost, by_app: byApp };
+      },
+      // Workspaces are off: every account is one person.
+      async getUsageByMember() {
+        return [];
+      },
+    },
     workspaces: pending.workspaces,
   };
 }
