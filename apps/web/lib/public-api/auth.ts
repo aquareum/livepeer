@@ -10,11 +10,11 @@ import { alerts } from "../alerts";
 import { allowApiKey, forgetApiKeys, holdApiKeys, nameBehindKey } from "../api-keys";
 import { apiFor, workspaceOf } from "../api";
 import { mayChange } from "../auth/fresh";
-import { unseal } from "../auth/seal";
-import { SESSION_COOKIE, current, readSessionValue, sessionSecret } from "../auth/session";
+import { SESSION_COOKIE, current, readSessionValue } from "../auth/session";
 import { browserSessions } from "../browser-sessions";
-import { builderAccess, forgetBuilderKey, keptBuilderKey, newAccounts } from "../builder-keys";
+import { builderAccess, newAccounts } from "../builder-keys";
 import { devices, mobileEnabled } from "../devices";
+import { engineCredentials } from "../engine-credentials";
 import { DEVICE_TOKEN_PREFIX } from "../devices/sessions";
 import { env } from "../env";
 import { buildOperatorClient, buildReaderClient, operatorRoleOf } from "../operator/client";
@@ -99,9 +99,8 @@ export async function authenticate(request: NextRequest): Promise<Caller | null>
       // The app works in the account the device session names, if the person still belongs to it.
       const workspaceId = await workspaceOf({ userId: device.userId, workspaceId: device.workspaceId ?? null });
       // Always `operator: null`, whatever the role: a user's device session never does operator work.
-      // The phone never holds the person's engine key: it is kept sealed with the session, and opened here.
-      const builderKey = device.builderKey ? unseal<string>(device.builderKey, sessionSecret()) : null;
-      return { via: "device", client: await apiFor(user, "offered", workspaceId, false, builderKey), operator: null, operatorRole: null, account: { user, role: device.role ?? "user", deviceId: device.id }, operatorDevice: null };
+      // The phone never holds the person's engine credential: the server looks it up for them (`engineCredentials`).
+      return { via: "device", client: await apiFor(user, "offered", workspaceId, false, true), operator: null, operatorRole: null, account: { user, role: device.role ?? "user", deviceId: device.id }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
@@ -109,9 +108,9 @@ export async function authenticate(request: NextRequest): Promise<Caller | null>
     if (key.user_id) {
       if (!allowApiKey(key.id)) throw new ApiError(429, "Too many requests with this key. Wait a minute.", "rate_limited");
       // The key acts as the person who made it, in their own account, and what it runs is paid for with the
-      // engine key the instance keeps for them. `account` stays null: a key manages nothing about the account.
+      // engine credential looked up for them (`engineCredentials`). `account` stays null: a key manages nothing about the account.
       const user = { id: key.user_id, name: await nameBehindKey(key.user_id) };
-      return { via: "api_key", client: await apiFor(user, "offered", null, false, await keptBuilderKey(key.user_id), key.id), operator: null, operatorRole: null, account: null, operatorDevice: null };
+      return { via: "api_key", client: await apiFor(user, "offered", null, false, true, key.id), operator: null, operatorRole: null, account: null, operatorDevice: null };
     }
     // Mock-only: no person stands behind a key. A workspace's key works in that workspace: its credit, its library.
     return { via: "api_key", client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null), operator: null, operatorRole: null, account: null, operatorDevice: null };
@@ -124,7 +123,7 @@ export async function authenticate(request: NextRequest): Promise<Caller | null>
   return {
     via: "browser",
     // As the web's own pages do: the account the session is working in.
-    client: await apiFor(user, "offered", await workspaceOf(session), false, session.builderKey),
+    client: await apiFor(user, "offered", await workspaceOf(session), false, true),
     operator: role ? await clientFor(role) : null,
     operatorRole: role,
     account: { user, role: session.role, deviceId: null, browserId: session.id },
@@ -141,5 +140,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), forgetBuilderKey, browsers: browserSessions(), holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
+  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), forgetEngineCredential: async (userId) => (await engineCredentials()).forget(userId), browsers: browserSessions(), holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }

@@ -24,6 +24,7 @@ export const deviceSessions = pgTable(
     role: text("role", { enum: ["user", "operator"] }).notNull(),
     deviceName: text("device_name").notNull(),
     platform: text("platform", { enum: ["ios", "android"] }).notNull(),
+    /** Unwritten since engine credentials are looked up by person (docs/pymthouse-payments.md). Kept one release for a rollback, then dropped. */
     builderKeySealed: text("builder_key_sealed"),
     /** The person's name and email as the provider gave them at sign-in. */
     identitySealed: text("identity_sealed").notNull(),
@@ -35,8 +36,9 @@ export const deviceSessions = pgTable(
 );
 
 /**
- * A browser, signed in on the web. The cookie holds a token and nothing else: who it is, what they may do and
- * their engine key are here, so a session can be ended from the server.
+ * A browser, signed in on the web. The cookie holds a token and nothing else: who it is and what they may do
+ * are here, so a session can be ended from the server. No engine credential is kept: one is looked up by the
+ * person's id whenever they spend (`engineCredentials`).
  */
 export const browserSessions = pgTable(
   "browser_sessions",
@@ -49,6 +51,7 @@ export const browserSessions = pgTable(
     role: text("role", { enum: ["user", "operator"] }).notNull(),
     /** On whose word they are an operator. Null for a user. */
     operatorSource: text("operator_source", { enum: ["claim", "grant"] }),
+    /** Unwritten since engine credentials are looked up by person (docs/pymthouse-payments.md). Kept one release for a rollback, then dropped. */
     builderKeySealed: text("builder_key_sealed"),
     /** The person's name and email as the provider gave them at sign-in. */
     identitySealed: text("identity_sealed").notNull(),
@@ -93,6 +96,7 @@ export const deviceSignInCodes = pgTable(
     platform: text("platform", { enum: ["ios", "android"] }).notNull(),
     userId: text("user_id").notNull(),
     role: text("role", { enum: ["user", "operator"] }).notNull(),
+    /** Unwritten since engine credentials are looked up by person (docs/pymthouse-payments.md). Kept one release for a rollback, then dropped. */
     builderKeySealed: text("builder_key_sealed"),
     identitySealed: text("identity_sealed").notNull(),
     expiresAt: time("expires_at").notNull(),

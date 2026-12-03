@@ -188,7 +188,7 @@ function engine(apps: string[], answer = "none") {
   return jobs;
 }
 
-const live = { engine: { url: "https://engine.example" }, builderKey: "lpk_test_builder", env: {}, describeApps: async (apps: string[]) => apps.map((app) => ({ app, model: "qwen3.8-27b", context_tokens: 4096 })) };
+const live = { engine: { url: "https://engine.example" }, engineToken: "lpk_test_builder", env: {}, describeApps: async (apps: string[]) => apps.map((app) => ({ app, model: "qwen3.8-27b", context_tokens: 4096 })) };
 /** An instance's own model, standing in: three numbers a text. */
 const embedder = { model: "tiny-3", dimensions: 3, embed: vi.fn(async (texts: ReadonlyArray<string>) => texts.map((_, index) => (index === 0 ? [3, -4, 0] : [0, 0, 5]))) };
 const window = [said("user", "I prefer handheld shots in natural light."), said("agent", "Noted.")];

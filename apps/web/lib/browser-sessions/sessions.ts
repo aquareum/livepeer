@@ -4,7 +4,6 @@ import { createHmac, randomBytes } from "node:crypto";
 
 import type { BrowserSession } from "@livepeer/api-client";
 
-import { seal, unseal } from "../auth/seal";
 import type { Identity, Session } from "../auth/types";
 import type { BrowserRecord, BrowserSessionStore } from "./store";
 
@@ -24,7 +23,7 @@ const DAY_MS = 86_400_000;
 
 export interface BrowserSessions {
   /** A new session for someone who has just signed in. Answers the token for their cookie, which is kept nowhere else. */
-  start(input: { identity: Identity; operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null; userAgent?: string | null }): Promise<{ token: string; session: Session }>;
+  start(input: { identity: Identity; operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; userAgent?: string | null }): Promise<{ token: string; session: Session }>;
   /** The session a token opens, if it still stands. Marks it used. */
   find(token: string): Promise<Session | null>;
   /** Keeps a change to the person's standing or the account they work in. False when the session has ended. */
@@ -80,13 +79,12 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
     ...(record.role === "operator" && record.operatorSource ? { operatorSource: record.operatorSource } : {}),
     authenticatedAt: record.authenticatedAt ? Math.floor(Date.parse(record.authenticatedAt) / 1000) : null,
     startedAt: Math.floor(Date.parse(record.createdAt) / 1000),
-    builderKey: record.builderKey ? unseal<string>(record.builderKey, secret) : null,
     workspaceId: record.workspaceId,
     expiresAt: Math.floor(endOf(record) / 1000),
   });
 
   return {
-    async start({ identity, operatorSource, authenticatedAt, builderKey, userAgent }) {
+    async start({ identity, operatorSource, authenticatedAt, userAgent }) {
       // What has lapsed goes whenever someone signs in, so nothing has to run between requests for it.
       await sweep();
       const token = `${BROWSER_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -100,7 +98,6 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
         email: identity.email,
         role: identity.role,
         operatorSource: identity.role === "operator" ? (operatorSource ?? null) : null,
-        builderKey: builderKey ? seal(builderKey, secret) : null,
         workspaceId: null,
         authenticatedAt: typeof authenticatedAt === "number" ? new Date(authenticatedAt * 1000).toISOString() : null,
         createdAt: stamp,

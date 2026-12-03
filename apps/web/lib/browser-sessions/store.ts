@@ -12,8 +12,6 @@ export interface BrowserRecord {
   role: "user" | "operator";
   /** On whose word they are an operator: the identity provider's (`claim`) or this instance's team list (`grant`). Null for a user. */
   operatorSource: "claim" | "grant" | null;
-  /** The person's builder key, sealed with SESSION_SECRET. It never travels in the cookie. */
-  builderKey: string | null;
   /** The workspace the person is working in, or null for their personal account. Only a pointer. */
   workspaceId: string | null;
   /** When the provider says they actually signed in. Null when it didn't say. */

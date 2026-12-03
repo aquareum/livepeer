@@ -56,7 +56,7 @@ const forgetApiKeys = vi.fn(async () => {});
 const forgetInvitation = vi.fn(async () => {});
 const holdCharacters = vi.fn(async () => {});
 const browsers = browserSessions(postgresBrowserSessionStore(testDatabase(), TEST_SECRET), TEST_SECRET);
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, browsers, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetEngineCredential: async () => {}, browsers, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -158,7 +158,7 @@ describe("public API operations", () => {
 
   it("lists the person's browsers and signs them out, one or all but the one asking", async () => {
     const run = (account: Account | null, name: string, input: Record<string, unknown> = {}) => runOperation(OPERATIONS.find((operation) => operation.name === name)!, { ...base, via: account ? "browser" : "api_key", account }, input, null);
-    const [here, there, sams] = [await browsers.start({ identity: priyaIdentity, builderKey: null, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/142.0.0.0 Safari/537.36" }), await browsers.start({ identity: priyaIdentity, builderKey: null }), await browsers.start({ identity: { ...priyaIdentity, userId: "usr_demo_sam" }, builderKey: null })];
+    const [here, there, sams] = [await browsers.start({ identity: priyaIdentity, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/142.0.0.0 Safari/537.36" }), await browsers.start({ identity: priyaIdentity }), await browsers.start({ identity: { ...priyaIdentity, userId: "usr_demo_sam" } })];
     const priya: Account = { user: { id: "usr_demo_priya", name: "Priya", email: null }, role: "user", deviceId: null, browserId: here.session.id };
 
     // An API key is nobody's browser, and manages nothing about the account.
@@ -171,7 +171,7 @@ describe("public API operations", () => {
     await expect(run(priya, "revoke_browser_session", { id: sams.session.id })).rejects.toMatchObject({ status: 404 });
     expect(await run(priya, "revoke_browser_session", { id: there.session.id })).toEqual({ deleted: true });
     expect(await run(priya, "revoke_other_browser_sessions")).toEqual({ deleted: false });
-    await browsers.start({ identity: priyaIdentity, builderKey: null });
+    await browsers.start({ identity: priyaIdentity });
     expect(await run(priya, "revoke_other_browser_sessions")).toEqual({ deleted: true });
     expect(await run(priya, "list_browser_sessions")).toMatchObject([{ id: here.session.id, current: true }]);
     expect(await browsers.find(sams.token)).not.toBeNull();

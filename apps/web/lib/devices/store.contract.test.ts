@@ -12,8 +12,8 @@ const SECRET = "s".repeat(32);
 const T0 = Date.parse("2026-11-20T09:00:00Z");
 const at = (ms: number) => new Date(T0 + ms).toISOString();
 
-const code = (extra: Partial<PendingCode> = {}): PendingCode => ({ codeHash: "code-1", challenge: "challenge", platform: "ios", userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", builderKey: "sealed-builder-key", expiresAt: T0 + 60_000, ...extra });
-const session = (extra: Partial<DeviceRecord> = {}): DeviceRecord => ({ id: "dev_1", tokenHash: "token-1", userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", deviceName: "Adam's iPhone", platform: "ios", builderKey: null, createdAt: at(0), lastUsedAt: at(0), ...extra });
+const code = (extra: Partial<PendingCode> = {}): PendingCode => ({ codeHash: "code-1", challenge: "challenge", platform: "ios", userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", expiresAt: T0 + 60_000, ...extra });
+const session = (extra: Partial<DeviceRecord> = {}): DeviceRecord => ({ id: "dev_1", tokenHash: "token-1", userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", deviceName: "Adam's iPhone", platform: "ios", createdAt: at(0), lastUsedAt: at(0), ...extra });
 
 /** Both implementations, opened the same way, so one set of tests holds them to one contract. */
 interface Opened {
@@ -69,7 +69,7 @@ describe.each(implementations)("the device session store over %s", (_kind, open)
     await opened.store.createSession(session({ id: "dev_3", tokenHash: "token-3", userId: "usr_rae", name: "Rae Lindqvist", email: null }));
 
     expect(await opened.store.findByTokenHash("token-nobody-has")).toBeNull();
-    expect(await opened.store.findByTokenHash("token-1")).toMatchObject({ id: "dev_1", userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", deviceName: "Adam's iPhone", platform: "ios", builderKey: null, createdAt: at(0), lastUsedAt: at(0) });
+    expect(await opened.store.findByTokenHash("token-1")).toMatchObject({ id: "dev_1", userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", deviceName: "Adam's iPhone", platform: "ios", createdAt: at(0), lastUsedAt: at(0) });
     expect(await opened.store.findByTokenHash("token-3")).toMatchObject({ name: "Rae Lindqvist", email: null });
     expect((await opened.store.listForUser("usr_adam")).map((entry) => entry.id).sort()).toEqual(["dev_1", "dev_2"]);
     expect(await opened.store.listForUser("usr_nobody")).toEqual([]);
@@ -122,7 +122,7 @@ describe.each(implementations)("the device session store over %s", (_kind, open)
     const { createHash } = await import("node:crypto");
     const challenge = createHash("sha256").update(verifier).digest("base64url");
 
-    const handoff = await sessions.issueCode({ identity, builderKey: null, challenge, platform: "ios" });
+    const handoff = await sessions.issueCode({ identity, challenge, platform: "ios" });
     const redeemed = await Promise.all([1, 2].map(() => sessions.redeemCode({ code: handoff, verifier, deviceName: "Adam's iPhone", platform: "ios" })));
     const issued = redeemed.filter((entry) => entry !== null);
     expect(issued).toHaveLength(1);

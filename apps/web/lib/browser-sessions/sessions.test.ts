@@ -24,25 +24,25 @@ function open() {
 describe("browser sessions", () => {
   it("opens for the token it handed out, and for nothing else", async () => {
     const { sessions } = open();
-    const { token, session } = await sessions.start({ identity: adam, authenticatedAt: T0 / 1000, builderKey: "lpk_adams_own_key" });
+    const { token, session } = await sessions.start({ identity: adam, authenticatedAt: T0 / 1000 });
     expect(token.startsWith(BROWSER_TOKEN_PREFIX)).toBe(true);
     expect(await sessions.find(token)).toEqual(session);
-    expect(session).toMatchObject({ userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", builderKey: "lpk_adams_own_key", authenticatedAt: T0 / 1000, startedAt: T0 / 1000, workspaceId: null });
+    expect(session).toMatchObject({ userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", authenticatedAt: T0 / 1000, startedAt: T0 / 1000, workspaceId: null });
     expect(session).not.toHaveProperty("operatorSource");
     expect(await sessions.find(`${BROWSER_TOKEN_PREFIX}a-token-nobody-was-given`)).toBeNull();
     expect(await sessions.find("a-cookie-sealed-the-old-way")).toBeNull();
   });
 
-  it("keeps neither the token, the engine key, the name nor the email where a copy of the database could read them", async () => {
+  it("keeps neither the token, the name nor the email where a copy of the database could read them", async () => {
     const { sessions } = open();
-    const { token } = await sessions.start({ identity: adam, builderKey: "lpk_adams_own_key" });
+    const { token } = await sessions.start({ identity: adam });
     const kept = await everythingKept();
-    for (const secretThing of [token, "lpk_adams_own_key", "Adam Soffer", "adam@example.test"]) expect(kept).not.toContain(secretThing);
+    for (const secretThing of [token, "Adam Soffer", "adam@example.test"]) expect(kept).not.toContain(secretThing);
   });
 
   it("lasts for as long as it is used, and ends after thirty days without", async () => {
     const { clock, sessions } = open();
-    const { token } = await sessions.start({ identity: adam, builderKey: null });
+    const { token } = await sessions.start({ identity: adam });
     // Used every three weeks for a year: never signed out.
     for (let visit = 0; visit < 17; visit += 1) {
       clock.now += 21 * DAY;
@@ -58,7 +58,7 @@ describe("browser sessions", () => {
 
   it("writes when it was last used at most once an hour", async () => {
     const { clock, sessions } = open();
-    const { token } = await sessions.start({ identity: adam, builderKey: null });
+    const { token } = await sessions.start({ identity: adam });
     const lastUsed = async () => new Date((await rowsOf<{ last_used_at: string }>("browser_sessions"))[0]!.last_used_at).getTime();
     clock.now += 59 * 60_000;
     await sessions.find(token);
@@ -70,8 +70,8 @@ describe("browser sessions", () => {
 
   it("ends an operator's session on the provider's word thirty days after sign-in, however much it is used", async () => {
     const { clock, sessions } = open();
-    const vouched = await sessions.start({ identity: sam, operatorSource: "claim", builderKey: null });
-    const granted = await sessions.start({ identity: { ...adam, role: "operator" }, operatorSource: "grant", builderKey: null });
+    const vouched = await sessions.start({ identity: sam, operatorSource: "claim" });
+    const granted = await sessions.start({ identity: { ...adam, role: "operator" }, operatorSource: "grant" });
     expect(vouched.session).toMatchObject({ role: "operator", operatorSource: "claim" });
     for (let day = 1; day < VOUCHED_DAYS; day += 1) {
       clock.now += DAY;
@@ -86,7 +86,7 @@ describe("browser sessions", () => {
 
   it("keeps a change to the person's standing and the account they work in", async () => {
     const { sessions } = open();
-    const { token, session } = await sessions.start({ identity: adam, builderKey: null });
+    const { token, session } = await sessions.start({ identity: adam });
     expect(await sessions.save({ ...session, role: "operator", operatorSource: "grant", workspaceId: "wsp_studio" })).toBe(true);
     expect(await sessions.find(token)).toMatchObject({ role: "operator", operatorSource: "grant", workspaceId: "wsp_studio" });
     expect(await sessions.save({ ...session, role: "user", operatorSource: "grant", workspaceId: null })).toBe(true);
@@ -97,10 +97,10 @@ describe("browser sessions", () => {
 
   it("ends one browser's session, or every one a person has, at once", async () => {
     const { sessions } = open();
-    const laptop = await sessions.start({ identity: adam, builderKey: null });
-    const desktop = await sessions.start({ identity: adam, builderKey: null });
-    const tablet = await sessions.start({ identity: adam, builderKey: null });
-    const someoneElse = await sessions.start({ identity: sam, builderKey: null });
+    const laptop = await sessions.start({ identity: adam });
+    const desktop = await sessions.start({ identity: adam });
+    const tablet = await sessions.start({ identity: adam });
+    const someoneElse = await sessions.start({ identity: sam });
 
     await sessions.end(laptop.token);
     expect(await sessions.find(laptop.token)).toBeNull();
@@ -115,26 +115,26 @@ describe("browser sessions", () => {
 
   it("opens nothing once the session secret has changed", async () => {
     const { sessions } = open();
-    const { token } = await sessions.start({ identity: adam, builderKey: null });
+    const { token } = await sessions.start({ identity: adam });
     const rotated = browserSessions(postgresBrowserSessionStore(testDatabase(), "t".repeat(32)), "t".repeat(32), () => T0);
     expect(await rotated.find(token)).toBeNull();
   });
 
   it("drops what has lapsed whenever someone signs in", async () => {
     const { clock, sessions } = open();
-    await sessions.start({ identity: adam, builderKey: null });
-    await sessions.start({ identity: sam, operatorSource: "claim", builderKey: null });
+    await sessions.start({ identity: adam });
+    await sessions.start({ identity: sam, operatorSource: "claim" });
     clock.now += (IDLE_DAYS + 1) * DAY;
-    await sessions.start({ identity: adam, builderKey: null });
+    await sessions.start({ identity: adam });
     expect(await rowsOf("browser_sessions")).toHaveLength(1);
   });
 
   it("lists a person's browsers, most recently used first, marking the one asking and leaving out what has lapsed", async () => {
     const { clock, sessions } = open();
-    const laptop = await sessions.start({ identity: adam, builderKey: null, userAgent: CHROME_MAC });
+    const laptop = await sessions.start({ identity: adam, userAgent: CHROME_MAC });
     clock.now += 10 * DAY;
-    const phone = await sessions.start({ identity: adam, builderKey: null, userAgent: SAFARI_IPHONE });
-    await sessions.start({ identity: sam, builderKey: null, userAgent: CHROME_MAC });
+    const phone = await sessions.start({ identity: adam, userAgent: SAFARI_IPHONE });
+    await sessions.start({ identity: sam, userAgent: CHROME_MAC });
     clock.now += 5 * DAY;
     await sessions.find(laptop.token);
 
@@ -151,8 +151,8 @@ describe("browser sessions", () => {
 
   it("signs out one of a person's browsers, and never someone else's", async () => {
     const { sessions } = open();
-    const laptop = await sessions.start({ identity: adam, builderKey: null });
-    const sams = await sessions.start({ identity: sam, builderKey: null });
+    const laptop = await sessions.start({ identity: adam });
+    const sams = await sessions.start({ identity: sam });
     expect(await sessions.revoke("usr_demo_adam", sams.session.id)).toBe(false);
     expect(await sessions.revoke("usr_demo_adam", "web_nothing")).toBe(false);
     expect(await sessions.find(sams.token)).not.toBeNull();
@@ -162,8 +162,8 @@ describe("browser sessions", () => {
 
   it("signs a person out everywhere else, keeping the browser that asked", async () => {
     const { sessions } = open();
-    const here = await sessions.start({ identity: adam, builderKey: null });
-    const [second, third, sams] = [await sessions.start({ identity: adam, builderKey: null }), await sessions.start({ identity: adam, builderKey: null }), await sessions.start({ identity: sam, builderKey: null })];
+    const here = await sessions.start({ identity: adam });
+    const [second, third, sams] = [await sessions.start({ identity: adam }), await sessions.start({ identity: adam }), await sessions.start({ identity: sam })];
     expect(await sessions.revokeOthers("usr_demo_adam", here.session.id)).toBe(2);
     expect(await sessions.find(here.token)).not.toBeNull();
     expect(await sessions.find(second.token)).toBeNull();

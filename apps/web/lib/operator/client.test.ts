@@ -15,7 +15,7 @@ useTestDatabase();
 beforeEach(emptyDatabase);
 
 const hoursAgo = (hours: number) => Math.floor(Date.now() / 1000) - hours * 3600;
-const sam = (signedInHoursAgo: number, extra: Record<string, unknown> = {}) => ({ id: "web_1", userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator", operatorSource: "claim", authenticatedAt: hoursAgo(signedInHoursAgo), startedAt: hoursAgo(signedInHoursAgo), builderKey: null, expiresAt: hoursAgo(-24), ...extra });
+const sam = (signedInHoursAgo: number, extra: Record<string, unknown> = {}) => ({ id: "web_1", userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator", operatorSource: "claim", authenticatedAt: hoursAgo(signedInHoursAgo), startedAt: hoursAgo(signedInHoursAgo), expiresAt: hoursAgo(-24), ...extra });
 
 describe("the console's guard", () => {
   it("lets an operator read however long ago they signed in, and asks for a recent sign-in before a change", async () => {

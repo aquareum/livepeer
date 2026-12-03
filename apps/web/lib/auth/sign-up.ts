@@ -2,7 +2,7 @@ import "server-only";
 
 import { instance } from "../instance";
 import { personInvitations } from "../invitations";
-import { paymentProvider } from "../operator/client";
+import { paymentProvider } from "../payments";
 import { operators } from "../operators";
 import type { Standing } from "../operators/team";
 import type { Identity } from "./types";

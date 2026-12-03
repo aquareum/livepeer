@@ -1,0 +1,141 @@
+/**
+ * PymtHouse, as this app's backend calls it: the calls an app whose prepaid balance lives at an M4
+ * clearinghouse (`balance_authority=m4`) needs. Each authenticates as the app's machine-to-machine client
+ * (HTTP Basic).
+ *
+ * - A **router token** is a person's credential at the router, the builder-core work engine that serves the
+ *   app owner's M4 tenant: jobs sent with it are paid from the person's allocation there, and the router's
+ *   allowance read answers that allocation. PymtHouse allots the person and registers their payment route the
+ *   first time it mints one.
+ * - A **top-up checkout** is a Stripe Checkout for a person's prepaid credit. Once it is paid, PymtHouse funds
+ *   the owner's grant and the person's allocation, whether or not this app is running.
+ *
+ * Nothing here knows about credits: the provider (`pymthouse.ts`) maps those.
+ */
+
+export interface PymthouseConfig {
+  /** PymtHouse's origin, e.g. https://pymthouse.example. */
+  url: string;
+  /** The app's id at PymtHouse (`app_…`): the `{clientId}` in Builder API paths. */
+  clientId: string;
+  /** The app's machine-to-machine client (`m2m_…`) and its secret: the Basic credential. */
+  m2mClientId: string;
+  m2mClientSecret: string;
+  /** The router's token audience (PymtHouse's `ROUTER_TOKEN_AUDIENCE`, the router's `LPB_JWT_AUDIENCE`). */
+  routerAudience: string;
+}
+
+/** What PymtHouse answered when it refused a call. `code` is its error code, when it gave one. */
+export class PymthouseError extends Error {
+  readonly status: number;
+  readonly code: string | null;
+  constructor(status: number, code: string | null, message: string) {
+    super(message);
+    this.name = "PymthouseError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface TopUpCheckout {
+  checkoutUrl: string;
+  sessionId: string;
+  amountUsdMicros: string;
+}
+
+export interface RouterToken {
+  token: string;
+  /** Unix milliseconds. */
+  expiresAt: number;
+}
+
+export interface PymthouseClient {
+  /** A router token for one person, named by their id at this app (`external_user_id`). */
+  mintRouterToken(externalUserId: string): Promise<RouterToken>;
+  /** A Stripe Checkout for a person's top-up. `amountUsd` is dollars with at most two decimals. */
+  createTopUpCheckout(input: { externalUserId: string; amountUsd: string; successUrl: string; cancelUrl: string }): Promise<TopUpCheckout>;
+}
+
+/** PymtHouse decodes each half of the Basic credential as a URL component. */
+const basic = (id: string, secret: string) => `Basic ${Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString("base64")}`;
+
+const TIMEOUT_MS = 10_000;
+
+/** PymtHouse's refusal, in words that hold no credential. A 404 from the Builder API also means a credential that isn't this app's. */
+async function refusal(response: Response, what: string): Promise<PymthouseError> {
+  const answer = (await response.json().catch(() => ({}))) as { error?: unknown; code?: unknown; error_description?: unknown };
+  const code = typeof answer.code === "string" ? answer.code : typeof answer.error === "string" && typeof answer.error_description === "string" ? answer.error : null;
+  const said = typeof answer.error_description === "string" ? answer.error_description : typeof answer.error === "string" ? answer.error : `HTTP ${response.status}`;
+  const detail = response.status === 404 ? "the app or its M2M credential was not recognised" : said;
+  return new PymthouseError(response.status, code, `PymtHouse refused ${what}: ${detail}`);
+}
+
+export function createPymthouseClient(config: PymthouseConfig): PymthouseClient {
+  const authorization = basic(config.m2mClientId, config.m2mClientSecret);
+  const app = `/api/v1/apps/${encodeURIComponent(config.clientId)}`;
+
+  return {
+    async mintRouterToken(externalUserId) {
+      const form = new URLSearchParams({ grant_type: "client_credentials", resource: config.routerAudience, external_user_id: externalUserId });
+      const response = await fetch(new URL("/api/v1/oidc/token", config.url), {
+        method: "POST",
+        headers: { Authorization: authorization, "content-type": "application/x-www-form-urlencoded" },
+        body: form,
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!response.ok) throw await refusal(response, "a router token");
+      const answer = (await response.json()) as { access_token?: unknown; expires_in?: unknown };
+      if (typeof answer.access_token !== "string" || typeof answer.expires_in !== "number") {
+        throw new PymthouseError(response.status, null, "PymtHouse answered a router token request without a token");
+      }
+      return { token: answer.access_token, expiresAt: Date.now() + answer.expires_in * 1000 };
+    },
+
+    async createTopUpCheckout({ externalUserId, amountUsd, successUrl, cancelUrl }) {
+      const response = await fetch(new URL(`${app}/billing/wallet/top-up`, config.url), {
+        method: "POST",
+        headers: { Authorization: authorization, "content-type": "application/json" },
+        body: JSON.stringify({ amountUsd, externalUserId, successUrl, cancelUrl }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!response.ok) throw await refusal(response, "a top-up checkout");
+      const answer = (await response.json()) as { checkoutUrl: string; sessionId: string; amountUsdMicros: string | number };
+      return { checkoutUrl: answer.checkoutUrl, sessionId: answer.sessionId, amountUsdMicros: String(answer.amountUsdMicros) };
+    },
+  };
+}
+
+/** Each person's router token, minted when first asked for and kept until shortly before it expires. */
+export interface RouterTokens {
+  tokenFor(externalUserId: string): Promise<string>;
+  forget(externalUserId: string): void;
+}
+
+/** A token is not handed out in its last minute, so a call made with it does not arrive expired. */
+const RENEW_BEFORE_MS = 60_000;
+
+export function createRouterTokens(client: Pick<PymthouseClient, "mintRouterToken">, now: () => number = Date.now): RouterTokens {
+  const kept = new Map<string, RouterToken>();
+  // One mint per person at a time: concurrent requests for the same person share it.
+  const minting = new Map<string, Promise<RouterToken>>();
+
+  return {
+    async tokenFor(externalUserId) {
+      const held = kept.get(externalUserId);
+      if (held && held.expiresAt - RENEW_BEFORE_MS > now()) return held.token;
+      let pending = minting.get(externalUserId);
+      if (!pending) {
+        pending = client.mintRouterToken(externalUserId).finally(() => minting.delete(externalUserId));
+        minting.set(externalUserId, pending);
+      }
+      const fresh = await pending;
+      kept.set(externalUserId, fresh);
+      return fresh.token;
+    },
+    forget(externalUserId) {
+      kept.delete(externalUserId);
+    },
+  };
+}

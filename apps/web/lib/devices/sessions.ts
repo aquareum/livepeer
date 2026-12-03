@@ -20,7 +20,7 @@ export type Platform = DeviceRecord["platform"];
 
 export interface DeviceSessions {
   /** Called at the end of a native sign-in: holds the identity for the app to collect with its verifier. */
-  issueCode(input: { identity: Identity; builderKey: string | null; challenge: string; platform: Platform }): Promise<string>;
+  issueCode(input: { identity: Identity; challenge: string; platform: Platform }): Promise<string>;
   /** The app collects its sign-in. Null when the code is unknown, used, expired or the verifier doesn't match. */
   redeemCode(input: { code: string; verifier: string; deviceName: string; platform: Platform }): Promise<DeviceToken | null>;
   /** The session a token belongs to, if it is still valid. Marks it used. */
@@ -62,10 +62,10 @@ export function deviceSessions(store: DeviceSessionStore, secret: string, now: (
   const sweep = () => store.sweep({ now: now(), idleSince: new Date(now() - IDLE_DAYS * 86_400_000).toISOString() });
 
   return {
-    async issueCode({ identity, builderKey, challenge, platform }) {
+    async issueCode({ identity, challenge, platform }) {
       const code = base64url(randomBytes(32));
       await sweep();
-      await store.putCode({ codeHash: hash(code), challenge, platform, userId: identity.userId, name: identity.name, email: identity.email, role: identity.role, builderKey, expiresAt: now() + CODE_SECONDS * 1000 });
+      await store.putCode({ codeHash: hash(code), challenge, platform, userId: identity.userId, name: identity.name, email: identity.email, role: identity.role, expiresAt: now() + CODE_SECONDS * 1000 });
       return code;
     },
 
@@ -87,7 +87,6 @@ export function deviceSessions(store: DeviceSessionStore, secret: string, now: (
         role: pending.role ?? "user",
         deviceName: deviceName.trim().slice(0, 80) || (platform === "ios" ? "iPhone" : "Android phone"),
         platform,
-        builderKey: pending.builderKey,
         createdAt: stamp,
         lastUsedAt: stamp,
       };

@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { isFresh } from "@/lib/auth/fresh";
-import { seal, unseal } from "@/lib/auth/seal";
+import { unseal } from "@/lib/auth/seal";
 import { admitted } from "@/lib/auth/sign-up";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import type { Identity } from "@/lib/auth/types";
 import { FLOW_COOKIE, SESSION_COOKIE, SESSION_COOKIE_OPTIONS, authProvider, readSessionValue, sessionSecret, startSession } from "@/lib/auth/session";
 import { browserSessions } from "@/lib/browser-sessions";
-import { builderKeyFor } from "@/lib/builder-keys";
+import { engineCredentials } from "@/lib/engine-credentials";
 import { appCallback, devices, mobileEnabled } from "@/lib/devices";
 import { returnToApp, type NativeFailure, type NativeFlow } from "@/lib/devices/flow";
 import { mobileConsoleEnabled, operatorDevices } from "@/lib/operator-devices";
@@ -100,12 +100,12 @@ export async function GET(request: NextRequest) {
 
   if (flow.native && callback) {
     if (!await mobileEnabled()) return fail("mobile_off");
-    const builderKey = await builderKeyFor(identity);
+    // What their engine calls need, made the first time: what they run is paid for from their own budget.
+    await (await engineCredentials()).prepare(identity);
     const handoff = await devices().issueCode({
       // A device session never does operator work, whoever signs in. It records the role only so the app knows
       // whether to offer the console, which has its own session, key and biometric check.
       identity,
-      builderKey: builderKey ? seal(builderKey, sessionSecret()) : null,
       challenge: flow.native.challenge,
       platform: flow.native.platform,
     });
@@ -115,12 +115,12 @@ export async function GET(request: NextRequest) {
   // Someone who came through a link for new people has used it: they go to the front door, not back to the link.
   const destination = flow.personInvitation ? "/" : identity.role === "operator" || !flow.next.startsWith("/operator") ? flow.next : "/";
   const response = NextResponse.redirect(new URL(destination, origin));
-  // Their own engine key, made for them the first time: what they run is paid for from their own budget.
-  const builderKey = await builderKeyFor(identity);
+  // What their engine calls need, made the first time: what they run is paid for from their own budget.
+  await (await engineCredentials()).prepare(identity);
   // Signing in again, as for a change in the console, replaces this browser's session instead of adding one.
   const replaced = await readSessionValue(before);
   if (before) await browserSessions().end(before);
-  const { token, session } = await startSession(identity, { ...(standing.source ? { operatorSource: standing.source } : {}), authenticatedAt, builderKey, userAgent: request.headers.get("user-agent") });
+  const { token, session } = await startSession(identity, { ...(standing.source ? { operatorSource: standing.source } : {}), authenticatedAt, userAgent: request.headers.get("user-agent") });
   // A change the console paused for this sign-in goes on with the same person, and with nobody else.
   if (replaced) await pausedChanges().signedIn({ from: replaced.id, to: session.id, userId: identity.userId, authenticatedAt });
   response.cookies.set(SESSION_COOKIE, token, SESSION_COOKIE_OPTIONS);

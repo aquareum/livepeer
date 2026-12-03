@@ -2,7 +2,8 @@ export type Role = "user" | "operator";
 
 /**
  * Who is signed in on the web, as the instance keeps it (`lib/browser-sessions`). The cookie holds only the
- * token that finds it, and the builder key never leaves the server.
+ * token that finds it. No engine credential rides in the session: the server looks one up by the person's id
+ * whenever they spend (`engineCredentials`).
  */
 export interface Session {
   /** The session's own id. Never the token. */
@@ -21,8 +22,6 @@ export interface Session {
   authenticatedAt?: number | null;
   /** Unix seconds of when this session began: the end of the sign-in that made it. */
   startedAt: number;
-  /** The signed-in user's engine key (lpk_…), sent on their behalf. */
-  builderKey: string | null;
   /**
    * The workspace the person is working in, or absent for their personal account. Only a pointer: membership
    * and role are read from the provider on every request, so a removed member's session opens nothing.

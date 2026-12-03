@@ -87,7 +87,7 @@ describe("runCapability on the network", () => {
 
   it("runs with the person's key and says the answer is live", async () => {
     engine(() => Response.json({ ok: true }, { headers: { "Livepeer-Job-Id": "job_4" } }));
-    const api = createApiClient({ engine: { url: ENGINE.url }, builderKey: ENGINE.token, env: {}, provider: createMockProvider(), pricing: PRICING });
+    const api = createApiClient({ engine: { url: ENGINE.url }, engineToken: ENGINE.token, env: {}, provider: createMockProvider(), pricing: PRICING });
     const run = await api.runCapability(OFFERING.app, { prompt: "x" });
     expect(run.source).toBe("live");
     expect(run.data.response).toEqual({ ok: true });
@@ -95,7 +95,7 @@ describe("runCapability on the network", () => {
 
   it("refuses a body that isn't a JSON object before anything is sent", async () => {
     const calls = engine(() => Response.json({}));
-    const api = createApiClient({ engine: { url: ENGINE.url }, builderKey: ENGINE.token, env: {}, provider: createMockProvider() });
+    const api = createApiClient({ engine: { url: ENGINE.url }, engineToken: ENGINE.token, env: {}, provider: createMockProvider() });
     await expect(api.runCapability(OFFERING.app, ["x"])).rejects.toBeInstanceOf(NotAvailable);
     expect(calls.some((call) => call.url.endsWith("/v1/jobs"))).toBe(false);
   });

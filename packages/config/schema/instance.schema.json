@@ -357,6 +357,68 @@
             "pymthouse"
           ],
           "default": "mock"
+        },
+        "pymthouse": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What users can buy when the provider is \"pymthouse\". PymtHouse credits exactly what is paid, so each pack gives its price in credits at pricing.creditsPerUsd. Its address and credentials are environment variables (PYMTHOUSE_*); engine.url is the router (docs/pymthouse-payments.md).",
+          "properties": {
+            "packs": {
+              "type": "array",
+              "description": "Credit packs, by price in USD.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "priceUsd"
+                ],
+                "properties": {
+                  "priceUsd": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "description": "Dollars, with at most two decimals."
+                  },
+                  "popular": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Shown first and marked to users. At most one pack should be."
+                  }
+                }
+              },
+              "default": [
+                {
+                  "priceUsd": 10
+                },
+                {
+                  "priceUsd": 25,
+                  "popular": true
+                },
+                {
+                  "priceUsd": 50
+                }
+              ]
+            },
+            "topUp": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Top-ups of an amount the user chooses, in USD. Leave out to sell packs only. PymtHouse takes $1 to $10,000.",
+              "required": [
+                "minUsd",
+                "maxUsd"
+              ],
+              "properties": {
+                "minUsd": {
+                  "type": "number",
+                  "minimum": 1
+                },
+                "maxUsd": {
+                  "type": "number",
+                  "maximum": 10000
+                }
+              }
+            }
+          }
         }
       }
     },

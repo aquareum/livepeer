@@ -14,6 +14,7 @@ import type {
   Conversation,
   CreatedApiKey,
   CreditBalance,
+  PurchaseResult,
   Generation,
   GenerationRequest,
   LiveDestination,
@@ -43,12 +44,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { api } from "./api";
+import { checkoutReturn } from "./checkout";
 import { clearSession, getSession, writeSession } from "./auth/session";
 import { browserSessions } from "./browser-sessions";
 import { adultContent, charactersEnabled } from "./content";
 import { forgetApiKeys } from "./api-keys";
+import { engineCredentials } from "./engine-credentials";
 import { personInvitations } from "./invitations";
-import { forgetBuilderKey } from "./builder-keys";
 import { devices } from "./devices";
 import { moderation } from "./moderation";
 
@@ -235,7 +237,7 @@ export async function deleteAccountAction(): Promise<void> {
   await devices().revokeAll(session.userId);
   await browserSessions().endAll(session.userId);
   await moderation().forget(session.userId);
-  await forgetBuilderKey(session.userId);
+  await (await engineCredentials()).forget(session.userId);
   await forgetApiKeys(session.userId);
   await personInvitations().forget(session.userId);
   await clearSession();
@@ -301,12 +303,17 @@ function checkedRef(value: unknown): string {
   return value;
 }
 
-export async function buyCreditPackAction(packId: string, operationRef: string): Promise<CreditBalance> {
-  return (await (await client()).buyCreditPack(packId, checkedRef(operationRef))).data;
+export async function buyCreditPackAction(packId: string, operationRef: string): Promise<PurchaseResult> {
+  return (await (await client()).buyCreditPack(packId, checkedRef(operationRef), await checkoutReturn())).data;
 }
 
-export async function buyCreditsAction(amount: Money, operationRef: string): Promise<CreditBalance> {
-  return (await (await client()).buyCredits(amount, checkedRef(operationRef))).data;
+export async function buyCreditsAction(amount: Money, operationRef: string): Promise<PurchaseResult> {
+  return (await (await client()).buyCredits(amount, checkedRef(operationRef), await checkoutReturn())).data;
+}
+
+/** The balance again, for the plan page while credit paid for elsewhere is on its way. */
+export async function getCreditBalanceAction(): Promise<CreditBalance> {
+  return (await (await client()).getCreditBalance()).data;
 }
 
 export async function changePlanAction(planId: string | null): Promise<Plan | null> {

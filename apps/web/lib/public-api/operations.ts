@@ -105,8 +105,8 @@ export interface Context {
   nameActors: (actors: ReadonlyArray<EngineActor>, query: string) => Promise<EngineActor[]>;
   /** What a new person's account starts with, and whether this instance gives keys out at all. */
   newAccounts: () => Promise<{ start: NewAccounts | null; live: boolean }>;
-  /** Forgets the engine key the instance keeps for a person, revoking it on the engine where it can. */
-  forgetBuilderKey: (userId: string) => Promise<void>;
+  /** Forgets the engine credential the instance keeps for a person, revoking a builder key on the engine where it can. */
+  forgetEngineCredential: (userId: string) => Promise<void>;
   /** Stops a suspended person's API keys (`held`), or lets them work again. */
   holdApiKeys: (userId: string, held: boolean) => Promise<void>;
   /** Hides what a suspended person shared from everyone else (`held`), or shows it again. */
@@ -893,7 +893,7 @@ export const OPERATIONS: Operation[] = [
       await context.browsers.endAll(user.id);
       await context.operatorDevices.revokeUser(user.id, "account deleted");
       await context.moderation.forget(user.id);
-      await context.forgetBuilderKey(user.id);
+      await context.forgetEngineCredential(user.id);
       await context.forgetApiKeys(user.id);
       await context.forgetInvitation(user.id);
       return { deleted: true };

@@ -185,6 +185,14 @@ export function createMockProvider(): PaymentProvider {
     add();
     added.set(operationRef, request);
   };
+  const topUp = (userId: string, amount: Money, operationRef: string): Allocation => {
+    const allocation = must(allocationOf(userId), "allocation");
+    addOnce(operationRef, `allocation ${userId} ${num(amount)}`, () => {
+      allocation.granted = usd(num(allocation.granted) + num(amount));
+      allocation.available = usd(num(allocation.available) + num(amount));
+    });
+    return { ...allocation };
+  };
 
   const membersOf = (workspaceId: string) => state.members.filter((entry) => entry.workspace_id === workspaceId);
   const toWorkspace = (workspace: State["workspaces"][number]): Workspace => ({ ...workspace, member_count: membersOf(workspace.id).length });
@@ -276,12 +284,11 @@ export function createMockProvider(): PaymentProvider {
         return { ...allocation };
       },
       async topUpAllocation(userId, amount, operationRef) {
-        const allocation = must(allocationOf(userId), "allocation");
-        addOnce(operationRef, `allocation ${userId} ${num(amount)}`, () => {
-          allocation.granted = usd(num(allocation.granted) + num(amount));
-          allocation.available = usd(num(allocation.available) + num(amount));
-        });
-        return { ...allocation };
+        return topUp(userId, amount, operationRef);
+      },
+      // Nothing is paid in the mock: a purchase is credit added at once.
+      async purchase({ accountId, credit, operationRef }) {
+        return { status: "completed", allocation: topUp(accountId, credit, operationRef) };
       },
     },
 

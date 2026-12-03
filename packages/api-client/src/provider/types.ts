@@ -182,6 +182,29 @@ export interface ProviderFeatures {
   workspaces: boolean;
 }
 
+/** Where a hosted payment page sends the person back to, paid or not. Absolute URLs. */
+export interface CheckoutReturn {
+  success: string;
+  cancel: string;
+}
+
+/** Buying credit: what the person pays, and what their account's allocation gains for it. */
+export interface PurchaseRequest {
+  accountId: string;
+  price: Money;
+  /** The allocation's gain. A pack priced below its credits at the base rate gains more than it costs. */
+  credit: Money;
+  returnTo: CheckoutReturn;
+  /** Names this one purchase (`isOperationRef`): repeated with the same reference, it is bought once. */
+  operationRef: string;
+}
+
+/**
+ * What a purchase came to. A provider that adds credit at once answers `completed` with the allocation; one
+ * that takes payment on a hosted page answers `redirect`, and the credit arrives after the payment does.
+ */
+export type PurchaseOutcome = { status: "completed"; allocation: Allocation } | { status: "redirect"; url: string };
+
 export class UnsupportedByProvider extends Error {
   constructor(provider: string, operation: string) {
     super(`${provider} does not support ${operation}`);
@@ -220,8 +243,10 @@ export interface PaymentProvider {
     /** `accountId` here and below is a person's id or a workspace's: whichever account owns the budget. */
     getAllocation(accountId: string): Promise<Allocation | null>;
     provisionAllocation(input: { userId: string; grantId: string; amount: Money }): Promise<Allocation>;
-    /** A one-off addition to an account's allocation, added once per `operationRef` as above. A credit pack is this. */
+    /** A one-off addition to an account's allocation by the operator, added once per `operationRef` as above. */
     topUpAllocation(accountId: string, amount: Money, operationRef: string): Promise<Allocation>;
+    /** A person buying credit for an account: a credit pack, or an amount of their own. */
+    purchase(request: PurchaseRequest): Promise<PurchaseOutcome>;
   };
 
   plans: {

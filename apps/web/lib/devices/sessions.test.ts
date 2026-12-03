@@ -20,7 +20,7 @@ const challenge = createHash("sha256").update(verifier).digest("base64url");
 const identity = { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user" as const };
 
 async function signIn(sessions: ReturnType<typeof deviceSessions>, platform: "ios" | "android" = "ios") {
-  const code = await sessions.issueCode({ identity, builderKey: null, challenge, platform });
+  const code = await sessions.issueCode({ identity, challenge, platform });
   return sessions.redeemCode({ code, verifier, deviceName: "Adam's iPhone", platform });
 }
 
@@ -28,13 +28,13 @@ describe("device sessions", () => {
   it("hands a sign-in to the app that started it, once, for its verifier only", async () => {
     const store = deviceStore();
     const sessions = deviceSessions(store, secret);
-    const code = await sessions.issueCode({ identity, builderKey: null, challenge, platform: "ios" });
+    const code = await sessions.issueCode({ identity, challenge, platform: "ios" });
     expect(await sessions.redeemCode({ code, verifier: "someone-else's-verifier-that-does-not-match-at-all", deviceName: "x", platform: "ios" })).toBeNull();
 
-    const again = await sessions.issueCode({ identity, builderKey: null, challenge, platform: "ios" });
+    const again = await sessions.issueCode({ identity, challenge, platform: "ios" });
     expect(await sessions.redeemCode({ code: again, verifier, deviceName: "x", platform: "android" })).toBeNull();
 
-    const third = await sessions.issueCode({ identity, builderKey: null, challenge, platform: "ios" });
+    const third = await sessions.issueCode({ identity, challenge, platform: "ios" });
     const token = await sessions.redeemCode({ code: third, verifier, deviceName: "Adam's iPhone", platform: "ios" });
     expect(token?.token.startsWith(DEVICE_TOKEN_PREFIX)).toBe(true);
     expect(token?.device).toMatchObject({ name: "Adam's iPhone", platform: "ios", current: true });
@@ -44,7 +44,7 @@ describe("device sessions", () => {
   it("refuses a code after a minute", async () => {
     let now = Date.parse("2026-11-20T09:00:00Z");
     const sessions = deviceSessions(deviceStore(), secret, () => now);
-    const code = await sessions.issueCode({ identity, builderKey: null, challenge, platform: "ios" });
+    const code = await sessions.issueCode({ identity, challenge, platform: "ios" });
     now += 61_000;
     expect(await sessions.redeemCode({ code, verifier, deviceName: "x", platform: "ios" })).toBeNull();
   });
@@ -52,7 +52,7 @@ describe("device sessions", () => {
   it("stores neither the token nor the code", async () => {
     const store = deviceStore();
     const sessions = deviceSessions(store, secret);
-    const code = await sessions.issueCode({ identity, builderKey: null, challenge, platform: "ios" });
+    const code = await sessions.issueCode({ identity, challenge, platform: "ios" });
     expect(await everythingKept()).not.toContain(code);
     const token = (await sessions.redeemCode({ code, verifier, deviceName: "x", platform: "ios" }))!.token;
     expect(await everythingKept()).not.toContain(token);

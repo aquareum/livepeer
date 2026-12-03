@@ -54,6 +54,7 @@ import {
   balanceInCredits,
   topUpCredits,
   UnsupportedByProvider,
+  type CheckoutReturn,
   type CreditPack,
   type MarkupRule,
   type Money,
@@ -81,6 +82,7 @@ import type {
   ConversationSummary,
   CreatedApiKey,
   CreditBalance,
+  PurchaseResult,
   DataSource,
   Embeddings,
   Generation,
@@ -298,10 +300,13 @@ export interface ApiClient {
 
   getCreditBalance(): Promise<Sourced<CreditBalance>>;
   getAccount(): Promise<Sourced<PlanAndCredits>>;
-  /** `operationRef` names this one purchase (`isOperationRef`): a repeat with the same one adds nothing more. */
-  buyCreditPack(packId: string, operationRef: string): Promise<Sourced<CreditBalance>>;
-  /** A one-off top-up of an amount the user chooses, within the operator's limits. Added once per `operationRef`. */
-  buyCredits(amount: Money, operationRef: string): Promise<Sourced<CreditBalance>>;
+  /**
+   * `operationRef` names this one purchase (`isOperationRef`): a repeat with the same one adds nothing more.
+   * `returnTo` is where a payment page sends the person back to, when the provider takes payment on one.
+   */
+  buyCreditPack(packId: string, operationRef: string, returnTo: CheckoutReturn): Promise<Sourced<PurchaseResult>>;
+  /** A one-off top-up of an amount the user chooses, within the operator's limits. Bought once per `operationRef`. */
+  buyCredits(amount: Money, operationRef: string, returnTo: CheckoutReturn): Promise<Sourced<PurchaseResult>>;
   changePlan(planId: string | null): Promise<Sourced<Plan | null>>;
   getUsage(): Promise<Sourced<Usage>>;
 
@@ -337,10 +342,11 @@ export interface ApiClient {
 export interface ApiClientOptions {
   engine?: EngineConfig;
   /**
-   * The signed-in user's engine key (lpk_…), for the calls that spend: the agent's language model today.
-   * Server-side only. Without it nothing paid is sent and the agent is the mock one.
+   * The signed-in person's bearer at the engine, for the calls that read or spend their own allocation: their
+   * balance, jobs and the agent's language model. A builder key (lpk_…) made by this instance, or a router
+   * token minted by PymtHouse. Server-side only. Without it nothing paid is sent and the agent is the mock one.
    */
-  builderKey?: string;
+  engineToken?: string;
   /** Keeps the host alive for work that finishes after a call has answered: the agent's decision, and a new session moved on by the server. */
   background?: (work: Promise<void>) => void;
   /** Where conversations are kept. The instance passes its database; without one they are kept in memory. */
@@ -622,7 +628,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const network =
     onTheNetwork && engine && options.generations && options.describeProfile && resolveSource("createGeneration", env) === "live"
       ? createLiveGenerations({
-          engine: { url: engine.url, ...(options.builderKey ? { token: options.builderKey } : {}) },
+          engine: { url: engine.url, ...(options.engineToken ? { token: options.engineToken } : {}) },
           account: mediaAccount ?? { userId: user.id, workspaceId },
           apiKeyId: options.apiKeyId ?? null,
           store: options.generations,
@@ -634,7 +640,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           ...(options.background ? { background: options.background } : {}),
         })
       : null;
-  const live = options.builderKey && mediaAccount ? network : null;
+  const live = options.engineToken && mediaAccount ? network : null;
   const mustBeAble = (app: string): never => {
     throw new NotAvailable(app, "This account can’t make anything here yet. Sign out and in again, or ask whoever runs this service.");
   };
@@ -649,7 +655,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
    * The engine as the signed-in user, when the agent runs on the live language model. Null leaves the agent
    * and its model menu on the mock together, so invented and real models are never mixed.
    */
-  const engineFor = (name: ApiFunctionName): EngineConfig | null => (resolveSource(name, env) === "live" && engine && options.builderKey ? { url: engine.url, token: options.builderKey } : null);
+  const engineFor = (name: ApiFunctionName): EngineConfig | null => (resolveSource(name, env) === "live" && engine && options.engineToken ? { url: engine.url, token: options.engineToken } : null);
   const agentEngine = (): EngineConfig | null => engineFor("sendMessage");
   /**
    * The language app a job goes to and the model its runners declare: the one the person picked, or the first
@@ -727,6 +733,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const creditsOf = async (id: string): Promise<number> => {
     const allocation = await provider.budgets.getAllocation(id);
     return allocation ? balanceInCredits(allocation, pricing) : 0;
+  };
+
+  /** Where the provider's answers come from: the mock's are mocked, any other provider's are live. */
+  const providerSource: DataSource = provider.id === "mock" ? "mock" : "live";
+  /** Buys credit for the current account through the provider: at once, or on its payment page. */
+  const purchase = async (price: Money, credit: Money, operationRef: string, returnTo: CheckoutReturn): Promise<Sourced<PurchaseResult>> => {
+    const outcome = await provider.budgets.purchase({ accountId, price, credit, operationRef, returnTo });
+    const result: PurchaseResult = outcome.status === "redirect" ? outcome : { status: "completed", balance: await balance() };
+    return { data: result, source: providerSource };
   };
 
   const balance = async (): Promise<CreditBalance> => {
@@ -906,10 +921,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await mustSpend();
       // On the network a run is a real, paid job with the person's own key, and never answered with a sample.
       if (onTheNetwork && engine && resolveSource("runCapability", env) === "live") {
-        if (!options.builderKey) return mustBeAble(app);
+        if (!options.engineToken) return mustBeAble(app);
         if (!(await onNetwork(app))) throw new NotAvailable(app, "No compute operator is offering this right now, so nothing was sent or charged.");
         if (typeof request !== "object" || request === null || Array.isArray(request)) throw new NotAvailable(app, "The request body has to be a JSON object, so nothing was sent or charged.");
-        return { data: await runCapabilityLive({ url: engine.url, token: options.builderKey }, app, request as Record<string, unknown>, pricing), source: "live" };
+        return { data: await runCapabilityLive({ url: engine.url, token: options.engineToken }, app, request as Record<string, unknown>, pricing), source: "live" };
       }
       await latency(500, 900);
       return mock(runStoredCapability(app, request));
@@ -1107,8 +1122,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     async getCreditBalance() {
       // The person's own allocation, which is what their jobs are paid from.
-      if (live && !workspaceId && engine && options.builderKey) {
-        const allowance = await readAllowance({ url: engine.url, token: options.builderKey });
+      if (live && !workspaceId && engine && options.engineToken) {
+        const allowance = await readAllowance({ url: engine.url, token: options.engineToken });
         const none = { amount: "0", currency: allowance?.available?.currency ?? "USD" };
         const { granted, spent, available } = { granted: allowance?.granted ?? none, spent: allowance?.spent ?? none, available: allowance?.available ?? none };
         return { data: { credits: balanceInCredits({ available }, pricing), allowance: { granted: granted.amount, spent: spent.amount, available: available.amount, currency: available.currency } }, source: "live" };
@@ -1132,19 +1147,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         provider: { id: provider.id, name: provider.name, features: provider.features },
       });
     },
-    async buyCreditPack(packId, operationRef) {
+    async buyCreditPack(packId, operationRef, returnTo) {
       await allow("manage_billing");
       await latency(400, 700);
       const pack = (await provider.plans.listCreditPacks()).find((entry) => entry.id === packId && entry.active);
       if (!pack) throw new Error("That credit pack is no longer offered.");
-      // A credit pack is a one-off top-up of the account's allocation.
-      await provider.budgets.topUpAllocation(accountId, {
-        amount: (pack.credits / pricing.creditsPerUsd).toFixed(2),
-        currency: pack.price.currency,
-      }, operationRef);
-      return mock(await balance());
+      // A credit pack is a one-off addition to the account's allocation, bought at the pack's price.
+      return purchase(pack.price, { amount: (pack.credits / pricing.creditsPerUsd).toFixed(2), currency: pack.price.currency }, operationRef, returnTo);
     },
-    async buyCredits(amount, operationRef) {
+    async buyCredits(amount, operationRef, returnTo) {
       await allow("manage_billing");
       await latency(400, 700);
       if (!provider.features.custom_top_up) throw new UnsupportedByProvider(provider.name, "top-ups of the user's own amount");
@@ -1156,8 +1167,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       // Like a pack, a one-off top-up of the user's allocation, at the rate of the largest pack it reaches.
       const credits = topUpCredits(value, packs, pricing.creditsPerUsd);
-      await provider.budgets.topUpAllocation(accountId, { amount: (credits / pricing.creditsPerUsd).toFixed(2), currency: amount.currency }, operationRef);
-      return mock(await balance());
+      return purchase({ amount: value.toFixed(2), currency: amount.currency }, { amount: (credits / pricing.creditsPerUsd).toFixed(2), currency: amount.currency }, operationRef, returnTo);
     },
     async changePlan(planId) {
       await allow("manage_billing");

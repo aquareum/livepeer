@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createPreferences, memoryPreferenceStore, preferencesFrom, preferencesPatch, type PreferenceStore } from "./preferences";
 
-import { NotAllowed, createApiClient, createApiKeys, createCharacters, createMockProvider, memoryApiKeyStore, memoryCharacterStore } from "./index";
+import { NotAllowed, createApiClient, createApiKeys, createCharacters, createMockProvider, memoryApiKeyStore, memoryCharacterStore, type PurchaseResult } from "./index";
+
+const RETURN = { success: "https://app.example/settings/plan?checkout=success", cancel: "https://app.example/settings/plan?checkout=cancelled" };
+/** The balance a purchase that completed at once came to. */
+const credited = (result: PurchaseResult): number => {
+  if (result.status !== "completed") throw new Error(`expected a completed purchase, got ${result.status}`);
+  return result.balance.credits;
+};
 
 const client = () => createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Adam Soffer" } });
 
@@ -14,9 +21,9 @@ describe("credits and plans", () => {
 
   it("buying a pack tops up the allocation by exactly the pack", async () => {
     const api = client();
-    const { data } = await api.buyCreditPack("pck_usd25", crypto.randomUUID());
-    expect(data.credits).toBe(2480 + 2500);
-    await expect(api.buyCreditPack("pck_nope", crypto.randomUUID())).rejects.toThrow();
+    const { data } = await api.buyCreditPack("pck_usd25", crypto.randomUUID(), RETURN);
+    expect(credited(data)).toBe(2480 + 2500);
+    await expect(api.buyCreditPack("pck_nope", crypto.randomUUID(), RETURN)).rejects.toThrow();
   });
 
   it("a pack no longer offered isn't shown or sold", async () => {
@@ -24,19 +31,19 @@ describe("credits and plans", () => {
     const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Adam Soffer" } });
     await provider.plans.updateCreditPack("pck_usd50", { active: false });
     expect((await api.getAccount()).data.packs.map((pack) => pack.id)).not.toContain("pck_usd50");
-    await expect(api.buyCreditPack("pck_usd50", crypto.randomUUID())).rejects.toThrow();
+    await expect(api.buyCreditPack("pck_usd50", crypto.randomUUID(), RETURN)).rejects.toThrow();
   });
 
   it("tops up an amount the user chooses, within the operator's limits", async () => {
     const provider = createMockProvider();
     const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Adam Soffer" } });
     expect((await api.getAccount()).data.top_up).toMatchObject({ min: { amount: "5.00" }, max: { amount: "500.00" }, credits_per_usd: 100 });
-    expect((await api.buyCredits({ amount: "37.00", currency: "USD" }, crypto.randomUUID())).data.credits).toBe(2480 + 3700);
-    await expect(api.buyCredits({ amount: "2.00", currency: "USD" }, crypto.randomUUID())).rejects.toThrow();
-    await expect(api.buyCredits({ amount: "900.00", currency: "USD" }, crypto.randomUUID())).rejects.toThrow();
+    expect(credited((await api.buyCredits({ amount: "37.00", currency: "USD" }, crypto.randomUUID(), RETURN)).data)).toBe(2480 + 3700);
+    await expect(api.buyCredits({ amount: "2.00", currency: "USD" }, crypto.randomUUID(), RETURN)).rejects.toThrow();
+    await expect(api.buyCredits({ amount: "900.00", currency: "USD" }, crypto.randomUUID(), RETURN)).rejects.toThrow();
     await provider.plans.updateTopUpRange({ enabled: false });
     expect((await api.getAccount()).data.top_up).toBeNull();
-    await expect(api.buyCredits({ amount: "37.00", currency: "USD" }, crypto.randomUUID())).rejects.toThrow();
+    await expect(api.buyCredits({ amount: "37.00", currency: "USD" }, crypto.randomUUID(), RETURN)).rejects.toThrow();
   });
 
   it("changes and cancels a plan", async () => {

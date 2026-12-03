@@ -63,13 +63,14 @@ const rpc = (token: string, method: string, params: Record<string, unknown> = {}
 const make = async (userId = ADAM) => (await apiKeys()!.create({ userId, label: "CLI" }));
 
 describe("a person's API key", () => {
-  it("acts as the person who made it, with the engine key kept for them and never its own", async () => {
+  it("acts as the person who made it, and spends what the instance keeps for them, never the key itself", async () => {
     await postgresBuilderKeyStore(testDatabase(), SECRET).put(ADAM, { keyId: "key_engine_1", token: "lpk_kept_for_adam" });
     const key = await make();
 
     expect((await get("generations", key.secret)).status).toBe(200);
-    // The client is the person's: their id, their own account, their kept engine key, and which key called.
-    expect(vi.mocked(apiFor).mock.calls.at(-1)).toEqual([{ id: ADAM, name: "" }, "offered", null, false, "lpk_kept_for_adam", key.id]);
+    // The client is the person's: their id, their own account, `spends` so their engine credential is looked
+    // up for them, and which key called.
+    expect(vi.mocked(apiFor).mock.calls.at(-1)).toEqual([{ id: ADAM, name: "" }, "offered", null, false, true, key.id]);
     // The key itself is given to nothing that could send it on.
     expect(JSON.stringify(vi.mocked(apiFor).mock.calls.at(-1))).not.toContain(key.secret);
   });
@@ -77,7 +78,8 @@ describe("a person's API key", () => {
   it("works without an engine key, as a signed-in person with none does", async () => {
     const key = await make();
     expect((await get("generations", key.secret)).status).toBe(200);
-    expect(vi.mocked(apiFor).mock.calls.at(-1)?.[4]).toBeNull();
+    // `spends` is on for anyone's key; with none kept for them the lookup answers nothing paid is sent.
+    expect(vi.mocked(apiFor).mock.calls.at(-1)?.[4]).toBe(true);
   });
 
   it("manages nothing about the account", async () => {

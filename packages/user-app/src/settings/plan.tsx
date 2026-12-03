@@ -1,20 +1,26 @@
 "use client";
 
-import type { CreditBalance, Money, Plan, PlanAndCredits } from "@livepeer/api-client";
+import type { CreditBalance, Money, Plan, PlanAndCredits, PurchaseResult } from "@livepeer/api-client";
 import { topUpCredits } from "@livepeer/api-client/provider";
 import { Badge, Button, Card, RollingNumber, Section, Sheet, cn, useOperationRefs } from "@livepeer/ui";
 import { Check, Coins } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
+import { afterPurchase, forgetBaseline, rememberBaseline, rememberedBaseline, watchForCredit } from "../lib/credit-arrival";
 import { planLadder } from "../lib/plan-ladder";
 import { useCredits } from "../shell/credits";
 
 export interface PlanSettingsProps {
   account: PlanAndCredits;
   balance: CreditBalance;
-  buyPack: (packId: string, operationRef: string) => Promise<CreditBalance>;
+  /** Buying answers with the new balance, or with the payment page to go to. */
+  buyPack: (packId: string, operationRef: string) => Promise<PurchaseResult>;
   /** A top-up of the user's own amount; offered when the account has a top-up range. */
-  buyCredits: (amount: Money, operationRef: string) => Promise<CreditBalance>;
+  buyCredits: (amount: Money, operationRef: string) => Promise<PurchaseResult>;
+  /** Reads the balance again, while credit paid for on a payment page is on its way. */
+  refreshBalance: () => Promise<CreditBalance>;
+  /** How the person came back from a payment page, when they did. */
+  checkout?: "success" | "cancelled" | null;
   changePlan: (planId: string | null) => Promise<PlanAndCredits["plan"]>;
   /**
    * In a workspace where the reader isn't the owner: the workspace and its owner. The plan and balance are
@@ -166,8 +172,17 @@ function BudgetMeter({ allowance }: { allowance: CreditBalance["allowance"] }) {
   );
 }
 
-export function PlanSettings({ account, balance: initialBalance, buyPack, buyCredits, changePlan, readOnly = null }: PlanSettingsProps) {
+/** Coming back from a payment page: what is said while the credit is on its way, and once it lands or is late. */
+const ARRIVAL: Record<"waiting" | "arrived" | "late" | "cancelled", string> = {
+  waiting: "Payment received. Your credit is on its way.",
+  arrived: "Payment received. Your credit is here.",
+  late: "Payment received. Your credit is taking longer than usual, and shows here as soon as it lands.",
+  cancelled: "Checkout cancelled. You weren't charged.",
+};
+
+export function PlanSettings({ account, balance: initialBalance, buyPack, buyCredits, refreshBalance, checkout = null, changePlan, readOnly = null }: PlanSettingsProps) {
   const { credits, add } = useCredits();
+  const [arrival, setArrival] = useState<keyof typeof ARRIVAL | null>(checkout === "success" ? "waiting" : checkout === "cancelled" ? "cancelled" : null);
   const [plan, setPlan] = useState(account.plan);
   const [allowance, setAllowance] = useState(initialBalance.allowance);
   const [buying, setBuying] = useState(false);
@@ -191,20 +206,55 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
     if (custom) amountRef.current?.focus();
   }, [custom]);
 
+  // Back from a payment page: the query has done its job, so a reload doesn't say it again.
+  useEffect(() => {
+    if (checkout) window.history.replaceState(null, "", window.location.pathname);
+  }, [checkout]);
+
+  // Paid on the provider's page: the credit arrives on the provider's time, so look for it a few times.
+  const shown = useRef(initialBalance.credits);
+  useEffect(() => {
+    if (checkout !== "success") return;
+    const controller = new AbortController();
+    void watchForCredit({
+      baseline: rememberedBaseline(initialBalance.credits),
+      current: initialBalance.credits,
+      refresh: refreshBalance,
+      seen: (next) => {
+        add(next.credits - shown.current);
+        shown.current = next.credits;
+        setAllowance(next.allowance);
+      },
+      signal: controller.signal,
+    }).then((outcome) => {
+      if (outcome === "stopped") return;
+      forgetBaseline();
+      setArrival(outcome);
+    });
+    return () => controller.abort();
+  }, [checkout, initialBalance.credits, refreshBalance, add]);
+
   const purchase = async () => {
     if (custom ? !inRange || !range : !pack) return;
     setBusy("pack");
     setError(null);
     try {
       const what = custom ? `amount ${value.toFixed(2)}` : `pack ${packId}`;
-      const next = custom && range ? await buyCredits({ amount: value.toFixed(2), currency: range.min.currency }, refs.of(what)) : await buyPack(packId as string, refs.of(what));
+      const step = afterPurchase(custom && range ? await buyCredits({ amount: value.toFixed(2), currency: range.min.currency }, refs.of(what)) : await buyPack(packId as string, refs.of(what)));
       refs.done(what);
-      add(next.credits - credits);
-      setAllowance(next.allowance);
+      if ("leave" in step) {
+        // Payment is taken on the provider's page; it sends the person back here when they're done.
+        rememberBaseline(credits);
+        window.location.assign(step.leave);
+        return;
+      }
+      add(step.balance.credits - credits);
+      shown.current = step.balance.credits;
+      setAllowance(step.balance.allowance);
       setBuying(false);
+      setBusy(null);
     } catch {
       setError("We couldn't confirm that purchase. Try the same one again. It won't be added twice.");
-    } finally {
       setBusy(null);
     }
   };
@@ -243,6 +293,11 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
         )}
       </Card>
 
+      {arrival ? (
+        <p role="status" aria-live="polite" className="mb-4 text-body text-muted-foreground">
+          {ARRIVAL[arrival]}
+        </p>
+      ) : null}
       {error && !buying ? <p role="alert" className="mb-4 text-body text-destructive">{error}</p> : null}
 
       {features.plans && account.plans.length > 0 ? (

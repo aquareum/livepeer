@@ -32,7 +32,7 @@ beforeEach(async () => {
 });
 
 const hoursAgo = (hours: number) => Math.floor(Date.now() / 1000) - hours * 3600;
-const sam = (id: string, signedInHoursAgo: number, extra: Record<string, unknown> = {}) => ({ id, userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator", operatorSource: "claim", authenticatedAt: hoursAgo(signedInHoursAgo), startedAt: hoursAgo(signedInHoursAgo), builderKey: null, expiresAt: hoursAgo(-24), ...extra });
+const sam = (id: string, signedInHoursAgo: number, extra: Record<string, unknown> = {}) => ({ id, userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator", operatorSource: "claim", authenticatedAt: hoursAgo(signedInHoursAgo), startedAt: hoursAgo(signedInHoursAgo), expiresAt: hoursAgo(-24), ...extra });
 const OLD = CHANGE_HOURS * 3;
 
 /** What the changes below did, in order. */

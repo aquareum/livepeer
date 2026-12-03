@@ -1,6 +1,6 @@
 import "server-only";
 
-import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, mockProvider, operatorCan, type OperatorAction, type OperatorClient, type OperatorRole, type PaymentProvider } from "@livepeer/api-client";
+import { OperatorRoleRefused, createOperatorClient, operatorCan, type OperatorAction, type OperatorClient, type OperatorRole } from "@livepeer/api-client";
 
 import { apiKeys } from "../api-keys";
 import { SIGN_IN_AGAIN, mayChange } from "../auth/fresh";
@@ -12,26 +12,13 @@ import { instance } from "../instance";
 import { personInvitations } from "../invitations";
 import { instanceMedia } from "../media";
 import { operators } from "../operators";
+import { paymentProvider } from "../payments";
 import { noteSignInTooOld } from "./change";
 import { configCapabilityStore } from "./settings";
 
 export async function pricing() {
   const config = (await instance()).pricing;
   return { creditsPerUsd: config?.creditsPerUsd ?? 100, default: config?.markup?.default ?? 1.3, perApp: config?.markup?.perApp ?? {} };
-}
-
-/** The payment provider this instance is configured for. `readOnly` leaves the admin token out of it. */
-export async function paymentProvider(readOnly = false): Promise<PaymentProvider> {
-  const url = (await instance()).engine?.url ?? env("ENGINE_URL");
-  const mockOnly = env("MOCK_ONLY") === "1" || env("MOCK_ONLY") === "true";
-  if ((await instance()).payments?.provider === "batteries" && url && !mockOnly) {
-    const reader = env("ENGINE_READER_TOKEN");
-    const admin = readOnly ? undefined : env("ENGINE_ADMIN_TOKEN");
-    // The only token that can enlarge the grant. Optional: without it the grant is topped up on the host.
-    const clearinghouse = readOnly ? undefined : env("ENGINE_CLEARINGHOUSE_TOKEN");
-    return createBatteriesProvider({ url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}), ...(clearinghouse ? { clearinghouse } : {}) });
-  }
-  return mockProvider();
 }
 
 /** Who is asking, and what their place on the team lets them do. */

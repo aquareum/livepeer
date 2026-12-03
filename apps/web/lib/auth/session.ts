@@ -48,12 +48,14 @@ export const SESSION_COOKIE_OPTIONS = {
 } as const;
 
 /**
+/**
  * A new session for someone who has just signed in, and the token for their cookie. `operatorSource` says on
  * whose word they are an operator; `authenticatedAt` is when the provider says they actually signed in;
- * `builderKey` is their own engine key (`builderKeyFor`), or null when the instance has none to give;
- * `userAgent` is what the browser calls itself, from which its name in the person's list is made.
+ * `userAgent` is what the browser calls itself, from which its name in the person's list is made. No engine
+ * credential rides in the session: the server looks one up by the person's id whenever they spend
+ * (`engineCredentials`).
  */
-export function startSession(identity: Identity, signedIn: { operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null; userAgent?: string | null }): Promise<{ token: string; session: Session }> {
+export function startSession(identity: Identity, signedIn: { operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; userAgent?: string | null }): Promise<{ token: string; session: Session }> {
   return browserSessions().start({ identity, ...signedIn });
 }
 
