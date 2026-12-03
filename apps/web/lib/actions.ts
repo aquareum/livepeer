@@ -221,12 +221,25 @@ function checkedRef(value: unknown): string {
   return value;
 }
 
+/**
+ * A purchase, with the provider's refusal written to the server's log: the page only says it didn't go through,
+ * and the operator needs the reason (an unready merchant account, an unregistered router, …).
+ */
+async function purchased(buy: Promise<{ data: PurchaseResult }>): Promise<PurchaseResult> {
+  try {
+    return (await buy).data;
+  } catch (error) {
+    console.error(`[payments] purchase not made: ${error instanceof Error ? error.message : "unknown error"}`);
+    throw error;
+  }
+}
+
 export async function buyCreditPackAction(packId: string, operationRef: string): Promise<PurchaseResult> {
-  return (await (await client()).buyCreditPack(packId, checkedRef(operationRef), await checkoutReturn())).data;
+  return purchased((await client()).buyCreditPack(packId, checkedRef(operationRef), await checkoutReturn()));
 }
 
 export async function buyCreditsAction(amount: Money, operationRef: string): Promise<PurchaseResult> {
-  return (await (await client()).buyCredits(amount, checkedRef(operationRef), await checkoutReturn())).data;
+  return purchased((await client()).buyCredits(amount, checkedRef(operationRef), await checkoutReturn()));
 }
 
 /** The balance again, for the plan page while credit paid for elsewhere is on its way. */
