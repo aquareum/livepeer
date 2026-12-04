@@ -110,12 +110,13 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
     };
   }, [working, rendering, conversation.id, generationIds]);
 
-  // What a failed one cost may have been settled, or given back, since this device kept it. Asked once as the
-  // conversation opens; what the instance no longer has stays as it was kept.
+  // What this device kept of a finished one may be behind what the instance knows: a cost settled or given
+  // back, or the address its video plays from, which copies kept before videos could be played don't have.
+  // Asked once as the conversation opens; what the instance no longer has stays as it was kept.
   useEffect(() => {
     let gone = false;
-    const failed = Object.values(initialGenerations ?? {}).filter((generation) => generation.state === "failed");
-    for (const { id } of failed) {
+    const ended = Object.values(initialGenerations ?? {}).filter((generation) => generation.state === "failed" || generation.state === "succeeded");
+    for (const { id } of ended) {
       void calls.current
         .getGeneration(id)
         .then((latest) => {
