@@ -173,7 +173,7 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest }
                   }}
                   className={cn("relative block aspect-video w-full overflow-hidden rounded-field ring-1 ring-hairline transition-transform duration-200 active:scale-[0.97]", value?.id === item.id && "ring-2 ring-foreground")}
                 >
-                  <MediaStill image={item.image} artwork={item.artwork} still />
+                  <MediaStill image={item.image} video={item.video} artwork={item.artwork} still />
                   <span className="absolute inset-x-1.5 bottom-1 truncate text-left text-[11px] font-medium text-white">{item.title}</span>
                 </button>
               </li>

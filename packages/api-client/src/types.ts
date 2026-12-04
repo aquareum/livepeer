@@ -188,6 +188,8 @@ export interface Generation {
   media_id: string | null;
   /** The instance's own address for the picture it became. Null for a video, and until there is one. */
   image: string | null;
+  /** The instance's own address for the video it became, to play or download. Null for a picture, and until there is one. */
+  video: string | null;
   created_at: string;
   artwork: MockArtwork;
 }
@@ -294,6 +296,8 @@ export interface MediaItem {
   created_at: string;
   /** A still of the media, when there is one. Tiles without one show `artwork`. */
   image: string | null;
+  /** The instance's own address for the file, when it is a video this instance keeps and can play. */
+  video: string | null;
   artwork: MockArtwork;
   /** In a workspace's library, the name of the member who made or added it. Null in a personal library. */
   made_by: string | null;

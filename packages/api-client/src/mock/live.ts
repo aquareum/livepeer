@@ -105,6 +105,7 @@ export function stopStoredSession(sessionId: string): { session: LiveSession; re
       duration_seconds: seconds,
       created_at: session.started_at,
       image: null,
+      video: null,
       artwork: { hues: [38, 14, 60], seed: seconds % 97 },
       made_by: null,
     };

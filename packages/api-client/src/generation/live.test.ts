@@ -610,6 +610,17 @@ describe("what the agent makes with a session model", () => {
     expect(message.generation_ids).toHaveLength(1);
   });
 
+  it("tries the session model first for a picture, which costs less than the capability's own runners", async () => {
+    const made = setup();
+    made.state.sessions = [FLUX];
+    const api = made.client({ describeProfile: async (app) => knownProfile(app, made.runners.list) });
+    made.state.says = "image\nA lighthouse at dusk";
+    const { id } = (await api.createConversation(ask("a picture of a lighthouse"))).data;
+    await vi.waitFor(() => expect(made.submits).toHaveLength(1));
+    expect(JSON.parse(made.submits[0] ?? "")).toMatchObject({ app: FLUX });
+    expect(id).toBeTruthy();
+  });
+
   it("prices a video and waits for a yes before starting it", async () => {
     const { api, state, submits, asked: calls, said } = sessions();
     const thoughts = () => calls.filter((call) => call === "POST /v1/jobs").length - submits.length;
@@ -626,7 +637,8 @@ describe("what the agent makes with a session model", () => {
     expect(started.generation_ids).toHaveLength(1);
     expect(submits).toHaveLength(1);
     expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: GROK, mode: "async" });
-    expect((await api.getGeneration(started.generation_ids[0] ?? "")).data).toMatchObject({ request: { kind: "video", app: GROK, prompt: "A lighthouse at dusk, slow push in", aspect: "9:16", duration_seconds: 6 } });
+    // Nothing to play until it is made and kept.
+    expect((await api.getGeneration(started.generation_ids[0] ?? "")).data).toMatchObject({ video: null, image: null, request: { kind: "video", app: GROK, prompt: "A lighthouse at dusk, slow push in", aspect: "9:16", duration_seconds: 6 } });
     // The yes started it: the model wasn't asked what a yes means.
     expect(thoughts()).toBe(1);
   });

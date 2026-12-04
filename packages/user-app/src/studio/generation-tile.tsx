@@ -94,6 +94,8 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
     .join(" · ");
   // A shot that is already finished when it first appears (a reloaded page) has nothing to announce.
   const [arrivedDone] = useState(done);
+  const [playing, setPlaying] = useState(false);
+  const file = generation.image ?? generation.video;
 
   return (
     <motion.li
@@ -115,13 +117,27 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
           style={{ filter: `blur(${blur}px) saturate(${done ? 1 : failed ? 0.15 : 0.7})`, transform: done ? "scale(1)" : "scale(1.12)" }}
         >
           {/* A shot that starts from an image, such as a character's portrait, shows that frame. */}
-          <MediaStill image={generation.image ?? stillFrom(generation.inputs)} artwork={generation.artwork} still={!done} eager />
+          <MediaStill image={generation.image ?? (generation.video ? null : stillFrom(generation.inputs))} video={generation.video} artwork={generation.artwork} still={!done} eager />
         </div>
 
         {done ? (
           <>
             {audio ? <Waveform seed={generation.artwork.seed} /> : null}
-            {kind === "image" ? null : (
+            {playing && generation.video ? (
+              // eslint-disable-next-line jsx-a11y/media-has-caption -- a generated shot has no speech to caption
+              <video src={generation.video} controls autoPlay playsInline onEnded={() => setPlaying(false)} className="absolute inset-0 size-full bg-black object-contain" />
+            ) : kind === "image" ? null : generation.video ? (
+              <button type="button" onClick={() => setPlaying(true)} aria-label="Play" className="group/play absolute inset-0 flex items-center justify-center">
+                <motion.span
+                  initial={arrivedDone ? false : { scale: 0.6, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ duration: 0.4, ease: [0.34, 1.2, 0.64, 1] }}
+                  className="inline-flex size-12 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition-transform duration-200 ease-out-expo group-hover/play:scale-105 group-active/play:scale-95"
+                >
+                  <Play className="size-5 translate-x-px fill-current" aria-hidden />
+                </motion.span>
+              </button>
+            ) : (
             <span className="absolute inset-0 flex items-center justify-center">
               <motion.span
                 initial={arrivedDone ? false : { scale: 0.6, opacity: 0 }}
@@ -140,10 +156,10 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
               {onReuse ? (
                 <TileAction label="Reuse these settings" onClick={() => onReuse(generation)}><RotateCcw className="size-4" /></TileAction>
               ) : null}
-              {generation.image ? (
+              {file ? (
                 <a
-                  href={generation.image}
-                  download={`${generation.request.prompt.split(/\s+/).slice(0, 6).join("-").replace(/[^\p{L}\p{N}-]/gu, "").toLowerCase() || "picture"}.png`}
+                  href={file}
+                  download={`${generation.request.prompt.split(/\s+/).slice(0, 6).join("-").replace(/[^\p{L}\p{N}-]/gu, "").toLowerCase() || (generation.video ? "video" : "picture")}.${generation.video ? "mp4" : "png"}`}
                   aria-label="Download"
                   title="Download"
                   className={TILE_ACTION}
@@ -152,9 +168,11 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
                 </a>
               ) : null}
             </div>
-            <span className="absolute bottom-2 left-2 rounded-full bg-black/45 px-2 py-0.5 font-mono text-[11px] text-white backdrop-blur-md">
-              {label}
-            </span>
+            {playing ? null : (
+              <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/45 px-2 py-0.5 font-mono text-[11px] text-white backdrop-blur-md">
+                {label}
+              </span>
+            )}
           </>
         ) : failed ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/35 px-5 text-center" role="status" aria-live="polite">

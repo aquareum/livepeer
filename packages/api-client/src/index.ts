@@ -447,6 +447,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     created_at: file.created_at,
     // The instance's own address for the file, which answers with a short-lived one on storage.
     image: file.kind === "image" ? `/api/media/${file.id}` : null,
+    video: file.kind === "video" ? `/api/media/${file.id}` : null,
     artwork: artworkFor(file.title),
     made_by: by,
   });
@@ -520,10 +521,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (!asking && onTheNetwork) return { can: { image: false, video: false, film: false, animate: false, watch: false } };
     if (!asking) return { can: { image: offers("text-to-image"), video: offers("text-to-video"), film: offers("text-to-video"), animate: offers("image-to-video"), watch: true } };
     // An instance on the network makes only what a runner offers, and says so about the rest. A picture is
-    // made with the capability's own runners or, failing that, a session model that stands in for it. A video
+    // made with a session model that stands in for the capability or, failing that, the capability's own
+    // runners: the session model costs less and has answered each time it was asked. A video
     // is made only with a session model: no other runner's way of being asked for one is known
     // (docs/generation.md, section 17). One shot is made at a time, so nothing of several shots is offered.
-    const candidates = { image: ["text-to-image", ...sessionAppsServing("text-to-image")], video: sessionAppsServing("text-to-video") } satisfies Record<keyof JobApps, string[]>;
+    const candidates = { image: [...sessionAppsServing("text-to-image"), "text-to-image"], video: sessionAppsServing("text-to-video") } satisfies Record<keyof JobApps, string[]>;
     const first = async (apps: string[]): Promise<string | undefined> => {
       if (!live) return undefined;
       for (const app of apps) if (offers(app) && (await onNetwork(app)) && (await options.describeProfile?.(app))) return app;

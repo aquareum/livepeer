@@ -789,6 +789,8 @@ struct Generation: Codable, Sendable, Hashable {
     var mediaId: String?
     /// The instance's own address for the picture it became. Null for a video, and until there is one.
     var image: String?
+    /// The instance's own address for the video it became, to play or download. Null for a picture, and until there is one.
+    var video: String?
     var createdAt: String
     var artwork: MockArtwork
 
@@ -804,6 +806,7 @@ struct Generation: Codable, Sendable, Hashable {
         case failure
         case mediaId = "media_id"
         case image
+        case video
         case createdAt = "created_at"
         case artwork
     }
@@ -1309,6 +1312,8 @@ struct MediaItem: Codable, Sendable, Hashable {
     var createdAt: String
     /// A still of the media, when there is one. Tiles without one show `artwork`.
     var image: String?
+    /// The instance's own address for the file, when it is a video this instance keeps and can play.
+    var video: String?
     var artwork: MockArtwork
     /// In a workspace's library, the name of the member who made or added it. Null in a personal library.
     var madeBy: String?
@@ -1326,6 +1331,7 @@ struct MediaItem: Codable, Sendable, Hashable {
         case durationSeconds = "duration_seconds"
         case createdAt = "created_at"
         case image
+        case video
         case artwork
         case madeBy = "made_by"
     }

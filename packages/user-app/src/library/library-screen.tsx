@@ -122,7 +122,7 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
                   onClick={() => setSelected(item)}
                   className={cn("group relative block w-full overflow-hidden rounded-media text-left ring-1 ring-hairline transition-transform duration-300 ease-out-expo active:scale-[0.985]", item.kind === "audio" ? "aspect-[16/7]" : ASPECT[item.aspect])}
                 >
-                  <MediaStill image={item.image} artwork={item.artwork} still />
+                  <MediaStill image={item.image} video={item.video} artwork={item.artwork} still />
                   <span className="absolute left-2.5 top-2.5 inline-flex h-6 items-center gap-1 rounded-full bg-black/45 px-2 font-mono text-[11px] text-white backdrop-blur-md">
                     <Icon className="size-3" aria-hidden />
                     {item.duration_seconds ? `${item.duration_seconds}s` : item.kind}
@@ -139,7 +139,12 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
         {selected ? (
           <div className="flex flex-col gap-4">
             <div className={cn("relative w-full overflow-hidden rounded-media ring-1 ring-hairline", selected.kind === "audio" ? "aspect-[16/7]" : "aspect-video")}>
-              <MediaStill image={selected.image} artwork={selected.artwork} eager />
+              {selected.video ? (
+                // eslint-disable-next-line jsx-a11y/media-has-caption -- a generated or uploaded shot comes with no captions
+                <video key={selected.id} src={selected.video} controls playsInline preload="metadata" className="absolute inset-0 size-full bg-black object-contain" />
+              ) : (
+                <MediaStill image={selected.image} artwork={selected.artwork} eager />
+              )}
             </div>
             <div>
               <p className="text-caption font-medium text-subtle-foreground">What's in it</p>

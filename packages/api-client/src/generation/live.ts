@@ -111,6 +111,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       failure: record.failure_code ? words(record.failure_code, returned ? "returned" : charged.final ? charged.credits : null) : null,
       media_id: record.media_id,
       image: record.media_id && record.request.kind === "image" ? `/api/media/${record.media_id}` : null,
+      video: record.media_id && record.request.kind === "video" ? `/api/media/${record.media_id}` : null,
       created_at: record.created_at,
       artwork: options.artworkFor(record.request.prompt),
     };
