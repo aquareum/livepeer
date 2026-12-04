@@ -16,6 +16,8 @@ export type AgentAction = AgentRoute["action"];
 export interface RouteOptions {
   image: boolean;
   video: boolean;
+  /** Whether a piece made of several shots can be made. On the network one shot is made at a time. */
+  film: boolean;
   /** Whether a shot can start from a picture, such as a character's portrait. */
   animate: boolean;
   /** Whether a video can be watched and described. Nothing on the network does that yet. */
@@ -48,12 +50,13 @@ const DESCRIPTIONS: Record<AgentAction, string> = {
 };
 
 function actionsFor(can: RouteOptions): AgentAction[] {
-  return ["reply", "ask", ...(can.image ? (["image"] as const) : []), ...(can.video ? (["video", "film"] as const) : [])];
+  return ["reply", "ask", ...(can.image ? (["image"] as const) : []), ...(can.video ? (["video"] as const) : []), ...(can.video && can.film ? (["film"] as const) : [])];
 }
 
 function instructions(can: RouteOptions): string {
   const actions = actionsFor(can);
-  const cost = can.image && can.video ? " A video costs far more than a picture, so choose video or film only when the person asked for motion. When they describe a scene without saying which they want, choose ask." : "";
+  const motion = can.film ? "video or film" : "video";
+  const cost = can.image && can.video ? ` A video costs far more than a picture, so choose ${motion} only when the person asked for motion. When they describe a scene without saying which they want, choose ask.` : "";
   return [
     "You are the assistant inside a product where people generate, edit and understand video and pictures. Read the conversation and decide what the latest message needs.",
     `Answer with one word on the first line (${actions.join(", ")}), then your text on the lines under it. Write nothing before that word.`,

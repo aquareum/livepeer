@@ -82,7 +82,7 @@ reading what it sees, and the runner's description, before anything is built aga
 | G11 | Cancelling works only while a job waits. | A Cancel button while it waits. Once it is being made the button goes and the tile says it can't be stopped now. A cancelled job costs nothing. |
 | G12 | May an operator cancel a waiting job from the console? | Yes, for an Owner and a Member, with the admin token. Operators never see what a job made. The engine refuses them the result, and the console links to no library file. |
 | G13 | Paid testing. | Ask before the first paid job, as the standing rule says. The proposal is up to 50 pictures ($1.00 wholesale) across slices 2 and 3 on the Railway instance, from the owner's own account. No paid job runs in CI or in a pull request preview. |
-| G14 | "Ask before spending credits in chat" is saved in Settings and nothing acts on it. Once the agent spends real credits, does it wait for a yes? | Not for a picture, which costs 2 credits. The agent's reply states the price. It waits for a yes before video, as the setting's own words say, and that step is built with video in slice 6. |
+| G14 | "Ask before spending credits in chat" is saved in Settings and nothing acts on it. Once the agent spends real credits, does it wait for a yes? | Not for a picture, which costs 2 credits. The agent's reply states the price. It waits for a yes before video, as the setting's own words say, and that step is built with video (section 17, slice 3). |
 
 ## 3. Which functions change
 
@@ -605,7 +605,26 @@ What a generation that failed is called is not known, so any other state is read
   without the bucket in the host's name. That was so before this work and is fixed in `storageBehindApp`.
 - **Not checked.** Light theme and desktop width, since the picker itself did not change. What a failed
   generation's session says.
-- **Not built.** The agent (slice 3) still makes pictures only with `text-to-image`, and no video.
+
+**Slice 3, the agent (3 December 2026).**
+
+- The agent picks the model. For a picture it uses `text-to-image` where a runner can be asked, and otherwise
+  the first session model that serves pictures. For a video it uses the first session model that serves
+  video. The session models stay out of the chat composer's picker, since the person does not pick there.
+- A video waits for a yes (G14). With "Ask before spending credits in chat" on, the agent prices the video,
+  says "A 6-second video costs 2 credits. Shall I make it?" and keeps the request on the conversation. A plain
+  yes starts that request without asking the language model. Any other answer drops it and is read as a new
+  message. With the setting off the video starts at once and the reply states the price. A picture never
+  waits.
+- A balance that does not cover the video is said in place of the question, and nothing waits.
+- One shot at a time. `film` is no longer offered to the model on the network (`RouteOptions.film`), and a
+  model that chooses it anyway is answered in words. Before this a live `video` or `film` choice would have
+  fallen through to the mock agent's samples. That could not happen while video was off, and cannot now.
+- The length and shape of a video are the composer's settings, not words in the message.
+- **Checked.** Tests against a fake engine for the picture, the question and the yes, an answer that is not a
+  yes, the setting switched off, a balance too low, and a film refused.
+- **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
+  agent does not ask before a video, since it spends nothing.
 
 ## Sources
 

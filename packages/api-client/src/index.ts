@@ -36,7 +36,8 @@ import {
 import { MOCK_AGENT_MODELS } from "./mock/agent-models";
 import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
-import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore } from "./mock/conversations";
+import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore, type JobApps } from "./mock/conversations";
+import { sessionAppsServing } from "@livepeer/config/session-apps";
 import type { Owner } from "./mock/shared";
 import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, quoteCredits, readStoredGeneration } from "./mock/store";
 import { createLiveGenerations } from "./generation/live";
@@ -516,26 +517,36 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const agentFor = async (input: SendMessageInput): Promise<AgentOptions> => {
     const asking = agentEngine();
     // With no key to ask with on the network, nothing is made and nothing is made up.
-    if (!asking && onTheNetwork) return { can: { image: false, video: false, animate: false, watch: false } };
-    if (!asking) return { can: { image: offers("text-to-image"), video: offers("text-to-video"), animate: offers("image-to-video"), watch: true } };
-    // An instance on the network makes only what a runner offers, and says so about the rest.
-    // Video is made here once a runner's way of being asked for one is known (docs/generation.md, slice 6).
-    const onOffer = async (): Promise<RouteOptions> => ({
-      image: !!live && offers("text-to-image") && (await onNetwork("text-to-image")) && !!(await options.describeProfile?.("text-to-image")),
-      video: false,
-      animate: false,
-      watch: false,
-    });
+    if (!asking && onTheNetwork) return { can: { image: false, video: false, film: false, animate: false, watch: false } };
+    if (!asking) return { can: { image: offers("text-to-image"), video: offers("text-to-video"), film: offers("text-to-video"), animate: offers("image-to-video"), watch: true } };
+    // An instance on the network makes only what a runner offers, and says so about the rest. A picture is
+    // made with the capability's own runners or, failing that, a session model that stands in for it. A video
+    // is made only with a session model: no other runner's way of being asked for one is known
+    // (docs/generation.md, section 17). One shot is made at a time, so nothing of several shots is offered.
+    const candidates = { image: ["text-to-image", ...sessionAppsServing("text-to-image")], video: sessionAppsServing("text-to-video") } satisfies Record<keyof JobApps, string[]>;
+    const first = async (apps: string[]): Promise<string | undefined> => {
+      if (!live) return undefined;
+      for (const app of apps) if (offers(app) && (await onNetwork(app)) && (await options.describeProfile?.(app))) return app;
+      return undefined;
+    };
+    const canMake = (apps: JobApps): RouteOptions => ({ image: !!apps.image, video: !!apps.video, film: false, animate: false, watch: false });
+    const onOffer = async (): Promise<JobApps> => {
+      const [image, video] = await Promise.all([first(candidates.image), first(candidates.video)]);
+      return { ...(image ? { image } : {}), ...(video ? { video } : {}) };
+    };
     // What was attached or cast decides the turn before the model is asked, so the network is read first.
     // Otherwise it is read with the decision, and a slow engine doesn't hold up the message.
     const given = (input.attachment_ids?.length ?? 0) > 0 || !!input.character_slug || /https?:\/\/\S+/.test(input.text);
-    const before: RouteOptions = given ? await onOffer() : { image: !!live && offers("text-to-image"), video: false, animate: false, watch: false };
+    const chosen = given ? await onOffer() : null;
+    const before: RouteOptions = chosen ? canMake(chosen) : { image: !!live && candidates.image.some(offers), video: !!live && candidates.video.some(offers), film: false, animate: false, watch: false };
     return {
       can: before,
+      ...(chosen ? { apps: chosen } : {}),
       ...(options.background ? { background: options.background } : {}),
-      ...(live ? { make: (request: GenerationRequest) => live.create(request, []) } : {}),
+      ...(live ? { make: (request: GenerationRequest) => live.create(request, []), quote: (request: GenerationRequest) => live.quote(request), confirm: readStoredPreferences(user.id).confirmBeforeSpending } : {}),
       think: async (history) => {
-        const can = given ? before : await onOffer();
+        const apps = chosen ?? (await onOffer());
+        const can = canMake(apps);
         // The model the person picked, or on Auto the first with a runner free.
         const offerings = (await listOfferingsLive(asking)).filter((offering) => offers(offering.app));
         // A job nobody can run fails before it starts, so it isn't sent.
@@ -551,7 +562,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         const answer = await chatLive(asking, { app, model, messages: routingMessages(history, can), max_tokens: ROUTE_MAX_TOKENS, operation_ref: `agent-${crypto.randomUUID()}` });
         const route = parseRoute(answer);
         if (!route) throw new Error("The model answered with nothing.");
-        return { route, app, can };
+        return { route, app, can, apps };
       },
     };
   };

@@ -10,6 +10,7 @@ import type {
   HistoryEntry,
   MediaItem,
   Message,
+  Quote,
   SendMessageInput,
   VideoAnalysis,
 } from "../types";
@@ -67,6 +68,8 @@ export interface ConversationRecord {
   turns: Record<string, StoredTurn>;
   /** What the mock agent last asked, so the answer is read as the rest of that request. */
   asked: Asked | null;
+  /** A video the agent has priced and not started, which a yes starts. Absent in conversations kept before it. */
+  pending?: GenerationRequest | null;
 }
 
 /** Where conversations are kept. The instance keeps them in its database; tests and mock-only mode in memory. */
@@ -340,35 +343,75 @@ interface CarriedOut {
   planned: Planned;
   /** The job it started, when it started one. */
   started?: MadeGeneration;
+  /** The turn as the model reads it back, when that isn't the route it chose. */
+  said?: AgentRoute;
+  /** A video priced and waiting for a yes. */
+  pending?: GenerationRequest;
 }
 
 const credits = (count: number): string => (count === 1 ? "1 credit" : `${count} credits`);
-const START_LOST = "Something went wrong as I started that picture. Look in your library before asking again, in case it's there.";
+const thing = (request: GenerationRequest): string => (request.kind === "image" ? "picture" : "video");
+const startLost = (request: GenerationRequest): string => `Something went wrong as I started that ${thing(request)}. Look in your library before asking again, in case it's there.`;
+const specOf = (request: GenerationRequest): string => (request.kind === "image" ? request.aspect : `${request.duration_seconds}s, ${request.aspect}`);
+
+/** What a real job is asked for: one picture, or one shot of the length and shape the composer is set to. */
+function realRequest(kind: "image" | "video", app: string, prompt: string, input: SendMessageInput): GenerationRequest {
+  return kind === "image"
+    ? { kind, app, prompt, aspect: input.aspect, duration_seconds: null, resolution: null }
+    : { kind, app, prompt, aspect: input.aspect, duration_seconds: input.duration_seconds, resolution: "720p" };
+}
 
 /**
- * Carries out a turn that makes a picture as a real job. The turn is done once the job has started, and says
- * what it costs; the tile then follows the job, and a failure shows there. A refusal is said in words.
+ * Carries out a turn that makes a picture or a video as a real job. The turn is done once the job has
+ * started, and says what it costs; the tile then follows the job, and a failure shows there. A refusal is
+ * said in words.
  */
-async function startPicture(prompt: string, input: SendMessageInput, make: (request: GenerationRequest) => Promise<Generation>): Promise<CarriedOut> {
-  const request: GenerationRequest = { kind: "image", app: "text-to-image", prompt, aspect: input.aspect, duration_seconds: null, resolution: null };
+async function startJob(request: GenerationRequest, input: SendMessageInput, make: (request: GenerationRequest) => Promise<Generation>): Promise<CarriedOut> {
+  const what = thing(request);
   try {
     const generation = await make(request);
     return {
       planned: {
         generate: 1,
-        kind: "image",
+        kind: request.kind === "image" ? "image" : "video",
         app: request.app,
-        prompt,
-        script: [step("plan", "Choose a capability", "text-to-image fits a single still.", null, 0), step("tool", "Start the picture", input.aspect, request.app, 0)],
-        reply: `I've started the picture, for ${credits(generation.credits_charged)}. Tell me what to change and I'll make another.`,
+        prompt: request.prompt,
+        script: [step("plan", "Choose a capability", request.kind === "image" ? "One model fits a single still." : "One model fits a single described shot.", null, 0), step("tool", `Start the ${what}`, specOf(request), request.app, 0)],
+        reply:
+          request.kind === "image"
+            ? `I've started the picture, for ${credits(generation.credits_charged)}. Tell me what to change and I'll make another.`
+            : `I've started the video, for ${credits(generation.credits_charged)}. It can take a minute or two, and shows here when it's made.`,
       },
       started: { id: generation.id, request, startAt: Date.now(), real: true },
     };
   } catch (cause) {
-    const reply = cause instanceof GenerationRefused || cause instanceof NotAvailable ? cause.message : START_LOST;
-    return { planned: { ...nothingMade(input), script: [step("plan", "Read the request", "The picture wasn't started.", null, 0)], reply } };
+    const reply = cause instanceof GenerationRefused || cause instanceof NotAvailable ? cause.message : startLost(request);
+    return { planned: { ...nothingMade(input), script: [step("plan", "Read the request", `The ${what} wasn't started.`, null, 0)], reply }, said: { action: "reply", text: reply } };
   }
 }
+
+/**
+ * Prices a video and asks before starting it, for a person who has asked to be asked (docs/generation.md,
+ * G14). Nothing is started or charged; the request waits on the conversation for a yes.
+ */
+async function askFirst(request: GenerationRequest, input: SendMessageInput, quote: (request: GenerationRequest) => Promise<Quote>): Promise<CarriedOut> {
+  const words = (reply: string, detail: string): Planned => ({ ...nothingMade(input), script: [step("plan", "Read the request", detail, null, 0)], reply });
+  try {
+    const quoted = await quote(request);
+    if (!quoted.affordable) {
+      const reply = `That video costs ${quoted.approximate ? "about " : ""}${credits(quoted.credits)} and the balance doesn't cover it, so I haven't started it.`;
+      return { planned: words(reply, "The balance doesn't cover a video."), said: { action: "reply", text: reply } };
+    }
+    const reply = `A ${request.duration_seconds}-second video costs ${quoted.approximate ? "about " : ""}${credits(quoted.credits)}. Shall I make it?`;
+    return { planned: words(reply, "A video costs more than a picture, so I'll ask before spending anything."), said: { action: "ask", text: reply }, pending: request };
+  } catch (cause) {
+    const reply = cause instanceof NotAvailable ? `${cause.message} I haven't started the video.` : "I couldn't find out what that video costs, so I haven't started it. Ask again in a moment.";
+    return { planned: words(reply, "The video wasn't priced."), said: { action: "reply", text: reply } };
+  }
+}
+
+/** A plain yes to "Shall I make it?". Anything with more to say is read by the model, as a new request. */
+const YES = /^(yes|yeah|yep|yup|sure|ok|okay|go ahead|go for it|do it|make it|please do|sounds good)\b[\s,.!]*(please|thanks|thank you|go ahead|do it|make it)?[\s.!]*$/i;
 
 /** Carries a route out as a turn. A choice this instance can't make is answered in words, and nothing is made. */
 function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions): Planned {
@@ -406,6 +449,14 @@ function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions)
 
   if (!can.video) {
     return { ...nothingMade(input), script: [step("plan", "Read the request", "Videos aren't offered here.", null, 900)], reply: "Videos aren't offered here, so I haven't made one. I can make it as a picture if that would help." };
+  }
+
+  if (route.action === "film" && !can.film) {
+    return {
+      ...nothingMade(input),
+      script: [step("plan", "Read the request", "A piece made of several shots isn't offered here.", null, 900)],
+      reply: "A piece made of several shots isn't offered here yet, so I haven't made anything. I can make one shot of it if you tell me which moment to show.",
+    };
   }
 
   if (route.action === "film") {
@@ -552,6 +603,14 @@ export interface AgentThought {
   app: string | null;
   /** What can be made, when it was read with the decision. Without it the turn's own `can` holds. */
   can?: RouteOptions;
+  /** The apps real jobs go to, when they were chosen with the decision. Without it the turn's own hold. */
+  apps?: JobApps;
+}
+
+/** The app a real picture and a real video are made with. Without one, that kind is not made as a real job. */
+export interface JobApps {
+  image?: string;
+  video?: string;
 }
 
 /** Asks the language model what a message needs, given the conversation so far. */
@@ -561,8 +620,13 @@ export interface AgentOptions {
   can: RouteOptions;
   /** The live agent's decision. Without it the mock agent decides from the words. */
   think?: Think;
-  /** Starts a real job for a picture. Without it a picture is the mock's. */
+  /** Starts a real job. Without it what is made is the mock's. */
   make?: (request: GenerationRequest) => Promise<Generation>;
+  /** The apps real jobs go to. A picture goes to `text-to-image` when none is named. */
+  apps?: JobApps;
+  /** What a real job would cost. With `confirm`, a video is priced and waits for a yes before it starts. */
+  quote?: (request: GenerationRequest) => Promise<Quote>;
+  confirm?: boolean;
   /** Keeps the host alive until the decision has landed, where a host stops work once it has answered. */
   background?: (work: Promise<void>) => void;
 }
@@ -574,6 +638,7 @@ export interface AgentOptions {
 function append(store: ConversationStore, record: ConversationRecord, sent: SendMessageInput, uploads: MediaItem[], agent: AgentOptions): void {
   const now = new Date().toISOString();
   const asked = record.asked;
+  const pending = record.pending ?? null;
   // A shot the mock agent asked about is made with the capability it asked about.
   const input = sent.app === null && asked && /-to-video$/.test(asked.app) ? { ...sent, app: asked.app } : sent;
   const scope = record.owner.workspace?.scope ?? null;
@@ -586,6 +651,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   record.turns[message.id] = turn;
   record.updatedAt = Date.now();
   record.asked = null;
+  record.pending = null;
 
   const given = fromWhatWasGiven(input, cast, scope, uploads, agent.can);
   if (given) {
@@ -602,9 +668,6 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
     return;
   }
 
-  // The model is asked; until it answers, the turn shows the one step that is really happening.
-  turn.deciding = true;
-  turn.script = [step("plan", "Read the request", "Working out what this needs.", input.agent_model ?? null, 0)];
   const finish = (change: (record: ConversationRecord, turn: StoredTurn) => void) =>
     store
       .update(record.id, (latest) => {
@@ -612,16 +675,44 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
         if (current) change(latest, current);
       })
       .then(() => undefined);
+  const make = agent.make;
+
+  // A yes to a video the agent priced starts that video. The model isn't asked what a yes means.
+  if (pending && make && YES.test(input.text.trim())) {
+    turn.deciding = true;
+    turn.script = [step("plan", "Read the request", "Starting the video you agreed to.", null, 0)];
+    const route: AgentRoute = { action: "video", prompt: pending.prompt };
+    const work = startJob(pending, input, make).then(({ planned, started, said }) => finish((latest, current) => settle(latest, current, planned, input, null, routeAsText(said ?? route), null, started)));
+    if (agent.background) agent.background(work);
+    return;
+  }
+
+  // The model is asked; until it answers, the turn shows the one step that is really happening.
+  turn.deciding = true;
+  turn.script = [step("plan", "Read the request", "Working out what this needs.", input.agent_model ?? null, 0)];
   const work = agent
     .think(history)
-    .then(async ({ route: chosen, app, can = agent.can }) => {
+    .then(async ({ route: chosen, app, can = agent.can, apps = agent.apps }) => {
       const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
+      const jobApp = route.action === "image" ? (can.image ? (apps?.image ?? "text-to-image") : undefined) : route.action === "video" && can.video ? apps?.video : undefined;
+      if (!make || !jobApp || (route.action !== "image" && route.action !== "video")) {
+        const planned = carryOut(route, input, can);
+        // Something asked for and not made reads back as what was said about it, not as a thing made.
+        const refused = planned.generate === 0 && route.action !== "reply" && route.action !== "ask";
+        const carried: CarriedOut = { planned, ...(refused ? { said: { action: "reply", text: planned.reply } } : {}) };
+        return { route, app, carried };
+      }
+      const request = realRequest(route.action, jobApp, route.prompt, input);
       // Started before the conversation is changed, which happens in one step and may be tried again.
-      const { planned, started }: CarriedOut = route.action === "image" && can.image && agent.make ? await startPicture(route.prompt, input, agent.make) : { planned: carryOut(route, input, can) };
-      return { route, planned, started, app };
+      const carried = request.kind === "video" && agent.confirm && agent.quote ? await askFirst(request, input, agent.quote) : await startJob(request, input, make);
+      return { route, app, carried };
     })
     .then(
-      ({ route, planned, started, app }) => finish((latest, current) => settle(latest, current, planned, input, null, started || planned.generate > 0 || route.action !== "image" ? routeAsText(route) : routeAsText({ action: "reply", text: planned.reply }), app, started)),
+      ({ route, app, carried }) =>
+        finish((latest, current) => {
+          settle(latest, current, carried.planned, input, null, routeAsText(carried.said ?? route), app, carried.started);
+          if (carried.pending) latest.pending = carried.pending;
+        }),
       (cause: unknown) =>
         finish((latest, current) => {
           const said = cause instanceof NotAvailable ? { detail: "No model is available to run the agent.", reply: cause.message } : { detail: "The model that runs the agent didn't answer.", reply: NO_ANSWER };
@@ -667,7 +758,7 @@ async function owned(scope: ConversationScope, conversationId: string): Promise<
 }
 
 /** `uploads` are the files the person attached from their own library, which the instance keeps, not this mock. */
-export async function createStoredConversation(scope: ConversationScope, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, animate: true, watch: true } }): Promise<Conversation> {
+export async function createStoredConversation(scope: ConversationScope, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, film: true, animate: true, watch: true } }): Promise<Conversation> {
   const record: ConversationRecord = { id: id("cnv"), title: titleFor(input.text), updatedAt: Date.now(), owner: scope.owner, messages: [], turns: {}, asked: null };
   append(scope.store, record, input, uploads, agent);
   await scope.store.put(record);
@@ -678,7 +769,7 @@ export async function createStoredConversation(scope: ConversationScope, input: 
  * Sends a message. A conversation this instance no longer has (it keeps them only for a while) is brought back
  * from the history the device sent with the message; one that belongs to someone else never is.
  */
-export async function sendStoredMessage(scope: ConversationScope, conversationId: string, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, animate: true, watch: true } }): Promise<Conversation | null> {
+export async function sendStoredMessage(scope: ConversationScope, conversationId: string, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, film: true, animate: true, watch: true } }): Promise<Conversation | null> {
   const { history, ...message } = input;
   let record = await owned(scope, conversationId);
   if (!record) {

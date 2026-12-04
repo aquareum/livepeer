@@ -14,3 +14,6 @@ export const isSessionApp = (app: string): app is SessionApp => Object.hasOwn(SE
 
 /** The capability an app serves: its own name, or for a session app the capability it stands in for. */
 export const capabilityOf = (app: string): string => (isSessionApp(app) ? SESSION_APPS[app].serves : app);
+
+/** The session apps that stand in for a capability, in the order they are listed. */
+export const sessionAppsServing = (capability: string): SessionApp[] => (Object.keys(SESSION_APPS) as SessionApp[]).filter((app) => SESSION_APPS[app].serves === capability);
