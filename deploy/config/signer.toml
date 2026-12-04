@@ -7,6 +7,11 @@ KeystoreFile = "/run/secrets/keystore.json"
 KeystorePasswordFile = "/run/secrets/keystore-password"
 MaxHourlyPrice = "100"
 MaxFixedPrice = "1"
+# The most one payment's tickets may be worth on average, in wei: 0.0003 ETH. The signer's default (0.00002
+# ETH) pays for a job of about $0.03 and no more. A batch holds at most 100 tickets, and the orchestrators
+# listed for discovery ask tickets worth 0.000003 ETH, so this is the most a single payment can carry
+# (docs/engine-requests.md, R12). It is not a spending limit: the clearinghouse's allowance is.
+MaxBatchEV = "300000000000000"
 AuthWebhookFile = "/run/secrets/webhook-url"
 AuthWebhookHeadersFile = "/run/secrets/webhook-headers"
 # The signer only signs payments. Orchestrators are listed for the discovery service in
