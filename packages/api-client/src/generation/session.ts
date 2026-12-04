@@ -19,20 +19,26 @@ interface SessionModel {
 
 const FLUX_SIZE: Record<GenerationRequest["aspect"], string> = { "1:1": "square_hd", "16:9": "landscape_16_9", "9:16": "portrait_16_9" };
 
+/** What both Grok Imagine models take: a length in whole seconds, from 1 to 15. */
+const grokInput = (request: GenerationRequest): Record<string, unknown> => ({
+  prompt: request.prompt,
+  aspect_ratio: request.aspect,
+  ...(request.duration_seconds ? { duration: Math.min(15, Math.max(1, Math.round(request.duration_seconds))) } : {}),
+  ...(request.resolution ? { resolution: request.resolution } : {}),
+});
+
 /** Each confirmed inside a paid session, with the input its host publishes for it. */
 export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
   "storyboard/fal-flux-schnell": {
     model: "fal-ai/flux/schnell",
     input: (request) => ({ prompt: request.prompt, image_size: FLUX_SIZE[request.aspect], num_images: 1 }),
   },
-  "storyboard/fal-grok-imagine-lite-t2v": {
-    model: "xai/grok-imagine-video/v1.5/lite/text-to-video",
-    input: (request) => ({
-      prompt: request.prompt,
-      aspect_ratio: request.aspect,
-      ...(request.duration_seconds ? { duration: Math.min(15, Math.max(1, Math.round(request.duration_seconds))) } : {}),
-      ...(request.resolution ? { resolution: request.resolution } : {}),
-    }),
+  "storyboard/fal-grok-imagine-video-t2v": { model: "xai/grok-imagine-video/v1.5/text-to-video", input: grokInput },
+  "storyboard/fal-grok-imagine-lite-t2v": { model: "xai/grok-imagine-video/v1.5/lite/text-to-video", input: grokInput },
+  "storyboard/fal-ray-32-t2v": {
+    model: "luma/agent/ray/v3.2/text-to-video",
+    // Its lengths are 5 and 10 seconds. Five took 56 seconds of a session's 70, so ten is never asked for.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: "5s", ...(request.resolution ? { resolution: request.resolution } : {}) }),
   },
 };
 

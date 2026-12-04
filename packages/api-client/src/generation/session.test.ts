@@ -49,6 +49,9 @@ describe("what a session is sent", () => {
   it("is the model's id and the request as that model's own input", () => {
     expect(sessionRequest(APP, picture)).toEqual({ model_id: "fal-ai/flux/schnell", prompt: "A lighthouse at dusk", image_size: "landscape_16_9", num_images: 1 });
     expect(sessionRequest(VIDEO, { ...picture, kind: "video", app: VIDEO, aspect: "9:16", duration_seconds: 10, resolution: "720p" })).toEqual({ model_id: "xai/grok-imagine-video/v1.5/lite/text-to-video", prompt: "A lighthouse at dusk", aspect_ratio: "9:16", duration: 10, resolution: "720p" });
+    expect(sessionRequest("storyboard/fal-grok-imagine-video-t2v", { ...picture, kind: "video", app: "storyboard/fal-grok-imagine-video-t2v", aspect: "16:9", duration_seconds: 5, resolution: "720p" })).toEqual({ model_id: "xai/grok-imagine-video/v1.5/text-to-video", prompt: picture.prompt, aspect_ratio: "16:9", duration: 5, resolution: "720p" });
+    // Ray is only ever asked for five seconds: ten would outlast the session.
+    expect(sessionRequest("storyboard/fal-ray-32-t2v", { ...picture, kind: "video", app: "storyboard/fal-ray-32-t2v", aspect: "9:16", duration_seconds: 10, resolution: "1080p" })).toEqual({ model_id: "luma/agent/ray/v3.2/text-to-video", prompt: picture.prompt, aspect_ratio: "9:16", duration: "5s", resolution: "1080p" });
     expect(sessionRequest(VIDEO, { ...picture, kind: "video", app: VIDEO, duration_seconds: 60 })).toMatchObject({ duration: 15 });
   });
 
