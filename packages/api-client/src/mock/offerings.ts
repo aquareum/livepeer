@@ -55,4 +55,6 @@ export const MOCK_OFFERINGS: Offering[] = [
   // Hosted model endpoints as the control center lists them: sessions, at one price.
   offering("storyboard/fal-flux-schnell", ["persistent"], "fixed", ["476737024392", "0.0008"], ["476737024392", "0.0008"], 21, 21),
   offering("storyboard/fal-grok-imagine-lite-t2v", ["persistent"], "fixed", ["11918425609800", "0.02"], ["11918425609800", "0.02"], 21, 21),
+  offering("storyboard/fal-grok-imagine-video-t2v", ["persistent"], "fixed", ["83428979268600", "0.14"], ["83428979268600", "0.14"], 21, 21),
+  offering("storyboard/fal-ray-32-t2v", ["persistent"], "fixed", ["178776384147000", "0.3"], ["178776384147000", "0.3"], 21, 21),
 ];

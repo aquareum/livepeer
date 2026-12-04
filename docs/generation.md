@@ -647,6 +647,12 @@ What a generation that failed is called is not known, so any other state is read
 - **Open.** A made file has to be copied inside those 70 seconds too. It is copied when someone reads the
   generation or the round with nobody watching runs, so a result nobody reads in time is paid for and lost.
   The follower also still waits 30 minutes for a session that can no longer answer after 70 seconds.
+- **Two more video models (4 December 2026).** Grok Imagine (`storyboard/fal-grok-imagine-video-t2v`, listed
+  $0.14) and Luma Ray 3.2 (`storyboard/fal-ray-32-t2v`, $0.30), each confirmed in one paid session with the
+  same request: a 5 second 1280 by 720 MP4, Grok Imagine 37 seconds after its session opened and Ray 56.
+  A session ends about 70 seconds after it opens (R12), so Ray has little room and is only ever asked for 5
+  seconds. Grok Imagine is listed first, so it is the one the chat agent uses; all three are in the studio's
+  picker.
 - **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
   agent does not ask before a video, since it spends nothing.
 
