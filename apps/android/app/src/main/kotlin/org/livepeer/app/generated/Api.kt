@@ -75,6 +75,10 @@ class Api(private val transport: ApiTransport) {
     suspend fun listAgentModelMenu(): List<AgentModelEntry> =
         transport.send(ListSerializer(AgentModelEntry.serializer()), "GET", "/agent-models/menu", query = emptyMap(), body = null)
 
+    /** Whether the agent has a language model to answer with right now. When it hasn't, a message that needs one is answered with a line saying chat isn't available, and nothing is charged; a message with an attachment, a character or a link is still taken. Open to guests. */
+    suspend fun getChatAvailability(): ChatAvailability =
+        transport.send(ChatAvailability.serializer(), "GET", "/agent-models/availability", query = emptyMap(), body = null)
+
     /** List the readable name of each capability on offer and each model the agent can run on, as the interface shows it, with the model that does the work when known. Open to guests. */
     suspend fun listCapabilityLabels(): List<CapabilityLabel> =
         transport.send(ListSerializer(CapabilityLabel.serializer()), "GET", "/offerings/labels", query = emptyMap(), body = null)

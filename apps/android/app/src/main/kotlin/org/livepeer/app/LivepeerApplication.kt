@@ -21,6 +21,7 @@ import org.livepeer.app.generated.InstanceDescription
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.video.VideoFrameDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +46,11 @@ class LivepeerApplication : Application(), SingletonImageLoader.Factory {
     }
 
     override fun newImageLoader(context: Context): ImageLoader =
-        ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory(callFactory = { container.http })) }.build()
+        ImageLoader.Builder(context).components {
+            add(OkHttpNetworkFetcherFactory(callFactory = { container.http }))
+            // A video with no still of its own shows its opening frame.
+            add(VideoFrameDecoder.Factory())
+        }.build()
 }
 
 /** What the screens share: the API client, who is signed in and what is known about the instance. */

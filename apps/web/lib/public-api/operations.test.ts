@@ -43,12 +43,13 @@ const devices: DeviceAccess = {
   revokeAll: vi.fn(async () => 1),
 };
 const agentModelMenu = async () => [];
+const chatAvailability = async () => ({ available: true });
 const studioMediums = async () => describeStudio([]);
 await openTestDatabase();
 const desk = moderation(postgresModerationStore(testDatabase()));
 const audit = auditLog(testAudit());
 const alerts: AlertsAccess = { offered: async () => true, accepts: () => true, reportFiled: vi.fn(), phoneAdded: vi.fn(), test: async () => "sent" };
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, studioMediums };
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -278,7 +279,7 @@ describe("public API operations", () => {
 
   it("only reads are open to guests, apart from collecting a sign-in, and none of them is the operator's", async () => {
     const open = OPERATIONS.filter((operation) => operation.public);
-    expect(open.map((operation) => operation.name).sort()).toEqual(["create_device_session", "create_operator_device_session", "get_character", "get_instance", "get_privacy", "list_agent_model_menu", "list_agent_models", "list_capabilities", "list_capability_labels", "list_characters", "list_prompt_starters", "list_showcase", "list_studio_mediums", "quote_generation"]);
+    expect(open.map((operation) => operation.name).sort()).toEqual(["create_device_session", "create_operator_device_session", "get_character", "get_chat_availability", "get_instance", "get_privacy", "list_agent_model_menu", "list_agent_models", "list_capabilities", "list_capability_labels", "list_characters", "list_prompt_starters", "list_showcase", "list_studio_mediums", "quote_generation"]);
     for (const operation of open) expect((operation.method === "GET" || operation.name === "create_device_session" || operation.name === "create_operator_device_session") && !operation.operator, operation.name).toBe(true);
   });
 
@@ -495,6 +496,8 @@ describe("public API operations", () => {
     await expect(run("update_preferences", { adultContent: true })).rejects.toMatchObject({ status: 403, code: "web_only" });
     expect(await run("update_preferences", { ageConfirmed: true, adultContent: true }, { ...adam, deviceId: null })).toMatchObject({ adultContent: true });
     expect(await run("get_account", {})).toMatchObject({ plans: expect.any(Array), provider: { features: expect.any(Object) } });
+    expect(await run("get_chat_availability", {}, null)).toEqual({ available: true });
+    expect(await OPERATIONS.find((operation) => operation.name === "get_chat_availability")!.run({ ...base, account: null, chatAvailability: async () => ({ available: false }) }, {})).toEqual({ available: false });
     expect(await run("get_privacy", {}, null)).toMatchObject({ retains_chats: false, tiers: expect.arrayContaining([expect.objectContaining({ name: "Verified compute", status: "Planned, not available" })]) });
 
     await expect(run("delete_account", {}, null)).rejects.toMatchObject({ status: 403, code: "account_required" });

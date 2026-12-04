@@ -29,9 +29,12 @@ struct ArtworkView: View {
     }
 }
 
-/// A still of some media when there is one; the stand-in artwork otherwise and while it loads.
+/// A still of some media when there is one, or a video's opening frame; the stand-in artwork otherwise and
+/// while either loads.
 struct MediaStill: View {
     let image: String?
+    /// The video itself, when there is no still of it.
+    var video: String?
     let artwork: MockArtwork
 
     var body: some View {
@@ -41,6 +44,8 @@ struct MediaStill: View {
                 AsyncImage(url: url, transaction: Transaction(animation: .enter)) { phase in
                     if let picture = phase.image { picture.resizable().scaledToFill() }
                 }
+            } else if let video {
+                VideoFrame(address: video)
             }
         }
         .accessibilityHidden(true)

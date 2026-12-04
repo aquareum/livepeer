@@ -354,7 +354,8 @@ Third-party dependencies, each justified:
 | OkHttp | Android | The platform's de facto HTTP client; named in the brief. |
 | kotlinx.serialization, kotlinx.coroutines | Android | JetBrains' own; the standard for Kotlin. |
 | AndroidX (Compose, Navigation, Lifecycle, Browser, DataStore) | Android | Google's own. |
-| Coil | Android | Compose has no image loader of its own; Coil is the one Google's documentation uses. |
+| Coil | Android | Compose has no image loader of its own; Coil is the one Google's documentation uses. Its video module (`coil-video`) reads a video's opening frame for a tile that has no still. |
+| Media3 (`media3-exoplayer`, `media3-ui`) | Android | Google's own player, and the one its documentation uses. The platform has no video player for Compose. Used to play a made or uploaded video in place. |
 | Thinking orbs (vendored in `apps/ios/Livepeer/Vendor/ThinkingOrbs`; ported to Kotlin in `apps/android/.../design/orb`; MIT) | iOS, Android | The agent's working indicator, the same drawing as the web's `thinking-orbs` package. Vendored from a pinned commit rather than SwiftPM: the package tracks a branch of a 284 MB repository. |
 | Firebase Cloud Messaging (`com.google.firebase:firebase-messaging`) | Android | Google's own, and the only way an alert reaches an Android phone. Used for operator alerts and nothing else: no Analytics, no automatic start, and no push token until an operator turns alerts on. The app starts it itself from the project the instance names (`get_instance`), so the build carries nothing of any Firebase project and no Gradle plugin. |
 | Material icons (extended) | Android | The platform's own icon set as Compose vectors. Unused icons are stripped from release builds. |
@@ -2531,3 +2532,55 @@ The design decision is logged in `docs/design-proposals.md` as 142.
   `get_generation_with_inputs.json` is new, captured the same way. `get_generation.json` had `"inputs":[]`
   added by hand.
 
+
+## 22. Parity with the web (audit of 3 December 2026)
+
+What merged since the audit in section 20 was read against the apps, up to pull request 115. Three things a person can do on the web were missing on
+phones, and all three were built on 4 December.
+
+### 22.1 What was built
+
+- **Play a video.** A finished video on a chat or studio tile, and a video in the library tray, has a Play
+  button and plays where it sits with the system's controls. A tile or library item with no still shows the
+  video's opening frame. A kept chat reads its finished generations again once when it opens, as the web
+  does since pull request 115, so a tile's address is never a stale one.
+- **Save a picture or a video.** A finished tile has Save in its corner. iOS adds to Photos with add-only
+  permission, asked for the first time Save is pressed. Android writes to `Pictures/<app name>` or
+  `Movies/<app name>` through MediaStore, which needs no permission. Neither uses a new operation. The file
+  is fetched from the address the tile already has.
+- **Say when chat can't answer.** `get_chat_availability` (`GET /agent-models/availability`, open) answers
+  with the web's own rule. When it says no, the composer says so under the field, Send is off and the
+  starting points on Home are off. Something attached, a character or a link can still be sent, as on the
+  web. The answer is asked for again each time the app comes back to the front.
+
+### 22.2 The server
+
+- The new operation, its schema and its fixture (`get_chat_availability.json`, captured from the instance).
+- The instance's own file route (`/api/storage/...`, the disk driver) now answers range requests. An iPhone
+  would not read a frame or play from it before.
+
+### 22.3 What was run, and what was not
+
+- **Run on both** against a mock-only instance with the dev config. iOS in the iPhone 18 Pro simulator
+  (iOS 27), Android in the `Medium_Phone_API_37.0` emulator.
+- **A mock instance makes no files,** so a generation there never has a picture or a video. To see a tile
+  play and save, the mock was patched for the run to point finished generations at an uploaded test clip,
+  and the patch was taken out before the commit. Chat-off was seen the same way, by forcing the answer.
+  Neither has been run against a real job, which costs money and needs asking.
+- **Seen on iOS.** The library tile's opening frame, Play in the tray, Play and Save on a studio tile (the
+  file arrived in the simulator's photos), the notice on Home in dark and light.
+- **Seen on Android.** The same, with the saved file found in `Movies/` through MediaStore.
+- **Not seen.** A tile in a chat, on either phone. It is the same tile as the studio's. Saving a picture,
+  as against a video. The refused-permission message on iOS.
+- **Found while running it.** The emulator's own H.264 decoder (`c2.goldfish.h264.decoder`) fails on every
+  clip tried. The Android player now tries once more with Android's built-in decoder when the phone's own
+  gives up, which is also what a phone with a poor hardware decoder needs. With that the clip plays in the
+  emulator.
+- **Tests.** The repository's suites pass. iOS 90 unit tests, Android 120 unit tests. The UI and
+  instrumented tests were not run.
+- **Captures.** `docs/screenshots/mobile/{ios,android}-library-video-*`, `-studio-video-tile-*`,
+  `-studio-video-saved-*`, `-home-chat-off-*`, and Android's `-video-playing-*`.
+
+### 22.4 Still owed from section 20.3
+
+Nothing there changed.

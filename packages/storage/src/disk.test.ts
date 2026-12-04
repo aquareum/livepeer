@@ -40,6 +40,24 @@ describe("storage on the instance's own disk", () => {
     expect(await read(file!.body)).toEqual([1, 2, 3, 4]);
   });
 
+  it("gives back the part of a file that was asked for, as a video player reads one", async () => {
+    await send("uploads/upl_parts", [1, 2, 3, 4]);
+    const open = async (range: string | null) => storage.open(...(Object.values(parts(await storage.signGet("uploads/upl_parts", { expiresInSeconds: 300 }))) as [string, URLSearchParams]), range);
+    const middle = await open("bytes=1-2");
+    expect(middle).toMatchObject({ size: 4, range: { start: 1, end: 2 } });
+    expect(await read(middle!.body)).toEqual([2, 3]);
+    expect(await read((await open("bytes=2-"))!.body)).toEqual([3, 4]);
+    expect(await read((await open("bytes=-1"))!.body)).toEqual([4]);
+    // Past the end is cut to the end; nothing the file has, or several parts, is answered with the whole file.
+    expect((await open("bytes=0-99"))!.range).toEqual({ start: 0, end: 3 });
+    for (const whole of ["bytes=9-", "bytes=0-1,2-3", "items=0-1", null]) {
+      const file = await open(whole);
+      expect(file!.range).toBeUndefined();
+      expect(await read(file!.body)).toEqual([1, 2, 3, 4]);
+    }
+    await storage.remove("uploads/upl_parts");
+  });
+
   it("keeps nothing of a file that isn't the length or type that was signed", async () => {
     expect((await send("uploads/upl_long", [1, 2, 3, 4, 5], "image/png", 4)).status).toBe(413);
     expect((await send("uploads/upl_short", [1, 2], "image/png", 4)).status).toBe(400);

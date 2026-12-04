@@ -867,6 +867,35 @@
         }
       }
     },
+    "/agent-models/availability": {
+      "get": {
+        "operationId": "get_chat_availability",
+        "summary": "Whether the agent has a language model to answer with right now. When it hasn't, a message that needs one is answered with a line saying chat isn't available, and nothing is charged; a message with an attachment, a character or a link is still taken.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatAvailability"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/offerings/labels": {
       "get": {
         "operationId": "list_capability_labels",
@@ -4068,6 +4097,20 @@
           "other"
         ],
         "description": "Why someone reported a character."
+      },
+      "ChatAvailability": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False when no language model is on offer: a message that needs one would be answered with \"chat isn't available\"."
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "additionalProperties": false,
+        "description": "Whether the agent has a language model to answer with right now."
       },
       "ComputeOperator": {
         "type": "object",

@@ -87,6 +87,9 @@ class ComposerSupport(private val api: Api, private val transport: ApiTransport)
     private var apps: Set<String> = emptySet()
 
     val models: StateFlow<List<AgentModelEntry>> = _models
+    private val _chatUnavailable = MutableStateFlow(false)
+    /** No language model is on offer, so the agent has nobody to answer it. False until the instance says so. */
+    val chatUnavailable: StateFlow<Boolean> = _chatUnavailable
     val library: StateFlow<Load<List<MediaItem>>> = _library
     val characters: StateFlow<Load<List<Character>>> = _characters
     private val _uploading = MutableStateFlow(false)
@@ -101,6 +104,15 @@ class ComposerSupport(private val api: Api, private val transport: ApiTransport)
     suspend fun load() {
         runCatching { api.listAgentModelMenu() }.onSuccess { _models.value = it }
         runCatching { api.listCapabilityLabels() }.onSuccess { labels -> apps = labels.map { it.app }.toSet() }
+        checkChat()
+    }
+
+    /**
+     * Asks whether the agent can answer. Asked again each time the app comes to the front, since a model may
+     * have come back; an answer that doesn't arrive leaves things as they were.
+     */
+    suspend fun checkChat() {
+        runCatching { api.getChatAvailability() }.onSuccess { _chatUnavailable.value = !it.available }
     }
 
     /** The person's videos and pictures: something for the agent to watch, or to start a shot from. */

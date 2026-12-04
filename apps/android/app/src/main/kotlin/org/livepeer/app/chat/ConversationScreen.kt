@@ -105,6 +105,7 @@ import kotlin.math.roundToInt
 fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, casting: Boolean, composerModifier: Modifier, startNew: () -> Unit, onBack: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val models by support.models.collectAsStateWithLifecycle()
+    val chatUnavailable by support.chatUnavailable.collectAsStateWithLifecycle()
     var tray by rememberSaveable { mutableStateOf<ComposerTray?>(null) }
     val palette = LocalPalette.current
     val list = rememberLazyListState()
@@ -167,7 +168,7 @@ fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, c
                 modifier = composerModifier,
                 placeholder = "Ask for a change, or describe the next shot…",
                 sending = state.sending,
-                choices = ComposerChoices(models, casting, attach = { tray = ComposerTray.Attach }, castCharacter = { tray = ComposerTray.Cast }),
+                choices = ComposerChoices(models, casting, chatUnavailable, attach = { tray = ComposerTray.Attach }, castCharacter = { tray = ComposerTray.Cast }),
             )
         }
     }

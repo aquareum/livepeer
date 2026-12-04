@@ -133,7 +133,7 @@ private struct LibraryGrid: View {
     private func tile(_ item: MediaItem) -> some View {
         Color.clear
             .aspectRatio(Self.ratio(item), contentMode: .fit)
-            .overlay { MediaStill(image: item.image, artwork: item.artwork) }
+            .overlay { MediaStill(image: item.image, video: item.video, artwork: item.artwork) }
             .overlay { LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom) }
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 4) {
@@ -161,6 +161,7 @@ private struct ItemTray: View {
     let close: () -> Void
     @State private var confirming = false
     @State private var asking = false
+    @State private var playing = false
     @Environment(\.openInStudio) private var openInStudio
     @Environment(\.openConversation) private var openConversation
     @Environment(\.palette) private var palette
@@ -169,7 +170,16 @@ private struct ItemTray: View {
         VStack(alignment: .leading, spacing: 16) {
             Color.clear
                 .aspectRatio(item.kind == .audio ? 16 / 7 : 16 / 9, contentMode: .fit)
-                .overlay { MediaStill(image: item.image, artwork: item.artwork) }
+                .overlay { MediaStill(image: item.image, video: item.video, artwork: item.artwork) }
+                .overlay {
+                    if let video = item.video {
+                        if playing {
+                            VideoStage(address: video) { playing = false }
+                        } else {
+                            PlayButton { playing = true }
+                        }
+                    }
+                }
                 .clipShape(RoundedRectangle(cornerRadius: Radius.media, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: Radius.media, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
 

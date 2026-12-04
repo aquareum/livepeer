@@ -79,10 +79,10 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
         }
         readPhoneCopy()
         val started = TimeSource.Monotonic.markNow()
-        var failed = _state.value.generations.values.filter { it.state == GenerationState.Failed }.map { it.id }
+        var ended = _state.value.generations.values.filter { it.state == GenerationState.Failed || it.state == GenerationState.Succeeded }.map { it.id }
         while (true) {
-            refresh(failed)
-            failed = emptyList()
+            refresh(ended)
+            ended = emptyList()
             if (!_state.value.working || _state.value.loadFailed || _state.value.nowhere != null) return
             val elapsed = started.elapsedNow()
             delay(if (elapsed < 10.seconds) 700.milliseconds else if (elapsed < 30.seconds) 1500.milliseconds else if (elapsed < 90.seconds) 3.seconds else 5.seconds)
@@ -105,10 +105,12 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
     }
 
     /**
-     * `failed` names shots that failed, asked about once as the conversation opens: what one cost may have been
-     * settled, or given back, since. What the instance no longer has stays as it was kept.
+     * `ended` names shots the phone kept as ended, asked about once as the conversation opens. What the phone kept
+     * may be behind what the instance knows: a cost settled or given back, or the address a video plays from,
+     * which copies kept before videos could be played don't have. What the instance no longer has stays as it
+     * was kept.
      */
-    private suspend fun refresh(failed: List<String> = emptyList()) {
+    private suspend fun refresh(ended: List<String> = emptyList()) {
         try {
             val fresh = api.getConversation(id)
             _state.update {
@@ -134,7 +136,7 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
             return // A dropped poll is retried on the next turn of the loop.
         }
         val read = coroutineScope {
-            (_state.value.pendingGenerations + failed).map { id ->
+            (_state.value.pendingGenerations + ended).map { id ->
                 async {
                     try {
                         id to Result.success(api.getGeneration(id))

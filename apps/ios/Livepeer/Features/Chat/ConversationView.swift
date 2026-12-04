@@ -65,7 +65,7 @@ struct ConversationView: View {
                 if let error = model.sendError {
                     Text(error).text(.caption).foregroundStyle(palette.destructive)
                 }
-                Composer(draft: $model.draft, choices: ComposerChoices(models: support.models, casting: instance.description?.content.characters == true, attach: { tray = .attach }, castCharacter: { tray = .cast }), placeholder: "Ask for a change, or describe the next shot…", sending: model.sending, focused: $composing) {
+                Composer(draft: $model.draft, choices: ComposerChoices(models: support.models, chatUnavailable: support.chatUnavailable, casting: instance.description?.content.characters == true, attach: { tray = .attach }, castCharacter: { tray = .cast }), placeholder: "Ask for a change, or describe the next shot…", sending: model.sending, focused: $composing) {
                     Task { await model.send() }
                 }
             }

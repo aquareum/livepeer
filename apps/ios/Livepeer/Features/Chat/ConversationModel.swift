@@ -84,10 +84,10 @@ final class ConversationModel {
         }
         readPhoneCopy()
         let started = ContinuousClock.now
-        var failed = generations.values.filter { $0.state == .failed }.map(\.id)
+        var ended = generations.values.filter { $0.state == .failed || $0.state == .succeeded }.map(\.id)
         while !Task.isCancelled {
-            await refresh(also: failed)
-            failed = []
+            await refresh(also: ended)
+            ended = []
             guard working, !loadFailed, nowhere == nil else { return }
             let elapsed = ContinuousClock.now - started
             let pause: Duration = elapsed < .seconds(10) ? .milliseconds(700) : elapsed < .seconds(30) ? .milliseconds(1500) : elapsed < .seconds(90) ? .seconds(3) : .seconds(5)
@@ -106,9 +106,11 @@ final class ConversationModel {
         generations.merge(kept.generations) { current, _ in current }
     }
 
-    /// `also` names shots that failed, asked about once as the conversation opens: what one cost may have been
-    /// settled, or given back, since. What the instance no longer has stays as it was kept.
-    private func refresh(also failed: [String] = []) async {
+    /// `also` names shots the phone kept as ended, asked about once as the conversation opens. What the phone
+    /// kept may be behind what the instance knows: a cost settled or given back, or the address a video plays
+    /// from, which copies kept before videos could be played don't have. What the instance no longer has stays
+    /// as it was kept.
+    private func refresh(also ended: [String] = []) async {
         do {
             let fresh = try await api.getConversation(id: id)
             conversation = conversation.map { ChatHistory.merge(local: $0, fromInstance: fresh) } ?? fresh
@@ -129,7 +131,7 @@ final class ConversationModel {
             return // A dropped poll is retried on the next turn of the loop.
         }
         await withTaskGroup(of: (String, Result<Generation, Error>).self) { group in
-            for id in pendingGenerations + failed {
+            for id in pendingGenerations + ended {
                 group.addTask { [api] in
                     do { return (id, .success(try await api.getGeneration(id: id))) } catch { return (id, .failure(error)) }
                 }

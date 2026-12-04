@@ -67,6 +67,8 @@ import org.livepeer.app.design.Chip
 import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.MediaStill
+import org.livepeer.app.design.PlayButton
+import org.livepeer.app.design.VideoStage
 import org.livepeer.app.design.PrimaryButton
 import org.livepeer.app.design.SecondaryButton
 import org.livepeer.app.design.Tray
@@ -158,7 +160,7 @@ private fun Tile(item: MediaItem, open: () -> Unit) {
     val shape = RoundedCornerShape(Radius.Media.dp)
     val palette = LocalPalette.current
     Box(Modifier.fillMaxWidth().aspectRatio(ratio(item)).clip(shape).border(1.dp, palette.hairline, shape).pressable(label = "Show what's in it", onClick = open).clearAndSetSemantics { contentDescription = "${item.title}, ${item.kind.value}" }) {
-        MediaStill(item.image, item.artwork, Modifier.fillMaxSize())
+        MediaStill(item.image, item.artwork, Modifier.fillMaxSize(), video = item.video)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.65f))))
         Row(Modifier.padding(8.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(when (item.kind) { MediaKind.Image -> Icons.Rounded.Image; MediaKind.Audio -> Icons.Rounded.GraphicEq; else -> Icons.Rounded.PlayArrow }, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
@@ -179,7 +181,14 @@ private fun ItemTray(item: MediaItem, model: LibraryViewModel, close: () -> Unit
     var confirming by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Radius.Media.dp)
 
-    MediaStill(item.image, item.artwork, Modifier.fillMaxWidth().aspectRatio(if (item.kind == MediaKind.Audio) 16f / 7f else 16f / 9f).clip(shape).border(1.dp, palette.hairline, shape))
+    var playing by remember(item.id) { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().aspectRatio(if (item.kind == MediaKind.Audio) 16f / 7f else 16f / 9f).clip(shape).border(1.dp, palette.hairline, shape)) {
+        MediaStill(item.image, item.artwork, Modifier.fillMaxSize(), video = item.video)
+        item.video?.let { video ->
+            if (playing) VideoStage(video, Modifier.fillMaxSize()) { playing = false }
+            else PlayButton(Modifier.align(Alignment.Center)) { playing = true }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BasicText("What's in it", style = TypeSize.Caption.style(FontWeight.Medium).copy(color = palette.subtleForeground))
         BasicText(item.description, style = TypeSize.Body.style().copy(color = palette.foreground))
