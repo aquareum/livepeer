@@ -691,6 +691,8 @@ data class Generation(
     @SerialName("media_id") val mediaId: String? = null,
     /** The instance's own address for the picture it became. Null for a video, and until there is one. */
     @SerialName("image") val image: String? = null,
+    /** The instance's own address for the video it became, to play or download. Null for a picture, and until there is one. */
+    @SerialName("video") val video: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("artwork") val artwork: MockArtwork,
 )
@@ -1153,6 +1155,8 @@ data class MediaItem(
     @SerialName("created_at") val createdAt: String,
     /** A still of the media, when there is one. Tiles without one show `artwork`. */
     @SerialName("image") val image: String? = null,
+    /** The instance's own address for the file, when it is a video this instance keeps and can play. */
+    @SerialName("video") val video: String? = null,
     @SerialName("artwork") val artwork: MockArtwork,
     /** In a workspace's library, the name of the member who made or added it. Null in a personal library. */
     @SerialName("made_by") val madeBy: String? = null,

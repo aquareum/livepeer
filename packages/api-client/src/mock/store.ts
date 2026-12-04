@@ -72,6 +72,7 @@ export function createStoredGeneration(request: GenerationRequest, startDelayMs 
     failure: null,
     media_id: null,
     image: null,
+    video: null,
     created_at: new Date().toISOString(),
     artwork: artworkFor(request.prompt, sequence),
   };
@@ -98,6 +99,7 @@ export function restoreStoredGeneration(id: string, request: GenerationRequest, 
     failure: null,
     media_id: null,
     image: null,
+    video: null,
     created_at: new Date(startAt).toISOString(),
     artwork: artworkFor(request.prompt, variant),
   };

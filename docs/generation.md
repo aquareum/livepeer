@@ -608,8 +608,9 @@ What a generation that failed is called is not known, so any other state is read
 
 **Slice 3, the agent (3 December 2026).**
 
-- The agent picks the model. For a picture it uses `text-to-image` where a runner can be asked, and otherwise
-  the first session model that serves pictures. For a video it uses the first session model that serves
+- The agent picks the model. For a picture it uses the first session model that serves pictures, and
+  otherwise `text-to-image` where a runner can be asked (the order was the other way round until the first
+  real run, below). For a video it uses the first session model that serves
   video. The session models stay out of the chat composer's picker, since the person does not pick there.
 - A video waits for a yes (G14). With "Ask before spending credits in chat" on, the agent prices the video,
   says "A 6-second video costs 2 credits. Shall I make it?" and keeps the request on the conversation. A plain
@@ -629,11 +630,16 @@ What a generation that failed is called is not known, so any other state is read
   in the same conversation went to `text-to-image`, which the agent prefers while a runner offers it. That
   runner took over 10 seconds, the engine gave up on the call, and the turn ended "We couldn't confirm what
   happened" with 2 credits charged. So the session model was not tried for a picture from chat.
-- **Found.** Nothing in the web app plays a made video. The tile in chat, the library and its detail show
-  the coloured placeholder, because a library item carries a still and no address for its file, and no still
-  is taken from a video. The file itself is served at `/api/media/{id}`.
-- **Open.** Which model the agent tries first for a picture. FLUX schnell costs 1 credit and answered each
-  time it was asked. `text-to-image` costs 2 and timed out here.
+- **Found, and fixed the same day.** Nothing in the web app played a made video: the tile in chat, the library
+  and its detail showed the coloured placeholder, because a library item carried a still and no address for
+  its file. `Generation` and `MediaItem` now carry `video`, the instance's own address for a video it keeps
+  (`/api/media/{id}`). A tile shows the video's opening frame, read from the start of the file, and plays it
+  in place with the browser's controls. The library's detail plays it too, and a tile's download works for a
+  video. Checked on a development instance with an uploaded clip, in dark at phone width. A finished tile in
+  chat and the studio needs a real job, so it is checked on the hosted instance after the merge. The phone
+  apps receive the address and do not play it yet.
+- **Decided.** The agent tries a session model first for a picture and `text-to-image` after it. FLUX schnell
+  costs 1 credit and answered each time it was asked. `text-to-image` costs 2 and timed out here.
 - **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
   agent does not ask before a video, since it spends nothing.
 

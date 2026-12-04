@@ -45,6 +45,7 @@ function seeded(scope: string | null): MediaItem[] {
     duration_seconds: item.duration_seconds,
     created_at: new Date(Date.UTC(2026, 10, 17, 18) - index * 26 * 3600_000).toISOString(),
     image: item.image,
+    video: null,
     artwork: item.artwork,
     made_by: null,
   }));
@@ -73,6 +74,7 @@ export function addGenerationToLibrary(generation: Generation, owner: Owner | nu
     duration_seconds: generation.request.duration_seconds,
     created_at: generation.created_at,
     image: stillFrom(generation.inputs),
+    video: null,
     artwork: generation.artwork,
     made_by: null,
   }, owner);

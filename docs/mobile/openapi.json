@@ -5049,6 +5049,13 @@
             ],
             "description": "The instance's own address for the picture it became. Null for a video, and until there is one."
           },
+          "video": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instance's own address for the video it became, to play or download. Null for a picture, and until there is one."
+          },
           "created_at": {
             "type": "string"
           },
@@ -5068,6 +5075,7 @@
           "failure",
           "media_id",
           "image",
+          "video",
           "created_at",
           "artwork"
         ],
@@ -5850,6 +5858,13 @@
             ],
             "description": "A still of the media, when there is one. Tiles without one show `artwork`."
           },
+          "video": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instance's own address for the file, when it is a video this instance keeps and can play."
+          },
           "artwork": {
             "$ref": "#/components/schemas/MockArtwork"
           },
@@ -5874,6 +5889,7 @@
           "duration_seconds",
           "created_at",
           "image",
+          "video",
           "artwork",
           "made_by"
         ],

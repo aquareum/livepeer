@@ -370,7 +370,7 @@ export function Composer({
                     onClick={() => toggleAttachment(item)}
                     className={cn("relative block aspect-video w-full overflow-hidden rounded-field ring-1 ring-hairline transition-transform duration-200 active:scale-[0.97]", attached && "ring-2 ring-foreground")}
                   >
-                    <MediaStill image={item.image} artwork={item.artwork} still />
+                    <MediaStill image={item.image} video={item.video} artwork={item.artwork} still />
                     <span className="absolute inset-x-1.5 bottom-1 truncate text-left text-[11px] font-medium text-white">{item.title}</span>
                     {attached ? (
                       <span className="absolute right-1.5 top-1.5 inline-flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
