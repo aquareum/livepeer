@@ -143,6 +143,10 @@ class StudioTest {
         // Nothing is said before the price or the balance is known.
         assertFalse(start.copy(quoted = null).short(0.0))
         assertFalse(three.short(null))
+        // What is said under the button: the numbers when they are the reason, and none when they aren't.
+        assertEquals("You have 11 credits. This needs 12.", three.shortfall(11.9))
+        assertEquals("You have 1 credit. This needs 4.", start.shortfall(1.0))
+        assertEquals("Your credits can’t pay for this right now.", start.copy(quoted = quote.copy(affordable = false)).shortfall(100.0))
     }
 
     @Test

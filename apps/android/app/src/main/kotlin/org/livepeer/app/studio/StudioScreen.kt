@@ -130,17 +130,19 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
                                     }
                                 }
                             }
-                            .semantics { contentDescription = if (short) "Not enough credits" else "Generate${state.cost?.let { ", $it credits" }.orEmpty()}" },
+                            .semantics { contentDescription = "Generate${state.cost?.let { ", $it credits" }.orEmpty()}" },
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
                             buildAnnotatedString {
-                                append(if (short) "Not enough credits" else if (state.generating) "Starting…" else "Generate")
-                                if (!short) state.cost?.let { cost -> withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium, color = palette.primaryForeground.copy(alpha = 0.7f))) { append("  $cost") } }
+                                append(if (state.generating) "Starting…" else "Generate")
+                                state.cost?.let { cost -> withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium, color = palette.primaryForeground.copy(alpha = 0.7f))) { append("  $cost") } }
                             },
                             style = TypeSize.Lead.style(FontWeight.SemiBold).copy(color = palette.primaryForeground),
                         )
                     }
+                    // Said beside the price, so it reads as being about the next one and not the one being made.
+                    if (short) BasicText(state.shortfall(me?.balance?.credits), style = TypeSize.Caption.style().copy(color = palette.mutedForeground))
                     if (state.mode?.available == true && (state.sending != null || state.missing != null)) {
                         BasicText(
                             if (state.sending != null) "Generate turns on when the upload finishes." else "Add ${state.missing?.named ?: "an input"} to generate.",

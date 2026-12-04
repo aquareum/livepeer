@@ -103,6 +103,17 @@ data class StudioState(
      */
     fun short(balance: Double?): Boolean = quoted?.affordable == false || (cost != null && balance != null && cost!! > balance)
 
+    /**
+     * Why Generate is off when the balance is short: what the person has and what the draft needs. When the
+     * balance would cover it, the instance has said no for another reason, and no numbers are given.
+     */
+    fun shortfall(balance: Double?): String {
+        val needs = cost
+        if (needs == null || balance == null || needs <= balance) return "Your credits can’t pay for this right now."
+        val held = balance.toInt()
+        return "You have ${if (held == 1) "1 credit" else "$held credits"}. This needs $needs."
+    }
+
     /** With work that was started elsewhere, or before the app closed. Still in flight, so it goes before anything finished here, in the order the instance lists it. */
     fun withOpen(open: List<Generation>): StudioState {
         val known = made.values.flatten().mapTo(mutableSetOf()) { it.id }

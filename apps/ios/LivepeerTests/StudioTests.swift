@@ -67,4 +67,12 @@ struct StudioTests {
         #expect(!failed.canRetry)
         #expect(try !fixture("get_generation", as: Generation.self).canRetry)
     }
+
+    @Test func aShortBalanceIsSaidWithItsNumbers() {
+        #expect(shortfallWords(credits: 26, cost: 30) == "You have 26 credits. This needs 30.")
+        #expect(shortfallWords(credits: 1.9, cost: 2) == "You have 1 credit. This needs 2.")
+        // The balance would cover it and the instance still says no: no numbers.
+        #expect(shortfallWords(credits: 26, cost: 2) == "Your credits can’t pay for this right now.")
+        #expect(shortfallWords(credits: nil, cost: 2) == "Your credits can’t pay for this right now.")
+    }
 }

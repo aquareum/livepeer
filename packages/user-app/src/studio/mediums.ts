@@ -295,3 +295,14 @@ export function describeStudio(network: ReadonlyArray<Offering>, offered: Readon
     }];
   });
 }
+
+const creditCount = (count: number): string => (count === 1 ? "1 credit" : `${count} credits`);
+
+/**
+ * Why Generate is off when the balance is short: what the person has and what this draft needs. When the
+ * balance shown here would cover it, the instance has said no for another reason (the allocation is paused
+ * or couldn't be read), and no numbers are given.
+ */
+export function shortfallWords(credits: number, cost: number): string {
+  return cost > credits ? `You have ${creditCount(credits)}. This needs ${cost}.` : "Your credits can’t pay for this right now.";
+}
