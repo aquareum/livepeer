@@ -86,6 +86,9 @@ export function storageBehindApp(pathAndQuery: string): URL | null {
   const endpoint = env("S3_ENDPOINT");
   if (!env("S3_BUCKET") || env("S3_PUBLIC_ENDPOINT") !== THROUGH_APP || !endpoint || !pathAndQuery.startsWith(`${DISK_ROUTE}/`)) return null;
   const target = new URL(endpoint);
+  // An address signed with the bucket in the host's name (S3_FORCE_PATH_STYLE=false) kept only its path on the
+  // way here, so the bucket goes back in the name. Storage checks the signature against that host.
+  if (env("S3_FORCE_PATH_STYLE") === "false") target.hostname = `${env("S3_BUCKET")}.${target.hostname}`;
   const onward = new URL(pathAndQuery.slice(DISK_ROUTE.length), target);
   // Only ever storage itself: a path can't lead to another host.
   return onward.origin === target.origin ? onward : null;
