@@ -1,12 +1,12 @@
 import "server-only";
 
-import type { AgentModelEntry, ApiClient, CapabilityLabel, PrivacyDescription, StudioMedium } from "@livepeer/api-client";
+import type { AgentModelEntry, ApiClient, CapabilityLabel, ChatAvailability, PrivacyDescription, StudioMedium } from "@livepeer/api-client";
 import { agentModelEntries, appName, modelLabel, workLabel } from "@livepeer/user-app/capability-menu";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 
 import { apiFor } from "../api";
-import { studioOfferings } from "../catalogue";
+import { chatUnavailable, studioOfferings } from "../catalogue";
 import { instance } from "../instance";
 import { appModels } from "../models";
 
@@ -33,6 +33,15 @@ export async function capabilityLabels(): Promise<CapabilityLabel[]> {
 export async function agentModelMenu(client: ApiClient): Promise<AgentModelEntry[]> {
   const models = (await client.listAgentModels()).data;
   return agentModelEntries(models).map((entry) => ({ ...entry, also: entry.also ?? [] }));
+}
+
+/**
+ * Whether the caller's agent has a language model to answer with, by the rule the web's composer uses
+ * (`chatUnavailable`), so a client that can't run it knows before anything is sent.
+ */
+export async function chatAvailability(client: ApiClient): Promise<ChatAvailability> {
+  const [agentModels, offerings] = await Promise.all([client.listAgentModels(), client.listOfferings()]);
+  return { available: !chatUnavailable(agentModels, offerings.data) };
 }
 
 /** The studio's mediums and modes, as the web's studio has them: what the instance offers there, against what the network offers now. */

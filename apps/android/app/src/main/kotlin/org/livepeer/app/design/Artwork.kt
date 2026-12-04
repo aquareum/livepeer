@@ -37,13 +37,18 @@ fun Artwork(artwork: MockArtwork, modifier: Modifier = Modifier) {
     )
 }
 
-/** A still of some media when there is one; the stand-in artwork otherwise and while it loads. */
+/**
+ * A still of some media when there is one, or the opening frame of [video] when there is no still of it; the
+ * stand-in artwork otherwise and while either loads.
+ */
 @Composable
-fun MediaStill(image: String?, artwork: MockArtwork, modifier: Modifier = Modifier) {
+fun MediaStill(image: String?, artwork: MockArtwork, modifier: Modifier = Modifier, video: String? = null) {
     Box(modifier) {
         Artwork(artwork, Modifier.fillMaxSize())
         if (image != null) {
             AsyncImage(model = absolute(image), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else if (video != null) {
+            VideoFrame(video, Modifier.fillMaxSize())
         }
     }
 }

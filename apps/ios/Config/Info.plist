@@ -8,6 +8,8 @@
 	<string>$(APS_ENVIRONMENT)</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID opens the operator console and confirms each change you make in it.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Saves the pictures and videos you make to your photos, when you ask it to.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>GeistMono-Regular.ttf</string>

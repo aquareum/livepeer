@@ -57,12 +57,21 @@ struct GenerationTile: View {
     var retry: ((Generation) -> Void)?
     @State private var settled = false
     @State private var ring = false
+    @State private var playing = false
+    @State private var saving = false
+    @State private var saved = false
+    /// Why the last save didn't go through, in words for the person.
+    @State private var saveError: String?
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var rendering: Bool { generation?.inFlight ?? true }
     private var failed: Bool { generation?.state == .failed }
     private var cancellable: Bool { cancel != nil && generation?.state == .queued }
+    /// A finished video this instance keeps, and so can play.
+    private var video: String? { generation?.state == .succeeded ? generation?.video : nil }
+    /// What Save puts in the person's photos: the picture, or the video.
+    private var file: String? { generation?.state == .succeeded ? generation?.image ?? generation?.video : nil }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.media, style: .continuous)
@@ -71,7 +80,8 @@ struct GenerationTile: View {
             .overlay {
                 if let generation {
                     // Made from an input, it shows that: the source it changes, or the frame it starts from.
-                    MediaStill(image: generation.image ?? generation.inputStill, artwork: generation.artwork)
+                    // A finished video shows its own opening frame.
+                    MediaStill(image: generation.image ?? (generation.video == nil ? generation.inputStill : nil), video: generation.video, artwork: generation.artwork)
                         .blur(radius: rendering ? 18 : 0)
                         .saturation(failed ? 0 : 1)
                         .opacity(failed ? 0.2 : 1)
@@ -98,6 +108,55 @@ struct GenerationTile: View {
             // The controls sit over the tile and are read on their own, after it.
             .overlay(alignment: .topTrailing) { if cancellable, let generation { cancelButton(generation) } }
             .overlay(alignment: .bottom) { if failed, let generation, generation.canRetry, let retry { retryButton(generation, retry) } }
+            .overlay {
+                if let video {
+                    if playing {
+                        VideoStage(address: video) { playing = false }.clipShape(shape)
+                    } else {
+                        PlayButton { playing = true }
+                    }
+                }
+            }
+            // Clear of the player's own controls, which sit along its top while a video plays.
+            .overlay(alignment: .topTrailing) { if let file, !playing { saveButton(file) } }
+            .sensoryFeedback(.success, trigger: saved) { _, now in now }
+            .alert("Not saved", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(saveError ?? "")
+            }
+    }
+
+    private func saveButton(_ file: String) -> some View {
+        Button {
+            saving = true
+            Task {
+                let outcome = await MediaSaver.save(file, video: generation?.image == nil)
+                saving = false
+                saved = outcome == .saved
+                saveError = outcome.message
+                if saved { AccessibilityNotification.Announcement("Saved to your photos").post() }
+            }
+        } label: {
+            ZStack {
+                if saving {
+                    ProgressView().tint(.white).controlSize(.small)
+                } else {
+                    Image(systemName: saved ? "checkmark" : "arrow.down.to.line")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .frame(width: 32, height: 32)
+            .background(.black.opacity(0.45), in: Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressStyle(round: true))
+        .disabled(saving)
+        .padding(2)
+        .accessibilityLabel(saved ? "Saved to your photos" : "Save to your photos")
     }
 
     @ViewBuilder private var caption: some View {
@@ -116,6 +175,9 @@ struct GenerationTile: View {
             TimelineView(.periodic(from: .now, by: 1)) { moment in
                 if let status = TileStatus.of(generation, now: moment.date, cancellable: cancellable) { progress(status) }
             }
+        } else if playing {
+            // The player's own controls have the foot of the tile.
+            EmptyView()
         } else if let seconds = generation?.request.durationSeconds {
             tag("\(Int(seconds))s").padding(10).frame(maxWidth: .infinity, alignment: .leading)
         }

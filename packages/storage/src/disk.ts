@@ -27,8 +27,24 @@ export interface DiskUpload {
 /** A file ready to be sent back. */
 export interface DiskFile {
   body: ReadableStream<Uint8Array>;
+  /** The whole file's length in bytes. */
   size: number;
   contentType: string;
+  /** The part of the file `body` holds, first and last byte, when a part was asked for. */
+  range?: { start: number; end: number };
+}
+
+/**
+ * The part of a file a `Range` header asks for, as first and last byte. Null when it asks for the whole
+ * file, for several parts, or for nothing the file has: the whole file is sent then, as the header allows.
+ */
+export function byteRange(header: string | null, size: number): { start: number; end: number } | null {
+  const asked = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (!asked || (asked[1] === "" && asked[2] === "") || size === 0) return null;
+  // "-500" is the last 500 bytes; "500-" is from byte 500 to the end.
+  const start = asked[1] === "" ? Math.max(0, size - Number(asked[2])) : Number(asked[1]);
+  const end = asked[1] === "" || asked[2] === "" ? size - 1 : Math.min(Number(asked[2]), size - 1);
+  return start <= end && start < size ? { start, end } : null;
 }
 
 /**
@@ -41,8 +57,12 @@ export interface DiskFile {
 export interface DiskStorage extends ObjectStorage {
   /** Takes a file sent to a signed address. Answers with the HTTP status to give. */
   receive(upload: DiskUpload): Promise<200 | 400 | 403 | 413>;
-  /** Opens the file a signed address is for. Null when the address isn't good or nothing is there. */
-  open(key: string, query: URLSearchParams): Promise<DiskFile | null>;
+  /**
+   * Opens the file a signed address is for, or the part of it a `Range` header asks for: a video player
+   * reads a file in parts, and some won't play one that can't be. Null when the address isn't good or
+   * nothing is there.
+   */
+  open(key: string, query: URLSearchParams, range?: string | null): Promise<DiskFile | null>;
 }
 
 /** Keys are made by the instance, never by a client; this is what one may look like, so none can leave the directory. */
@@ -150,13 +170,15 @@ export function diskStorage(config: DiskConfig): DiskStorage {
         throw cause;
       }
     },
-    async open(key, query) {
+    async open(key, query, range = null) {
       if (!signed("GET", key, query)) return null;
       const held = await this.head(key);
       if (!held) return null;
       // A blob over the file: read from disk as the response is, a piece at a time.
       const blob = await openAsBlob(fileOf(key));
-      return { body: blob.stream() as ReadableStream<Uint8Array>, size: blob.size, contentType: held.contentType };
+      const part = byteRange(range, blob.size);
+      const body = (part ? blob.slice(part.start, part.end + 1) : blob).stream() as ReadableStream<Uint8Array>;
+      return { body, size: blob.size, contentType: held.contentType, ...(part ? { range: part } : {}) };
     },
   };
 }

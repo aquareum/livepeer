@@ -17,6 +17,12 @@ struct Draft: Equatable {
     var isVideo: Bool { app?.contains("video") == true && app?.hasPrefix("live") == false }
     var canSend: Bool { !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
 
+    /// Whether the agent's language model has to read this before anything happens. Something attached, a
+    /// character or a link is taken without one, as on the web.
+    var needsModel: Bool {
+        attachments.isEmpty && cast == nil && prompt.range(of: #"https?://\S+"#, options: .regularExpression) == nil
+    }
+
     /// What is sent. With only attachments, it asks for a video to be understood or a picture to be
     /// brought to life, as the web does.
     var text: String {
@@ -33,6 +39,8 @@ struct Draft: Equatable {
 struct ComposerChoices {
     /// The agent's model menu; shown only with two or more rows.
     var models: [AgentModelEntry] = []
+    /// No language model is on offer, so a request in words alone would go unanswered.
+    var chatUnavailable = false
     /// Whether a character can be put on screen.
     var casting = false
     /// Opens a tray to attach from the library, or to put a character in it.
@@ -90,6 +98,16 @@ struct Composer: View {
             .contentShape(Rectangle())
             .onTapGesture { focused.wrappedValue = true }
 
+            if chatOff {
+                Text("Chat isn’t available right now, because no language model is being offered.")
+                    .text(.caption)
+                    .foregroundStyle(palette.mutedForeground)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 2)
+                    .transition(.opacity)
+            }
+
             // Everything besides words sits under them, as on the web: what to add on the left, send on the right.
             // When the row can't hold it all, at a large text size or with a long model name, the model
             // menu drops to its mark alone rather than anything being cut off.
@@ -99,6 +117,7 @@ struct Composer: View {
             }
         }
         .animation(motion(.morph), value: draft.isVideo)
+        .animation(motion(.morph), value: chatOff)
         .animation(motion(.morph), value: draft.attachments.count + (draft.cast == nil ? 0 : 1))
         .padding(8)
         .glass(in: RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
@@ -271,7 +290,10 @@ struct Composer: View {
         .accessibilityLabel(sending ? "Sending" : "Send")
     }
 
-    private var ready: Bool { draft.canSend && !sending }
+    /// Said before anything is sent, and Send is off: the request would only be answered with the same words.
+    private var chatOff: Bool { choices.chatUnavailable && draft.needsModel }
+
+    private var ready: Bool { draft.canSend && !sending && !chatOff }
 
     private func parameter(_ label: String) -> some View {
         Text(label)

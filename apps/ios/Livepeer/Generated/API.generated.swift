@@ -88,6 +88,12 @@ struct API: Sendable {
         try await transport.send("GET", "/agent-models/menu", query: [:], body: nil)
     }
 
+    /// Whether the agent has a language model to answer with right now. When it hasn't, a message that needs one is answered with a line saying chat isn't available, and nothing is charged; a message with an attachment, a character or a link is still taken.
+    /// Open to guests.
+    func getChatAvailability() async throws -> ChatAvailability {
+        try await transport.send("GET", "/agent-models/availability", query: [:], body: nil)
+    }
+
     /// List the readable name of each capability on offer and each model the agent can run on, as the interface shows it, with the model that does the work when known.
     /// Open to guests.
     func listCapabilityLabels() async throws -> [CapabilityLabel] {

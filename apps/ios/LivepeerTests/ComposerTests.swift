@@ -19,6 +19,24 @@ struct ComposerTests {
         #expect(draft.text == "Make it slower")
     }
 
+    @Test func onlyWordsAloneNeedALanguageModel() throws {
+        let video = try #require(try fixture("search_library", as: [MediaItem].self).first)
+        #expect(Draft().needsModel)
+        #expect(Draft(prompt: "A harbour at first light").needsModel)
+        #expect(!Draft(prompt: "Make this slower", attachments: [video]).needsModel)
+        #expect(!Draft(prompt: "What happens in https://example.test/clip.mp4 ?").needsModel)
+        #expect(try fixture("get_chat_availability", as: ChatAvailability.self).available)
+    }
+
+    @Test func aSavedFileIsNamedForWhatItIs() {
+        #expect(MediaSaver.fileExtension("image/jpeg", video: false) == "jpg")
+        #expect(MediaSaver.fileExtension("video/quicktime", video: true) == "mov")
+        #expect(MediaSaver.fileExtension(nil, video: true) == "mp4")
+        #expect(MediaSaver.fileExtension("application/octet-stream", video: false) == "png")
+        #expect(MediaSaver.Outcome.saved.message == nil)
+        #expect(MediaSaver.Outcome.refused.message?.contains("Settings") == true)
+    }
+
     @Test func aPictureAloneAsksToBeBroughtToLife() throws {
         var picture = try #require(try fixture("search_library", as: [MediaItem].self).first)
         picture.kind = .image

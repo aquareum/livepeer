@@ -13,6 +13,7 @@ struct MainTabs: View {
     @Environment(InstanceStore.self) private var instance
     @Environment(Account.self) private var account
     @Environment(ConsoleSession.self) private var console
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.palette) private var palette
     @State private var tab = Destination.home
     @State private var homePath: [Route] = []
@@ -129,6 +130,10 @@ struct MainTabs: View {
             tab = .studio
         }
         .task { await support.load() }
+        // A language model may have gone, or come back, while the app was away.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await support.checkChat() } }
+        }
         .onChange(of: account.signedIn) { _, signedIn in
             if !signedIn {
                 support.signedOut()

@@ -73,6 +73,7 @@ struct HomeView: View {
     private var choices: ComposerChoices {
         ComposerChoices(
             models: support.models,
+            chatUnavailable: support.chatUnavailable,
             casting: instance.description?.content.characters == true,
             attach: { openTray(.attach) },
             castCharacter: { openTray(.cast) }
@@ -112,7 +113,9 @@ struct HomeView: View {
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled() // The chips' shadows fall outside the row.
                 .padding(.horizontal, -Composer.inset)
-                .disabled(model.sending)
+                // A starting point is words alone, so it needs the agent's model.
+                .disabled(model.sending || support.chatUnavailable)
+                .opacity(support.chatUnavailable ? 0.5 : 1)
                 .transition(.opacity)
             }
 

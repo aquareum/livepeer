@@ -840,6 +840,12 @@ export interface AgentModelEntry {
   busy: boolean;
 }
 
+/** Whether the agent has a language model to answer with right now. */
+export interface ChatAvailability {
+  /** False when no language model is on offer: a message that needs one would be answered with "chat isn't available". */
+  available: boolean;
+}
+
 /** One way of working in a studio medium, resolved against what the network offers right now. */
 export interface StudioMode {
   value: string;

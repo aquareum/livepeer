@@ -270,6 +270,12 @@ enum ReportReason: String, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
+/// Whether the agent has a language model to answer with right now.
+struct ChatAvailability: Codable, Sendable, Hashable {
+    /// False when no language model is on offer: a message that needs one would be answered with "chat isn't available".
+    var available: Bool
+}
+
 enum ComputeOperatorStatus: String, Codable, Sendable, Hashable, CaseIterable {
     case allowed = "allowed"
     case blocked = "blocked"

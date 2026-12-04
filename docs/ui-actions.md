@@ -37,8 +37,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Studio (video, image, audio) | Load capabilities for the medium and mode | `listOfferings` | Built (slice 3): `list_studio_mediums`, the web's mediums resolved against the network, less what the operator withdrew |
 | Studio | Generate (once per variant) | `createGeneration`, priced first with `quote_generation` | Built (slice 3) |
 | Studio | Follow a render | `getGeneration` | Built (slice 3) |
-| Studio, Chat | Download a picture or a video | `getMediaUrl`, at the generation's `image` or `video` | Not on mobile |
-| Studio, Chat, Library | Play a video | `getMediaUrl`, at the generation's or the item's `video` | Not on mobile |
+| Studio, Chat | Download a picture or a video | `getMediaUrl`, at the generation's `image` or `video` | iOS and Android (4 December). Save on a finished tile puts the file in the phone's photos, with no operation of its own, since the address is its own permission |
+| Studio, Chat, Library | Play a video | `getMediaUrl`, at the generation's or the item's `video` | iOS and Android (4 December). Played in place on a tile and in the library tray, from the same address |
 | Studio, Chat | Cancel a generation that is still waiting | `cancelGeneration` | iOS and Android (`cancel_generation`) |
 | Studio | Try a failed generation again | `createGeneration`, with the same request as a new job | iOS and Android |
 | Studio | Find work started before the studio was opened | `listGenerations` with `open` | iOS and Android (`list_generations`) |
@@ -86,6 +86,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Settings | Delete the account | `deleteAccount` (`delete_account`: also signs out every device and forgets the person's blocks); on the web `deleteAccountAction` | Built (slice 6) |
 | Settings | Sign out | `POST /auth/sign-out`; on phones `end_device_session` from the account tray | Built (slice 1) |
 | Chat, Home | Attach a video from the library | `listMedia`, then `createConversation` / `sendMessage` with `attachment_ids` | Built (slice 2) |
+| Chat, Home | Know before sending that chat has nobody to answer | `listAgentModels`, `listOfferings` | iOS and Android (4 December): `get_chat_availability`, the web's own rule (`chatUnavailable`), asked when the composer loads and when the app comes back to the front |
 | Chat, Home | Pick the model that runs the agent | `listAgentModels`, then `createConversation` / `sendMessage` with `agent_model` | Built (slice 2): `list_agent_model_menu`, the same rows as the web |
 | Chat, Home | Put a character in a video (cast picker in the composer) | `listCharacters` (own, then public; mature only if shown), then `createConversation` / `sendMessage` with `character_slug` | Built (slice 2); mature characters aren't listed on phones (section 12 of the plan) |
 | Characters | Make a video with this character (opens Home with `?with=<slug>`) | `getCharacter`, then `createConversation` with `character_slug` | Built (slice 5): "Cast them in a scene" puts them in Home's composer |

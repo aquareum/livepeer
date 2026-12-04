@@ -266,6 +266,13 @@ enum class ReportReason(val value: String) {
     }
 }
 
+/** Whether the agent has a language model to answer with right now. */
+@Serializable
+data class ChatAvailability(
+    /** False when no language model is on offer: a message that needs one would be answered with "chat isn't available". */
+    @SerialName("available") val available: Boolean,
+)
+
 @Serializable(with = ComputeOperatorStatus.Serializer::class)
 enum class ComputeOperatorStatus(val value: String) {
     Allowed("allowed"),

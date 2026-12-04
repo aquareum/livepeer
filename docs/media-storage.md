@@ -252,12 +252,13 @@ the instance can now hand the engine a short-lived signed GET address for an inp
 
 All five slices are built.
 
+The disk driver's read route answers range requests (4 December 2026). An iPhone asks for a video in
+parts and plays nothing from a server that sends the whole file back. Object storage serves ranges itself,
+including through the app in the bundle.
+
 **Not built**
 
 - **Storing generated media** (section 10): nothing real is generated yet.
-- **Range requests on the disk driver's read route.** A browser seeking in a large video needs them; no
-  screen plays an uploaded video today. Object storage serves ranges itself, including through the app in
-  the bundle.
 - **Looking inside a file.** The media type is what the client declared and storage enforced; the bytes are
   not inspected. A file is only ever served back to its own library, with its declared type.
 - **Uploads with an API key of a personal account.** A file needs a library to go to: a signed-in person's

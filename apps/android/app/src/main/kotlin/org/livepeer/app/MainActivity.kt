@@ -78,6 +78,8 @@ class MainActivity : ComponentActivity() {
                     container.instance.refresh()
                     container.account.refresh()
                 }
+                // A language model may have gone, or come back, while the app was away.
+                lifecycleScope.launch { container.composer.checkChat() }
                 onPauseOrDispose {}
             }
 

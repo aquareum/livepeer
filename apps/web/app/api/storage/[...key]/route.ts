@@ -35,7 +35,10 @@ export async function GET(request: NextRequest, context: Params) {
   const target = onward(request);
   if (target) return forwardToStorage(target, { method: "GET", headers: request.headers, body: null, signal: request.signal }).catch(unreachable);
   const disk = diskInUse();
-  const file = disk ? await disk.open((await context.params).key.join("/"), request.nextUrl.searchParams) : null;
+  const file = disk ? await disk.open((await context.params).key.join("/"), request.nextUrl.searchParams, request.headers.get("range")) : null;
   if (!file) return new NextResponse(null, { status: 404 });
-  return new NextResponse(file.body, { headers: { "Content-Type": file.contentType, "Content-Length": String(file.size), "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff" } });
+  // A part is sent when one is asked for, as a storage service does: a phone's video player reads a file in parts.
+  const headers = { "Content-Type": file.contentType, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff" };
+  if (!file.range) return new NextResponse(file.body, { headers: { ...headers, "Content-Length": String(file.size) } });
+  return new NextResponse(file.body, { status: 206, headers: { ...headers, "Content-Length": String(file.range.end - file.range.start + 1), "Content-Range": `bytes ${file.range.start}-${file.range.end}/${file.size}` } });
 }

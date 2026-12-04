@@ -9,6 +9,8 @@ final class ComposerSupport {
     enum Load<Value> { case idle, loading, loaded(Value), failed }
 
     private(set) var models: [AgentModelEntry] = []
+    /// No language model is on offer, so the agent has nobody to answer it. False until the instance says so.
+    private(set) var chatUnavailable = false
     /// The capabilities on offer, so casting a character can start the shot from their portrait.
     private(set) var apps: Set<String> = []
     private(set) var library: Load<[MediaItem]> = .idle
@@ -26,6 +28,13 @@ final class ComposerSupport {
         async let labels = try? api.listCapabilityLabels()
         if let menu = await menu { models = menu }
         if let labels = await labels { apps = Set(labels.map(\.app)) }
+        await checkChat()
+    }
+
+    /// Asks whether the agent can answer. Asked again each time the app comes forward, since a model may have
+    /// come back; an answer that doesn't arrive leaves things as they were.
+    func checkChat() async {
+        if let chat = try? await api.getChatAvailability() { chatUnavailable = !chat.available }
     }
 
     /// The person's videos and pictures: something for the agent to watch, or to start a shot from.

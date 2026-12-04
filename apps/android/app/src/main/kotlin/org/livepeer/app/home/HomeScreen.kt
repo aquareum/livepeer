@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -85,6 +86,7 @@ private val STARTER_ICONS = mapOf("make-video" to Icons.Rounded.Movie, "animate-
 fun HomeScreen(model: HomeViewModel, account: Account, support: ComposerSupport, instance: InstanceDescription?, composerModifier: Modifier, accountButton: @Composable () -> Unit, openHistory: () -> Unit, onOpen: (Conversation) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val models by support.models.collectAsStateWithLifecycle()
+    val chatUnavailable by support.chatUnavailable.collectAsStateWithLifecycle()
     val signedIn by account.signedIn.collectAsStateWithLifecycle()
     var tray by rememberSaveable { mutableStateOf<ComposerTray?>(null) }
     val palette = LocalPalette.current
@@ -118,10 +120,11 @@ fun HomeScreen(model: HomeViewModel, account: Account, support: ComposerSupport,
 
             // Starting points are for a blank page: once there are words or something attached they step aside.
             AnimatedVisibility(state.draft.prompt.isEmpty() && state.draft.attachments.isEmpty() && state.starters.isNotEmpty(), enter = fadeIn(motion.morph()), exit = fadeOut(motion.exit())) {
-                LazyRow(Modifier.padding(bottom = 10.dp), contentPadding = PaddingValues(horizontal = ComposerInset), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // A starting point is words alone, so it needs the agent's model.
+                LazyRow(Modifier.padding(bottom = 10.dp).alpha(if (chatUnavailable) 0.5f else 1f), contentPadding = PaddingValues(horizontal = ComposerInset), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.starters, key = { it.id }) { starter ->
                         // A starting point is sent as it is, and the agent asks for the rest in the conversation it opens.
-                        Chip(starter.label, STARTER_ICONS[starter.id] ?: Icons.Rounded.Movie, enabled = !state.sending, hint = "Start a conversation") {
+                        Chip(starter.label, STARTER_ICONS[starter.id] ?: Icons.Rounded.Movie, enabled = !state.sending && !chatUnavailable, hint = "Start a conversation") {
                             scope.launch { if (account.requireSignIn("Sign in to start a conversation.")) model.start(starter, onOpen) }
                         }
                     }
@@ -138,6 +141,7 @@ fun HomeScreen(model: HomeViewModel, account: Account, support: ComposerSupport,
             }, choices = ComposerChoices(
                 models,
                 casting = instance?.content?.characters == true,
+                chatUnavailable = chatUnavailable,
                 // Attaching and casting need an account, so a guest signs in first and then the tray opens.
                 attach = { scope.launch { if (account.requireSignIn("Sign in to attach from your library.")) tray = ComposerTray.Attach } },
                 castCharacter = { scope.launch { if (account.requireSignIn("Sign in to put a character in it.")) tray = ComposerTray.Cast } },

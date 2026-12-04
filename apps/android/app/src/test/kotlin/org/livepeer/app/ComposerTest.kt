@@ -4,6 +4,8 @@ import org.livepeer.app.api.ApiTransport
 import org.livepeer.app.generated.AgentModelEntry
 import org.livepeer.app.generated.Character
 import org.livepeer.app.generated.CharacterCast
+import org.livepeer.app.generated.ChatAvailability
+import org.livepeer.app.design.mediaFileExtension
 import org.livepeer.app.generated.ConversationSummary
 import org.livepeer.app.composer.PickedFile
 import org.livepeer.app.generated.MediaItem
@@ -34,6 +36,24 @@ class ComposerTest {
         assertTrue(attached.canSend)
         assertEquals("Summarise this and list the key moments.", attached.text)
         assertEquals("Make it slower", attached.copy(prompt = "  Make it slower ").text)
+    }
+
+    @Test
+    fun onlyWordsAloneNeedALanguageModel() {
+        val video = fixture("search_library", ListSerializer(MediaItem.serializer())).first()
+        assertTrue(Draft().needsModel)
+        assertTrue(Draft(prompt = "A harbour at first light").needsModel)
+        assertFalse(Draft(prompt = "Make this slower", attachments = listOf(video)).needsModel)
+        assertFalse(Draft(prompt = "What happens in https://example.test/clip.mp4 ?").needsModel)
+        assertTrue(fixture("get_chat_availability", ChatAvailability.serializer()).available)
+    }
+
+    @Test
+    fun aSavedFileIsNamedForWhatItIs() {
+        assertEquals("jpg", mediaFileExtension("image/jpeg", video = false))
+        assertEquals("mp4", mediaFileExtension("video/mp4; codecs=avc1", video = true))
+        assertEquals("mp4", mediaFileExtension(null, video = true))
+        assertEquals("png", mediaFileExtension("application/octet-stream", video = false))
     }
 
     @Test

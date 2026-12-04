@@ -104,6 +104,12 @@ data class Draft(
     val isVideo: Boolean get() = app?.contains("video") == true && app?.startsWith("live") == false
     val canSend: Boolean get() = prompt.isNotBlank() || attachments.isNotEmpty()
 
+    /**
+     * Whether the agent's language model has to read this before anything happens. Something attached, a
+     * character or a link is taken without one, as on the web.
+     */
+    val needsModel: Boolean get() = attachments.isEmpty() && cast == null && !LINK.containsMatchIn(prompt)
+
     /** What is sent. With only attachments, it asks for a video to be understood or a picture to be brought to life, as the web does. */
     val text: String get() = prompt.trim().ifEmpty { if (attachments.any { it.kind == MediaKind.Video }) "Summarise this and list the key moments." else "Bring this picture to life." }
 
@@ -111,12 +117,16 @@ data class Draft(
     val carriedOn: Draft get() = Draft(app = if (cast == null) null else app, cast = cast, model = model)
 }
 
+private val LINK = Regex("""https?://\S+""")
+
 /** What the composer can offer besides words, as the instance describes it. */
 data class ComposerChoices(
     /** The agent's model menu; shown only with two or more rows. */
     val models: List<AgentModelEntry> = emptyList(),
     /** Whether a character can be put on screen. */
     val casting: Boolean = false,
+    /** No language model is on offer, so a request in words alone would go unanswered. */
+    val chatUnavailable: Boolean = false,
     val attach: () -> Unit = {},
     val castCharacter: () -> Unit = {},
 )
@@ -149,6 +159,9 @@ fun Composer(
     val chosenModel = draft.model?.let { model -> choices.models.takeIf { it.size >= 2 }?.firstOrNull { it.app == model || model in it.also } }
     // The tool icons are one size and grow together with the reader's text size, up to 1.3 times.
     val iconScale = LocalDensity.current.fontScale.coerceAtMost(1.3f)
+    // Said before anything is sent, and Send is off: the request would only be answered with the same words.
+    val chatOff = choices.chatUnavailable && draft.needsModel
+    val canSend = draft.canSend && !chatOff
     Column(
         modifier
             .fillMaxWidth()
@@ -177,7 +190,7 @@ fun Composer(
                 // With a keyboard attached, Control-Enter sends and Enter adds a line.
                 .onPreviewKeyEvent { event ->
                     val sends = event.type == KeyEventType.KeyDown && event.key == Key.Enter && (event.isCtrlPressed || event.isMetaPressed)
-                    if (sends && draft.canSend && !sending) onSend()
+                    if (sends && canSend && !sending) onSend()
                     sends
                 }
                 .semantics { contentDescription = "Describe what you want to make" },
@@ -188,6 +201,13 @@ fun Composer(
                 }
             },
         )
+        AnimatedVisibility(chatOff, enter = expandVertically(motion.morph()) + fadeIn(motion.morph()), exit = shrinkVertically(motion.exit()) + fadeOut(motion.exit())) {
+            BasicText(
+                "Chat isn’t available right now, because no language model is being offered.",
+                style = TypeSize.Caption.style().copy(color = palette.mutedForeground),
+                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 2.dp),
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The tools take what send leaves; a long model name gives way before anything is pushed off the row.
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -205,7 +225,7 @@ fun Composer(
                     }
                 }
             }
-            SendButton(draft.canSend, sending, onSend)
+            SendButton(canSend, sending, onSend)
         }
     }
 }

@@ -19,8 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
+import android.widget.Toast
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +44,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,8 +53,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.livepeer.app.LivepeerApplication
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.MediaStill
+import org.livepeer.app.design.PlayButton
+import org.livepeer.app.design.VideoStage
+import org.livepeer.app.design.saveToPhotos
 import org.livepeer.app.design.aspectRatio
 import org.livepeer.app.design.breathing
 import org.livepeer.app.design.pressable
@@ -142,6 +153,16 @@ fun GenerationTile(generation: Generation?, aspect: String, cancel: ((Generation
     val retryable = retry != null && generation?.canRetry == true
     val ring = remember { Animatable(0f) }
     var seen by remember { mutableStateOf(generation?.state) }
+    val done = generation?.state == GenerationState.Succeeded
+    // A finished video this instance keeps, and so can play.
+    val video = if (done) generation?.video else null
+    // What Save puts in the person's photos: the picture, or the video.
+    val file = if (done) generation?.image ?: generation?.video else null
+    var playing by remember(generation?.id) { mutableStateOf(false) }
+    var saving by remember(generation?.id) { mutableStateOf(false) }
+    var saved by remember(generation?.id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(generation?.state) {
         val before = seen
@@ -165,10 +186,12 @@ fun GenerationTile(generation: Generation?, aspect: String, cancel: ((Generation
                 Box(Modifier.matchParentSize().breathing().background(palette.secondary))
             } else {
                 // Made from an input, it shows that: the source it changes, or the frame it starts from.
+                // A finished video shows its own opening frame.
                 MediaStill(
-                    generation.image ?: generation.inputStill,
+                    generation.image ?: if (generation.video == null) generation.inputStill else null,
                     generation.artwork,
-                    Modifier.matchParentSize().breathing(rendering).blur(if (rendering) 18.dp else 0.dp).graphicsLayer {
+                    video = generation.video,
+                    modifier = Modifier.matchParentSize().breathing(rendering).blur(if (rendering) 18.dp else 0.dp).graphicsLayer {
                         alpha = if (failed) 0.2f else 1f
                         colorFilter = if (failed) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null
                     },
@@ -183,6 +206,8 @@ fun GenerationTile(generation: Generation?, aspect: String, cancel: ((Generation
                     modifier = Modifier.align(Alignment.Center).padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = if (retryable) 50.dp else 8.dp),
                 )
                 rendering -> Progress(generation, cancellable)
+                // The player's own controls have the foot of the tile.
+                playing -> Unit
                 else -> generation?.request?.durationSeconds?.let {
                     BasicText(
                         "${it.toInt()}s",
@@ -195,6 +220,37 @@ fun GenerationTile(generation: Generation?, aspect: String, cancel: ((Generation
         // The controls sit over the tile and are read on their own, after it.
         if (cancellable) CancelButton(Modifier.align(Alignment.TopEnd)) { cancel(generation) }
         if (retryable) RetryButton(Modifier.align(Alignment.BottomCenter)) { retry(generation) }
+        if (video != null) {
+            if (playing) VideoStage(video, Modifier.matchParentSize().clip(shape)) { playing = false }
+            else PlayButton(Modifier.align(Alignment.Center)) { playing = true }
+        }
+        // Clear of the player's own controls while a video plays.
+        if (file != null && !playing) {
+            SaveButton(saving, saved, Modifier.align(Alignment.TopEnd)) {
+                saving = true
+                scope.launch {
+                    val http = (context.applicationContext as LivepeerApplication).container.http
+                    saved = saveToPhotos(context.applicationContext, http, file, video = generation?.image == null)
+                    saving = false
+                    if (saved) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    Toast.makeText(context, if (saved) "Saved to your photos" else "That didn’t save. Check your connection and try again.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+}
+
+/** Puts the finished picture or video in the phone's photos. It turns to a tick once it is there. */
+@Composable
+private fun SaveButton(saving: Boolean, saved: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.size(48.dp).pressable(round = true, enabled = !saving, onClick = onClick).semantics { contentDescription = if (saved) "Saved to your photos" else "Save to your photos" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(32.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
+            if (saving) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+            else Icon(if (saved) Icons.Rounded.Check else Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
