@@ -258,6 +258,8 @@ app reads them from there when they are shown and keeps no copy.
   first local run ("Invalid scopes: openid profile email"). The realm file names both lists.
 - The console recognises Keycloak by its issuer (`…/realms/{name}`). Where the client can't read people, the
   list shows ids with a line saying what to grant. Another provider shows ids as before.
+- The list searches as it is typed, a third of a second after the typing stops, and keeps the search in the
+  page's address (`?q=`). Before any script has loaded it is a plain form that does the same on Enter.
 - Search is Keycloak's own, across names, usernames and emails. Keycloak alone matches only the start of a
   word, so each word is sent wrapped in `*` and "gmail" finds an address. Every word typed must match. Its search
   never matches an id, so what was typed is also read as one person's id, and as an engine account's exact id.
@@ -271,9 +273,17 @@ app reads them from there when they are shown and keeps no copy.
 **A realm made before this** has none of it, since a realm is imported once. In Keycloak's console, in the
 `livepeer` realm, open Clients, then `livepeer`:
 
-1. Settings, Capability config: turn on Service accounts roles, and save.
-2. Service accounts roles: Assign role, filter by clients, choose `realm-management` `view-users`.
-3. Client scopes: Add client scope, choose `kc-admin-api`, add it as Optional.
+1. Settings, under Capability config: tick Service account roles, and save. A tab of that name appears.
+2. Service account roles: Assign role, choose Client roles, search for `view-users`, tick it and assign.
+3. Client scopes: Add client scope, tick `kc-admin-api`, and add it as Optional.
+
+The console says the same. When Keycloak refuses, the Users page shows one line, "Names and emails aren't showing,
+because Keycloak hasn't let this instance read them.", with How to fix for an owner, which opens these steps and a
+link to that realm's clients. Anyone else is told an owner can fix it. System lists it under Doctor as "Names and
+emails". The steps were followed in Keycloak 26.8.2's console on a realm made from the earlier file, and the names
+appeared on the next load.
+
+The instance keeps its token for up to five minutes, so taking the permission away shows that much later.
 
 **Checked.** Against Keycloak 26.8.2 in Docker, with this realm file imported fresh: names, search, one person
 by id, the reader left out of the list, a wrong secret read as refused, and sign-in still working. Search by

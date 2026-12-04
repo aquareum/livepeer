@@ -3,6 +3,7 @@ import "server-only";
 import type { SystemCheck } from "@livepeer/operator-console";
 
 import { roundStatus } from "../alerts/round";
+import { peopleReadable } from "../auth/people";
 import { builderAccess } from "../builder-keys";
 import { env } from "../env";
 import { instance } from "../instance";
@@ -63,6 +64,19 @@ export async function runDoctor(): Promise<SystemCheck[]> {
     // Alerts are only sent by the rounds of checks. With nothing running them, phones are told nothing and nothing says so.
     const round = await roundStatus();
     add("Alert checks", round.status !== "overdue", round.status === "running" && round.lastAt !== null ? `running (last round ${ago(Date.now() - round.lastAt)})` : round.status === "starting" ? "starting: the first round hasn't run yet" : "nothing has run them in the last five minutes", alertChecksFix());
+  }
+
+  // The console's Users list reads names and emails from sign-in, where sign-in is Keycloak.
+  const names = await peopleReadable().catch(() => "unavailable" as const);
+  if (names) {
+    add(
+      "Names and emails",
+      names === "yes",
+      names === "yes" ? "read from sign-in (Keycloak)" : names === "not_allowed" ? "Keycloak refused" : "Keycloak didn't answer just now",
+      names === "not_allowed"
+        ? "In Keycloak's console, give the sign-in client a service account with the realm-management role view-users, and the optional client scope kc-admin-api. The Users page has the steps under How to fix."
+        : "Check that Keycloak is running. Until it answers, the Users page lists people by id.",
+    );
   }
 
   if (mockOnly) {

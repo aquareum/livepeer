@@ -1,7 +1,7 @@
-import { UsersView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
 
-import { ConsoleLink } from "@/components/console";
+import { ConsoleUsers } from "@/components/console";
+import { signInConsole } from "@/lib/auth/people";
 import { operatorApi } from "@/lib/operator/client";
 import { USERS_SHOWN, userRows } from "@/lib/operator/users";
 
@@ -13,13 +13,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const client = await operatorApi();
   const { people, unlinked, sources, from, complete } = await userRows(client, { search });
   return (
-    <UsersView
+    <ConsoleUsers
       users={people}
       search={search}
       shownAtMost={USERS_SHOWN}
       names={from}
       unlinkedAccounts={complete ? unlinked.filter((account) => account.status !== "revoked").length : 0}
-      Link={ConsoleLink}
+      signIn={from === "not_allowed" ? await signInConsole() : null}
       sources={sources}
     />
   );
