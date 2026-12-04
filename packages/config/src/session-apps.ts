@@ -1,0 +1,16 @@
+/**
+ * Hosted model endpoints that an orchestrator serves only as sessions, and that this app knows how to ask
+ * (docs/generation.md, section 17). Each serves a capability, so it is offered wherever that capability is,
+ * under its model's name. An app is listed only once a paid session has confirmed how it is asked.
+ */
+export const SESSION_APPS = {
+  "storyboard/fal-flux-schnell": { serves: "text-to-image", name: "FLUX schnell" },
+  "storyboard/fal-grok-imagine-lite-t2v": { serves: "text-to-video", name: "Grok Imagine Lite" },
+} as const satisfies Record<string, { serves: "text-to-image" | "text-to-video"; name: string }>;
+
+export type SessionApp = keyof typeof SESSION_APPS;
+
+export const isSessionApp = (app: string): app is SessionApp => Object.hasOwn(SESSION_APPS, app);
+
+/** The capability an app serves: its own name, or for a session app the capability it stands in for. */
+export const capabilityOf = (app: string): string => (isSessionApp(app) ? SESSION_APPS[app].serves : app);

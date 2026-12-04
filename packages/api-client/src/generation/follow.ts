@@ -1,7 +1,8 @@
 import { EngineError, readJob, readJobResult, submitJob, type AsyncJob, type EngineConfig } from "../live/engine";
 import type { MediaStore } from "../media";
 import type { GenerationFailureCode } from "../types";
-import { UnreadableAnswer, WIRE_PROFILES } from "./profiles";
+import { UnreadableAnswer, type MadeFile } from "./profiles";
+import { askSession, profileById, sessionRequest } from "./session";
 import type { GenerationRecord, GenerationStore } from "./store";
 
 /** A job is asked about at most this often, whoever is reading it: what the engine asks for. */
@@ -10,6 +11,8 @@ const ASK_EVERY_MS = 1000;
 const COLLECT_MS = 90_000;
 /** How long a submit whose answer was lost is sent again before it is given up. */
 const SUBMIT_FOR_MS = 60 * 60_000;
+/** How long a session's model has to make something before nobody can say what became of it. */
+const SESSION_FOR_MS = 30 * 60_000;
 
 /** Why the engine says a job ended, as a tile says it. */
 export function failureOf(job: Pick<AsyncJob, "state" | "failure">): GenerationFailureCode {
@@ -58,14 +61,26 @@ export function createFollower({ engine, store, media, now }: FollowerOptions): 
     const letGo = () => store.change(record.id, { collecting_until: null });
     try {
       // Read with the profile it was sent with: a runner that has since changed its mind doesn't change this answer.
-      const reader = WIRE_PROFILES.find((entry) => entry.id === record.profile);
+      const reader = profileById(record.profile);
       if (!reader || (record.request.kind !== "image" && record.request.kind !== "video")) return await fail(record, "result_lost", true);
-      const made = reader.read(await readJobResult(engine, job.id));
+      const answer = await readJobResult(engine, job.id);
+      let made: MadeFile;
+      if (reader.session) {
+        // The job only opened a session. Its model is asked on the session's own address, on every read until it has made something.
+        const body = sessionRequest(record.app, record.request);
+        if (!body) return await fail(record, "result_lost", true);
+        const step = await askSession(answer, body, record.request.kind);
+        if (step.state === "failed") return await fail(record, "failed", true);
+        if (step.state === "making") return job.completed_at && at - Date.parse(job.completed_at) > SESSION_FOR_MS ? await fail(record, "outcome_unknown", true) : await letGo();
+        made = step.file;
+      } else {
+        made = reader.read(answer);
+      }
       const kept = await media.keepMade(
         { userId: record.user_id, workspaceId: record.workspace_id },
         { generationId: record.id, kind: record.request.kind, app: record.app, prompt: record.request.prompt, aspect: record.request.aspect, bytes: made.bytes, contentType: made.contentType },
       );
-      return await store.change(record.id, { state: "succeeded", media_id: kept.id, paid: true, started_at: job.started_at ?? record.started_at, ended_at: job.completed_at ?? stamp(), collecting_until: null });
+      return await store.change(record.id, { state: "succeeded", media_id: kept.id, paid: true, started_at: job.started_at ?? record.started_at, ended_at: reader.session ? stamp() : (job.completed_at ?? stamp()), collecting_until: null });
     } catch (cause) {
       if (cause instanceof UnreadableAnswer) return fail(record, "result_lost", true);
       if (cause instanceof EngineError && (cause.status === 404 || cause.status === 410)) return fail(record, "result_lost", true);

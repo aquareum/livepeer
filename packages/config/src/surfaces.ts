@@ -1,4 +1,5 @@
 import type { InstanceConfig } from "./generated";
+import { isSessionApp } from "./session-apps";
 
 /** Where a capability is presented. "live" is the studio's Live mode. */
 export type Surface = "chat" | "studio" | "characters" | "library" | "live";
@@ -50,9 +51,12 @@ const RULES: Rule[] = [
     test: (name) => /^live-(transcode|delivery)$/.test(name) || /-live$/.test(name) || /-publish(-|$)/.test(name),
   },
   { kind: "realtime-character", surfaces: ["characters"], test: (name, c) => persistent(c) && /avatar|character/.test(name) },
+  // The session endpoints this app knows how to ask stand in for a capability. They are offered in the studio,
+  // and in chat once the agent can make something with them (docs/generation.md, section 17, slice 3).
+  { kind: "generation", surfaces: ["studio"], test: (_name, c) => isSessionApp(c.app) },
   // Hosted model endpoints and media tools that an orchestrator serves only as sessions (the control center's
   // `storyboard/fal-*` and `ffmpeg-*`). They make or read media on request, so they are named for what they do,
-  // not as Live looks. They declare no wire profile, so no surface knows what to send them: they are placed on none.
+  // not as Live looks. They declare no wire profile, so no surface knows what to send the rest: they are placed on none.
   { kind: "understanding", surfaces: [], test: (name, c) => persistent(c) && ENDPOINT.test(name) && READS.test(name) },
   { kind: "language", surfaces: [], test: (name, c) => persistent(c) && ENDPOINT.test(name) && /-text$/.test(name) },
   { kind: "generation", surfaces: [], test: (name, c) => persistent(c) && ENDPOINT.test(name) },

@@ -533,6 +533,76 @@ fault looks to be the runner's, and its operator has been written a report to se
   Phones show it, and the web sends it to the page without showing it. A runner that repeats the prompt in its
   error would show it to an operator, against G12. That was so before this slice and is for the owner to decide.
 
+## 17. The control center's models, before the engine has sessions
+
+3 December 2026. Approved by the project owner as a stopgap. Paid tests are in R12 of `docs/engine-requests.md`.
+
+The control center lists 192 apps, every one `persistent`. A paid `POST /v1/jobs` to one opens a session and
+answers with `app_url` and `control_url`. The request to the model follows on `app_url`, and the engine at the
+pin does not make that call. Until it does, the instance makes it.
+
+### What a session takes
+
+Read from two paid sessions on 3 December 2026 (`storyboard/fal-flux-schnell` and
+`storyboard/fal-grok-imagine-lite-t2v`).
+
+| Call | Answer |
+| --- | --- |
+| `GET {app_url}/status` | `{"state": …}`. `reserved` before a request, then `submitting`, `running`, `completed`. With `result_url` once completed |
+| `POST {app_url}/generate` with `{"model_id": …, …the model's own input}` | 202 with the state. A `model_id` that isn't the app's gets 400 and leaves the session as it was. The same body again answers with the current state. A different body gets 409 |
+| `GET {app_url}/result` | 202 until it is made, then `{"url": …, "model_id": …}`. The file is on the model host's CDN |
+| `POST {control_url}/stop` | Closes the session. Every call after it is 404 |
+
+No call needs a token: the orchestrator adds the session's own when it passes a call on. The model's input is
+fal's, as its published schema for that model has it, and it is passed through. One session makes one result.
+What a generation that failed is called is not known, so any other state is read as a failure.
+
+### How it is built
+
+- **One wire profile** in `generation/session.ts`, beside `openai.images.v1`. Its job opens the session. When the
+  engine says that job succeeded, the follower sends the request, asks how it is going on each read, and
+  copies the file into the library when it is made. Nothing new is stored: the session's addresses are in the
+  engine's stored result, and sending the same request again is safe.
+- **One line per model.** `SESSION_APPS` in `@livepeer/config` says what each app does (`text-to-image`,
+  `text-to-video`). `SESSION_MODELS` in the API client gives its `model_id` and how a request becomes its
+  input. A model is added only once its id has been confirmed inside a paid session.
+- **Words only, for now.** The live path takes no input files yet (section 5), so image-to-video and
+  image-edit models wait for that.
+- **When the engine has sessions**, `session.ts` goes and the profile sends one job. When the runners publish
+  metadata or a schema, the lines go too.
+
+### What it costs to be wrong
+
+- The engine records the session and its charge, and not the request that follows. A generation that fails
+  after the session opened was paid for, and is given back as any other (G7).
+- A session nobody asks about makes nothing. A person who starts one and closes the page at once has paid for
+  it. The next read of their generations sends the request, if the session is still there.
+- The instance's server calls an address a runner gave it. Only `https` addresses on a named host are called.
+
+### Slices
+
+1. The API client: the profile, the two confirmed models, tests.
+2. The studio: these models in the picker for pictures and video.
+3. The agent: pictures and video from chat.
+
+### Built so far
+
+**Slices 1 and 2 (3 December 2026).**
+
+- `generation/session.ts` has the profile, the two models and the calls. `follow.ts` asks a session on each
+  read once its job has succeeded, and gives up after 30 minutes. A made file is named by its first bytes
+  (JPEG, PNG, WebP, MP4, WebM) and anything else is refused.
+- `SESSION_APPS` places the two apps in the studio. Chat waits for slice 3. The studio's modes run them beside the single
+  request apps, and the picker names each by its model ("FLUX schnell", "Grok Imagine Lite").
+- The mock network lists both, so a mock-only instance shows the picker as a live one does.
+- **Checked.** Tests for every call, refusal and lost answer, and for the follower end to end against a fake
+  engine and session. The studio's picker for pictures and video was seen on a development instance reading
+  the live network, in dark at phone width.
+- **Not checked.** No generation was run through the instance: the calls were made by hand in the paid tests,
+  and the first run through the studio is a paid job to ask for. Light theme and desktop width were not
+  looked at, since the picker itself did not change.
+- **Not built.** The agent (slice 3) still makes pictures only with `text-to-image`, and no video.
+
 ## Sources
 
 - The engine's `docs/contracts/engine.md` (async jobs, results, cancel, polling, failures),

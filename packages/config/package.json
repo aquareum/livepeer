@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./surfaces": "./src/surfaces.ts",
+    "./session-apps": "./src/session-apps.ts",
     "./schema.json": "./schema/instance.schema.json"
   },
   "scripts": {
@@ -13,7 +14,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
-  "dependencies": { "ajv": "catalog:" },
+  "dependencies": {
+    "ajv": "catalog:"
+  },
   "devDependencies": {
     "@types/node": "catalog:",
     "json-schema-to-typescript": "^15.0.4",

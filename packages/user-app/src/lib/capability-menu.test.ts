@@ -21,6 +21,10 @@ describe("capability entries", () => {
   it("describes known apps and falls back on the shape of the name", () => {
     expect(capabilityEntry(offering("text-to-video"))).toMatchObject({ name: "Text to video", description: "A shot from a description", busy: false });
     expect(capabilityEntry(offering("media/ffmpeg-metadata"))).toMatchObject({ name: "Media details" });
+    // A session endpoint goes by its model, and says what the capability it serves does.
+    expect(capabilityEntry(offering("storyboard/fal-flux-schnell"), { app: "storyboard/fal-flux-schnell", model: "fal-ai/flux/schnell", context_tokens: null })).toMatchObject({ name: "FLUX schnell", description: "A still from a description" });
+    expect(capabilityEntry(offering("storyboard/fal-grok-imagine-lite-t2v"))).toMatchObject({ name: "Grok Imagine Lite", description: "A shot from a description" });
+    expect(workLabel("storyboard/fal-flux-schnell")).toBe("Text to image · FLUX schnell");
     expect(capabilityEntry(offering("live/sd-turbo", 0))).toMatchObject({ name: "Sd turbo", description: "Makes images from your request", busy: true });
   });
 
