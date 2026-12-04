@@ -41,7 +41,9 @@
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "email"],
+      "optionalClientScopes": ["offline_access", "address", "phone", "organization", "microprofile-jwt", "kc-admin-api"],
       "rootUrl": "${APP_URL}",
       "baseUrl": "/",
       "redirectUris": ["${APP_URL}/auth/callback"],
@@ -76,6 +78,14 @@
         "defaultScope": "openid profile email",
         "syncMode": "IMPORT"
       }
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-livepeer",
+      "enabled": true,
+      "serviceAccountClientId": "livepeer",
+      "clientRoles": { "realm-management": ["view-users"] }
     }
   ]
 }

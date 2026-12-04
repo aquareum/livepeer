@@ -10,6 +10,8 @@ export interface UserSources {
   actors: ReadonlyArray<KnownActor>;
   allocationFor: (id: string) => Allocation | null;
   planFor: (id: string) => Plan | null;
+  /** What a person with no engine account is shown as. By default, their status at the provider. */
+  withoutAccount?: string;
 }
 
 function row(id: string, user: ProviderUser | null, actor: KnownActor | null, sources: UserSources): UserRow {
@@ -19,13 +21,19 @@ function row(id: string, user: ProviderUser | null, actor: KnownActor | null, so
     name: user?.name ?? (actor ? actor.label || actor.name || actor.actor_id : id),
     email: user?.email ?? null,
     role: user?.role ?? "user",
-    status: allocation?.status ?? actor?.allocation?.status ?? (actor ? (actor.allotted ? "active" : "not provisioned") : (user?.status ?? "active")),
+    status: allocation?.status ?? actor?.allocation?.status ?? (actor ? (actor.allotted ? "active" : "not provisioned") : (sources.withoutAccount ?? user?.status ?? "active")),
     plan: sources.planFor(id)?.name ?? null,
     budget: allocation ? Number(allocation.granted.amount) : null,
     spent: allocation ? Number(allocation.spent.amount) : null,
     remaining: allocation ? Number(allocation.available.amount) : null,
     lastSeen: actor?.last_seen_at ?? null,
   };
+}
+
+/** Whether a row answers a search: its name, email or id, ignoring case. */
+export function matchesUser(row: Pick<UserRow, "id" | "name" | "email">, search: string): boolean {
+  const needle = search.trim().toLowerCase();
+  return !needle || [row.id, row.name, row.email ?? ""].some((value) => value.toLowerCase().includes(needle));
 }
 
 export interface JoinedUsers {

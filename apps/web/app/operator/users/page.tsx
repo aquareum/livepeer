@@ -3,16 +3,21 @@ import type { Metadata } from "next";
 
 import { ConsoleLink } from "@/components/console";
 import { operatorApi } from "@/lib/operator/client";
-import { userRows } from "@/lib/operator/users";
+import { USERS_SHOWN, userRows } from "@/lib/operator/users";
 
 export const metadata: Metadata = { title: "Users" };
 
-export default async function UsersPage() {
+export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const { q } = await searchParams;
+  const search = (Array.isArray(q) ? q[0] : q)?.trim().slice(0, 100) ?? "";
   const client = await operatorApi();
-  const { people, unlinked, sources } = await userRows(client);
+  const { people, unlinked, sources, from } = await userRows(client, { search });
   return (
     <UsersView
       users={people}
+      search={search}
+      shownAtMost={USERS_SHOWN}
+      names={from}
       unlinkedAccounts={unlinked.filter((account) => account.status !== "revoked").length}
       Link={ConsoleLink}
       sources={sources}

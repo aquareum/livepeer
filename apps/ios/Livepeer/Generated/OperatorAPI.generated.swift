@@ -67,7 +67,7 @@ struct OperatorAPI<Transport: OperatorTransport>: Sendable {
         try await transport.send("GET", "/operator/health", query: [:], body: nil, proof: nil)
     }
 
-    /// Operator: every account the engine knows, with its allocation. A query filters by name, label or id.
+    /// Operator: every account the engine knows, with its allocation and its person's name from sign-in. A query matches a name, an email, a label or an id.
     /// Needs the console unlocked on this phone.
     func operatorListUsers(query: String? = nil) async throws -> [KnownActor] {
         try await transport.send("GET", "/operator/users", query: ["query": query.map { .string($0) }], body: nil, proof: nil)

@@ -1,7 +1,7 @@
 "use client";
 
 import { OPERATOR_ROLE_COPY, type DataSource, type Plan, type TeamOperator, type UsageEntry } from "@livepeer/api-client";
-import { Button, Chip, Sheet, useOperationRefs } from "@livepeer/ui";
+import { Button, Chip, Input, Sheet, useOperationRefs } from "@livepeer/ui";
 import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
@@ -30,22 +30,43 @@ export interface UserRow {
   lastSeen: string | null;
 }
 
+/** Where the people's names and emails came from, and if they couldn't be read, why. */
+export type PeopleNames = "provider" | "sign-in" | "not_allowed" | "unavailable" | "none";
+
 export interface UsersViewProps {
   users: UserRow[];
+  /** What the list was searched for, or empty. */
+  search: string;
+  /** The most one page shows. */
+  shownAtMost: number;
+  names: PeopleNames;
   /** Engine accounts, not revoked, that no one who signs in owns. They're listed by their keys, not here. */
   unlinkedAccounts: number;
   Link: LinkType;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function UsersView({ users, unlinkedAccounts, Link, sources }: UsersViewProps) {
+/** Why names and emails aren't shown, and what fixes it. */
+const NAMES_MISSING: Partial<Record<PeopleNames, string>> = {
+  not_allowed: "Names and emails come from sign-in, and Keycloak didn't let this instance read them. In Keycloak, give the sign-in client a service account with the realm-management role view-users, and the optional client scope kc-admin-api. Until then people are listed by id.",
+  unavailable: "Names and emails come from sign-in, and Keycloak didn't answer just now, so people are listed by id.",
+};
+
+export function UsersView({ users, search, shownAtMost, names, unlinkedAccounts, Link, sources }: UsersViewProps) {
   return (
     <ConsolePage title="Users" description="Everyone who signs in to this instance: their budget, what they've spent and their plan." sources={sources}>
+      <form method="get" role="search" className="mb-4 flex max-w-md items-center gap-2">
+        <label htmlFor="users-search" className="sr-only">Search users</label>
+        <Input id="users-search" name="q" type="search" defaultValue={search} placeholder={names === "provider" || names === "sign-in" ? "Name, email or id" : "Id"} autoComplete="off" />
+        <Button type="submit" size="sm" variant="outline">Search</Button>
+        {search ? <Link href="/operator/users" className="whitespace-nowrap text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Clear</Link> : null}
+      </form>
+      {NAMES_MISSING[names] ? <GapNote>{NAMES_MISSING[names]}</GapNote> : null}
       <Table
         caption="Users"
         rows={users}
         rowKey={(user) => user.id}
-        empty="No users yet. People appear here when they sign up and are given an allocation."
+        empty={search ? `Nobody matches “${search}”.` : "No users yet. People appear here when they sign up and are given an allocation."}
         columns={[
           { key: "name", header: "User", cell: (user) => <Link href={`/operator/users/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
           { key: "email", header: "Email", cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
@@ -57,7 +78,8 @@ export function UsersView({ users, unlinkedAccounts, Link, sources }: UsersViewP
           { key: "seen", header: "Last seen", cell: (user) => ago(user.lastSeen), mono: true, align: "right", wide: true },
         ]}
       />
-      {unlinkedAccounts > 0 ? (
+      {users.length >= shownAtMost ? <GapNote className="mt-4">Showing the first {shownAtMost}. Search to find anyone else.</GapNote> : null}
+      {unlinkedAccounts > 0 && !search ? (
         <GapNote className="mt-4">
           {unlinkedAccounts === 1 ? "1 engine account isn't" : `${unlinkedAccounts} engine accounts aren't`} linked to anyone who signs in: made on the engine directly, for a
           service, a test or another app. They're on{" "}
