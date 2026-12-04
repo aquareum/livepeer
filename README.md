@@ -112,7 +112,7 @@ packages/api-client       Types and one function per operation (live + mock), da
 packages/config           Instance config schema, generated types, presets, capability and surface rules
 packages/db               The instance's Postgres: schema, connection, migrations and the migration runner
 packages/storage          Object storage behind one interface: the S3 API, or the app's own disk in development
-packages/ui               Theme tokens, primitives, motion
+packages/ui               Theme tokens, primitives, motion, the video player
 packages/identity         The bundle's own sign-in (Keycloak): its realm, and its pages drawn with the app's tokens
 packages/user-app         User-app screens
 packages/operator-console Operator console screens

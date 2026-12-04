@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaItem, MediaKind, Offering } from "@livepeer/api-client/types";
-import { Badge, Button, Chip, EmptyState, Input, Page, Sheet, cn } from "@livepeer/ui";
+import { Badge, Button, Chip, EmptyState, Input, Page, Sheet, VideoPlayer, cn } from "@livepeer/ui";
 import { AudioLines, Clapperboard, FolderOpen, Image as ImageIcon, MessageCircle, Play, Search, Trash2, Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -140,8 +140,7 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
           <div className="flex flex-col gap-4">
             <div className={cn("relative w-full overflow-hidden rounded-media ring-1 ring-hairline", selected.kind === "audio" ? "aspect-[16/7]" : "aspect-video")}>
               {selected.video ? (
-                // eslint-disable-next-line jsx-a11y/media-has-caption -- a generated or uploaded shot comes with no captions
-                <video key={selected.id} src={selected.video} controls playsInline preload="metadata" className="absolute inset-0 size-full bg-black object-contain" />
+                <VideoPlayer key={selected.id} src={selected.video} className="absolute inset-0" />
               ) : (
                 <MediaStill image={selected.image} artwork={selected.artwork} eager />
               )}
