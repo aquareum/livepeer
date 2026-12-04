@@ -8,7 +8,7 @@ packages/api-client         Types, one function per operation (live + mock), dat
 packages/config             Instance config: JSON Schema, generated types, presets, loader, surface mapping
 packages/db                 The instance's Postgres: Drizzle schema, connection pool, SQL migrations, migration runner
 packages/storage            Object storage behind one interface: S3 API, disk (development), memory (tests)
-packages/ui                 Tokens, primitives, motion
+packages/ui                 Tokens, primitives, motion, the video player
 packages/user-app           User-app screens (chat, studio, characters, library, models, developers, settings)
 packages/operator-console   Operator screens
 packages/cli                `livepeer setup | doctor | upgrade`

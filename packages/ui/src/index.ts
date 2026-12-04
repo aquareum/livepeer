@@ -12,6 +12,7 @@ export { THEME_INIT_SCRIPT, ThemeProvider, useTheme, type ThemePreference } from
 export { Switch } from "./components/switch";
 export { Sheet, type SheetProps } from "./components/sheet";
 export { Tooltip, type TooltipProps } from "./components/tooltip";
+export { VideoPlayer, type VideoPlayerProps } from "./components/video-player";
 export { BrandBadge } from "./components/brand-badge";
 export { Badge, Card, EmptyState, Field, Input, Page, Row, Section, TabNav, Textarea, type TabLink } from "./components/layout";
 export { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } from "./components/provider-marks";

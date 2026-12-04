@@ -2,7 +2,7 @@
 
 import { stillFrom } from "@livepeer/api-client/generation-inputs";
 import type { Generation } from "@livepeer/api-client/types";
-import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
+import { EASE_OUT_EXPO, VideoPlayer, cn } from "@livepeer/ui";
 import { Clapperboard, Download, Play, RotateCcw, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
@@ -124,8 +124,7 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
           <>
             {audio ? <Waveform seed={generation.artwork.seed} /> : null}
             {playing && generation.video ? (
-              // eslint-disable-next-line jsx-a11y/media-has-caption -- a generated shot has no speech to caption
-              <video src={generation.video} controls autoPlay playsInline onEnded={() => setPlaying(false)} className="absolute inset-0 size-full bg-black object-contain" />
+              <VideoPlayer src={generation.video} autoPlay onEnded={() => setPlaying(false)} className="absolute inset-0" />
             ) : kind === "image" ? null : generation.video ? (
               <button type="button" onClick={() => setPlaying(true)} aria-label="Play" className="group/play absolute inset-0 flex items-center justify-center">
                 <motion.span
