@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiClient, createMediaStore, memoryGenerations, memoryUploadRecords, runGenerationRound, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
 import type { AsyncJob } from "../live/engine";
 import { appProfile } from "./profiles";
+import { knownProfile } from "./session";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]).toString("base64");
 const ENVELOPE = JSON.stringify({ model: { name: "flux" }, endpoints: { images: { profile: "openai.images.v1" } } });
@@ -16,10 +17,10 @@ type Answer = { status: number; body?: unknown; headers?: Record<string, string>
 function engine() {
   const jobs = new Map<string, Job>();
   const asked: string[] = [];
-  const state = { says: "reply\nHello.", available: "1.00", status: "active", cost: { status: "observed", fees: { fee_usd: "0.0199" } } as unknown, unit: "fixed", result: JSON.stringify({ created: 1, data: [{ b64_json: PNG }] }), override: null as ((method: string, path: string) => Answer | "lost" | "lost after" | null) | null };
+  const state = { sessions: [] as string[], says: "reply\nHello.", available: "1.00", status: "active", cost: { status: "observed", fees: { fee_usd: "0.0199" } } as unknown, unit: "fixed", result: JSON.stringify({ created: 1, data: [{ b64_json: PNG }] }), override: null as ((method: string, path: string) => Answer | "lost" | "lost after" | null) | null };
   const submits: string[] = [];
   const handle = (method: string, path: string, body: string, auth: string | null): Answer => {
-    if (path === "/v1/offerings") return { status: 200, body: [{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, { app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: state.unit, price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }] };
+    if (path === "/v1/offerings") return { status: 200, body: [{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, { app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: state.unit, price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, ...state.sessions.map((app) => ({ app, modes: ["persistent"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: "fixed", price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }))] };
     // A job's cost is an operator's to read too, with the reader token.
     if (auth !== "Bearer lpk_adam" && !(auth === "Bearer reader" && path.endsWith("/cost"))) return { status: 401, body: { error: "no" } };
     if (path === "/v1/allowance") return { status: 200, body: { allocation_id: "a", status: state.status, granted: { amount: "5", currency: "USD" }, spent: { amount: "4", currency: "USD" }, available: { amount: state.available, currency: "USD" } } };
@@ -578,6 +579,96 @@ describe("a picture the agent makes", () => {
     const { id } = (await guest.createConversation(ask)).data;
     vi.advanceTimersByTime(60_000);
     expect((await guest.getConversation(id)).data?.messages[1]).toMatchObject({ generation_ids: [] });
+    expect(submits).toEqual([]);
+  });
+});
+
+describe("what the agent makes with a session model", () => {
+  const FLUX = "storyboard/fal-flux-schnell";
+  const GROK = "storyboard/fal-grok-imagine-lite-t2v";
+  const ask = (text: string) => ({ text, app: null, aspect: "9:16" as const, duration_seconds: 6 });
+  /** An instance whose only runners for pictures and video are session models. */
+  function sessions() {
+    const made = setup();
+    made.state.sessions = [FLUX, GROK];
+    const api = made.client({ describeProfile: async (app) => knownProfile(app, app === "text-to-image" ? [{ metadata: null }] : []) });
+    const said = (id: string, index = 1) =>
+      vi.waitFor(async () => {
+        const message = (await api.getConversation(id)).data?.messages[index];
+        if (message?.role !== "agent" || message.state !== "done") throw new Error("still deciding");
+        return message;
+      });
+    return { ...made, api, said };
+  }
+
+  it("makes a picture with one when the capability's own runners can't be asked", async () => {
+    const { api, state, submits, said } = sessions();
+    state.says = "image\nA lighthouse at dusk";
+    const message = await said((await api.createConversation(ask("a picture of a lighthouse"))).data.id);
+    expect(message.text).toMatch(/^I've started the picture, for 2 credits\./);
+    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: FLUX, mode: "async" });
+    expect(message.generation_ids).toHaveLength(1);
+  });
+
+  it("prices a video and waits for a yes before starting it", async () => {
+    const { api, state, submits, asked: calls, said } = sessions();
+    const thoughts = () => calls.filter((call) => call === "POST /v1/jobs").length - submits.length;
+    state.says = "video\nA lighthouse at dusk, slow push in";
+    const { id } = (await api.createConversation(ask("a video of a lighthouse"))).data;
+    const asked = await said(id);
+    expect(asked).toMatchObject({ generation_ids: [], text: "A 6-second video costs 2 credits. Shall I make it?" });
+    expect(submits).toEqual([]);
+
+    expect(thoughts()).toBe(1);
+    await api.sendMessage(id, ask("Yes, go ahead"));
+    const started = await said(id, 3);
+    expect(started.text).toMatch(/^I've started the video, for 2 credits\./);
+    expect(started.generation_ids).toHaveLength(1);
+    expect(submits).toHaveLength(1);
+    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: GROK, mode: "async" });
+    expect((await api.getGeneration(started.generation_ids[0] ?? "")).data).toMatchObject({ request: { kind: "video", app: GROK, prompt: "A lighthouse at dusk, slow push in", aspect: "9:16", duration_seconds: 6 } });
+    // The yes started it: the model wasn't asked what a yes means.
+    expect(thoughts()).toBe(1);
+  });
+
+  it("starts nothing when the answer isn't a yes, and doesn't keep the video waiting", async () => {
+    const { api, state, submits, said } = sessions();
+    state.says = "video\nA lighthouse at dusk";
+    const { id } = (await api.createConversation(ask("a video of a lighthouse"))).data;
+    await said(id);
+    state.says = "reply\nNo problem, I've left it.";
+    await api.sendMessage(id, ask("No, too much"));
+    expect(await said(id, 3)).toMatchObject({ generation_ids: [], text: "No problem, I've left it." });
+    await api.sendMessage(id, ask("yes"));
+    await said(id, 5);
+    expect(submits).toEqual([]);
+  });
+
+  it("starts a video at once for someone who has asked not to be asked", async () => {
+    const { api, state, submits, said } = sessions();
+    await api.updatePreferences({ confirmBeforeSpending: false });
+    state.says = "video\nA lighthouse at dusk";
+    const message = await said((await api.createConversation(ask("a video of a lighthouse"))).data.id);
+    expect(message.text).toMatch(/^I've started the video, for 2 credits\./);
+    expect(submits).toHaveLength(1);
+  });
+
+  it("says so and asks nothing when the balance doesn't cover the video", async () => {
+    const { api, state, submits, said } = sessions();
+    state.says = "video\nA lighthouse at dusk";
+    state.available = "0.01";
+    const { id } = (await api.createConversation(ask("a video of a lighthouse"))).data;
+    expect((await said(id)).text).toMatch(/costs 2 credits and the balance doesn't cover it/);
+    await api.sendMessage(id, ask("yes"));
+    await said(id, 3);
+    expect(submits).toEqual([]);
+  });
+
+  it("makes one shot at a time: a piece of several shots is refused in words, never made up", async () => {
+    const { api, state, submits, said } = sessions();
+    state.says = "film\nA trailer about a lighthouse keeper";
+    const message = await said((await api.createConversation(ask("a trailer about a lighthouse keeper"))).data.id);
+    expect(message).toMatchObject({ generation_ids: [], text: expect.stringMatching(/several shots isn't offered here yet/) });
     expect(submits).toEqual([]);
   });
 });
