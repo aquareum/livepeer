@@ -243,3 +243,54 @@ shows Try again after a failed sign-in. The project owner signed in with Google 
 
 That realm still asks for a first and a last name and offers "Remember me", since a realm is made once and
 those changed afterwards. A new instance asks for three fields and does not.
+
+### People in the console (4 December 2026)
+
+The console's Users list showed ids, because Clearinghouse Batteries keeps no people and the list fell back to
+the engine's accounts. Names and emails live in Keycloak, and the project owner decided on 4 December that the
+app reads them from there when they are shown and keeps no copy.
+
+- The app's own sign-in client reads them, through a service account with the realm-management role
+  `view-users` and nothing more. No new secret: it is `OIDC_CLIENT_SECRET`.
+- Since Keycloak 26.8.2 the admin API takes only tokens that asked for the `kc-admin-api` scope, so that scope is
+  optional on the client and asked for only by this reader. People's sign-in tokens don't carry it.
+- Naming the client's optional scopes in the realm file drops Keycloak's defaults, which stopped sign-in in the
+  first local run ("Invalid scopes: openid profile email"). The realm file names both lists.
+- The console recognises Keycloak by its issuer (`…/realms/{name}`). Where the client can't read people, the
+  list shows ids with a line saying what to grant. Another provider shows ids as before.
+- The list searches as it is typed, a third of a second after the typing stops, and keeps the search in the
+  page's address (`?q=`). Before any script has loaded it is a plain form that does the same on Enter.
+- Search is Keycloak's own, across names, usernames and emails. Keycloak alone matches only the start of a
+  word, so each word is sent wrapped in `*` and "gmail" finds an address. Every word typed must match. Its search
+  never matches an id, so what was typed is also read as one person's id, and as an engine account's exact id.
+- A page shows at most 200 people. Past that, the note about engine accounts nobody signs in to is left out,
+  since an account not among the 200 may be someone further down.
+- A Keycloak from before 26.8.2 has no `kc-admin-api` scope and refuses a request for it, so the token is then
+  asked for without. Not tried against such a version.
+- The client can read people and nothing else. Deleting a person and listing clients were both refused (403).
+- The phones' list reads names the same way, in the `name` it already had. It has no email field.
+
+**A realm made before this** has none of it, since a realm is imported once. In Keycloak's console, in the
+`livepeer` realm, open Clients, then `livepeer`:
+
+1. Settings, under Capability config: tick Service account roles, and save. A tab of that name appears.
+2. Service account roles: Assign role, choose Client roles, search for `view-users`, tick it and assign.
+3. Client scopes: Add client scope, tick `kc-admin-api`, and add it as Optional.
+
+The console says the same. When Keycloak refuses, the Users page shows one line, "Names and emails aren't showing,
+because Keycloak hasn't let this instance read them.", with How to fix for an owner, which opens these steps and a
+link to that realm's clients. Anyone else is told an owner can fix it. System lists it under Doctor as "Names and
+emails". The steps were followed in Keycloak 26.8.2's console on a realm made from the earlier file, and the names
+appeared on the next load.
+
+The instance keeps its token for up to five minutes, so taking the permission away shows that much later.
+
+**Checked.** Against Keycloak 26.8.2 in Docker, with this realm file imported fresh: names, search, one person
+by id, the reader left out of the list, a wrong secret read as refused, and sign-in still working. Search by
+part of a name, by an email's domain, by two words in either order, and ids Keycloak doesn't know. Then the
+console against it with a stand-in engine: names and emails, search by name, by an engine account's id and
+for no one, a person's page, the line shown when the scope is taken away, in dark, light and at mobile width.
+
+**Not checked.** The project's own Keycloak, until the three steps above are done there, and the phones'
+list against a real Keycloak. Last seen still reads "never": the engine doesn't say, and Keycloak keeps no last
+sign-in without its event log, which this doesn't read.

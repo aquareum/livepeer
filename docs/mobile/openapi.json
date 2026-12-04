@@ -2923,7 +2923,7 @@
     "/operator/users": {
       "get": {
         "operationId": "operator_list_users",
-        "summary": "Operator: every account the engine knows, with its allocation. A query filters by name, label or id.",
+        "summary": "Operator: every account the engine knows, with its allocation and its person's name from sign-in. A query matches a name, an email, a label or an id.",
         "x-operator": true,
         "x-mobile": "read",
         "parameters": [
@@ -2933,7 +2933,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "Part of a name, label or id"
+              "description": "Part of a name, an email, a label or an id"
             }
           }
         ],
