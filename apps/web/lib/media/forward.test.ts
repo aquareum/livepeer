@@ -90,6 +90,16 @@ describe("where files go when storage is on a private network", () => {
     expect((await storage().signGet("uploads/upl_1", { expiresInSeconds: 300 })).startsWith("/api/storage/media/uploads/upl_1?")).toBe(true);
   });
 
+  it("passes on to the bucket's own host when addresses are signed with the bucket in the name", async () => {
+    through();
+    vi.stubEnv("S3_ENDPOINT", "https://t3.storage.example");
+    vi.stubEnv("S3_FORCE_PATH_STYLE", "false");
+    const read = await storage().signGet("generated/gen_1", { expiresInSeconds: 300 });
+    expect(read.startsWith("/api/storage/generated/gen_1?X-Amz-Algorithm=")).toBe(true);
+    expect(storageBehindApp(read)?.href).toBe(`https://media.t3.storage.example${read.slice("/api/storage".length)}`);
+    expect(storageBehindApp("/api/storage//example.com/x")).toBeNull();
+  });
+
   it("passes on to storage and nowhere else", () => {
     through();
     expect(storageBehindApp("/api/storage//example.com/x")).toBeNull();
