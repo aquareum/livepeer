@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * livepeer setup | doctor | upgrade | invite-operator | connect-engine
+ * livepeer setup | doctor | upgrade | invite-operator | connect-engine | grant-names
  *
  * Non-interactive, safe to run twice, JSON on request. Exit codes:
  *   0 ok · 1 doctor found problems · 2 bad usage · 3 invalid config · 4 Docker unavailable
@@ -13,6 +13,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
+import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -30,6 +31,7 @@ Commands
   upgrade           Move the app and its pinned engine to this checkout's release, then restart
   invite-operator   Print a link that makes whoever opens it an owner of the console, once
   connect-engine    Give the instance its place on the engine: its grant, and the keys it reads and writes with
+  grant-names       Let the console read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
 
 Options
   --preset <full|headless>   Preset to start from (setup; default: full)
@@ -41,6 +43,8 @@ Options
   --port <n>                 Port for the app (setup; default: 3000)
   --dir <path>               Instance directory (default: the repository root)
   --url <address>            The instance's public address (invite-operator; default: its domain, or localhost)
+  --identity-url <address>   Where this machine reaches Keycloak, up to /realms (grant-names; default: the bundle's own, or the config's issuer)
+  --admin-user <name>        Keycloak's admin (grant-names; default: admin). Its password is read from IDENTITY_ADMIN_PASSWORD
   --grant-usd <amount>       What the instance's grant starts with, in US dollars (connect-engine)
   --name <name>              The grant's name (connect-engine; default: the instance's name)
   --engine-url <address>     Where this machine reaches the engine (connect-engine; default: the bundle's own)
@@ -238,6 +242,27 @@ function identityLook(config, appAddress) {
   };
 }
 
+/** Where the bundle's own sign-in is reached from this machine, whatever address it gives the public. */
+const identityHere = (port) => `http://127.0.0.1:${port}/identity`;
+
+/**
+ * Makes sure the bundle's own sign-in lets the console read names and emails. A new realm already does; one made
+ * by an earlier release is given what it lacks. Never fails a setup: the console says what is missing.
+ */
+async function ensureNames(env, say) {
+  const granted = await grantNames({ base: identityHere(env.IDENTITY_PORT || 8180), realm: IDENTITY_REALM, clientId: IDENTITY_CLIENT, adminUser: "admin", adminPassword: env.IDENTITY_ADMIN_PASSWORD ?? "" });
+  if (granted.ok) {
+    say(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})` : "the console can read names and emails from sign-in");
+    return { readable: true, changed: granted.changed };
+  }
+  say(
+    granted.reason === "admin_refused"
+      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the console's Users page lists ids, it says how to fix it."
+      : `names and emails: not set up (${granted.detail}). Run: livepeer doctor`,
+  );
+  return { readable: false, reason: granted.reason };
+}
+
 /** Waits for the bundle's own sign-in to answer for its realm, on this machine's side of its port. */
 async function waitForIdentity(port, seconds) {
   const url = `http://127.0.0.1:${port}/identity/realms/${IDENTITY_REALM}/.well-known/openid-configuration`;
@@ -337,6 +362,7 @@ async function setup(options) {
   const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", url: `http://localhost:${port}`, started: false };
 
   // 3. Start the bundle and wait for the health check.
+  let names = null;
   if (!options["no-start"]) {
     if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required. Install Docker, or pass --no-start.", json);
     const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity, capture: json });
@@ -352,9 +378,10 @@ async function setup(options) {
       // Keycloak takes up to a minute the first time, while it builds its database and the realm.
       if (!(await waitForIdentity(identityPort, 180))) fail(EXIT.health, `sign-in did not become ready at ${identityUrl}. Run: docker compose -f deploy/compose.yaml logs identity`, json);
       say(`sign-in ready at ${identityUrl} (Keycloak; its console is at ${identityUrl}/admin, user "admin", password IDENTITY_ADMIN_PASSWORD in .env)`);
+      names = await ensureNames(parseEnv(merged.text), say);
     }
   }
-  if (identity) result.identity = { url: identityUrl, issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, admin_console: `${identityUrl}/admin` };
+  if (identity) result.identity = { url: identityUrl, issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, admin_console: `${identityUrl}/admin`, ...(names ? { names } : {}) };
 
   // 4. A new instance has nobody who can open its console. The first setup prints the way in, once.
   if (merged.changed.includes("SESSION_SECRET")) {
@@ -480,6 +507,12 @@ async function doctor(options) {
     }
     add("sign-in", ok, detail, ours ? "Start it: livepeer setup --identity. If it is running, IDENTITY_URL in .env and auth.oidc.issuer in the config must name the same address" : "Check auth.oidc.issuer in the config against the provider's own issuer address");
     if (ours || env.OIDC_CLIENT_SECRET) add("OIDC_CLIENT_SECRET", Boolean(env.OIDC_CLIENT_SECRET), env.OIDC_CLIENT_SECRET ? "set" : "missing", "Run: livepeer setup --identity (generates one)");
+    // The console's Users list reads names and emails from Keycloak, with the sign-in client.
+    const keycloak = keycloakIssuer(issuer);
+    if (ok && keycloak && env.OIDC_CLIENT_SECRET) {
+      const readable = await namesReadable({ base: ours ? identityHere(env.IDENTITY_PORT || 8180) : keycloak.base, realm: keycloak.realm, clientId: config.auth.oidc.clientId, clientSecret: env.OIDC_CLIENT_SECRET });
+      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the console's Users page");
+    }
   }
 
   // Alerts to operators' phones go straight to Apple and Google with the publisher's own credentials.
@@ -715,6 +748,30 @@ async function connectEngine(options) {
   }
 }
 
+/**
+ * Lets the console read names and emails from Keycloak: the bundle's own by default, or the one the config's
+ * issuer names, or the one at --identity-url. The admin's password comes from IDENTITY_ADMIN_PASSWORD, in .env
+ * or the environment, and never from a flag.
+ */
+async function grantNamesCommand(options) {
+  const { json } = options;
+  const dir = path.resolve(options.dir ?? ROOT);
+  const envFile = path.join(dir, ".env");
+  const env = { ...(existsSync(envFile) ? parseEnv(readFileSync(envFile, "utf8")) : {}), ...process.env };
+  const configFile = path.join(dir, "instance.config.json");
+  const oidc = env.INSTANCE_CONFIG_JSON ? JSON.parse(env.INSTANCE_CONFIG_JSON).auth?.oidc : existsSync(configFile) ? readJson(configFile).auth?.oidc : null;
+  const named = keycloakIssuer(oidc?.issuer);
+  const ours = hasIdentity(env) && oidc?.issuer === `${env.IDENTITY_URL}/realms/${IDENTITY_REALM}`;
+  const base = options["identity-url"]?.replace(/\/$/, "") ?? (ours ? identityHere(env.IDENTITY_PORT || 8180) : named?.base);
+  if (!base) fail(EXIT.usage, "sign-in here isn't Keycloak, so there is nothing to grant. With Keycloak somewhere else, pass --identity-url.", json);
+  const password = env.IDENTITY_ADMIN_PASSWORD || env.KC_BOOTSTRAP_ADMIN_PASSWORD;
+  if (!password) fail(EXIT.usage, "set IDENTITY_ADMIN_PASSWORD to a Keycloak admin's password, in the environment or in .env", json);
+  const granted = await grantNames({ base, realm: named?.realm ?? IDENTITY_REALM, clientId: oidc?.clientId ?? IDENTITY_CLIENT, adminUser: options["admin-user"] ?? "admin", adminPassword: password });
+  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the console's Users page." : ""}`, json);
+  if (json) process.stdout.write(`${JSON.stringify({ ok: true, changed: granted.changed })}\n`);
+  else process.stdout.write(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the console can already read names and emails from sign-in\n");
+}
+
 async function upgrade(options) {
   const { json } = options;
   const dir = path.resolve(options.dir ?? ROOT);
@@ -731,7 +788,10 @@ async function upgrade(options) {
   const url = `http://localhost:${parseEnv(merged.text).APP_PORT || 3000}`;
   const health = await waitForHealth(`${url}/api/health`, 120);
   if (!health.ok) fail(EXIT.health, `the app did not become healthy (${health.detail}). Run: livepeer doctor`, json);
-  if (json) process.stdout.write(`${JSON.stringify({ ok: true, version: pins.APP_VERSION, engine: pins.ENGINE_REF, changed: merged.changed, migrations: migrated })}\n`);
+  // A realm is made once, so one from an earlier release is given what this one's console needs of it.
+  const after = parseEnv(merged.text);
+  const names = hasIdentity(after) && (await waitForIdentity(after.IDENTITY_PORT || 8180, 180)) ? await ensureNames(after, (message) => json || process.stdout.write(`${message}\n`)) : null;
+  if (json) process.stdout.write(`${JSON.stringify({ ok: true, version: pins.APP_VERSION, engine: pins.ENGINE_REF, changed: merged.changed, migrations: migrated, ...(names ? { names } : {}) })}\n`);
   else process.stdout.write(`upgraded to ${pins.APP_VERSION} (engine ${pins.ENGINE_REF.slice(0, 7)}); migrations applied: ${migrated?.applied ?? "unknown"}; ready at ${url}\n`);
 }
 
@@ -748,6 +808,8 @@ try {
       "grant-usd": { type: "string" },
       name: { type: "string" },
       "engine-url": { type: "string" },
+      "identity-url": { type: "string" },
+      "admin-user": { type: "string" },
       "admin-token-stdin": { type: "boolean", default: false },
       "host-top-up": { type: "boolean", default: false },
       "mock-only": { type: "boolean", default: false },
@@ -763,7 +825,7 @@ try {
 }
 
 const [command] = parsed.positionals;
-const commands = { setup, doctor, upgrade, "invite-operator": inviteOperator, "connect-engine": connectEngine };
+const commands = { setup, doctor, upgrade, "invite-operator": inviteOperator, "connect-engine": connectEngine, "grant-names": grantNamesCommand };
 if (parsed.values.help || !command) {
   process.stdout.write(`${USAGE}\n`);
   process.exit(command || parsed.values.help ? EXIT.ok : EXIT.usage);
