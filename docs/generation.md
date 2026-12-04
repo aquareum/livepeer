@@ -623,6 +623,17 @@ What a generation that failed is called is not known, so any other state is read
 - The length and shape of a video are the composer's settings, not words in the message.
 - **Checked.** Tests against a fake engine for the picture, the question and the yes, an answer that is not a
   yes, the setting switched off, a balance too low, and a film refused.
+- **Run for real (3 December 2026, the Railway instance, the owner's account).** A video asked for in chat was
+  priced ("A 5-second video costs 2 credits. Shall I make it?"), started on "Yes, go ahead" with Grok Imagine
+  Lite, and made in under a minute: a 1280 by 720 MP4 of 5 seconds, kept in the library. A picture asked for
+  in the same conversation went to `text-to-image`, which the agent prefers while a runner offers it. That
+  runner took over 10 seconds, the engine gave up on the call, and the turn ended "We couldn't confirm what
+  happened" with 2 credits charged. So the session model was not tried for a picture from chat.
+- **Found.** Nothing in the web app plays a made video. The tile in chat, the library and its detail show
+  the coloured placeholder, because a library item carries a still and no address for its file, and no still
+  is taken from a video. The file itself is served at `/api/media/{id}`.
+- **Open.** Which model the agent tries first for a picture. FLUX schnell costs 1 credit and answered each
+  time it was asked. `text-to-image` costs 2 and timed out here.
 - **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
   agent does not ask before a video, since it spends nothing.
 
