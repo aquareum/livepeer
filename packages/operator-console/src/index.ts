@@ -3,7 +3,7 @@ export { ConsoleAccountMenu, type ConsoleAccount, type ConsoleAccountMenuProps }
 export { OperatorRoleProvider, useOperatorCan, useOperatorRole } from "./shell/role";
 export { UNCONFIRMED_ADDITION, type AddMoneyResult } from "./components/add-money";
 export { OverviewView, type OverviewProps } from "./views/overview";
-export { UserDetailView, UsersView, type UserDetailProps, type UserRow } from "./views/users";
+export { UserDetailView, UsersView, type PeopleNames, type SignInConsole, type UserDetailProps, type UserRow, type UsersViewProps } from "./views/users";
 export { WorkspaceDetailView, WorkspacesView, type WorkspaceDetailProps, type WorkspacesViewProps } from "./views/workspaces";
 export { ConsoleLoading } from "./components/loading";
 export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs";

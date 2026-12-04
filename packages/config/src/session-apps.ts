@@ -7,9 +7,9 @@
  */
 export const SESSION_APPS = {
   "storyboard/fal-flux-schnell": { serves: "text-to-image", name: "FLUX schnell" },
+  "storyboard/fal-ray-32-t2v": { serves: "text-to-video", name: "Luma Ray 3.2" },
   "storyboard/fal-grok-imagine-video-t2v": { serves: "text-to-video", name: "Grok Imagine" },
   "storyboard/fal-grok-imagine-lite-t2v": { serves: "text-to-video", name: "Grok Imagine Lite" },
-  "storyboard/fal-ray-32-t2v": { serves: "text-to-video", name: "Luma Ray 3.2" },
 } as const satisfies Record<string, { serves: "text-to-image" | "text-to-video"; name: string }>;
 
 export type SessionApp = keyof typeof SESSION_APPS;

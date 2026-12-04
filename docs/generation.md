@@ -651,8 +651,12 @@ What a generation that failed is called is not known, so any other state is read
   $0.14) and Luma Ray 3.2 (`storyboard/fal-ray-32-t2v`, $0.30), each confirmed in one paid session with the
   same request: a 5 second 1280 by 720 MP4, Grok Imagine 37 seconds after its session opened and Ray 56.
   A session ends about 70 seconds after it opens (R12), so Ray has little room and is only ever asked for 5
-  seconds. Grok Imagine is listed first, so it is the one the chat agent uses; all three are in the studio's
-  picker.
+  seconds. Grok Imagine was listed first, so it was the one the chat agent used; all three are in the
+  studio's picker.
+- **Luma Ray 3.2 first for video (4 December 2026).** The owner finds its video much the better, so it is
+  now listed first and is what the chat agent uses, at twice Grok Imagine's price and with about 14 seconds
+  to spare in its one measured session. A run that takes longer than the session lasts is charged and makes
+  nothing. A video asked for in chat is 5 seconds whatever length was asked, since that is all Ray is sent.
 - **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
   agent does not ask before a video, since it spends nothing.
 

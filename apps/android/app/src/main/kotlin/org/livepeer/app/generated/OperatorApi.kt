@@ -64,7 +64,7 @@ class OperatorApi(private val transport: OperatorTransport) {
     suspend fun operatorHealth(): EngineHealth =
         transport.send(EngineHealth.serializer(), "GET", "/operator/health", query = emptyMap(), body = null, proof = null)
 
-    /** Operator: every account the engine knows, with its allocation. A query filters by name, label or id. Needs the console unlocked on this phone. */
+    /** Operator: every account the engine knows, with its allocation and its person's name from sign-in. A query matches a name, an email, a label or an id. Needs the console unlocked on this phone. */
     suspend fun operatorListUsers(query: String? = null): List<KnownActor> =
         transport.send(ListSerializer(KnownActor.serializer()), "GET", "/operator/users", query = mapOf("query" to query?.let { JsonPrimitive(it) }), body = null, proof = null)
 

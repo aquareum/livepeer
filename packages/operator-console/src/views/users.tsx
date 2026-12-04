@@ -1,9 +1,9 @@
 "use client";
 
 import { OPERATOR_ROLE_COPY, type DataSource, type Plan, type TeamOperator, type UsageEntry } from "@livepeer/api-client";
-import { Button, Chip, Sheet, useOperationRefs } from "@livepeer/ui";
-import { ArrowLeft } from "lucide-react";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { Button, Chip, Input, Sheet, cn, useOperationRefs } from "@livepeer/ui";
+import { ArrowLeft, Search, TriangleAlert, X } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { ago, count, day, label, usd } from "../components/format";
@@ -11,7 +11,7 @@ import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
 import { ConsolePage, GapNote, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
-import { useOperatorCan } from "../shell/role";
+import { useOperatorCan, useOperatorRole } from "../shell/role";
 import { joined } from "./team";
 
 type LinkType = ComponentType<{ href: string; className?: string; children: ReactNode }>;
@@ -30,34 +30,164 @@ export interface UserRow {
   lastSeen: string | null;
 }
 
+/** Where the people's names and emails came from, and if they couldn't be read, why. */
+export type PeopleNames = "provider" | "sign-in" | "not_allowed" | "unavailable" | "none";
+
 export interface UsersViewProps {
   users: UserRow[];
+  /** What the list was searched for, or empty. */
+  search: string;
+  /** The most one page shows. */
+  shownAtMost: number;
+  names: PeopleNames;
+  /** Where an owner changes what sign-in allows. Null when sign-in isn't Keycloak. */
+  signIn?: SignInConsole | null;
+  /** True while a search is being answered. */
+  searching?: boolean;
+  /** Asks for the list searched for something else. Without it the search is a plain form. */
+  onSearch?: (query: string) => void;
   /** Engine accounts, not revoked, that no one who signs in owns. They're listed by their keys, not here. */
   unlinkedAccounts: number;
   Link: LinkType;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function UsersView({ users, unlinkedAccounts, Link, sources }: UsersViewProps) {
+/** How long after the last keystroke a search is sent. */
+const SEARCH_AFTER_MS = 300;
+/** The most of what is typed that is searched for. */
+const SEARCH_MAX = 100;
+
+/**
+ * The list's search: it searches as it is typed, a moment after the typing stops, and at once on Enter. Without
+ * `onSearch` it is a plain form that loads the page again with `?q=`, which works before any script has loaded.
+ */
+function SearchField({ search, placeholder, searching, onSearch }: { search: string; placeholder: string; searching: boolean; onSearch?: ((query: string) => void) | undefined }) {
+  const [value, setValue] = useState(search);
+  const sent = useRef(search);
+  const field = useRef<HTMLInputElement>(null);
+  const send = (typed: string): void => {
+    const query = typed.trim().slice(0, SEARCH_MAX);
+    if (!onSearch || query === sent.current) return;
+    sent.current = query;
+    onSearch(query);
+  };
+  const sending = useRef(send);
+  sending.current = send;
+  useEffect(() => {
+    const timer = setTimeout(() => sending.current(value), SEARCH_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  // The page was reached another way, such as with Back: the field shows what the list was searched for.
+  useEffect(() => {
+    if (searching || search === sent.current) return;
+    sent.current = search;
+    setValue(search);
+  }, [search, searching]);
+  return (
+    <form
+      method="get"
+      role="search"
+      className="relative mb-4 max-w-md"
+      onSubmit={
+        onSearch
+          ? (event) => {
+              event.preventDefault();
+              send(value);
+            }
+          : undefined
+      }
+    >
+      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
+      <Input ref={field} name="q" type="search" value={value} onChange={(event) => setValue(event.target.value)} placeholder={placeholder} aria-label="Search users" autoComplete="off" maxLength={SEARCH_MAX} className="h-9 px-9 text-[13px] [&::-webkit-search-cancel-button]:hidden" />
+      {value ? (
+        <button
+          type="button"
+          aria-label="Clear the search"
+          className="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-subtle-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={() => {
+            setValue("");
+            send("");
+            field.current?.focus();
+          }}
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
+    </form>
+  );
+}
+
+/** Where people sign in, for an owner who has to change something there. */
+export interface SignInConsole {
+  /** The realm people sign in to, and this instance's client in it. */
+  realm: string;
+  clientId: string;
+  /** Keycloak's own console, at that realm's clients. */
+  url: string;
+}
+
+/**
+ * Said when sign-in won't let the instance read people. It needs someone to act, so it is a line of its own with
+ * the way to fix it, for an owner. Anyone else is told who can.
+ */
+function NamesRefused({ signIn }: { signIn: SignInConsole | null }) {
+  const owner = useOperatorRole() === "owner";
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-hairline bg-card px-4 py-2.5 text-[13px] leading-[18px]">
+        <TriangleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
+        <p className="min-w-0 flex-1 basis-[28ch]">
+          Names and emails aren’t showing, because Keycloak hasn’t let this instance read them.{owner ? "" : " An owner can fix this."}
+        </p>
+        {owner ? <Button size="sm" variant="outline" onClick={() => setOpen(true)}>How to fix</Button> : null}
+      </div>
+      <Sheet open={open} onOpenChange={setOpen} title="Let this instance read names and emails" description={`Three changes in Keycloak’s console${signIn ? `, in the ${signIn.realm} realm` : ""}. Open Clients, then ${signIn ? signIn.clientId : "this instance’s client"}.`}>
+        <ol className="mt-4 flex list-decimal flex-col gap-3 pl-5 text-[13px] leading-[19px] marker:text-subtle-foreground">
+          <li><span className="font-medium">Settings.</span> Under Capability config, tick Service account roles, and save. A tab of that name appears.</li>
+          <li><span className="font-medium">Service account roles.</span> Assign role, choose Client roles, search for <span className="font-mono text-[12px]">view-users</span>, tick it and assign.</li>
+          <li><span className="font-medium">Client scopes.</span> Add client scope, tick <span className="font-mono text-[12px]">kc-admin-api</span>, and add it as Optional.</li>
+        </ol>
+        <p className="mt-4 text-[13px] leading-[19px] text-muted-foreground">Then reload this page. The instance can read people after that and change nothing.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
+          {signIn ? (
+            <Button asChild variant="primary">
+              <a href={signIn.url} target="_blank" rel="noreferrer">Open Keycloak</a>
+            </Button>
+          ) : null}
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+export function UsersView({ users, search, shownAtMost, names, signIn = null, searching = false, onSearch, unlinkedAccounts, Link, sources }: UsersViewProps) {
   return (
     <ConsolePage title="Users" description="Everyone who signs in to this instance: their budget, what they've spent and their plan." sources={sources}>
-      <Table
-        caption="Users"
-        rows={users}
-        rowKey={(user) => user.id}
-        empty="No users yet. People appear here when they sign up and are given an allocation."
-        columns={[
-          { key: "name", header: "User", cell: (user) => <Link href={`/operator/users/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
-          { key: "email", header: "Email", cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
-          { key: "status", header: "Status", cell: (user) => <Status value={user.status} /> },
-          { key: "plan", header: "Plan", cell: (user) => user.plan ?? "—", wide: true },
-          { key: "budget", header: "Budget", cell: (user) => (user.budget === null ? "—" : usd(user.budget)), mono: true, align: "right", wide: true },
-          { key: "spent", header: "Spent", cell: (user) => (user.spent === null ? "—" : usd(user.spent)), mono: true, align: "right" },
-          { key: "left", header: "Remaining", cell: (user) => (user.remaining === null ? "—" : usd(user.remaining)), mono: true, align: "right" },
-          { key: "seen", header: "Last seen", cell: (user) => ago(user.lastSeen), mono: true, align: "right", wide: true },
-        ]}
-      />
-      {unlinkedAccounts > 0 ? (
+      <SearchField search={search} placeholder={names === "provider" || names === "sign-in" ? "Search by name, email or id" : "Search by id"} searching={searching} onSearch={onSearch} />
+      {names === "not_allowed" ? <NamesRefused signIn={signIn} /> : null}
+      {names === "unavailable" ? <GapNote>Names and emails come from sign-in, and Keycloak didn’t answer just now, so people are listed by id.</GapNote> : null}
+      <div aria-busy={searching} className={cn("transition-opacity duration-200", searching && "opacity-60")}>
+        <Table
+          caption="Users"
+          rows={users}
+          rowKey={(user) => user.id}
+          empty={search ? `Nobody matches “${search}”.` : "No users yet. People appear here when they sign up and are given an allocation."}
+          columns={[
+            { key: "name", header: "User", cell: (user) => <Link href={`/operator/users/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
+            { key: "email", header: "Email", cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
+            { key: "status", header: "Status", cell: (user) => <Status value={user.status} /> },
+            { key: "plan", header: "Plan", cell: (user) => user.plan ?? "—", wide: true },
+            { key: "budget", header: "Budget", cell: (user) => (user.budget === null ? "—" : usd(user.budget)), mono: true, align: "right", wide: true },
+            { key: "spent", header: "Spent", cell: (user) => (user.spent === null ? "—" : usd(user.spent)), mono: true, align: "right" },
+            { key: "left", header: "Remaining", cell: (user) => (user.remaining === null ? "—" : usd(user.remaining)), mono: true, align: "right" },
+            { key: "seen", header: "Last seen", cell: (user) => ago(user.lastSeen), mono: true, align: "right", wide: true },
+          ]}
+        />
+      </div>
+      {users.length >= shownAtMost ? <GapNote className="mt-4">Showing the first {shownAtMost}. Search to find anyone else.</GapNote> : null}
+      {unlinkedAccounts > 0 && !search ? (
         <GapNote className="mt-4">
           {unlinkedAccounts === 1 ? "1 engine account isn't" : `${unlinkedAccounts} engine accounts aren't`} linked to anyone who signs in: made on the engine directly, for a
           service, a test or another app. They're on{" "}

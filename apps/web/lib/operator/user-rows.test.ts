@@ -1,7 +1,7 @@
 import type { Allocation, KnownActor, ProviderUser } from "@livepeer/api-client";
 import { describe, expect, it } from "vitest";
 
-import { joinUserRows } from "./user-rows";
+import { joinUserRows, matchesUser } from "./user-rows";
 
 const person = (id: string, name: string, email: string): ProviderUser => ({ id, name, email, role: "user", status: "active", created_at: "2026-11-01T00:00:00Z" });
 const account = (id: string, label: string, lastSeen: string | null = null): KnownActor => ({
@@ -53,5 +53,19 @@ describe("joinUserRows", () => {
     const { people, unlinked } = joinUserRows({ listsUsers: true, users: [], actors: [account("acme", "Acme Studio")], allocationFor: () => null, planFor: () => null });
     expect(people).toEqual([]);
     expect(unlinked.map((row) => row.id)).toEqual(["acme"]);
+  });
+
+  it("shows someone who can sign in but has no engine account yet as not provisioned, when told to", () => {
+    const { people } = joinUserRows({ listsUsers: true, users: [person("usr_new", "New Person", "new@example.com")], actors: [], allocationFor: () => null, planFor: () => null, withoutAccount: "not provisioned" });
+    expect(people).toEqual([expect.objectContaining({ id: "usr_new", name: "New Person", email: "new@example.com", status: "not provisioned", budget: null })]);
+  });
+});
+
+describe("matchesUser", () => {
+  const row = { id: "a3c295fb-e2d4", name: "Ada Lovelace", email: "ada@example.com" };
+  it("matches a name, an email or an id, ignoring case", () => {
+    for (const search of ["ada", "LOVELACE", "example.com", "a3c295", "  "]) expect(matchesUser(row, search)).toBe(true);
+    expect(matchesUser(row, "grace")).toBe(false);
+    expect(matchesUser({ ...row, email: null }, "example")).toBe(false);
   });
 });

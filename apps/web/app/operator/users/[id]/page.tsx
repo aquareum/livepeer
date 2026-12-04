@@ -14,7 +14,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
   const id = decodeURIComponent((await params).id);
   const client = await operatorApi();
   const { provider } = client;
-  const [{ people, unlinked, sources }, keys, plans] = await Promise.all([userRows(client), client.listAccessKeys(), provider.plans.listPlans()]);
+  const [{ people, unlinked, sources }, keys, plans] = await Promise.all([userRows(client, { only: id }), client.listAccessKeys(), provider.plans.listPlans()]);
   const user = [...people, ...unlinked].find((row) => row.id === id);
   if (!user) notFound();
   const onTeam = (await operators().operators()).find((operator) => operator.user_id === id) ?? null;

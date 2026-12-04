@@ -1,4 +1,4 @@
-import type { NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 
 import type { Moderation } from "../moderation/moderation";
 import type { AuditLog } from "../operator-devices/audit";
@@ -81,6 +81,8 @@ export interface Context {
   moderation: Moderation;
   /** A role on the team in words: its name and what it allows, as the console says them. */
   describeRole: (role: OperatorRole) => { name: string; can: string };
+  /** The engine's accounts with their people's names from sign-in, narrowed by a search of names, emails, labels and ids. */
+  nameActors: (actors: ReadonlyArray<EngineActor>, query: string) => Promise<EngineActor[]>;
   /** What a new person's account starts with, and whether this instance gives keys out at all. */
   newAccounts: () => Promise<{ start: NewAccounts | null; live: boolean }>;
   /** Forgets the engine key the instance keeps for a person, revoking it on the engine where it can. */
@@ -765,17 +767,16 @@ export const OPERATIONS: Operation[] = [
   { name: "operator_health", description: "Operator: engine readiness, discovery freshness, cost sync and version.", method: "GET", path: "/operator/health", output: "EngineHealth", input: object({}), operator: true, mobile: "read", run: async (context) => (await operator(context).getEngineHealth()).data },
   {
     name: "operator_list_users",
-    description: "Operator: every account the engine knows, with its allocation. A query filters by name, label or id.",
+    description: "Operator: every account the engine knows, with its allocation and its person's name from sign-in. A query matches a name, an email, a label or an id.",
     method: "GET",
     path: "/operator/users",
     output: ["KnownActor"],
-    input: object({ query: text("Part of a name, label or id") }),
+    input: object({ query: text("Part of a name, an email, a label or an id") }),
     operator: true,
     mobile: "read",
     run: async (context, input) => {
-      const actors = (await operator(context).listActors()).data;
-      const query = str(input, "query").trim().toLowerCase();
-      return query ? actors.filter((actor) => [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query))) : actors;
+      // Names, and a search by name or email, come from sign-in where it can be read.
+      return context.nameActors((await operator(context).listActors()).data, str(input, "query"));
     },
   },
   {
