@@ -640,6 +640,10 @@ What a generation that failed is called is not known, so any other state is read
   apps receive the address and do not play it yet.
 - **Decided.** The agent tries a session model first for a picture and `text-to-image` after it. FLUX schnell
   costs 1 credit and answered each time it was asked. `text-to-image` costs 2 and timed out here.
+- **Tried and not wired (4 December 2026).** Veo and Kling v3 turbo pro, for better video than Grok Imagine
+  Lite. Veo cannot be paid for and Kling's session is released after about 60 seconds, before the model has
+  finished. Both are in R12 of `docs/engine-requests.md`. Until the control center changes one of those, the
+  models usable here are the ones that cost under about $0.47 and finish within a minute.
 - **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
   agent does not ask before a video, since it spends nothing.
 
