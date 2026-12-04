@@ -16,6 +16,7 @@ import {
   TimeSlider,
 } from "@videojs/react";
 import { Video, videoFeatures } from "@videojs/react/video";
+import { useRef } from "react";
 import { LoaderCircle, Maximize, Minimize, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 
 import { cn } from "../lib/cn";
@@ -35,6 +36,8 @@ const FADE = "transition-opacity duration-300 ease-out-expo not-data-visible:opa
  * Screens import `VideoPlayer`, which loads this file only when a video is about to be watched.
  */
 export default function VideoPlayerSurface({ src, poster, autoPlay, preload = "metadata", onEnded, className }: VideoPlayerProps) {
+  const timeline = useRef<HTMLDivElement>(null);
+
   return (
     <Player>
       <Container className={cn("group/player relative overflow-hidden bg-black", className)}>
@@ -81,7 +84,7 @@ export default function VideoPlayerSurface({ src, poster, autoPlay, preload = "m
               <Time.Value type="duration" />
             </Time.Group>
 
-            <TimeSlider.Root className="group/slider relative mx-2 flex h-9 min-w-0 flex-1 cursor-pointer touch-none items-center">
+            <TimeSlider.Root ref={timeline} className="group/slider relative mx-2 flex h-9 min-w-0 flex-1 cursor-pointer touch-none items-center">
               <TimeSlider.Track className="relative h-1 w-full overflow-hidden rounded-full bg-white/25">
                 <TimeSlider.Buffer className="absolute inset-y-0 left-0 w-(--media-slider-buffer) bg-white/30" />
                 <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) bg-white" />
@@ -89,9 +92,9 @@ export default function VideoPlayerSurface({ src, poster, autoPlay, preload = "m
               <TimeSlider.Preview
                 overflow="clamp"
                 className="pointer-events-none absolute bottom-full mb-1 flex flex-col items-center gap-1.5 opacity-0 transition-opacity duration-200 ease-out-expo data-dragging:opacity-100 data-pointing:opacity-100"
-                render={(props, state) => (
+                render={(props) => (
                   <div {...props}>
-                    <PreviewFrame src={src} percent={state.pointerPercent} active={state.pointing || state.dragging} />
+                    <PreviewFrame src={src} timeline={timeline} />
                     <TimeSlider.Value type="pointer" className="rounded-full bg-black/70 px-2 py-0.5 text-caption font-medium tabular-nums text-white backdrop-blur-md" />
                   </div>
                 )}
