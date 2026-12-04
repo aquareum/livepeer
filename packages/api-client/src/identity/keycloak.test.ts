@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DirectoryRefused, keycloakDirectory, keycloakRealm } from "./keycloak";
+import { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch } from "./keycloak";
 
 const ISSUER = "https://sign-in.example/identity/realms/livepeer";
 const USERS = [
@@ -10,7 +10,7 @@ const USERS = [
 ];
 
 /** Keycloak's token and users routes, answering as `status` says. */
-function keycloak(status: { token?: number; users?: number } = {}) {
+function keycloak(status: { token?: number; users?: number; noScope?: boolean } = {}) {
   const asked: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const where = new URL(url);
@@ -18,7 +18,8 @@ function keycloak(status: { token?: number; users?: number } = {}) {
     if (where.pathname.endsWith("/protocol/openid-connect/token")) {
       const form = new URLSearchParams(String(init?.body));
       if (status.token) return new Response("{}", { status: status.token });
-      expect(Object.fromEntries(form)).toEqual({ grant_type: "client_credentials", client_id: "livepeer", client_secret: "s3cret", scope: "kc-admin-api" });
+      if (status.noScope && form.has("scope")) return Response.json({ error: "invalid_scope" }, { status: 400 });
+      expect(Object.fromEntries(form)).toEqual({ grant_type: "client_credentials", client_id: "livepeer", client_secret: "s3cret", ...(status.noScope ? {} : { scope: "kc-admin-api" }) });
       return Response.json({ access_token: "tok", expires_in: 300 });
     }
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer tok");
@@ -28,7 +29,7 @@ function keycloak(status: { token?: number; users?: number } = {}) {
       const user = USERS.find((entry) => entry.id === one);
       return user ? Response.json(user) : new Response("{}", { status: 404 });
     }
-    const search = where.searchParams.get("search");
+    const search = where.searchParams.get("search")?.replace(/\*/g, "");
     return Response.json(USERS.filter((user) => !search || JSON.stringify(user).includes(search)).slice(0, Number(where.searchParams.get("max"))));
   }));
   return asked;
@@ -61,7 +62,9 @@ describe("people from Keycloak", () => {
     const asked = keycloak();
     const people = directory();
     expect((await people?.list({ search: " grace ", max: 50 }))?.map((person) => person.id)).toEqual(["u2"]);
-    expect(asked.at(-1)).toContain("&search=grace");
+    expect(asked.at(-1)).toContain("&search=*grace*");
+    // With no id the address would be the list's.
+    expect(await people?.get(" ")).toBeNull();
     expect(await people?.get("u1")).toMatchObject({ name: "Ada Lovelace" });
     expect(await people?.get("missing")).toBeNull();
     // One token served all three.
@@ -81,5 +84,18 @@ describe("people from Keycloak", () => {
       throw new TypeError("fetch failed");
     }));
     await expect(directory()?.list({ max: 5 })).rejects.toBeInstanceOf(DirectoryRefused);
+  });
+
+  it("searches for any part of a word, where Keycloak alone matches only its start", () => {
+    expect(keycloakSearch(" gmail ")).toBe("*gmail*");
+    expect(keycloakSearch("Ada  Lovelace")).toBe("*Ada* *Lovelace*");
+    expect(keycloakSearch('*"a*b"* *')).toBe("*ab*");
+    expect(keycloakSearch("  ")).toBe("");
+  });
+
+  it("asks without the admin scope where Keycloak is from before it had one", async () => {
+    const asked = keycloak({ noScope: true });
+    expect(await directory()?.list({ max: 5 })).toHaveLength(3);
+    expect(asked.filter((entry) => entry.includes("/token"))).toHaveLength(2);
   });
 });

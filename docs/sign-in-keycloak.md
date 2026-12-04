@@ -258,8 +258,14 @@ app reads them from there when they are shown and keeps no copy.
   first local run ("Invalid scopes: openid profile email"). The realm file names both lists.
 - The console recognises Keycloak by its issuer (`…/realms/{name}`). Where the client can't read people, the
   list shows ids with a line saying what to grant. Another provider shows ids as before.
-- Search is Keycloak's own, across names, usernames and emails, and an exact engine account id is matched
-  too. A page shows at most 200 people.
+- Search is Keycloak's own, across names, usernames and emails. Keycloak alone matches only the start of a
+  word, so each word is sent wrapped in `*` and "gmail" finds an address. Every word typed must match. Its search
+  never matches an id, so what was typed is also read as one person's id, and as an engine account's exact id.
+- A page shows at most 200 people. Past that, the note about engine accounts nobody signs in to is left out,
+  since an account not among the 200 may be someone further down.
+- A Keycloak from before 26.8.2 has no `kc-admin-api` scope and refuses a request for it, so the token is then
+  asked for without. Not tried against such a version.
+- The client can read people and nothing else. Deleting a person and listing clients were both refused (403).
 - The phones' list reads names the same way, in the `name` it already had. It has no email field.
 
 **A realm made before this** has none of it, since a realm is imported once. In Keycloak's console, in the
@@ -270,9 +276,11 @@ app reads them from there when they are shown and keeps no copy.
 3. Client scopes: Add client scope, choose `kc-admin-api`, add it as Optional.
 
 **Checked.** Against Keycloak 26.8.2 in Docker, with this realm file imported fresh: names, search, one person
-by id, the reader left out of the list, a wrong secret read as refused, and sign-in still working. Then the
+by id, the reader left out of the list, a wrong secret read as refused, and sign-in still working. Search by
+part of a name, by an email's domain, by two words in either order, and ids Keycloak doesn't know. Then the
 console against it with a stand-in engine: names and emails, search by name, by an engine account's id and
 for no one, a person's page, the line shown when the scope is taken away, in dark, light and at mobile width.
 
 **Not checked.** The project's own Keycloak, until the three steps above are done there, and the phones'
-list against a real Keycloak.
+list against a real Keycloak. Last seen still reads "never": the engine doesn't say, and Keycloak keeps no last
+sign-in without its event log, which this doesn't read.

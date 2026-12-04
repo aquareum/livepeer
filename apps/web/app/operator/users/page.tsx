@@ -11,14 +11,14 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const { q } = await searchParams;
   const search = (Array.isArray(q) ? q[0] : q)?.trim().slice(0, 100) ?? "";
   const client = await operatorApi();
-  const { people, unlinked, sources, from } = await userRows(client, { search });
+  const { people, unlinked, sources, from, complete } = await userRows(client, { search });
   return (
     <UsersView
       users={people}
       search={search}
       shownAtMost={USERS_SHOWN}
       names={from}
-      unlinkedAccounts={unlinked.filter((account) => account.status !== "revoked").length}
+      unlinkedAccounts={complete ? unlinked.filter((account) => account.status !== "revoked").length : 0}
       Link={ConsoleLink}
       sources={sources}
     />

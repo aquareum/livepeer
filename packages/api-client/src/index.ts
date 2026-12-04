@@ -111,7 +111,7 @@ export { quoteCredits } from "./mock/store";
 export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runner-model";
 export * from "./operator";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
-export { DirectoryRefused, keycloakDirectory, keycloakRealm, type PeopleDirectory, type Person } from "./identity/keycloak";
+export { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch, type PeopleDirectory, type Person } from "./identity/keycloak";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
