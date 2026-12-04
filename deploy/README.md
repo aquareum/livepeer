@@ -235,7 +235,16 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
   bundle's Postgres. The app's own tables hold none of them. Back it up with the rest (`pg_dumpall`).
 - **Memory.** About 600 MB.
 
-`./livepeer doctor` checks that it answers and that it calls itself what the config calls it.
+`./livepeer doctor` checks that it answers and that it calls itself what the config calls it, and that the
+console can read people's names and emails from it.
+
+### Names and emails in the console
+
+The console's Users page shows who people are by asking Keycloak when the page is opened. The instance keeps no
+copy. The sign-in client reads them with a service account that may view users and nothing else. A realm made by
+this release is set up for it. `./livepeer setup` and `./livepeer upgrade` give an older one what it lacks, and
+`./livepeer grant-names` does that on its own. If you replaced Keycloak's first admin with your own, those can't
+sign in to it: the Users page then lists ids, with How to fix for an owner, three changes in Keycloak's console.
 
 ### Optional: a named admin for Keycloak
 
@@ -274,6 +283,10 @@ keeps roles somewhere else, name the place:
   }
 }
 ```
+
+With a Keycloak of your own, the console's Users page lists people by id until the client may read them. Put an
+admin's password in `IDENTITY_ADMIN_PASSWORD` and run `./livepeer grant-names --admin-user <name>`, or follow How
+to fix on that page. With another provider it lists ids.
 
 `realm_access.roles` is where Keycloak puts realm roles unless a mapper says otherwise. They are in the
 access token by default, so add them to the ID token or userinfo (the `roles` client scope's "realm roles"

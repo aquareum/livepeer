@@ -270,7 +270,12 @@ app reads them from there when they are shown and keeps no copy.
 - The client can read people and nothing else. Deleting a person and listing clients were both refused (403).
 - The phones' list reads names the same way, in the `name` it already had. It has no email field.
 
-**A realm made before this** has none of it, since a realm is imported once. In Keycloak's console, in the
+**A realm made before this** has none of it, since a realm is imported once. `./livepeer setup` and
+`./livepeer upgrade` now give the bundle's own realm what it lacks each time they run, through Keycloak's admin
+API with the admin setup made, and change nothing in a realm that has it. `./livepeer grant-names` does the same
+on its own, for Railway (`docs/railway.md`) and for a Keycloak that isn't the bundle's. `./livepeer doctor` has a
+`names and emails` check. Where the first admin was replaced by a person's own, none of these can sign in, and
+the steps are made by hand. In Keycloak's console, in the
 `livepeer` realm, open Clients, then `livepeer`:
 
 1. Settings, under Capability config: tick Service account roles, and save. A tab of that name appears.
@@ -294,3 +299,11 @@ for no one, a person's page, the line shown when the scope is taken away, in dar
 **Not checked.** The project's own Keycloak, until the three steps above are done there, and the phones'
 list against a real Keycloak. Last seen still reads "never": the engine doesn't say, and Keycloak keeps no last
 sign-in without its event log, which this doesn't read.
+
+**Granted by setup (4 December 2026).** Checked against Keycloak 26.8.2 in Docker, reached at `127.0.0.1` while
+it calls itself `identity.localhost`, as Compose runs it. On a realm from the earlier file `doctor` failed
+`names and emails`, `grant-names` added the service account, `view-users` and `kc-admin-api`, `doctor` passed,
+a second run changed nothing, and the sign-in page still answered. On a realm from this release's file nothing
+was changed. A wrong admin password was refused with a message and exit 1. No secret was in any output.
+Not run: a whole `./livepeer setup --identity` or `upgrade` through Compose, which call the same function, the
+`railway run` line, and a Keycloak older than 26.8.2.

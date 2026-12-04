@@ -161,6 +161,11 @@ that issuer, and `/auth/start?method=email` on the app redirects there.
   list is expected.
 - **Wait for the app before step 2.** The apply redeploys the app, whose pre-deploy step makes the
   `keycloak` database. `/api/health` answering again says it has.
+- **Names and emails in the console.** A realm made by this release lets the console's Users page read who people
+  are. One made before 4 December 2026 doesn't until it is granted, once, from the repository root:
+  `railway run --service identity -- ./livepeer grant-names --identity-url https://<identity address>/identity`.
+  It reads the admin's password from the service's own `KC_BOOTSTRAP_ADMIN_PASSWORD` and prints none of it. Where
+  the person has replaced that admin with their own, they follow How to fix on the Users page instead.
 - **The admin is made for the person, and is theirs to keep.** Keycloak's console is at
   `https://<identity address>/identity/admin`, user `admin`, with the password in the `identity` service's
   variables in Railway, where they read it themselves. Nothing in this flow needs them to open it.

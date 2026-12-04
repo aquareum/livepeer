@@ -108,7 +108,11 @@ The bundle runs its own identity provider, Keycloak, so this step needs no accou
 People sign in with an email address and a password, or a passkey. For Google as well, the person makes a
 Google OAuth client first and its three values go in `.env` before step 2 (`deploy/README.md`).
 
-Check: `./livepeer doctor --json` has `sign-in` passing. The address itself answers once the instance is
+Check: `./livepeer doctor --json` has `sign-in` and `names and emails` passing. The second says the console's
+Users page can show who people are. Setup grants that itself, and so does `./livepeer upgrade` for an instance
+made by an earlier release. If it fails, run `./livepeer grant-names --json` and check again. If that says
+Keycloak didn't accept its admin, the person has replaced the first admin with their own: they follow How to
+fix on the console's Users page, three changes in Keycloak's console. The address itself answers once the instance is
 published in A6, at `https://<domain>/identity/realms/livepeer/.well-known/openid-configuration`.
 
 Tell the person that Keycloak has a console of its own at `https://<domain>/identity/admin`, user `admin`,
@@ -119,7 +123,11 @@ print it.
 redirect address `https://<domain>/auth/callback` and gives you the issuer and client id. Set
 `"auth": { "provider": "oidc", "oidc": { "issuer": "<issuer>", "clientId": "<client id>" }, "signUp": "open" }`
 with only the `"methods"` the provider's login page offers. The person pastes the client secret after
-`OIDC_CLIENT_SECRET=` in `.env`, on that one line. Then `./livepeer setup --json`. If the provider keeps
+`OIDC_CLIENT_SECRET=` in `.env`, on that one line. Then `./livepeer setup --json`. When that provider is a
+Keycloak of their own, the console's Users page lists people by id until its client may read them:
+`./livepeer doctor --json` then has `names and emails` failing. The person puts a Keycloak admin's password
+after `IDENTITY_ADMIN_PASSWORD=` in `.env` and you run `./livepeer grant-names --admin-user <their admin> --json`,
+or they follow How to fix on the Users page. With any other provider the page lists ids, and nothing reads names yet. If the provider keeps
 roles somewhere other than a `roles` or `groups` claim, see `auth.oidc.operatorClaim` in `deploy/README.md`.
 
 Check: `curl -s -o /dev/null -w '%{redirect_url}\n' 'http://127.0.0.1:3000/auth/start?method=email'`
