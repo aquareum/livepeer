@@ -11,7 +11,7 @@ import { useLink } from "../shell/link";
 import { DraftCard, type Draft } from "./draft-card";
 import { GenerationTile } from "./generation-tile";
 import type { SlotSources } from "./media-slot";
-import { MEDIUMS, MEDIUM_ORDER, inputsFrom, missingInputs, offeringsFor, requestWithInputs, slotsFor, studioModes, type Medium, type MediumSpec, type ModeSpec } from "./mediums";
+import { MEDIUMS, MEDIUM_ORDER, inputsFrom, missingInputs, offeringsFor, requestWithInputs, shortfallWords, slotsFor, studioModes, type Medium, type MediumSpec, type ModeSpec } from "./mediums";
 import { StudioHeader, type StudioTab } from "./studio-header";
 
 export interface StudioScreenProps {
@@ -231,10 +231,10 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
             className="w-full"
             disabled={guest || !ready || short}
             onClick={generate}
-            aria-describedby={error ? "generate-error" : undefined}
+            aria-describedby={error ? "generate-error" : short ? "generate-short" : undefined}
           >
-            {short ? "Not enough credits" : submitting ? "Starting…" : "Generate"}
-            {short || cost === null ? null : (
+            {submitting ? "Starting…" : "Generate"}
+            {cost === null ? null : (
               <span className="inline-flex items-center gap-1 font-mono text-body opacity-70">
                 <Coins className="size-4" aria-hidden />
                 {quoted?.approximate ? <span>about</span> : null}
@@ -242,6 +242,13 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
               </span>
             )}
           </Button>
+          {/* Said beside the price, so it reads as being about the next one and not the one being made. */}
+          {short && cost !== null ? (
+            <p id="generate-short" role="status" className="px-1 text-caption text-muted-foreground">
+              {shortfallWords(credits, cost)}{" "}
+              <Link href="/settings/plan" className="font-medium text-foreground underline underline-offset-2">Plan and credits</Link>
+            </p>
+          ) : null}
           {available && !guest && (sending > 0 || missing.length > 0) ? (
             <p role="status" className="px-1 text-caption text-muted-foreground">
               {sending > 0 ? "Generate turns on when the upload finishes." : `Add ${/^[aeiou]/i.test(missing[0]?.label ?? "") ? "an" : "a"} ${missing[0]?.label.toLowerCase()} to generate.`}

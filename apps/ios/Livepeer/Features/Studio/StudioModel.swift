@@ -307,3 +307,11 @@ final class StudioModel {
         )
     }
 }
+
+/// Why Generate is off when the balance is short: what the person has and what the draft needs. When the
+/// balance would cover it, the instance has said no for another reason, and no numbers are given.
+func shortfallWords(credits: Double?, cost: Int?) -> String {
+    guard let credits, let cost, Double(cost) > credits else { return "Your credits can’t pay for this right now." }
+    let held = Int(credits.rounded(.down))
+    return "You have \(held == 1 ? "1 credit" : "\(held) credits"). This needs \(cost)."
+}

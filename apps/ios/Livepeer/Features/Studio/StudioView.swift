@@ -107,8 +107,8 @@ struct StudioView: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    Text(short ? "Not enough credits" : studio.generating ? "Starting…" : "Generate")
-                    if !short, let cost = studio.cost {
+                    Text(studio.generating ? "Starting…" : "Generate")
+                    if let cost = studio.cost {
                         Text("\(cost)").font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)).opacity(0.7)
                             .contentTransition(.numericText(value: Double(cost)))
                             .accessibilityLabel("\(cost) credits")
@@ -124,6 +124,12 @@ struct StudioView: View {
             .disabled(!ready)
             .sensoryFeedback(.impact(weight: .light), trigger: studio.results.count)
 
+            // Said beside the price, so it reads as being about the next one and not the one being made.
+            if short {
+                Text(shortfallWords(credits: account.me?.balance.credits, cost: studio.cost))
+                    .text(.caption)
+                    .foregroundStyle(palette.mutedForeground)
+            }
             if studio.mode?.available == true, studio.sending != nil || studio.missing != nil {
                 Text(studio.sending != nil ? "Generate turns on when the upload finishes." : "Add \(studio.missing?.named ?? "an input") to generate.")
                     .text(.caption)

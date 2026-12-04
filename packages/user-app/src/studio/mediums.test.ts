@@ -1,7 +1,7 @@
 import type { Offering } from "@livepeer/api-client/types";
 import { describe, expect, it } from "vitest";
 
-import { describeStudio, studioModes, withdrawnModes } from "./mediums";
+import { describeStudio, shortfallWords, studioModes, withdrawnModes } from "./mediums";
 
 const offering = (app: string): Offering => ({ app, modes: ["single-shot"] }) as unknown as Offering;
 const network = ["text-to-video", "image-to-video", "text-to-image", "image-edit", "music"].map(offering);
@@ -64,5 +64,17 @@ describe("the studio an instance offers", () => {
     const wordsOnly = network.filter((entry) => entry.app !== "image-to-video");
     const frames = describeStudio(wordsOnly).find((medium) => medium.kind === "video")!.modes.find((mode) => mode.value === "frames")!;
     expect(frames).toMatchObject({ app: "text-to-video", input_app: null, inputs: [], available: true });
+  });
+});
+
+describe("why Generate is off when the balance is short", () => {
+  it("says what the person has and what the draft needs", () => {
+    expect(shortfallWords(26, 30)).toBe("You have 26 credits. This needs 30.");
+    expect(shortfallWords(1, 2)).toBe("You have 1 credit. This needs 2.");
+    expect(shortfallWords(0, 4)).toBe("You have 0 credits. This needs 4.");
+  });
+
+  it("gives no numbers when the balance would cover it and the instance still says no", () => {
+    expect(shortfallWords(26, 2)).toBe("Your credits can’t pay for this right now.");
   });
 });
