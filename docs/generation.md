@@ -598,9 +598,13 @@ What a generation that failed is called is not known, so any other state is read
 - **Checked.** Tests for every call, refusal and lost answer, and for the follower end to end against a fake
   engine and session. The studio's picker for pictures and video was seen on a development instance reading
   the live network, in dark at phone width.
-- **Not checked.** No generation was run through the instance: the calls were made by hand in the paid tests,
-  and the first run through the studio is a paid job to ask for. Light theme and desktop width were not
-  looked at, since the picker itself did not change.
+- **Run for real (3 December 2026, the Railway instance, the owner's account).** One picture with FLUX schnell
+  and one 5 second video with Grok Imagine Lite, from the studio. Each was paid, made, copied into the library
+  and shown as a finished tile, the picture in about 10 seconds and the video in under 40. Neither file could
+  be shown: every stored file on that instance answered 404, because the app passed requests on to storage
+  without the bucket in the host's name. That was so before this work and is fixed in `storageBehindApp`.
+- **Not checked.** Light theme and desktop width, since the picker itself did not change. What a failed
+  generation's session says.
 - **Not built.** The agent (slice 3) still makes pictures only with `text-to-image`, and no video.
 
 ## Sources
