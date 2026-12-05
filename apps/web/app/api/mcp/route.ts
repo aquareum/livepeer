@@ -32,6 +32,8 @@ export async function POST(request: NextRequest) {
     caller = await authenticate(request);
   } catch (cause) {
     if (!(cause instanceof ApiError)) throw cause;
+    // A key that is known and refused (its person is suspended, or it is used too fast) is told why.
+    if (cause.code === "account_suspended" || cause.code === "rate_limited") return NextResponse.json(failure(null, -32001, cause.message), { status: cause.status });
     caller = null;
   }
   // The console on a phone speaks the REST API only: its session is never an agent's.

@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { cache } from "react";
 import { isCapabilityEnabled } from "@livepeer/config";
 
+import { apiKeys, suspended } from "./api-keys";
 import { getSession } from "./auth/session";
 import { conversationStore } from "./conversations";
 import { env } from "./env";
@@ -52,14 +53,16 @@ export async function workspaceOf(session: { userId: string; workspaceId?: strin
  * tell a mode the operator withdrew from one no operator offers yet). Never run anything with a `network` client.
  * `workspaceId` is the workspace the person is working in; callers must have checked they belong (`workspaceOf`).
  * `viaApiKey` is for a workspace's API key, which has no person behind it. `builderKey` is the person's own
- * engine key, from their session: it pays for what they run, and without it nothing paid is sent.
+ * engine key, from their session: it pays for what they run, and without it nothing paid is sent. `apiKeyId` is
+ * the API key the caller is, when it is one.
  */
-export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false, builderKey: string | null = null): Promise<ApiClient> {
+export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false, builderKey: string | null = null, apiKeyId: string | null = null): Promise<ApiClient> {
   const config = await instance();
   const url = config.engine?.url ?? env("ENGINE_URL");
   const mockOnly = env("MOCK_ONLY");
   const conversations = conversationStore();
   const generations = generationStore();
+  const keys = apiKeys();
   return createApiClient({
     ...(url ? { engine: { url } } : {}),
     // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
@@ -71,6 +74,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     describeApps: async (apps) => (await describeApps(apps)).data,
     describeProfile,
     ...(generations ? { generations } : {}),
+    // The keys people make are kept in the instance's database, and checked there.
+    ...(keys ? { apiKeys: keys, apiKeysHeld: () => (user ? suspended(user.id) : Promise.resolve(false)), apiKeyId } : {}),
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     ...(scope === "offered" ? { offers: (app: string) => isCapabilityEnabled(app, config.capabilities) } : {}),
     ...(user ? { user } : {}),

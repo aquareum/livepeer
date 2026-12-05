@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createApiClient, createMockProvider } from "./index";
+import { NotAllowed, createApiClient, createApiKeys, createMockProvider, memoryApiKeyStore } from "./index";
 
 const client = () => createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Adam Soffer" } });
 
@@ -89,12 +89,12 @@ describe("keys and preferences", () => {
   it("shows a new key's secret once and only a prefix afterwards", async () => {
     const api = client();
     const created = (await api.createApiKey("CI")).data;
-    expect(created.secret.startsWith("lpk_")).toBe(true);
+    expect(created.secret.startsWith("lpi_")).toBe(true);
     const listed = (await api.listApiKeys()).data.find((key) => key.id === created.id);
     expect(listed).toBeDefined();
     expect(listed).not.toHaveProperty("secret");
     expect((await api.verifyApiKey(created.secret)).data?.id).toBe(created.id);
-    expect((await api.verifyApiKey("lpk_not_a_key")).data).toBeNull();
+    expect((await api.verifyApiKey("lpi_not_a_key")).data).toBeNull();
     expect((await api.revokeApiKey(created.id)).data?.status).toBe("revoked");
     expect((await api.verifyApiKey(created.secret)).data).toBeNull();
   });
@@ -105,5 +105,65 @@ describe("keys and preferences", () => {
     expect((await api.updatePreferences({ adultContent: true })).data.adultContent).toBe(false);
     expect((await api.updatePreferences({ ageConfirmed: true, adultContent: true })).data.adultContent).toBe(true);
     expect((await api.updatePreferences({ ageConfirmed: false })).data.adultContent).toBe(false);
+  });
+});
+
+describe("keys on an instance that keeps them", () => {
+  const adam = { id: "usr_kc_adam", name: "Adam Soffer" };
+  const kept = () => createApiKeys({ store: memoryApiKeyStore(), hash: (token) => `hashed:${token.length}:${[...token].reverse().join("")}` });
+
+  it("makes, lists, checks and revokes a person's keys in the instance's store", async () => {
+    const apiKeys = kept();
+    const api = createApiClient({ env: {}, provider: createMockProvider(), user: adam, apiKeys });
+    expect(await api.listApiKeys()).toEqual({ data: [], source: "live" });
+
+    const created = await api.createApiKey("CI");
+    expect(created.source).toBe("live");
+    expect(created.data.secret).toMatch(/^lpi_/);
+    expect((await api.listApiKeys()).data).toMatchObject([{ id: created.data.id, label: "CI", status: "active" }]);
+    expect((await api.listApiKeys()).data[0]).not.toHaveProperty("secret");
+
+    // Whoever asks, a key is its maker's: the caller checking it needn't be anyone.
+    const nobody = createApiClient({ env: {}, provider: createMockProvider(), apiKeys });
+    expect(await nobody.verifyApiKey(created.data.secret)).toMatchObject({ source: "live", data: { id: created.data.id, user_id: adam.id, workspace_id: null, status: "active" } });
+    expect((await nobody.verifyApiKey("lpi_not_a_key")).data).toBeNull();
+
+    // Someone else neither sees it nor revokes it.
+    const sam = createApiClient({ env: {}, provider: createMockProvider(), user: { id: "usr_kc_sam", name: "Sam" }, apiKeys });
+    expect((await sam.listApiKeys()).data).toEqual([]);
+    expect((await sam.revokeApiKey(created.data.id)).data).toBeNull();
+
+    expect((await api.revokeApiKey(created.data.id)).data).toMatchObject({ status: "revoked", revoked_by: "owner" });
+    expect((await nobody.verifyApiKey(created.data.secret)).data).toBeNull();
+  });
+
+  it("answers with the same shape as the mock does", async () => {
+    const live = (await createApiClient({ env: {}, provider: createMockProvider(), user: adam, apiKeys: kept() }).createApiKey("CI")).data;
+    const mocked = (await client().createApiKey("CI")).data;
+    expect(Object.keys(live).sort()).toEqual(Object.keys(mocked).sort());
+  });
+
+  it("stays the mock's in mock-only mode, whatever store it is given", async () => {
+    const apiKeys = kept();
+    const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: adam, apiKeys });
+    expect((await api.createApiKey("CI")).source).toBe("mock");
+    expect((await api.listApiKeys()).source).toBe("mock");
+    expect(await apiKeys.listAll()).toEqual([]);
+  });
+
+  it("makes a key for a suspended person that waits with their others", async () => {
+    const api = createApiClient({ env: {}, provider: createMockProvider(), user: adam, apiKeys: kept(), apiKeysHeld: async () => true });
+    const created = (await api.createApiKey("CI")).data;
+    expect(created.status).toBe("suspended");
+    expect((await api.verifyApiKey(created.secret)).data).toMatchObject({ status: "suspended" });
+  });
+
+  it("makes no key for nobody, and none in a workspace yet", async () => {
+    const apiKeys = kept();
+    await expect(createApiClient({ env: {}, provider: createMockProvider(), apiKeys }).createApiKey("CI")).rejects.toBeInstanceOf(NotAllowed);
+    const inWorkspace = createApiClient({ env: {}, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId: "wsp_northlight", apiKeys });
+    await expect(inWorkspace.createApiKey("CI")).rejects.toThrow(/workspace/);
+    expect((await inWorkspace.listApiKeys()).data).toEqual([]);
+    expect(await apiKeys.listAll()).toEqual([]);
   });
 });

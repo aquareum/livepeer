@@ -1,0 +1,1 @@
+ALTER TABLE "generations" ADD COLUMN "api_key_id" text;

@@ -49,7 +49,9 @@ await openTestDatabase();
 const desk = moderation(postgresModerationStore(testDatabase()));
 const audit = auditLog(testAudit());
 const alerts: AlertsAccess = { offered: async () => true, accepts: () => true, reportFiled: vi.fn(), phoneAdded: vi.fn(), test: async () => "sent" };
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const holdApiKeys = vi.fn(async () => {});
+const forgetApiKeys = vi.fn(async () => {});
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, holdApiKeys, forgetApiKeys, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -118,6 +120,11 @@ describe("public API operations", () => {
     await run("operator_set_user_status", { id: "usr_demo_priya", status: "paused" });
     expect((await provider.budgets.getAllocation("usr_demo_priya"))?.status).toBe("paused");
     expect(devices.revokeAll).toHaveBeenCalledWith("usr_demo_priya");
+    // Their API keys stop with them, and come back when they are resumed.
+    expect(holdApiKeys).toHaveBeenLastCalledWith("usr_demo_priya", true);
+    await run("operator_set_user_status", { id: "usr_demo_priya", status: "active" });
+    expect(holdApiKeys).toHaveBeenLastCalledWith("usr_demo_priya", false);
+    await run("operator_set_user_status", { id: "usr_demo_priya", status: "paused" });
     const before = Number((await provider.budgets.getAllocation("usr_demo_priya"))?.available.amount);
     await run("operator_top_up_user", { id: "usr_demo_priya", amount_usd: 10 });
     expect(Number((await provider.budgets.getAllocation("usr_demo_priya"))?.available.amount)).toBeCloseTo(before + 10);
@@ -504,6 +511,8 @@ describe("public API operations", () => {
     await desk.block(adam.user.id, (await run("get_character", { slug: "juno-live" })) as never);
     expect(await run("delete_account", {})).toEqual({ deleted: true });
     expect(devices.revokeAll).toHaveBeenCalledWith(adam.user.id);
+    // The keys they made go with the account.
+    expect(forgetApiKeys).toHaveBeenCalledWith(adam.user.id);
     expect((await desk.visible(adam.user.id))({ slug: "juno-live", author: "relay-club", mine: false } as never)).toBe(true);
     expect(await provider.identity.getUser(adam.user.id)).toBeNull();
   });

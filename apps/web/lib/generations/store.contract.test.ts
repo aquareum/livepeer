@@ -30,6 +30,7 @@ const made = (id: string, extra: Partial<GenerationRecord> = {}): GenerationReco
   ended_at: null,
   settle_at: null,
   given_back_at: null,
+  api_key_id: null,
   ...extra,
 });
 const mine = { userId: "usr_adam", workspaceId: null };

@@ -9,7 +9,8 @@ import { CodeBlock } from "./code-block";
 
 export interface KeysScreenProps {
   initialKeys: ApiKey[];
-  create: (label: string) => Promise<CreatedApiKey>;
+  /** A new key, or the words to show when it wasn't made. */
+  create: (label: string) => Promise<{ key: CreatedApiKey } | { refused: string }>;
   revoke: (id: string) => Promise<ApiKey | null>;
 }
 
@@ -29,7 +30,12 @@ export function KeysScreen({ initialKeys, create, revoke }: KeysScreenProps) {
     setBusy(true);
     setError(null);
     try {
-      const key = await create(label.trim());
+      const outcome = await create(label.trim());
+      if ("refused" in outcome) {
+        setError(outcome.refused);
+        return;
+      }
+      const { key } = outcome;
       const { secret: _secret, ...listed } = key;
       setKeys((current) => [listed, ...current]);
       setCreated(key);
@@ -52,6 +58,11 @@ export function KeysScreen({ initialKeys, create, revoke }: KeysScreenProps) {
       <div className="mb-4 flex justify-end">
         <Button variant="primary" onClick={() => setCreating(true)}><Plus />New key</Button>
       </div>
+      {keys.some((key) => key.status === "suspended") ? (
+        <p role="status" className="mb-4 rounded-md border border-hairline px-4 py-3 text-caption text-subtle-foreground">
+          Your account is suspended, so your keys don’t work for now. They work again when it is resumed.
+        </p>
+      ) : null}
       {keys.length === 0 ? (
         <EmptyState icon={KeyRound} title="No keys yet" body="Create a key to call this instance from your own code or an agent." />
       ) : (
@@ -61,13 +72,14 @@ export function KeysScreen({ initialKeys, create, revoke }: KeysScreenProps) {
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 text-body font-medium">
                   {key.label}
-                  {key.status === "revoked" ? <Badge tone="warn">Revoked</Badge> : null}
+                  {key.status === "revoked" ? <Badge tone="warn">{key.revoked_by === "operator" ? "Revoked by the service" : "Revoked"}</Badge> : null}
+                  {key.status === "suspended" ? <Badge tone="warn">Suspended</Badge> : null}
                 </p>
                 <p className="mt-0.5 font-mono text-[11px] text-subtle-foreground">
                   {key.prefix}… · created {date(key.created_at)}{key.created_by ? ` by ${key.created_by}` : ""} · last used {date(key.last_used_at)}
                 </p>
               </div>
-              {key.status === "active" ? <Button variant="ghost" size="sm" onClick={() => setRevoking(key)}>Revoke</Button> : null}
+              {key.status !== "revoked" ? <Button variant="ghost" size="sm" onClick={() => setRevoking(key)}>Revoke</Button> : null}
             </div>
           ))}
         </Card>

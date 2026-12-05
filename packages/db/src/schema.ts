@@ -409,6 +409,8 @@ export const generations = pgTable(
     userId: text("user_id").notNull(),
     /** The workspace it was made in. Null: the person's own account. */
     workspaceId: text("workspace_id"),
+    /** The API key that started it (`api_keys.id`). Null: a signed-in person did. */
+    apiKeyId: text("api_key_id"),
     app: text("app").notNull(),
     /** The engine's id for the job. Null until the engine has answered. */
     jobId: text("job_id"),
