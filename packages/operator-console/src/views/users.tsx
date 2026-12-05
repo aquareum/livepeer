@@ -1,6 +1,6 @@
 "use client";
 
-import { OPERATOR_ROLE_COPY, type DataSource, type Plan, type TeamOperator, type UsageEntry } from "@livepeer/api-client";
+import { OPERATOR_ROLE_COPY, type DataSource, type PersonApiKey, type Plan, type TeamOperator, type UsageEntry } from "@livepeer/api-client";
 import { Button, Chip, Input, Sheet, cn, useOperationRefs } from "@livepeer/ui";
 import { ArrowLeft, Search, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
@@ -12,6 +12,7 @@ import { ConsolePage, GapNote, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan, useOperatorRole } from "../shell/role";
+import { PeopleKeys } from "./people-keys";
 import { joined } from "./team";
 
 type LinkType = ComponentType<{ href: string; className?: string; children: ReactNode }>;
@@ -204,6 +205,9 @@ export interface UserDetailProps {
   plansSupported: boolean;
   usage: UsageEntry[];
   keys: Array<{ id: string; label: string; created: string; revoked: boolean }>;
+  /** The API keys this person made on the Developers page. */
+  apiKeys: PersonApiKey[];
+  revokeApiKey: (id: string) => Promise<PersonApiKey | null>;
   /** The workspaces the person belongs to, with their role in each. */
   workspaces: Array<{ id: string; name: string; role: string; status: string }>;
   Link: LinkType;
@@ -217,7 +221,7 @@ export interface UserDetailProps {
 
 const TOP_UPS = [10, 25, 50, 100];
 
-export function UserDetailView({ user, plans, plansSupported, usage, keys, workspaces, Link, setStatus, team, assignPlan, topUp, sources }: UserDetailProps) {
+export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKeys, revokeApiKey, workspaces, Link, setStatus, team, assignPlan, topUp, sources }: UserDetailProps) {
   const can = useOperatorCan();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -327,12 +331,20 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, works
         </Panel>
       ) : null}
 
-      <Panel title="API keys">
+      <PeopleKeys
+        keys={apiKeys.map((key) => ({ ...key, person: user.name }))}
+        revoke={revokeApiKey}
+        title="API keys"
+        description="Made by this person on the Developers page. Each calls this instance as them and spends their allowance."
+        empty="This person has made no API keys."
+      />
+
+      <Panel title="Engine keys" description="The keys the engine holds for this account. The instance issues one at sign-in.">
         <Table
-          caption="API keys"
+          caption="Engine keys"
           rows={keys}
           rowKey={(key) => key.id}
-          empty="This user has no API keys."
+          empty="This account has no engine keys."
           columns={[
             { key: "label", header: "Key", cell: (key) => key.label || key.id },
             { key: "state", header: "Status", cell: (key) => <Status value={key.revoked ? "revoked" : "active"} /> },

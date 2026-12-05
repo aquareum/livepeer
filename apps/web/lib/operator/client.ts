@@ -2,6 +2,7 @@ import "server-only";
 
 import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, mockProvider, operatorCan, type OperatorAction, type OperatorClient, type OperatorRole, type PaymentProvider } from "@livepeer/api-client";
 
+import { apiKeys } from "../api-keys";
 import { getSession } from "../auth/session";
 import type { Session } from "../auth/types";
 import { env } from "../env";
@@ -94,5 +95,6 @@ async function build(readOnly: boolean): Promise<OperatorClient> {
     capabilities: configCapabilityStore(config),
     generations: generationStore() ?? undefined,
     media: instanceMedia,
+    apiKeys: apiKeys() ?? undefined,
   });
 }

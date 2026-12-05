@@ -1,5 +1,7 @@
 import { isMockOnly } from "../data-sources";
 import { listOfferingsLive } from "../live/engine";
+import type { ApiKeys, PersonApiKey } from "../api-keys";
+import { listPeopleStoredKeys, revokePersonStoredKey } from "../mock/account";
 import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
 import type { Sourced } from "../index";
@@ -75,6 +77,8 @@ export const OPERATOR_DATA_SOURCES = {
   listRunners: "live",
   issueAccessKey: "live",
   revokeAccessKey: "live",
+  listPeopleApiKeys: "live",
+  revokePersonApiKey: "live",
   setActorStatus: "live",
   getOverview: "mock",
   listComputeOperators: "mock",
@@ -112,6 +116,14 @@ export interface OperatorClient {
   listAccessKeys(): Promise<Sourced<AccessKey[]>>;
   issueAccessKey(input: { actor_id: string; label: string; kind: IssuableKeyKind }): Promise<Sourced<{ key: AccessKey; token: string | null }>>;
   revokeAccessKey(keyId: string): Promise<Sourced<AccessKey | null>>;
+  /**
+   * The API keys people made on the Developers page, everyone's, newest first (`docs/api-keys.md`). They are
+   * the instance's own and not the engine's, so no engine token is used. Never the key itself, which the
+   * instance doesn't have.
+   */
+  listPeopleApiKeys(): Promise<Sourced<PersonApiKey[]>>;
+  /** Revokes a key someone made. Null when there is no such key. */
+  revokePersonApiKey(id: string): Promise<Sourced<PersonApiKey | null>>;
   getCostSummary(days: number): Promise<Sourced<CostSummary>>;
   listRunners(app: string): Promise<Sourced<Runner[]>>;
   /** Today, and a series of that many days ending today. Each day is one read of the engine's costs. */
@@ -172,6 +184,8 @@ export interface OperatorClientOptions {
   /** What the instance kept of the jobs it started. Only what an operator may be told is asked of it. */
   generations?: Pick<GenerationStore, "outcomeOf" | "tally"> | undefined;
   media?: Pick<MediaStore, "stored"> | undefined;
+  /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
+  apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator"> | undefined;
 }
 
 /** How far back uncertain jobs are looked for: the most the engine lists. */
@@ -200,6 +214,8 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   const engine = options.engine;
   const live = Boolean(engine) && !isMockOnly(options.env ?? process.env);
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
+  /** The instance's own keys. Null in mock-only mode, whatever it was given. */
+  const peopleKeys = isMockOnly(options.env ?? process.env) ? null : (options.apiKeys ?? null);
   const fromEngine = async <T>(call: (engine: OperatorEngine) => Promise<T>, fallback: () => T): Promise<Sourced<T>> => {
     if (live && engine) return { data: await call(engine), source: "live" };
     await latency(120, 260);
@@ -355,6 +371,16 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       }
       await latency(200, 400);
       return mock(mockRevokeKey(keyId));
+    },
+    async listPeopleApiKeys() {
+      if (peopleKeys) return { data: await peopleKeys.listAll(), source: "live" };
+      await latency(100, 200);
+      return mock(listPeopleStoredKeys());
+    },
+    async revokePersonApiKey(id) {
+      if (peopleKeys) return { data: await peopleKeys.revokeAsOperator(id), source: "live" };
+      await latency(200, 350);
+      return mock(revokePersonStoredKey(id));
     },
     getCostSummary(days) {
       const end = new Date();

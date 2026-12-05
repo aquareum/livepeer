@@ -109,7 +109,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · User | Suspend or resume | `setActorStatus` | iOS and Android: from a user's page, in a tray, confirmed with a face or fingerprint (`operator_set_user_status` with a proof) |
 | Operator · User | Assign or remove a plan, confirmed in a sheet | `provider.plans.assignPlan` (`assignPlanAction`; needs `adjust_account`) | Not on mobile |
 | Operator · User | Add credit (manual adjustment). Tried again after an answer that never came, the same amount is added once | `provider.budgets.topUpAllocation` | Not on mobile |
-| Operator · User | See keys and usage | `listAccessKeys`, `provider.usage.listUsage` | Not on mobile |
+| Operator · User | See the API keys the person made, their engine keys and their usage | `listPeopleApiKeys`, `listAccessKeys`, `provider.usage.listUsage` | Not on mobile |
 | Operator · Workspaces | List workspaces with owner, members, plan, budget, spent, remaining | `listWorkspaces` | Not on mobile |
 | Operator · Workspace | See members with role and usage, invitations, keys and recent usage | `getWorkspace`, `listAccessKeys`, `provider.usage.listUsage` | Not on mobile |
 | Operator · Workspace | Suspend or resume | `setWorkspaceStatus` | Not on mobile |
@@ -157,7 +157,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Settings | Name, domain, logo and symbol (upload, replace, remove; previewed in both themes; checked and cleaned on save by `lib/operator/logo.ts`), colours, sign-up, privacy, surfaces (app, API, MCP, the user app on phones, the console on phones, reviewed before any is switched off; the console is shown on and disabled), content policy | Writes the instance config (`@livepeer/config` `validateConfig`) | Not on mobile |
 | Operator · Reports | List reports of shared characters, open first | `operator_list_reports` (`moderation().reports()`) | Not on mobile |
 | Operator · Reports | Keep a character up, or take it down for everyone | `operator_resolve_report` (`moderation().resolve()`) | Not on mobile |
-| Operator · Keys | List, issue, revoke | `listAccessKeys`, `issueAccessKey`, `revokeAccessKey` | Not on mobile |
+| Operator · Keys | List, issue, revoke engine keys | `listAccessKeys`, `issueAccessKey`, `revokeAccessKey` | Not on mobile |
+| Operator · Keys | See the API keys people made on the Developers page, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
+| Operator · Keys, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Operator · System | Health, jobs waiting, generations waiting to be collected and lost, storage used, versions, doctor, data sources | `getEngineHealth`, `getGenerationTally`, doctor checks | iOS and Android stage 2: More ▸ System reads `operator_health` (ready, discovery, cost sync, version, jobs waiting). The doctor's checks and the data sources stay on the web: the checks name settings, and nothing a phone is sent may name one |
 | Shell (mobile) | Learn the instance's name, marks, theme, surfaces, sign-in methods and content settings | `get_instance` (the instance config; no engine call) | Built (iOS sample) |
 | Chat (mobile) | Name the capability behind each of the agent's steps | `list_capability_labels` (`listOfferings`, runner models, `capability-menu.ts`) | Built (iOS sample) |

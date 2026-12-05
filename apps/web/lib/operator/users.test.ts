@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("../auth/people", () => ({ peopleDirectory: async () => null }));
 
-import { USERS_SHOWN, namedActors, userRows } from "./users";
+import { USERS_SHOWN, namedActors, namesOf, userRows } from "./users";
 
 const person = (id: string, name: string, email: string): Person => ({ id, name, email, joined_at: null });
 const account = (id: string, label = ""): KnownActor => ({ tenant_id: "t", actor_id: id, label, name: null, allocation: null, first_seen_at: null, last_seen_at: null, allotted: true });
@@ -89,6 +89,28 @@ describe("the console's users, with names from sign-in", () => {
     const rows = await userRows(client(many.map((entry) => account(entry.id))), {}, signIn(many));
     expect(rows.people).toHaveLength(USERS_SHOWN);
     expect(rows.complete).toBe(false);
+  });
+});
+
+describe("the names behind a list of ids", () => {
+  const client = (users: boolean) => ({ provider: { features: { users }, identity: { listUsers: async () => [{ id: "usr_demo_adam", name: "Adam Soffer" }, { id: "usr_demo_sam", name: "Sam Whitfield" }] } } }) as unknown as OperatorClient;
+
+  it("reads each person once from sign-in, and leaves out whoever it doesn't know", async () => {
+    const directory = signIn();
+    expect([...(await namesOf(client(false), ["id-ada", "id-ada", "id-gone", "id-grace"], directory))]).toEqual([["id-ada", "Ada Lovelace"], ["id-grace", "Grace Hopper"]]);
+    expect(directory.asked).toEqual(["get id-ada", "get id-gone", "get id-grace"]);
+  });
+
+  it("uses the provider's people where it keeps them, and asks nobody for an empty list", async () => {
+    const directory = signIn();
+    expect([...(await namesOf(client(true), ["usr_demo_sam"], directory))]).toEqual([["usr_demo_sam", "Sam Whitfield"]]);
+    expect(await namesOf(client(false), [], directory)).toEqual(new Map());
+    expect(directory.asked).toEqual([]);
+  });
+
+  it("names nobody when sign-in can't be read, or isn't one this app can ask", async () => {
+    expect(await namesOf(client(false), ["id-ada"], refusing("not_allowed"))).toEqual(new Map());
+    expect(await namesOf(client(false), ["id-ada"], null)).toEqual(new Map());
   });
 });
 

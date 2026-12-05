@@ -1,20 +1,24 @@
 "use client";
 
-import type { AccessKey, DataSource, IssuableKeyKind } from "@livepeer/api-client";
+import type { AccessKey, DataSource, IssuableKeyKind, PersonApiKey } from "@livepeer/api-client";
 import { Button, Chip, Field, Input, Sheet } from "@livepeer/ui";
 import { Plus } from "lucide-react";
-import { useState, type FormEvent } from "react";
-
+import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 
 import { ConsolePage, Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
+import { PeopleKeys, type PersonKeyRow } from "./people-keys";
 
 export interface KeysViewProps {
   keys: AccessKey[];
   issue: (input: { actor_id: string; label: string; kind: IssuableKeyKind }) => Promise<{ key: AccessKey; token: string | null } | { error: string }>;
   revoke: (keyId: string) => Promise<AccessKey | null>;
+  /** The API keys people made on the Developers page, everyone's. */
+  peopleKeys: PersonKeyRow[];
+  revokePersonKey: (id: string) => Promise<PersonApiKey | null>;
+  Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
@@ -24,7 +28,7 @@ const KINDS: Array<{ value: IssuableKeyKind; label: string; hint: string }> = [
 ];
 const KIND_LABEL: Record<AccessKey["kind"], string> = { actor: "builder", auditor: "reader", tenant_admin: "admin", clearinghouse_admin: "clearinghouse admin", service: "service" };
 
-export function KeysView({ keys: initial, issue, revoke, sources }: KeysViewProps) {
+export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePersonKey, Link, sources }: KeysViewProps) {
   const can = useOperatorCan();
   const [keys, setKeys] = useState(initial);
   const [creating, setCreating] = useState(false);
@@ -59,11 +63,11 @@ export function KeysView({ keys: initial, issue, revoke, sources }: KeysViewProp
   return (
     <ConsolePage
       title="API and admin keys"
-      description="Engine access keys. Builder keys act as one account; reader keys read across accounts; admin keys can change anything."
+      description="Engine keys, which the engine checks, and the API keys people made on the Developers page, which this instance checks."
       sources={sources}
       actions={can("manage_keys") ? <Button size="sm" variant="primary" onClick={() => setCreating(true)}><Plus />Issue key</Button> : null}
     >
-      <Panel title="All keys">
+      <Panel title="Engine keys" description="Builder keys act as one account, reader keys read across accounts, and admin keys can change anything.">
         <Table
           caption="Access keys"
           rows={keys}
@@ -79,6 +83,15 @@ export function KeysView({ keys: initial, issue, revoke, sources }: KeysViewProp
           ]}
         />
       </Panel>
+
+      <PeopleKeys
+        keys={peopleKeys}
+        revoke={revokePersonKey}
+        Link={Link}
+        title="API keys people made"
+        description="Each calls this instance as the person who made it, and spends their allowance. A key is shown once to its owner and never kept, so it isn't here."
+        empty="Nobody has made a key yet."
+      />
 
       <Sheet open={creating} onOpenChange={(open) => !open && close()} title={token ? "Copy the key now" : "Issue a key"} description={token ? "It's shown once. Store it somewhere safe." : undefined}>
         {token ? (

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createMockProvider, createOperatorClient, memoryCapabilityStore } from "../index";
+import { createApiKeys, createMockProvider, createOperatorClient, memoryApiKeyStore, memoryCapabilityStore } from "../index";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -205,5 +205,45 @@ describe("operator client, mock data", () => {
     expect((await client.provider.budgets.getAllocation("wsp_northlight"))?.status).toBe("paused");
     expect((await client.provider.identity.getUser("usr_demo_ines"))?.status).toBe("active");
     expect((await client.setWorkspaceStatus("wsp_northlight", "active")).data.status).toBe("active");
+  });
+});
+
+describe("the API keys people made, for an operator", () => {
+  const kept = () => createApiKeys({ store: memoryApiKeyStore(), hash: (token) => `hashed:${[...token].reverse().join("")}` });
+
+  it("lists everyone's from the instance's store with no call to the engine, and revokes one as the operator", async () => {
+    const fetched = vi.fn(async () => new Response("{}", { status: 500 }));
+    vi.stubGlobal("fetch", fetched);
+    const apiKeys = kept();
+    const adams = await apiKeys.create({ userId: "usr_kc_adam", label: "CLI" });
+    await apiKeys.create({ userId: "usr_kc_sam", label: "Agent" });
+    const client = createOperatorClient({ engine: { url: "http://engine.test", reader: "reader-token", admin: "admin-token" }, provider: createMockProvider(), env: {}, pricing, apiKeys });
+
+    const listed = await client.listPeopleApiKeys();
+    expect(listed.source).toBe("live");
+    expect(listed.data.map((key) => [key.user_id, key.label]).sort()).toEqual([["usr_kc_adam", "CLI"], ["usr_kc_sam", "Agent"]]);
+    // The key itself isn't the instance's to show.
+    expect(JSON.stringify(listed.data)).not.toContain(adams.secret);
+
+    expect((await client.revokePersonApiKey(adams.id)).data).toMatchObject({ user_id: "usr_kc_adam", status: "revoked", revoked_by: "operator" });
+    expect(await apiKeys.verify(adams.secret)).toBeNull();
+    expect((await client.revokePersonApiKey("key_unknown")).data).toBeNull();
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("is the mock's in mock-only mode, whatever store it is given", async () => {
+    const apiKeys = kept();
+    await apiKeys.create({ userId: "usr_kc_adam", label: "CLI" });
+    const client = createOperatorClient({ provider: createMockProvider(), env: { MOCK_ONLY: "1" }, pricing, apiKeys });
+    const listed = await client.listPeopleApiKeys();
+    expect(listed.source).toBe("mock");
+    expect(listed.data.length).toBeGreaterThan(0);
+    expect(listed.data.every((key) => key.user_id === "usr_demo_adam")).toBe(true);
+    // A workspace's key is nobody's own, so it isn't among them.
+    expect(listed.data.map((key) => key.id)).not.toContain("key_northlight_render");
+
+    const first = listed.data.find((key) => key.status === "active");
+    expect((await client.revokePersonApiKey(first?.id ?? "")).data).toMatchObject({ status: "revoked", revoked_by: "operator" });
+    expect((await apiKeys.listAll())[0]?.status).toBe("active");
   });
 });
