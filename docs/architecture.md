@@ -298,6 +298,38 @@ Postgres in memory (`lib/data/testing.ts`). A person's name and email are one se
 took down. Every character read (`list_characters`, `get_character`, the web's pages and Home's cast) filters
 through `moderation().visible(userId)`; the console's Reports page decides reports.
 
+## MCP, and where request planning will live
+
+Three things answer to the name "MCP server" around this project. They are different layers, and only the
+first is ours.
+
+| | Speaks for | Signed in with | What it does |
+| --- | --- | --- | --- |
+| The instance's, at `/api/mcp` | A person signed in to one instance | Their API key (`docs/api-keys.md`) | The product's operations, the same list as `/api/v1`, spending that person's credits at the instance's prices |
+| The engine's, at `/mcp` | One builder account on the engine | An engine key or a JWT | The engine's job routes as tools. It runs the capability the caller names, at wholesale cost. It plans nothing and chooses nothing |
+| Livepeer agent, hosted at `agent.livepeer.org` | Its own accounts | Its own sign-in | Turns a request in plain words into a priced plan, picks the models and runs the steps |
+
+The engine's server was three open pull requests on 4 December 2026 (236 to 238 in the engine's repository,
+ticket ISS-30). It is off by default and is not in the engine version pinned in `release.config.json`.
+
+What follows from this.
+
+- The app keeps calling the engine over REST. The engine's MCP server is a second way into the same calls,
+  made for a model to drive. It can't queue an async job and has no admin or session tools.
+- A person using an instance connects to the instance's server, never the engine's. The engine's needs an
+  engine key, and no engine key leaves the server.
+- Leave the engine's server off on an instance's engine unless someone is debugging with it.
+- **Request planning will be built into the instance.** The project owner said so on 5 December 2026.
+  It means what Livepeer agent does, which is choosing the capabilities for a request and running them as
+  a plan. It belongs in the instance because each job has to run on the person's own engine key, so that
+  credits, retail prices, the library and moderation keep working. It is not routed through the engine's
+  MCP server and not handed to the hosted agent. Nothing is planned or built yet. A plan in `docs/` comes
+  first, and the instance's MCP server gets the planner too, since both are served from one list of
+  operations.
+
+Not verified. Livepeer agent's code has not been read, so what it is built on is not known here. The table
+row for it comes from the instructions its server gives a client.
+
 ## Runs anywhere
 
 The app is meant to be hosted wherever its operator likes: the Compose bundle on any server, a container host
