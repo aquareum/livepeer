@@ -11,7 +11,7 @@ import { useLink } from "../shell/link";
 import { DraftCard, type Draft } from "./draft-card";
 import { GenerationTile } from "./generation-tile";
 import type { SlotSources } from "./media-slot";
-import { MEDIUMS, MEDIUM_ORDER, inputsFrom, missingInputs, offeringsFor, requestWithInputs, shortfallWords, slotsFor, studioModes, type Medium, type MediumSpec, type ModeSpec } from "./mediums";
+import { MEDIUMS, MEDIUM_ORDER, inputsFrom, missingInputs, offeringsFor, requestWithInputs, shortfallWords, slotsFor, startingFrame, studioModes, type Medium, type MediumSpec, type ModeSpec, type StudioDefaults } from "./mediums";
 import { StudioHeader, type StudioTab } from "./studio-header";
 
 export interface StudioScreenProps {
@@ -24,6 +24,8 @@ export interface StudioScreenProps {
   /** The models behind the capabilities, from their runners. */
   models: ReadonlyArray<AppModel>;
   initialPrompt?: string;
+  /** The shape and length a new video starts at: the person's own, when they have any. */
+  defaults?: StudioDefaults | null;
   /** What one result of this draft would cost, in credits. */
   quote: (request: GenerationRequest) => Promise<Quote | null>;
   /** Starts one. A refusal comes back as the words to show: not enough credits, too many in flight. */
@@ -41,18 +43,19 @@ export interface StudioScreenProps {
 
 const POLL_MS = 700;
 
-function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings: ReadonlyArray<Offering>, prompt: string): GenerationRequest {
+function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings: ReadonlyArray<Offering>, prompt: string, defaults: StudioDefaults | null): GenerationRequest {
+  const frame = startingFrame(medium, spec, mode, defaults);
   return {
     kind: medium,
     app: offeringsFor(mode, offerings)[0]?.app ?? mode.fallbackApp,
     prompt,
-    aspect: spec.aspects?.[0] ?? "16:9",
-    duration_seconds: mode.durations?.[0] ?? null,
+    aspect: frame.aspect,
+    duration_seconds: frame.durationSeconds,
     resolution: spec.resolutions?.[0] ?? null,
   };
 }
 
-export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref }: StudioScreenProps) {
+export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref, defaults = null }: StudioScreenProps) {
   const Link = useLink();
   const guest = signInHref !== undefined;
   const spec = MEDIUMS[medium];
@@ -62,7 +65,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   const [draft, setDraft] = useState<Draft>(() => ({
     mode: firstMode.value,
     variants: 1,
-    request: requestFor(medium, spec, firstMode, offerings, initialPrompt),
+    request: requestFor(medium, spec, firstMode, offerings, initialPrompt, defaults),
     inputs: [],
   }));
   const [sending, setSending] = useState(0);
@@ -102,7 +105,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
       const nextMode = modes.find((entry) => entry.value === value);
       if (!nextMode) return;
       setDraft((current) => {
-        const fresh = requestFor(medium, spec, nextMode, offerings, current.request.prompt);
+        const fresh = requestFor(medium, spec, nextMode, offerings, current.request.prompt, defaults);
         return {
           ...current,
           mode: value,

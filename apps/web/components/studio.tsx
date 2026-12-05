@@ -1,13 +1,13 @@
 "use client";
 
 import type { AppModel, Offering } from "@livepeer/api-client";
-import { StudioScreen, type Medium } from "@livepeer/user-app";
+import { StudioScreen, type ComposerDefaults, type Medium } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
 import { cancelGenerationAction, createGenerationAction, getGenerationAction, listMediaAction, listOpenGenerationsAction, quoteGenerationAction } from "@/lib/actions";
 import { uploadFile } from "@/lib/upload";
 
-export function Studio({ medium, offerings, withdrawn, models, initialPrompt, signedIn }: { medium: Medium; offerings: Offering[]; withdrawn: string[]; models: AppModel[]; initialPrompt: string; signedIn: boolean }) {
+export function Studio({ medium, offerings, withdrawn, models, initialPrompt, signedIn, defaults }: { medium: Medium; offerings: Offering[]; withdrawn: string[]; models: AppModel[]; initialPrompt: string; signedIn: boolean; defaults: ComposerDefaults }) {
   const router = useRouter();
   return (
     <StudioScreen
@@ -19,6 +19,7 @@ export function Studio({ medium, offerings, withdrawn, models, initialPrompt, si
       withdrawn={withdrawn}
       models={models}
       initialPrompt={initialPrompt}
+      defaults={defaults}
       quote={quoteGenerationAction}
       createGeneration={createGenerationAction}
       getGeneration={getGenerationAction}

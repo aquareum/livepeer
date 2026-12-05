@@ -11,6 +11,7 @@ import { MediaStill } from "../media/media-still";
 
 import { isVideoApp } from "../lib/offering";
 import { AgentModelPicker } from "./agent-model-picker";
+import { sendsOn } from "./composer-defaults";
 
 export type Aspect = "16:9" | "9:16" | "1:1";
 
@@ -58,6 +59,8 @@ export interface ComposerProps {
   chatUnavailable?: boolean;
   /** One line tall until typed in, for the foot of a conversation. */
   compact?: boolean;
+  /** The person's preference. Off, Enter adds a line and ⌘ Enter or Ctrl Enter sends. */
+  enterSends?: boolean;
 }
 
 /** What can be attached: something to watch or something to start a shot from. */
@@ -105,6 +108,7 @@ export function Composer({
   placeholder = "A slow push along a harbour at first light…",
   compact = false,
   chatUnavailable = false,
+  enterSends = true,
   loadLibrary,
   loadCharacters,
   upload,
@@ -193,7 +197,7 @@ export function Composer({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (sendsOn({ key: event.key, shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey, isComposing: event.nativeEvent.isComposing }, enterSends)) {
       event.preventDefault();
       submit();
     }

@@ -1,7 +1,7 @@
 import type { Offering } from "@livepeer/api-client/types";
 import { describe, expect, it } from "vitest";
 
-import { describeStudio, shortfallWords, studioModes, withdrawnModes } from "./mediums";
+import { MEDIUMS, describeStudio, shortfallWords, startingFrame, studioModes, withdrawnModes } from "./mediums";
 
 const offering = (app: string): Offering => ({ app, modes: ["single-shot"] }) as unknown as Offering;
 const network = ["text-to-video", "image-to-video", "text-to-image", "image-edit", "music"].map(offering);
@@ -76,5 +76,29 @@ describe("why Generate is off when the balance is short", () => {
 
   it("gives no numbers when the balance would cover it and the instance still says no", () => {
     expect(shortfallWords(26, 2)).toBe("Your credits can’t pay for this right now.");
+  });
+});
+
+describe("what a draft starts at", () => {
+  const video = MEDIUMS.video;
+  const mode = video.modes[0]!;
+
+  it("starts a video at the person's shape and length", () => {
+    expect(startingFrame("video", video, mode, { aspect: "9:16", durationSeconds: 10 })).toEqual({ aspect: "9:16", durationSeconds: 10 });
+  });
+
+  it("starts at the first the medium offers when the person has no defaults", () => {
+    expect(startingFrame("video", video, mode, null)).toEqual({ aspect: "16:9", durationSeconds: 5 });
+  });
+
+  it("ignores a shape the medium doesn't list and a length the mode doesn't", () => {
+    expect(startingFrame("video", { aspects: ["16:9", "1:1"] }, { durations: [5, 15] }, { aspect: "9:16", durationSeconds: 10 })).toEqual({ aspect: "16:9", durationSeconds: 5 });
+    expect(startingFrame("video", { aspects: null }, {}, { aspect: "9:16", durationSeconds: 10 })).toEqual({ aspect: "16:9", durationSeconds: null });
+  });
+
+  it("leaves pictures and music as they start today", () => {
+    const defaults = { aspect: "9:16", durationSeconds: 15 } as const;
+    expect(startingFrame("image", MEDIUMS.image, MEDIUMS.image.modes[0]!, defaults).aspect).toBe(MEDIUMS.image.aspects?.[0]);
+    expect(startingFrame("audio", MEDIUMS.audio, MEDIUMS.audio.modes[0]!, defaults).durationSeconds).toBe(MEDIUMS.audio.modes[0]!.durations?.[0] ?? null);
   });
 });

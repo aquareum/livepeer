@@ -6,6 +6,7 @@ import { Film, ImagePlay, Radio, ScanSearch, type LucideIcon } from "lucide-reac
 import { useEffect, useRef, useState } from "react";
 
 import { Composer, type ComposerValue } from "./composer";
+import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "./composer-defaults";
 import { HomeBackdrop } from "./home-backdrop";
 
 export interface HomeScreenProps {
@@ -29,6 +30,8 @@ export interface HomeScreenProps {
   guest?: { signIn: () => void; characters: boolean };
   /** A character already put on screen, arriving from their page. */
   cast?: CharacterCast | null;
+  /** The shape and length the composer starts at, and what Enter does. The person's own, when they have any. */
+  defaults?: ComposerDefaults;
 }
 
 const STARTER_ICONS: Record<string, LucideIcon> = {
@@ -38,11 +41,10 @@ const STARTER_ICONS: Record<string, LucideIcon> = {
   "restyle-live": Radio,
 };
 
-const EMPTY: ComposerValue = { attachments: [], cast: null, prompt: "", app: null, model: null, aspect: "16:9", durationSeconds: 5 };
-
-export function HomeScreen({ starters, offerings, agentModels, chatUnavailable = false, onSubmit, loadLibrary, loadCharacters, upload, guest, cast = null, backdrop }: HomeScreenProps) {
+export function HomeScreen({ starters, offerings, agentModels, chatUnavailable = false, onSubmit, loadLibrary, loadCharacters, upload, guest, cast = null, backdrop, defaults = COMPOSER_DEFAULTS }: HomeScreenProps) {
+  const [empty] = useState(() => emptyComposer(defaults));
   const [value, setValue] = useState<ComposerValue>(() =>
-    cast ? { ...EMPTY, cast, app: offerings.some((offering) => offering.app === "image-to-video") ? "image-to-video" : null } : EMPTY,
+    cast ? { ...empty, cast, app: offerings.some((offering) => offering.app === "image-to-video") ? "image-to-video" : null } : empty,
   );
   // The starting point being sent, so a second tap can't start a second conversation.
   const [starting, setStarting] = useState<string | null>(null);
@@ -59,7 +61,7 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
   const start = async (entry: PromptStarter) => {
     setStarting(entry.id);
     try {
-      await onSubmit({ ...EMPTY, prompt: entry.label, app: known(entry.app), model: value.model, aspect: value.aspect, durationSeconds: value.durationSeconds });
+      await onSubmit({ ...empty, prompt: entry.label, app: known(entry.app), model: value.model, aspect: value.aspect, durationSeconds: value.durationSeconds });
     } finally {
       setStarting(null);
     }
@@ -85,6 +87,7 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
             agentModels={agentModels}
             chatUnavailable={chatUnavailable}
             textareaRef={textareaRef}
+            enterSends={defaults.enterSends}
             {...(loadLibrary ? { loadLibrary } : {})}
             {...(loadCharacters ? { loadCharacters } : {})}
             {...(upload ? { upload } : {})}

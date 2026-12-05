@@ -232,3 +232,19 @@ sections above.
   switch were changed on the web, the server was restarted, the browser signed out and in, and a second
   browser signed in. Each read the changed values from `GET /api/v1/preferences`, and the page showed "Live
   data". Not yet seen on the hosted instance, which is slice 5.
+
+**Slice 3 (5 December 2026).** On the web, Home, a conversation and the studio read the person's
+preferences on the server (`personalComposerDefaults`) and start their composer from them. A guest, and a
+person whose preferences can't be read, start at 16:9 and 5 seconds with Enter sending, so no page fails to
+open over a preference. The composer takes Enter sends as a prop and `sendsOn` decides each key press. ⌘ Enter
+and Ctrl Enter send whichever way the setting is. Settings ▸ General is regrouped (design decision 189).
+Differences from the sections above.
+
+- In the studio the default shape and length start a video only. A picture still starts square and music at
+  its shortest. Preferences are read with their defaults filled in, so an instance can't tell a person who
+  chose 16:9 from one who never chose, and applying the shape to pictures would have moved everyone's
+  pictures from square to 16:9.
+- On Home the shape and length show once the request is a video, as before. They are already at the person's
+  values when they appear, and the starters send them.
+- Run locally. With 9:16 and 10 seconds chosen, Home and the video studio opened at 9:16 and 10 s, and the
+  picture studio opened square. With Enter sends off, Enter added a line and Ctrl Enter sent the message.
