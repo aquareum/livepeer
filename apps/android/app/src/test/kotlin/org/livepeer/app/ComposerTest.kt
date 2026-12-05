@@ -7,7 +7,14 @@ import org.livepeer.app.generated.CharacterCast
 import org.livepeer.app.generated.ChatAvailability
 import org.livepeer.app.design.mediaFileExtension
 import org.livepeer.app.generated.ConversationSummary
+import org.livepeer.app.composer.ComposerDefaults
 import org.livepeer.app.composer.PickedFile
+import org.livepeer.app.composer.StudioStart
+import org.livepeer.app.composer.draft
+import org.livepeer.app.composer.studioStart
+import org.livepeer.app.composer.taking
+import org.livepeer.app.generated.Preferences
+import org.livepeer.app.generated.PreferencesDefaultAspect
 import org.livepeer.app.generated.MediaItem
 import org.livepeer.app.generated.MediaKind
 import org.livepeer.app.generated.UploadTicket
@@ -84,12 +91,49 @@ class ComposerTest {
     @Test
     fun theModelAndTheCastCarryOn() {
         val cast = CharacterCast("mara", "Mara", null)
-        val carried = Draft(prompt = "On a rooftop", app = "image-to-video", cast = cast, model = "northlight/chat/gemma-3-27b").carriedOn
+        val carried = Draft(prompt = "On a rooftop", app = "image-to-video", cast = cast, model = "northlight/chat/gemma-3-27b").carriedOn(ComposerDefaults())
         assertEquals("", carried.prompt)
         assertEquals(cast, carried.cast)
         assertEquals("northlight/chat/gemma-3-27b", carried.model)
         assertEquals("image-to-video", carried.app)
-        assertNull(Draft(app = "text-to-video").carriedOn.app)
+        assertNull(Draft(app = "text-to-video").carriedOn(ComposerDefaults()).app)
+    }
+
+    @Test
+    fun aComposerStartsAtThePersonsShapeAndLength() {
+        val preferences = fixture("get_preferences", Preferences.serializer()).copy(defaultAspect = PreferencesDefaultAspect.V9x16, defaultDuration = 10.0)
+        val mine = ComposerDefaults.from(preferences)
+        assertEquals(ComposerDefaults("9:16", 10), mine)
+        assertEquals("9:16", mine.draft().aspect)
+        assertEquals(10, mine.draft().durationSeconds)
+        // After a send the composer goes back to them, keeping who is cast and the model.
+        val sent = Draft(prompt = "Slower", aspect = "1:1", durationSeconds = 15, model = "auto-fast")
+        assertEquals(Draft(aspect = "9:16", durationSeconds = 10, model = "auto-fast"), sent.carriedOn(mine))
+    }
+
+    @Test
+    fun aComposerStartsAtSixteenByNineAndFiveSecondsWithoutPreferences() {
+        assertEquals(ComposerDefaults("16:9", 5), ComposerDefaults())
+        assertEquals(Draft(), ComposerDefaults().draft())
+        // A shape from a newer instance that this build doesn't know leaves the shape where it starts.
+        val newer = fixture("get_preferences", Preferences.serializer()).copy(defaultAspect = PreferencesDefaultAspect.Unknown)
+        assertEquals("16:9", ComposerDefaults.from(newer).aspect)
+    }
+
+    @Test
+    fun aChangeOfDefaultsLeavesWhatThePersonChose() {
+        val old = ComposerDefaults()
+        val new = ComposerDefaults("9:16", 10)
+        assertEquals(Draft(aspect = "9:16", durationSeconds = 10), old.draft().taking(new, replacing = old))
+        assertEquals(Draft(aspect = "1:1", durationSeconds = 15), Draft(aspect = "1:1", durationSeconds = 15).taking(new, replacing = old))
+    }
+
+    @Test
+    fun theStudioTakesTheDefaultsOnlyForAVideoThatListsThem() {
+        val mine = ComposerDefaults("9:16", 10)
+        assertEquals(StudioStart("9:16", 10.0), studioStart(true, listOf("16:9", "9:16", "1:1"), listOf(5.0, 10.0, 15.0), mine))
+        assertEquals(StudioStart("16:9", 5.0), studioStart(true, listOf("16:9", "1:1"), listOf(5.0, 15.0), mine))
+        assertEquals(StudioStart("1:1", null), studioStart(false, listOf("1:1", "16:9", "9:16"), null, mine))
     }
 
     @Test

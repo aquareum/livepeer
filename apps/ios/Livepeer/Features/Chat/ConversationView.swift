@@ -78,6 +78,7 @@ struct ConversationView: View {
         .navigationTitle(model.conversation?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         // Follows while on screen and in the foreground; a new message or coming back starts it again.
+        .onChange(of: support.defaults, initial: true) { _, defaults in model.defaults = defaults }
         .task(id: FollowKey(active: scenePhase == .active, messages: model.messages.count)) {
             guard scenePhase == .active else { return }
             await model.follow()

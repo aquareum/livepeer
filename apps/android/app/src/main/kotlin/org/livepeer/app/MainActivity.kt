@@ -80,6 +80,8 @@ class MainActivity : ComponentActivity() {
                 }
                 // A language model may have gone, or come back, while the app was away.
                 lifecycleScope.launch { container.composer.checkChat() }
+                // They may have changed their default shape and length on another device.
+                lifecycleScope.launch { if (container.account.signedIn.value) container.composer.readDefaults() }
                 onPauseOrDispose {}
             }
 

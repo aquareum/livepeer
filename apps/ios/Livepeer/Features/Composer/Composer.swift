@@ -32,7 +32,10 @@ struct Draft: Equatable {
     }
 
     /// What carries on to the next message in a conversation: the same model, and the same cast.
-    var carriedOn: Draft { Draft(app: cast == nil ? nil : app, cast: cast, model: model) }
+    /// What the composer holds after a send: the same model and cast, at the person's shape and length.
+    func carriedOn(from defaults: ComposerDefaults) -> Draft {
+        Draft(app: cast == nil ? nil : app, aspect: defaults.aspect, durationSeconds: defaults.durationSeconds, cast: cast, model: model)
+    }
 }
 
 /// What the composer can offer besides words, as the instance describes it.

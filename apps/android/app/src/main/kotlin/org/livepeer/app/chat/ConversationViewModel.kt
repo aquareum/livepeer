@@ -1,5 +1,8 @@
 package org.livepeer.app.chat
 
+import org.livepeer.app.composer.ComposerDefaults
+import org.livepeer.app.composer.draft
+import org.livepeer.app.composer.taking
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.livepeer.app.api.ApiError
@@ -59,12 +62,23 @@ data class Nowhere(val instanceKeepsChats: Boolean)
  * One conversation, kept current while the agent works. `chats` is this phone's own copies for the person and
  * account the app is working in, null for a guest.
  */
-class ConversationViewModel(private val api: Api, private val id: String, seed: Conversation?, private val chats: DeviceChats.Scope? = null) : ViewModel() {
+class ConversationViewModel(private val api: Api, private val id: String, seed: Conversation?, private val chats: DeviceChats.Scope? = null, private val defaults: StateFlow<ComposerDefaults> = MutableStateFlow(ComposerDefaults())) : ViewModel() {
     private var readFromPhone = false
     private var lastKept: KeptChat? = null
 
-    private val _state = MutableStateFlow(ConversationState(conversation = seed, draft = seed?.let(::carriedOn) ?: Draft()))
+    private val _state = MutableStateFlow(ConversationState(conversation = seed, draft = seed?.let { carriedOn(it, defaults.value) } ?: defaults.value.draft()))
     val state: StateFlow<ConversationState> = _state
+
+    init {
+        // The person's shape and length. A composer they haven't moved off the old ones follows a change.
+        viewModelScope.launch {
+            var held = defaults.value
+            defaults.collect { next ->
+                _state.update { it.copy(draft = it.draft.taking(next, replacing = held)) }
+                held = next
+            }
+        }
+    }
 
     fun setDraft(draft: Draft) = _state.update { it.copy(draft = draft) }
 
@@ -100,7 +114,7 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
         lastKept = kept
         _state.update {
             val conversation = it.conversation?.let { seed -> ChatHistory.merge(local = kept.conversation, fromInstance = seed) } ?: kept.conversation
-            it.copy(conversation = conversation, generations = kept.generations + it.generations, draft = if (it.conversation == null) carriedOn(conversation) else it.draft)
+            it.copy(conversation = conversation, generations = kept.generations + it.generations, draft = if (it.conversation == null) carriedOn(conversation, defaults.value) else it.draft)
         }
     }
 
@@ -114,7 +128,7 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
         try {
             val fresh = api.getConversation(id)
             _state.update {
-                it.copy(conversation = it.conversation?.let { local -> ChatHistory.merge(local, fresh) } ?: fresh, loadFailed = false, nowhere = null, draft = if (it.conversation == null) carriedOn(fresh) else it.draft)
+                it.copy(conversation = it.conversation?.let { local -> ChatHistory.merge(local, fresh) } ?: fresh, loadFailed = false, nowhere = null, draft = if (it.conversation == null) carriedOn(fresh, defaults.value) else it.draft)
             }
         } catch (error: CancellationException) {
             throw error
@@ -210,7 +224,7 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
                     // What was said so far goes with every message: the instance reads it only if it has forgotten the rest.
                     history = _state.value.conversation?.let { ChatHistory.json(ChatHistory.historyOf(it)) },
                 )
-                _state.update { it.copy(conversation = it.conversation?.let { local -> ChatHistory.merge(local, fresh) } ?: fresh, sending = false, draft = draft.carriedOn) }
+                _state.update { it.copy(conversation = it.conversation?.let { local -> ChatHistory.merge(local, fresh) } ?: fresh, sending = false, draft = draft.carriedOn(defaults.value)) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -224,7 +238,7 @@ class ConversationViewModel(private val api: Api, private val id: String, seed: 
  * A conversation carries on as it was: the same model runs the agent, and a cast character stays cast so
  * the next message can direct them further.
  */
-private fun carriedOn(conversation: Conversation): Draft {
-    val last = conversation.messages.filterIsInstance<Message.User>().lastOrNull()?.value ?: return Draft()
-    return Draft(cast = last.cast, model = last.agentModel)
+private fun carriedOn(conversation: Conversation, defaults: ComposerDefaults): Draft {
+    val last = conversation.messages.filterIsInstance<Message.User>().lastOrNull()?.value ?: return defaults.draft()
+    return defaults.draft().copy(cast = last.cast, model = last.agentModel)
 }

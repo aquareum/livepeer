@@ -10,6 +10,10 @@ final class HomeModel {
     /// Why the last send didn't go through, in words for the user.
     var sendError: String?
     var draft = Draft()
+    /// The person's shape and length. A composer they haven't moved off the old ones follows a change.
+    var defaults = ComposerDefaults() {
+        didSet { draft.take(defaults, replacing: oldValue) }
+    }
     private let api: API
 
     init(api: API) { self.api = api }
@@ -33,7 +37,7 @@ final class HomeModel {
     func send() async -> Conversation? {
         guard draft.canSend else { return nil }
         let conversation = await create(text: draft.text, app: draft.app, attachments: draft.attachments, cast: draft.cast)
-        if conversation != nil { draft = Draft() }
+        if conversation != nil { draft = Draft(startingFrom: defaults) }
         return conversation
     }
 

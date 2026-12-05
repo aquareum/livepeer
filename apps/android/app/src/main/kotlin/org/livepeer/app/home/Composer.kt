@@ -1,5 +1,7 @@
 package org.livepeer.app.home
 
+import org.livepeer.app.composer.ComposerDefaults
+import org.livepeer.app.composer.draft
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -113,8 +115,8 @@ data class Draft(
     /** What is sent. With only attachments, it asks for a video to be understood or a picture to be brought to life, as the web does. */
     val text: String get() = prompt.trim().ifEmpty { if (attachments.any { it.kind == MediaKind.Video }) "Summarise this and list the key moments." else "Bring this picture to life." }
 
-    /** What carries on to the next message in a conversation: the same model, and the same cast. */
-    val carriedOn: Draft get() = Draft(app = if (cast == null) null else app, cast = cast, model = model)
+    /** What carries on to the next message in a conversation: the same model and cast, at the person's shape and length. */
+    fun carriedOn(defaults: ComposerDefaults): Draft = defaults.draft().copy(app = if (cast == null) null else app, cast = cast, model = model)
 }
 
 private val LINK = Regex("""https?://\S+""")

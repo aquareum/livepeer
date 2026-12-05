@@ -1,5 +1,8 @@
 package org.livepeer.app.studio
 
+import org.livepeer.app.composer.ComposerDefaults
+import org.livepeer.app.composer.StudioStart
+import org.livepeer.app.composer.studioStart
 import org.livepeer.app.api.ApiError
 import org.livepeer.app.api.attempt
 import org.livepeer.app.chat.canRetry
@@ -65,6 +68,8 @@ data class StudioState(
     val mediums: List<StudioMedium> = emptyList(),
     val kind: MediaKind = MediaKind.Video,
     val drafts: Map<MediaKind, StudioDraft> = emptyMap(),
+    /** The person's shape and length for a new video. */
+    val defaults: ComposerDefaults = ComposerDefaults(),
     val made: Map<MediaKind, List<Generation>> = emptyMap(),
     /** The instance's price for one result of the current draft, once quoted. */
     val quoted: Quote? = null,
@@ -142,7 +147,24 @@ data class StudioState(
     fun fresh(kind: MediaKind): StudioDraft {
         val medium = mediums.firstOrNull { it.kind == kind }
         val mode = medium?.modes?.firstOrNull()
-        return StudioDraft(mode = mode?.value.orEmpty(), aspect = medium?.aspects?.firstOrNull()?.value, durationSeconds = mode?.durations?.firstOrNull(), resolution = medium?.resolutions?.firstOrNull()?.value)
+        val start = starting(kind, mode?.value, defaults)
+        return StudioDraft(mode = mode?.value.orEmpty(), aspect = start.aspect, durationSeconds = start.durationSeconds, resolution = medium?.resolutions?.firstOrNull()?.value)
+    }
+
+    /** Where a draft of this medium and mode starts, given a person's defaults. */
+    fun starting(kind: MediaKind, mode: String?, defaults: ComposerDefaults): StudioStart {
+        val medium = mediums.firstOrNull { it.kind == kind }
+        val chosen = medium?.modes?.firstOrNull { it.value == mode } ?: medium?.modes?.firstOrNull()
+        return studioStart(kind == MediaKind.Video, medium?.aspects?.map { it.value }, chosen?.durations, defaults)
+    }
+
+    /** Takes a change of defaults. A video draft still at the old shape or length follows it. */
+    fun taking(next: ComposerDefaults): StudioState {
+        val draft = drafts[MediaKind.Video]?.takeIf { it.mode.isNotEmpty() } ?: return copy(defaults = next)
+        val before = starting(MediaKind.Video, draft.mode, defaults)
+        val after = starting(MediaKind.Video, draft.mode, next)
+        val moved = draft.copy(aspect = if (draft.aspect == before.aspect) after.aspect else draft.aspect, durationSeconds = if (draft.durationSeconds == before.durationSeconds) after.durationSeconds else draft.durationSeconds)
+        return copy(defaults = next, drafts = drafts + (MediaKind.Video to moved))
     }
 }
 
@@ -176,6 +198,13 @@ class StudioModel(private val api: Api) {
     fun switchedAccount() {
         era += 1
         _state.update { it.copy(made = emptyMap(), generating = false, error = null) }
+    }
+
+    /** The person's shape and length for a new video, read from their preferences. */
+    suspend fun take(defaults: ComposerDefaults) {
+        if (_state.value.defaults == defaults) return
+        _state.update { it.taking(defaults) }
+        requote()
     }
 
     fun choose(kind: MediaKind) = _state.update { it.copy(kind = kind, error = null) }

@@ -1,5 +1,7 @@
 package org.livepeer.app.home
 
+import org.livepeer.app.composer.draft
+import org.livepeer.app.composer.taking
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.livepeer.app.account.Account
@@ -26,14 +28,22 @@ data class HomeState(
     val sendError: String? = null,
 )
 
-class HomeViewModel(private val api: Api, account: Account, composer: ComposerSupport) : ViewModel() {
-    private val _state = MutableStateFlow(HomeState())
+class HomeViewModel(private val api: Api, account: Account, private val composer: ComposerSupport) : ViewModel() {
+    private val _state = MutableStateFlow(HomeState(draft = composer.defaults.value.draft()))
     val state: StateFlow<HomeState> = _state
 
     init {
         load()
         // Again on signing in or out: what loaded with an old session may have been refused.
         viewModelScope.launch { account.signedIn.drop(1).collect { refresh() } }
+        // The person's shape and length. A composer they haven't moved off the old ones follows a change.
+        viewModelScope.launch {
+            var held = composer.defaults.value
+            composer.defaults.collect { defaults ->
+                _state.update { it.copy(draft = it.draft.taking(defaults, replacing = held)) }
+                held = defaults
+            }
+        }
         // A character cast from their page arrives in the composer, ready for a scene.
         viewModelScope.launch {
             composer.pendingCast.filterNotNull().collect { character ->
@@ -86,7 +96,7 @@ class HomeViewModel(private val api: Api, account: Account, composer: ComposerSu
                     agentModel = request.model,
                     characterSlug = request.cast?.slug,
                 )
-                _state.update { it.copy(sending = false, draft = if (clears) Draft() else it.draft) }
+                _state.update { it.copy(sending = false, draft = if (clears) composer.defaults.value.draft() else it.draft) }
                 onOpen(conversation)
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error

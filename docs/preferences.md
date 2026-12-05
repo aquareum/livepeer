@@ -248,3 +248,23 @@ Differences from the sections above.
   values when they appear, and the starters send them.
 - Run locally. With 9:16 and 10 seconds chosen, Home and the video studio opened at 9:16 and 10 s, and the
   picture studio opened square. With Enter sends off, Enter added a line and Ctrl Enter sent the message.
+
+**Slice 4 (5 December 2026).** On both phones the composer support object reads `get_preferences` on signing
+in, each time the app comes to the front, and on leaving Settings. Home, a conversation and the video studio
+start from what it read, and go back to it after a send. Until it has answered, for a guest, and when it
+fails, they start at 16:9 and 5 seconds. A failed read later on keeps the last values read. Differences from
+the sections above.
+
+- A composer on screen follows a change only where the person hasn't moved it. A shape or length still at
+  the old default takes the new one, and one the person picked stays. On a phone the composer is always on
+  screen behind Settings, so "the next composer opened" has no meaning there.
+- The studio rule is the web's. Only a video takes the defaults, and only a shape and length it lists.
+- Enter sends stays a web setting. A phone's Return key adds a line and the send button sends.
+- The mock kept preferences in a module variable, which Next's dev server holds twice, once for pages and
+  once for the API. A change on a page was not what a phone read. The mock now keeps them in the one store per
+  process the other mocks use. An instance with a database was never affected.
+- The faint Shape and Length values seen on iOS in light during slice 1 were from switching the appearance
+  with the screen open. Opened fresh in light they read clearly, and the screenshot is replaced.
+- Run against a mock-only instance. 9:16 and 10 seconds set on the web opened the iOS studio at 9:16 and 10 s
+  after the app came to the front. 1:1 set in the iOS app's Settings moved its studio to 1:1 on closing
+  Settings, and the Android studio then opened at 1:1 and 10 s.
