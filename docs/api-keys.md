@@ -358,6 +358,26 @@ Not checked.
 - Names from Keycloak by hand. The local run used the test sign-in, so it showed ids.
 - The Railway instance. Nothing has been run against it.
 
+**Live check, 4 December 2026 (evening, US time).** On the Railway instance, with a key the owner made on
+the Developers page. The owner ran each command in his own terminal, so the key was never in a chat or a log.
+
+- Free. The balance read answered 200 with his own balance. `GET /me` was refused with 403
+  `account_required`. `tools/list` on `/api/mcp` listed 43 tools, the same count as the local run.
+- Paid, one picture, approved by the owner. `POST /generations` with `text-to-image` was accepted, queued
+  and ran. His allowance's spent went from $1.738992 to $1.759038, which is $0.020046, and his credits from
+  1,026 to 1,024. So a job started with a key is paid from that person's own allocation.
+- The picture was not made. The generation ended `failed` with `outcome_unknown` and "2 credits were
+  charged". That is the engine saying the job ended `uncertain`. The same capability ended the same way
+  from the studio on 30 November (`docs/generation.md` section 16), when its one runner answered 502 after
+  it was paid, so this points at the runner and not at the key. An `uncertain` job is never given back by
+  itself.
+
+Not checked on live.
+- A picture that arrives in the library from a job started with a key.
+- That the generation's row carries the key's id (A11). Tests cover it.
+- The engine's own record of this job. It was not read, so the 502 is an inference from 30 November.
+- The 43 tools' names. Only the count was seen.
+
 ## Sources
 
 - Engine `4b900e4`, `docs/contracts/access.md` (Actor context, DefaultPolicy, Boundaries, Credential
