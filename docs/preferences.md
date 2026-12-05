@@ -1,6 +1,7 @@
 # Preferences that are kept
 
-Approved on 5 December 2026, P1 to P16 as recommended. What is built is recorded at the end.
+Approved on 5 December 2026, P1 to P16 as recommended. Built and live on the hosted instance the same day.
+What is built is recorded at the end.
 
 ## Why
 
@@ -231,7 +232,7 @@ sections above.
 - Run locally on an instance that is not mock-only, over its own embedded Postgres. A shape and the asking
   switch were changed on the web, the server was restarted, the browser signed out and in, and a second
   browser signed in. Each read the changed values from `GET /api/v1/preferences`, and the page showed "Live
-  data". Not yet seen on the hosted instance, which is slice 5.
+  data". The hosted instance is slice 5.
 
 **Slice 3 (5 December 2026).** On the web, Home, a conversation and the studio read the person's
 preferences on the server (`personalComposerDefaults`) and start their composer from them. A guest, and a
@@ -268,3 +269,19 @@ the sections above.
 - Run against a mock-only instance. 9:16 and 10 seconds set on the web opened the iOS studio at 9:16 and 10 s
   after the app came to the front. 1:1 set in the iOS app's Settings moved its studio to 1:1 on closing
   Settings, and the Android studio then opened at 1:1 and 10 s.
+
+**Slice 5 (5 December 2026).** The four pull requests (134 to 137) were merged in order, and Railway deployed
+`b793b07`, which ran migration `0018_preferences`. On the hosted instance afterwards:
+
+- `/api/health` said the database was fine, and the published operations no longer list the two removed
+  settings.
+- Settings ▸ General showed Appearance, Composer and Generating, with 16:9, 5 s and asking on.
+- Shape 9:16, length 10 s and asking off were chosen on that page. `GET /api/v1/preferences` gave them back,
+  and the video studio opened at 9:16 and 10 s.
+- After signing out (the API then answered `signed_out`) and signing in again with Google, the page and the
+  API still had 9:16, 10 s and asking off.
+- The three were then put back to 16:9, 5 s and asking on, which is how the account was found.
+
+Not checked on the hosted instance. A second device, since the hosted instance has the phone apps switched
+off and a second browser would need someone to sign in by hand. Both read the same row in the database, and
+a second browser was checked locally in slice 2 and a second phone against a mock-only instance in slice 4.
