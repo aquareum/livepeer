@@ -112,6 +112,7 @@ export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runn
 export * from "./operator";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch, type PeopleDirectory, type Person } from "./identity/keycloak";
+export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey } from "./api-keys";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
@@ -979,7 +980,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // Mock-only instances accept one documented key, so tests, CI and development builds of the native
       // apps can call the API without a sign-in. It is refused whenever the instance isn't mock-only.
       if (isMockOnly(env) && secret === MOCK_ONLY_DEMO_KEY) {
-        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", created_by: null, workspace_id: null });
+        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null });
       }
       return mock(verifyStoredKey(secret));
     },
