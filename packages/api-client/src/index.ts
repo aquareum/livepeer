@@ -43,6 +43,7 @@ import { cancelStoredGeneration, createStoredGeneration, generationOwner, latenc
 import { createLiveGenerations } from "./generation/live";
 import type { AppProfile } from "./generation/profiles";
 import { GenerationRefused, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
+import type { ApiKeys } from "./api-keys";
 import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
 import {
@@ -325,6 +326,15 @@ export interface ApiClientOptions {
    * is held to what a member may do without being looked up as one.
    */
   viaApiKey?: boolean;
+  /**
+   * Where the instance keeps the API keys people make (`docs/api-keys.md`). With it the four key functions
+   * are live. Without it, and always in mock-only mode, they are the mock's.
+   */
+  apiKeys?: ApiKeys;
+  /** Whether the person is suspended right now, asked when they make a key: one made then waits with the rest. */
+  apiKeysHeld?: () => Promise<boolean>;
+  /** The API key the caller is, when it is one. Kept on each generation it starts. */
+  apiKeyId?: string | null;
   provider?: PaymentProvider;
   pricing?: MarkupRule;
   /**
@@ -426,6 +436,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     owner: { userId: user.id, workspace: owner },
     keepForMs: options.keepConversations ? null : CONVERSATION_IDLE_MS,
   };
+  /** The instance's own keys. Null in mock-only mode, where keys are the mock's and nothing is kept. */
+  const keys = isMockOnly(env) ? null : (options.apiKeys ?? null);
+  /** Whose keys a call is about. A key is a person's, so a caller who is nobody has none. */
+  const keyOwner = (): string => {
+    if (!options.user) throw new NotAllowed("Sign in to make and see API keys.");
+    return user.id;
+  };
   const media = options.media ?? shared("media.store", () => createMediaStore({ records: memoryUploadRecords(), storage: memoryStorage() }));
   /**
    * Whose library a file goes to: the person's own, or the workspace's. A caller with neither (a guest, or an
@@ -485,6 +502,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       ? createLiveGenerations({
           engine: { url: engine.url, ...(options.builderKey ? { token: options.builderKey } : {}) },
           account: mediaAccount ?? { userId: user.id, workspaceId },
+          apiKeyId: options.apiKeyId ?? null,
           store: options.generations,
           media,
           profileFor: options.describeProfile,
@@ -962,16 +980,25 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     async listApiKeys() {
       await allow("manage_keys");
+      if (keys) {
+        // A workspace's keys wait for workspaces to be real: it has none.
+        return { data: workspaceId ? [] : await keys.list(keyOwner()), source: "live" };
+      }
       await latency(100, 200);
       return mock(listStoredKeys(workspaceId));
     },
     async createApiKey(label) {
       await allow("manage_keys");
+      if (keys) {
+        if (workspaceId) throw new NotAllowed("Keys for a workspace aren't available here yet. Switch to your personal account to make one.");
+        return { data: await keys.create({ userId: keyOwner(), label, held: (await options.apiKeysHeld?.()) ?? false }), source: "live" };
+      }
       await latency(250, 450);
       return mock(createStoredKey(label, owner));
     },
     async revokeApiKey(id) {
       await allow("manage_keys");
+      if (keys) return { data: workspaceId ? null : await keys.revoke(keyOwner(), id), source: "live" };
       await latency(200, 350);
       return mock(revokeStoredKey(id, workspaceId));
     },
@@ -980,7 +1007,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // Mock-only instances accept one documented key, so tests, CI and development builds of the native
       // apps can call the API without a sign-in. It is refused whenever the instance isn't mock-only.
       if (isMockOnly(env) && secret === MOCK_ONLY_DEMO_KEY) {
-        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null });
+        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null, user_id: null });
+      }
+      if (keys) {
+        const key = await keys.verify(secret);
+        return { data: key ? { ...key, workspace_id: null } : null, source: "live" };
       }
       return mock(verifyStoredKey(secret));
     },

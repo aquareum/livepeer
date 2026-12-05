@@ -111,6 +111,16 @@ describe("a picture, as a real job", () => {
     expect(jobs.size).toBe(1);
   });
 
+  it("keeps which API key started it, and none for a signed-in person", async () => {
+    const { api, client, generations, submits } = setup();
+    const signedIn = await api.createGeneration(request);
+    const byKey = await client({ apiKeyId: "key_cli" }).createGeneration({ ...request, prompt: "A harbour at dawn" });
+    expect((await generations.get(signedIn.data.id))?.api_key_id).toBeNull();
+    expect((await generations.get(byKey.data.id))?.api_key_id).toBe("key_cli");
+    // The engine is told nothing about the key: the job is the person's.
+    expect(submits.join("")).not.toContain("key_cli");
+  });
+
   it("is asked about at most once a second, and never once it has ended", async () => {
     const { api, asked, later, finish } = setup();
     const { id } = (await api.createGeneration(request)).data;

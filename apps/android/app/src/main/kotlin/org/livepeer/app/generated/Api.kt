@@ -31,7 +31,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun getMe(): Me =
         transport.send(Me.serializer(), "GET", "/me", query = emptyMap(), body = null)
 
-    /** Delete the signed-in person's account, on their own request: their phones are signed out and their blocks forgotten. This can't be undone. */
+    /** Delete the signed-in person's account, on their own request: their phones are signed out, and their blocks and API keys forgotten. This can't be undone. */
     suspend fun deleteAccount(): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/me", query = emptyMap(), body = null)
 

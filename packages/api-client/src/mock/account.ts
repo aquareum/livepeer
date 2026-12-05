@@ -1,4 +1,5 @@
 import type { ApiKey, CapabilityRun, CreatedApiKey, Preferences, VerifiedApiKey } from "../types";
+import { API_KEY_PREFIX } from "../api-keys";
 import type { Owner } from "./shared";
 
 /** A key and the workspace whose credit it spends; null is the personal account. */
@@ -7,9 +8,9 @@ interface StoredKey extends ApiKey {
 }
 
 const keys: StoredKey[] = [
-  { id: "key_studio_cli", label: "Studio CLI", prefix: "lpk_7Qm2", created_at: "2026-10-02T09:12:00Z", last_used_at: "2026-11-17T18:41:00Z", status: "active", revoked_by: null, created_by: null, scope: null },
-  { id: "key_render_agent", label: "Render agent", prefix: "lpk_c81F", created_at: "2026-10-20T14:30:00Z", last_used_at: "2026-11-16T07:05:00Z", status: "active", revoked_by: null, created_by: null, scope: null },
-  { id: "key_northlight_render", label: "Render queue", prefix: "lpk_Nq4x", created_at: "2026-10-21T10:05:00Z", last_used_at: "2026-11-22T12:54:00Z", status: "active", revoked_by: null, created_by: "Inés Castellanos", scope: "wsp_northlight" },
+  { id: "key_studio_cli", label: "Studio CLI", prefix: "lpi_7Qm2", created_at: "2026-10-02T09:12:00Z", last_used_at: "2026-11-17T18:41:00Z", status: "active", revoked_by: null, created_by: null, scope: null },
+  { id: "key_render_agent", label: "Render agent", prefix: "lpi_c81F", created_at: "2026-10-20T14:30:00Z", last_used_at: "2026-11-16T07:05:00Z", status: "active", revoked_by: null, created_by: null, scope: null },
+  { id: "key_northlight_render", label: "Render queue", prefix: "lpi_Nq4x", created_at: "2026-10-21T10:05:00Z", last_used_at: "2026-11-22T12:54:00Z", status: "active", revoked_by: null, created_by: "Inés Castellanos", scope: "wsp_northlight" },
 ];
 let sequence = 0;
 /** Full keys issued in this process, so the instance API can accept them. A real store keeps only a hash. */
@@ -25,16 +26,16 @@ export function listStoredKeys(scope: string | null = null): ApiKey[] {
 export function createStoredKey(label: string, owner: Owner | null = null): CreatedApiKey {
   sequence += 1;
   const body = Array.from({ length: 32 }, (_, index) => "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[(index * 17 + sequence * 31 + label.length * 7) % 55]).join("");
-  const key: StoredKey = { id: `key_${Date.now().toString(36)}${sequence}`, label, prefix: `lpk_${body.slice(0, 4)}`, created_at: new Date().toISOString(), last_used_at: null, status: "active", revoked_by: null, created_by: owner?.by ?? null, scope: owner?.scope ?? null };
+  const key: StoredKey = { id: `key_${Date.now().toString(36)}${sequence}`, label, prefix: `${API_KEY_PREFIX}${body.slice(0, 4)}`, created_at: new Date().toISOString(), last_used_at: null, status: "active", revoked_by: null, created_by: owner?.by ?? null, scope: owner?.scope ?? null };
   keys.unshift(key);
-  secrets.set(`lpk_${body}`, key.id);
-  return { ...listed(key), secret: `lpk_${body}` };
+  secrets.set(`${API_KEY_PREFIX}${body}`, key.id);
+  return { ...listed(key), secret: `${API_KEY_PREFIX}${body}` };
 }
 
 /** The active key a bearer token belongs to and the workspace it spends from, or null. */
 export function verifyStoredKey(secret: string): VerifiedApiKey | null {
   const key = keys.find((entry) => entry.id === secrets.get(secret));
-  return key && key.status === "active" ? { ...listed(key), workspace_id: key.scope } : null;
+  return key && key.status === "active" ? { ...listed(key), workspace_id: key.scope, user_id: null } : null;
 }
 
 export function revokeStoredKey(id: string, scope: string | null = null): ApiKey | null {

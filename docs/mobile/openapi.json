@@ -185,7 +185,7 @@
       },
       "delete": {
         "operationId": "delete_account",
-        "summary": "Delete the signed-in person's account, on their own request: their phones are signed out and their blocks forgotten. This can't be undone.",
+        "summary": "Delete the signed-in person's account, on their own request: their phones are signed out, and their blocks and API keys forgotten. This can't be undone.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -2977,7 +2977,7 @@
     "/operator/users/{id}/status": {
       "post": {
         "operationId": "operator_set_user_status",
-        "summary": "Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, and ends any console session they have on a phone.",
+        "summary": "Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, ends any console session they have on a phone, and stops their API keys until they are resumed.",
         "x-operator": true,
         "x-mobile": "confirm",
         "parameters": [

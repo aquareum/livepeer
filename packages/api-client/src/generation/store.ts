@@ -14,6 +14,8 @@ export interface GenerationRecord {
   id: string;
   user_id: string;
   workspace_id: string | null;
+  /** The API key that started it. Null: a signed-in person did. */
+  api_key_id: string | null;
   app: string;
   /** Null until the engine has answered. */
   job_id: string | null;
@@ -39,7 +41,7 @@ export interface GenerationRecord {
   given_back_at: string | null;
 }
 
-export type GenerationChange = Partial<Omit<GenerationRecord, "id" | "user_id" | "workspace_id" | "app" | "submission" | "profile" | "request" | "inputs" | "created_at">>;
+export type GenerationChange = Partial<Omit<GenerationRecord, "id" | "user_id" | "workspace_id" | "api_key_id" | "app" | "submission" | "profile" | "request" | "inputs" | "created_at">>;
 
 /** Where generations are kept: Postgres in the instance, memory in tests. The rules are in the service over it. */
 export interface GenerationStore {

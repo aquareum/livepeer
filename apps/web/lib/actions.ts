@@ -33,7 +33,7 @@ import type {
   WorkspaceInvitation,
   WorkspaceRole,
 } from "@livepeer/api-client";
-import { GenerationRefused, InputRefused, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
+import { ApiKeyRefused, GenerationRefused, InputRefused, NotAllowed, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
 import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -41,6 +41,7 @@ import { redirect } from "next/navigation";
 import { api } from "./api";
 import { clearSession, getSession, writeSession } from "./auth/session";
 import { adultContent, charactersEnabled } from "./content";
+import { forgetApiKeys } from "./api-keys";
 import { forgetBuilderKey } from "./builder-keys";
 import { devices } from "./devices";
 import { moderation } from "./moderation";
@@ -179,6 +180,7 @@ export async function deleteAccountAction(): Promise<void> {
   await devices().revokeAll(session.userId);
   await moderation().forget(session.userId);
   await forgetBuilderKey(session.userId);
+  await forgetApiKeys(session.userId);
   await clearSession();
   redirect("/");
 }
@@ -190,8 +192,16 @@ export async function revokeDeviceAction(id: string): Promise<boolean> {
   return devices().revoke(session.userId, id);
 }
 
-export async function createApiKeyAction(label: string): Promise<CreatedApiKey> {
-  return (await (await client()).createApiKey(label)).data;
+/** A new key, or the words to show when it wasn't made. A thrown error's message doesn't reach the browser in production. */
+export type ApiKeyOutcome = { key: CreatedApiKey } | { refused: string };
+
+export async function createApiKeyAction(label: string): Promise<ApiKeyOutcome> {
+  try {
+    return { key: (await (await client()).createApiKey(label)).data };
+  } catch (cause) {
+    if (cause instanceof ApiKeyRefused || cause instanceof NotAllowed) return { refused: cause.message };
+    throw cause;
+  }
 }
 
 export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {

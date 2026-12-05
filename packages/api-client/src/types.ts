@@ -421,6 +421,11 @@ export interface ApiKey {
 /** A key a bearer token belongs to, and the workspace whose credit it spends (null for a personal key). */
 export interface VerifiedApiKey extends ApiKey {
   workspace_id: string | null;
+  /**
+   * Whose key it is, by their id at the identity provider: the person it acts as, and whose allowance it
+   * spends. Null in mock-only mode, where no person stands behind a key.
+   */
+  user_id: string | null;
 }
 
 export interface CreatedApiKey extends ApiKey {

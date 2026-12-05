@@ -7,10 +7,11 @@ import { OPERATOR_ROLE_COPY, operatorCan, type ApiClient, type OperatorClient, t
 import type { NextRequest } from "next/server";
 
 import { alerts } from "../alerts";
+import { allowApiKey, forgetApiKeys, holdApiKeys, nameBehindKey } from "../api-keys";
 import { apiFor, workspaceOf } from "../api";
 import { unseal } from "../auth/seal";
 import { SESSION_COOKIE, current, readSessionValue, sessionSecret } from "../auth/session";
-import { builderAccess, forgetBuilderKey, newAccounts } from "../builder-keys";
+import { builderAccess, forgetBuilderKey, keptBuilderKey, newAccounts } from "../builder-keys";
 import { devices, mobileEnabled } from "../devices";
 import { DEVICE_TOKEN_PREFIX } from "../devices/sessions";
 import { env } from "../env";
@@ -53,7 +54,8 @@ export async function guest(): Promise<Caller> {
 /**
  * Who is calling the instance API. Accepted, in order: the operator API token (administers the instance),
  * an operator device session from the console on a phone, a device session from the native apps, a user's
- * API key, or a signed-in browser session. Returns null when none is valid. A device session while the
+ * API key, or a signed-in browser session. Returns null when none is valid. A key whose person is suspended is
+ * refused with `account_suspended`, and one used too fast with `rate_limited`. A device session while the
  * instance serves no apps is refused with `mobile_off`, and an operator device session while it doesn't
  * offer the console on phones with `mobile_console_off`, so an installed app can say why.
  *
@@ -97,7 +99,15 @@ export async function authenticate(request: NextRequest): Promise<Caller | null>
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
-    // A workspace's key works in that workspace: its credit, its library.
+    if (key.status === "suspended") throw new ApiError(403, "This account is suspended, so its API keys don't work for now. They work again when it is resumed.", "account_suspended");
+    if (key.user_id) {
+      if (!allowApiKey(key.id)) throw new ApiError(429, "Too many requests with this key. Wait a minute.", "rate_limited");
+      // The key acts as the person who made it, in their own account, and what it runs is paid for with the
+      // engine key the instance keeps for them. `account` stays null: a key manages nothing about the account.
+      const user = { id: key.user_id, name: await nameBehindKey(key.user_id) };
+      return { via: "api_key", client: await apiFor(user, "offered", null, false, await keptBuilderKey(key.user_id), key.id), operator: null, operatorRole: null, account: null, operatorDevice: null };
+    }
+    // Mock-only: no person stands behind a key. A workspace's key works in that workspace: its credit, its library.
     return { via: "api_key", client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null), operator: null, operatorRole: null, account: null, operatorDevice: null };
   }
 
@@ -124,5 +134,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), forgetBuilderKey, instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
+  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), forgetBuilderKey, holdApiKeys, forgetApiKeys, instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }

@@ -14,6 +14,8 @@ export interface LiveGenerationsOptions {
   /** The engine, as the person: their own key. */
   engine: EngineConfig;
   account: GenerationAccount;
+  /** The API key the caller is, when it is one: kept on what it starts. */
+  apiKeyId?: string | null;
   store: GenerationStore;
   media: Pick<MediaStore, "keepMade">;
   /** How an app's runners are spoken to. Null when this instance doesn't know. */
@@ -142,7 +144,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
 
       const id = `gen_${token()}`;
       const submission: AsyncJobBody = { app: request.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
-      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null };
+      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null };
       if (!(await place(record))) {
         throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }

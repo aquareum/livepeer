@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
+import { holdApiKeys } from "../api-keys";
 import { instance } from "../instance";
 import { devices } from "../devices";
 import { moderation } from "../moderation";
@@ -76,6 +77,8 @@ export async function setUserStatusAction(actorId: string, status: "active" | "p
     await devices().revokeAll(actorId);
     await operatorDevices().revokeUser(actorId, "suspended");
   }
+  // Their API keys stop while they are suspended, and work again once they are resumed.
+  await holdApiKeys(actorId, status === "paused");
   revalidatePath("/operator/users", "layout");
 }
 

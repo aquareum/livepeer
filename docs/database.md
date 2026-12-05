@@ -458,6 +458,8 @@ With one long-running process that is fine. On Vercel, a render started on one i
 the instance that receives the next poll, and a key or workspace you just created can vanish. Vercel reuses
 warm instances, so it will often appear to work, which is worse than failing.
 
+**Changed on 4 December 2026.** API keys are the instance's too, in `api_keys`, and `verifyApiKey` checks them there (`docs/api-keys.md`). `generations` gained `api_key_id` (migration `0015_generation_api_key`), the key that started one, null for a signed-in person.
+
 **Changed on 30 November 2026.** The library and the record of each generation are the instance's, in `media_files` and `generations` (`docs/generation.md`, G1). The engine keeps a result for days and hosts no media. The rest of this section stands, and mock data still never goes in the database.
 
 This state is not the instance's to keep: jobs and the library belong to the engine, and users, balances and

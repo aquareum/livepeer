@@ -87,6 +87,10 @@ export interface Context {
   newAccounts: () => Promise<{ start: NewAccounts | null; live: boolean }>;
   /** Forgets the engine key the instance keeps for a person, revoking it on the engine where it can. */
   forgetBuilderKey: (userId: string) => Promise<void>;
+  /** Stops a suspended person's API keys (`held`), or lets them work again. */
+  holdApiKeys: (userId: string, held: boolean) => Promise<void>;
+  /** Deletes every API key a person made. */
+  forgetApiKeys: (userId: string) => Promise<void>;
   /** This instance, as it describes itself to clients. */
   instance: InstanceDescription;
   /** The readable name of each capability on offer, as the interface shows it. */
@@ -712,7 +716,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "delete_account",
-    description: "Delete the signed-in person's account, on their own request: their phones are signed out and their blocks forgotten. This can't be undone.",
+    description: "Delete the signed-in person's account, on their own request: their phones are signed out, and their blocks and API keys forgotten. This can't be undone.",
     method: "DELETE",
     path: "/me",
     output: "Deleted",
@@ -725,6 +729,7 @@ export const OPERATIONS: Operation[] = [
       await context.operatorDevices.revokeUser(user.id, "account deleted");
       await context.moderation.forget(user.id);
       await context.forgetBuilderKey(user.id);
+      await context.forgetApiKeys(user.id);
       return { deleted: true };
     },
   },
@@ -781,7 +786,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_set_user_status",
-    description: "Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, and ends any console session they have on a phone.",
+    description: "Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, ends any console session they have on a phone, and stops their API keys until they are resumed.",
     method: "POST",
     path: "/operator/users/{id}/status",
     output: "Done",
@@ -798,6 +803,8 @@ export const OPERATIONS: Operation[] = [
         await context.devices.revokeAll(str(input, "id"));
         await context.operatorDevices.revokeUser(str(input, "id"), "suspended");
       }
+      // Their API keys stop while they are suspended, and work again once they are resumed.
+      if (ok) await context.holdApiKeys(str(input, "id"), paused);
       return { ok };
     },
   },

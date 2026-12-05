@@ -12,6 +12,7 @@ const record = (row: typeof rows.$inferSelect): GenerationRecord => ({
   id: row.id,
   user_id: row.userId,
   workspace_id: row.workspaceId,
+  api_key_id: row.apiKeyId,
   app: row.app,
   job_id: row.jobId,
   submission: row.submission as GenerationRecord["submission"],
@@ -59,7 +60,7 @@ export function postgresGenerationStore(db: Database): GenerationStore {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`generations:${entry.workspace_id ?? entry.user_id}`}, 0))`);
         const [held] = await tx.select({ total: count() }).from(rows).where(and(open, owned(entry.user_id, entry.workspace_id)));
         if ((held?.total ?? 0) >= limit) return false;
-        await tx.insert(rows).values({ id: entry.id, userId: entry.user_id, workspaceId: entry.workspace_id, app: entry.app, submission: entry.submission, profile: entry.profile, request: entry.request, inputs: entry.inputs, state: entry.state, createdAt: new Date(entry.created_at), ...changed(entry) });
+        await tx.insert(rows).values({ id: entry.id, userId: entry.user_id, workspaceId: entry.workspace_id, apiKeyId: entry.api_key_id, app: entry.app, submission: entry.submission, profile: entry.profile, request: entry.request, inputs: entry.inputs, state: entry.state, createdAt: new Date(entry.created_at), ...changed(entry) });
         return true;
       });
     },

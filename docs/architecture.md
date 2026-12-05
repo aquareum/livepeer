@@ -108,6 +108,13 @@ the server's log (`[auth] no engine key`), on the console's System page and in `
 sign-ins"). Only Clearinghouse Batteries can open a budget today, so with any other provider people work on
 sample data.
 
+**An API key is the instance's own.** A key someone makes on the Developers page (`lpi_…`) is issued and checked
+by the instance (`packages/api-client/src/api-keys.ts`, `apps/web/lib/api-keys`), which keeps its hash in
+`api_keys` and never the key. It is no engine credential and the engine never sees it. `authenticate` finds the
+person a key belongs to and builds their API client with the engine key kept for them in `builder_keys`, so
+`/api/v1` and MCP do for a key what the screens do for that person, and what it runs spends their allowance.
+The plan and its decisions are in `docs/api-keys.md`.
+
 ### Provider interface (`packages/api-client/src/provider`)
 
 Uses the engine's terms; not coupled to one provider.

@@ -261,10 +261,10 @@ including through the app in the bundle.
 - **Storing generated media** (section 10): nothing real is generated yet.
 - **Looking inside a file.** The media type is what the client declared and storage enforced; the bytes are
   not inspected. A file is only ever served back to its own library, with its declared type.
-- **Uploads with an API key of a personal account.** A file needs a library to go to: a signed-in person's
-  (browser or phone) or a workspace's (its key). User API keys are still mocked and name no person, so such
-  a key is answered 403 `account_required` rather than filling a shared default library. It follows once
-  keys are real.
+- **Uploads with an API key in mock-only mode.** A file needs a library to go to. On an instance on the
+  network a key acts as the person who made it, so it uploads to their library (`docs/api-keys.md`). In
+  `MOCK_ONLY` no person stands behind a key, and it is answered 403 `account_required` rather than filling a
+  shared default library.
 - **A size cap for a host with a disk and a body limit.** Slice 8 of `docs/database.md` had one
   (`UPLOAD_LIMIT_MB`) and dropped it when this merged: Vercel has a body limit but no disk, so files there go
   straight to storage, and no supported host has both.
