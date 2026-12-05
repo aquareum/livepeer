@@ -1,7 +1,7 @@
 import type { ApiKey, CapabilityRun, CreatedApiKey, VerifiedApiKey } from "../types";
 import { API_KEY_PREFIX, type PersonApiKey } from "../api-keys";
 import { createPreferences, memoryPreferenceStore } from "../preferences";
-import type { Owner } from "./shared";
+import { shared, type Owner } from "./shared";
 
 /** A key and the workspace whose credit it spends; null is the personal account. */
 interface StoredKey extends ApiKey {
@@ -62,8 +62,11 @@ export function revokePersonStoredKey(id: string): PersonApiKey | null {
   return { ...listed(key), user_id: SAMPLE_PERSON };
 }
 
-/** The mock's preferences: the same rules as an instance that keeps them, over this process's memory. */
-export const storedPreferences = createPreferences({ store: memoryPreferenceStore() });
+/**
+ * The mock's preferences: the same rules as an instance that keeps them, over this process's memory. One
+ * store for the process, so a change made on a page is what the API answers a phone with.
+ */
+export const storedPreferences = createPreferences({ store: shared("account.preferences", memoryPreferenceStore) });
 
 const SAMPLE_RESPONSES: Array<[RegExp, unknown]> = [
   [/chat/, { choices: [{ message: { role: "assistant", content: "A slow push works here: start wide on the harbour, end on the lamp." } }], usage: { prompt_tokens: 42, completion_tokens: 19 } }],

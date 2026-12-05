@@ -62,10 +62,53 @@ struct ComposerTests {
 
     @Test func theModelAndTheCastCarryOn() {
         let cast = CharacterCast(slug: "mara", name: "Mara", image: nil)
-        let carried = Draft(prompt: "On a rooftop", app: "image-to-video", cast: cast, model: "northlight/chat/gemma-3-27b").carriedOn
+        let carried = Draft(prompt: "On a rooftop", app: "image-to-video", cast: cast, model: "northlight/chat/gemma-3-27b").carriedOn(from: ComposerDefaults())
         #expect(carried.prompt.isEmpty)
         #expect(carried.cast == cast && carried.model == "northlight/chat/gemma-3-27b" && carried.app == "image-to-video")
-        #expect(Draft(app: "text-to-video").carriedOn.app == nil)
+        #expect(Draft(app: "text-to-video").carriedOn(from: ComposerDefaults()).app == nil)
+    }
+
+    @Test func aComposerStartsAtThePersonsShapeAndLength() throws {
+        var preferences = try fixture("get_preferences", as: Preferences.self)
+        preferences.defaultAspect = .v9x16
+        preferences.defaultDuration = 10
+        let mine = ComposerDefaults(preferences)
+        #expect(mine == ComposerDefaults(aspect: "9:16", durationSeconds: 10))
+        #expect(Draft(startingFrom: mine).aspect == "9:16")
+        #expect(Draft(startingFrom: mine).durationSeconds == 10)
+        // After a send the composer goes back to them, keeping who is cast and the model.
+        let sent = Draft(prompt: "Slower", aspect: "1:1", durationSeconds: 15, model: "auto-fast")
+        #expect(sent.carriedOn(from: mine) == Draft(aspect: "9:16", durationSeconds: 10, model: "auto-fast"))
+    }
+
+    @Test func aComposerStartsAtSixteenByNineAndFiveSecondsWithoutPreferences() throws {
+        #expect(ComposerDefaults() == ComposerDefaults(aspect: "16:9", durationSeconds: 5))
+        #expect(Draft(startingFrom: ComposerDefaults()) == Draft())
+        // A shape from a newer instance that this build doesn't know leaves the shape where it starts.
+        var preferences = try fixture("get_preferences", as: Preferences.self)
+        preferences.defaultAspect = .unknown
+        #expect(ComposerDefaults(preferences).aspect == "16:9")
+    }
+
+    @Test func aChangeOfDefaultsLeavesWhatThePersonChose() {
+        let old = ComposerDefaults()
+        let new = ComposerDefaults(aspect: "9:16", durationSeconds: 10)
+        var untouched = Draft(startingFrom: old)
+        untouched.take(new, replacing: old)
+        #expect(untouched.aspect == "9:16" && untouched.durationSeconds == 10)
+        var chosen = Draft(aspect: "1:1", durationSeconds: 15)
+        chosen.take(new, replacing: old)
+        #expect(chosen.aspect == "1:1" && chosen.durationSeconds == 15)
+    }
+
+    @Test func theStudioTakesTheDefaultsOnlyForAVideoThatListsThem() {
+        let mine = ComposerDefaults(aspect: "9:16", durationSeconds: 10)
+        let video = StudioStart.frame(video: true, aspects: ["16:9", "9:16", "1:1"], durations: [5, 10, 15], defaults: mine)
+        #expect(video.aspect == "9:16" && video.durationSeconds == 10)
+        let unlisted = StudioStart.frame(video: true, aspects: ["16:9", "1:1"], durations: [5, 15], defaults: mine)
+        #expect(unlisted.aspect == "16:9" && unlisted.durationSeconds == 5)
+        let picture = StudioStart.frame(video: false, aspects: ["1:1", "16:9", "9:16"], durations: nil, defaults: mine)
+        #expect(picture.aspect == "1:1" && picture.durationSeconds == nil)
     }
 
     @Test func menusAndTraysDecode() throws {

@@ -159,6 +159,11 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
     val entry by navigation.currentBackStackEntryAsState()
     val signedIn by account.signedIn.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { container.composer.load() }
+    // The person's default shape and length: read on signing in, and again after Settings, where they change.
+    val route = entry?.destination?.route
+    val inSettings = route?.startsWith("settings") == true
+    LaunchedEffect(signedIn, inSettings) { if (signedIn && !inSettings) container.composer.readDefaults() }
+    LaunchedEffect(Unit) { container.composer.defaults.collect { container.studio.take(it) } }
     LaunchedEffect(signedIn) {
         if (!signedIn) {
             container.composer.signedOut()
@@ -311,7 +316,7 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
                 }
                 composable("conversation/{id}") { entry ->
                     val id = entry.arguments?.getString("id").orEmpty()
-                    val model = viewModel<ConversationViewModel>(factory = viewModelFactory { initializer { ConversationViewModel(container.api, id, container.conversations[id], container.account.chats()) } })
+                    val model = viewModel<ConversationViewModel>(factory = viewModelFactory { initializer { ConversationViewModel(container.api, id, container.conversations[id], container.account.chats(), container.composer.defaults) } })
                     ConversationScreen(model, container.composer, description?.content?.characters == true, Modifier.sharedBounds(rememberSharedContentState("composer"), this, boundsTransform = { _, _ -> motion.layout() }), startNew = { navigation.popBackStack(Tab.Home.route, inclusive = false) }) {
                         navigation.popBackStack()
                     }

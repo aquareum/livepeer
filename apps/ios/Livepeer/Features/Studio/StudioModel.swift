@@ -66,6 +66,17 @@ final class StudioModel {
     var error: String?
     /// Goes up at sign-out: an answer to a question the last person asked is dropped.
     private var era = 0
+    /// The person's shape and length for a new video. A video draft still at the old ones follows a change.
+    var defaults = ComposerDefaults() {
+        didSet {
+            guard defaults != oldValue, var draft = drafts[.video], !draft.mode.isEmpty else { return }
+            let before = starting(for: .video, mode: draft.mode, from: oldValue)
+            let after = starting(for: .video, mode: draft.mode, from: defaults)
+            if draft.aspect == before.aspect { draft.aspect = after.aspect }
+            if draft.durationSeconds == before.durationSeconds { draft.durationSeconds = after.durationSeconds }
+            drafts[.video] = draft
+        }
+    }
     private let api: API
 
     init(api: API) { self.api = api }
@@ -299,12 +310,22 @@ final class StudioModel {
     private func fresh(for kind: MediaKind) -> StudioDraft {
         let medium = mediums.first { $0.kind == kind }
         let mode = medium?.modes.first
+        let start = starting(for: kind, mode: mode?.value, from: defaults)
         return StudioDraft(
             mode: mode?.value ?? "",
-            aspect: medium?.aspects?.first?.rawValue,
-            durationSeconds: mode?.durations?.first,
+            aspect: start.aspect,
+            durationSeconds: start.durationSeconds,
             resolution: medium?.resolutions?.first?.rawValue
         )
+    }
+
+    /// Where a draft's shape and length start. The person's defaults are about video, so only a video takes
+    /// them, and only where the medium lists that shape and the mode that length. Anything else starts at
+    /// the first on offer.
+    private func starting(for kind: MediaKind, mode value: String?, from defaults: ComposerDefaults) -> (aspect: String?, durationSeconds: Double?) {
+        let medium = mediums.first { $0.kind == kind }
+        let mode = medium?.modes.first { $0.value == value } ?? medium?.modes.first
+        return StudioStart.frame(video: kind == .video, aspects: medium?.aspects?.map(\.rawValue), durations: mode?.durations, defaults: defaults)
     }
 }
 
@@ -314,4 +335,14 @@ func shortfallWords(credits: Double?, cost: Int?) -> String {
     guard let credits, let cost, Double(cost) > credits else { return "Your credits can’t pay for this right now." }
     let held = Int(credits.rounded(.down))
     return "You have \(held == 1 ? "1 credit" : "\(held) credits"). This needs \(cost)."
+}
+
+/// The rule for where a studio draft starts, apart from the model so it can be checked on its own.
+enum StudioStart {
+    static func frame(video: Bool, aspects: [String]?, durations: [Double]?, defaults: ComposerDefaults) -> (aspect: String?, durationSeconds: Double?) {
+        (
+            aspect: video && aspects?.contains(defaults.aspect) == true ? defaults.aspect : aspects?.first,
+            durationSeconds: video && durations?.contains(defaults.durationSeconds) == true ? defaults.durationSeconds : durations?.first
+        )
+    }
 }

@@ -98,6 +98,9 @@ class ComposerSupport(private val api: Api, private val transport: ApiTransport)
     val uploading: StateFlow<Boolean> = _uploading
     /** Why the last file didn't arrive, in words for the user. */
     val uploadError: StateFlow<String?> = _uploadError
+    private val _defaults = MutableStateFlow(ComposerDefaults())
+    /** The shape and length a new video starts at: the person's own once the instance has answered. */
+    val defaults: StateFlow<ComposerDefaults> = _defaults
     /** A character waiting to be put in Home's composer, from "Cast in a scene" on their page. */
     val pendingCast = MutableStateFlow<Character?>(null)
 
@@ -113,6 +116,15 @@ class ComposerSupport(private val api: Api, private val transport: ApiTransport)
      */
     suspend fun checkChat() {
         runCatching { api.getChatAvailability() }.onSuccess { _chatUnavailable.value = !it.available }
+    }
+
+    /**
+     * Reads the person's default shape and length. Asked again each time the app comes to the front, since
+     * they may have changed them on another device. A guest has none, and an answer that doesn't arrive
+     * leaves things as they were.
+     */
+    suspend fun readDefaults() {
+        runCatching { api.getPreferences() }.onSuccess { _defaults.value = ComposerDefaults.from(it) }
     }
 
     /** The person's videos and pictures: something for the agent to watch, or to start a shot from. */
@@ -158,6 +170,7 @@ class ComposerSupport(private val api: Api, private val transport: ApiTransport)
     /** Forgets what belonged to the person who was signed in. */
     fun signedOut() {
         _uploadError.value = null
+        _defaults.value = ComposerDefaults()
         _library.value = Load.Idle
         _characters.value = Load.Idle
     }

@@ -130,9 +130,21 @@ struct MainTabs: View {
             tab = .studio
         }
         .task { await support.load() }
+        .task(id: account.signedIn) { if account.signedIn { await support.readDefaults() } }
+        .onChange(of: support.defaults, initial: true) { _, defaults in
+            home.defaults = defaults
+            studio.defaults = defaults
+        }
+        // Settings is where they change: read them again when it closes.
+        .onChange(of: settingsOpen) { _, open in
+            if !open, account.signedIn { Task { await support.readDefaults() } }
+        }
         // A language model may have gone, or come back, while the app was away.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await support.checkChat() } }
+            if phase == .active {
+                Task { await support.checkChat() }
+                if account.signedIn { Task { await support.readDefaults() } }
+            }
         }
         .onChange(of: account.signedIn) { _, signedIn in
             if !signedIn {

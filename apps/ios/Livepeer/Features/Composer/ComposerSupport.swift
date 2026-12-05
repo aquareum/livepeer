@@ -19,6 +19,8 @@ final class ComposerSupport {
     private(set) var uploading = false
     /// Why the last file didn't arrive, in words for the user.
     private(set) var uploadError: String?
+    /// The shape and length a new video starts at: the person's own once the instance has answered.
+    private(set) var defaults = ComposerDefaults()
     private let api: API
 
     init(api: API) { self.api = api }
@@ -35,6 +37,13 @@ final class ComposerSupport {
     /// come back; an answer that doesn't arrive leaves things as they were.
     func checkChat() async {
         if let chat = try? await api.getChatAvailability() { chatUnavailable = !chat.available }
+    }
+
+    /// Reads the person's default shape and length. Asked again each time the app comes forward, since they
+    /// may have changed them on another device. A guest has none, and an answer that doesn't arrive leaves
+    /// things as they were.
+    func readDefaults() async {
+        if let preferences = try? await api.getPreferences() { defaults = ComposerDefaults(preferences) }
     }
 
     /// The person's videos and pictures: something for the agent to watch, or to start a shot from.
@@ -86,6 +95,7 @@ final class ComposerSupport {
     /// Forgets what belonged to the person who was signed in.
     func signedOut() {
         uploadError = nil
+        defaults = ComposerDefaults()
         library = .idle
         characters = .idle
     }

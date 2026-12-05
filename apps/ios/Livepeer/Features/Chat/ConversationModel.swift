@@ -6,7 +6,7 @@ final class ConversationModel {
     let id: String
     /// Nil until the first read when opened from the history.
     private(set) var conversation: Conversation? {
-        didSet { if oldValue == nil, let conversation { draft = Self.carriedOn(conversation) } }
+        didSet { if oldValue == nil, let conversation { draft = carriedOn(conversation) } }
     }
     private(set) var generations: [String: Generation] = [:]
     /// How each capability reads where it did a piece of work, keyed by app.
@@ -18,6 +18,10 @@ final class ConversationModel {
     /// Set when the conversation is neither on the instance nor on this phone, with whether the instance keeps chats.
     private(set) var nowhere: Nowhere?
     var draft = Draft()
+    /// The person's shape and length. A composer they haven't moved off the old ones follows a change.
+    var defaults = ComposerDefaults() {
+        didSet { draft.take(defaults, replacing: oldValue) }
+    }
     private let api: API
     /// This phone's own copies, for the person and account the app is working in. Nil for a guest.
     private let chats: DeviceChats.Scope?
@@ -33,16 +37,19 @@ final class ConversationModel {
         self.chats = chats
         self.id = id
         self.conversation = conversation
-        if let conversation { draft = Self.carriedOn(conversation) }
+        if let conversation { draft = carriedOn(conversation) }
     }
 
     var messages: [Message] { conversation?.messages ?? [] }
 
     /// A conversation carries on as it was: the same model runs the agent, and a cast character stays cast
     /// so the next message can direct them further.
-    private static func carriedOn(_ conversation: Conversation) -> Draft {
-        guard case .user(let last) = conversation.messages.last(where: { if case .user = $0 { true } else { false } }) else { return Draft() }
-        return Draft(cast: last.cast, model: last.agentModel)
+    private func carriedOn(_ conversation: Conversation) -> Draft {
+        var draft = Draft(startingFrom: defaults)
+        guard case .user(let last) = conversation.messages.last(where: { if case .user = $0 { true } else { false } }) else { return draft }
+        draft.cast = last.cast
+        draft.model = last.agentModel
+        return draft
     }
 
     /// True while there is something to wait for: a turn in progress or a shot still rendering.
@@ -166,7 +173,7 @@ final class ConversationModel {
             let history = conversation.map { ChatHistory.json(ChatHistory.history(of: $0)) }
             let fresh = try await api.sendMessage(id: id, text: draft.text, app: draft.app, aspect: draft.isVideo ? draft.aspect : nil, durationSeconds: draft.isVideo ? draft.durationSeconds : nil, attachmentIds: draft.attachments.isEmpty ? nil : draft.attachments.map(\.id), agentModel: draft.model, characterSlug: draft.cast?.slug, history: history)
             conversation = conversation.map { ChatHistory.merge(local: $0, fromInstance: fresh) } ?? fresh
-            draft = draft.carriedOn
+            draft = draft.carriedOn(from: defaults)
         } catch {
             sendError = "That message didn’t send. Try again."
         }
