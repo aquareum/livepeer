@@ -1,6 +1,6 @@
 # Characters that are kept
 
-5 December 2026. A plan, waiting for the project owner's approval. Nothing here is built.
+Approved on 5 December 2026, C1 to C16 as recommended. What is built is recorded at the end.
 
 ## Why
 
@@ -301,6 +301,52 @@ To be added to `docs/engine-requests.md` when this is approved.
 - A question. Is a capability for a kept subject planned, where a runner is given a character's pictures
   once and asked for them by id afterwards? If it is, pictures would not need to leave the instance on every
   job.
+
+## Built so far
+
+**Slice 1, the record (5 December 2026).**
+
+- The `characters` table (migration `0016_characters`), `CharacterStore` with a Postgres and a memory
+  implementation held to one contract, and the rules in `packages/api-client/src/characters.ts`.
+- `listCharacters`, `getCharacter`, `createCharacter`, `updateCharacter` and `deleteCharacter` answer from the
+  instance's store on an instance that is not mock-only, and from the sample cast in mock-only mode.
+  `update_character` and `delete_character` are in the public API and generated for both phone apps.
+- The web has Edit and Delete on a person's own character, the "How they look" field, and the empty and full
+  states of the list (decisions 182 to 184 in `docs/design-proposals.md`).
+- Suspending a person holds their characters and resuming releases them, from the web console and from
+  `operator_set_user_status`. Deleting an account deletes its characters.
+- Moderation follows a kept character's maker by id. A block hides everything else they made, the Reports
+  queue names them from sign-in when it is read, and a deleted account's id is taken off both.
+- A kept character cast in a conversation is drawn from how they look. The model decides between a picture
+  and a video as for any message, and the look goes in front of what it wrote.
+
+Different from the plan as approved.
+
+- **`author`, `rating` and `chats` are an empty string and zeros, not absent.** A phone app built before this
+  reads them as required values and would fail on a missing one. The web and both phone apps now leave out
+  the "by" line when the author is empty.
+- **No `can_edit`.** `mine` already says it.
+- **The look is joined in code, after the language model has written the scene.** The model is not shown the
+  look. That keeps the look word for word the same from shot to shot.
+- **A character with no look is drawn from "Who they are",** cut to a look's length. A phone app can't set a
+  look until slice 5, and a character made there should still be castable.
+- **`character_slug` on `create_generation` waits for slice 3,** with the studio's cast control. In this
+  slice a character is cast through a conversation.
+- **Casting a character that is gone is refused with `not_available` (503) before the message is kept,** with
+  "That character isn't available any more, so nothing was sent or made." The composer does not yet clear
+  the chip by itself.
+- **`picture_ids` and `rights_confirmed_at` are not in the table yet.** They arrive with pictures in slice 2.
+
+Checked.
+
+- Tests for the rules, both stores, the five functions through the client, the operations, moderation by
+  maker, and the agent's request to a fake engine with a cast character.
+- On a local instance with its own database and no engine: a character was made through the API and the web,
+  changed, shared, read by a guest, and was still there after the server was stopped and started.
+- Not checked on the Railway instance, and no real job has been run with a cast character. Both wait for
+  this slice to be merged and for the owner's go-ahead on one picture (C16).
+- The phone apps were changed in three places each so an empty author reads properly. They were not built or
+  run here, so CI is the check.
 
 ## Sources
 

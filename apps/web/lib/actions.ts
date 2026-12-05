@@ -149,6 +149,21 @@ export async function createCharacterAction(input: CharacterInput): Promise<Char
   return data;
 }
 
+/** Changes one of the signed-in person's own characters (`update_character`). */
+export async function updateCharacterAction(slug: string, change: Partial<CharacterInput>): Promise<Character> {
+  const { data } = await (await client()).updateCharacter(slug, change);
+  if (!data) throw new Error("Character not found");
+  revalidatePath("/characters");
+  revalidatePath(`/characters/${slug}`);
+  return data;
+}
+
+/** Deletes one of the signed-in person's own characters (`delete_character`). */
+export async function deleteCharacterAction(slug: string): Promise<void> {
+  if (!(await (await client()).deleteCharacter(slug)).data) throw new Error("Character not found");
+  revalidatePath("/characters");
+}
+
 /** A shared character someone else made: what can be reported or blocked. */
 async function sharedCharacter(slug: string): Promise<{ userId: string; character: Character }> {
   const session = await getSession();

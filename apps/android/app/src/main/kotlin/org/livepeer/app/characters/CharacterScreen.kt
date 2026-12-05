@@ -121,7 +121,8 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
             BasicText(character.tagline, style = TypeSize.Lead.style().copy(color = palette.mutedForeground), modifier = Modifier.padding(top = 4.dp))
             // Wraps whole: the rating and chats move to their own line at large text instead of breaking up.
             FlowRow(Modifier.padding(top = 8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                BasicText("by ${character.author}", style = TypeSize.Caption.style(mono = true).copy(color = palette.subtleForeground))
+                // A kept character shows no maker: the instance has only their real name, which stays with sign-in.
+                if (character.author.isNotEmpty()) BasicText("by ${character.author}", style = TypeSize.Caption.style(mono = true).copy(color = palette.subtleForeground))
                 if (character.chats > 0) CharacterStats(character)
             }
             BasicText(character.description, style = TypeSize.Body.style().copy(color = palette.foreground), modifier = Modifier.padding(top = 16.dp))
@@ -149,7 +150,7 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
         AlertDialog(
             onDismissRequest = { confirmingBlock = false },
             title = { Text("Block ${character.name}?") },
-            text = { Text("You won't see ${character.name} or anything else by ${character.author} again.") },
+            text = { Text("You won't see ${character.name} or anything else by ${character.author.ifEmpty { "whoever made them" }} again.") },
             confirmButton = {
                 TextButton({
                     confirmingBlock = false

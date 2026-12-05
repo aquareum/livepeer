@@ -175,6 +175,7 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 | `character_reports` | `id`, `character_slug`, `character_name`, `author`, `reason`, `note` null, `state`, `reporter_id`, `created_at` | PK `id`; unique (`reporter_id`, `character_slug`) where `state = 'open'`; index (`state`, `created_at`) |
 | `character_blocks` | `user_id`, `character_slug`, `author` | PK (`user_id`, `character_slug`) |
 | `hidden_characters` | `character_slug`, `hidden_at` | PK `character_slug` |
+| `characters` | `id`, `slug`, `owner_id`, `workspace_id` null, `name`, `tagline`, `description`, `greeting`, `look`, `visibility`, `mature`, `held_at` null (set while the owner is suspended), `created_at`, `updated_at` | PK `id`; unique `slug`; (`owner_id`, `created_at`); (`visibility`, `created_at`). A character someone made (`docs/characters.md`, migration `0016_characters`, which also adds a nullable `author_id` to `character_reports` and `character_blocks`). The owner is an opaque id and no person's name is kept |
 
 **Alerts**
 

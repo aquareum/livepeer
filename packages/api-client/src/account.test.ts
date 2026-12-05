@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NotAllowed, createApiClient, createApiKeys, createMockProvider, memoryApiKeyStore } from "./index";
+import { NotAllowed, createApiClient, createApiKeys, createCharacters, createMockProvider, memoryApiKeyStore, memoryCharacterStore } from "./index";
 
 const client = () => createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Adam Soffer" } });
 
@@ -82,6 +82,67 @@ describe("characters", () => {
     expect(created).toMatchObject({ slug: "test-pilot", mine: true, author: "Adam Soffer" });
     expect((await api.listCharacters({ scope: "mine" })).data.map((entry) => entry.slug)).toContain("test-pilot");
     expect((await api.listCharacters({ scope: "public" })).data.map((entry) => entry.slug)).not.toContain("test-pilot");
+  });
+
+  it("changes and deletes a character made here, and never one of the sample cast", async () => {
+    const api = client();
+    const made = (await api.createCharacter({ name: "Quay Hand", tagline: "", description: "Works the docks.", greeting: "Mind the rope.", look: "A broad man in a wax jacket.", visibility: "private", mature: false })).data;
+    expect(made.look).toBe("A broad man in a wax jacket.");
+    expect((await api.updateCharacter(made.slug, { name: "Quay Master", look: "A broad man in a blue cap." })).data).toMatchObject({ slug: made.slug, name: "Quay Master", look: "A broad man in a blue cap.", greeting: "Mind the rope." });
+    expect((await api.updateCharacter("mara-the-director", { name: "Mine" })).data).toBeNull();
+    expect((await api.deleteCharacter("mara-the-director")).data).toBe(false);
+    expect((await api.deleteCharacter(made.slug)).data).toBe(true);
+    expect((await api.getCharacter(made.slug)).data).toBeNull();
+    // The sample cast says how each of them looks.
+    expect((await api.getCharacter("mara-the-director")).data?.look).toMatch(/silver hair/);
+  });
+});
+
+describe("characters an instance keeps", () => {
+  const adam = { id: "usr_real_adam", name: "Adam Soffer" };
+  const wren = { name: "Wren", tagline: "", description: "Rides the last tram.", greeting: "Where to?", look: "A wiry woman in a yellow rain cape.", visibility: "public" as const, mature: false };
+
+  it("reads and writes the instance's own records, with no sample cast and nobody's name", async () => {
+    const characters = createCharacters({ store: memoryCharacterStore() });
+    const api = createApiClient({ env: {}, provider: createMockProvider(), user: adam, characters });
+    expect(await api.listCharacters()).toEqual({ data: [], source: "live" });
+    const made = await api.createCharacter(wren);
+    expect(made).toMatchObject({ source: "live", data: { mine: true, author: "", look: wren.look } });
+    expect(JSON.stringify(made.data)).not.toContain("Adam");
+    expect((await api.updateCharacter(made.data.slug, { name: "Wren the Courier" })).data?.name).toBe("Wren the Courier");
+
+    const guest = createApiClient({ env: {}, provider: createMockProvider(), characters });
+    expect((await guest.getCharacter(made.data.slug)).data).toMatchObject({ name: "Wren the Courier", mine: false });
+    await expect(guest.createCharacter(wren)).rejects.toBeInstanceOf(NotAllowed);
+    await expect(guest.deleteCharacter(made.data.slug)).rejects.toBeInstanceOf(NotAllowed);
+
+    expect((await api.deleteCharacter(made.data.slug)).data).toBe(true);
+    expect((await guest.getCharacter(made.data.slug)).data).toBeNull();
+  });
+
+  it("holds a character made by someone who is suspended", async () => {
+    const characters = createCharacters({ store: memoryCharacterStore() });
+    const api = createApiClient({ env: {}, provider: createMockProvider(), user: adam, characters, charactersHeld: async () => true });
+    const made = (await api.createCharacter(wren)).data;
+    expect(await characters.get("usr_real_rae", made.slug)).toBeNull();
+    expect((await api.getCharacter(made.slug)).data?.slug).toBe(made.slug);
+  });
+
+  it("deletes a person's characters with their account", async () => {
+    const characters = createCharacters({ store: memoryCharacterStore() });
+    const api = createApiClient({ env: {}, provider: createMockProvider(), user: adam, characters });
+    const made = (await api.createCharacter(wren)).data;
+    await api.deleteAccount();
+    expect(await characters.get(null, made.slug)).toBeNull();
+  });
+
+  it("is the sample cast in mock-only mode, and puts nothing in the instance's store", async () => {
+    const store = memoryCharacterStore();
+    const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: adam, characters: createCharacters({ store }) });
+    const made = await api.createCharacter({ ...wren, name: "Mock Only Wren" });
+    expect(made.source).toBe("mock");
+    expect((await api.listCharacters({ scope: "public" })).data.map((entry) => entry.slug)).toContain("mara-the-director");
+    expect(await store.countForOwner(adam.id)).toBe(0);
   });
 });
 

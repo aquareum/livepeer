@@ -4,16 +4,23 @@ import type { CharacterInput } from "@livepeer/api-client/types";
 import { Button, Field, Input, Page, Row, Section, Switch, Textarea } from "@livepeer/ui";
 import { useState, type FormEvent } from "react";
 
+import { useLink } from "../shell/link";
+
 export interface CharacterFormProps {
   /** Whether the instance and this user allow adult content. */
   matureAllowed: boolean;
-  onCreate: (input: CharacterInput) => Promise<void>;
+  /** The character being changed. Without one the form makes a new character. */
+  editing?: CharacterInput & { name: string };
+  /** Where Cancel leads when a character is being changed. */
+  cancelHref?: string;
+  onSave: (input: CharacterInput) => Promise<void>;
 }
 
-const EMPTY: CharacterInput = { name: "", tagline: "", description: "", greeting: "", visibility: "private", mature: false };
+const EMPTY: Required<CharacterInput> = { name: "", tagline: "", description: "", greeting: "", look: "", visibility: "private", mature: false };
 
-export function CharacterForm({ matureAllowed, onCreate }: CharacterFormProps) {
-  const [value, setValue] = useState(EMPTY);
+export function CharacterForm({ matureAllowed, editing, cancelHref, onSave }: CharacterFormProps) {
+  const Link = useLink();
+  const [value, setValue] = useState<Required<CharacterInput>>({ ...EMPTY, ...editing, look: editing?.look ?? "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<CharacterInput>) => setValue((current) => ({ ...current, ...patch }));
@@ -25,7 +32,7 @@ export function CharacterForm({ matureAllowed, onCreate }: CharacterFormProps) {
     setSaving(true);
     setError(null);
     try {
-      await onCreate({ ...value, name: value.name.trim() });
+      await onSave({ ...value, name: value.name.trim() });
     } catch {
       setError("That didn't save. Try again.");
       setSaving(false);
@@ -33,7 +40,7 @@ export function CharacterForm({ matureAllowed, onCreate }: CharacterFormProps) {
   };
 
   return (
-    <Page title="New character" description="Who they are, how they look and move, and how they speak." width="narrow">
+    <Page title={editing ? `Edit ${editing.name}` : "New character"} description="How they look, who they are, and how they speak." width="narrow">
       <form onSubmit={submit} className="flex flex-col gap-5">
         <Field label="Name">
           <Input value={value.name} onChange={(event) => set({ name: event.target.value })} maxLength={40} placeholder="Mara" required />
@@ -41,7 +48,10 @@ export function CharacterForm({ matureAllowed, onCreate }: CharacterFormProps) {
         <Field label="One line about them" hint="Shown under their name.">
           <Input value={value.tagline} onChange={(event) => set({ tagline: event.target.value })} maxLength={80} placeholder="A film director who thinks in shots." />
         </Field>
-        <Field label="Who they are" hint="How they look, move and speak, and what they care about. Every scene and conversation keeps them in character from this.">
+        <Field label="How they look" hint="Face, hair, build and what they wear. This is what's drawn each time you cast them, so say what should stay the same from shot to shot.">
+          <Textarea rows={3} value={value.look} onChange={(event) => set({ look: event.target.value })} maxLength={400} placeholder="A woman in her fifties with cropped silver hair and round tortoiseshell glasses, in a charcoal work jacket." />
+        </Field>
+        <Field label="Who they are" hint="How they move and speak, and what they care about. With no look written above, they are drawn from this.">
           <Textarea rows={6} value={value.description} onChange={(event) => set({ description: event.target.value })} maxLength={2000} required />
         </Field>
         <Field label="How they open" hint="The first thing they say in a new conversation.">
@@ -58,9 +68,12 @@ export function CharacterForm({ matureAllowed, onCreate }: CharacterFormProps) {
           ) : null}
         </Section>
         {error ? <p role="alert" className="text-body text-destructive">{error}</p> : null}
-        <Button type="submit" variant="primary" size="lg" disabled={!valid || saving} className="self-start">
-          {saving ? "Saving…" : "Create character"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" size="lg" disabled={!valid || saving}>
+            {saving ? "Saving…" : editing ? "Save changes" : "Create character"}
+          </Button>
+          {editing && cancelHref ? <Button asChild size="lg"><Link href={cancelHref}>Cancel</Link></Button> : null}
+        </div>
       </form>
     </Page>
   );

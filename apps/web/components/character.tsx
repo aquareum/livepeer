@@ -4,7 +4,7 @@ import type { Character, CharacterInput } from "@livepeer/api-client";
 import { CallScreen, CharacterForm, CharacterScreen } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
-import { blockCharacterAction, createCharacterAction, createConversationAction, endCallAction, reportCharacterAction, startCallAction } from "@/lib/actions";
+import { blockCharacterAction, createCharacterAction, createConversationAction, deleteCharacterAction, endCallAction, reportCharacterAction, startCallAction, updateCharacterAction } from "@/lib/actions";
 
 export function CharacterDetail({ character, signedIn, instanceName }: { character: Character; signedIn: boolean; instanceName: string }) {
   const router = useRouter();
@@ -19,6 +19,13 @@ export function CharacterDetail({ character, signedIn, instanceName }: { charact
         },
         block: async () => {
           await blockCharacterAction(character.slug);
+          router.push("/characters");
+        },
+      }}
+      owner={{
+        editHref: `/characters/${character.slug}/edit`,
+        remove: async () => {
+          await deleteCharacterAction(character.slug);
           router.push("/characters");
         },
       }}
@@ -37,9 +44,26 @@ export function NewCharacter({ matureAllowed }: { matureAllowed: boolean }) {
   return (
     <CharacterForm
       matureAllowed={matureAllowed}
-      onCreate={async (input: CharacterInput) => {
+      onSave={async (input: CharacterInput) => {
         const character = await createCharacterAction(input);
         router.push(`/characters/${character.slug}`);
+      }}
+    />
+  );
+}
+
+export function EditCharacter({ character, matureAllowed }: { character: Character; matureAllowed: boolean }) {
+  const router = useRouter();
+  const page = `/characters/${character.slug}`;
+  return (
+    <CharacterForm
+      matureAllowed={matureAllowed || character.mature}
+      editing={{ name: character.name, tagline: character.tagline, description: character.description, greeting: character.greeting, look: character.look, visibility: character.visibility, mature: character.mature }}
+      cancelHref={page}
+      onSave={async (input: CharacterInput) => {
+        await updateCharacterAction(character.slug, input);
+        router.push(page);
+        router.refresh();
       }}
     />
   );

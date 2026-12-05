@@ -6,6 +6,7 @@ import { ArrowLeft, Clapperboard, Phone, Star, Video } from "lucide-react";
 import { useState } from "react";
 
 import { CharacterModeration, type CharacterModerationProps } from "./character-moderation";
+import { CharacterOwnerMenu, type CharacterOwnerMenuProps } from "./character-owner-menu";
 import { CharacterPortrait } from "./character-portrait";
 import { useLink } from "../shell/link";
 
@@ -18,9 +19,11 @@ export interface CharacterScreenProps {
   videoHref?: string;
   /** Report and Block, offered on someone else's character. */
   moderation?: Omit<CharacterModerationProps, "character">;
+  /** Edit and Delete, offered on the person's own character. */
+  owner?: Omit<CharacterOwnerMenuProps, "character">;
 }
 
-export function CharacterScreen({ character, onStartChat, callHref, videoHref, moderation }: CharacterScreenProps) {
+export function CharacterScreen({ character, onStartChat, callHref, videoHref, moderation, owner }: CharacterScreenProps) {
   const Link = useLink();
   const [message, setMessage] = useState("");
   const [starting, setStarting] = useState(false);
@@ -47,13 +50,17 @@ export function CharacterScreen({ character, onStartChat, callHref, videoHref, m
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-title font-semibold tracking-[-0.01em]">{character.name}</h1>
             {character.mature ? <Badge tone="warn">18+</Badge> : null}
+            {character.mine && character.visibility === "private" ? <Badge>Private</Badge> : null}
             {moderation && !character.mine ? <span className="ml-auto"><CharacterModeration character={character} {...moderation} /></span> : null}
+            {owner && character.mine ? <span className="ml-auto"><CharacterOwnerMenu character={character} {...owner} /></span> : null}
           </div>
           <p className="mt-1 text-lead text-muted-foreground">{character.tagline}</p>
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 font-mono text-[11px] text-subtle-foreground">
-            <span>by {character.author}</span>
-            {character.chats > 0 ? <span className="inline-flex items-center gap-1"><Star className="size-3" aria-hidden />{character.rating.toFixed(1)}</span> : null}
-          </p>
+          {character.author || character.chats > 0 ? (
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 font-mono text-[11px] text-subtle-foreground">
+              {character.author ? <span>by {character.author}</span> : null}
+              {character.chats > 0 ? <span className="inline-flex items-center gap-1"><Star className="size-3" aria-hidden />{character.rating.toFixed(1)}</span> : null}
+            </p>
+          ) : null}
           <p className="mt-4 max-w-[60ch] text-body text-foreground">{character.description}</p>
 
           {/* Casting comes first: characters are for putting on screen; talking to them is the second use. */}
@@ -66,7 +73,7 @@ export function CharacterScreen({ character, onStartChat, callHref, videoHref, m
                 </Link>
               </Button>
               <p className="mt-2 text-caption text-muted-foreground">
-                {character.image ? "Their portrait is the first frame, so they look like themselves in every shot." : "Describe a scene and they'll play it, in character."}
+                {character.image ? "Their portrait is the first frame, so they look like themselves in every shot." : "Describe a scene and they'll be drawn into it from how they look."}
               </p>
             </div>
           ) : null}

@@ -51,7 +51,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Library | Convert or export | Opens the capability's run screen → `runCapability` | Not on phones: it opens the Developers pages, which stay on the web |
 | Characters | List mine and shared, search | `listCharacters` (shared ones open to guests; nothing for adults only, taken down or blocked) | Built (slice 5) |
 | Characters | Open one | `getCharacter` | Built (slice 5) |
-| Characters | Create | `createCharacter` | Built (slice 5); always private-or-shared, never for adults only, on phones |
+| Characters | Create | `createCharacter` | Built (slice 5); always private-or-shared, never for adults only, on phones. "How they look" is on the web only for now |
+| Characters | Edit one of your own, rename it, share it or make it private | `updateCharacter` (`update_character`) | Not on phones yet (`docs/characters.md`, slice 5) |
+| Characters | Delete one of your own, confirmed in a sheet | `deleteCharacter` (`delete_character`) | Not on phones yet (`docs/characters.md`, slice 5) |
 | Characters | Start chatting | `createConversation` | Not on phones: conversations have no in-character mode yet, so the web's button starts an ordinary conversation (plan, slice 5) |
 | Characters | Report a shared character, with a reason | `report_character` (instance-owned, `apps/web/lib/moderation`); on the web `reportCharacterAction` | Built (slice 5) |
 | Characters | Block a shared character and its author | `block_character` (instance-owned); on the web `blockCharacterAction` | Built (slice 5) |
@@ -88,7 +90,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Chat, Home | Attach a video from the library | `listMedia`, then `createConversation` / `sendMessage` with `attachment_ids` | Built (slice 2) |
 | Chat, Home | Know before sending that chat has nobody to answer | `listAgentModels`, `listOfferings` | iOS and Android (4 December): `get_chat_availability`, the web's own rule (`chatUnavailable`), asked when the composer loads and when the app comes back to the front |
 | Chat, Home | Pick the model that runs the agent | `listAgentModels`, then `createConversation` / `sendMessage` with `agent_model` | Built (slice 2): `list_agent_model_menu`, the same rows as the web |
-| Chat, Home | Put a character in a video (cast picker in the composer) | `listCharacters` (own, then public; mature only if shown), then `createConversation` / `sendMessage` with `character_slug` | Built (slice 2); mature characters aren't listed on phones (section 12 of the plan) |
+| Chat, Home | Put a character in a video (cast picker in the composer). On an instance that keeps characters they are drawn from how they look, in a picture or a video as the agent decides | `listCharacters` (own, then public; mature only if shown), then `createConversation` / `sendMessage` with `character_slug` | Built (slice 2); mature characters aren't listed on phones (section 12 of the plan) |
 | Characters | Make a video with this character (opens Home with `?with=<slug>`) | `getCharacter`, then `createConversation` with `character_slug` | Built (slice 5): "Cast them in a scene" puts them in Home's composer |
 | Chat | Summarise, find moments, ask about a video | `sendMessage` (the agent calls a video understanding capability) | Built (slice 2) |
 | Chat | Open a found moment in the studio | Navigation with the moment as the prompt | Built (slice 3) |

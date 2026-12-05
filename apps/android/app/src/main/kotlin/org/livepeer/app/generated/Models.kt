@@ -186,6 +186,9 @@ data class Character(
     @SerialName("description") val description: String,
     /** How the character opens a conversation. */
     @SerialName("greeting") val greeting: String,
+    /** How they look, in words: what a model is told when it draws them. Empty falls back to the description. */
+    @SerialName("look") val look: String,
+    /** The handle it was shared under. Empty on an instance that keeps characters, where the maker isn't shown. */
     @SerialName("author") val author: String,
     @SerialName("visibility") val visibility: CharacterVisibility,
     @SerialName("mature") val mature: Boolean,

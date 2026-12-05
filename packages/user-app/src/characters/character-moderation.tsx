@@ -132,7 +132,7 @@ function BlockSheet({ open, onOpenChange, character, block }: { open: boolean; o
     }
   };
   return (
-    <Sheet open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setError(null); }} title={`Block ${character.name}?`} description={`You won't see ${character.name} or anything else by ${character.author} again.`}>
+    <Sheet open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setError(null); }} title={`Block ${character.name}?`} description={character.author ? `You won't see ${character.name} or anything else by ${character.author} again.` : `You won't see ${character.name} or anything else by whoever made them again.`}>
       {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
       <div className="flex gap-2">
         <Button className="flex-1" onClick={() => onOpenChange(false)}>Cancel</Button>

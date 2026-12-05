@@ -185,6 +185,9 @@ struct Character: Codable, Sendable, Hashable {
     var description: String
     /// How the character opens a conversation.
     var greeting: String
+    /// How they look, in words: what a model is told when it draws them. Empty falls back to the description.
+    var look: String
+    /// The handle it was shared under. Empty on an instance that keeps characters, where the maker isn't shown.
     var author: String
     var visibility: CharacterVisibility
     var mature: Bool

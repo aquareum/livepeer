@@ -51,7 +51,8 @@ const audit = auditLog(testAudit());
 const alerts: AlertsAccess = { offered: async () => true, accepts: () => true, reportFiled: vi.fn(), phoneAdded: vi.fn(), test: async () => "sent" };
 const holdApiKeys = vi.fn(async () => {});
 const forgetApiKeys = vi.fn(async () => {});
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, holdApiKeys, forgetApiKeys, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const holdCharacters = vi.fn(async () => {});
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -122,6 +123,7 @@ describe("public API operations", () => {
     expect(devices.revokeAll).toHaveBeenCalledWith("usr_demo_priya");
     // Their API keys stop with them, and come back when they are resumed.
     expect(holdApiKeys).toHaveBeenLastCalledWith("usr_demo_priya", true);
+    expect(holdCharacters).toHaveBeenLastCalledWith("usr_demo_priya", true);
     await run("operator_set_user_status", { id: "usr_demo_priya", status: "active" });
     expect(holdApiKeys).toHaveBeenLastCalledWith("usr_demo_priya", false);
     await run("operator_set_user_status", { id: "usr_demo_priya", status: "paused" });
@@ -291,7 +293,7 @@ describe("public API operations", () => {
   });
 
   it("keeps the apps' sign-in plumbing, account switching and uploads from a device away from agents", async () => {
-    expect(OPERATIONS.filter((operation) => operation.mcp === false).map((operation) => operation.name).sort()).toEqual(["complete_upload", "create_device_session", "create_operator_challenge", "create_operator_device_session", "delete_account", "delete_operator_device_session", "end_device_session", "request_upload", "switch_account", "unlock_operator_device_session"]);
+    expect(OPERATIONS.filter((operation) => operation.mcp === false).map((operation) => operation.name).sort()).toEqual(["complete_upload", "create_device_session", "create_operator_challenge", "create_operator_device_session", "delete_account", "delete_character", "delete_operator_device_session", "end_device_session", "request_upload", "switch_account", "unlock_operator_device_session"]);
   });
 
   it("says where to send a file, and refuses one it can't take with a reason a client can act on", async () => {
@@ -495,6 +497,19 @@ describe("public API operations", () => {
     await expect(create.run(base, { name: "A".repeat(41), description: "x", greeting: "y" })).rejects.toMatchObject({ status: 400 });
     const made = await create.run(base, { name: "Wren", description: "A sound recordist who hears everything.", greeting: "Quiet on set.", visibility: "public", mature: true });
     expect(made).toMatchObject({ name: "Wren", visibility: "public", mature: false, mine: true });
+  });
+  it("changes and deletes a person's own character, and says how they look", async () => {
+    const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run(base, input);
+    const made = (await run("create_character", { name: "Sable", description: "A stunt rider.", greeting: "Helmet on.", look: "  A tall rider in scuffed red leathers. " })) as { slug: string; look: string };
+    expect(made.look).toBe("A tall rider in scuffed red leathers.");
+    expect(await run("update_character", { slug: made.slug, name: "Sable Reyes", visibility: "public" })).toMatchObject({ slug: made.slug, name: "Sable Reyes", visibility: "public", look: made.look });
+    await expect(run("update_character", { slug: made.slug, look: "x".repeat(401) })).rejects.toMatchObject({ status: 400 });
+    // Someone else's, and one that isn't there, are both nothing to change.
+    await expect(run("update_character", { slug: "lumen", name: "Mine" })).rejects.toMatchObject({ status: 404 });
+    await expect(run("delete_character", { slug: "lumen" })).rejects.toMatchObject({ status: 404 });
+    expect(await run("delete_character", { slug: made.slug })).toEqual({ deleted: true });
+    await expect(run("get_character", { slug: made.slug })).rejects.toMatchObject({ status: 404 });
+    expect(OPERATIONS.find((operation) => operation.name === "delete_character")).toMatchObject({ method: "DELETE", mcp: false });
   });
   it("keeps adult content off phones, and deletes an account with everything the instance holds for it", async () => {
     const run = (name: string, input: Record<string, unknown>, account: Account | null = adam) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, account }, input);

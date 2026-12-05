@@ -18,7 +18,7 @@ Status: **built** = exists today, otherwise the slice that builds it.
 | `/characters` | My characters + public characters | `/character-chat` | Shown only when the instance enables characters. | d |
 | `/characters/browse` | Public list: search, sort, filters | `/character-chat/public` | Mature filter follows instance + user settings. | d |
 | `/characters/[slug]` | Character detail, start chat | `/c/:slug` | Adds **Call** (voice or video), mocked. | d, e |
-| `/characters/new`, `/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | — | d |
+| `/characters/new`, `/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
 | `/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
 | `/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in studio / chat). | d, e |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |

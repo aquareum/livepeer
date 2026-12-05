@@ -160,12 +160,20 @@ class Api(private val transport: ApiTransport) {
         transport.send(ListSerializer(Character.serializer()), "GET", "/characters", query = mapOf("query" to query?.let { JsonPrimitive(it) }), body = null)
 
     /** Create a character to cast in scenes. It is private unless shared with everyone on the instance. */
-    suspend fun createCharacter(name: String, description: String, greeting: String, tagline: String? = null, visibility: String? = null): Character =
-        transport.send(Character.serializer(), "POST", "/characters", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name), "description" to JsonPrimitive(description), "greeting" to JsonPrimitive(greeting), "tagline" to tagline?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }))
+    suspend fun createCharacter(name: String, description: String, greeting: String, tagline: String? = null, look: String? = null, visibility: String? = null): Character =
+        transport.send(Character.serializer(), "POST", "/characters", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name), "description" to JsonPrimitive(description), "greeting" to JsonPrimitive(greeting), "tagline" to tagline?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }))
 
     /** One character: who they are, how they open and who made them. Open to guests. */
     suspend fun getCharacter(slug: String): Character =
         transport.send(Character.serializer(), "GET", "/characters/${ApiTransport.escape(slug)}", query = emptyMap(), body = null)
+
+    /** Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working. */
+    suspend fun updateCharacter(slug: String, name: String? = null, tagline: String? = null, description: String? = null, greeting: String? = null, look: String? = null, visibility: String? = null): Character =
+        transport.send(Character.serializer(), "PATCH", "/characters/${ApiTransport.escape(slug)}", query = emptyMap(), body = mapOf("name" to name?.let { JsonPrimitive(it) }, "tagline" to tagline?.let { JsonPrimitive(it) }, "description" to description?.let { JsonPrimitive(it) }, "greeting" to greeting?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }))
+
+    /** Delete one of the person's own characters. What was made with it stays in the library. This can't be undone. */
+    suspend fun deleteCharacter(slug: String): Deleted =
+        transport.send(Deleted.serializer(), "DELETE", "/characters/${ApiTransport.escape(slug)}", query = emptyMap(), body = null)
 
     /** Report a shared character to the instance's operator, with a reason. */
     suspend fun reportCharacter(slug: String, reason: String, note: String? = null): CharacterReport =

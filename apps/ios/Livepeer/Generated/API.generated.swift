@@ -200,14 +200,24 @@ struct API: Sendable {
     }
 
     /// Create a character to cast in scenes. It is private unless shared with everyone on the instance.
-    func createCharacter(name: String, description: String, greeting: String, tagline: String? = nil, visibility: String? = nil) async throws -> Character {
-        try await transport.send("POST", "/characters", query: [:], body: ["name": .string(name), "description": .string(description), "greeting": .string(greeting), "tagline": tagline.map { .string($0) }, "visibility": visibility.map { .string($0) }])
+    func createCharacter(name: String, description: String, greeting: String, tagline: String? = nil, look: String? = nil, visibility: String? = nil) async throws -> Character {
+        try await transport.send("POST", "/characters", query: [:], body: ["name": .string(name), "description": .string(description), "greeting": .string(greeting), "tagline": tagline.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }])
     }
 
     /// One character: who they are, how they open and who made them.
     /// Open to guests.
     func getCharacter(slug: String) async throws -> Character {
         try await transport.send("GET", "/characters/\(APITransport.escape(slug))", query: [:], body: nil)
+    }
+
+    /// Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working.
+    func updateCharacter(slug: String, name: String? = nil, tagline: String? = nil, description: String? = nil, greeting: String? = nil, look: String? = nil, visibility: String? = nil) async throws -> Character {
+        try await transport.send("PATCH", "/characters/\(APITransport.escape(slug))", query: [:], body: ["name": name.map { .string($0) }, "tagline": tagline.map { .string($0) }, "description": description.map { .string($0) }, "greeting": greeting.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }])
+    }
+
+    /// Delete one of the person's own characters. What was made with it stays in the library. This can't be undone.
+    func deleteCharacter(slug: String) async throws -> Deleted {
+        try await transport.send("DELETE", "/characters/\(APITransport.escape(slug))", query: [:], body: nil)
     }
 
     /// Report a shared character to the instance's operator, with a reason.

@@ -7,10 +7,12 @@ import { isCapabilityEnabled } from "@livepeer/config";
 
 import { apiKeys, suspended } from "./api-keys";
 import { getSession } from "./auth/session";
+import { characters } from "./characters";
 import { conversationStore } from "./conversations";
 import { env } from "./env";
 import { instance } from "./instance";
 import { instanceMedia } from "./media";
+import { moderation } from "./moderation";
 import { generationStore } from "./generations";
 import { describeApps, describeProfile } from "./models";
 
@@ -63,6 +65,7 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
   const conversations = conversationStore();
   const generations = generationStore();
   const keys = apiKeys();
+  const kept = characters();
   return createApiClient({
     ...(url ? { engine: { url } } : {}),
     // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
@@ -76,6 +79,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     ...(generations ? { generations } : {}),
     // The keys people make are kept in the instance's database, and checked there.
     ...(keys ? { apiKeys: keys, apiKeysHeld: () => (user ? suspended(user.id) : Promise.resolve(false)), apiKeyId } : {}),
+    // The characters people make are kept in the instance's database too. One the operator took down is cast by nobody but its owner.
+    ...(kept ? { characters: kept, charactersHeld: () => (user ? suspended(user.id) : Promise.resolve(false)), charactersTakenDown: () => moderation().takenDown() } : {}),
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     ...(scope === "offered" ? { offers: (app: string) => isCapabilityEnabled(app, config.capabilities) } : {}),
     ...(user ? { user } : {}),

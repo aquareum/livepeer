@@ -1,3 +1,4 @@
+import { MAX_CHARACTERS } from "@livepeer/api-client";
 import { CharactersScreen, DataSourceBadge } from "@livepeer/user-app";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -24,7 +25,7 @@ export default async function CharactersPage() {
   return (
     <>
       {/* A guest has no characters of their own; they see the public ones. */}
-      <CharactersScreen mine={signedIn ? mine.data.filter(visible) : []} publicCharacters={shared.data.filter((entry) => visible(entry) && (!signedIn || !entry.mine))} />
+      <CharactersScreen mine={signedIn ? mine.data.filter(visible) : []} publicCharacters={shared.data.filter((entry) => visible(entry) && (!signedIn || !entry.mine))} {...(mine.source === "live" && mine.data.length >= MAX_CHARACTERS ? { full: MAX_CHARACTERS } : {})} />
       {isDev ? <DataSourceBadge sources={[{ name: "listCharacters", source: mine.source }]} /> : null}
     </>
   );

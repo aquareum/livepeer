@@ -88,7 +88,9 @@ class CharactersModel(private val api: Api) {
 
     /** Blocks a character. It, and everything else by its author, leaves the list at once. */
     suspend fun block(character: Character): Boolean = attempt { api.blockCharacter(character.slug) }.also { blocked ->
-        if (blocked) _state.update { state -> state.copy(all = state.all.filter { it.mine || (it.slug != character.slug && it.author != character.author) }) }
+        // An empty author names nobody: the instance knows who made it, so the list is read again.
+        if (blocked) _state.update { state -> state.copy(all = state.all.filter { it.mine || (it.slug != character.slug && (character.author.isEmpty() || it.author != character.author)) }) }
+        if (blocked && character.author.isEmpty()) load()
     }
 
     /** Forgets the person's own characters once they sign out. */

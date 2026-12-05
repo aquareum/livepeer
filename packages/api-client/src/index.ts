@@ -4,7 +4,8 @@ import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model
 import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { runCapabilityLive } from "./live/run-capability";
 import { createStoredKey, listStoredKeys, readStoredPreferences, revokeStoredKey, runStoredCapability, updateStoredPreferences, verifyStoredKey } from "./mock/account";
-import { createStoredCharacter, listStoredCharacters, readStoredCharacter, type CharacterFilter } from "./mock/characters";
+import { type Characters } from "./characters";
+import { createStoredCharacter, deleteStoredCharacter, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
   createStoredConversation,
   deleteStoredConversation,
@@ -117,6 +118,7 @@ export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, 
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
+export { CHARACTER_LIMITS, CharacterRefused, MAX_CHARACTERS, castPrompt, createCharacters, lookOf, memoryCharacterStore, type CharacterChange, type CharacterRecord, type CharacterRefusal, type CharacterStore, type Characters, type CharactersOptions } from "./characters";
 export type { MediaFilter } from "./mock/library";
 export { APP_INPUTS, InputRefused, madeFrom, resolveInputs, stillFrom } from "./generation-inputs";
 export { createLiveGenerations, type LiveGenerations } from "./generation/live";
@@ -248,6 +250,10 @@ export interface ApiClient {
   listCharacters(filter?: CharacterFilter): Promise<Sourced<Character[]>>;
   getCharacter(slug: string): Promise<Sourced<Character | null>>;
   createCharacter(input: CharacterInput): Promise<Sourced<Character>>;
+  /** Changes one of the person's own characters. Null when it isn't theirs. Its slug never changes. */
+  updateCharacter(slug: string, change: Partial<CharacterInput>): Promise<Sourced<Character | null>>;
+  /** Deletes one of the person's own characters. What was made with it stays in the library. */
+  deleteCharacter(slug: string): Promise<Sourced<boolean>>;
 
   getCreditBalance(): Promise<Sourced<CreditBalance>>;
   getAccount(): Promise<Sourced<PlanAndCredits>>;
@@ -335,6 +341,15 @@ export interface ApiClientOptions {
   apiKeysHeld?: () => Promise<boolean>;
   /** The API key the caller is, when it is one. Kept on each generation it starts. */
   apiKeyId?: string | null;
+  /**
+   * Where the instance keeps the characters people make (`docs/characters.md`). With it the character
+   * functions read and write real records. Without it, and always in mock-only mode, they are the mock's.
+   */
+  characters?: Characters;
+  /** Whether the person is suspended right now, asked when they make a character: one made then is held with the rest. */
+  charactersHeld?: () => Promise<boolean>;
+  /** The slugs of the characters the operator took down, which nobody but their owner may cast. */
+  charactersTakenDown?: () => Promise<string[]>;
   provider?: PaymentProvider;
   pricing?: MarkupRule;
   /**
@@ -438,6 +453,26 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   /** The instance's own keys. Null in mock-only mode, where keys are the mock's and nothing is kept. */
   const keys = isMockOnly(env) ? null : (options.apiKeys ?? null);
+  /** The instance's own characters. Null in mock-only mode, where they are the mock's and nothing is kept. */
+  const kept = isMockOnly(env) ? null : (options.characters ?? null);
+  /** Who is looking at characters: a person, or a guest, who sees what was shared. */
+  const viewer = options.user ? user.id : null;
+  /** Whose character a call makes or changes. A character is a person's, so a caller who is nobody has none. */
+  const characterOwner = (): string => {
+    if (!options.user) throw new NotAllowed("Sign in to make a character.");
+    return user.id;
+  };
+  /**
+   * The kept character a message casts. Refused when it can't be cast any more: it was deleted, made
+   * private, its owner is suspended, or the operator took it down and the caller isn't its owner.
+   */
+  const castOf = async (slug: string | undefined): Promise<Character | null> => {
+    if (!kept || !slug) return null;
+    const character = await kept.get(viewer, slug);
+    const taken = character && !character.mine ? ((await options.charactersTakenDown?.()) ?? []).includes(slug) : false;
+    if (!character || taken) throw new NotAvailable("characters", "That character isn't available any more, so nothing was sent or made.");
+    return character;
+  };
   /** Whose keys a call is about. A key is a person's, so a caller who is nobody has none. */
   const keyOwner = (): string => {
     if (!options.user) throw new NotAllowed("Sign in to make and see API keys.");
@@ -536,6 +571,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   /** How a message is decided: by the live model when there is one to ask, otherwise by the mock agent. */
   const agentFor = async (input: SendMessageInput): Promise<AgentOptions> => {
+    // A kept character is cast in words: its look goes in front of what the model is asked for.
+    const cast = kept ? { cast: await castOf(input.character_slug) } : {};
+    return { ...(await agentWith(input)), ...cast };
+  };
+  const agentWith = async (input: SendMessageInput): Promise<AgentOptions> => {
     const asking = agentEngine();
     // With no key to ask with on the network, nothing is made and nothing is made up.
     if (!asking && onTheNetwork) return { can: { image: false, video: false, film: false, animate: false, watch: false } };
@@ -899,16 +939,29 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async listCharacters(filter) {
+      if (kept) return { data: await kept.list(viewer, filter), source: "live" };
       await latency(120, 260);
       return mock(listStoredCharacters(filter, workspaceId));
     },
     async getCharacter(slug) {
+      if (kept) return { data: await kept.get(viewer, slug), source: "live" };
       await latency(80, 160);
       return mock(readStoredCharacter(slug, workspaceId));
     },
     async createCharacter(input) {
+      if (kept) return { data: await kept.create(characterOwner(), input, { held: (await options.charactersHeld?.()) ?? false }), source: "live" };
       await latency(200, 380);
       return mock(createStoredCharacter(input, user.name, workspaceId));
+    },
+    async updateCharacter(slug, change) {
+      if (kept) return { data: await kept.update(characterOwner(), slug, change), source: "live" };
+      await latency(200, 380);
+      return mock(updateStoredCharacter(slug, change, workspaceId));
+    },
+    async deleteCharacter(slug) {
+      if (kept) return { data: await kept.remove(characterOwner(), slug), source: "live" };
+      await latency(120, 240);
+      return mock(deleteStoredCharacter(slug, workspaceId));
     },
 
     async getCreditBalance() {
@@ -1023,6 +1076,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (options.user) {
         await options.generations?.forget(user.id);
         await media.forget(user.id);
+        await kept?.forget(user.id);
       }
       return mock(true);
     },
