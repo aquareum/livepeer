@@ -29,7 +29,7 @@ struct API: Sendable {
         try await transport.send("GET", "/me", query: [:], body: nil)
     }
 
-    /// Delete the signed-in person's account, on their own request: their phones are signed out and their blocks forgotten. This can't be undone.
+    /// Delete the signed-in person's account, on their own request: their phones are signed out, and their blocks and API keys forgotten. This can't be undone.
     func deleteAccount() async throws -> Deleted {
         try await transport.send("DELETE", "/me", query: [:], body: nil)
     }

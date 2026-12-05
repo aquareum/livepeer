@@ -68,7 +68,7 @@ class OperatorApi(private val transport: OperatorTransport) {
     suspend fun operatorListUsers(query: String? = null): List<KnownActor> =
         transport.send(ListSerializer(KnownActor.serializer()), "GET", "/operator/users", query = mapOf("query" to query?.let { JsonPrimitive(it) }), body = null, proof = null)
 
-    /** Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, and ends any console session they have on a phone. Needs its own proof: a nonce for exactly this input, signed after a face or fingerprint. */
+    /** Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, ends any console session they have on a phone, and stops their API keys until they are resumed. Needs its own proof: a nonce for exactly this input, signed after a face or fingerprint. */
     suspend fun operatorSetUserStatus(id: String, status: String, proof: OperatorProof): Done =
         transport.send(Done.serializer(), "POST", "/operator/users/${ApiTransport.escape(id)}/status", query = emptyMap(), body = mapOf("status" to JsonPrimitive(status)), proof = proof)
 
