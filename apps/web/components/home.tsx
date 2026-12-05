@@ -1,7 +1,7 @@
 "use client";
 
 import type { AgentModel, CharacterCast, Offering, PromptStarter } from "@livepeer/api-client";
-import { HomeScreen, messageFrom } from "@livepeer/user-app";
+import { HomeScreen, messageFrom, type ComposerDefaults } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
 import { createConversationAction, listCastableCharactersAction, listMediaAction } from "@/lib/actions";
@@ -17,6 +17,8 @@ export interface HomeProps {
   characters: boolean;
   /** A character put on screen from their page. */
   cast: CharacterCast | null;
+  /** The shape and length the composer starts at, and what Enter does. */
+  defaults: ComposerDefaults;
   backdrop: { video: string | null; poster: string | null; image: string | null; aurora: boolean };
 }
 

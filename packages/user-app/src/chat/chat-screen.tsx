@@ -4,6 +4,7 @@ import type { AgentModel, AppModel, Character, CharacterCast, Conversation, Gene
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Composer, messageFrom, type ComposerValue } from "../home/composer";
+import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "../home/composer-defaults";
 import { AgentTurn } from "./agent-turn";
 import { historyOf, mergeConversation } from "./chat-history";
 import { keepChat } from "./device-chats";
@@ -34,6 +35,8 @@ export interface ChatScreenProps {
   deviceAccount?: string;
   /** Generations this device kept with the conversation, shown without asking the instance again. */
   initialGenerations?: Record<string, Generation>;
+  /** The shape and length the composer starts at, and what Enter does. The person's own, when they have any. */
+  defaults?: ComposerDefaults;
 }
 
 const POLL_MS = 700;
@@ -50,9 +53,8 @@ function CastLabel({ cast }: { cast: CharacterCast }) {
     </span>
   );
 }
-const EMPTY: ComposerValue = { attachments: [], cast: null, prompt: "", app: null, model: null, aspect: "16:9", durationSeconds: 5 };
-
-export function ChatScreen({ conversation: initial, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations }: ChatScreenProps) {
+export function ChatScreen({ conversation: initial, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations, defaults = COMPOSER_DEFAULTS }: ChatScreenProps) {
+  const [empty] = useState(() => emptyComposer(defaults));
   const [conversation, setConversation] = useState(initial);
   // Steps name the model that did each piece of work, the agent's own model included.
   const stepModels = useMemo<AppModel[]>(
@@ -66,7 +68,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
   // cast so the next message can direct them further.
   const [value, setValue] = useState<ComposerValue>(() => {
     const last = initial.messages.findLast((message) => message.role === "user");
-    return last?.role === "user" ? { ...EMPTY, cast: last.cast, model: last.agent_model } : EMPTY;
+    return last?.role === "user" ? { ...empty, cast: last.cast, model: last.agent_model } : empty;
   });
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -199,7 +201,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
             {error}
           </p>
         ) : null}
-        <Composer value={value} onChange={setValue} onSubmit={submit} offerings={offerings} agentModels={agentModels} chatUnavailable={chatUnavailable} placeholder="Ask for a change, or describe the next shot…" compact loadLibrary={loadLibrary} upload={upload} {...(loadCharacters ? { loadCharacters } : {})} />
+        <Composer value={value} onChange={setValue} onSubmit={submit} offerings={offerings} agentModels={agentModels} chatUnavailable={chatUnavailable} placeholder="Ask for a change, or describe the next shot…" compact enterSends={defaults.enterSends} loadLibrary={loadLibrary} upload={upload} {...(loadCharacters ? { loadCharacters } : {})} />
       </div>
     </div>
   );

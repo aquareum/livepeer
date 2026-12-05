@@ -55,26 +55,26 @@ export function GeneralSettings({ initial, adultContentOffered, update }: Genera
         </Row>
       </Section>
 
-      <Section title="Chat">
+      <Section title="Composer" description="What a new request starts from, on every device you sign in on.">
         {toggle("enterSends", "Enter sends the message", "Off, Enter adds a line and ⌘Enter sends.")}
-      </Section>
-
-      <Section title="Generating">
-        {toggle("confirmBeforeSpending", "Ask before spending credits in chat", "The agent shows the cost and waits for you before it generates video.")}
-        <Row label="Default shape">
+        <Row label="Default shape" hint="The shape a new video starts at.">
           {PREFERENCE_ASPECTS.map((aspect) => (
             <Chip key={aspect} className="font-mono" selected={preferences.defaultAspect === aspect} aria-pressed={preferences.defaultAspect === aspect} onClick={() => save({ defaultAspect: aspect })}>
               {aspect}
             </Chip>
           ))}
         </Row>
-        <Row label="Default length">
+        <Row label="Default length" hint="How long a new video starts at.">
           {PREFERENCE_DURATIONS.map((seconds) => (
             <Chip key={seconds} className="font-mono" selected={preferences.defaultDuration === seconds} aria-pressed={preferences.defaultDuration === seconds} onClick={() => save({ defaultDuration: seconds })}>
               {seconds}s
             </Chip>
           ))}
         </Row>
+      </Section>
+
+      <Section title="Generating">
+        {toggle("confirmBeforeSpending", "Ask before spending credits in chat", "The agent shows the cost and waits for you before it generates video.")}
       </Section>
 
       {adultContentOffered ? (

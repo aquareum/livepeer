@@ -49,6 +49,25 @@ export interface MediumSpec {
 const frame: SlotSpec = { role: "first_frame", label: "First frame", icon: ImagePlus, accepts: ["image"] };
 const reference: SlotSpec = { role: "reference", label: "Reference", icon: Images, accepts: ["image"], compact: true };
 
+/** The shape and length a person likes a new video to start at. */
+export interface StudioDefaults {
+  aspect: "16:9" | "9:16" | "1:1";
+  durationSeconds: number;
+}
+
+/**
+ * What a draft starts at. A person's default shape and length are about video, so only the video studio takes
+ * them, and only where the medium lists that shape and the mode that length. Anything else starts at the
+ * first the medium offers: a picture square, music at its shortest.
+ */
+export function startingFrame(medium: Medium, spec: Pick<MediumSpec, "aspects">, mode: Pick<ModeSpec, "durations">, defaults: StudioDefaults | null): { aspect: StudioDefaults["aspect"]; durationSeconds: number | null } {
+  const mine = medium === "video" ? defaults : null;
+  return {
+    aspect: mine && spec.aspects?.includes(mine.aspect) ? mine.aspect : (spec.aspects?.[0] ?? "16:9"),
+    durationSeconds: mine && mode.durations?.includes(mine.durationSeconds) ? mine.durationSeconds : (mode.durations?.[0] ?? null),
+  };
+}
+
 export const MEDIUMS: Record<Medium, MediumSpec> = {
   video: {
     label: "Video",

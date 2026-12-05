@@ -12,6 +12,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Home | Load capability list for the picker | `listOfferings` | Not on mobile: the agent picks; casting reads `list_capability_labels` to know image to video is on offer |
 | Home | Load starting points | `listPromptStarters` | Built (iOS sample) |
 | (none yet) | Load example gallery: off Home on every client (decision 105), kept for a planned discovery view | `listShowcase` | Not on mobile (decisions 102 and 104) |
+| Home, Chat, Studio | Open a composer at the person's default shape and length, with their choice of what Enter does | `getPreferences` | Web built (`docs/preferences.md`, slice 3); phones start at 16:9 and 5 s until slice 4 |
 | Home | Send a request | `createConversation` | Built (iOS sample) |
 | Home, Chat | Upload a photo or video from the device and attach it (the plus button; the file goes to the library first) | `requestUpload`, the file straight to the signed address it answers with, then `completeUpload` | Built on iOS and Android (decision 106): the system photo picker |
 | Home | Attach or cast as a guest (the buttons are shown; using one asks to sign in) | none until signed in | Built on iOS and Android |

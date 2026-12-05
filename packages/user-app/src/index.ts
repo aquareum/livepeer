@@ -5,6 +5,7 @@ export { CreditsProvider, useCredits } from "./shell/credits";
 export { DataSourceBadge, type DataSourceBadgeProps } from "./shell/data-source-badge";
 export { HomeScreen, type HomeScreenProps } from "./home/home-screen";
 export { messageFrom, type ComposerValue } from "./home/composer";
+export { COMPOSER_DEFAULTS, composerDefaults, type ComposerDefaults } from "./home/composer-defaults";
 export { StudioScreen, type StudioScreenProps } from "./studio/studio-screen";
 export { ChatScreen, type ChatScreenProps } from "./chat/chat-screen";
 export { mergeConversation, mergeRecents } from "./chat/chat-history";

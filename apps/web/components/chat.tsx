@@ -2,7 +2,7 @@
 
 import type { AgentModel, AppModel, Conversation, Generation, Offering } from "@livepeer/api-client";
 import { Button, EmptyState } from "@livepeer/ui";
-import { ChatScreen, mergeConversation, readChat } from "@livepeer/user-app";
+import { ChatScreen, mergeConversation, readChat, type ComposerDefaults } from "@livepeer/user-app";
 import { MessageSquareDashed } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,9 +21,11 @@ interface ChatProps {
   deviceAccount: string;
   /** Whether the instance keeps conversations (`privacy.retainChats`), which changes why one can be missing. */
   instanceKeepsChats: boolean;
+  /** The shape and length the composer starts at, and what Enter does. */
+  defaults: ComposerDefaults;
 }
 
-function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, deviceAccount }: Omit<ChatProps, "instanceKeepsChats"> & { conversation: Conversation; generations?: Record<string, Generation> }) {
+function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, deviceAccount, defaults }: Omit<ChatProps, "instanceKeepsChats"> & { conversation: Conversation; generations?: Record<string, Generation> }) {
   const router = useRouter();
   return (
     <ChatScreen
@@ -39,6 +41,7 @@ function Screen({ conversation, generations, offerings, agentModels, chatUnavail
       loadLibrary={listMediaAction}
       upload={uploadFile}
       deviceAccount={deviceAccount}
+      defaults={defaults}
       {...(generations ? { initialGenerations: generations } : {})}
       {...(characters ? { loadCharacters: listCastableCharactersAction } : {})}
       onOpenMoment={(moment) =>
