@@ -394,6 +394,32 @@ Checked.
 - The phone apps changed in one line each, so a character with its own pictures is not described as starting
   from its portrait. They were not built or run here, so CI is the check.
 
+**Slice 5, phones (5 December 2026).** Slices 3 and 4 are parked, so this came first.
+
+- iOS, then Android. New and Edit are one form on each phone, with "How they look" and the four picture
+  slots of the web (decisions 191 to 193). A slot opens a tray to upload from the phone with
+  `purpose: character` or to pick from the library. The rights switch shows with the first picture.
+- Your own character has a Private badge until it is shared, and Edit and Delete… in its menu. Delete asks
+  first.
+- A refusal from one of the section 7 rules is shown in its own words above the form.
+
+Different from the plan as approved.
+
+- **No cast control in the studio.** It waits for slice 3, which gives the studio a character to send.
+  Casting from a phone is still through a conversation.
+- **Pictures can't be reordered on a phone.** Removing the portrait makes the next one the portrait. Dragging
+  stays on the web.
+- **On Android Edit is its own screen,** as New already was. On iOS both are sheets.
+- **A character for adults only is still not listed on phones,** so it can't be edited there.
+
+Checked.
+
+- Unit tests for the draft on both phones: the first picture asks for the right to use it, slots fill up to
+  four, and editing a character that has pictures doesn't ask again.
+- Against a mock-only instance, on the iOS simulator and an Android emulator: a photo uploaded from the
+  phone, a picture picked from the library, a character created with the switch on, edited, and deleted.
+  Screenshots in `docs/screenshots/mobile/`. Not checked against the Railway instance.
+
 ## Sources
 
 - `docs/brief.md`, `docs/database.md`, `docs/media-storage.md`, `docs/generation.md`, `docs/api-keys.md`,

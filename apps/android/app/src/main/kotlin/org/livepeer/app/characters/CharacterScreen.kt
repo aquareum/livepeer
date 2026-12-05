@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -27,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RadioButtonChecked
@@ -65,21 +68,27 @@ import org.livepeer.app.design.Tray
 import org.livepeer.app.design.pressable
 import org.livepeer.app.design.style
 import org.livepeer.app.generated.Character
+import org.livepeer.app.generated.CharacterVisibility
 import org.livepeer.app.generated.Radius
 import org.livepeer.app.generated.ReportReason
 import org.livepeer.app.generated.TypeSize
 import kotlinx.coroutines.launch
 
-/** One character: who they are, casting them in a scene, and, for someone else's, reporting or blocking it. */
+/**
+ * One character: who they are and casting them in a scene. Someone else's can be reported or blocked, and the
+ * person's own changed or deleted.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CharacterScreen(character: Character, model: CharactersModel, account: Account, instanceName: String, onBack: () -> Unit, castInScene: (Character) -> Unit) {
+fun CharacterScreen(character: Character, model: CharactersModel, account: Account, instanceName: String, onBack: () -> Unit, edit: () -> Unit, castInScene: (Character) -> Unit) {
     val palette = LocalPalette.current
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     var reporting by rememberSaveable { mutableStateOf(false) }
     var confirmingBlock by rememberSaveable { mutableStateOf(false) }
     var blockFailed by remember { mutableStateOf(false) }
+    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+    var deleteFailed by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(palette.background).windowInsetsPadding(WindowInsets.statusBars)) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -87,12 +96,29 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(22.dp))
             }
             BasicText(character.name, style = TypeSize.Lead.style(FontWeight.SemiBold).copy(color = palette.foreground), modifier = Modifier.weight(1f).padding(start = 4.dp))
-            if (!character.mine) {
-                Box {
-                    Box(Modifier.size(48.dp).pressable(round = true) { menu = true }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(22.dp))
-                    }
-                    DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = palette.popover) {
+            Box {
+                Box(Modifier.size(48.dp).pressable(round = true) { menu = true }.semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(22.dp))
+                }
+                DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = palette.popover) {
+                    if (character.mine) {
+                        DropdownMenuItem(
+                            text = { Text("Edit", color = palette.foreground) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = palette.foreground) },
+                            onClick = {
+                                menu = false
+                                edit()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete…", color = palette.destructive) },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = palette.destructive) },
+                            onClick = {
+                                menu = false
+                                confirmingDelete = true
+                            },
+                        )
+                    } else {
                         DropdownMenuItem(
                             text = { Text("Report ${character.name}…", color = palette.foreground) },
                             leadingIcon = { Icon(Icons.Rounded.Flag, contentDescription = null, tint = palette.foreground) },
@@ -117,7 +143,12 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
             val shape = RoundedCornerShape(Radius.Card.dp)
             CharacterPortrait(character, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 220.dp).fillMaxWidth().aspectRatio(4f / 5f).clip(shape).border(1.dp, palette.hairline, shape))
-            BasicText(character.name, style = TypeSize.Title.style(FontWeight.SemiBold).copy(color = palette.foreground), modifier = Modifier.padding(top = 20.dp).semantics { heading() })
+            Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicText(character.name, style = TypeSize.Title.style(FontWeight.SemiBold).copy(color = palette.foreground), modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+                if (character.mine && character.visibility == CharacterVisibility.Private) {
+                    BasicText("Private", style = TypeSize.Caption.style(FontWeight.Medium).copy(color = palette.mutedForeground), modifier = Modifier.background(palette.secondary, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp))
+                }
+            }
             BasicText(character.tagline, style = TypeSize.Lead.style().copy(color = palette.mutedForeground), modifier = Modifier.padding(top = 4.dp))
             // Wraps whole: the rating and chats move to their own line at large text instead of breaking up.
             FlowRow(Modifier.padding(top = 8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -158,6 +189,34 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
                 }) { Text("Block", color = palette.destructive) }
             },
             dismissButton = { TextButton({ confirmingBlock = false }) { Text("Cancel", color = palette.foreground) } },
+            containerColor = palette.popover,
+            titleContentColor = palette.foreground,
+            textContentColor = palette.mutedForeground,
+        )
+    }
+    if (confirmingDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text("Delete ${character.name}?") },
+            text = { Text("${character.name} and their pictures go. What you made with them stays in your library. This can't be undone.") },
+            confirmButton = {
+                TextButton({
+                    confirmingDelete = false
+                    scope.launch { if (model.remove(character)) onBack() else deleteFailed = true }
+                }) { Text("Delete", color = palette.destructive) }
+            },
+            dismissButton = { TextButton({ confirmingDelete = false }) { Text("Keep", color = palette.foreground) } },
+            containerColor = palette.popover,
+            titleContentColor = palette.foreground,
+            textContentColor = palette.mutedForeground,
+        )
+    }
+    if (deleteFailed) {
+        AlertDialog(
+            onDismissRequest = { deleteFailed = false },
+            title = { Text("That didn't go through") },
+            text = { Text("${character.name} wasn't deleted. Check your connection and try again.") },
+            confirmButton = { TextButton({ deleteFailed = false }) { Text("OK", color = palette.foreground) } },
             containerColor = palette.popover,
             titleContentColor = palette.foreground,
             textContentColor = palette.mutedForeground,

@@ -53,8 +53,9 @@ final class ComposerSupport {
     }
 
     /// Sends a photo or video picked on the phone to the library and answers with the item. Nil when it
-    /// didn't arrive; `uploadError` then says why.
-    func upload(_ picked: PhotosPickerItem) async -> MediaItem? {
+    /// didn't arrive; `uploadError` then says why. A photo sent for a character is kept with the character
+    /// and not in the library.
+    func upload(_ picked: PhotosPickerItem, forCharacter: Bool = false) async -> MediaItem? {
         guard !uploading else { return nil }
         uploading = true
         uploadError = nil
@@ -65,11 +66,11 @@ final class ComposerSupport {
                 return nil
             }
             defer { try? FileManager.default.removeItem(at: file.url) }
-            let ticket = try await api.requestUpload(kind: file.kind, name: file.name, contentType: file.contentType, sizeBytes: Double(file.size), aspect: file.aspect)
+            let ticket = try await api.requestUpload(kind: file.kind, name: file.name, contentType: file.contentType, sizeBytes: Double(file.size), aspect: file.aspect, purpose: forCharacter ? "character" : nil)
             // Straight to storage, then the instance is told it is there.
             try await api.transport.upload(file: file.url, to: ticket.url, method: ticket.method, headers: ticket.headers)
             let item = try await api.completeUpload(id: ticket.id)
-            if case .loaded(let items) = library { library = .loaded([item] + items) }
+            if !forCharacter, case .loaded(let items) = library { library = .loaded([item] + items) }
             return item
         } catch let error as APIError where [409, 413, 415, 503].contains(error.status) {
             uploadError = error.message
@@ -274,7 +275,7 @@ private struct CastTray: View {
             case .idle, .loading: PickerSkeleton(aspect: 3 / 4)
             case .failed: LoadFailure(message: "Characters didn't load.") { Task { await support.loadCharacters() } }
             case .loaded(let characters) where characters.isEmpty:
-                Text("No characters yet. Make one on the web and it shows up here.").text(.body).foregroundStyle(palette.mutedForeground)
+                Text("No characters yet. Make one in Characters and it shows up here.").text(.body).foregroundStyle(palette.mutedForeground)
             case .loaded(let characters):
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
                     ForEach(characters, id: \.slug) { character in

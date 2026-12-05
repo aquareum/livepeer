@@ -1,14 +1,18 @@
 import SwiftUI
 
-/// One character: who they are, casting them in a scene, and, for someone else's, reporting or blocking it.
+/// One character: who they are and casting them in a scene. Someone else's can be reported or blocked,
+/// and the person's own changed or deleted.
 struct CharacterView: View {
     let character: Character
     let model: CharactersModel
-    /// Leaves the character once it's blocked.
+    /// Leaves the character once it's blocked or deleted.
     let leave: () -> Void
     @State private var reporting: Character?
     @State private var confirmingBlock = false
     @State private var blockFailed = false
+    @State private var editing = false
+    @State private var confirmingDelete = false
+    @State private var deleteFailed = false
     @Environment(Account.self) private var account
     @Environment(\.castInScene) private var castInScene
     @Environment(\.palette) private var palette
@@ -23,7 +27,14 @@ struct CharacterView: View {
                     .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
                     .frame(maxWidth: .infinity)
 
-                Text(character.name).text(.title, weight: .semibold).foregroundStyle(palette.foreground).padding(.top, 20)
+                HStack(spacing: 8) {
+                    Text(character.name).text(.title, weight: .semibold).foregroundStyle(palette.foreground)
+                    if character.mine, character.visibility == .private {
+                        Text("Private").text(.caption, weight: .medium).foregroundStyle(palette.mutedForeground)
+                            .padding(.horizontal, 7).padding(.vertical, 2).background(palette.secondary, in: Capsule())
+                    }
+                }
+                .padding(.top, 20)
                 Text(character.tagline).text(.lead).foregroundStyle(palette.mutedForeground).padding(.top, 4)
                 HStack(spacing: 10) {
                     // A kept character shows no maker: the instance has only their real name, which stays with sign-in.
@@ -57,7 +68,12 @@ struct CharacterView: View {
         .navigationTitle(character.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !character.mine {
+            if character.mine {
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Edit", systemImage: "pencil") { editing = true }
+                    Button("Delete…", systemImage: "trash", role: .destructive) { confirmingDelete = true }
+                }
+            } else {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Report \(character.name)…", systemImage: "flag") {
                         Task { if await account.requireSignIn("Sign in to report a character.") { reporting = character } }
@@ -78,6 +94,22 @@ struct CharacterView: View {
             }
         } message: {
             Text("You won't see \(character.name) or anything else by \(character.author.isEmpty ? "whoever made them" : character.author) again.")
+        }
+        .sheet(isPresented: $editing) {
+            CharacterFormView(model: model, editing: character) { _ in editing = false }
+        }
+        .alert("Delete \(character.name)?", isPresented: $confirmingDelete) {
+            Button("Keep \(character.name)", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                Task { if await model.remove(character) { leave() } else { deleteFailed = true } }
+            }
+        } message: {
+            Text("\(character.name) and their pictures go. What you made with them stays in your library. This can't be undone.")
+        }
+        .alert("That didn't go through", isPresented: $deleteFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("\(character.name) wasn't deleted. Check your connection and try again.")
         }
         .alert("That didn't go through", isPresented: $blockFailed) {
             Button("OK", role: .cancel) {}

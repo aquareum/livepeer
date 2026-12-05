@@ -8,6 +8,8 @@ import org.livepeer.app.characters.compactCount
 import org.livepeer.app.characters.label
 import org.livepeer.app.generated.Character
 import org.livepeer.app.generated.CharacterBlock
+import org.livepeer.app.generated.CharacterPicture
+import org.livepeer.app.generated.CharacterVisibility
 import org.livepeer.app.generated.CharacterReport
 import org.livepeer.app.generated.CharacterReportState
 import org.livepeer.app.generated.ReportReason
@@ -38,9 +40,57 @@ class CharactersTest {
 
     @Test
     fun aCharacterNeedsANameWhoTheyAreAndHowTheyOpen() {
-        assertFalse(CharacterDraft(name = "Wren").canCreate)
-        assertFalse(CharacterDraft(name = "  ", description = "x", greeting = "y").canCreate)
-        assertTrue(CharacterDraft(name = "Wren", description = "A sound recordist.", greeting = "Quiet on set.").canCreate)
+        assertFalse(CharacterDraft(name = "Wren").canSave)
+        assertFalse(CharacterDraft(name = "  ", description = "x", greeting = "y").canSave)
+        assertTrue(CharacterDraft(name = "Wren", description = "A sound recordist.", greeting = "Quiet on set.").canSave)
+    }
+
+    private val wren = CharacterDraft(name = "Wren", description = "A sound recordist.", greeting = "Quiet on set.")
+    private fun picture(id: String) = CharacterPicture(id, "/api/media/$id")
+
+    @Test
+    fun theFirstPictureAsksForTheRightToUseIt() {
+        assertFalse(wren.asksRights)
+        val pictured = wren.set(picture("a"), at = 0)
+        assertTrue(pictured.asksRights)
+        assertFalse(pictured.canSave)
+        assertTrue(pictured.copy(rights = true).canSave)
+        // With none left the confirmation is forgotten, so the next picture asks again.
+        val emptied = pictured.copy(rights = true).removePicture(0)
+        assertFalse(emptied.rights)
+        assertTrue(emptied.canSave)
+        assertFalse(emptied.set(picture("b"), at = 0).canSave)
+    }
+
+    @Test
+    fun picturesFillSlotsInARowUpToFour() {
+        var draft = wren
+        for (id in listOf("a", "b", "c", "d")) draft = draft.set(picture(id), at = draft.pictures.size)
+        assertEquals(listOf("a", "b", "c", "d"), draft.pictures.map { it.id })
+        // A fifth has nowhere to go; one put over another replaces it.
+        assertEquals(draft, draft.set(picture("e"), at = 4))
+        assertEquals(listOf("a", "e", "c", "d"), draft.set(picture("e"), at = 1).pictures.map { it.id })
+        // The same picture twice is one picture.
+        assertEquals(listOf("a", "b"), wren.set(picture("a"), 0).set(picture("b"), 1).set(picture("b"), 2).pictures.map { it.id })
+        assertEquals(listOf("a", "c", "d"), draft.removePicture(1).pictures.map { it.id })
+        assertEquals(draft, draft.removePicture(7))
+    }
+
+    @Test
+    fun aDraftOpensOnACharacterAsItIs() {
+        val mara = all.first().copy(look = "Cropped silver hair.", pictures = listOf(picture("a")))
+        val draft = CharacterDraft.editing(mara)
+        assertEquals(mara.name, draft.name)
+        assertEquals(mara.tagline, draft.tagline)
+        assertEquals(mara.description, draft.description)
+        assertEquals(mara.greeting, draft.greeting)
+        assertEquals("Cropped silver hair.", draft.look)
+        assertEquals(mara.visibility == CharacterVisibility.Public, draft.shared)
+        // The right to use their pictures was confirmed when they were added, so more pictures don't ask.
+        assertFalse(draft.set(picture("b"), at = 1).asksRights)
+        assertTrue(draft.canSave)
+        // One that came without pictures asks with its first.
+        assertTrue(CharacterDraft.editing(mara.copy(pictures = emptyList())).set(picture("b"), at = 0).asksRights)
     }
 
     @Test
