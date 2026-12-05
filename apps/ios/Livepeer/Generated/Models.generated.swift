@@ -199,7 +199,15 @@ struct Character: Codable, Sendable, Hashable {
     var mine: Bool
     /// A portrait, when there is one. Without one, `artwork` stands in with the name's initial.
     var image: String?
+    /// Their pictures, the portrait first. At most four.
+    var pictures: [CharacterPicture]
     var artwork: MockArtwork
+}
+
+/// One picture of a character: the file's id, and the address it is read at.
+struct CharacterPicture: Codable, Sendable, Hashable {
+    var id: String
+    var url: String
 }
 
 /// Stand-in artwork for mocked media, until real outputs exist.

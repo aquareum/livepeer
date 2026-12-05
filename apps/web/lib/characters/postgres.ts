@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { CharacterRecord, CharacterStore } from "@livepeer/api-client";
-import { and, count, desc, eq, inArray, isNull, schema, type Database } from "@livepeer/db";
+import { and, count, desc, eq, inArray, isNull, schema, sql, type Database } from "@livepeer/db";
 
 const { characters } = schema;
 
@@ -17,6 +17,8 @@ const record = (row: typeof characters.$inferSelect): CharacterRecord => ({
   look: row.look,
   visibility: row.visibility,
   mature: row.mature,
+  pictureIds: row.pictureIds,
+  rightsConfirmedAt: row.rightsConfirmedAt?.toISOString() ?? null,
   heldAt: row.heldAt?.toISOString() ?? null,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
@@ -28,7 +30,7 @@ const newestFirst = [desc(characters.createdAt), desc(characters.id)];
 export function postgresCharacterStore(db: Database): CharacterStore {
   return {
     async insert(character) {
-      await db.insert(characters).values({ ...character, heldAt: character.heldAt ? new Date(character.heldAt) : null, createdAt: new Date(character.createdAt), updatedAt: new Date(character.updatedAt) });
+      await db.insert(characters).values({ ...character, rightsConfirmedAt: character.rightsConfirmedAt ? new Date(character.rightsConfirmedAt) : null, heldAt: character.heldAt ? new Date(character.heldAt) : null, createdAt: new Date(character.createdAt), updatedAt: new Date(character.updatedAt) });
     },
     async findBySlug(slug) {
       const [row] = await db.select().from(characters).where(eq(characters.slug, slug));
@@ -45,7 +47,9 @@ export function postgresCharacterStore(db: Database): CharacterStore {
       return row?.value ?? 0;
     },
     async update(slug, ownerId, change, at) {
-      const [row] = await db.update(characters).set({ ...change, updatedAt: new Date(at) }).where(and(eq(characters.slug, slug), eq(characters.ownerId, ownerId))).returning();
+      const { rightsConfirmedAt, ...words } = change;
+      const rights = rightsConfirmedAt === undefined ? {} : { rightsConfirmedAt: rightsConfirmedAt ? new Date(rightsConfirmedAt) : null };
+      const [row] = await db.update(characters).set({ ...words, ...rights, updatedAt: new Date(at) }).where(and(eq(characters.slug, slug), eq(characters.ownerId, ownerId))).returning();
       return row ? record(row) : null;
     },
     async remove(slug, ownerId) {
@@ -63,6 +67,16 @@ export function postgresCharacterStore(db: Database): CharacterStore {
     async slugsOwnedBy(ownerIds) {
       if (ownerIds.length === 0) return [];
       return (await db.select({ slug: characters.slug }).from(characters).where(inArray(characters.ownerId, [...ownerIds]))).map((row) => row.slug);
+    },
+    async dropPicture(ownerId, pictureId) {
+      // `jsonb - text` takes that string out of the array. With none left, the tick is asked for again.
+      const left = sql`${characters.pictureIds} - ${pictureId}::text`;
+      const rows = await db
+        .update(characters)
+        .set({ pictureIds: left, rightsConfirmedAt: sql`case when jsonb_array_length(${left}) = 0 then null else ${characters.rightsConfirmedAt} end` })
+        .where(and(eq(characters.ownerId, ownerId), sql`${characters.pictureIds} ? ${pictureId}`))
+        .returning({ id: characters.id });
+      return rows.length;
     },
   };
 }

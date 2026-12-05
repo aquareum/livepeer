@@ -257,6 +257,10 @@ export const characters = pgTable(
     look: text("look").notNull(),
     visibility: text("visibility", { enum: ["private", "public"] }).notNull(),
     mature: boolean("mature").notNull(),
+    /** The `media_files.media_id` of their pictures, in order. The first is the portrait. */
+    pictureIds: jsonb("picture_ids").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    /** When the owner said they have the right to use the pictures. Null with no pictures. */
+    rightsConfirmedAt: time("rights_confirmed_at"),
     /** Set while the owner is suspended. A held character is shown to its owner only. */
     heldAt: time("held_at"),
     createdAt: time("created_at").notNull(),
@@ -417,8 +421,8 @@ export const mediaFiles = pgTable(
     aspect: text("aspect", { enum: ["16:9", "9:16", "1:1"] }).notNull(),
     objectKey: text("object_key").notNull(),
     state: text("state", { enum: ["pending", "stored"] }).notNull(),
-    /** Sent from a device, or made by a job. */
-    source: text("source", { enum: ["upload", "generation"] }).notNull().default("upload"),
+    /** Sent from a device to the library, made by a job, or sent to be a character's picture. */
+    source: text("source", { enum: ["upload", "generation", "character"] }).notNull().default("upload"),
     /** What a made file was asked for with. Null for an upload. */
     app: text("app"),
     prompt: text("prompt"),

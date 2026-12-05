@@ -38,7 +38,7 @@ struct CharacterView: View {
                 // Casting comes first: characters are for putting on screen.
                 PrimaryButton(label: "Cast \(character.name) in a scene") { castInScene(character) }
                     .padding(.top, 24)
-                Text(character.image == nil ? "Describe a scene and they'll play it, in character." : "Their portrait is the first frame, so they look like themselves in every shot.")
+                Text(character.image == nil || !character.pictures.isEmpty ? "Describe a scene and they'll play it, in character." : "Their portrait is the first frame, so they look like themselves in every shot.")
                     .text(.caption).foregroundStyle(palette.mutedForeground).padding(.top, 8)
 
                 VStack(alignment: .leading, spacing: 6) {

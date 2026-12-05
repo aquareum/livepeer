@@ -130,7 +130,7 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
             // Casting comes first: characters are for putting on screen.
             PrimaryButton("Cast ${character.name} in a scene", Modifier.padding(top = 24.dp)) { castInScene(character) }
             BasicText(
-                if (character.image == null) "Describe a scene and they'll play it, in character." else "Their portrait is the first frame, so they look like themselves in every shot.",
+                if (character.image == null || character.pictures.isNotEmpty()) "Describe a scene and they'll play it, in character." else "Their portrait is the first frame, so they look like themselves in every shot.",
                 style = TypeSize.Caption.style().copy(color = palette.mutedForeground),
                 modifier = Modifier.padding(top = 8.dp),
             )

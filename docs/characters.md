@@ -335,7 +335,7 @@ Different from the plan as approved.
 - **Casting a character that is gone is refused with `not_available` (503) before the message is kept,** with
   "That character isn't available any more, so nothing was sent or made." The composer does not yet clear
   the chip by itself.
-- **`picture_ids` and `rights_confirmed_at` are not in the table yet.** They arrive with pictures in slice 2.
+- **`picture_ids` and `rights_confirmed_at` were not in the table in slice 1.** They arrived with pictures in slice 2.
 
 Checked.
 
@@ -347,6 +347,52 @@ Checked.
   this slice to be merged and for the owner's go-ahead on one picture (C16).
 - The phone apps were changed in three places each so an empty author reads properly. They were not built or
   run here, so CI is the check.
+
+**Slice 2, pictures (5 December 2026).**
+
+- `characters` gains `picture_ids` and `rights_confirmed_at` (migration `0017_character_pictures`). A
+  character answers with `pictures`, the portrait first, and `image` is the portrait's address.
+- `request_upload` takes `purpose: character`. The file is a `media_files` row with the source `character`,
+  so it is in no library, and only a picture is taken.
+- The rules of section 7 are in `allowedPictures` in `packages/api-client/src/characters.ts`, used by the
+  kept store and by mock-only mode alike. At most four, each a picture of the person's own. The first needs
+  `rights_confirmed`. A shared character takes only pictures made on the instance. A character for adults
+  only takes none.
+- A picture sent for a character is deleted from storage when the character drops it or is deleted. A
+  library picture stays in the library, and deleting it from the library takes it off the character.
+  Deleting an account deletes both kinds.
+- `create_character` and `update_character` take `picture_ids` and `rights_confirmed`, and both phone clients
+  were regenerated.
+- The web form has the four slots and the tick (decisions 185 to 187). A portrait shows on the web and on
+  both phones, which already drew `image`.
+
+Different from the plan as approved.
+
+- **A picture's address is its own permission,** as every file's is (`/api/media/{id}`). The route does not
+  ask who is reading. A private character's picture ids are only ever given to its owner, and the ids are
+  long and random. This follows the media route as it stands and is not the per-reader check section 3
+  describes.
+- **A library picture is named, not copied.** The character keeps the library item's id. That is why
+  deleting the item takes it off the character.
+- **A rule's refusal is a 409 with its own code,** and `too_many` stays one. Only a malformed request is a
+  400.
+- **A photo sent for a character and never saved is left in storage.** If the form is closed before saving,
+  the file has no character and is in no library. It is deleted with the account. A sweep for these is not
+  built.
+- **Nothing is made from the form.** A portrait is a photo from the device or a picture already in the
+  library. To draw one, make a picture in the studio first and pick it from the library.
+- **No model is given the pictures yet.** Casting still sends the look in words. Slices 3 and 4 hand the
+  pictures over.
+
+Checked.
+
+- Tests for each rule against real files in a memory store, the two columns in both character stores, the
+  operations, and the same rules through mock-only mode.
+- On a local instance with its own database and files on disk: a photo was sent from the form, the tick
+  asked for, sharing refused with the reason, the character saved, and its portrait shown on its page and in
+  the list. Not checked on the Railway instance.
+- The phone apps changed in one line each, so a character with its own pictures is not described as starting
+  from its portrait. They were not built or run here, so CI is the check.
 
 ## Sources
 

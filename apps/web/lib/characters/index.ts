@@ -1,9 +1,10 @@
 import "server-only";
 
-import { createCharacters, type Characters } from "@livepeer/api-client";
+import { createCharacters, picturesOver, type Characters } from "@livepeer/api-client";
 
 import { mockMode } from "../auth/secret";
 import { storeOver } from "../data/database";
+import { instanceMedia } from "../media";
 import { postgresCharacterStore } from "./postgres";
 
 const store = storeOver(postgresCharacterStore);
@@ -13,7 +14,7 @@ const store = storeOver(postgresCharacterStore);
  * mode, where characters are the sample cast and nothing made up goes into the database.
  */
 export function characters(): Characters | null {
-  return mockMode() ? null : createCharacters({ store: store() });
+  return mockMode() ? null : createCharacters({ store: store(), pictures: picturesOver(instanceMedia) });
 }
 
 /** A person was suspended (`held`) or resumed: what they shared is hidden from everyone else, or shown again. */

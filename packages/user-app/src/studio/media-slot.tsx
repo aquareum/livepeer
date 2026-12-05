@@ -25,6 +25,8 @@ export interface MediaSlotProps {
   sources?: SlotSources | undefined;
   /** Called when a guest presses the slot. */
   onGuest?: (() => void) | undefined;
+  /** What the tray says under its title, where a file from the device does not join the library. */
+  note?: string | undefined;
 }
 
 const ACCEPT: Record<"image" | "video", string> = { image: "image/jpeg,image/png,image/webp", video: "video/mp4,video/quicktime,video/webm" };
@@ -34,7 +36,7 @@ const wants = (slot: SlotSpec): string => (slot.accepts.length > 1 ? "picture or
  * One input of a draft. A file dropped or chosen here goes to the library first, then onto the request by its
  * id, as an attachment in chat does. Something already in the library is chosen from the same tray.
  */
-export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest }: MediaSlotProps) {
+export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, note }: MediaSlotProps) {
   const { label, icon: Icon, compact = false } = slot;
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [picking, setPicking] = useState(false);
@@ -139,7 +141,7 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest }
         </button>
       ) : null}
 
-      <Sheet open={picking} onOpenChange={setPicking} title={`Add ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`} description={`A ${wants(slot)} from this device joins your library first, so you can use it again.`}>
+      <Sheet open={picking} onOpenChange={setPicking} title={`Add ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`} description={note ?? `A ${wants(slot)} from this device joins your library first, so you can use it again.`}>
         <button
           type="button"
           onClick={() => fileRef.current?.click()}

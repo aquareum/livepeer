@@ -511,6 +511,22 @@ describe("public API operations", () => {
     await expect(run("get_character", { slug: made.slug })).rejects.toMatchObject({ status: 404 });
     expect(OPERATIONS.find((operation) => operation.name === "delete_character")).toMatchObject({ method: "DELETE", mcp: false });
   });
+  it("gives a character pictures, and says by code which rule turned one away", async () => {
+    const phone: Context = { ...base, via: "device", account: adam, client: createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: adam.user }) };
+    const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run(phone, input);
+    // A picture from the sample library counts as made here.
+    const [picture] = ((await run("search_library", { kind: "image" })) as Array<{ id: string; image: string | null }>).filter((item) => item.image);
+    const words = { name: "Sable", description: "A stunt rider.", greeting: "Helmet on." };
+    await expect(run("create_character", { ...words, picture_ids: [picture!.id] })).rejects.toMatchObject({ status: 409, code: "rights_needed" });
+    await expect(run("create_character", { ...words, picture_ids: "one" })).rejects.toMatchObject({ status: 400 });
+    await expect(run("create_character", { ...words, picture_ids: ["med_nothing"], rights_confirmed: true })).rejects.toMatchObject({ status: 400, code: "invalid" });
+    const made = (await run("create_character", { ...words, visibility: "public", picture_ids: [picture!.id], rights_confirmed: true })) as { slug: string; image: string; pictures: unknown[] };
+    expect(made).toMatchObject({ image: picture!.image, pictures: [{ id: picture!.id, url: picture!.image }] });
+    expect(await run("update_character", { slug: made.slug, picture_ids: [] })).toMatchObject({ image: null, pictures: [] });
+    // A file for a character is asked for by its purpose, and only a picture can be one.
+    expect(await run("request_upload", { kind: "image", name: "face.png", content_type: "image/png", size_bytes: 2048, purpose: "character" })).toMatchObject({ method: "PUT" });
+    await expect(run("request_upload", { kind: "video", name: "walk.mp4", content_type: "video/mp4", size_bytes: 2048, purpose: "character" })).rejects.toMatchObject({ status: 415, code: "unsupported_type" });
+  });
   it("keeps adult content off phones, and deletes an account with everything the instance holds for it", async () => {
     const run = (name: string, input: Record<string, unknown>, account: Account | null = adam) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, account }, input);
     expect(await run("get_preferences", {})).toMatchObject({ saveChats: true, defaultAspect: "16:9" });

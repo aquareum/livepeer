@@ -33,7 +33,7 @@ import type {
   WorkspaceInvitation,
   WorkspaceRole,
 } from "@livepeer/api-client";
-import { ApiKeyRefused, GenerationRefused, InputRefused, NotAllowed, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
+import { ApiKeyRefused, CharacterRefused, GenerationRefused, InputRefused, NotAllowed, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
 import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -143,19 +143,30 @@ export async function deleteMediaAction(id: string): Promise<boolean> {
   return (await (await client()).deleteMedia(id)).data;
 }
 
-export async function createCharacterAction(input: CharacterInput): Promise<Character> {
-  const { data } = await (await client()).createCharacter(input);
-  revalidatePath("/characters");
-  return data;
+/** Makes a character (`create_character`). `refused` says why a rule turned it away, in words to show. */
+export async function createCharacterAction(input: CharacterInput): Promise<{ character: Character } | { refused: string }> {
+  try {
+    const { data } = await (await client()).createCharacter(input);
+    revalidatePath("/characters");
+    return { character: data };
+  } catch (cause) {
+    if (cause instanceof CharacterRefused) return { refused: cause.message };
+    throw cause;
+  }
 }
 
 /** Changes one of the signed-in person's own characters (`update_character`). */
-export async function updateCharacterAction(slug: string, change: Partial<CharacterInput>): Promise<Character> {
-  const { data } = await (await client()).updateCharacter(slug, change);
-  if (!data) throw new Error("Character not found");
-  revalidatePath("/characters");
-  revalidatePath(`/characters/${slug}`);
-  return data;
+export async function updateCharacterAction(slug: string, change: Partial<CharacterInput>): Promise<{ character: Character } | { refused: string }> {
+  try {
+    const { data } = await (await client()).updateCharacter(slug, change);
+    if (!data) throw new Error("Character not found");
+    revalidatePath("/characters");
+    revalidatePath(`/characters/${slug}`);
+    return { character: data };
+  } catch (cause) {
+    if (cause instanceof CharacterRefused) return { refused: cause.message };
+    throw cause;
+  }
 }
 
 /** Deletes one of the signed-in person's own characters (`delete_character`). */

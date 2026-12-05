@@ -1,4 +1,5 @@
-import type { Character, CharacterInput, MockArtwork } from "./types";
+import type { MediaStore } from "./media";
+import type { Character, CharacterInput, CharacterPicture, MockArtwork } from "./types";
 
 /**
  * Characters as an instance on the network keeps them (`docs/characters.md`). A character is what a person
@@ -10,6 +11,8 @@ import type { Character, CharacterInput, MockArtwork } from "./types";
 export const MAX_CHARACTERS = 50;
 /** The longest each of a character's fields may be. */
 export const CHARACTER_LIMITS = { name: 40, tagline: 80, description: 2000, greeting: 300, look: 400 } as const;
+/** How many pictures one character may have. The first is the portrait. */
+export const MAX_PICTURES = 4;
 /** How many shared characters a list reads. */
 const SHARED_LISTED = 200;
 
@@ -27,13 +30,17 @@ export interface CharacterRecord {
   look: string;
   visibility: "private" | "public";
   mature: boolean;
+  /** The files that are their pictures, in order. The first is the portrait. */
+  pictureIds: string[];
+  /** When the owner said they have the right to use the pictures. Null with no pictures. */
+  rightsConfirmedAt: string | null;
   /** Set while the owner is suspended. A held character is shown to its owner only. */
   heldAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export type CharacterChange = Partial<Pick<CharacterRecord, "name" | "tagline" | "description" | "greeting" | "look" | "visibility" | "mature">>;
+export type CharacterChange = Partial<Pick<CharacterRecord, "name" | "tagline" | "description" | "greeting" | "look" | "visibility" | "mature" | "pictureIds" | "rightsConfirmedAt">>;
 
 export interface CharacterStore {
   insert(record: CharacterRecord): Promise<void>;
@@ -52,9 +59,69 @@ export interface CharacterStore {
   deleteOwner(ownerId: string): Promise<number>;
   /** The slugs of everything these people made. */
   slugsOwnedBy(ownerIds: ReadonlyArray<string>): Promise<string[]>;
+  /** Takes a file off every character of a person that has it as a picture. Answers with how many had it. */
+  dropPicture(ownerId: string, pictureId: string): Promise<number>;
 }
 
-export type CharacterRefusal = "too_many" | "invalid";
+export type CharacterRefusal = "too_many" | "invalid" | "rights_needed" | "photo_private" | "no_pictures_for_adults";
+
+/** A file that may be a character's picture, as the rules need to know it. */
+export interface PictureFile {
+  id: string;
+  url: string;
+  /** Made on this instance by a job. Anything else came from a device. */
+  made: boolean;
+  /** Sent to be a character's picture, so it is in no library and goes when the character lets go of it. */
+  own: boolean;
+}
+
+/** Where a character's pictures are: the instance's files. */
+export interface CharacterPictures {
+  /** A picture of this person's, by its id. Null when there is none, or it isn't theirs or isn't a picture. */
+  find(ownerId: string, id: string): Promise<PictureFile | null>;
+  /** Where a picture is read. */
+  url(id: string): string;
+  /** Removes a file that was sent to be a character's picture. */
+  discard(ownerId: string, id: string): Promise<void>;
+}
+
+/** The instance's address for a file. It answers with a short-lived one on storage. */
+export const pictureUrl = (id: string): string => `/api/media/${id}`;
+
+/** A character's pictures over the instance's files. Only a person's own pictures count, never a workspace's. */
+export function picturesOver(media: MediaStore): CharacterPictures {
+  return {
+    async find(ownerId, id) {
+      const file = await media.find(id);
+      if (!file || file.kind !== "image" || file.added_by !== ownerId) return null;
+      return { id, url: pictureUrl(id), made: file.source === "generation", own: file.source === "character" };
+    },
+    url: pictureUrl,
+    async discard(ownerId, id) {
+      const file = await media.find(id);
+      if (file?.source === "character" && file.added_by === ownerId) await media.remove({ userId: ownerId, workspaceId: null }, id);
+    },
+  };
+}
+
+/**
+ * The pictures a character may carry, or why not (`docs/characters.md` section 7). A picture is how a model
+ * is told to draw a particular face, so a photo from a device stays with the person who sent it.
+ */
+export async function allowedPictures(asked: { ids: ReadonlyArray<string>; visibility: "private" | "public"; mature: boolean; rights: boolean; find: (id: string) => Promise<PictureFile | null> }): Promise<PictureFile[]> {
+  const ids = [...new Set(asked.ids)];
+  if (ids.length === 0) return [];
+  if (ids.length > MAX_PICTURES) throw new CharacterRefused("invalid", `A character can have up to ${MAX_PICTURES} pictures.`);
+  if (asked.mature) throw new CharacterRefused("no_pictures_for_adults", "A character for adults only can't have pictures. Remove the pictures, or turn that off.");
+  if (!asked.rights) throw new CharacterRefused("rights_needed", "Confirm that you have the right to use these pictures and that anyone shown in them has agreed.");
+  const files = await Promise.all(ids.map((id) => asked.find(id)));
+  if (files.some((file) => file === null)) throw new CharacterRefused("invalid", "One of those pictures isn't yours to use any more. Choose it again.");
+  const found = files as PictureFile[];
+  if (asked.visibility === "public" && found.some((file) => !file.made)) {
+    throw new CharacterRefused("photo_private", "A shared character can only have pictures made here. Remove the photo you uploaded, or keep the character private.");
+  }
+  return found;
+}
 
 export class CharacterRefused extends Error {
   readonly code: CharacterRefusal;
@@ -82,6 +149,8 @@ export interface Characters {
   /** Changes a person's own character. Null when it isn't theirs. */
   update(ownerId: string, slug: string, change: Partial<CharacterInput>): Promise<Character | null>;
   remove(ownerId: string, slug: string): Promise<boolean>;
+  /** A file left a person's library: no character of theirs keeps it as a picture. */
+  dropPicture(ownerId: string, pictureId: string): Promise<number>;
   /** A person was suspended: what they shared is hidden from everyone else until `release`. */
   hold(ownerId: string): Promise<number>;
   release(ownerId: string): Promise<number>;
@@ -94,6 +163,8 @@ export interface Characters {
 
 export interface CharactersOptions {
   store: CharacterStore;
+  /** The instance's files. Without them a character can have no pictures. */
+  pictures?: CharacterPictures;
   now?: () => number;
 }
 
@@ -127,7 +198,7 @@ export function castPrompt(character: Pick<Character, "name" | "look" | "descrip
   return look ? `${character.name}: ${look}\n\n${scene.trim()}` : scene.trim();
 }
 
-const shown = (record: CharacterRecord, viewer: string | null): Character => ({
+const shown = (record: CharacterRecord, viewer: string | null, url: (id: string) => string = pictureUrl): Character => ({
   slug: record.slug,
   name: record.name,
   tagline: record.tagline,
@@ -144,7 +215,8 @@ const shown = (record: CharacterRecord, viewer: string | null): Character => ({
   rating: 0,
   chats: 0,
   mine: viewer !== null && record.ownerId === viewer,
-  image: null,
+  image: record.pictureIds[0] ? url(record.pictureIds[0]) : null,
+  pictures: record.pictureIds.map((id): CharacterPicture => ({ id, url: url(id) })),
   artwork: artworkFor(record.slug),
 });
 
@@ -166,8 +238,15 @@ function cleaned(input: Partial<CharacterInput>, whole: boolean): CharacterChang
   return change;
 }
 
-export function createCharacters({ store, now = Date.now }: CharactersOptions): Characters {
+const NO_PICTURES: CharacterPictures = { find: async () => null, url: pictureUrl, discard: async () => undefined };
+
+export function createCharacters({ store, pictures = NO_PICTURES, now = Date.now }: CharactersOptions): Characters {
   const iso = () => new Date(now()).toISOString();
+  const show = (record: CharacterRecord, viewer: string | null): Character => shown(record, viewer, pictures.url);
+  /** Removes the files that were only ever a character's pictures, once nothing shows them. Best effort: a file left behind is in nobody's library. */
+  const discard = async (ownerId: string, ids: ReadonlyArray<string>): Promise<void> => {
+    await Promise.all(ids.map((id) => pictures.discard(ownerId, id).catch(() => undefined)));
+  };
   const sees = (record: CharacterRecord, viewer: string | null): boolean => record.ownerId === viewer || (record.visibility === "public" && record.heldAt === null);
 
   return {
@@ -182,12 +261,12 @@ export function createCharacters({ store, now = Date.now }: CharactersOptions): 
       const query = filter.query?.trim().toLowerCase();
       return [...own, ...others]
         .filter((record) => (filter.includeMature || !record.mature) && (!query || [record.name, record.tagline, record.description].some((text) => text.toLowerCase().includes(query))))
-        .map((record) => shown(record, viewer));
+        .map((record) => show(record, viewer));
     },
 
     async get(viewer, slug) {
       const record = await store.findBySlug(slug);
-      return record && sees(record, viewer) ? shown(record, viewer) : null;
+      return record && sees(record, viewer) ? show(record, viewer) : null;
     },
 
     async create(ownerId, input, { held = false } = {}) {
@@ -196,6 +275,7 @@ export function createCharacters({ store, now = Date.now }: CharactersOptions): 
         throw new CharacterRefused("too_many", `You have ${MAX_CHARACTERS} characters, which is the most an account can have. Delete one to make another.`);
       }
       const at = iso();
+      const files = await allowedPictures({ ids: input.picture_ids ?? [], visibility: fields.visibility ?? "private", mature: fields.mature ?? false, rights: input.rights_confirmed === true, find: (id) => pictures.find(ownerId, id) });
       const record: CharacterRecord = {
         id: `chr_${crypto.randomUUID().replaceAll("-", "")}`,
         slug: slugFor(fields.name ?? ""),
@@ -208,21 +288,47 @@ export function createCharacters({ store, now = Date.now }: CharactersOptions): 
         look: fields.look ?? "",
         visibility: fields.visibility ?? "private",
         mature: fields.mature ?? false,
+        pictureIds: files.map((file) => file.id),
+        rightsConfirmedAt: files.length > 0 ? at : null,
         heldAt: held ? at : null,
         createdAt: at,
         updatedAt: at,
       };
       await store.insert(record);
-      return shown(record, ownerId);
+      return show(record, ownerId);
     },
 
     async update(ownerId, slug, change) {
       const fields = cleaned(change, false);
-      const record = await store.update(slug, ownerId, fields, iso());
-      return record ? shown(record, ownerId) : null;
+      const at = iso();
+      let dropped: string[] = [];
+      // Pictures, sharing and "for adults only" are judged together, against the character as it will be.
+      if (change.picture_ids !== undefined || fields.visibility !== undefined || fields.mature !== undefined) {
+        const before = await store.findBySlug(slug);
+        if (!before || before.ownerId !== ownerId) return null;
+        const files = await allowedPictures({
+          ids: change.picture_ids ?? before.pictureIds,
+          visibility: fields.visibility ?? before.visibility,
+          mature: fields.mature ?? before.mature,
+          rights: change.rights_confirmed === true || before.rightsConfirmedAt !== null,
+          find: (id) => pictures.find(ownerId, id),
+        });
+        fields.pictureIds = files.map((file) => file.id);
+        fields.rightsConfirmedAt = files.length === 0 ? null : (before.rightsConfirmedAt ?? at);
+        dropped = before.pictureIds.filter((id) => !fields.pictureIds?.includes(id));
+      }
+      const record = await store.update(slug, ownerId, fields, at);
+      if (record) await discard(ownerId, dropped);
+      return record ? show(record, ownerId) : null;
     },
 
-    remove: (ownerId, slug) => store.remove(slug, ownerId),
+    async remove(ownerId, slug) {
+      const record = await store.findBySlug(slug);
+      if (!record || record.ownerId !== ownerId || !(await store.remove(slug, ownerId))) return false;
+      await discard(ownerId, record.pictureIds);
+      return true;
+    },
+    dropPicture: (ownerId, pictureId) => store.dropPicture(ownerId, pictureId),
     hold: (ownerId) => store.setHeld(ownerId, iso()),
     release: (ownerId) => store.setHeld(ownerId, null),
     forget: (ownerId) => store.deleteOwner(ownerId),
@@ -238,7 +344,7 @@ export function memoryCharacterStore(): CharacterStore {
   const all = () => [...rows.values()].sort(newestFirst);
   return {
     async insert(record) {
-      rows.set(record.slug, { ...record });
+      rows.set(record.slug, { ...record, pictureIds: [...record.pictureIds] });
     },
     async findBySlug(slug) {
       const row = rows.get(slug);
@@ -276,6 +382,14 @@ export function memoryCharacterStore(): CharacterStore {
     },
     async slugsOwnedBy(ownerIds) {
       return all().filter((row) => ownerIds.includes(row.ownerId)).map((row) => row.slug);
+    },
+    async dropPicture(ownerId, pictureId) {
+      const had = all().filter((row) => row.ownerId === ownerId && row.pictureIds.includes(pictureId));
+      for (const row of had) {
+        row.pictureIds = row.pictureIds.filter((id) => id !== pictureId);
+        if (row.pictureIds.length === 0) row.rightsConfirmedAt = null;
+      }
+      return had.length;
     },
   };
 }

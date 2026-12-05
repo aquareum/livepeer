@@ -1893,6 +1893,14 @@
                       "9:16",
                       "1:1"
                     ]
+                  },
+                  "purpose": {
+                    "enum": [
+                      "library",
+                      "character"
+                    ],
+                    "default": "library",
+                    "description": "What the file is for. A `character` picture stays out of the library: name it in a character's picture_ids, and it goes when the character lets go of it"
                   }
                 },
                 "required": [
@@ -2135,6 +2143,18 @@
                       "public"
                     ],
                     "default": "private"
+                  },
+                  "picture_ids": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Their pictures, as ids of the person's own pictures, the portrait first. From request_upload with purpose `character`, or from search_library. A shared character takes only pictures made on this instance, and a character for adults only takes none"
+                  },
+                  "rights_confirmed": {
+                    "type": "boolean",
+                    "description": "The person says they have the right to use the pictures and that anyone shown in them has agreed. Needed with the first picture, and refused with rights_needed without it"
                   }
                 },
                 "required": [
@@ -2271,6 +2291,18 @@
                       "private",
                       "public"
                     ]
+                  },
+                  "picture_ids": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Their pictures, as ids of the person's own pictures, the portrait first. From request_upload with purpose `character`, or from search_library. A shared character takes only pictures made on this instance, and a character for adults only takes none"
+                  },
+                  "rights_confirmed": {
+                    "type": "boolean",
+                    "description": "The person says they have the right to use the pictures and that anyone shown in them has agreed. Needed with the first picture, and refused with rights_needed without it"
                   }
                 },
                 "required": [],
@@ -4122,6 +4154,13 @@
             ],
             "description": "A portrait, when there is one. Without one, `artwork` stands in with the name's initial."
           },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CharacterPicture"
+            },
+            "description": "Their pictures, the portrait first. At most four."
+          },
           "artwork": {
             "$ref": "#/components/schemas/MockArtwork"
           }
@@ -4142,9 +4181,27 @@
           "chats",
           "mine",
           "image",
+          "pictures",
           "artwork"
         ],
         "additionalProperties": false
+      },
+      "CharacterPicture": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
+        "additionalProperties": false,
+        "description": "One picture of a character: the file's id, and the address it is read at."
       },
       "MockArtwork": {
         "type": "object",

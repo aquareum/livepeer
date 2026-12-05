@@ -200,7 +200,16 @@ data class Character(
     @SerialName("mine") val mine: Boolean,
     /** A portrait, when there is one. Without one, `artwork` stands in with the name's initial. */
     @SerialName("image") val image: String? = null,
+    /** Their pictures, the portrait first. At most four. */
+    @SerialName("pictures") val pictures: List<CharacterPicture>,
     @SerialName("artwork") val artwork: MockArtwork,
+)
+
+/** One picture of a character: the file's id, and the address it is read at. */
+@Serializable
+data class CharacterPicture(
+    @SerialName("id") val id: String,
+    @SerialName("url") val url: String,
 )
 
 /** Stand-in artwork for mocked media, until real outputs exist. */

@@ -1,30 +1,57 @@
 "use client";
 
-import type { CharacterInput } from "@livepeer/api-client/types";
-import { Button, Field, Input, Page, Row, Section, Switch, Textarea } from "@livepeer/ui";
+import type { CharacterInput, CharacterPicture } from "@livepeer/api-client/types";
+import { Button, Card, Field, Input, Page, Row, Section, Switch, Textarea } from "@livepeer/ui";
+import { ImagePlus, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { useLink } from "../shell/link";
+import { MediaSlot, type SlotSources } from "../studio/media-slot";
+import type { SlotInput, SlotSpec } from "../studio/mediums";
+
+/** A character's pictures, as slots: the portrait, then three more. */
+const SLOTS: SlotSpec[] = [
+  { role: "reference", label: "Portrait", icon: UserRound, accepts: ["image"] },
+  ...Array.from({ length: 3 }, (): SlotSpec => ({ role: "reference", label: "Picture", icon: ImagePlus, accepts: ["image"] })),
+];
+const TRAY_NOTE = "A photo from this device is kept with the character, not in your library, and stays private to you.";
 
 export interface CharacterFormProps {
   /** Whether the instance and this user allow adult content. */
   matureAllowed: boolean;
   /** The character being changed. Without one the form makes a new character. */
-  editing?: CharacterInput & { name: string };
+  editing?: Words & { pictures: CharacterPicture[] };
   /** Where Cancel leads when a character is being changed. */
   cancelHref?: string;
-  onSave: (input: CharacterInput) => Promise<void>;
+  /** How a picture is added. Without it the form has no pictures. */
+  pictures?: SlotSources;
+  /** Saves. Answers with why it was turned away, in words to show, or with nothing when it saved. */
+  onSave: (input: CharacterInput) => Promise<string | void>;
 }
 
-const EMPTY: Required<CharacterInput> = { name: "", tagline: "", description: "", greeting: "", look: "", visibility: "private", mature: false };
+type Words = Omit<CharacterInput, "picture_ids" | "rights_confirmed">;
 
-export function CharacterForm({ matureAllowed, editing, cancelHref, onSave }: CharacterFormProps) {
+const EMPTY: Required<Words> = { name: "", tagline: "", description: "", greeting: "", look: "", visibility: "private", mature: false };
+
+export function CharacterForm({ matureAllowed, editing, cancelHref, pictures, onSave }: CharacterFormProps) {
   const Link = useLink();
-  const [value, setValue] = useState<Required<CharacterInput>>({ ...EMPTY, ...editing, look: editing?.look ?? "" });
+  const [value, setValue] = useState<Required<Words>>(() => ({ name: editing?.name ?? "", tagline: editing?.tagline ?? "", description: editing?.description ?? "", greeting: editing?.greeting ?? "", look: editing?.look ?? "", visibility: editing?.visibility ?? EMPTY.visibility, mature: editing?.mature ?? false }));
+  const [slots, setSlots] = useState<Array<SlotInput | null>>(() => SLOTS.map((_, index) => {
+    const picture = editing?.pictures[index];
+    return picture ? { id: picture.id, title: "Picture", image: picture.url } : null;
+  }));
+  const [sending, setSending] = useState(0);
+  const [rights, setRights] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const set = (patch: Partial<CharacterInput>) => setValue((current) => ({ ...current, ...patch }));
-  const valid = value.name.trim() !== "" && value.description.trim() !== "" && value.greeting.trim() !== "";
+  const set = (patch: Partial<Words>) => setValue((current) => ({ ...current, ...patch }));
+  const chosen = slots.flatMap((slot) => (slot ? [slot.id] : []));
+  // The tick was given once already for a character that came with pictures.
+  const asksRights = chosen.length > 0 && (editing?.pictures.length ?? 0) === 0;
+  const written = value.name.trim() !== "" && value.description.trim() !== "" && value.greeting.trim() !== "";
+  // Why the button is off when the words are all there, since the pictures are at the top of a long form.
+  const waiting = sending > 0 ? "You can save when the upload finishes." : asksRights && !rights ? "Confirm above that you can use these pictures to save." : null;
+  const valid = written && waiting === null;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -32,16 +59,44 @@ export function CharacterForm({ matureAllowed, editing, cancelHref, onSave }: Ch
     setSaving(true);
     setError(null);
     try {
-      await onSave({ ...value, name: value.name.trim() });
+      const refused = await onSave({ ...value, name: value.name.trim(), ...(pictures ? { picture_ids: chosen, ...(asksRights ? { rights_confirmed: rights } : {}) } : {}) });
+      if (!refused) return;
+      setError(refused);
     } catch {
       setError("That didn't save. Try again.");
-      setSaving(false);
     }
+    setSaving(false);
   };
 
   return (
     <Page title={editing ? `Edit ${editing.name}` : "New character"} description="How they look, who they are, and how they speak." width="narrow">
       <form onSubmit={submit} className="flex flex-col gap-5">
+        {pictures ? (
+          <div role="group" aria-label="Pictures">
+            <span className="mb-1.5 block text-caption font-medium text-foreground">Pictures</span>
+            <div className="flex gap-2">
+              {SLOTS.map((slot, index) => (
+                <MediaSlot
+                  key={index}
+                  slot={slot}
+                  value={slots[index] ?? null}
+                  onChange={(next) => setSlots((current) => current.map((entry, at) => (at === index ? next : entry)))}
+                  onSending={(busy) => setSending((count) => Math.max(0, count + (busy ? 1 : -1)))}
+                  sources={pictures}
+                  note={TRAY_NOTE}
+                />
+              ))}
+            </div>
+            <span className="mt-1.5 block text-caption text-subtle-foreground">Up to four. The first is their portrait. A photo you upload stays private to you, so a shared character can only use pictures made here.</span>
+          </div>
+        ) : null}
+        {asksRights ? (
+          <Card>
+            <Row label="I have the right to use these pictures" hint="And anyone shown in them has agreed to it.">
+              <Switch checked={rights} onCheckedChange={setRights} aria-label="I have the right to use these pictures, and anyone shown in them has agreed" />
+            </Row>
+          </Card>
+        ) : null}
         <Field label="Name">
           <Input value={value.name} onChange={(event) => set({ name: event.target.value })} maxLength={40} placeholder="Mara" required />
         </Field>
@@ -74,6 +129,7 @@ export function CharacterForm({ matureAllowed, editing, cancelHref, onSave }: Ch
           </Button>
           {editing && cancelHref ? <Button asChild size="lg"><Link href={cancelHref}>Cancel</Link></Button> : null}
         </div>
+        {written && waiting ? <p className="-mt-2 text-caption text-muted-foreground">{waiting}</p> : null}
       </form>
     </Page>
   );

@@ -4,8 +4,8 @@ import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model
 import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { runCapabilityLive } from "./live/run-capability";
 import { createStoredKey, listStoredKeys, readStoredPreferences, revokeStoredKey, runStoredCapability, updateStoredPreferences, verifyStoredKey } from "./mock/account";
-import { type Characters } from "./characters";
-import { createStoredCharacter, deleteStoredCharacter, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
+import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
+import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
   createStoredConversation,
   deleteStoredConversation,
@@ -118,7 +118,7 @@ export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, 
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
-export { CHARACTER_LIMITS, CharacterRefused, MAX_CHARACTERS, castPrompt, createCharacters, lookOf, memoryCharacterStore, type CharacterChange, type CharacterRecord, type CharacterRefusal, type CharacterStore, type Characters, type CharactersOptions } from "./characters";
+export { CHARACTER_LIMITS, CharacterRefused, MAX_CHARACTERS, MAX_PICTURES, allowedPictures, castPrompt, createCharacters, lookOf, memoryCharacterStore, pictureUrl, picturesOver, type CharacterChange, type CharacterPictures, type PictureFile, type CharacterRecord, type CharacterRefusal, type CharacterStore, type Characters, type CharactersOptions } from "./characters";
 export type { MediaFilter } from "./mock/library";
 export { APP_INPUTS, InputRefused, madeFrom, resolveInputs, stillFrom } from "./generation-inputs";
 export { createLiveGenerations, type LiveGenerations } from "./generation/live";
@@ -489,7 +489,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const uploaded = (file: StoredMedia, by: string | null): MediaItem => ({
     id: file.id,
     kind: file.kind,
-    source: file.source,
+    // A character's own picture is a file from a device, like any upload.
+    source: file.source === "character" ? "upload" : file.source,
     title: file.title,
     // Nothing on the network can look at a picture yet, so a made one is described by what was asked for.
     description: file.prompt ?? (file.kind === "image" ? "A picture you uploaded." : "A video you uploaded."),
@@ -505,6 +506,23 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     artwork: artworkFor(file.title),
     made_by: by,
   });
+  /**
+   * A character's pictures in mock-only mode: a file the person sent, or a picture in the sample library,
+   * which counts as made here.
+   */
+  const samplePictures: CharacterPictures = {
+    async find(ownerId, id) {
+      const file = await media.find(id);
+      if (file) return file.kind === "image" && file.added_by === ownerId ? { id, url: pictureUrl(id), made: file.source === "generation", own: file.source === "character" } : null;
+      const item = listStoredMedia({}, workspaceId).find((entry) => entry.id === id && entry.kind === "image" && entry.image !== null);
+      return item?.image ? { id, url: item.image, made: item.source === "generation", own: false } : null;
+    },
+    url: pictureUrl,
+    async discard(_ownerId, id) {
+      const file = await media.find(id);
+      if (file?.source === "character" && mediaAccount) await media.remove(mediaAccount, id);
+    },
+  };
   /** The names behind a workspace's member ids, for "added by". Nobody is named in a personal library. */
   const memberNames = async (): Promise<Map<string, string>> => (workspaceId ? new Map((await provider.workspaces.listMembers(workspaceId)).map((entry) => [entry.user_id, entry.name])) : new Map());
   /** The account's uploads, newest first, as library items. */
@@ -922,6 +940,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async deleteMedia(id) {
       const removed = mediaAccount ? await media.remove(mediaAccount, id) : false;
       if (removed) await options.generations?.deleteMade(id);
+      // A file that is gone is no character's picture any more.
+      if (removed && kept) await kept.dropPicture(user.id, id);
+      if (removed && !kept) dropStoredCharacterPicture(id);
       if (removed || onTheNetwork) return { data: removed, source: onTheNetwork ? "live" : "mock" };
       await latency(80, 160);
       return mock(deleteStoredMedia(id, workspaceId));
@@ -951,17 +972,31 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async createCharacter(input) {
       if (kept) return { data: await kept.create(characterOwner(), input, { held: (await options.charactersHeld?.()) ?? false }), source: "live" };
       await latency(200, 380);
-      return mock(createStoredCharacter(input, user.name, workspaceId));
+      const { picture_ids: ids = [], rights_confirmed: rights = false, ...words } = input;
+      const files = await allowedPictures({ ids, visibility: words.visibility, mature: words.mature, rights, find: (id) => samplePictures.find(user.id, id) });
+      return mock(createStoredCharacter(words, user.name, workspaceId, files.map(({ id, url }) => ({ id, url }))));
     },
     async updateCharacter(slug, change) {
       if (kept) return { data: await kept.update(characterOwner(), slug, change), source: "live" };
       await latency(200, 380);
-      return mock(updateStoredCharacter(slug, change, workspaceId));
+      const before = readStoredCharacter(slug, workspaceId);
+      if (!before?.mine) return mock(null);
+      const { picture_ids: ids, rights_confirmed: rights = false, ...words } = change;
+      if (ids === undefined && words.visibility === undefined && words.mature === undefined) return mock(updateStoredCharacter(slug, words, workspaceId));
+      // Read before the change: the mock hands back the character itself, which the change then alters.
+      const had = before.pictures.map((picture) => picture.id);
+      const files = await allowedPictures({ ids: ids ?? had, visibility: words.visibility ?? before.visibility, mature: words.mature ?? before.mature, rights: rights || had.length > 0, find: (id) => samplePictures.find(user.id, id) });
+      const after = updateStoredCharacter(slug, words, workspaceId, files.map(({ id, url }) => ({ id, url })));
+      if (after) await Promise.all(had.filter((id) => !files.some((file) => file.id === id)).map((id) => samplePictures.discard(user.id, id)));
+      return mock(after);
     },
     async deleteCharacter(slug) {
       if (kept) return { data: await kept.remove(characterOwner(), slug), source: "live" };
       await latency(120, 240);
-      return mock(deleteStoredCharacter(slug, workspaceId));
+      const had = readStoredCharacter(slug, workspaceId)?.pictures.map((picture) => picture.id) ?? [];
+      const removed = deleteStoredCharacter(slug, workspaceId);
+      if (removed) await Promise.all(had.map((id) => samplePictures.discard(user.id, id)));
+      return mock(removed);
     },
 
     async getCreditBalance() {

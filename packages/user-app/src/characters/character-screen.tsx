@@ -73,7 +73,7 @@ export function CharacterScreen({ character, onStartChat, callHref, videoHref, m
                 </Link>
               </Button>
               <p className="mt-2 text-caption text-muted-foreground">
-                {character.image ? "Their portrait is the first frame, so they look like themselves in every shot." : "Describe a scene and they'll be drawn into it from how they look."}
+                {character.image && character.pictures.length === 0 ? "Their portrait is the first frame, so they look like themselves in every shot." : "Describe a scene and they'll be drawn into it from how they look."}
               </p>
             </div>
           ) : null}

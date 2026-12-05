@@ -1,4 +1,4 @@
-import type { Character, CharacterInput } from "../types";
+import type { Character, CharacterInput, CharacterPicture } from "../types";
 
 /** How each of the sample cast looks, as a model is told when it draws them. */
 const LOOKS: Record<string, string> = {
@@ -26,6 +26,7 @@ const base = (slug: string, name: string, tagline: string, description: string, 
   chats: 1200,
   mine: false,
   image: `/characters/${slug}.webp`,
+  pictures: [],
   artwork: { hues, seed: slug.length * 7 },
   ...extra,
 });
@@ -86,7 +87,8 @@ export function readStoredCharacter(slug: string, scope: string | null = null): 
   return entry ? seenFrom(scope)(entry) : null;
 }
 
-export function createStoredCharacter(input: CharacterInput, author: string, scope: string | null = null): Character {
+/** `pictures` are the files the client's rules allowed (`allowedPictures`), the portrait first. */
+export function createStoredCharacter(input: Omit<CharacterInput, "picture_ids" | "rights_confirmed">, author: string, scope: string | null = null, pictures: CharacterPicture[] = []): Character {
   let hash = 0;
   for (const char of input.name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   const character: Character = {
@@ -99,7 +101,8 @@ export function createStoredCharacter(input: CharacterInput, author: string, sco
     rating: 0,
     chats: 0,
     mine: true,
-    image: null,
+    image: pictures[0]?.url ?? null,
+    pictures,
     artwork: { hues: [hash % 360, (hash + 60) % 360, (hash + 210) % 360], seed: hash % 97 },
   };
   characters.unshift(character);
@@ -113,12 +116,22 @@ function madeHere(slug: string, scope: string | null): Character | null {
   return entry && entry.mine && (homes.get(slug) ?? null) === scope ? entry : null;
 }
 
-export function updateStoredCharacter(slug: string, change: Partial<CharacterInput>, scope: string | null = null): Character | null {
+/** With `pictures`, they replace the ones it had. */
+export function updateStoredCharacter(slug: string, change: Partial<Omit<CharacterInput, "picture_ids" | "rights_confirmed">>, scope: string | null = null, pictures?: CharacterPicture[]): Character | null {
   const entry = madeHere(slug, scope);
   if (!entry) return null;
   const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined));
-  Object.assign(entry, given);
+  Object.assign(entry, given, pictures ? { pictures, image: pictures[0]?.url ?? null } : {});
   return { ...entry };
+}
+
+/** A file left the library: no made character keeps it as a picture. */
+export function dropStoredCharacterPicture(pictureId: string): void {
+  for (const entry of characters) {
+    if (!entry.mine || !entry.pictures.some((picture) => picture.id === pictureId)) continue;
+    entry.pictures = entry.pictures.filter((picture) => picture.id !== pictureId);
+    entry.image = entry.pictures[0]?.url ?? null;
+  }
 }
 
 export function deleteStoredCharacter(slug: string, scope: string | null = null): boolean {
