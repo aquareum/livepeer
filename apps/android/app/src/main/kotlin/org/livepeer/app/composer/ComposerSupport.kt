@@ -132,9 +132,10 @@ class ComposerSupport(private val api: Api, private val transport: ApiTransport)
 
     /**
      * Sends a photo or video picked on the phone to the library and answers with the item. Null when it
-     * didn't arrive; [uploadError] then says why.
+     * didn't arrive; [uploadError] then says why. A photo sent for a character is kept with the character
+     * and not in the library.
      */
-    suspend fun upload(context: Context, picked: Uri): MediaItem? {
+    suspend fun upload(context: Context, picked: Uri, forCharacter: Boolean = false): MediaItem? {
         if (_uploading.value) return null
         _uploading.value = true
         _uploadError.value = null
@@ -145,11 +146,11 @@ class ComposerSupport(private val api: Api, private val transport: ApiTransport)
                 _uploadError.value = "That couldn't be read from your photos. Choose it again."
                 return null
             }
-            val ticket = api.requestUpload(kind = file.kind, name = file.name, contentType = file.contentType, sizeBytes = file.file.length().toDouble(), aspect = file.aspect)
+            val ticket = api.requestUpload(kind = file.kind, name = file.name, contentType = file.contentType, sizeBytes = file.file.length().toDouble(), aspect = file.aspect, purpose = if (forCharacter) "character" else null)
             // Straight to storage, then the instance is told it is there.
             transport.upload(file.file, ticket.url, ticket.method, ticket.headers)
             val item = api.completeUpload(ticket.id)
-            (_library.value as? Load.Loaded)?.let { _library.value = Load.Loaded(listOf(item) + it.value) }
+            if (!forCharacter) (_library.value as? Load.Loaded)?.let { _library.value = Load.Loaded(listOf(item) + it.value) }
             return item
         } catch (error: CancellationException) {
             throw error
@@ -268,7 +269,7 @@ fun CastTray(support: ComposerSupport, draft: Draft, onDraft: (Draft) -> Unit, d
         Load.Idle, Load.Loading -> Skeleton(3f / 4f)
         Load.Failed -> LoadFailure("Characters didn't load.") { scope.launch { support.loadCharacters() } }
         is Load.Loaded -> if (current.value.isEmpty()) {
-            BasicText("No characters yet. Make one on the web and it shows up here.", style = TypeSize.Body.style().copy(color = palette.mutedForeground))
+            BasicText("No characters yet. Make one in Characters and it shows up here.", style = TypeSize.Body.style().copy(color = palette.mutedForeground))
         } else {
             Grid(current.value, columns = 3) { character ->
                 val chosen = draft.cast?.slug == character.slug

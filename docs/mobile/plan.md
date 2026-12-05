@@ -88,6 +88,7 @@ each calling one existing API client function unless marked **new**.
 | `delete_conversation` | `DELETE /conversations/{id}` | `deleteConversation` | | 2 |
 | `get_character` | `GET /characters/{slug}` | `getCharacter` | yes, public ones | 5 |
 | `create_character` | `POST /characters` | `createCharacter` | | 5 |
+| `update_character`, `delete_character` | `PATCH`, `DELETE /characters/{slug}` | `updateCharacter`, `deleteCharacter` | | 5 (`docs/characters.md`, slice 5) |
 | `report_character`, `block_character` | `POST /characters/{slug}/report`, `…/block` | **new** (section 12) | | 5 |
 | `get_account` | `GET /account` (answers with `PlanAndCredits`) | `getAccount` | | 6 |
 | `get_preferences`, `update_preferences` | `GET`, `PATCH /preferences` | `getPreferences`, `updatePreferences` | | 6 |
@@ -374,7 +375,7 @@ transliteration. Then run both, screenshot every screen in dark and light into
 | 2. Home and chat | Home, history, conversation, agent steps, shots, model picker, cast picker, attach from library | `delete_conversation`, `agent_model`, `character_slug`, ETags |
 | 3. Studio | Video, image, audio composers, stage, variants | None expected |
 | 4. Library | Grid, search, filters, item, delete, ask about it, open in studio | None expected |
-| 5. Characters | Mine and public, detail, create, start chatting, report, block | Character operations, reports |
+| 5. Characters | Mine and public, detail, create, edit and delete with pictures, start chatting, report, block | Character operations, reports |
 | 6. Settings | Profile, general, privacy, plan and balance, usage, devices, delete account | Account, preferences, account deletion |
 
 **The design sample signs in with a demo key.** Sign-in isn't approved yet, and a conversation needs a

@@ -52,11 +52,11 @@ in `apps/web/lib/public-api/operations.ts`.
 | Library | Convert or export | Opens the capability's run screen → `runCapability` | Not on phones: it opens the Developers pages, which stay on the web |
 | Characters | List mine and shared, search | `listCharacters` (shared ones open to guests; nothing for adults only, taken down or blocked) | Built (slice 5) |
 | Characters | Open one | `getCharacter` | Built (slice 5) |
-| Characters | Create | `createCharacter` | Built (slice 5); always private-or-shared, never for adults only, on phones. "How they look" is on the web only for now |
-| Characters | Edit one of your own, rename it, share it or make it private | `updateCharacter` (`update_character`) | Not on phones yet (`docs/characters.md`, slice 5) |
-| Characters | Delete one of your own, confirmed in a sheet | `deleteCharacter` (`delete_character`) | Not on phones yet (`docs/characters.md`, slice 5) |
-| Characters | Give a character up to four pictures in New and Edit, from this device or the library, and confirm the right to use them | A file from the device goes through `requestUpload` with `purpose: character`, then `completeUpload`; `listMedia` fills the tray; the ids and the tick are saved by `createCharacter` or `updateCharacter` (`picture_ids`, `rights_confirmed`) | Not on phones yet (slice 5). A portrait added on the web shows on both phones |
-| Characters | Remove a picture, or change which is the portrait | `updateCharacter` (`picture_ids`) | Not on phones yet (slice 5) |
+| Characters | Create | `createCharacter` | Built (slice 5); always private-or-shared, never for adults only, on phones |
+| Characters | Edit one of your own, rename it, share it or make it private | `updateCharacter` (`update_character`) | Built: Edit in the character's menu opens the same form as New, a sheet on iOS and its own screen on Android |
+| Characters | Delete one of your own, confirmed in a sheet | `deleteCharacter` (`delete_character`) | Built: Delete… in the character's menu, confirmed in an alert on iOS and a dialog on Android |
+| Characters | Give a character up to four pictures in New and Edit, from this device or the library, and confirm the right to use them | A file from the device goes through `requestUpload` with `purpose: character`, then `completeUpload`; `listMedia` fills the tray; the ids and the tick are saved by `createCharacter` or `updateCharacter` (`picture_ids`, `rights_confirmed`) | Built: four slots at the top of New and Edit, each opening a tray with Upload from your photos and the library. The rights switch shows once there is a picture and the character had none |
+| Characters | Remove a picture, or change which is the portrait | `updateCharacter` (`picture_ids`) | Built: the × on a slot removes it, and the next picture becomes the portrait. Dragging to reorder is on the web only |
 | Characters | Start chatting | `createConversation` | Not on phones: conversations have no in-character mode yet, so the web's button starts an ordinary conversation (plan, slice 5) |
 | Characters | Report a shared character, with a reason | `report_character` (instance-owned, `apps/web/lib/moderation`); on the web `reportCharacterAction` | Built (slice 5) |
 | Characters | Block a shared character and its author | `block_character` (instance-owned); on the web `blockCharacterAction` | Built (slice 5) |

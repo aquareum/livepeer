@@ -40,10 +40,11 @@ struct CharactersView: View {
             .navigationTitle("Characters")
             .toolbar { AccountToolbarItem(open: openAccount) }
             .navigationDestination(for: Character.self) { character in
-                CharacterView(character: character, model: model) { path.removeAll() }
+                // As the list now has it, so a change made from its own page shows there at once.
+                CharacterView(character: model.current(character), model: model) { path.removeAll() }
             }
             .sheet(isPresented: $creating) {
-                NewCharacterView(model: model) { made in
+                CharacterFormView(model: model) { made in
                     creating = false
                     path = [made]
                 }

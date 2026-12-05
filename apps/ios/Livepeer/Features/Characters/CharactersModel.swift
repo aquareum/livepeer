@@ -40,10 +40,40 @@ final class CharactersModel {
             description: draft.description.trimmed,
             greeting: draft.greeting.trimmed,
             tagline: draft.tagline.trimmed,
-            visibility: draft.shared ? "public" : "private"
+            look: draft.look.trimmed,
+            visibility: draft.shared ? "public" : "private",
+            pictureIds: draft.pictures.isEmpty ? nil : draft.pictures.map(\.id),
+            rightsConfirmed: draft.asksRights ? draft.rights : nil
         )
         all.insert(made, at: 0)
         return made
+    }
+
+    /// Changes one of the person's own characters, and shows it as it now is wherever it is listed.
+    func update(_ character: Character, to draft: CharacterDraft) async throws -> Character {
+        let changed = try await api.updateCharacter(
+            slug: character.slug,
+            name: draft.name.trimmed,
+            tagline: draft.tagline.trimmed,
+            description: draft.description.trimmed,
+            greeting: draft.greeting.trimmed,
+            look: draft.look.trimmed,
+            visibility: draft.shared ? "public" : "private",
+            pictureIds: draft.pictures.map(\.id),
+            rightsConfirmed: draft.asksRights ? draft.rights : nil
+        )
+        if let index = all.firstIndex(where: { $0.slug == character.slug }) { all[index] = changed }
+        return changed
+    }
+
+    /// The character as the list now has it: one that was changed on another screen shows its changes.
+    func current(_ character: Character) -> Character { all.first { $0.slug == character.slug } ?? character }
+
+    /// Deletes one of the person's own characters. True once it's gone.
+    func remove(_ character: Character) async -> Bool {
+        guard (try? await api.deleteCharacter(slug: character.slug)) != nil else { return false }
+        all.removeAll { $0.slug == character.slug }
+        return true
     }
 
     /// Sends a report to the instance's operator. True once it's received.
@@ -65,17 +95,56 @@ final class CharactersModel {
     func signedOut() { all.removeAll(where: \.mine) }
 }
 
-/// A new character, as the form holds it.
+/// A character, new or being changed, as the form holds it.
 struct CharacterDraft: Equatable {
     var name = ""
     var tagline = ""
+    var look = ""
     var description = ""
     var greeting = ""
     var shared = false
+    /// Their pictures, the portrait first.
+    var pictures: [CharacterPicture] = []
+    /// The person says they may use the pictures and that anyone shown agreed.
+    var rights = false
+    /// The character came with pictures, so the right to use them was already confirmed.
+    var hadPictures = false
 
-    static let limits = (name: 40, tagline: 80, description: 2000, greeting: 300)
+    static let limits = (name: 40, tagline: 80, look: 400, description: 2000, greeting: 300)
+    static let maxPictures = 4
 
-    var canCreate: Bool { !name.trimmed.isEmpty && !description.trimmed.isEmpty && !greeting.trimmed.isEmpty }
+    init(name: String = "", tagline: String = "", look: String = "", description: String = "", greeting: String = "", shared: Bool = false) {
+        self.name = name
+        self.tagline = tagline
+        self.look = look
+        self.description = description
+        self.greeting = greeting
+        self.shared = shared
+    }
+
+    /// The form as it opens on a character that exists.
+    init(editing character: Character) {
+        self.init(name: character.name, tagline: character.tagline, look: character.look, description: character.description, greeting: character.greeting, shared: character.visibility == .public)
+        pictures = character.pictures
+        hadPictures = !character.pictures.isEmpty
+    }
+
+    /// The confirmation is asked for with the first picture, and not again while there are pictures.
+    var asksRights: Bool { !pictures.isEmpty && !hadPictures }
+    var written: Bool { !name.trimmed.isEmpty && !description.trimmed.isEmpty && !greeting.trimmed.isEmpty }
+    var canCreate: Bool { written && (!asksRights || rights) }
+
+    /// Puts a picture in a slot: over the one there, or after the last.
+    mutating func set(_ picture: CharacterPicture, at index: Int) {
+        pictures.removeAll { $0.id == picture.id }
+        if pictures.indices.contains(index) { pictures[index] = picture } else if pictures.count < Self.maxPictures { pictures.append(picture) }
+    }
+
+    mutating func removePicture(at index: Int) {
+        guard pictures.indices.contains(index) else { return }
+        pictures.remove(at: index)
+        if pictures.isEmpty { rights = false }
+    }
 }
 
 extension ReportReason {
