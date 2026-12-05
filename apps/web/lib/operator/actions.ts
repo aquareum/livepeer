@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
 import { holdApiKeys } from "../api-keys";
+import { holdCharacters } from "../characters";
 import { instance } from "../instance";
 import { devices } from "../devices";
 import { moderation } from "../moderation";
@@ -16,6 +17,7 @@ import { operatorDevices } from "../operator-devices";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { capabilityRows } from "./capability-rows";
 import { operatorApi, requireOperator } from "./client";
+import { reportsForConsole } from "./reports";
 import { currentSettings, resetSettings, saveSettings } from "./settings";
 import { settingsStore } from "./settings-store";
 
@@ -79,6 +81,8 @@ export async function setUserStatusAction(actorId: string, status: "active" | "p
   }
   // Their API keys stop while they are suspended, and work again once they are resumed.
   await holdApiKeys(actorId, status === "paused");
+  // What they shared is hidden from everyone else for as long.
+  await holdCharacters(actorId, status === "paused");
   revalidatePath("/operator/users", "layout");
 }
 
@@ -240,7 +244,7 @@ export async function revokePersonApiKeyAction(id: string): Promise<PersonApiKey
 export async function resolveReportAction(id: string, outcome: "dismissed" | "hidden"): Promise<CharacterReport[]> {
   await requireOperator("resolve_report");
   await moderation().resolve(id, outcome);
-  return moderation().reports();
+  return reportsForConsole();
 }
 
 /** The signed-in operator, as the audit log names whoever did something from the web console. */

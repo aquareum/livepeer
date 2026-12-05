@@ -8,8 +8,8 @@ vi.mock("server-only", () => ({}));
 import { moderation, type ModerationStore, type StoredReport } from "./moderation";
 import { postgresModerationStore } from "./postgres";
 
-const report = (id: string, extra: Partial<StoredReport> = {}): StoredReport => ({ id, character_slug: "mara", character_name: "Mara", author: "studio-north", reason: "spam", note: null, created_at: "2026-11-20T12:00:00.000Z", state: "open", reporter: "usr_adam", ...extra });
-const character = (slug: string, author: string, extra: Partial<Character> = {}): Character => ({ slug, name: slug, tagline: "", description: "", greeting: "", author, visibility: "public", mature: false, calls: false, tags: [], rating: 0, chats: 0, mine: false, image: null, artwork: { hues: [0, 0, 0], seed: 0 }, ...extra });
+const report = (id: string, extra: Partial<StoredReport> = {}): StoredReport => ({ id, authorId: null, character_slug: "mara", character_name: "Mara", author: "studio-north", reason: "spam", note: null, created_at: "2026-11-20T12:00:00.000Z", state: "open", reporter: "usr_adam", ...extra });
+const character = (slug: string, author: string, extra: Partial<Character> = {}): Character => ({ slug, name: slug, tagline: "", description: "", greeting: "", look: "", author, visibility: "public", mature: false, calls: false, tags: [], rating: 0, chats: 0, mine: false, image: null, artwork: { hues: [0, 0, 0], seed: 0 }, ...extra });
 
 interface Opened {
   store: ModerationStore;
@@ -79,16 +79,16 @@ describe.each(implementations)("the moderation store over %s", (_kind, open) => 
   });
 
   it("keeps each person's blocks apart, once each", async () => {
-    await opened.store.block({ userId: "usr_adam", character_slug: "mara", author: "studio-north" });
-    await opened.store.block({ userId: "usr_adam", character_slug: "mara", author: "studio-north" });
-    await opened.store.block({ userId: "usr_rae", character_slug: "juno", author: "relay-club" });
-    expect(await opened.store.blocksOf("usr_adam")).toEqual([{ userId: "usr_adam", character_slug: "mara", author: "studio-north" }]);
+    await opened.store.block({ userId: "usr_adam", character_slug: "mara", author: "studio-north", authorId: null });
+    await opened.store.block({ userId: "usr_adam", character_slug: "mara", author: "studio-north", authorId: null });
+    await opened.store.block({ userId: "usr_rae", character_slug: "juno", author: "relay-club", authorId: null });
+    expect(await opened.store.blocksOf("usr_adam")).toEqual([{ userId: "usr_adam", character_slug: "mara", author: "studio-north", authorId: null }]);
     expect(await opened.store.blocksOf("usr_nobody")).toEqual([]);
   });
 
   it("forgets a person: their blocks go, and their reports stay without saying who sent them", async () => {
-    await opened.store.block({ userId: "usr_adam", character_slug: "mara", author: "studio-north" });
-    await opened.store.block({ userId: "usr_rae", character_slug: "mara", author: "studio-north" });
+    await opened.store.block({ userId: "usr_adam", character_slug: "mara", author: "studio-north", authorId: null });
+    await opened.store.block({ userId: "usr_rae", character_slug: "mara", author: "studio-north", authorId: null });
     await opened.store.fileReport(report("rep_1"));
     await opened.store.fileReport(report("rep_2", { reporter: "usr_rae" }));
     await opened.store.forget("usr_adam");
@@ -99,7 +99,7 @@ describe.each(implementations)("the moderation store over %s", (_kind, open) => 
   });
 
   it("answers what a person may see through moderation's own rules", async () => {
-    const desk = moderation(opened.store, () => new Date("2026-11-20T12:00:00Z"));
+    const desk = moderation(opened.store, null, () => new Date("2026-11-20T12:00:00Z"));
     const mara = character("mara", "studio-north");
     const other = character("north-two", "studio-north");
     const juno = character("juno", "relay-club");

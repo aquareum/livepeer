@@ -2117,12 +2117,17 @@
                   "description": {
                     "type": "string",
                     "maxLength": 2000,
-                    "description": "How they look, move and speak, and what they care about"
+                    "description": "Who they are: how they move and speak, and what they care about"
                   },
                   "greeting": {
                     "type": "string",
                     "maxLength": 300,
                     "description": "The first thing they say in a new conversation"
+                  },
+                  "look": {
+                    "type": "string",
+                    "maxLength": 400,
+                    "description": "How they look, in words. This is what a model is told when it draws them. Without it their description is used"
                   },
                   "visibility": {
                     "enum": [
@@ -2199,6 +2204,145 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Character"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "update_character",
+        "summary": "Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The character's slug"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "description": "Their name"
+                  },
+                  "tagline": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "One line about them, shown under their name"
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "Who they are: how they move and speak, and what they care about"
+                  },
+                  "greeting": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "The first thing they say in a new conversation"
+                  },
+                  "look": {
+                    "type": "string",
+                    "maxLength": 400,
+                    "description": "How they look, in words. This is what a model is told when it draws them. Without it their description is used"
+                  },
+                  "visibility": {
+                    "enum": [
+                      "private",
+                      "public"
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Character"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_character",
+        "summary": "Delete one of the person's own characters. What was made with it stays in the library. This can't be undone.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The character's slug"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2977,7 +3121,7 @@
     "/operator/users/{id}/status": {
       "post": {
         "operationId": "operator_set_user_status",
-        "summary": "Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, ends any console session they have on a phone, and stops their API keys until they are resumed.",
+        "summary": "Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, ends any console session they have on a phone, stops their API keys and hides the characters they shared until they are resumed.",
         "x-operator": true,
         "x-mobile": "confirm",
         "parameters": [
@@ -3934,8 +4078,13 @@
             "type": "string",
             "description": "How the character opens a conversation."
           },
+          "look": {
+            "type": "string",
+            "description": "How they look, in words: what a model is told when it draws them. Empty falls back to the description."
+          },
           "author": {
-            "type": "string"
+            "type": "string",
+            "description": "The handle it was shared under. Empty on an instance that keeps characters, where the maker isn't shown."
           },
           "visibility": {
             "type": "string",
@@ -3983,6 +4132,7 @@
           "tagline",
           "description",
           "greeting",
+          "look",
           "author",
           "visibility",
           "mature",

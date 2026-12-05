@@ -52,7 +52,7 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
   const character = (report: CharacterReport) => (
     <span className="flex flex-col">
       <span className="font-medium">{report.character_name}</span>
-      <span className="font-mono text-[11px] text-subtle-foreground">by {report.author}</span>
+      {report.author ? <span className="font-mono text-[11px] text-subtle-foreground">by {report.author}</span> : null}
       <span className="mt-1 md:hidden">{REASON_LABEL[report.reason]}</span>
       {report.state === "open" && report.note ? <span className="text-muted-foreground md:hidden">“{report.note}”</span> : null}
       {report.state === "open" ? <span className="mt-1 font-mono text-[11px] text-subtle-foreground md:hidden"><Ago at={report.created_at} /></span> : null}

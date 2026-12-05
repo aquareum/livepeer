@@ -1,7 +1,7 @@
 import { memoryStorage } from "@livepeer/storage/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createApiClient, createMediaStore, memoryGenerations, memoryUploadRecords, runGenerationRound, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
+import { createApiClient, createCharacters, createMediaStore, memoryCharacterStore, memoryGenerations, memoryUploadRecords, runGenerationRound, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
 import type { AsyncJob } from "../live/engine";
 import { appProfile } from "./profiles";
 import { knownProfile } from "./session";
@@ -549,6 +549,36 @@ describe("a picture the agent makes", () => {
       return message;
     });
   }
+
+  it("draws a kept character from how they look, whatever the model decides to make", async () => {
+    const { client, state, submits } = setup();
+    const characters = createCharacters({ store: memoryCharacterStore() });
+    const api = client({ characters });
+    const wren = (await api.createCharacter({ name: "Wren", tagline: "", description: "Rides the last tram.", greeting: "Where to?", look: "A wiry woman in a yellow rain cape.", visibility: "private", mature: false })).data;
+    state.says = "image\nCrossing a wet square at night, 35mm";
+    const created = (await api.createConversation({ ...ask, text: "Wren crossing a wet square at night", character_slug: wren.slug })).data;
+    expect(created.messages[0]).toMatchObject({ role: "user", cast: { slug: wren.slug, name: "Wren", image: null } });
+    const message = await said(api, created.id);
+    expect(message.generation_ids).toHaveLength(1);
+    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: "text-to-image", payload: { prompt: "Wren: A wiry woman in a yellow rain cape.\n\nCrossing a wet square at night, 35mm" } });
+  });
+
+  it("sends nothing when the character that was cast can't be cast any more", async () => {
+    const { client, submits } = setup();
+    const characters = createCharacters({ store: memoryCharacterStore() });
+    const rae = client({ characters, user: { id: "usr_real_rae", name: "Rae" } });
+    const shared = (await rae.createCharacter({ name: "Pike", tagline: "", description: "A ferryman.", greeting: "Mind the gap.", visibility: "public", mature: false })).data;
+    const gone = /isn't available any more/;
+    // Taken down by the operator: its owner still casts it, nobody else does.
+    const down = { characters, charactersTakenDown: async () => [shared.slug] };
+    await expect(client(down).createConversation({ ...ask, character_slug: shared.slug })).rejects.toThrow(gone);
+    expect((await client({ ...down, user: { id: "usr_real_rae", name: "Rae" } }).createConversation({ ...ask, character_slug: shared.slug })).data.messages[0]).toMatchObject({ cast: { name: "Pike" } });
+    // Made private, or deleted.
+    await rae.updateCharacter(shared.slug, { visibility: "private" });
+    await expect(client({ characters }).createConversation({ ...ask, character_slug: shared.slug })).rejects.toThrow(gone);
+    await expect(client({ characters }).createConversation({ ...ask, character_slug: "nobody-aaaaaa" })).rejects.toThrow(gone);
+    expect(submits.filter((body) => JSON.parse(body).app === "text-to-image")).toEqual([]);
+  });
 
   it("is a real job, said with its price, and followed by its tile", async () => {
     const { api, state, submits, later, finish } = setup();

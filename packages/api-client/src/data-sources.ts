@@ -31,9 +31,12 @@ export const DATA_SOURCES = {
   requestUpload: "live",
   completeUpload: "live",
   getMediaUrl: "live",
-  listCharacters: "mock",
-  getCharacter: "mock",
-  createCharacter: "mock",
+  // Kept by the instance in its own database (docs/characters.md). The sample cast in mock-only mode.
+  listCharacters: "live",
+  getCharacter: "live",
+  createCharacter: "live",
+  updateCharacter: "live",
+  deleteCharacter: "live",
   // Workspaces: mocked until the payment provider has shared accounts (docs/workspaces.md, Q18 to Q24).
   listAccounts: "mock",
   createWorkspace: "mock",

@@ -337,6 +337,9 @@ export interface Character {
   description: string;
   /** How the character opens a conversation. */
   greeting: string;
+  /** How they look, in words: what a model is told when it draws them. Empty falls back to the description. */
+  look: string;
+  /** The handle it was shared under. Empty on an instance that keeps characters, where the maker isn't shown. */
   author: string;
   visibility: "private" | "public";
   mature: boolean;
@@ -359,6 +362,7 @@ export interface CharacterInput {
   tagline: string;
   description: string;
   greeting: string;
+  look?: string;
   visibility: "private" | "public";
   mature: boolean;
 }

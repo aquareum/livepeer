@@ -1,4 +1,6 @@
 import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+// Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
+import { CHARACTER_LIMITS } from "@livepeer/api-client/characters";
 
 import type { Moderation } from "../moderation/moderation";
 import type { AuditLog } from "../operator-devices/audit";
@@ -89,6 +91,10 @@ export interface Context {
   forgetBuilderKey: (userId: string) => Promise<void>;
   /** Stops a suspended person's API keys (`held`), or lets them work again. */
   holdApiKeys: (userId: string, held: boolean) => Promise<void>;
+  /** Hides what a suspended person shared from everyone else (`held`), or shows it again. */
+  holdCharacters: (userId: string, held: boolean) => Promise<void>;
+  /** The names behind some people's ids, read from sign-in for an operator and never kept. */
+  namesOf: (ids: string[]) => Promise<Map<string, string>>;
   /** Deletes every API key a person made. */
   forgetApiKeys: (userId: string) => Promise<void>;
   /** This instance, as it describes itself to clients. */
@@ -275,6 +281,34 @@ function preferencesPatch(input: Record<string, unknown>): Partial<Preferences> 
   if (input.defaultAspect === "16:9" || input.defaultAspect === "9:16" || input.defaultAspect === "1:1") patch.defaultAspect = input.defaultAspect;
   if (input.defaultDuration === 5 || input.defaultDuration === 10 || input.defaultDuration === 15) patch.defaultDuration = input.defaultDuration;
   return patch;
+}
+
+/** The words a character is made of, as `create_character` and `update_character` take them. */
+const CHARACTER_FIELDS = {
+  name: { type: "string", maxLength: CHARACTER_LIMITS.name, description: "Their name" },
+  tagline: { type: "string", maxLength: CHARACTER_LIMITS.tagline, description: "One line about them, shown under their name" },
+  description: { type: "string", maxLength: CHARACTER_LIMITS.description, description: "Who they are: how they move and speak, and what they care about" },
+  greeting: { type: "string", maxLength: CHARACTER_LIMITS.greeting, description: "The first thing they say in a new conversation" },
+  look: { type: "string", maxLength: CHARACTER_LIMITS.look, description: "How they look, in words. This is what a model is told when it draws them. Without it their description is used" },
+} as const;
+
+/** The character fields a request carries, trimmed and held to their lengths. */
+function characterFields(input: Record<string, unknown>): Partial<Record<keyof typeof CHARACTER_LIMITS, string>> {
+  const fields: Partial<Record<keyof typeof CHARACTER_LIMITS, string>> = {};
+  for (const key of Object.keys(CHARACTER_LIMITS) as Array<keyof typeof CHARACTER_LIMITS>) {
+    if (typeof input[key] !== "string") continue;
+    const value = input[key].trim();
+    if (value.length > CHARACTER_LIMITS[key]) throw new ApiError(400, `${key} is longer than ${CHARACTER_LIMITS[key]} characters.`);
+    fields[key] = value;
+  }
+  return fields;
+}
+
+/** A character the instance wouldn't make or change, as the API says it. */
+function characterError(cause: unknown): unknown {
+  if (!(cause instanceof Error) || cause.name !== "CharacterRefused") return cause;
+  const code = (cause as { code?: string }).code;
+  return new ApiError(code === "too_many" ? 409 : 400, cause.message, code);
 }
 
 /** A character this caller may see: not for adults only, not taken down, not blocked. */
@@ -640,24 +674,43 @@ export const OPERATIONS: Operation[] = [
     method: "POST",
     path: "/characters",
     output: "Character",
-    input: object({
-      name: { type: "string", maxLength: 40, description: "Their name" },
-      tagline: { type: "string", maxLength: 80, description: "One line about them, shown under their name" },
-      description: { type: "string", maxLength: 2000, description: "How they look, move and speak, and what they care about" },
-      greeting: { type: "string", maxLength: 300, description: "The first thing they say in a new conversation" },
-      visibility: { enum: ["private", "public"], default: "private" },
-    }, ["name", "description", "greeting"]),
+    input: object({ ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"], default: "private" } }, ["name", "description", "greeting"]),
     run: async ({ client }, input) => {
-      const field = (key: string, limit: number) => {
-        const value = str(input, key).trim();
-        if (value.length > limit) throw new ApiError(400, `${key} is longer than ${limit} characters.`);
-        return value;
-      };
-      const name = field("name", 40);
-      const description = field("description", 2000);
-      const greeting = field("greeting", 300);
-      if (!name || !description || !greeting) throw new ApiError(400, "A character needs a name, who they are and how they open.");
-      return (await client.createCharacter({ name, tagline: field("tagline", 80), description, greeting, visibility: input.visibility === "public" ? "public" : "private", mature: false })).data;
+      const fields = characterFields(input);
+      if (!fields.name || !fields.description || !fields.greeting) throw new ApiError(400, "A character needs a name, who they are and how they open.");
+      try {
+        return (await client.createCharacter({ name: fields.name, tagline: fields.tagline ?? "", description: fields.description, greeting: fields.greeting, look: fields.look ?? "", visibility: input.visibility === "public" ? "public" : "private", mature: false })).data;
+      } catch (cause) {
+        throw characterError(cause);
+      }
+    },
+  },
+  {
+    name: "update_character",
+    description: "Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working.",
+    method: "PATCH",
+    path: "/characters/{slug}",
+    output: "Character",
+    input: object({ slug: text("The character's slug"), ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"] } }, ["slug"]),
+    run: async ({ client }, input) => {
+      try {
+        return found((await client.updateCharacter(str(input, "slug"), { ...characterFields(input), ...(input.visibility === "public" || input.visibility === "private" ? { visibility: input.visibility } : {}) })).data, "Character");
+      } catch (cause) {
+        throw characterError(cause);
+      }
+    },
+  },
+  {
+    name: "delete_character",
+    description: "Delete one of the person's own characters. What was made with it stays in the library. This can't be undone.",
+    method: "DELETE",
+    path: "/characters/{slug}",
+    output: "Deleted",
+    mcp: false,
+    input: object({ slug: text("The character's slug") }, ["slug"]),
+    run: async ({ client }, input) => {
+      if (!(await client.deleteCharacter(str(input, "slug"))).data) throw new ApiError(404, "Character not found");
+      return { deleted: true };
     },
   },
   {
@@ -786,7 +839,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_set_user_status",
-    description: "Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, ends any console session they have on a phone, and stops their API keys until they are resumed.",
+    description: "Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, ends any console session they have on a phone, stops their API keys and hides the characters they shared until they are resumed.",
     method: "POST",
     path: "/operator/users/{id}/status",
     output: "Done",
@@ -805,6 +858,8 @@ export const OPERATIONS: Operation[] = [
       }
       // Their API keys stop while they are suspended, and work again once they are resumed.
       if (ok) await context.holdApiKeys(str(input, "id"), paused);
+      // What they shared is hidden from everyone else for as long.
+      if (ok) await context.holdCharacters(str(input, "id"), paused);
       return { ok };
     },
   },
@@ -844,7 +899,7 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "operator_costs", description: "Operator: wholesale network cost by class and capability over a number of days.", method: "GET", path: "/operator/costs", output: "CostSummary", input: object({ days: { type: "number", default: 30 } }), operator: true, mobile: "read", run: async (context, input) => (await operator(context).getCostSummary(Number(input.days) || 30)).data },
-  { name: "operator_list_reports", description: "Operator: reports of shared characters, open ones first.", method: "GET", path: "/operator/reports", input: object({}), output: ["CharacterReport"], operator: true, mobile: "read", run: async (context) => { operator(context); return context.moderation.reports(); } },
+  { name: "operator_list_reports", description: "Operator: reports of shared characters, open ones first.", method: "GET", path: "/operator/reports", input: object({}), output: ["CharacterReport"], operator: true, mobile: "read", run: async (context) => { operator(context); return context.moderation.reportsWithMakers(context.namesOf); } },
   {
     name: "operator_resolve_report",
     description: "Operator: decide a report. Dismiss leaves the character up; hide takes it off the instance for everyone.",

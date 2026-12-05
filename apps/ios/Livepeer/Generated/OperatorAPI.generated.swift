@@ -73,7 +73,7 @@ struct OperatorAPI<Transport: OperatorTransport>: Sendable {
         try await transport.send("GET", "/operator/users", query: ["query": query.map { .string($0) }], body: nil, proof: nil)
     }
 
-    /// Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, ends any console session they have on a phone, and stops their API keys until they are resumed.
+    /// Operator: suspend (pause) or resume a user's allocation. Suspending also signs out their phones and tablets, ends any console session they have on a phone, stops their API keys and hides the characters they shared until they are resumed.
     /// Needs its own proof: a nonce for exactly this input, signed after a face or fingerprint.
     func operatorSetUserStatus(id: String, status: String, proof: OperatorProof) async throws -> Done {
         try await transport.send("POST", "/operator/users/\(APITransport.escape(id))/status", query: [:], body: ["status": .string(status)], proof: proof)

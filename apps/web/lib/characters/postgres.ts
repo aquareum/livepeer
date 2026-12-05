@@ -1,0 +1,68 @@
+import "server-only";
+
+import type { CharacterRecord, CharacterStore } from "@livepeer/api-client";
+import { and, count, desc, eq, inArray, isNull, schema, type Database } from "@livepeer/db";
+
+const { characters } = schema;
+
+const record = (row: typeof characters.$inferSelect): CharacterRecord => ({
+  id: row.id,
+  slug: row.slug,
+  ownerId: row.ownerId,
+  workspaceId: row.workspaceId,
+  name: row.name,
+  tagline: row.tagline,
+  description: row.description,
+  greeting: row.greeting,
+  look: row.look,
+  visibility: row.visibility,
+  mature: row.mature,
+  heldAt: row.heldAt?.toISOString() ?? null,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+const newestFirst = [desc(characters.createdAt), desc(characters.id)];
+
+/** Characters in Postgres, a row each. A change or a delete names the owner in its one statement, so nobody's reaches another's. */
+export function postgresCharacterStore(db: Database): CharacterStore {
+  return {
+    async insert(character) {
+      await db.insert(characters).values({ ...character, heldAt: character.heldAt ? new Date(character.heldAt) : null, createdAt: new Date(character.createdAt), updatedAt: new Date(character.updatedAt) });
+    },
+    async findBySlug(slug) {
+      const [row] = await db.select().from(characters).where(eq(characters.slug, slug));
+      return row ? record(row) : null;
+    },
+    async listForOwner(ownerId) {
+      return (await db.select().from(characters).where(eq(characters.ownerId, ownerId)).orderBy(...newestFirst)).map(record);
+    },
+    async listShared(limit) {
+      return (await db.select().from(characters).where(and(eq(characters.visibility, "public"), isNull(characters.heldAt))).orderBy(...newestFirst).limit(limit)).map(record);
+    },
+    async countForOwner(ownerId) {
+      const [row] = await db.select({ value: count() }).from(characters).where(eq(characters.ownerId, ownerId));
+      return row?.value ?? 0;
+    },
+    async update(slug, ownerId, change, at) {
+      const [row] = await db.update(characters).set({ ...change, updatedAt: new Date(at) }).where(and(eq(characters.slug, slug), eq(characters.ownerId, ownerId))).returning();
+      return row ? record(row) : null;
+    },
+    async remove(slug, ownerId) {
+      const rows = await db.delete(characters).where(and(eq(characters.slug, slug), eq(characters.ownerId, ownerId))).returning({ id: characters.id });
+      return rows.length > 0;
+    },
+    async setHeld(ownerId, at) {
+      const rows = await db.update(characters).set({ heldAt: at ? new Date(at) : null }).where(eq(characters.ownerId, ownerId)).returning({ id: characters.id });
+      return rows.length;
+    },
+    async deleteOwner(ownerId) {
+      const rows = await db.delete(characters).where(eq(characters.ownerId, ownerId)).returning({ id: characters.id });
+      return rows.length;
+    },
+    async slugsOwnedBy(ownerIds) {
+      if (ownerIds.length === 0) return [];
+      return (await db.select({ slug: characters.slug }).from(characters).where(inArray(characters.ownerId, [...ownerIds]))).map((row) => row.slug);
+    },
+  };
+}

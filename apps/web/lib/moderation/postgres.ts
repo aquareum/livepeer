@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { ReportReason } from "@livepeer/api-client";
-import { and, eq, schema, sql, type Database } from "@livepeer/db";
+import { and, eq, or, schema, sql, type Database } from "@livepeer/db";
 
 import type { ModerationStore, StoredReport } from "./moderation";
 
@@ -20,6 +20,7 @@ const stored = (row: typeof reports.$inferSelect): StoredReport => ({
   created_at: row.createdAt.toISOString(),
   state: row.state,
   reporter: row.reporterId ?? DELETED,
+  authorId: row.authorId,
 });
 
 /**
@@ -32,7 +33,7 @@ export function postgresModerationStore(db: Database): ModerationStore {
     async fileReport(report) {
       const [row] = await db
         .insert(reports)
-        .values({ id: report.id, characterSlug: report.character_slug, characterName: report.character_name, author: report.author, reason: report.reason, note: report.note, state: report.state, reporterId: report.reporter, createdAt: new Date(report.created_at) })
+        .values({ id: report.id, characterSlug: report.character_slug, characterName: report.character_name, author: report.author, authorId: report.authorId, reason: report.reason, note: report.note, state: report.state, reporterId: report.reporter, createdAt: new Date(report.created_at) })
         .onConflictDoUpdate({ target: [reports.reporterId, reports.characterSlug], targetWhere: sql`${reports.state} = 'open'`, set: { reason: report.reason, note: report.note } })
         .returning();
       return row ? stored(row) : report;
@@ -52,18 +53,19 @@ export function postgresModerationStore(db: Database): ModerationStore {
       });
     },
     async block(block) {
-      await db.insert(blocks).values({ userId: block.userId, characterSlug: block.character_slug, author: block.author }).onConflictDoNothing();
+      await db.insert(blocks).values({ userId: block.userId, characterSlug: block.character_slug, author: block.author, authorId: block.authorId }).onConflictDoNothing();
     },
     async blocksOf(userId) {
-      return (await db.select().from(blocks).where(eq(blocks.userId, userId))).map((row) => ({ userId: row.userId, character_slug: row.characterSlug, author: row.author }));
+      return (await db.select().from(blocks).where(eq(blocks.userId, userId))).map((row) => ({ userId: row.userId, character_slug: row.characterSlug, author: row.author, authorId: row.authorId }));
     },
     async hidden() {
       return (await db.select({ slug: hidden.characterSlug }).from(hidden)).map((row) => row.slug);
     },
     async forget(userId) {
       await db.transaction(async (tx) => {
-        await tx.delete(blocks).where(eq(blocks.userId, userId));
+        await tx.delete(blocks).where(or(eq(blocks.userId, userId), eq(blocks.authorId, userId)));
         await tx.update(reports).set({ reporterId: null }).where(eq(reports.reporterId, userId));
+        await tx.update(reports).set({ authorId: null }).where(eq(reports.authorId, userId));
       });
     },
   };

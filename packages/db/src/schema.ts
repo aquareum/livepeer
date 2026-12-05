@@ -207,6 +207,8 @@ export const characterReports = pgTable(
     characterName: text("character_name").notNull(),
     /** The handle the character was shared under. */
     author: text("author").notNull(),
+    /** Who made a kept character, by their opaque id, for the operator's queue. Null for a sample character, and once that account is deleted. */
+    authorId: text("author_id"),
     reason: text("reason").notNull(),
     note: text("note"),
     state: text("state", { enum: ["open", "dismissed", "hidden"] }).notNull(),
@@ -229,8 +231,38 @@ export const characterBlocks = pgTable(
     userId: text("user_id").notNull(),
     characterSlug: text("character_slug").notNull(),
     author: text("author").notNull(),
+    /** Who made a kept character, by their opaque id: everything else of theirs is hidden too. */
+    authorId: text("author_id"),
   },
   (table) => [primaryKey({ columns: [table.userId, table.characterSlug] })],
+);
+
+/**
+ * A character someone made to put on screen (`docs/characters.md`): what they wrote about it, and whose it
+ * is by an opaque id. No name of a person is here. `slug` is its public handle and never changes.
+ */
+export const characters = pgTable(
+  "characters",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull(),
+    ownerId: text("owner_id").notNull(),
+    /** Null: the person's own. A workspace's characters wait for workspaces to be real. */
+    workspaceId: text("workspace_id"),
+    name: text("name").notNull(),
+    tagline: text("tagline").notNull(),
+    description: text("description").notNull(),
+    greeting: text("greeting").notNull(),
+    /** How they look, in words: what a model is told when it draws them. */
+    look: text("look").notNull(),
+    visibility: text("visibility", { enum: ["private", "public"] }).notNull(),
+    mature: boolean("mature").notNull(),
+    /** Set while the owner is suspended. A held character is shown to its owner only. */
+    heldAt: time("held_at"),
+    createdAt: time("created_at").notNull(),
+    updatedAt: time("updated_at").notNull(),
+  },
+  (table) => [uniqueIndex("characters_slug").on(table.slug), index("characters_owner_created").on(table.ownerId, table.createdAt), index("characters_visibility_created").on(table.visibility, table.createdAt)],
 );
 
 /** A character the operator took off the instance. */

@@ -2,6 +2,7 @@ import { completeRoute, routeAsText, type AgentRoute, type RouteOptions, type Ro
 import type {
   AgentMessage,
   AgentStep,
+  Character,
   CharacterCast,
   Conversation,
   ConversationSummary,
@@ -15,6 +16,7 @@ import type {
   VideoAnalysis,
 } from "../types";
 import { GenerationRefused, NotAvailable } from "../generation/refusals";
+import { castPrompt } from "../characters";
 import { readStoredCharacter } from "./characters";
 import { listStoredMedia } from "./library";
 import { analyseStoredVideo } from "./live";
@@ -618,6 +620,12 @@ export type Think = (history: RouterTurn[]) => Promise<AgentThought>;
 
 export interface AgentOptions {
   can: RouteOptions;
+  /**
+   * The character a message casts, on an instance that keeps characters. They are cast in words: their look
+   * goes in front of what a model is asked for, and the model decides what to make as for any message.
+   * Without this key the cast is the mock's, and starts a shot from their portrait.
+   */
+  cast?: Character | null;
   /** The live agent's decision. Without it the mock agent decides from the words. */
   think?: Think;
   /** Starts a real job. Without it what is made is the mock's. */
@@ -642,7 +650,8 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   // A shot the mock agent asked about is made with the capability it asked about.
   const input = sent.app === null && asked && /-to-video$/.test(asked.app) ? { ...sent, app: asked.app } : sent;
   const scope = record.owner.workspace?.scope ?? null;
-  const cast = castFor(input, scope);
+  const worded = agent.cast !== undefined;
+  const cast = agent.cast !== undefined ? agent.cast && { slug: agent.cast.slug, name: agent.cast.name, image: agent.cast.image } : castFor(input, scope);
   record.messages.push({ id: id("msg"), role: "user", text: input.text, cast, agent_model: input.agent_model ?? null, created_at: now });
   const message: AgentMessage = { id: id("msg"), role: "agent", state: "working", steps: [], text: null, generation_ids: [], analysis: null, elapsed_ms: 0, created_at: now };
   const turn: StoredTurn = { message, script: [], reply: "", analysis: null, startedAt: Date.now(), generateAt: 0, said: null, deciding: false, made: [] };
@@ -653,7 +662,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   record.asked = null;
   record.pending = null;
 
-  const given = fromWhatWasGiven(input, cast, scope, uploads, agent.can);
+  const given = fromWhatWasGiven(input, worded ? null : cast, scope, uploads, agent.can);
   if (given) {
     const picture = [...uploads, ...listStoredMedia({}, scope)].find((item) => item.kind === "image" && input.attachment_ids?.includes(item.id));
     settle(record, turn, given, input, cast?.image ?? picture?.image ?? null, routeAsText({ action: "reply", text: given.reply }));
@@ -702,7 +711,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
         const carried: CarriedOut = { planned, ...(refused ? { said: { action: "reply", text: planned.reply } } : {}) };
         return { route, app, carried };
       }
-      const request = realRequest(route.action, jobApp, route.prompt, input);
+      const request = realRequest(route.action, jobApp, agent.cast ? castPrompt(agent.cast, route.prompt) : route.prompt, input);
       // Started before the conversation is changed, which happens in one step and may be tried again.
       const carried = request.kind === "video" && agent.confirm && agent.quote ? await askFirst(request, input, agent.quote) : await startJob(request, input, make);
       return { route, app, carried };

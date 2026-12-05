@@ -26,7 +26,8 @@ struct CharacterView: View {
                 Text(character.name).text(.title, weight: .semibold).foregroundStyle(palette.foreground).padding(.top, 20)
                 Text(character.tagline).text(.lead).foregroundStyle(palette.mutedForeground).padding(.top, 4)
                 HStack(spacing: 10) {
-                    Text("by \(character.author)")
+                    // A kept character shows no maker: the instance has only their real name, which stays with sign-in.
+                    if !character.author.isEmpty { Text("by \(character.author)") }
                     if character.chats > 0 { CharacterStats(character: character) }
                 }
                 .text(.caption, mono: true)
@@ -76,7 +77,7 @@ struct CharacterView: View {
                 Task { if await model.block(character) { leave() } else { blockFailed = true } }
             }
         } message: {
-            Text("You won't see \(character.name) or anything else by \(character.author) again.")
+            Text("You won't see \(character.name) or anything else by \(character.author.isEmpty ? "whoever made them" : character.author) again.")
         }
         .alert("That didn't go through", isPresented: $blockFailed) {
             Button("OK", role: .cancel) {}

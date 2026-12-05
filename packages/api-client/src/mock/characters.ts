@@ -1,11 +1,22 @@
 import type { Character, CharacterInput } from "../types";
 
+/** How each of the sample cast looks, as a model is told when it draws them. */
+const LOOKS: Record<string, string> = {
+  "mara-the-director": "A woman in her fifties with cropped silver hair and round tortoiseshell glasses, in a charcoal work jacket with a viewfinder on a cord round her neck.",
+  "okon-the-editor": "A tall man in his forties with a shaved head and a short grey beard, in a navy crew-neck jumper, headphones resting round his neck.",
+  lumen: "A slight figure in their thirties with shoulder-length black hair tucked behind one ear, in a cream linen shirt with the sleeves rolled, a light meter in one hand.",
+  "juno-live": "A woman in her twenties with a copper bob and bright eyeliner, in an oversized teal bomber jacket, a headset mic at her cheek.",
+  "old-harbour-keeper": "A weathered man in his seventies with a white beard and a navy wool cap, in a heavy oilskin coat, carrying a brass lantern.",
+  vesper: "A woman in her thirties with long dark hair and a wry half-smile, in a black silk shirt, lit by a single warm lamp.",
+};
+
 const base = (slug: string, name: string, tagline: string, description: string, greeting: string, author: string, tags: string[], hues: [number, number, number], extra: Partial<Character> = {}): Character => ({
   slug,
   name,
   tagline,
   description,
   greeting,
+  look: LOOKS[slug] ?? "",
   author,
   visibility: "public",
   mature: false,
@@ -80,6 +91,7 @@ export function createStoredCharacter(input: CharacterInput, author: string, sco
   for (const char of input.name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   const character: Character = {
     ...input,
+    look: input.look?.trim() ?? "",
     slug: slugify(input.name),
     author,
     calls: true,
@@ -93,4 +105,26 @@ export function createStoredCharacter(input: CharacterInput, author: string, sco
   characters.unshift(character);
   if (scope) homes.set(character.slug, scope);
   return character;
+}
+
+/** A character made in this account, which is what can be changed or deleted there. */
+function madeHere(slug: string, scope: string | null): Character | null {
+  const entry = characters.find((candidate) => candidate.slug === slug);
+  return entry && entry.mine && (homes.get(slug) ?? null) === scope ? entry : null;
+}
+
+export function updateStoredCharacter(slug: string, change: Partial<CharacterInput>, scope: string | null = null): Character | null {
+  const entry = madeHere(slug, scope);
+  if (!entry) return null;
+  const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined));
+  Object.assign(entry, given);
+  return { ...entry };
+}
+
+export function deleteStoredCharacter(slug: string, scope: string | null = null): boolean {
+  const entry = madeHere(slug, scope);
+  if (!entry) return false;
+  characters.splice(characters.indexOf(entry), 1);
+  homes.delete(slug);
+  return true;
 }

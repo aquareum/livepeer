@@ -55,7 +55,9 @@ final class CharactersModel {
     /// Blocks a character. It, and everything else by its author, leaves the list at once.
     func block(_ character: Character) async -> Bool {
         guard (try? await api.blockCharacter(slug: character.slug)) != nil else { return false }
-        all.removeAll { !$0.mine && ($0.slug == character.slug || $0.author == character.author) }
+        // An empty author names nobody: the instance knows who made it, so the list is read again.
+        all.removeAll { !$0.mine && ($0.slug == character.slug || (!character.author.isEmpty && $0.author == character.author)) }
+        if character.author.isEmpty { await load() }
         return true
     }
 

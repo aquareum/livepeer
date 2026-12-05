@@ -14,6 +14,7 @@ export { LibraryScreen, type LibraryScreenProps } from "./library/library-screen
 export { CharactersScreen, type CharactersScreenProps } from "./characters/characters-screen";
 export { CharacterScreen, type CharacterScreenProps } from "./characters/character-screen";
 export { CharacterForm, type CharacterFormProps } from "./characters/character-form";
+export { CharacterOwnerMenu, type CharacterOwnerMenuProps } from "./characters/character-owner-menu";
 export { DevelopersLayout, type DeveloperSurfaces } from "./developers/developers-layout";
 export { DevelopersOverview } from "./developers/overview";
 export { KeysScreen, KeysUnavailable, type KeysScreenProps } from "./developers/keys";

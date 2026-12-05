@@ -11,9 +11,11 @@ import { CharacterCard } from "./character-card";
 export interface CharactersScreenProps {
   mine: Character[];
   publicCharacters: Character[];
+  /** The most characters one person may have, when they have that many: New gives way to a line that says so. */
+  full?: number;
 }
 
-export function CharactersScreen({ mine, publicCharacters }: CharactersScreenProps) {
+export function CharactersScreen({ mine, publicCharacters, full }: CharactersScreenProps) {
   const Link = useLink();
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
@@ -27,9 +29,13 @@ export function CharactersScreen({ mine, publicCharacters }: CharactersScreenPro
       title="Characters"
       description="A cast for your scenes, films and live streams. Each one looks like themselves in every shot, and you can talk to them too."
       actions={
-        <Button asChild variant="primary">
-          <Link href="/characters/new"><Plus />New character</Link>
-        </Button>
+        full ? (
+          <p className="max-w-[32ch] text-caption text-muted-foreground">You have {full} characters, the most an account can have. Delete one to make another.</p>
+        ) : (
+          <Button asChild variant="primary">
+            <Link href="/characters/new"><Plus />New character</Link>
+          </Button>
+        )
       }
     >
       <section className="mb-10">
@@ -53,7 +59,9 @@ export function CharactersScreen({ mine, publicCharacters }: CharactersScreenPro
             <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search characters" aria-label="Search characters" className="rounded-full pl-10" />
           </div>
         </div>
-        {shown.length === 0 ? (
+        {publicCharacters.length === 0 ? (
+          <p className="text-body text-muted-foreground">Nobody has shared a character here yet.</p>
+        ) : shown.length === 0 ? (
           <EmptyState icon={Search} title="No one by that description" body="Try a role or a subject, like “editor” or “lighting”." />
         ) : (
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
