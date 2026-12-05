@@ -191,6 +191,7 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 | --- | --- | --- |
 | `instance_settings` | One row: `settings` jsonb, `version` int, `updated_at` | PK a constant |
 | `capability_settings` | `app`, `enabled`, `markup` null, `surfaces` text[] null, `updated_at` | PK `app` |
+| `preferences` | `user_id`, `settings` (jsonb, only what the person changed, never a name or an address), `updated_at` | PK `user_id`. A person's preferences (`docs/preferences.md`, migration `0018_preferences`). Read whole, written by merging (`settings || excluded.settings`), never searched by field. Deleted with the account |
 
 `instance_settings.settings` and `push_outbox.payload` are the two JSON columns, and both are deliberate.
 Settings is a document validated whole against the config's JSON Schema, read whole and written whole, never
@@ -458,6 +459,8 @@ provider even in live mode (`lib/api.ts`).
 With one long-running process that is fine. On Vercel, a render started on one instance can be missing on
 the instance that receives the next poll, and a key or workspace you just created can vanish. Vercel reuses
 warm instances, so it will often appear to work, which is worse than failing.
+
+**Changed on 5 December 2026.** Preferences are the instance's too, in `preferences` (`docs/preferences.md`, migration `0018_preferences`).
 
 **Changed on 4 December 2026.** API keys are the instance's too, in `api_keys`, and `verifyApiKey` checks them there (`docs/api-keys.md`). `generations` gained `api_key_id` (migration `0015_generation_api_key`), the key that started one, null for a signed-in person.
 

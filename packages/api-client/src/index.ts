@@ -3,7 +3,7 @@ import { isMockOnly, resolveSource } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
 import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { runCapabilityLive } from "./live/run-capability";
-import { createStoredKey, listStoredKeys, readStoredPreferences, revokeStoredKey, runStoredCapability, updateStoredPreferences, verifyStoredKey } from "./mock/account";
+import { createStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -45,6 +45,7 @@ import { createLiveGenerations } from "./generation/live";
 import type { AppProfile } from "./generation/profiles";
 import { GenerationRefused, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
 import type { ApiKeys } from "./api-keys";
+import type { KeptPreferences } from "./preferences";
 import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
 import {
@@ -114,7 +115,7 @@ export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runn
 export * from "./operator";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch, type PeopleDirectory, type Person } from "./identity/keycloak";
-export { DEFAULT_PREFERENCES, PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "./preferences";
+export { DEFAULT_PREFERENCES, PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, createPreferences, memoryPreferenceStore, preferencesFrom, preferencesPatch, type KeptPreferences, type PreferenceStore, type StoredPreferences } from "./preferences";
 export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey } from "./api-keys";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
@@ -347,6 +348,11 @@ export interface ApiClientOptions {
    * functions read and write real records. Without it, and always in mock-only mode, they are the mock's.
    */
   characters?: Characters;
+  /**
+   * Where the instance keeps people's preferences (`docs/preferences.md`). With it a person's settings are
+   * read and written for real. Without it, and always in mock-only mode, they are the mock's.
+   */
+  preferences?: KeptPreferences;
   /** Whether the person is suspended right now, asked when they make a character: one made then is held with the rest. */
   charactersHeld?: () => Promise<boolean>;
   /** The slugs of the characters the operator took down, which nobody but their owner may cast. */
@@ -456,6 +462,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const keys = isMockOnly(env) ? null : (options.apiKeys ?? null);
   /** The instance's own characters. Null in mock-only mode, where they are the mock's and nothing is kept. */
   const kept = isMockOnly(env) ? null : (options.characters ?? null);
+  /** The instance's own record of people's preferences. Null in mock-only mode, where they are the mock's and nothing is kept. */
+  const keptPreferences = isMockOnly(env) ? null : (options.preferences ?? null);
+  /** Whether the agent prices a video and waits for a yes. It asks when the person's choice can't be read. */
+  const asksBeforeSpending = async (): Promise<boolean> => {
+    try {
+      return (await (keptPreferences ?? storedPreferences).get(user.id)).confirmBeforeSpending;
+    } catch {
+      return true;
+    }
+  };
   /** Who is looking at characters: a person, or a guest, who sees what was shared. */
   const viewer = options.user ? user.id : null;
   /** Whose character a call makes or changes. A character is a person's, so a caller who is nobody has none. */
@@ -624,7 +640,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       can: before,
       ...(chosen ? { apps: chosen } : {}),
       ...(options.background ? { background: options.background } : {}),
-      ...(live ? { make: (request: GenerationRequest) => live.create(request, []), quote: (request: GenerationRequest) => live.quote(request), confirm: readStoredPreferences(user.id).confirmBeforeSpending } : {}),
+      ...(live ? { make: (request: GenerationRequest) => live.create(request, []), quote: (request: GenerationRequest) => live.quote(request), confirm: await asksBeforeSpending() } : {}),
       think: async (history) => {
         const apps = chosen ?? (await onOffer());
         const can = canMake(apps);
@@ -1113,16 +1129,19 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         await options.generations?.forget(user.id);
         await media.forget(user.id);
         await kept?.forget(user.id);
+        await (keptPreferences ?? storedPreferences).forget(user.id);
       }
       return mock(true);
     },
     async getPreferences() {
+      if (keptPreferences) return { data: await keptPreferences.get(user.id), source: "live" };
       await latency(60, 120);
-      return mock(readStoredPreferences(user.id));
+      return mock(await storedPreferences.get(user.id));
     },
     async updatePreferences(patch) {
+      if (keptPreferences) return { data: await keptPreferences.update(user.id, patch), source: "live" };
       await latency(120, 240);
-      return mock(updateStoredPreferences(user.id, patch));
+      return mock(await storedPreferences.update(user.id, patch));
     },
 
     async analyseVideo({ source, question }) {

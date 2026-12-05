@@ -1,4 +1,4 @@
-import { DataSourceBadge, GeneralSettings, SettingsLayout } from "@livepeer/user-app";
+import { DataSourceBadge, GeneralSettings, SettingsLayout, SettingsUnavailable } from "@livepeer/user-app";
 import type { Metadata } from "next";
 
 import { updatePreferencesAction } from "@/lib/actions";
@@ -9,7 +9,14 @@ import { instance } from "@/lib/instance";
 export const metadata: Metadata = { title: "General settings" };
 
 export default async function GeneralPage() {
-  const preferences = await (await api()).getPreferences();
+  const preferences = await (await api()).getPreferences().catch(() => null);
+  if (!preferences) {
+    return (
+      <SettingsLayout current="/settings/general">
+        <SettingsUnavailable title="Your settings didn't load" body="Nothing was changed. What you set before is still in effect." href="/settings/general" />
+      </SettingsLayout>
+    );
+  }
   return (
     <SettingsLayout current="/settings/general">
       <GeneralSettings initial={preferences.data} adultContentOffered={(await instance()).content?.adultContent ?? false} update={updatePreferencesAction} />

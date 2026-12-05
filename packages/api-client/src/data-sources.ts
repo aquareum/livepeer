@@ -61,9 +61,10 @@ export const DATA_SOURCES = {
   createApiKey: "mock",
   revokeApiKey: "mock",
   verifyApiKey: "mock",
-  getPreferences: "mock",
+  // Kept by the instance in its own database (docs/preferences.md). The mock's, in memory, in mock-only mode.
+  getPreferences: "live",
   deleteAccount: "mock",
-  updatePreferences: "mock",
+  updatePreferences: "live",
   analyseVideo: "mock",
   listLiveLooks: "mock",
   saveLiveLook: "mock",

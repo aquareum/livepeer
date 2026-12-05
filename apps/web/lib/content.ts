@@ -9,8 +9,13 @@ import { instance } from "./instance";
 export async function adultContent(client: ApiClient): Promise<{ offered: boolean; shown: boolean }> {
   const offered = (await instance()).content?.adultContent ?? false;
   if (!offered || !(await getSession())) return { offered, shown: false };
-  const { data } = await client.getPreferences();
-  return { offered, shown: data.ageConfirmed && data.adultContent };
+  try {
+    const { data } = await client.getPreferences();
+    return { offered, shown: data.ageConfirmed && data.adultContent };
+  } catch {
+    // What the person chose can't be read right now, so nothing for adults is shown.
+    return { offered, shown: false };
+  }
 }
 
 export async function charactersEnabled(): Promise<boolean> {

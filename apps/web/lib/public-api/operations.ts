@@ -273,10 +273,10 @@ const found = <T>(value: T | null, what: string): T => {
   return value;
 };
 
-/** The settings a request changes. A setting there isn't, or a value one can't take, is refused by name. */
-function changedPreferences(input: Record<string, unknown>): Partial<Preferences> {
+/** Changes the person's settings. A setting there isn't, a value one can't take and adult content without a confirmed age are refused by name. */
+async function changePreferences(client: ApiClient, input: Record<string, unknown>): Promise<Preferences> {
   try {
-    return preferencesPatch(input);
+    return (await client.updatePreferences(preferencesPatch(input))).data;
   } catch (error) {
     if (error instanceof PreferenceRefused) throw new ApiError(400, error.message, "invalid_preference");
     throw error;
@@ -777,7 +777,7 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => {
       // App stores let adult content be switched on only on the website, so a phone can't change it.
       if (context.account?.deviceId && ("adultContent" in input || "ageConfirmed" in input)) throw new ApiError(403, "Adult content can only be changed on the web.", "web_only");
-      return (await context.client.updatePreferences(changedPreferences(input))).data;
+      return changePreferences(context.client, input);
     },
   },
   {

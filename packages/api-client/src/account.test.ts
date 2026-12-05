@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { preferencesPatch } from "./preferences";
+import { createPreferences, memoryPreferenceStore, preferencesFrom, preferencesPatch, type PreferenceStore } from "./preferences";
 
 import { NotAllowed, createApiClient, createApiKeys, createCharacters, createMockProvider, memoryApiKeyStore, memoryCharacterStore } from "./index";
 
@@ -164,7 +164,7 @@ describe("keys and preferences", () => {
   it("adult content is off by default and needs a confirmed age", async () => {
     const api = client();
     expect((await api.getPreferences()).data).toMatchObject({ ageConfirmed: false, adultContent: false });
-    expect((await api.updatePreferences({ adultContent: true })).data.adultContent).toBe(false);
+    await expect(api.updatePreferences({ adultContent: true })).rejects.toMatchObject({ name: "PreferenceRefused", field: "adultContent" });
     expect((await api.updatePreferences({ ageConfirmed: true, adultContent: true })).data.adultContent).toBe(true);
     expect((await api.updatePreferences({ ageConfirmed: false })).data.adultContent).toBe(false);
   });
@@ -175,6 +175,49 @@ describe("keys and preferences", () => {
     for (const [input, field] of [[{ saveChats: true }, "saveChats"], [{ confirmBeforeSpending: 1 }, "confirmBeforeSpending"], [{ defaultAspect: "4:3" }, "defaultAspect"], [{ defaultDuration: "5" }, "defaultDuration"], [{ defaultDuration: 7 }, "defaultDuration"]] as const) {
       expect(() => preferencesPatch(input)).toThrow(expect.objectContaining({ name: "PreferenceRefused", field }));
     }
+  });
+});
+
+describe("preferences on an instance that keeps them", () => {
+  const adam = { id: "usr_kc_adam", name: "Adam Soffer" };
+  const ines = { id: "usr_kc_ines", name: "Inés Castellanos" };
+  const DEFAULTS = { ageConfirmed: false, adultContent: false, confirmBeforeSpending: true, enterSends: true, defaultAspect: "16:9", defaultDuration: 5 };
+
+  it("reads and changes a person's settings in the instance's store, and another client finds them", async () => {
+    const preferences = createPreferences({ store: memoryPreferenceStore() });
+    const api = createApiClient({ env: {}, provider: createMockProvider(), user: adam, preferences });
+    expect(await api.getPreferences()).toEqual({ data: DEFAULTS, source: "live" });
+    expect(await api.updatePreferences({ defaultAspect: "9:16", confirmBeforeSpending: false })).toEqual({ data: { ...DEFAULTS, defaultAspect: "9:16", confirmBeforeSpending: false }, source: "live" });
+    // Another device, or the same person after signing out and in, is another client over the same store.
+    const elsewhere = createApiClient({ env: {}, provider: createMockProvider(), user: adam, preferences });
+    expect((await elsewhere.getPreferences()).data).toMatchObject({ defaultAspect: "9:16", confirmBeforeSpending: false });
+    // Nobody else's are touched.
+    expect((await createApiClient({ env: {}, provider: createMockProvider(), user: ines, preferences }).getPreferences()).data).toEqual(DEFAULTS);
+  });
+
+  it("forgets them when the account is deleted", async () => {
+    const store = memoryPreferenceStore();
+    const preferences = createPreferences({ store });
+    const api = createApiClient({ env: {}, provider: createMockProvider(), user: adam, preferences });
+    await api.updatePreferences({ ageConfirmed: true, adultContent: true });
+    expect(await store.read(adam.id)).toMatchObject({ adultContent: true, ageConfirmedAt: expect.any(String) });
+    await api.deleteAccount();
+    expect(await store.read(adam.id)).toBeNull();
+  });
+
+  it("never touches the store in mock-only mode", async () => {
+    const untouched: PreferenceStore = { read: () => Promise.reject(new Error("read")), merge: () => Promise.reject(new Error("merge")), forget: () => Promise.reject(new Error("forget")) };
+    const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: { id: "usr_mock_only", name: "Adam Soffer" }, preferences: createPreferences({ store: untouched }) });
+    expect((await api.updatePreferences({ enterSends: false })).source).toBe("mock");
+    expect(await api.getPreferences()).toEqual({ data: { ...DEFAULTS, enterSends: false }, source: "mock" });
+  });
+
+  it("reads a document from another release without breaking: unknown settings and values no longer allowed fall back", () => {
+    expect(preferencesFrom({ saveChats: false, defaultAspect: "4:3", defaultDuration: 30, enterSends: "no", confirmBeforeSpending: false })).toEqual({ ...DEFAULTS, confirmBeforeSpending: false });
+    // Adult content counts only with a confirmed age, whatever the document says.
+    expect(preferencesFrom({ adultContent: true })).toMatchObject({ ageConfirmed: false, adultContent: false });
+    expect(preferencesFrom({ adultContent: true, ageConfirmedAt: null })).toMatchObject({ adultContent: false });
+    expect(preferencesFrom({ adultContent: true, ageConfirmedAt: "2026-12-05T14:00:00.000Z" })).toMatchObject({ ageConfirmed: true, adultContent: true });
   });
 });
 

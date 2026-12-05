@@ -24,6 +24,7 @@ export { SettingsLayout } from "./settings/settings-layout";
 export { ProfileSettings, type ProfileSettingsProps } from "./settings/profile";
 export { DevicesSettings, type DevicesSettingsProps } from "./settings/devices";
 export { GeneralSettings, type GeneralSettingsProps } from "./settings/general";
+export { SettingsUnavailable } from "./settings/unavailable";
 export { PrivacySettings } from "./settings/privacy";
 export { PlanSettings, type PlanSettingsProps } from "./settings/plan";
 export { UsageSettings, type UsageSettingsProps } from "./settings/usage";
