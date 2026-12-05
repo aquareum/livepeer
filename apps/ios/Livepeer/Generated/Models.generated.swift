@@ -1890,10 +1890,8 @@ struct Preferences: Codable, Sendable, Hashable {
     /// Confirmed to be 18 or over. Required before adult content can be switched on.
     var ageConfirmed: Bool
     var adultContent: Bool
-    var saveChats: Bool
     var confirmBeforeSpending: Bool
     var enterSends: Bool
-    var completionNotifications: Bool
     var defaultAspect: PreferencesDefaultAspect
     var defaultDuration: Double
 }

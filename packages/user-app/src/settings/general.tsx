@@ -1,5 +1,6 @@
 "use client";
 
+import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS } from "@livepeer/api-client/preferences";
 import type { Preferences } from "@livepeer/api-client/types";
 import { Button, Chip, Row, Section, Sheet, Switch, useTheme, type ThemePreference } from "@livepeer/ui";
 import { useState } from "react";
@@ -16,8 +17,6 @@ const THEMES: Array<{ value: ThemePreference; label: string }> = [
   { value: "light", label: "Light" },
   { value: "system", label: "System" },
 ];
-const ASPECTS: Preferences["defaultAspect"][] = ["16:9", "9:16", "1:1"];
-const DURATIONS = [5, 10, 15];
 
 export function GeneralSettings({ initial, adultContentOffered, update }: GeneralSettingsProps) {
   const [preferences, setPreferences] = useState(initial);
@@ -58,21 +57,19 @@ export function GeneralSettings({ initial, adultContentOffered, update }: Genera
 
       <Section title="Chat">
         {toggle("enterSends", "Enter sends the message", "Off, Enter adds a line and ⌘Enter sends.")}
-        {toggle("saveChats", "Save my conversations", "Off, new conversations disappear when you close them.")}
       </Section>
 
       <Section title="Generating">
         {toggle("confirmBeforeSpending", "Ask before spending credits in chat", "The agent shows the cost and waits for you before it generates video.")}
-        {toggle("completionNotifications", "Tell me when a render finishes")}
         <Row label="Default shape">
-          {ASPECTS.map((aspect) => (
+          {PREFERENCE_ASPECTS.map((aspect) => (
             <Chip key={aspect} className="font-mono" selected={preferences.defaultAspect === aspect} aria-pressed={preferences.defaultAspect === aspect} onClick={() => save({ defaultAspect: aspect })}>
               {aspect}
             </Chip>
           ))}
         </Row>
         <Row label="Default length">
-          {DURATIONS.map((seconds) => (
+          {PREFERENCE_DURATIONS.map((seconds) => (
             <Chip key={seconds} className="font-mono" selected={preferences.defaultDuration === seconds} aria-pressed={preferences.defaultDuration === seconds} onClick={() => save({ defaultDuration: seconds })}>
               {seconds}s
             </Chip>

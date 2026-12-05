@@ -235,14 +235,14 @@ struct API: Sendable {
         try await transport.send("GET", "/account", query: [:], body: nil)
     }
 
-    /// The user's settings: saving conversations, asking before spending, default shape and length, and adult content.
+    /// The user's settings: asking before spending, default shape and length, Enter to send, and adult content.
     func getPreferences() async throws -> Preferences {
         try await transport.send("GET", "/preferences", query: [:], body: nil)
     }
 
-    /// Change some of the user's settings. Adult content and the age confirmation can only be changed on the web, never from a phone.
-    func updatePreferences(saveChats: Bool? = nil, confirmBeforeSpending: Bool? = nil, enterSends: Bool? = nil, completionNotifications: Bool? = nil, defaultAspect: String? = nil, defaultDuration: Double? = nil, ageConfirmed: Bool? = nil, adultContent: Bool? = nil) async throws -> Preferences {
-        try await transport.send("PATCH", "/preferences", query: [:], body: ["saveChats": saveChats.map { .bool($0) }, "confirmBeforeSpending": confirmBeforeSpending.map { .bool($0) }, "enterSends": enterSends.map { .bool($0) }, "completionNotifications": completionNotifications.map { .bool($0) }, "defaultAspect": defaultAspect.map { .string($0) }, "defaultDuration": defaultDuration.map { .number($0) }, "ageConfirmed": ageConfirmed.map { .bool($0) }, "adultContent": adultContent.map { .bool($0) }])
+    /// Change some of the user's settings. A setting that doesn't exist, or a value one can't take, is refused. Adult content and the age confirmation can only be changed on the web, never from a phone.
+    func updatePreferences(confirmBeforeSpending: Bool? = nil, enterSends: Bool? = nil, defaultAspect: String? = nil, defaultDuration: Double? = nil, ageConfirmed: Bool? = nil, adultContent: Bool? = nil) async throws -> Preferences {
+        try await transport.send("PATCH", "/preferences", query: [:], body: ["confirmBeforeSpending": confirmBeforeSpending.map { .bool($0) }, "enterSends": enterSends.map { .bool($0) }, "defaultAspect": defaultAspect.map { .string($0) }, "defaultDuration": defaultDuration.map { .number($0) }, "ageConfirmed": ageConfirmed.map { .bool($0) }, "adultContent": adultContent.map { .bool($0) }])
     }
 
     /// Who can see a job on this instance: the instance operator and the compute operator, for each way of running it.

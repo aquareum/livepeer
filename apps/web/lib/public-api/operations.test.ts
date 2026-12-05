@@ -529,8 +529,14 @@ describe("public API operations", () => {
   });
   it("keeps adult content off phones, and deletes an account with everything the instance holds for it", async () => {
     const run = (name: string, input: Record<string, unknown>, account: Account | null = adam) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, account }, input);
-    expect(await run("get_preferences", {})).toMatchObject({ saveChats: true, defaultAspect: "16:9" });
-    expect(await run("update_preferences", { defaultAspect: "9:16", defaultDuration: 10, saveChats: "no" })).toMatchObject({ defaultAspect: "9:16", defaultDuration: 10, saveChats: true });
+    expect(await run("get_preferences", {})).toEqual({ ageConfirmed: false, adultContent: false, confirmBeforeSpending: true, enterSends: true, defaultAspect: "16:9", defaultDuration: 5 });
+    expect(await run("update_preferences", { defaultAspect: "9:16", defaultDuration: 10 })).toMatchObject({ defaultAspect: "9:16", defaultDuration: 10 });
+    // A setting there isn't, or a value one can't take, is refused by name and nothing is changed.
+    await expect(run("update_preferences", { saveChats: false })).rejects.toMatchObject({ status: 400, code: "invalid_preference", message: "There is no setting called saveChats." });
+    await expect(run("update_preferences", { enterSends: "no" })).rejects.toMatchObject({ status: 400, code: "invalid_preference" });
+    await expect(run("update_preferences", { defaultAspect: "4:3" })).rejects.toMatchObject({ status: 400, code: "invalid_preference" });
+    await expect(run("update_preferences", { confirmBeforeSpending: false, defaultDuration: 7 })).rejects.toMatchObject({ status: 400, code: "invalid_preference" });
+    expect(await run("get_preferences", {})).toMatchObject({ confirmBeforeSpending: true, defaultDuration: 10 });
     await expect(run("update_preferences", { adultContent: true })).rejects.toMatchObject({ status: 403, code: "web_only" });
     expect(await run("update_preferences", { ageConfirmed: true, adultContent: true }, { ...adam, deviceId: null })).toMatchObject({ adultContent: true });
     expect(await run("get_account", {})).toMatchObject({ plans: expect.any(Array), provider: { features: expect.any(Object) } });

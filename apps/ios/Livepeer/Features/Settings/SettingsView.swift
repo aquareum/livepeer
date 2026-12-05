@@ -285,10 +285,9 @@ private struct PreferencesSettingsView: View {
                     Text("Saved to your account, for new video requests.")
                 }
                 Section {
-                    Toggle("Save my conversations", isOn: Binding(get: { preferences.saveChats }, set: { value in Task { await model.update { $0.saveChats = value } } }))
                     Toggle("Ask before spending credits", isOn: Binding(get: { preferences.confirmBeforeSpending }, set: { value in Task { await model.update { $0.confirmBeforeSpending = value } } }))
                 } footer: {
-                    Text("Off, new conversations disappear when you close them. Asking first, the agent shows the cost and waits for you before it generates video.")
+                    Text("Asking first, the agent shows the cost and waits for you before it generates video.")
                 }
                 .toggleStyle(SwitchToggleStyle(tint: palette.mutedForeground))
                 if instance.description?.content.adultContent == true {

@@ -1,6 +1,7 @@
 import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
+import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
 
 import type { Moderation } from "../moderation/moderation";
 import type { AuditLog } from "../operator-devices/audit";
@@ -272,15 +273,14 @@ const found = <T>(value: T | null, what: string): T => {
   return value;
 };
 
-/** The settings a request changes, each only when it is present and of the right type. */
-function preferencesPatch(input: Record<string, unknown>): Partial<Preferences> {
-  const patch: Partial<Preferences> = {};
-  for (const key of ["saveChats", "confirmBeforeSpending", "enterSends", "completionNotifications", "ageConfirmed", "adultContent"] as const) {
-    if (typeof input[key] === "boolean") patch[key] = input[key];
+/** The settings a request changes. A setting there isn't, or a value one can't take, is refused by name. */
+function changedPreferences(input: Record<string, unknown>): Partial<Preferences> {
+  try {
+    return preferencesPatch(input);
+  } catch (error) {
+    if (error instanceof PreferenceRefused) throw new ApiError(400, error.message, "invalid_preference");
+    throw error;
   }
-  if (input.defaultAspect === "16:9" || input.defaultAspect === "9:16" || input.defaultAspect === "1:1") patch.defaultAspect = input.defaultAspect;
-  if (input.defaultDuration === 5 || input.defaultDuration === 10 || input.defaultDuration === 15) patch.defaultDuration = input.defaultDuration;
-  return patch;
 }
 
 /** The words a character is made of, as `create_character` and `update_character` take them. */
@@ -759,27 +759,25 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => context.moderation.block(signedIn(context).user.id, await shared(context, str(input, "slug"))),
   },
   { name: "get_account", description: "The user's plan, the plans and credit packs on offer, and what the payment provider supports.", method: "GET", path: "/account", output: "PlanAndCredits", input: object({}), run: async ({ client }) => (await client.getAccount()).data },
-  { name: "get_preferences", description: "The user's settings: saving conversations, asking before spending, default shape and length, and adult content.", method: "GET", path: "/preferences", output: "Preferences", input: object({}), run: async ({ client }) => (await client.getPreferences()).data },
+  { name: "get_preferences", description: "The user's settings: asking before spending, default shape and length, Enter to send, and adult content.", method: "GET", path: "/preferences", output: "Preferences", input: object({}), run: async ({ client }) => (await client.getPreferences()).data },
   {
     name: "update_preferences",
-    description: "Change some of the user's settings. Adult content and the age confirmation can only be changed on the web, never from a phone.",
+    description: "Change some of the user's settings. A setting that doesn't exist, or a value one can't take, is refused. Adult content and the age confirmation can only be changed on the web, never from a phone.",
     method: "PATCH",
     path: "/preferences",
     output: "Preferences",
     input: object({
-      saveChats: { type: "boolean", description: "Keep conversations" },
       confirmBeforeSpending: { type: "boolean", description: "Ask before spending credits in chat" },
       enterSends: { type: "boolean", description: "Enter sends a message on the web" },
-      completionNotifications: { type: "boolean", description: "Say when a render finishes" },
-      defaultAspect: { enum: ["16:9", "9:16", "1:1"] },
-      defaultDuration: { type: "number", description: "Default length in seconds: 5, 10 or 15" },
+      defaultAspect: { enum: [...PREFERENCE_ASPECTS] },
+      defaultDuration: { type: "number", description: `Default length in seconds: ${PREFERENCE_DURATIONS.join(", ")}` },
       ageConfirmed: { type: "boolean", description: "Confirmed to be 18 or over (web only)" },
       adultContent: { type: "boolean", description: "Show adult content (web only)" },
     }),
     run: async (context, input) => {
       // App stores let adult content be switched on only on the website, so a phone can't change it.
       if (context.account?.deviceId && ("adultContent" in input || "ageConfirmed" in input)) throw new ApiError(403, "Adult content can only be changed on the web.", "web_only");
-      return (await context.client.updatePreferences(preferencesPatch(input))).data;
+      return (await context.client.updatePreferences(changedPreferences(input))).data;
     },
   },
   {

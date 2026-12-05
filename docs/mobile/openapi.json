@@ -2562,7 +2562,7 @@
     "/preferences": {
       "get": {
         "operationId": "get_preferences",
-        "summary": "The user's settings: saving conversations, asking before spending, default shape and length, and adult content.",
+        "summary": "The user's settings: asking before spending, default shape and length, Enter to send, and adult content.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -2598,7 +2598,7 @@
       },
       "patch": {
         "operationId": "update_preferences",
-        "summary": "Change some of the user's settings. Adult content and the age confirmation can only be changed on the web, never from a phone.",
+        "summary": "Change some of the user's settings. A setting that doesn't exist, or a value one can't take, is refused. Adult content and the age confirmation can only be changed on the web, never from a phone.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2606,10 +2606,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "saveChats": {
-                    "type": "boolean",
-                    "description": "Keep conversations"
-                  },
                   "confirmBeforeSpending": {
                     "type": "boolean",
                     "description": "Ask before spending credits in chat"
@@ -2617,10 +2613,6 @@
                   "enterSends": {
                     "type": "boolean",
                     "description": "Enter sends a message on the web"
-                  },
-                  "completionNotifications": {
-                    "type": "boolean",
-                    "description": "Say when a render finishes"
                   },
                   "defaultAspect": {
                     "enum": [
@@ -2631,7 +2623,7 @@
                   },
                   "defaultDuration": {
                     "type": "number",
-                    "description": "Default length in seconds: 5, 10 or 15"
+                    "description": "Default length in seconds: 5, 10, 15"
                   },
                   "ageConfirmed": {
                     "type": "boolean",
@@ -7047,16 +7039,10 @@
           "adultContent": {
             "type": "boolean"
           },
-          "saveChats": {
-            "type": "boolean"
-          },
           "confirmBeforeSpending": {
             "type": "boolean"
           },
           "enterSends": {
-            "type": "boolean"
-          },
-          "completionNotifications": {
             "type": "boolean"
           },
           "defaultAspect": {
@@ -7074,10 +7060,8 @@
         "required": [
           "ageConfirmed",
           "adultContent",
-          "saveChats",
           "confirmBeforeSpending",
           "enterSends",
-          "completionNotifications",
           "defaultAspect",
           "defaultDuration"
         ],

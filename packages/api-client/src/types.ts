@@ -455,10 +455,8 @@ export interface Preferences {
   /** Confirmed to be 18 or over. Required before adult content can be switched on. */
   ageConfirmed: boolean;
   adultContent: boolean;
-  saveChats: boolean;
   confirmBeforeSpending: boolean;
   enterSends: boolean;
-  completionNotifications: boolean;
   defaultAspect: "16:9" | "9:16" | "1:1";
   defaultDuration: number;
 }

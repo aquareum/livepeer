@@ -9,6 +9,7 @@
     "./provider": "./src/provider/types.ts",
     "./workspaces": "./src/workspaces.ts",
     "./characters": "./src/characters.ts",
+    "./preferences": "./src/preferences.ts",
     "./media": "./src/media.ts",
     "./generation-inputs": "./src/generation-inputs.ts"
   },
