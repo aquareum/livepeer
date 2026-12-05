@@ -1,6 +1,7 @@
 # API keys people make
 
-A plan, written on 4 December 2026 and waiting for the project owner's review. Nothing here is built.
+Approved on 4 December 2026, A1 to A10 as recommended, with one addition from the owner (A11). What is built is
+recorded at the end.
 
 ## Why
 
@@ -69,6 +70,7 @@ Read from `docs/contracts/access.md` and `docs/generated/openapi.json` at that c
 | A8 | Limits. | 20 active keys a person. 120 requests a minute a key, counted the way the console's phones are (`operatorDevices.allow`). The balance and the four-jobs-in-flight rule (G9) bound spending as they do for a signed-in person. No expiry date in this work. |
 | A9 | Workspace keys on a live instance. | Not yet. A live key is personal. The table has a `workspace_id` column so nothing moves when workspaces are real, and until then making a key inside a workspace on a live instance is refused with a plain line. Mock-only mode keeps workspace keys as they are. |
 | A10 | Paid testing. | Everything in section 8 up to the last step is unpaid. The proposal for the last step is one picture (2 credits, about $0.02 wholesale) started with a key on the Railway instance from the owner's own account, asked for separately when slice 2 is deployed. |
+| A11 | Should the instance record which key started a generation? Added at approval. | Yes, from the first key on. A nullable `api_key_id` on the generation's row, written in slice 2. It can't be filled in later for jobs already run. No screen reads it yet. |
 
 ## 3. A1 in full. Two ways to make a key real
 
@@ -98,8 +100,9 @@ credential for them is the instance's to issue. B also adds no engine token to a
 token, and has one place to revoke.
 
 What B gives up is per-key attribution at the engine. For a few testers on personal accounts that costs
-nothing today. If per-key usage is wanted later, the instance can record which key started a generation, or
-issue one engine key per API key and keep it sealed. Neither is in this work.
+nothing today. The instance records which key started a generation on its own row (A11), which is enough to
+answer "what did this key run" later. Issuing one engine key per API key and keeping it sealed would give
+the engine the same knowledge, and is not in this work.
 
 ## 4. How a request is authenticated, and whose allowance it spends
 
@@ -156,6 +159,8 @@ One table, migration `0014_api_keys`.
 | `created_at`, `last_used_at` | |
 | `revoked_at`, `revoked_by` | `revoked_by` is `owner` or `operator`, so the page can say who |
 | `held_at` | Set while the person is suspended (A5) |
+
+`generations` gains `api_key_id`, null for a generation started by a signed-in person (A11, slice 2).
 
 Indexes on `token_hash` (unique) and (`user_id`, `created_at`). No name, no email, no engine key and no
 token. A copy of the database runs nothing.
@@ -251,7 +256,8 @@ the owner's go-ahead before it is opened and again before it is merged.
    service and its memory and Postgres stores, with their tests. Nothing calls it yet, so nothing changes on
    the instance.
 2. **`feat(api): make API keys from the Developers page work`**. The four client functions go live behind
-   the store, `authenticate` gives a key its person and their engine key, the rate limit, holding keys at
+   the store, `authenticate` gives a key its person and their engine key, the key's id on each generation it
+   starts (A11), the rate limit, holding keys at
    suspension and deleting them with the account, the Developers screen's new states, and the docs
    (`data-sources.md`, `ui-actions.md`, `architecture.md`, `database.md`, `generation.md` section 15). This
    is the slice that makes a tester's key work. Suspension and deletion are here and not later, so no key
@@ -263,12 +269,23 @@ the owner's go-ahead before it is opened and again before it is merged.
 
 - Workspace keys on a live instance (A9).
 - Scopes, read-only keys or an expiry date.
-- Usage by key. The engine sees one key a person, and R10 already asks for a member or key reference on a
-  job.
+- A usage page by key. The instance records the key on each generation it starts (A11) and nothing shows it
+  yet. The engine sees one key a person, and R10 already asks for a member or key reference on a job.
 - Key operations in `/api/v1`, on phones or over MCP. Keys are made and revoked on the web by a signed-in
   person.
 - Anything for the engine maintainer. Nothing in this plan waits on the engine, so
   `docs/engine-requests.md` is unchanged.
+
+## Built so far
+
+**Slice 1, 4 December 2026.** The `api_keys` table (migration `0014_api_keys`), the key service and its
+store interface (`packages/api-client/src/api-keys.ts`), a memory store for tests and the Postgres store
+(`apps/web/lib/api-keys/postgres.ts`). `ApiKey` gained the `suspended` status and `revoked_by`. Nothing calls
+the service yet, so the Developers page and `/api/v1` behave as before and keys there are still the mock's.
+The migration adds one empty table when it deploys.
+
+Checked with the service's tests over the memory store, and one set of store tests run over both the memory
+store and Postgres. Nothing was run against an engine or the Railway instance.
 
 ## Sources
 

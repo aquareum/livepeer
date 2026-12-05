@@ -336,6 +336,33 @@ export const builderKeys = pgTable("builder_keys", {
 });
 
 /**
+ * An API key someone made on the Developers page, for calling the instance's API or connecting an agent
+ * (`docs/api-keys.md`). The key itself is shown once and never kept: `token_hash` finds it, and `prefix` is
+ * its first characters, for the person to tell their keys apart. It names a person and opens the instance
+ * only. What it runs is paid for with the engine key kept for that person in `builder_keys`.
+ */
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    /** Null: the person's own account. A workspace's keys wait for workspaces to be real. */
+    workspaceId: text("workspace_id"),
+    label: text("label").notNull(),
+    prefix: text("prefix").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: time("created_at").notNull(),
+    lastUsedAt: time("last_used_at"),
+    revokedAt: time("revoked_at"),
+    /** Who revoked it: the person whose key it is, or an operator. */
+    revokedBy: text("revoked_by", { enum: ["owner", "operator"] }),
+    /** Set while the person is suspended. A held key is refused and comes back when they are resumed. */
+    heldAt: time("held_at"),
+  },
+  (table) => [uniqueIndex("api_keys_token_hash").on(table.tokenHash), index("api_keys_user_created").on(table.userId, table.createdAt), index("api_keys_created").on(table.createdAt)],
+);
+
+/**
  * A file someone sent from a device, or one a job made: a ticket to send it while `pending`, an item in a
  * library once `stored`. A made file is written by the server and its `id` is its generation's.
  * The file itself is in object storage under `object_key`; nothing of it is here. A row that stays pending

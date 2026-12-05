@@ -1,0 +1,252 @@
+import type { ApiKey, CreatedApiKey } from "./types";
+
+/**
+ * API keys people make on the Developers page, as an instance on the network keeps them
+ * (`docs/api-keys.md`). A key is the instance's own credential: it names a person and opens the instance's
+ * API and nothing else. The engine never sees it. What a key runs is paid for with the engine key the
+ * instance already keeps for that person.
+ *
+ * The key itself exists in the clear once, in the answer to `create`. The store holds its hash.
+ */
+
+/** Keys start with this, so one is never mistaken for an engine key (`lpk_`) and a leaked one is recognisable. */
+export const API_KEY_PREFIX = "lpi_";
+/** How many keys a person may have at work at once. */
+export const MAX_ACTIVE_API_KEYS = 20;
+export const MAX_API_KEY_LABEL = 60;
+/** A revoked key stays on its owner's list for this long, so they can see what happened to it. */
+export const REVOKED_SHOWN_DAYS = 30;
+/** Last-used times are written at most this often, so most requests write nothing. */
+const TOUCH_MS = 60 * 60 * 1000;
+/** How much of a key is kept to show: the prefix and four characters. */
+const SHOWN = API_KEY_PREFIX.length + 4;
+
+export interface ApiKeyRecord {
+  id: string;
+  userId: string;
+  /** Null: the person's own account. */
+  workspaceId: string | null;
+  label: string;
+  prefix: string;
+  tokenHash: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  revokedBy: "owner" | "operator" | null;
+  /** Set while the person is suspended. */
+  heldAt: string | null;
+}
+
+export interface ApiKeyStore {
+  insert(record: ApiKeyRecord): Promise<void>;
+  findByHash(tokenHash: string): Promise<ApiKeyRecord | null>;
+  /** A person's own keys, newest first. */
+  listForUser(userId: string): Promise<ApiKeyRecord[]>;
+  /** Everyone's keys, newest first. */
+  listAll(limit: number): Promise<ApiKeyRecord[]>;
+  /** How many of a person's keys are not revoked. */
+  countActive(userId: string): Promise<number>;
+  /** Writes when a key was used, unless it already says a time after `unlessSince`. */
+  touch(id: string, at: string, unlessSince: string): Promise<void>;
+  /**
+   * Revokes a key that is not revoked yet and answers with it as it now stands; one already revoked is
+   * answered as it is. With `userId`, only that person's key. Null when there is no such key.
+   */
+  revoke(id: string, input: { at: string; by: "owner" | "operator"; userId?: string }): Promise<ApiKeyRecord | null>;
+  /** Holds every key of a person that isn't revoked (`at`), or releases them (null). Answers with how many. */
+  setHeld(userId: string, at: string | null): Promise<number>;
+  deleteUser(userId: string): Promise<number>;
+}
+
+/** A key as the operator's console lists it: whose it is, by their id. */
+export interface PersonApiKey extends ApiKey {
+  user_id: string;
+}
+
+export type ApiKeyRefusal = "too_many" | "label";
+
+export class ApiKeyRefused extends Error {
+  readonly code: ApiKeyRefusal;
+  constructor(code: ApiKeyRefusal, message: string) {
+    super(message);
+    this.name = "ApiKeyRefused";
+    this.code = code;
+  }
+}
+
+export interface ApiKeys {
+  /** Makes a key for a person. `held` makes it for someone who is suspended: it works once they are resumed. */
+  create(input: { userId: string; label: string; held?: boolean }): Promise<CreatedApiKey>;
+  /**
+   * The key a bearer token is, and whose. Null for a token that is no key of this instance, or a revoked
+   * one. A held key is answered with `status: "suspended"` and must be refused. Marks a working key used.
+   */
+  verify(token: string): Promise<PersonApiKey | null>;
+  /** A person's keys for their own page: the ones at work, and those revoked in the last 30 days. */
+  list(userId: string): Promise<ApiKey[]>;
+  /** A person revokes their own key. Null when it isn't theirs or doesn't exist. */
+  revoke(userId: string, id: string): Promise<ApiKey | null>;
+  /** Everyone's keys, for the operator's console. */
+  listAll(): Promise<PersonApiKey[]>;
+  /** An operator revokes anyone's key. */
+  revokeAsOperator(id: string): Promise<PersonApiKey | null>;
+  /** A person was suspended: their keys stop until `release`. */
+  hold(userId: string): Promise<number>;
+  release(userId: string): Promise<number>;
+  /** An account is being deleted: every key of theirs goes. */
+  forget(userId: string): Promise<number>;
+}
+
+export interface ApiKeysOptions {
+  store: ApiKeyStore;
+  /**
+   * Turns a key into what the store finds it by. The instance passes an HMAC keyed with its own secret, so
+   * this package holds none and a copy of the store opens nothing.
+   */
+  hash: (token: string) => string | Promise<string>;
+  now?: () => number;
+}
+
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/** 32 random bytes as 43 URL-safe characters. */
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let out = "";
+  for (let index = 0; index < bytes.length; index += 3) {
+    const [a, b, c] = [bytes[index] ?? 0, bytes[index + 1], bytes[index + 2]];
+    out += ALPHABET[a >> 2];
+    out += ALPHABET[((a & 3) << 4) | ((b ?? 0) >> 4)];
+    if (b !== undefined) out += ALPHABET[((b & 15) << 2) | ((c ?? 0) >> 6)];
+    if (c !== undefined) out += ALPHABET[c & 63];
+  }
+  return out;
+}
+
+const statusOf = (record: ApiKeyRecord): ApiKey["status"] => (record.revokedAt ? "revoked" : record.heldAt ? "suspended" : "active");
+
+const listed = (record: ApiKeyRecord): ApiKey => ({
+  id: record.id,
+  label: record.label,
+  prefix: record.prefix,
+  created_at: record.createdAt,
+  last_used_at: record.lastUsedAt,
+  status: statusOf(record),
+  revoked_by: record.revokedBy,
+  // A personal key. In a workspace this will be the member who made it.
+  created_by: null,
+});
+
+const ofPerson = (record: ApiKeyRecord): PersonApiKey => ({ ...listed(record), user_id: record.userId });
+
+export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): ApiKeys {
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  return {
+    async create({ userId, label, held = false }) {
+      const name = label.trim();
+      if (name === "" || name.length > MAX_API_KEY_LABEL) throw new ApiKeyRefused("label", `Give the key a name of up to ${MAX_API_KEY_LABEL} characters.`);
+      if ((await store.countActive(userId)) >= MAX_ACTIVE_API_KEYS) {
+        throw new ApiKeyRefused("too_many", `You have ${MAX_ACTIVE_API_KEYS} keys, which is the most an account can have. Revoke one you no longer use to make another.`);
+      }
+      const secret = `${API_KEY_PREFIX}${randomToken()}`;
+      const at = iso(now());
+      const record: ApiKeyRecord = {
+        id: `key_${crypto.randomUUID().replaceAll("-", "")}`,
+        userId,
+        workspaceId: null,
+        label: name,
+        prefix: secret.slice(0, SHOWN),
+        tokenHash: await hash(secret),
+        createdAt: at,
+        lastUsedAt: null,
+        revokedAt: null,
+        revokedBy: null,
+        heldAt: held ? at : null,
+      };
+      await store.insert(record);
+      return { ...listed(record), secret };
+    },
+
+    async verify(token) {
+      // Anything else is not a key of this instance, and isn't worth a read.
+      if (!token.startsWith(API_KEY_PREFIX) || token.length > 200) return null;
+      const record = await store.findByHash(await hash(token));
+      if (!record || record.revokedAt) return null;
+      if (record.heldAt) return ofPerson(record);
+      const at = now();
+      if (!record.lastUsedAt || Date.parse(record.lastUsedAt) + TOUCH_MS <= at) {
+        await store.touch(record.id, iso(at), iso(at - TOUCH_MS));
+        return ofPerson({ ...record, lastUsedAt: iso(at) });
+      }
+      return ofPerson(record);
+    },
+
+    async list(userId) {
+      const since = now() - REVOKED_SHOWN_DAYS * 86_400_000;
+      return (await store.listForUser(userId)).filter((record) => !record.revokedAt || Date.parse(record.revokedAt) > since).map(listed);
+    },
+
+    async revoke(userId, id) {
+      const record = await store.revoke(id, { at: iso(now()), by: "owner", userId });
+      return record ? listed(record) : null;
+    },
+
+    async listAll() {
+      return (await store.listAll(500)).map(ofPerson);
+    },
+
+    async revokeAsOperator(id) {
+      const record = await store.revoke(id, { at: iso(now()), by: "operator" });
+      return record ? ofPerson(record) : null;
+    },
+
+    hold: (userId) => store.setHeld(userId, iso(now())),
+    release: (userId) => store.setHeld(userId, null),
+    forget: (userId) => store.deleteUser(userId),
+  };
+}
+
+/** Keeps keys in memory: tests, and nothing else. An instance keeps them in its database. */
+export function memoryApiKeyStore(): ApiKeyStore {
+  const rows = new Map<string, ApiKeyRecord>();
+  const newestFirst = (a: ApiKeyRecord, b: ApiKeyRecord) => b.createdAt.localeCompare(a.createdAt);
+  return {
+    async insert(record) {
+      rows.set(record.id, { ...record });
+    },
+    async findByHash(tokenHash) {
+      const found = [...rows.values()].find((row) => row.tokenHash === tokenHash);
+      return found ? { ...found } : null;
+    },
+    async listForUser(userId) {
+      return [...rows.values()].filter((row) => row.userId === userId && row.workspaceId === null).sort(newestFirst).map((row) => ({ ...row }));
+    },
+    async listAll(limit) {
+      return [...rows.values()].sort(newestFirst).slice(0, limit).map((row) => ({ ...row }));
+    },
+    async countActive(userId) {
+      return [...rows.values()].filter((row) => row.userId === userId && !row.revokedAt).length;
+    },
+    async touch(id, at, unlessSince) {
+      const row = rows.get(id);
+      if (row && (!row.lastUsedAt || row.lastUsedAt <= unlessSince)) row.lastUsedAt = at;
+    },
+    async revoke(id, { at, by, userId }) {
+      const row = rows.get(id);
+      if (!row || (userId !== undefined && row.userId !== userId)) return null;
+      if (!row.revokedAt) Object.assign(row, { revokedAt: at, revokedBy: by });
+      return { ...row };
+    },
+    async setHeld(userId, at) {
+      const mine = [...rows.values()].filter((row) => row.userId === userId && !row.revokedAt);
+      for (const row of mine) row.heldAt = at;
+      return mine.length;
+    },
+    async deleteUser(userId) {
+      const mine = [...rows.values()].filter((row) => row.userId === userId);
+      for (const row of mine) rows.delete(row.id);
+      return mine.length;
+    },
+  };
+}

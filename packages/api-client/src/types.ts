@@ -410,7 +410,10 @@ export interface ApiKey {
   prefix: string;
   created_at: string;
   last_used_at: string | null;
-  status: "active" | "revoked";
+  /** `suspended`: held while its person's account is suspended. It works again when they are resumed. */
+  status: "active" | "revoked" | "suspended";
+  /** Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked. */
+  revoked_by: "owner" | "operator" | null;
   /** In a workspace, the name of the member who made the key. Null for a personal key. */
   created_by: string | null;
 }
