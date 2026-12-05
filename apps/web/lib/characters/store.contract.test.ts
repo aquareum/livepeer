@@ -10,7 +10,7 @@ import { postgresCharacterStore } from "./postgres";
 const T0 = Date.parse("2026-12-05T09:00:00Z");
 const at = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();
 
-const character = (slug: string, extra: Partial<CharacterRecord> = {}): CharacterRecord => ({ id: `chr_${slug}`, slug, ownerId: "usr_adam", workspaceId: null, name: "Wren", tagline: "A night courier.", description: "Rides the last tram.", greeting: "Where to?", look: "A wiry woman in a yellow rain cape.", visibility: "private", mature: false, heldAt: null, createdAt: at(0), updatedAt: at(0), ...extra });
+const character = (slug: string, extra: Partial<CharacterRecord> = {}): CharacterRecord => ({ id: `chr_${slug}`, slug, ownerId: "usr_adam", workspaceId: null, name: "Wren", tagline: "A night courier.", description: "Rides the last tram.", greeting: "Where to?", look: "A wiry woman in a yellow rain cape.", visibility: "private", mature: false, pictureIds: [], rightsConfirmedAt: null, heldAt: null, createdAt: at(0), updatedAt: at(0), ...extra });
 
 /** Both implementations, opened the same way, so one set of tests holds them to one contract. */
 interface Opened {
@@ -51,6 +51,29 @@ describe.each(implementations)("the character store over %s", (_name, open) => {
     await opened.store.insert(kept);
     expect(await opened.store.findBySlug("wren-aaaaaa")).toEqual(kept);
     expect(await opened.store.findBySlug("wren-zzzzzz")).toBeNull();
+  });
+
+  it("keeps a character's pictures in order, and when the tick was given", async () => {
+    const kept = character("wren-aaaaaa", { pictureIds: ["med_b", "med_a"], rightsConfirmedAt: at(2) });
+    await opened.store.insert(kept);
+    expect(await opened.store.findBySlug("wren-aaaaaa")).toEqual(kept);
+    const changed = await opened.store.update("wren-aaaaaa", "usr_adam", { pictureIds: ["med_a"] }, at(3));
+    expect(changed).toMatchObject({ pictureIds: ["med_a"], rightsConfirmedAt: at(2) });
+    expect(await opened.store.update("wren-aaaaaa", "usr_adam", { pictureIds: [], rightsConfirmedAt: null }, at(4))).toMatchObject({ pictureIds: [], rightsConfirmedAt: null });
+  });
+
+  it("takes a file off every character of its owner that has it, and nobody else's", async () => {
+    await opened.store.insert(character("both", { pictureIds: ["med_a", "med_b"], rightsConfirmedAt: at(1) }));
+    await opened.store.insert(character("only", { pictureIds: ["med_a"], rightsConfirmedAt: at(1) }));
+    await opened.store.insert(character("none", { pictureIds: ["med_c"], rightsConfirmedAt: at(1) }));
+    await opened.store.insert(character("theirs", { ownerId: "usr_rae", pictureIds: ["med_a"], rightsConfirmedAt: at(1) }));
+    expect(await opened.store.dropPicture("usr_adam", "med_a")).toBe(2);
+    expect(await opened.store.findBySlug("both")).toMatchObject({ pictureIds: ["med_b"], rightsConfirmedAt: at(1) });
+    // With none left, the tick is asked for again.
+    expect(await opened.store.findBySlug("only")).toMatchObject({ pictureIds: [], rightsConfirmedAt: null });
+    expect((await opened.store.findBySlug("none"))?.pictureIds).toEqual(["med_c"]);
+    expect((await opened.store.findBySlug("theirs"))?.pictureIds).toEqual(["med_a"]);
+    expect(await opened.store.dropPicture("usr_adam", "med_a")).toBe(0);
   });
 
   it("refuses a second character with a slug that is taken", async () => {

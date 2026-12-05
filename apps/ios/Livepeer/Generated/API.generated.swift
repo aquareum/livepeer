@@ -179,8 +179,8 @@ struct API: Sendable {
     }
 
     /// Ask to add a photo or video from the device to the library. Answers with where to send the file: send its bytes to `url` with `method` and exactly the `headers` given, and no sign-in, since the address is its own permission and may be on another host. An address starting with `/` is on this instance. Then call complete_upload.
-    func requestUpload(kind: String, name: String, contentType: String, sizeBytes: Double, aspect: String? = nil) async throws -> UploadTicket {
-        try await transport.send("POST", "/uploads", query: [:], body: ["kind": .string(kind), "name": .string(name), "content_type": .string(contentType), "size_bytes": .number(sizeBytes), "aspect": aspect.map { .string($0) }])
+    func requestUpload(kind: String, name: String, contentType: String, sizeBytes: Double, aspect: String? = nil, purpose: String? = nil) async throws -> UploadTicket {
+        try await transport.send("POST", "/uploads", query: [:], body: ["kind": .string(kind), "name": .string(name), "content_type": .string(contentType), "size_bytes": .number(sizeBytes), "aspect": aspect.map { .string($0) }, "purpose": purpose.map { .string($0) }])
     }
 
     /// Say that the file a request_upload ticket was given for has been sent. The instance checks it arrived as declared and answers with the library item. Safe to repeat.
@@ -200,8 +200,8 @@ struct API: Sendable {
     }
 
     /// Create a character to cast in scenes. It is private unless shared with everyone on the instance.
-    func createCharacter(name: String, description: String, greeting: String, tagline: String? = nil, look: String? = nil, visibility: String? = nil) async throws -> Character {
-        try await transport.send("POST", "/characters", query: [:], body: ["name": .string(name), "description": .string(description), "greeting": .string(greeting), "tagline": tagline.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }])
+    func createCharacter(name: String, description: String, greeting: String, tagline: String? = nil, look: String? = nil, visibility: String? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
+        try await transport.send("POST", "/characters", query: [:], body: ["name": .string(name), "description": .string(description), "greeting": .string(greeting), "tagline": tagline.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
     }
 
     /// One character: who they are, how they open and who made them.
@@ -211,8 +211,8 @@ struct API: Sendable {
     }
 
     /// Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working.
-    func updateCharacter(slug: String, name: String? = nil, tagline: String? = nil, description: String? = nil, greeting: String? = nil, look: String? = nil, visibility: String? = nil) async throws -> Character {
-        try await transport.send("PATCH", "/characters/\(APITransport.escape(slug))", query: [:], body: ["name": name.map { .string($0) }, "tagline": tagline.map { .string($0) }, "description": description.map { .string($0) }, "greeting": greeting.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }])
+    func updateCharacter(slug: String, name: String? = nil, tagline: String? = nil, description: String? = nil, greeting: String? = nil, look: String? = nil, visibility: String? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
+        try await transport.send("PATCH", "/characters/\(APITransport.escape(slug))", query: [:], body: ["name": name.map { .string($0) }, "tagline": tagline.map { .string($0) }, "description": description.map { .string($0) }, "greeting": greeting.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
     }
 
     /// Delete one of the person's own characters. What was made with it stays in the library. This can't be undone.

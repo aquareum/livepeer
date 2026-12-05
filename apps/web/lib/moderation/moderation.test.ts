@@ -11,7 +11,7 @@ useTestDatabase();
 beforeEach(emptyDatabase);
 
 const character = (slug: string, author: string, extra: Partial<Character> = {}): Character => ({
-  slug, name: slug, tagline: "", description: "", greeting: "", look: "", author, visibility: "public", mature: false, calls: false, tags: [], rating: 0, chats: 0, mine: false, image: null, artwork: { hues: [0, 0, 0], seed: 0 }, ...extra,
+  slug, name: slug, tagline: "", description: "", greeting: "", look: "", author, visibility: "public", mature: false, calls: false, tags: [], rating: 0, chats: 0, mine: false, image: null, pictures: [], artwork: { hues: [0, 0, 0], seed: 0 }, ...extra,
 });
 
 const fresh = (owners: CharacterOwners | null = null) => moderation(postgresModerationStore(testDatabase()), owners, () => new Date("2026-11-20T12:00:00Z"));

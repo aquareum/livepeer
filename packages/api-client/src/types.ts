@@ -312,6 +312,8 @@ export interface UploadRequest {
   size_bytes: number;
   /** The nearest of the three shapes, when the client knows it. */
   aspect?: "16:9" | "9:16" | "1:1";
+  /** What the file is for. A character's picture is kept out of the library and goes when the character does. */
+  purpose?: "library" | "character";
 }
 
 /** Leave to send one file: where to send its bytes, how, and until when. */
@@ -351,7 +353,15 @@ export interface Character {
   mine: boolean;
   /** A portrait, when there is one. Without one, `artwork` stands in with the name's initial. */
   image: string | null;
+  /** Their pictures, the portrait first. At most four. */
+  pictures: CharacterPicture[];
   artwork: MockArtwork;
+}
+
+/** One picture of a character: the file's id, and the address it is read at. */
+export interface CharacterPicture {
+  id: string;
+  url: string;
 }
 
 /** Who a request puts on screen: just enough of a character to show and to start a shot from. */
@@ -365,6 +375,10 @@ export interface CharacterInput {
   look?: string;
   visibility: "private" | "public";
   mature: boolean;
+  /** The files that are their pictures, in order, the portrait first. Each is a picture of the person's own. */
+  picture_ids?: string[];
+  /** The person says they have the right to use the pictures and that anyone shown agreed. Needed with the first picture. */
+  rights_confirmed?: boolean;
 }
 
 /** Who can see a job, per way of running the instance. The same words on every surface. */

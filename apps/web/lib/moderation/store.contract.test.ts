@@ -9,7 +9,7 @@ import { moderation, type ModerationStore, type StoredReport } from "./moderatio
 import { postgresModerationStore } from "./postgres";
 
 const report = (id: string, extra: Partial<StoredReport> = {}): StoredReport => ({ id, authorId: null, character_slug: "mara", character_name: "Mara", author: "studio-north", reason: "spam", note: null, created_at: "2026-11-20T12:00:00.000Z", state: "open", reporter: "usr_adam", ...extra });
-const character = (slug: string, author: string, extra: Partial<Character> = {}): Character => ({ slug, name: slug, tagline: "", description: "", greeting: "", look: "", author, visibility: "public", mature: false, calls: false, tags: [], rating: 0, chats: 0, mine: false, image: null, artwork: { hues: [0, 0, 0], seed: 0 }, ...extra });
+const character = (slug: string, author: string, extra: Partial<Character> = {}): Character => ({ slug, name: slug, tagline: "", description: "", greeting: "", look: "", author, visibility: "public", mature: false, calls: false, tags: [], rating: 0, chats: 0, mine: false, image: null, pictures: [], artwork: { hues: [0, 0, 0], seed: 0 }, ...extra });
 
 interface Opened {
   store: ModerationStore;

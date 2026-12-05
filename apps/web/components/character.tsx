@@ -4,7 +4,8 @@ import type { Character, CharacterInput } from "@livepeer/api-client";
 import { CallScreen, CharacterForm, CharacterScreen } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
-import { blockCharacterAction, createCharacterAction, createConversationAction, deleteCharacterAction, endCallAction, reportCharacterAction, startCallAction, updateCharacterAction } from "@/lib/actions";
+import { blockCharacterAction, createCharacterAction, createConversationAction, deleteCharacterAction, endCallAction, reportCharacterAction, listMediaAction, startCallAction, updateCharacterAction } from "@/lib/actions";
+import { uploadFile } from "@/lib/upload";
 
 export function CharacterDetail({ character, signedIn, instanceName }: { character: Character; signedIn: boolean; instanceName: string }) {
   const router = useRouter();
@@ -39,14 +40,20 @@ export function CharacterDetail({ character, signedIn, instanceName }: { charact
   );
 }
 
+/** Where a character's pictures come from: this device, kept out of the library, or the library. */
+const PICTURES = { loadLibrary: () => listMediaAction(), upload: (file: File) => uploadFile(file, "character") };
+
 export function NewCharacter({ matureAllowed }: { matureAllowed: boolean }) {
   const router = useRouter();
   return (
     <CharacterForm
       matureAllowed={matureAllowed}
+      pictures={PICTURES}
       onSave={async (input: CharacterInput) => {
-        const character = await createCharacterAction(input);
-        router.push(`/characters/${character.slug}`);
+        const made = await createCharacterAction(input);
+        if ("refused" in made) return made.refused;
+        router.push(`/characters/${made.character.slug}`);
+        return undefined;
       }}
     />
   );
@@ -58,12 +65,15 @@ export function EditCharacter({ character, matureAllowed }: { character: Charact
   return (
     <CharacterForm
       matureAllowed={matureAllowed || character.mature}
-      editing={{ name: character.name, tagline: character.tagline, description: character.description, greeting: character.greeting, look: character.look, visibility: character.visibility, mature: character.mature }}
+      editing={{ name: character.name, tagline: character.tagline, description: character.description, greeting: character.greeting, look: character.look, visibility: character.visibility, mature: character.mature, pictures: character.pictures }}
+      pictures={PICTURES}
       cancelHref={page}
       onSave={async (input: CharacterInput) => {
-        await updateCharacterAction(character.slug, input);
+        const changed = await updateCharacterAction(character.slug, input);
+        if ("refused" in changed) return changed.refused;
         router.push(page);
         router.refresh();
+        return undefined;
       }}
     />
   );

@@ -1,6 +1,6 @@
 import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
-import { CHARACTER_LIMITS } from "@livepeer/api-client/characters";
+import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 
 import type { Moderation } from "../moderation/moderation";
 import type { AuditLog } from "../operator-devices/audit";
@@ -292,6 +292,19 @@ const CHARACTER_FIELDS = {
   look: { type: "string", maxLength: CHARACTER_LIMITS.look, description: "How they look, in words. This is what a model is told when it draws them. Without it their description is used" },
 } as const;
 
+/** A character's pictures, as a request names them. */
+const CHARACTER_PICTURES = {
+  picture_ids: { type: "array", maxItems: MAX_PICTURES, items: { type: "string" }, description: "Their pictures, as ids of the person's own pictures, the portrait first. From request_upload with purpose `character`, or from search_library. A shared character takes only pictures made on this instance, and a character for adults only takes none" },
+  rights_confirmed: { type: "boolean", description: "The person says they have the right to use the pictures and that anyone shown in them has agreed. Needed with the first picture, and refused with rights_needed without it" },
+} as const;
+
+/** The pictures a request carries, when it names any. */
+function characterPictures(input: Record<string, unknown>): { picture_ids?: string[]; rights_confirmed?: boolean } {
+  const ids = input.picture_ids;
+  if (ids !== undefined && (!Array.isArray(ids) || ids.some((id) => typeof id !== "string"))) throw new ApiError(400, "Send picture_ids as a list of ids.");
+  return { ...(Array.isArray(ids) ? { picture_ids: ids as string[] } : {}), ...(input.rights_confirmed === true ? { rights_confirmed: true } : {}) };
+}
+
 /** The character fields a request carries, trimmed and held to their lengths. */
 function characterFields(input: Record<string, unknown>): Partial<Record<keyof typeof CHARACTER_LIMITS, string>> {
   const fields: Partial<Record<keyof typeof CHARACTER_LIMITS, string>> = {};
@@ -308,7 +321,8 @@ function characterFields(input: Record<string, unknown>): Partial<Record<keyof t
 function characterError(cause: unknown): unknown {
   if (!(cause instanceof Error) || cause.name !== "CharacterRefused") return cause;
   const code = (cause as { code?: string }).code;
-  return new ApiError(code === "too_many" ? 409 : 400, cause.message, code);
+  // `invalid` is a bad request. The rest are well-formed and refused by a rule, each with its own code.
+  return new ApiError(code === "invalid" ? 400 : 409, cause.message, code);
 }
 
 /** A character this caller may see: not for adults only, not taken down, not blocked. */
@@ -622,6 +636,7 @@ export const OPERATIONS: Operation[] = [
         content_type: text("The file's media type, such as image/jpeg or video/mp4"),
         size_bytes: { type: "number", description: "The file's size in bytes" },
         aspect: { enum: ["16:9", "9:16", "1:1"] },
+        purpose: { enum: ["library", "character"], default: "library", description: "What the file is for. A `character` picture stays out of the library: name it in a character's picture_ids, and it goes when the character lets go of it" },
       },
       ["kind", "name", "content_type", "size_bytes"],
     ),
@@ -629,7 +644,7 @@ export const OPERATIONS: Operation[] = [
       if (input.kind !== "image" && input.kind !== "video") throw new ApiError(400, "Send kind as image or video.");
       const aspect = input.aspect === "16:9" || input.aspect === "9:16" || input.aspect === "1:1" ? input.aspect : undefined;
       try {
-        return (await client.requestUpload({ kind: input.kind, name: str(input, "name"), content_type: str(input, "content_type"), size_bytes: Number(input.size_bytes), ...(aspect ? { aspect } : {}) })).data;
+        return (await client.requestUpload({ kind: input.kind, name: str(input, "name"), content_type: str(input, "content_type"), size_bytes: Number(input.size_bytes), ...(aspect ? { aspect } : {}), ...(input.purpose === "character" ? { purpose: "character" as const } : {}) })).data;
       } catch (cause) {
         throw uploadError(cause);
       }
@@ -674,12 +689,12 @@ export const OPERATIONS: Operation[] = [
     method: "POST",
     path: "/characters",
     output: "Character",
-    input: object({ ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"], default: "private" } }, ["name", "description", "greeting"]),
+    input: object({ ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"], default: "private" }, ...CHARACTER_PICTURES }, ["name", "description", "greeting"]),
     run: async ({ client }, input) => {
       const fields = characterFields(input);
       if (!fields.name || !fields.description || !fields.greeting) throw new ApiError(400, "A character needs a name, who they are and how they open.");
       try {
-        return (await client.createCharacter({ name: fields.name, tagline: fields.tagline ?? "", description: fields.description, greeting: fields.greeting, look: fields.look ?? "", visibility: input.visibility === "public" ? "public" : "private", mature: false })).data;
+        return (await client.createCharacter({ name: fields.name, tagline: fields.tagline ?? "", description: fields.description, greeting: fields.greeting, look: fields.look ?? "", visibility: input.visibility === "public" ? "public" : "private", mature: false, ...characterPictures(input) })).data;
       } catch (cause) {
         throw characterError(cause);
       }
@@ -691,10 +706,10 @@ export const OPERATIONS: Operation[] = [
     method: "PATCH",
     path: "/characters/{slug}",
     output: "Character",
-    input: object({ slug: text("The character's slug"), ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"] } }, ["slug"]),
+    input: object({ slug: text("The character's slug"), ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"] }, ...CHARACTER_PICTURES }, ["slug"]),
     run: async ({ client }, input) => {
       try {
-        return found((await client.updateCharacter(str(input, "slug"), { ...characterFields(input), ...(input.visibility === "public" || input.visibility === "private" ? { visibility: input.visibility } : {}) })).data, "Character");
+        return found((await client.updateCharacter(str(input, "slug"), { ...characterFields(input), ...(input.visibility === "public" || input.visibility === "private" ? { visibility: input.visibility } : {}), ...characterPictures(input) })).data, "Character");
       } catch (cause) {
         throw characterError(cause);
       }

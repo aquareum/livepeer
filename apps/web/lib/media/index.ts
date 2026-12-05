@@ -21,6 +21,7 @@ export const instanceMedia: MediaStore = {
   requestUpload: (account, request) => media().requestUpload(account, request),
   completeUpload: (account, id) => media().completeUpload(account, id),
   list: (account) => media().list(account),
+  find: (id) => media().find(id),
   keepMade: (account, made) => media().keepMade(account, made),
   urlFor: (id) => media().urlFor(id),
   remove: (account, id) => media().remove(account, id),
