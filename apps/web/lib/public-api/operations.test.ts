@@ -538,6 +538,8 @@ describe("public API operations", () => {
     await expect(run("update_preferences", { confirmBeforeSpending: false, defaultDuration: 7 })).rejects.toMatchObject({ status: 400, code: "invalid_preference" });
     expect(await run("get_preferences", {})).toMatchObject({ confirmBeforeSpending: true, defaultDuration: 10 });
     await expect(run("update_preferences", { adultContent: true })).rejects.toMatchObject({ status: 403, code: "web_only" });
+    // On the web it still needs a confirmed age.
+    await expect(run("update_preferences", { adultContent: true }, { ...adam, deviceId: null })).rejects.toMatchObject({ status: 400, code: "invalid_preference" });
     expect(await run("update_preferences", { ageConfirmed: true, adultContent: true }, { ...adam, deviceId: null })).toMatchObject({ adultContent: true });
     expect(await run("get_account", {})).toMatchObject({ plans: expect.any(Array), provider: { features: expect.any(Object) } });
     expect(await run("get_chat_availability", {}, null)).toEqual({ available: true });

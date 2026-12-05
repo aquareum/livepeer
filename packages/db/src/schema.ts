@@ -287,6 +287,17 @@ export const instanceSettings = pgTable("instance_settings", {
   updatedAt: time("updated_at").notNull().defaultNow(),
 });
 
+/**
+ * A person's preferences (`docs/preferences.md`), a row a person. `settings` holds only what they changed,
+ * and defaults are filled in when it is read, so a new setting needs no migration. Read whole, written by
+ * merging, never searched by field. No name or address is ever in it.
+ */
+export const preferences = pgTable("preferences", {
+  userId: text("user_id").primaryKey(),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull(),
+  updatedAt: time("updated_at").notNull(),
+});
+
 /** One capability's settings as the console last saved them, in place of what the config says of it. */
 export const capabilitySettings = pgTable("capability_settings", {
   app: text("app").primaryKey(),

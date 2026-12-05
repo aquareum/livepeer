@@ -85,8 +85,7 @@ fields from a phone's session.
 
 ## 3. The record
 
-Migration `0017_preferences` (or the next free number when it is written, since characters are still
-landing).
+Migration `0018_preferences`.
 
 | Table | Columns | Keys |
 | --- | --- | --- |
@@ -217,3 +216,19 @@ pages. The allowed values and the defaults are in `packages/api-client/src/prefe
 the web page and the API share. `update_preferences` answers 400 with the code `invalid_preference` and the
 setting's name for a setting there isn't or a value one can't take, and changes nothing in that request.
 Preferences are still the mock's on every instance until slice 2.
+
+**Slice 2 (5 December 2026).** The `preferences` table (migration `0018_preferences`), `PreferenceStore` with
+a Postgres and a memory implementation held to one contract test, and `createPreferences`, which holds the
+rules. `apiFor` hands it to the API client unless the instance is mock-only. The mock runs the same rules
+over memory, so there is one implementation of them. `deleteAccount` forgets the row. Differences from the
+sections above.
+
+- Withdrawing an age confirmation writes `ageConfirmedAt: null` into the document. It does not remove the
+  key, so a write stays a plain merge. Reading treats null and absent the same.
+- Adult content also counts only with a confirmed age when the document is read, whatever it says. The
+  refusal on writing reads the document first, and this closes the gap between that read and the write.
+- Settings ▸ General shows `SettingsUnavailable` when preferences can't be read (design decision 188).
+- Run locally on an instance that is not mock-only, over its own embedded Postgres. A shape and the asking
+  switch were changed on the web, the server was restarted, the browser signed out and in, and a second
+  browser signed in. Each read the changed values from `GET /api/v1/preferences`, and the page showed "Live
+  data". Not yet seen on the hosted instance, which is slice 5.

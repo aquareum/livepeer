@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient, createCharacters, createMediaStore, memoryCharacterStore, memoryGenerations, memoryUploadRecords, runGenerationRound, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
 import type { AsyncJob } from "../live/engine";
+import { createPreferences, memoryPreferenceStore } from "../preferences";
 import { appProfile } from "./profiles";
 import { knownProfile } from "./session";
 
@@ -703,6 +704,28 @@ describe("what the agent makes with a session model", () => {
     const message = await said((await api.createConversation(ask("a video of a lighthouse"))).data.id);
     expect(message.text).toMatch(/^I've started the video, for 2 credits\./);
     expect(submits).toHaveLength(1);
+  });
+
+  it("follows what the instance keeps for the person, and asks first when that can't be read", async () => {
+    const made = setup();
+    made.state.sessions = [FLUX, GROK];
+    const describeProfile = async (app: string) => knownProfile(app, []);
+    const said = (api: ReturnType<typeof made.client>, id: string) =>
+      vi.waitFor(async () => {
+        const message = (await api.getConversation(id)).data?.messages[1];
+        if (message?.role !== "agent" || message.state !== "done") throw new Error("still deciding");
+        return message;
+      });
+    made.state.says = "video\nA lighthouse at dusk";
+    const store = memoryPreferenceStore();
+    const kept = made.client({ describeProfile, preferences: createPreferences({ store }) });
+    await kept.updatePreferences({ confirmBeforeSpending: false });
+    expect((await said(kept, (await kept.createConversation(ask("a video of a lighthouse"))).data.id)).text).toMatch(/^I've started the video/);
+    expect(made.submits).toHaveLength(1);
+    // The database can't be asked: nothing is spent without a yes.
+    const unreadable = made.client({ describeProfile, preferences: createPreferences({ store: { ...store, read: () => Promise.reject(new Error("unreachable")) } }) });
+    expect((await said(unreadable, (await unreadable.createConversation(ask("a video of a lighthouse"))).data.id)).generation_ids).toEqual([]);
+    expect(made.submits).toHaveLength(1);
   });
 
   it("says so and asks nothing when the balance doesn't cover the video", async () => {
