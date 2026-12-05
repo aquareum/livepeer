@@ -189,7 +189,7 @@ token. A copy of the database runs nothing.
 `lpi_AbCd…`, when it was made and when it was last used (to the hour). A new key is shown once in the sheet
 that exists today. Revoked keys stay listed for 30 days, marked "Revoked", or "Revoked by the service" when
 an operator did it. While the person is suspended each key is marked "Suspended" and a line above says keys
-work again when the account does. At 20 keys the New key button says why it won't make another. Not on
+work again when the account does. At 20 keys the New key sheet says why it won't make another. Not on
 phones, as today.
 
 **Developers, overview.** The curl and MCP examples already send `Authorization: Bearer $API_KEY`. No
@@ -252,7 +252,7 @@ picture started with the key (A10).
 Each is one commit and one pull request. Merging any of them deploys to the live instance, so each waits for
 the owner's go-ahead before it is opened and again before it is merged.
 
-1. **`feat(db): add the api_keys table and the key service`**. Migration, schema, the store interface, the
+1. **`feat(api): add the api_keys table and the key service`**. Migration, schema, the store interface, the
    service and its memory and Postgres stores, with their tests. Nothing calls it yet, so nothing changes on
    the instance.
 2. **`feat(api): make API keys from the Developers page work`**. The four client functions go live behind
@@ -286,6 +286,42 @@ The migration adds one empty table when it deploys.
 
 Checked with the service's tests over the memory store, and one set of store tests run over both the memory
 store and Postgres. Nothing was run against an engine or the Railway instance.
+
+**Slice 2, 4 December 2026.** A key made on the Developers page works.
+- `listApiKeys`, `createApiKey`, `revokeApiKey` and `verifyApiKey` use the instance's store whenever the
+  instance is not mock-only (`apps/web/lib/api-keys`). In `MOCK_ONLY` they are the mock's, which now mints
+  `lpi_` keys.
+- `authenticate` gives a key its person, their kept engine key and the key's id. `account` stays null.
+- `generations.api_key_id` (migration `0015_generation_api_key`) keeps which key started a generation (A11).
+- 120 requests a minute a key, counted in the process's memory and not in the database as the phones' limit
+  is. A write on every request is too much for a limit whose job is to keep one script from crowding others.
+- Suspending a person in the console or with `operator_set_user_status` holds their keys, and resuming
+  releases them. Both ways of deleting an account delete its keys. A key made while suspended is held.
+- `/api/mcp` says why a suspended or rate-limited key was refused. It answered every refusal the same before.
+- The Developers screen shows "Suspended" and "Revoked by the service", lets a suspended key be revoked, and
+  shows the server's reason when a key isn't made.
+
+Not as planned.
+- The person's name is read from sign-in only where sign-in is Keycloak. With the test sign-in it is empty.
+
+Checked.
+- Unit and route tests, among them the API route and the MCP route called with a real key against a test
+  database. Typecheck and every package's tests pass.
+- By hand, unpaid, against a stand-in engine on localhost with nothing real behind it, the instance on a
+  scratch config and data folder. Signed in, made a key on the Developers page, and with curl read the
+  balance, the library and the generations, ran a capability, and connected to MCP (43 tools, none an
+  operator's). The stand-in received the job and the balance read with the person's engine key and never
+  saw an `lpi_` key. `get_me` was refused with `account_required`. A revoked key and a made-up one got 401.
+  After a restart the kept key still worked and the revoked one did not. The server's log held no key.
+- The Developers keys page in dark, light and at mobile width
+  (`docs/screenshots/developers-keys-live-*.jpg`).
+
+Not checked.
+- A generation started with a key end to end by hand. The stand-in had no runner description to make a
+  picture from. It is covered by the client's tests over a fake engine, which show the job submitted with
+  the person's key and the key's id on the row.
+- Suspension by hand. It is covered by tests of the route and of both suspend paths.
+- The pinned engine, and the Railway instance. Nothing has been run against either.
 
 ## Sources
 

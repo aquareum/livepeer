@@ -380,7 +380,8 @@ to set there. This plan leaves them at the defaults.
 - Live sessions, character calls and anything else on `POST /v1/sessions`.
 - Server-sent events and notifications to users' phones.
 - Video understanding, descriptions and tags, and search by what is in a picture.
-- User API keys, which are still mocked. A generation started with one works only once keys are real.
+- A usage page by API key. Keys are real since `docs/api-keys.md`: a generation started with one is the
+  person's own, and its row keeps the key's id (`api_key_id`).
 - A storage limit, a retail price list, or any record of money in the instance's database.
 - Thumbnails. A tile loads the picture itself through `/api/media/{id}`.
 
