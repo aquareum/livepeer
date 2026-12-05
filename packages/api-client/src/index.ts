@@ -114,6 +114,7 @@ export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runn
 export * from "./operator";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch, type PeopleDirectory, type Person } from "./identity/keycloak";
+export { DEFAULT_PREFERENCES, PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "./preferences";
 export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey } from "./api-keys";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";

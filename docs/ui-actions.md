@@ -62,7 +62,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Developers | List capabilities | `listOfferings` | Not on mobile |
 | Developers | Run a capability (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
 | Developers | List, create, revoke keys. A new key is shown once. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
-| Settings | Change a preference, confirm age, switch adult content | `updatePreferences` | Built (slice 6): shape, length, saving conversations and asking before spending. Adult content is shown, never switched: the API refuses it from a device session (`web_only`) |
+| Settings | Change a preference, confirm age, switch adult content | `updatePreferences` | Built (slice 6): shape, length and asking before spending. A setting that doesn't exist or a value one can't take is refused (`invalid_preference`, `docs/preferences.md`). Adult content is shown, never switched: the API refuses it from a device session (`web_only`) |
 | Settings | See plan, packs and balance | `getAccount`, `getCreditBalance` | Built (slice 6): balance and plan only; packs aren't shown, since nothing is bought on phones (plan §11, option A) |
 | Settings | Add credits (a pack) | `buyCreditPack` | Not yet: purchasing is undecided |
 | Settings | Add credits (an amount of their own, within the operator's limits) | `buyCredits` | Not yet: purchasing is undecided |

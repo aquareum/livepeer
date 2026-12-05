@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { preferencesPatch } from "./preferences";
 
 import { NotAllowed, createApiClient, createApiKeys, createCharacters, createMockProvider, memoryApiKeyStore, memoryCharacterStore } from "./index";
 
@@ -166,6 +167,14 @@ describe("keys and preferences", () => {
     expect((await api.updatePreferences({ adultContent: true })).data.adultContent).toBe(false);
     expect((await api.updatePreferences({ ageConfirmed: true, adultContent: true })).data.adultContent).toBe(true);
     expect((await api.updatePreferences({ ageConfirmed: false })).data.adultContent).toBe(false);
+  });
+
+  it("reads a change to preferences, and refuses a setting there isn't or a value one can't take", () => {
+    expect(preferencesPatch({ enterSends: false, defaultAspect: "1:1", defaultDuration: 15, adultContent: undefined })).toEqual({ enterSends: false, defaultAspect: "1:1", defaultDuration: 15 });
+    expect(preferencesPatch({})).toEqual({});
+    for (const [input, field] of [[{ saveChats: true }, "saveChats"], [{ confirmBeforeSpending: 1 }, "confirmBeforeSpending"], [{ defaultAspect: "4:3" }, "defaultAspect"], [{ defaultDuration: "5" }, "defaultDuration"], [{ defaultDuration: 7 }, "defaultDuration"]] as const) {
+      expect(() => preferencesPatch(input)).toThrow(expect.objectContaining({ name: "PreferenceRefused", field }));
+    }
   });
 });
 

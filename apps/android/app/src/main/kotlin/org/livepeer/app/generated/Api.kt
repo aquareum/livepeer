@@ -187,13 +187,13 @@ class Api(private val transport: ApiTransport) {
     suspend fun getAccount(): PlanAndCredits =
         transport.send(PlanAndCredits.serializer(), "GET", "/account", query = emptyMap(), body = null)
 
-    /** The user's settings: saving conversations, asking before spending, default shape and length, and adult content. */
+    /** The user's settings: asking before spending, default shape and length, Enter to send, and adult content. */
     suspend fun getPreferences(): Preferences =
         transport.send(Preferences.serializer(), "GET", "/preferences", query = emptyMap(), body = null)
 
-    /** Change some of the user's settings. Adult content and the age confirmation can only be changed on the web, never from a phone. */
-    suspend fun updatePreferences(saveChats: Boolean? = null, confirmBeforeSpending: Boolean? = null, enterSends: Boolean? = null, completionNotifications: Boolean? = null, defaultAspect: String? = null, defaultDuration: Double? = null, ageConfirmed: Boolean? = null, adultContent: Boolean? = null): Preferences =
-        transport.send(Preferences.serializer(), "PATCH", "/preferences", query = emptyMap(), body = mapOf("saveChats" to saveChats?.let { JsonPrimitive(it) }, "confirmBeforeSpending" to confirmBeforeSpending?.let { JsonPrimitive(it) }, "enterSends" to enterSends?.let { JsonPrimitive(it) }, "completionNotifications" to completionNotifications?.let { JsonPrimitive(it) }, "defaultAspect" to defaultAspect?.let { JsonPrimitive(it) }, "defaultDuration" to defaultDuration?.let { JsonPrimitive(it) }, "ageConfirmed" to ageConfirmed?.let { JsonPrimitive(it) }, "adultContent" to adultContent?.let { JsonPrimitive(it) }))
+    /** Change some of the user's settings. A setting that doesn't exist, or a value one can't take, is refused. Adult content and the age confirmation can only be changed on the web, never from a phone. */
+    suspend fun updatePreferences(confirmBeforeSpending: Boolean? = null, enterSends: Boolean? = null, defaultAspect: String? = null, defaultDuration: Double? = null, ageConfirmed: Boolean? = null, adultContent: Boolean? = null): Preferences =
+        transport.send(Preferences.serializer(), "PATCH", "/preferences", query = emptyMap(), body = mapOf("confirmBeforeSpending" to confirmBeforeSpending?.let { JsonPrimitive(it) }, "enterSends" to enterSends?.let { JsonPrimitive(it) }, "defaultAspect" to defaultAspect?.let { JsonPrimitive(it) }, "defaultDuration" to defaultDuration?.let { JsonPrimitive(it) }, "ageConfirmed" to ageConfirmed?.let { JsonPrimitive(it) }, "adultContent" to adultContent?.let { JsonPrimitive(it) }))
 
     /** Who can see a job on this instance: the instance operator and the compute operator, for each way of running it. Open to guests. */
     suspend fun getPrivacy(): PrivacyDescription =

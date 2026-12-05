@@ -1625,10 +1625,8 @@ data class Preferences(
     /** Confirmed to be 18 or over. Required before adult content can be switched on. */
     @SerialName("ageConfirmed") val ageConfirmed: Boolean,
     @SerialName("adultContent") val adultContent: Boolean,
-    @SerialName("saveChats") val saveChats: Boolean,
     @SerialName("confirmBeforeSpending") val confirmBeforeSpending: Boolean,
     @SerialName("enterSends") val enterSends: Boolean,
-    @SerialName("completionNotifications") val completionNotifications: Boolean,
     @SerialName("defaultAspect") val defaultAspect: PreferencesDefaultAspect,
     @SerialName("defaultDuration") val defaultDuration: Double,
 )

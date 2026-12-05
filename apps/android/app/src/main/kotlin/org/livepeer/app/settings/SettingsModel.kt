@@ -61,7 +61,6 @@ class SettingsModel(private val api: Api) {
         try {
             _preferences.value = Load.Loaded(
                 api.updatePreferences(
-                    saveChats = next.saveChats.takeIf { it != before.saveChats },
                     confirmBeforeSpending = next.confirmBeforeSpending.takeIf { it != before.confirmBeforeSpending },
                     defaultAspect = next.defaultAspect.takeIf { it != before.defaultAspect }?.value,
                     defaultDuration = next.defaultDuration.takeIf { it != before.defaultDuration },

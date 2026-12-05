@@ -47,7 +47,6 @@ final class SettingsModel {
         error = nil
         do {
             preferences = .loaded(try await api.updatePreferences(
-                saveChats: next.saveChats == before.saveChats ? nil : next.saveChats,
                 confirmBeforeSpending: next.confirmBeforeSpending == before.confirmBeforeSpending ? nil : next.confirmBeforeSpending,
                 defaultAspect: next.defaultAspect == before.defaultAspect ? nil : next.defaultAspect.rawValue,
                 defaultDuration: next.defaultDuration == before.defaultDuration ? nil : next.defaultDuration

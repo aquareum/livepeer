@@ -1,6 +1,6 @@
 # Preferences that are kept
 
-5 December 2026. A plan for approval. Nothing here is built.
+Approved on 5 December 2026, P1 to P16 as recommended. What is built is recorded at the end.
 
 ## Why
 
@@ -180,9 +180,9 @@ kept current. Nothing is merged without asking, since a merge deploys to the liv
 
 | # | Slice | Title | What is true at the end |
 | --- | --- | --- | --- |
-| 1 | **Remove what does nothing.** `saveChats` and `completionNotifications` leave the type, the mock, the web page, `operations.ts` and, after `corepack pnpm mobile:generate`, both phones' pages and tests. `update_preferences` refuses what it doesn't accept. | `refactor(api)!: remove the two preferences that did nothing` | Every switch a person can see is one the product acts on or is about to. No database change. |
+| 1 | **Remove what does nothing.** `saveChats` and `completionNotifications` leave the type, the mock, the web page, `operations.ts` and, after `corepack pnpm mobile:generate`, both phones' pages and tests. `update_preferences` refuses what it doesn't accept. | `fix(api)!: remove the two settings that did nothing` | Every switch a person can see is one the product acts on or is about to. No database change. |
 | 2 | **Keep them.** The migration, `PreferenceStore`, the Postgres store and its contract test, the client option, the agent reading it, `forget` on account deletion, the age confirmation's time, the careful fallbacks of P14. | `feat(api): keep a person's preferences in the instance's database` | On a network instance a preference survives a deploy, a sign-out and a second device. Mock-only mode is as before. |
-| 3 | **Web takes them up.** Default shape and length start the Home, Chat and studio composers, Enter sends is read by the composer, the General page is regrouped. | `feat(app): start composers from a person's default shape and length` | Changing a default on one browser changes the next composer on another. |
+| 3 | **Web takes them up.** Default shape and length start the Home, Chat and studio composers, Enter sends is read by the composer, the General page is regrouped. | `feat(web): start composers from a person's default shape and length` | Changing a default on one browser changes the next composer on another. |
 | 4 | **Phones take them up.** iOS first, then Android from the same behaviour. Composers start from the person's defaults, re-read on coming to the front. | `feat(mobile): start composers from a person's default shape and length` | The same on both phones, against a mock-only instance. |
 | 5 | **Check on the live instance.** After slices 2 and 3 are merged with the owner's go-ahead. Change a preference, sign out and in, open a second browser, and record what was seen at the end of this document. Changing a preference on the live instance is asked for first, and no job is run. | `docs: record the live check of preferences` | Done as the task defines it. |
 
@@ -208,3 +208,12 @@ Tests, by slice.
   operator view of anyone's preferences.
 - No name, email or other profile field in the database.
 - Nothing about plans, usage or purchasing, and no change to the engine.
+
+## 9. What is built
+
+**Slice 1 (5 December 2026).** `saveChats` and `completionNotifications` are gone from `Preferences`, the
+mock, Settings ▸ General on the web, `get_preferences`, `update_preferences` and both phones' Preferences
+pages. The allowed values and the defaults are in `packages/api-client/src/preferences.ts`, which the mock,
+the web page and the API share. `update_preferences` answers 400 with the code `invalid_preference` and the
+setting's name for a setting there isn't or a value one can't take, and changes nothing in that request.
+Preferences are still the mock's on every instance until slice 2.

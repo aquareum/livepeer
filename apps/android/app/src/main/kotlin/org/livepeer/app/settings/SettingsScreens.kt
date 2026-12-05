@@ -295,11 +295,9 @@ fun PreferencesSettingsScreen(model: SettingsModel, adultContentOffered: Boolean
         }
         Footer("Saved to your account, for new video requests.")
         Group {
-            Toggle("Save my conversations", preferences.saveChats) { value -> scope.launch { model.update { it.copy(saveChats = value) } } }
-            Divider()
             Toggle("Ask before spending credits", preferences.confirmBeforeSpending) { value -> scope.launch { model.update { it.copy(confirmBeforeSpending = value) } } }
         }
-        Footer("Off, new conversations disappear when you close them. Asking first, the agent shows the cost and waits for you before it generates video.")
+        Footer("Asking first, the agent shows the cost and waits for you before it generates video.")
         if (adultContentOffered) {
             Group {
                 Row(Modifier.fillMaxWidth().padding(14.dp)) {

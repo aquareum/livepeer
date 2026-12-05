@@ -1,5 +1,6 @@
 import type { ApiKey, CapabilityRun, CreatedApiKey, Preferences, VerifiedApiKey } from "../types";
 import { API_KEY_PREFIX, type PersonApiKey } from "../api-keys";
+import { DEFAULT_PREFERENCES } from "../preferences";
 import type { Owner } from "./shared";
 
 /** A key and the workspace whose credit it spends; null is the personal account. */
@@ -61,20 +62,10 @@ export function revokePersonStoredKey(id: string): PersonApiKey | null {
   return { ...listed(key), user_id: SAMPLE_PERSON };
 }
 
-const DEFAULTS: Preferences = {
-  ageConfirmed: false,
-  adultContent: false,
-  saveChats: true,
-  confirmBeforeSpending: true,
-  enterSends: true,
-  completionNotifications: true,
-  defaultAspect: "16:9",
-  defaultDuration: 5,
-};
 const preferences = new Map<string, Preferences>();
 
 export function readStoredPreferences(userId: string): Preferences {
-  return { ...(preferences.get(userId) ?? DEFAULTS) };
+  return { ...(preferences.get(userId) ?? DEFAULT_PREFERENCES) };
 }
 
 export function updateStoredPreferences(userId: string, patch: Partial<Preferences>): Preferences {
