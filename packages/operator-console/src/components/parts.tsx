@@ -111,6 +111,8 @@ const STATUS_TONE: Record<string, "neutral" | "live" | "warn"> = {
   failed: "warn",
   uncertain: "warn",
   revoked: "warn",
+  revoked_by_operator: "warn",
+  suspended: "warn",
   exhausted: "warn",
   blocked: "warn",
   not_reaching: "warn",

@@ -1,5 +1,5 @@
 import type { ApiKey, CapabilityRun, CreatedApiKey, Preferences, VerifiedApiKey } from "../types";
-import { API_KEY_PREFIX } from "../api-keys";
+import { API_KEY_PREFIX, type PersonApiKey } from "../api-keys";
 import type { Owner } from "./shared";
 
 /** A key and the workspace whose credit it spends; null is the personal account. */
@@ -43,6 +43,22 @@ export function revokeStoredKey(id: string, scope: string | null = null): ApiKey
   if (!key) return null;
   if (key.status !== "revoked") Object.assign(key, { status: "revoked", revoked_by: "owner" });
   return listed(key);
+}
+
+/** Whose the mock's personal keys are, to an operator: the sample person's. A workspace's key is nobody's own. */
+const SAMPLE_PERSON = "usr_demo_adam";
+
+/** The personal keys as the operator's console lists them, newest first. */
+export function listPeopleStoredKeys(): PersonApiKey[] {
+  return keys.filter((key) => key.scope === null).map((key) => ({ ...listed(key), user_id: SAMPLE_PERSON }));
+}
+
+/** An operator revokes someone's personal key. */
+export function revokePersonStoredKey(id: string): PersonApiKey | null {
+  const key = keys.find((entry) => entry.id === id && entry.scope === null);
+  if (!key) return null;
+  if (key.status !== "revoked") Object.assign(key, { status: "revoked", revoked_by: "operator" });
+  return { ...listed(key), user_id: SAMPLE_PERSON };
 }
 
 const DEFAULTS: Preferences = {

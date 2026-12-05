@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
+import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
 import { EngineError, OutcomeUnknown, isOperationRef } from "@livepeer/api-client";
 import { UNCONFIRMED_ADDITION, type AddMoneyResult, type CapabilityRow, type InstanceSettings, type CancelJobResult } from "@livepeer/operator-console";
 import { revalidatePath } from "next/cache";
@@ -227,6 +227,13 @@ export async function issueKeyAction(input: { actor_id: string; label: string; k
 
 export async function revokeKeyAction(keyId: string): Promise<AccessKey | null> {
   return (await (await operatorApi("manage_keys")).revokeAccessKey(keyId)).data;
+}
+
+/** Revokes an API key someone made on the Developers page. Null when there is no such key. */
+export async function revokePersonApiKeyAction(id: string): Promise<PersonApiKey | null> {
+  const revoked = (await (await operatorApi("manage_keys")).revokePersonApiKey(id)).data;
+  revalidatePath("/operator/users", "layout");
+  return revoked;
 }
 
 /** The operator's decision on a report; answers with every report, as the queue shows them. */

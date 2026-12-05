@@ -73,6 +73,23 @@ export async function userRows(client: OperatorClient, options: { search?: strin
   };
 }
 
+/** How many people's names are looked up for a list of keys. */
+const KEYS_NAMED = 100;
+
+/**
+ * The names behind some people's ids, for a list that has only ids: from the payment provider when it keeps
+ * people, or else from sign-in, one read a person. Whoever isn't found, or can't be read, is left out.
+ */
+export async function namesOf(client: OperatorClient, ids: ReadonlyArray<string>, directory?: PeopleDirectory | null): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids)].slice(0, KEYS_NAMED);
+  if (wanted.length === 0) return new Map();
+  if (client.provider.features.users) return new Map((await client.provider.identity.listUsers()).filter((user) => wanted.includes(user.id)).map((user) => [user.id, user.name]));
+  const people = directory === undefined ? await peopleDirectory() : directory;
+  if (!people) return new Map();
+  const found = await Promise.all(wanted.map((id) => people.get(id).catch((cause: unknown) => (cause instanceof DirectoryRefused ? null : Promise.reject(cause)))));
+  return new Map(found.filter((person): person is Person => person !== null && person.name !== "").map((person) => [person.id, person.name]));
+}
+
 /**
  * The engine's accounts with their people's names from sign-in, for the phones' list: a phone reads `name` where
  * it has one. A search goes to sign-in for names and emails, and matches an account's label and id here. Where

@@ -323,6 +323,41 @@ Not checked.
 - Suspension by hand. It is covered by tests of the route and of both suspend paths.
 - The pinned engine, and the Railway instance. Nothing has been run against either.
 
+**Slice 3, 4 December 2026.** The operator console lists the API keys people made, and can revoke one.
+
+- The Keys page has two lists. "Engine keys" is the list it always had. "API keys people made" is new, with
+  each key's name and first characters, the person (a link to their page), its status, when it was made and
+  when it was last used. A person's page has the same list for that person, above their engine keys.
+- Revoke asks first in a sheet. An Owner or a Member can revoke (`manage_keys`), a Viewer only reads. The
+  key's owner then sees "Revoked by the service" on their own page.
+- Two operator functions in the API client, `listPeopleApiKeys` and `revokePersonApiKey`. They read and
+  write this instance's own table and use no engine token. In mock-only mode they show the mock's keys.
+- Names come from sign-in when the page is shown and are not stored. Where sign-in gives no name the list
+  shows the person's id.
+- Web only, as decided. The phones' console has neither list.
+
+Not as planned.
+- A person's page takes its keys from the newest 500 keys on the instance and keeps that person's. On an
+  instance with more than 500 keys an older key would be missing from their page. A read for one person
+  is a small follow-up when an instance gets near that.
+- The key's first characters sit under its name and not in a column of their own. The row was too wide for
+  a laptop with "revoked by operator" on one line.
+
+Checked.
+- Tests of both functions over the key service, of the role check on the action, and of the name lookup.
+  Typecheck and every package's tests pass, and the generated phone files are unchanged.
+- By hand, unpaid, against the stand-in engine on localhost with a scratch config and data folder. As the
+  test operator, the Keys page and a person's page listed the keys. A key made on the Developers page read
+  the balance with curl (200), was revoked from the console, and then got 401. The list said "revoked by
+  operator" without a reload.
+- The Keys page in dark, light and at mobile width, and a person's page in dark
+  (`docs/screenshots/operator-keys-people-*.jpg`, `operator-user-api-keys-dark.jpg`).
+
+Not checked.
+- A Viewer's page by hand. The role check is covered by the action test.
+- Names from Keycloak by hand. The local run used the test sign-in, so it showed ids.
+- The Railway instance. Nothing has been run against it.
+
 ## Sources
 
 - Engine `4b900e4`, `docs/contracts/access.md` (Actor context, DefaultPolicy, Boundaries, Credential
