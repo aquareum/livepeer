@@ -108,6 +108,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Developers | Run a video analysis in the playground | `analyseVideo` | Not on mobile |
 | Developers | Open and close a session in the playground | `startLiveSession`, `stopLiveSession` | Not on mobile |
 | Developers | Browse example apps | `listExampleApps` | Not on mobile |
+| Developers | With no user app: see the credit balance on Overview, with a link to Usage | `getCreditBalance` | Not on mobile |
 | Operator · Overview | See users, jobs, revenue, cost, margin, engine status | `getOverview`, `getEngineHealth`, `listJobs` | iOS and Android: Status reads `operator_status` (plan §18.8). iOS and Android stage 2: More ▸ Revenue and margin reads `operator_overview` (today, and a bar a day), and More ▸ System reads `operator_health`. |
 | Operator · Users | List users with email, budget, spent, remaining, plan | `provider.identity.listUsers`, `listActors`, `provider.budgets.getAllocation`, `provider.plans.getUserPlan` | iOS and Android: Users, searched on the instance by name or id (`operator_list_users` with `query`): name, standing, last seen, ids. Email, budget and plan aren't in that answer and aren't shown. |
 | Operator · Users | Search as you type by any part of a name or email, or by an id (`?q=`) | `peopleDirectory().list({ search })` and `.get(id)` where sign-in is Keycloak, else the list read above, matched by name, email and id | iOS and Android: the search field on Users (`operator_list_users` with `query`), which now matches names and emails from sign-in too |

@@ -7,9 +7,10 @@ import { instance } from "@/lib/instance";
 export const metadata: Metadata = { title: "Privacy" };
 
 export default async function PrivacyPage() {
+  const { privacy, surfaces } = await instance();
   return (
     <SettingsLayout current="/settings/privacy">
-      <PrivacySettings description={describePrivacy((await instance()).privacy?.retainChats ?? false)} />
+      <PrivacySettings description={describePrivacy(privacy?.retainChats ?? false, surfaces.app)} app={surfaces.app} />
     </SettingsLayout>
   );
 }

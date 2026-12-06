@@ -11,6 +11,7 @@ import type { Session } from "../auth/types";
 import { holdApiKeys } from "../api-keys";
 import { holdCharacters } from "../characters";
 import { instance } from "../instance";
+import { afterLeavingTeam } from "../surfaces";
 import { devices } from "../devices";
 import { moderation } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
@@ -361,7 +362,7 @@ export async function removeOperatorAction(userId: string): Promise<TeamResult |
   if (change !== "done") return { ok: false, error: TEAM_REFUSALS[change] };
   revalidatePath("/operator", "layout");
   if (!leaving) return teamNow(standing.role);
-  // With no user app there is nothing left for them to open, so leaving also signs them out.
-  if (!(await instance()).surfaces.app) await clearSession();
+  // With no user app and no developer console there is nothing left for them to open, so leaving also signs them out.
+  if (afterLeavingTeam((await instance()).surfaces) === null) await clearSession();
   return { ok: true, left: true };
 }

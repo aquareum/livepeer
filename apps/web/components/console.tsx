@@ -13,9 +13,9 @@ export function ConsoleLink({ href, ...props }: ConsoleLinkProps) {
   return <NextLink href={href} {...props} />;
 }
 
-export function Console({ brand, appAvailable, marks, role, account, children }: { brand: Brand; appAvailable: boolean; marks: Readonly<Record<string, string>>; role: OperatorRole; account: ConsoleAccount; children: ReactNode }) {
+export function Console({ brand, appAvailable, developersAvailable, marks, role, account, children }: { brand: Brand; appAvailable: boolean; developersAvailable: boolean; marks: Readonly<Record<string, string>>; role: OperatorRole; account: ConsoleAccount; children: ReactNode }) {
   return (
-    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} appAvailable={appAvailable} marks={marks} role={role} account={account} signOutAction="/auth/sign-out">
+    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} appAvailable={appAvailable} developersAvailable={developersAvailable} marks={marks} role={role} account={account} signOutAction="/auth/sign-out">
       {children}
     </ConsoleShell>
   );

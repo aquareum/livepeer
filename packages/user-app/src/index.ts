@@ -17,7 +17,7 @@ export { CharacterScreen, type CharacterScreenProps } from "./characters/charact
 export { CharacterForm, type CharacterFormProps } from "./characters/character-form";
 export { CharacterOwnerMenu, type CharacterOwnerMenuProps } from "./characters/character-owner-menu";
 export { DevelopersLayout, type DeveloperSurfaces } from "./developers/developers-layout";
-export { DevelopersOverview } from "./developers/overview";
+export { DevelopersOverview, OverviewActions } from "./developers/overview";
 export { KeysScreen, KeysUnavailable, type KeysScreenProps } from "./developers/keys";
 export { ModelScreen, ModelsScreen, type CatalogueEntry, type ModelScreenProps } from "./developers/models";
 export { CodeBlock } from "./developers/code-block";
@@ -36,6 +36,7 @@ export { Playground, type PlaygroundProps } from "./developers/playground";
 export { ExamplesScreen } from "./developers/examples";
 export { AccountMenu, type Account, type AccountMenuProps, type AccountSwitching } from "./shell/account-menu";
 export { AccountProvider, useAccount } from "./shell/account";
+export { AppAvailableProvider, useAppAvailable } from "./shell/app-available";
 export { WorkspaceSettings, type WorkspaceSettingsProps } from "./workspace/workspace-settings";
 export { JoinWorkspace, type JoinWorkspaceProps } from "./workspace/join";
 export type { Outcome } from "./workspace/shared";

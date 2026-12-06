@@ -79,3 +79,12 @@ export function homePath(surfaces: Surfaces, role: "operator" | "user" | null = 
 export function guestsMayLook(surfaces: Pick<Surfaces, "app">, signUp: "open" | "invite" | "closed" | undefined): boolean {
   return surfaces.app || (signUp ?? "open") === "open";
 }
+
+/**
+ * What someone who has just left the team can still open: the app, or with no app the developer console.
+ * Null when the console was all there was, which is when leaving also signs them out.
+ */
+export function afterLeavingTeam(surfaces: Surfaces): string | null {
+  if (surfaces.app) return "/";
+  return developerConsole(surfaces) ? "/developers" : null;
+}

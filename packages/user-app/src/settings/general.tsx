@@ -5,6 +5,8 @@ import type { Preferences } from "@livepeer/api-client/types";
 import { Button, Chip, Row, Section, Sheet, Switch, useTheme, type ThemePreference } from "@livepeer/ui";
 import { useState } from "react";
 
+import { useAppAvailable } from "../shell/app-available";
+
 export interface GeneralSettingsProps {
   initial: Preferences;
   /** Whether the operator has switched adult content on for this instance. */
@@ -19,6 +21,8 @@ const THEMES: Array<{ value: ThemePreference; label: string }> = [
 ];
 
 export function GeneralSettings({ initial, adultContentOffered, update }: GeneralSettingsProps) {
+  // With no app there is no composer, no chat and nothing to show, so only how the pages look is left.
+  const app = useAppAvailable();
   const [preferences, setPreferences] = useState(initial);
   const [confirmingAge, setConfirmingAge] = useState(false);
   const [error, setError] = useState(false);
@@ -55,6 +59,8 @@ export function GeneralSettings({ initial, adultContentOffered, update }: Genera
         </Row>
       </Section>
 
+      {app ? (
+      <>
       <Section title="Composer" description="What a new request starts from, on every device you sign in on.">
         {toggle("enterSends", "Enter sends the message", "Off, Enter adds a line and ⌘Enter sends.")}
         <Row label="Default shape" hint="The shape a new video starts at.">
@@ -90,6 +96,9 @@ export function GeneralSettings({ initial, adultContentOffered, update }: Genera
             />
           </Row>
         </Section>
+      ) : null}
+
+      </>
       ) : null}
 
       <Sheet open={confirmingAge} onOpenChange={setConfirmingAge} title="Are you 18 or over?" description="Adult content is only for adults. Confirming is recorded on your account.">

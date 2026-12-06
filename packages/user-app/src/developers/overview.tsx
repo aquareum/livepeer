@@ -1,23 +1,47 @@
 "use client";
 
-import { Button, Card } from "@livepeer/ui";
+import { Button, Card, RollingNumber } from "@livepeer/ui";
 import { KeyRound } from "lucide-react";
 
+import { useAppAvailable } from "../shell/app-available";
+import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
 import { CodeBlock } from "./code-block";
 import type { DeveloperSurfaces } from "./developers-layout";
 
-/** How to start: a key, then the API calls and the MCP setup, each shown only while the instance serves it. */
-export function DevelopersOverview({ origin, instanceName, surfaces }: { origin: string; instanceName: string; surfaces: DeveloperSurfaces }) {
+/** What a visitor to an instance with no app can do before they have an account. */
+export function OverviewActions({ signInHref }: { signInHref: string }) {
   const Link = useLink();
+  return (
+    <>
+      <Button asChild variant="primary"><a href={signInHref}>Sign in</a></Button>
+      <Button asChild><Link href="/developers/models">Browse models</Link></Button>
+    </>
+  );
+}
+
+/**
+ * How to start: a key, then the API calls and the MCP setup, each shown only while the instance serves it.
+ * With no app this page is the front door, so a signed-in person also sees what they have to spend.
+ */
+export function DevelopersOverview({ origin, instanceName, surfaces, signedIn = false }: { origin: string; instanceName: string; surfaces: DeveloperSurfaces; signedIn?: boolean }) {
+  const Link = useLink();
+  const app = useAppAvailable();
+  const { credits } = useCredits();
   const slug = instanceName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return (
     <div className="flex flex-col gap-8">
+      {!app && signedIn ? (
+        <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-4">
+          <p className="text-body font-semibold"><span className="font-mono"><RollingNumber value={credits} /></span> credits</p>
+          <Link href="/settings/usage" className="text-body text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground">See what you’ve used</Link>
+        </Card>
+      ) : null}
       <Card className="p-5">
         <ol className="flex flex-col gap-6">
           <li>
-            <h2 className="text-body font-semibold">1. Create a key</h2>
-            <p className="mt-1 text-body text-muted-foreground">A key acts as you: it spends your credits and sees your library.</p>
+            <h2 className="text-body font-semibold">{app ? "1. Create a key" : "1. Make a key"}</h2>
+            <p className="mt-1 text-body text-muted-foreground">{app ? "A key acts as you: it spends your credits and sees your library." : "A key acts as you. It spends your credits."}</p>
             <Button asChild className="mt-3"><Link href="/developers/keys"><KeyRound />Manage keys</Link></Button>
           </li>
           {surfaces.api ? (

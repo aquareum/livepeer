@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { guestsMayLook, homePath, surfacePathServed } from "./surfaces";
+import { afterLeavingTeam, guestsMayLook, homePath, surfacePathServed } from "./surfaces";
 
 const all = { app: true, console: true, api: true, mcp: true };
 const headless = { app: false, console: true, api: true, mcp: true };
@@ -81,6 +81,12 @@ describe("surfaces", () => {
     expect(where(consoleOnly)).toEqual(["/operator", "/operator", "/operator"]);
     expect(where(apiOnly)).toEqual(["/developers", "/developers", "/developers"]);
     expect(where(nothing)).toEqual(["/", "/", "/"]);
+  });
+
+  it("sends someone who leaves the team to what they can still open, or nowhere when the console was all there was", () => {
+    expect(afterLeavingTeam(all)).toBe("/");
+    expect(afterLeavingTeam(headless)).toBe("/developers");
+    expect(afterLeavingTeam({ app: false, console: true, api: false, mcp: false })).toBeNull();
   });
 
   it("lets guests look around with the app, and with no app only while anyone can make an account", () => {

@@ -467,6 +467,40 @@ Checked.
 
 Not checked. The live instance, which has the app and so sees no change.
 
+### Slice 3, the shell for an instance without the user app (5 December 2026, branch `feat/developer-console-shell`, not yet merged)
+
+What it is. With no app the sidebar lists the developer console's pages and Usage, the tabs are dropped,
+and each page has its own title. The Overview greets a guest and shows a signed-in person their balance.
+Settings, Privacy, the models pages, sign-in's foot, the console's account menu, leaving the team and the
+Settings page's turn-off review all say what is true without the app. The copy is section 9's. Decisions
+198 to 203 in `docs/design-proposals.md`.
+
+How it is built. The shell tells its pages whether there is an app through one context
+(`useAppAvailable`), so no page takes a new prop for it. Server components are passed it directly.
+
+Two things differ from the plan.
+
+- Each standalone page has one line under its title. Section 9 gave words for the Overview only. The four
+  others are short and plain, and are in `developers-layout.tsx`.
+- The Devices tab in Settings is unchanged. Section 4 said it is shown only where the phones are on "as
+  today", but today it is always shown. Changing that is its own small piece and is not done here.
+
+Checked.
+
+- Tests for the sidebar's items in each shape, which item a page belongs to, the privacy wording with and
+  without the app, and where leaving the team leads. The whole suite, typecheck and lint pass.
+- By hand on a headless mock instance, sign-up open, as a guest, as a person and as the operator, in dark,
+  light and at phone width. Screenshots are in `docs/screenshots/` (`developer-console-*`,
+  `operator-account-menu-developer-console-dark.jpg`, `operator-settings-turn-off-api-mcp-dark.jpg`).
+- An instance with the app was opened too, and its sidebar, Developers tabs and Settings are as before.
+
+Not checked.
+
+- The sentence in the turn-off review has no unit test, because the console package has no test runner. It
+  was read on screen with the API and the MCP server both switched off.
+- Leaving the team by hand. The redirect is covered by a unit test of where it leads.
+- The live instance, which has the app.
+
 ## Sources
 
 This repo at `85d99c2`. `packages/config/schema/instance.schema.json`, `presets/`, `src/presets.ts`,

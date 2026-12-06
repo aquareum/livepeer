@@ -7,10 +7,10 @@ import { inviteOperatorAction, removeOperatorAction, revokeInvitationAction, set
 
 /**
  * The Team page, wired to its actions. Someone who leaves has no console to stay in: they go to the app if
- * the instance has one, or else to sign-in (leaving signed them out), by a full page load so nothing of the
- * console is left on screen.
+ * the instance has one, to the developer console if that is what it has, or else to sign-in (leaving signed
+ * them out), by a full page load so nothing of the console is left on screen.
  */
-export function TeamPanel({ team, me, origin, appAvailable }: { team: OperatorTeam; me: string; origin: string; appAvailable: boolean }) {
+export function TeamPanel({ team, me, origin, leftTo }: { team: OperatorTeam; me: string; origin: string; leftTo: string | null }) {
   return (
     <TeamView
       team={team}
@@ -20,7 +20,7 @@ export function TeamPanel({ team, me, origin, appAvailable }: { team: OperatorTe
       revokeInvitation={revokeInvitationAction}
       setRole={setOperatorRoleAction}
       remove={removeOperatorAction}
-      onLeft={() => window.location.assign(appAvailable ? "/" : "/sign-in")}
+      onLeft={() => window.location.assign(leftTo ?? "/sign-in")}
     />
   );
 }

@@ -6,9 +6,10 @@ import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
 
 import { AccountProvider } from "./account";
+import { AppAvailableProvider } from "./app-available";
 import { AccountMenu, type Account, type AccountSwitching } from "./account-menu";
 import { LinkProvider, type LinkProps } from "./link";
-import { NAV_ITEMS, isActive } from "./nav";
+import { isActive, navItems } from "./nav";
 import { SIDEBAR_COOKIE } from "./sidebar";
 
 export interface AppShellProps {
@@ -21,6 +22,8 @@ export interface AppShellProps {
   availableRoutes: ReadonlyArray<string>;
   /** Sections the instance can switch off; switched off, they aren’t shown. With `app` off only the developer console is left. */
   features: { app: boolean; characters: boolean; developers: boolean };
+  /** The developer pages the instance serves. With no app each is its own item in the sidebar. */
+  developerTabs: ReadonlyArray<string>;
   /** Recent conversations, listed when the sidebar is open. */
   recents: ReadonlyArray<{ href: string; title: string }>;
   /** The signed-in person, or null for a guest. */
@@ -64,10 +67,15 @@ function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () => void
   );
 }
 
-export function AppShell({ brand, pathname, Link, availableRoutes, features, recents, account, switching, signOutAction, signInHref, consoleAvailable, initialOpen, children }: AppShellProps) {
+export function AppShell({ brand, pathname, Link, availableRoutes, features, developerTabs, recents, account, switching, signOutAction, signInHref, consoleAvailable, initialOpen, children }: AppShellProps) {
   const current = switching?.accounts.accounts.find((entry) => entry.id === switching.accounts.current) ?? null;
   const menu = { account, switching, signOutAction, signInHref, consoleAvailable };
-  const items = NAV_ITEMS.filter((item) => (item.href === "/developers" ? features.developers : features.app && (item.href !== "/characters" || features.characters)));
+  const items = navItems(features, developerTabs);
+  // With no app there is no Home: the mark leads to the developer console's Overview.
+  const home = features.app ? "/" : "/developers";
+  // The phone's tab bar holds the first few; with no app the rest are reached from the account menu.
+  const tabs = items.filter((item) => item.primary);
+  const overflow = features.app ? [] : items.filter((item) => !item.primary);
   const [open, setOpen] = useState(initialOpen);
 
   const toggle = useCallback(() => {
@@ -78,12 +86,13 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, rec
     });
   }, []);
 
-  const reachable = (href: string) => availableRoutes.includes(href);
+  const reachable = (href: string) => !features.app || availableRoutes.includes(href);
 
   return (
     <BrandProvider brand={brand}>
     <LinkProvider Link={Link}>
     <AccountProvider account={current}>
+    <AppAvailableProvider available={features.app}>
     {/* Fades in once when the page loads; the layout persists across navigation, so it doesn't repeat. */}
     <div className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
       {/* Sidebar (tablet and up): a rail of icons, or open with the wordmark and labels */}
@@ -95,7 +104,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, rec
         <div className="mb-3 flex h-10 items-center justify-between">
           {open ? (
             <>
-              <Link href="/" aria-label={`${brand.name} home`} className="inline-flex h-10 items-center px-2 text-foreground">
+              <Link href={home} aria-label={`${brand.name} home`} className="inline-flex h-10 items-center px-2 text-foreground">
                 <BrandWordmark className="h-[14px] w-auto shrink-0" />
               </Link>
               <SidebarToggle open onToggle={toggle} />
@@ -105,7 +114,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, rec
           )}
         </div>
         {items.map((item) => {
-          const active = isActive(pathname, item.href);
+          const active = isActive(pathname, item.href, features.app);
           const content = (
             <>
               {active ? (
@@ -170,10 +179,10 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, rec
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         {/* Top bar (phone) */}
         <header className="flex h-14 items-center justify-between px-4 md:hidden">
-          <Link href="/" aria-label={`${brand.name} home`} className="inline-flex h-10 items-center text-foreground">
+          <Link href={home} aria-label={`${brand.name} home`} className="inline-flex h-10 items-center text-foreground">
             <BrandWordmark className="h-[15px] w-auto shrink-0" />
           </Link>
-          <AccountMenu {...menu} side="bottom" />
+          <AccountMenu {...menu} more={overflow} side="bottom" />
         </header>
 
         <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel pb-[88px] md:rounded-card md:pb-0 md:ring-1 md:ring-hairline">
@@ -185,8 +194,8 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, rec
           aria-label="Primary"
           className="fixed inset-x-3 bottom-3 z-40 flex h-16 items-center justify-around rounded-sheet border border-hairline bg-popover/90 px-2 shadow-float backdrop-blur-xl md:hidden"
         >
-          {items.filter((item) => item.primary || !features.app).map((item) => {
-            const active = isActive(pathname, item.href);
+          {tabs.map((item) => {
+            const active = isActive(pathname, item.href, features.app);
             const className = cn(
               "flex w-16 flex-col items-center gap-1 text-[10.5px] font-medium",
               active ? "text-foreground" : "text-muted-foreground",
@@ -210,6 +219,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, rec
         </nav>
       </div>
     </div>
+    </AppAvailableProvider>
     </AccountProvider>
     </LinkProvider>
     </BrandProvider>

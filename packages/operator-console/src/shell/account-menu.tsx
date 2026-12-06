@@ -2,7 +2,7 @@
 
 import { OPERATOR_ROLE_COPY, type OperatorRole } from "@livepeer/api-client";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger, cn, useTheme } from "@livepeer/ui";
-import { ArrowLeft, LogOut, Moon, Settings2, Sun, type LucideIcon } from "lucide-react";
+import { ArrowLeft, LogOut, Moon, Settings2, Sun, Terminal, type LucideIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
 import type { ConsoleLinkProps } from "./console-shell";
@@ -17,8 +17,10 @@ export interface ConsoleAccountMenuProps {
   account: ConsoleAccount;
   role: OperatorRole;
   Link: ComponentType<ConsoleLinkProps>;
-  /** Whether this instance has a user app to go back to, and so an account settings page. */
+  /** Whether this instance has a user app to go back to. */
   appAvailable: boolean;
+  /** Whether it has a developer console, which is where an operator makes a key and, with no app, where they go back to. */
+  developersAvailable: boolean;
   /** Where the sign-out form posts. */
   signOutAction: string;
   /** Shows the name and role beside the mark (the sidebar); without it the mark stands alone (the phone bar). */
@@ -70,7 +72,7 @@ const RULE = <div className="my-1 h-px bg-hairline" />;
  * The console's account menu: who is signed in and as what, the way to their account settings and back to
  * the app where there is one, the theme, and sign-out. Leaving the team stays on Team, beside the role.
  */
-export function ConsoleAccountMenu({ account, role, Link, appAvailable, signOutAction, expanded = false, side = "top", align = "start" }: ConsoleAccountMenuProps) {
+export function ConsoleAccountMenu({ account, role, Link, appAvailable, developersAvailable, signOutAction, expanded = false, side = "top", align = "start" }: ConsoleAccountMenuProps) {
   const { resolved, setPreference } = useTheme();
   const roleName = OPERATOR_ROLE_COPY[role].name;
   return (
@@ -105,11 +107,11 @@ export function ConsoleAccountMenu({ account, role, Link, appAvailable, signOutA
           <span className="font-medium text-muted-foreground">{roleName}.</span> {OPERATOR_ROLE_COPY[role].can}
         </p>
 
-        {appAvailable ? (
+        {appAvailable || developersAvailable ? (
           <>
             {RULE}
             <Item Link={Link} href="/settings" icon={Settings2}>Account settings</Item>
-            <Item Link={Link} href="/" icon={ArrowLeft}>Back to the app</Item>
+            {appAvailable ? <Item Link={Link} href="/" icon={ArrowLeft}>Back to the app</Item> : <Item Link={Link} href="/developers" icon={Terminal}>Developer console</Item>}
           </>
         ) : null}
 
