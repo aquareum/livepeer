@@ -1,6 +1,9 @@
 "use server";
 
 import type {
+  Embeddings,
+  MemoryDraft,
+  MemoryWindowEntry,
   ApiKey,
   CapabilityRun,
   Character,
@@ -33,7 +36,8 @@ import type {
   WorkspaceInvitation,
   WorkspaceRole,
 } from "@livepeer/api-client";
-import { ApiKeyRefused, CharacterRefused, GenerationRefused, InputRefused, NotAllowed, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
+import { ApiKeyRefused, CharacterRefused, EngineError, GenerationRefused, InputRefused, NotAllowed, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
+import { MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -135,6 +139,29 @@ export async function getConversationAction(id: string): Promise<Conversation | 
 
 export async function sendMessageAction(id: string, input: SendMessageInput): Promise<Conversation | null> {
   return (await (await client()).sendMessage(id, input)).data;
+}
+
+/**
+ * Writes memories from the end of a conversation, for the device to keep (`docs/memory.md`). Null when it can't
+ * be done right now, such as with no language model on offer, and the device keeps nothing.
+ */
+export async function extractMemoriesAction(input: { messages: MemoryWindowEntry[]; known: string[] }): Promise<MemoryDraft[] | null> {
+  try {
+    return (await (await client()).extractMemories({ messages: memoryWindow(input.messages), known: memoriesFrom(input.known) })).data;
+  } catch (cause) {
+    if (cause instanceof NotAvailable || cause instanceof MemoryRefused || cause instanceof EngineError) return null;
+    throw cause;
+  }
+}
+
+/** Vectors for a device's memories and messages. Null when they couldn't be made, and the device searches by keyword. */
+export async function embedTextsAction(texts: string[]): Promise<Embeddings | null> {
+  try {
+    return (await (await client()).embedTexts(textsToEmbed(texts))).data;
+  } catch (cause) {
+    if (cause instanceof NotAvailable || cause instanceof MemoryRefused || cause instanceof EngineError) return null;
+    throw cause;
+  }
 }
 
 export async function searchMediaAction(filter: { query: string; kind?: MediaKind }): Promise<MediaItem[]> {

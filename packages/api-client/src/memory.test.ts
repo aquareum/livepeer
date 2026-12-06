@@ -102,7 +102,10 @@ describe("reading the model's memories", () => {
 
 describe("keywords and vectors", () => {
   it("takes a text's words without the common ones, and keeps a shape whole", () => {
-    expect(keywordsOf("I always shoot in 9:16, with the Lighthouse at dusk.")).toEqual(["always", "shoot", "9:16", "lighthouse", "dusk"]);
+    expect(keywordsOf("I always shoot in 9:16, with the Lighthouse at dusk.")).toEqual(["shoot", "9:16", "lighthouse", "dusk"]);
+    // A plural finds its singular, and words that only say someone wants something are left out.
+    expect(keywordsOf("Likes handheld shots of churches and glasses")).toEqual(["handheld", "shot", "church", "glass"]);
+    expect(keywordsOf("Make another one, please")).toEqual([]);
     expect(keywordsOf("")).toEqual([]);
     expect(keywordsOf("Café à Zürich")).toEqual(["café", "zürich"]);
   });

@@ -319,6 +319,43 @@ Not verified.
 - The live shape of an embeddings answer is the capability registry's and has not been seen from a runner.
 - How well the chat model follows the extraction instructions is unknown until it is asked.
 
+### Slice 2, the store and the search on the web (6 December 2026, same branch)
+
+- `packages/user-app/src/memory/` holds the device's side. The record (`kept-memory.ts`), the IndexedDB store
+  `livepeer-memory` with how far each conversation has been read (`device-memories.ts`), the search
+  (`find-memories.ts`), the replace-or-add rule and the limit (`keep-memories.ts`), and `recall` and
+  `rememberFrom`, which tie them to a conversation (`device-memory.ts`).
+- The chat screen writes memories as the third, sixth and ninth reply land, and never from a conversation
+  only opened to read. The chat screen and Home send what fits with each message. Both follow the person's
+  `memory` and `makeMemories` preferences, read on the server (`personalMemory`).
+- Two server actions, `extractMemoriesAction` and `embedTextsAction`, call the two API client functions.
+- There is no page yet, so nothing in the interface says a memory was made. That is slice 3.
+
+Three things differ from sections 5 and 6, each found while building.
+
+- **Keywords lose their plural and their request words.** "shots" finds "shot", and words such as make,
+  another, like and please are not keywords. Without this a keyword search missed most of what it should find.
+- **Without vectors, up to two of the most important memories are added.** A vague request such as "another
+  one like last time" shares no word with what it needs, and no operator serves vectors today, so on the
+  network a search by keyword alone would bring nothing back when memory matters most. Only memories of
+  importance 7 or more are added, after whatever the search found. This is new and is the owner's to overrule.
+- **A message asks for its vector only when a kept memory has one.** With nothing to compare it to, the call
+  is not made, so memory on the network today costs nothing at send.
+
+Checked.
+
+- 16 tests in `packages/user-app/src/memory/memory.test.ts`, against a fake IndexedDB and the API client in
+  mock-only mode. They include the recall set, eight memories and seven messages, each of which brings back
+  the memory a person would expect first, with vectors and with keywords alone.
+- Run in a browser against a mock-only instance. After the third reply two memories were in IndexedDB with
+  their vectors. A new conversation from Home then sent both with its first message.
+
+Not verified.
+
+- `MEANING_FLOOR` (0.35) is set against the mock's vectors. A real model's scores sit differently, and the
+  number has to be set again when an operator serves one.
+- Nothing has run against the live engine.
+
 ## Sources
 
 - Venice, "Venice Memoria technical overview", 23 January 2026, read on 6 December 2026.

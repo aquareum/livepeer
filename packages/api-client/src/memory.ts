@@ -130,12 +130,28 @@ export function parseDrafts(answer: string, known: ReadonlyArray<string> = []): 
 
 /** Words that say nothing about what a text is about. */
 const COMMON = new Set(
-  "a an and are as at be been but by can did do does for from had has have he her his i if in into is it its me my no not of on or our she so than that the their them then there these they this to up us was we were what when which who will with you your".split(" "),
+  "a an and are as at be been but by can did do does for from had has have he her his i if in into is it its me my no not of on or our she so than that the their them then there these they this to up us was we were what when which who will with you your also always another any just like love made make more most need one please prefer really some usually very want".split(
+    " ",
+  ),
 );
 
-/** A text's keywords: lower-cased words and numbers, without the common ones, each as often as it appears. */
+/** A word without its plural, so "shots" finds "shot". Nothing cleverer: a wrong guess loses more than it finds. */
+function singular(word: string): string {
+  if (word.length < 4 || /\d/.test(word)) return word;
+  if (/(ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2);
+  if (word.endsWith("s") && !/(ss|us|is)$/.test(word)) return word.slice(0, -1);
+  return word;
+}
+
+/**
+ * A text's keywords: lower-cased words and numbers in the singular, without the common ones, each as often as it
+ * appears. A shape such as 9:16 stays whole.
+ */
 export function keywordsOf(text: string): string[] {
-  return (text.toLowerCase().match(/[\p{L}\p{N}]+(?::[\p{N}]+)?/gu) ?? []).filter((word) => word.length > 1 && !COMMON.has(word));
+  return (text.toLowerCase().match(/[\p{L}\p{N}]+(?::[\p{N}]+)?/gu) ?? [])
+    .filter((word) => word.length > 1 && !COMMON.has(word))
+    .map(singular)
+    .filter((word) => !COMMON.has(word));
 }
 
 /**

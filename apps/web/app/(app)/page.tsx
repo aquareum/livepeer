@@ -4,7 +4,8 @@ import { Home } from "@/components/home";
 import { api } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
 import { chatUnavailable, composerOfferings } from "@/lib/catalogue";
-import { personalComposerDefaults } from "@/lib/composer-defaults";
+import { personalComposerDefaults, personalMemory } from "@/lib/composer-defaults";
+import { deviceAccount } from "@/lib/device-account";
 import { adultContent, charactersEnabled } from "@/lib/content";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
@@ -31,7 +32,7 @@ export default async function HomePage({ searchParams }: Props) {
   const cast = found && (!found.mature || (await adultContent(client)).shown) && (await moderation().visible(session?.userId ?? null))(found) ? { slug: found.slug, name: found.name, image: found.image } : null;
   return (
     <>
-      <Home starters={starters.data} offerings={offered} agentModels={agentModels.data} chatUnavailable={chatUnavailable(agentModels, offerings.data)} signedIn={session !== null} characters={characters} cast={cast} defaults={defaults} backdrop={{ video: home?.backgroundVideo ?? null, poster: home?.backgroundPoster ?? null, image: home?.backgroundImage ?? null, aurora: home?.aurora ?? false }} />
+      <Home starters={starters.data} offerings={offered} agentModels={agentModels.data} chatUnavailable={chatUnavailable(agentModels, offerings.data)} signedIn={session !== null} characters={characters} cast={cast} defaults={defaults} deviceAccount={session ? await deviceAccount() : null} memory={await personalMemory()} backdrop={{ video: home?.backgroundVideo ?? null, poster: home?.backgroundPoster ?? null, image: home?.backgroundImage ?? null, aurora: home?.aurora ?? false }} />
       {isDev ? (
         <DataSourceBadge
           sources={[

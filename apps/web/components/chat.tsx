@@ -2,13 +2,13 @@
 
 import type { AgentModel, AppModel, Conversation, Generation, Offering } from "@livepeer/api-client";
 import { Button, EmptyState } from "@livepeer/ui";
-import { ChatScreen, mergeConversation, readChat, type ComposerDefaults } from "@livepeer/user-app";
+import { ChatScreen, mergeConversation, readChat, type ComposerDefaults, type MemorySettings } from "@livepeer/user-app";
 import { MessageSquareDashed } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { cancelGenerationAction, getConversationAction, getGenerationAction, listCastableCharactersAction, listMediaAction, sendMessageAction } from "@/lib/actions";
+import { cancelGenerationAction, embedTextsAction, extractMemoriesAction, getConversationAction, getGenerationAction, listCastableCharactersAction, listMediaAction, sendMessageAction } from "@/lib/actions";
 import { uploadFile } from "@/lib/upload";
 
 interface ChatProps {
@@ -21,9 +21,11 @@ interface ChatProps {
   deviceAccount: string;
   /** The shape and length the composer starts at, and what Enter does. */
   defaults: ComposerDefaults;
+  /** Whether this device remembers across conversations, and writes new memories. */
+  memory: MemorySettings;
 }
 
-function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, deviceAccount, defaults }: Omit<ChatProps, "instanceKeepsChats"> & { conversation: Conversation; generations?: Record<string, Generation> }) {
+function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, deviceAccount, defaults, memory }: Omit<ChatProps, "instanceKeepsChats"> & { conversation: Conversation; generations?: Record<string, Generation> }) {
   const router = useRouter();
   return (
     <ChatScreen
@@ -40,6 +42,7 @@ function Screen({ conversation, generations, offerings, agentModels, chatUnavail
       upload={uploadFile}
       deviceAccount={deviceAccount}
       defaults={defaults}
+      memory={{ ...memory, embedTexts: embedTextsAction, extractMemories: extractMemoriesAction }}
       {...(generations ? { initialGenerations: generations } : {})}
       {...(characters ? { loadCharacters: listCastableCharactersAction } : {})}
       onOpenMoment={(moment) =>

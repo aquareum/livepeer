@@ -1,0 +1,257 @@
+import "fake-indexeddb/auto";
+
+import { createApiClient } from "@livepeer/api-client";
+import { keywordsOf } from "@livepeer/api-client/memory";
+import type { Conversation, Message } from "@livepeer/api-client/types";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { browserMemories } from "./device-memories";
+import { recall, rememberFrom, repliesIn, windowOf, type MemoryCalls } from "./device-memory";
+import { findMemories, keywordScores } from "./find-memories";
+import { keepMemories, saysTheSame } from "./keep-memories";
+import type { KeptMemory } from "./kept-memory";
+
+const client = createApiClient({ env: { MOCK_ONLY: "1" } });
+const calls: MemoryCalls = {
+  embedTexts: async (texts) => (await client.embedTexts(texts)).data,
+  extractMemories: async (input) => (await client.extractMemories(input)).data,
+};
+/** An instance with nobody serving vectors, as the network was on 6 December 2026. */
+const withoutVectors: MemoryCalls = { ...calls, embedTexts: async () => ({ model: null, dimensions: 0, vectors: [] }) };
+
+let made = 0;
+async function memory(text: string, extra: Partial<KeptMemory> = {}, vectors = true): Promise<KeptMemory> {
+  made += 1;
+  const id = `m${made}`;
+  const account = extra.account ?? "adam";
+  const vector = vectors ? (await client.embedTexts([text])).data : null;
+  return { key: `${account}:${id}`, account, id, text, tokens: keywordsOf(text), vector: vector?.vectors[0] ?? null, model: vector?.model ?? null, importance: 5, source: "conversation", conversation_id: null, character_slug: null, created_at: `2026-12-0${(made % 9) + 1}T10:00:00.000Z`, used_at: null, ...extra };
+}
+async function query(text: string, vectors = true) {
+  const vector = vectors ? (await client.embedTexts([text])).data : null;
+  return { text, vector: vector?.vectors[0] ?? null, model: vector?.model ?? null };
+}
+
+/** What one person might have said over a month, and what a message should bring back. */
+const KEPT = [
+  "Prefers handheld shots in natural light.",
+  "Is working on a series about a lighthouse keeper called Maren.",
+  "Usually goes for 9:16 because the work is for phones.",
+  "Dislikes lens flare and heavy colour grading.",
+  "Goes by Ada.",
+  "Likes slow tracking shots over fast cuts.",
+  "Is working on an advert for a ceramic mug brand called Kiln.",
+  "Likes a muted palette with one warm accent.",
+];
+const EXPECTED: ReadonlyArray<[string, string]> = [
+  ["Next shot for the lighthouse series: Maren climbs the stairs", "Is working on a series about a lighthouse keeper called Maren."],
+  ["Kiln mug", "Is working on an advert for a ceramic mug brand called Kiln."],
+  ["What shape should I use for a phone?", "Usually goes for 9:16 because the work is for phones."],
+  ["Make it with less lens flare", "Dislikes lens flare and heavy colour grading."],
+  ["A tracking shot of a fox crossing a frozen lake", "Likes slow tracking shots over fast cuts."],
+  ["Which palette and colours suit a winter scene?", "Likes a muted palette with one warm accent."],
+  ["Shoot the harbour handheld at dawn in natural light", "Prefers handheld shots in natural light."],
+];
+
+describe("finding a memory", () => {
+  it("brings back the memory a person would expect first, with vectors and without", async () => {
+    for (const vectors of [true, false]) {
+      const memories = await Promise.all(KEPT.map((text) => memory(text, {}, vectors)));
+      for (const [message, expected] of EXPECTED) expect(findMemories(memories, await query(message, vectors))[0]?.text, `${message} (${vectors ? "vectors" : "keywords"})`).toBe(expected);
+    }
+  });
+
+  it("brings nothing back by search for a message about nothing kept", async () => {
+    const memories = await Promise.all(KEPT.map((text) => memory(text)));
+    expect(findMemories(memories, await query("What is the capital of Peru?"))).toEqual([]);
+    expect(findMemories([], await query("lighthouse"))).toEqual([]);
+  });
+
+  it("adds a couple of the most important when there are no vectors, so a vague request still knows the person", async () => {
+    const memories = [await memory("Prefers handheld shots in natural light.", { importance: 8 }, false), await memory("Is working on a series about a lighthouse.", { importance: 7 }, false), await memory("Goes by Ada.", { importance: 9 }, false), await memory("Likes a muted palette.", { importance: 5 }, false)];
+    expect(findMemories(memories, await query("Another one like last time", false)).map((found) => found.text)).toEqual(["Goes by Ada.", "Prefers handheld shots in natural light."]);
+    // What the search found comes first, and the limit still holds.
+    expect(findMemories(memories, await query("the muted palette again", false)).map((found) => found.text)).toEqual(["Likes a muted palette.", "Goes by Ada.", "Prefers handheld shots in natural light."]);
+    expect(findMemories(memories, await query("the muted palette again", false), 1)).toHaveLength(1);
+  });
+
+  it("never sends more than five, and never compares vectors from different models", async () => {
+    const many = await Promise.all(Array.from({ length: 9 }, (_, index) => memory(`Likes lighthouse shot number ${index}.`)));
+    expect(findMemories(many, await query("a lighthouse shot"))).toHaveLength(5);
+    const other = await memory("Prefers handheld shots in natural light.", { model: "another-model" });
+    const asked = await query("handheld natural light shots");
+    expect(findMemories([other], { ...asked, text: "zzz" })).toEqual([]);
+    expect(findMemories([{ ...other, model: asked.model }], { ...asked, text: "zzz" })).toHaveLength(1);
+  });
+
+  it("weighs a rare keyword above a common one", async () => {
+    const memories = await Promise.all(["Likes shots of harbours.", "Likes shots of lighthouses.", "Likes shots of foxes."].map((text) => memory(text, {}, false)));
+    const scores = keywordScores(memories, keywordsOf("lighthouse shots"));
+    expect(scores.get(memories[1]!.key)).toBeGreaterThan(scores.get(memories[0]!.key)!);
+  });
+});
+
+describe("keeping a memory", () => {
+  it("replaces one that says nearly the same and keeps the older date, with vectors and without", async () => {
+    for (const vectors of [true, false]) {
+      const old = await memory("Prefers handheld shots in natural light.", { created_at: "2026-11-01T10:00:00.000Z" }, vectors);
+      const other = await memory("Goes by Ada.", {}, vectors);
+      const corrected = await memory("Prefers handheld shots, natural light.", {}, vectors);
+      expect(saysTheSame(old, corrected)).toBe(true);
+      expect(saysTheSame(other, corrected)).toBe(false);
+      const change = keepMemories([old, other], [corrected]);
+      expect(change.remove).toEqual([old.key]);
+      expect(change.put).toEqual([{ ...corrected, created_at: "2026-11-01T10:00:00.000Z" }]);
+    }
+  });
+
+  it("past the limit drops the least important, then the longest unused", async () => {
+    const kept = [await memory("one harbour", { importance: 9 }), await memory("two fox", { importance: 4, used_at: "2026-12-05T00:00:00.000Z" }), await memory("three mug", { importance: 4, created_at: "2026-11-01T00:00:00.000Z" })];
+    const fresh = await memory("four lighthouse", { importance: 6 });
+    const change = keepMemories(kept, [fresh], 3);
+    expect(change.remove).toEqual([kept[2]!.key]);
+    expect(change.put).toEqual([fresh]);
+    // A new one that is itself the least important is simply not kept.
+    const slight = await memory("five kettle", { importance: 1 });
+    expect(keepMemories(kept, [slight], 3)).toEqual({ put: [], remove: [] });
+  });
+});
+
+describe("the browser's store", () => {
+  beforeEach(async () => {
+    await browserMemories.clear("adam");
+    await browserMemories.clear("priya");
+  });
+
+  it("keeps each account's memories apart, newest first, and writes and deletes in one step", async () => {
+    const first = await memory("Goes by Ada.", { created_at: "2026-12-01T10:00:00.000Z" });
+    const second = await memory("Likes 9:16.", { created_at: "2026-12-03T10:00:00.000Z" });
+    const theirs = await memory("Goes by Priya.", { account: "priya" });
+    await browserMemories.change([first, second, theirs], []);
+    expect((await browserMemories.list("adam")).map((kept) => kept.text)).toEqual(["Likes 9:16.", "Goes by Ada."]);
+    expect(await browserMemories.list("priya")).toEqual([theirs]);
+
+    await browserMemories.change([{ ...first, text: "Goes by Ada L." }], [second.key]);
+    expect((await browserMemories.list("adam")).map((kept) => kept.text)).toEqual(["Goes by Ada L."]);
+  });
+
+  it("remembers how far a conversation was read, and forgets it with the account's memories", async () => {
+    expect(await browserMemories.repliesRead("adam", "cnv_1")).toBe(0);
+    await browserMemories.markRead("adam", "cnv_1", 3);
+    await browserMemories.markRead("priya", "cnv_1", 6);
+    expect(await browserMemories.repliesRead("adam", "cnv_1")).toBe(3);
+    await browserMemories.change([await memory("Goes by Ada.")], []);
+    await browserMemories.clear("adam");
+    expect(await browserMemories.list("adam")).toEqual([]);
+    expect(await browserMemories.repliesRead("adam", "cnv_1")).toBe(0);
+    expect(await browserMemories.repliesRead("priya", "cnv_1")).toBe(6);
+  });
+
+  it("gives a database that exists without its tables the tables", async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase("livepeer-memory");
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open("livepeer-memory");
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+      request.onerror = () => reject(request.error);
+    });
+    await browserMemories.change([await memory("Goes by Ada.")], []);
+    expect(await browserMemories.list("adam")).toHaveLength(1);
+  });
+});
+
+function conversation(id: string, turns: ReadonlyArray<[string, string | null]>): Conversation {
+  const messages = turns.flatMap(([asked, answered], index): Message[] => [
+    { id: `u${index}`, role: "user", text: asked, cast: index === turns.length - 1 ? { slug: "maren", name: "Maren", image: null } : null, agent_model: null, created_at: "2026-12-06T10:00:00.000Z" },
+    { id: `a${index}`, role: "agent", state: answered === null ? "working" : "done", steps: [], text: answered, generation_ids: [], analysis: null, elapsed_ms: 0, created_at: "2026-12-06T10:00:01.000Z" },
+  ]);
+  return { id, title: "A conversation", updated_at: "2026-12-06T10:00:00.000Z", messages };
+}
+const THREE: ReadonlyArray<[string, string]> = [
+  ["I prefer handheld shots in natural light. A fox on a frozen lake.", "Here is your shot."],
+  ["I'm working on a series about a lighthouse keeper.", "Tell me more."],
+  ["Slower, please.", "Slowed down."],
+];
+
+describe("memory across conversations", () => {
+  beforeEach(() => browserMemories.clear("adam"));
+  let next = 0;
+  const options = { now: () => new Date("2026-12-06T12:00:00.000Z"), id: () => `id${(next += 1)}` };
+
+  it("reads the last five messages from each side, in the order they were said", () => {
+    const long = conversation("cnv_long", Array.from({ length: 7 }, (_, index): [string, string | null] => [`ask ${index}`, index === 6 ? null : `answer ${index}`]));
+    expect(repliesIn(long)).toBe(6);
+    const window = windowOf(long);
+    expect(window).toHaveLength(10);
+    expect(window[0]).toEqual({ role: "agent", text: "answer 1" });
+    expect(window.at(-1)).toEqual({ role: "user", text: "ask 6" });
+  });
+
+  it("writes memories after the third reply, keeps them on the device, and brings them back in a new conversation", async () => {
+    expect(await rememberFrom(browserMemories, "adam", conversation("cnv_1", THREE.slice(0, 2)), calls, options)).toEqual([]);
+    const kept = await rememberFrom(browserMemories, "adam", conversation("cnv_1", THREE), calls, options);
+    expect(kept.map((memory) => [memory.text, memory.importance, memory.source, memory.conversation_id, memory.character_slug, memory.created_at])).toEqual([
+      ["Is working on a series about a lighthouse keeper.", 7, "conversation", "cnv_1", "maren", "2026-12-06T12:00:00.000Z"],
+      ["Likes handheld shots in natural light.", 5, "conversation", "cnv_1", "maren", "2026-12-06T12:00:00.000Z"],
+    ]);
+    expect(kept.every((memory) => memory.vector && memory.model === "sample-words-256")).toBe(true);
+    expect(await browserMemories.list("adam")).toHaveLength(2);
+
+    // The one about the lighthouse comes first; the one about shots shares a word and comes second.
+    expect(await recall(browserMemories, "adam", "The next lighthouse shot, at dusk", calls, options)).toEqual(["Is working on a series about a lighthouse keeper.", "Likes handheld shots in natural light."]);
+    expect((await browserMemories.list("adam")).find((memory) => memory.text.includes("lighthouse"))?.used_at).toBe("2026-12-06T12:00:00.000Z");
+    expect(await recall(browserMemories, "adam", "What is the capital of Peru?", calls, options)).toEqual([]);
+    expect(await recall(browserMemories, "priya", "The next lighthouse shot", calls, options)).toEqual([]);
+  });
+
+  it("never reads the same replies twice, and doesn't write what it already keeps", async () => {
+    const extract = vi.fn(calls.extractMemories);
+    const counted = { ...calls, extractMemories: extract };
+    await rememberFrom(browserMemories, "adam", conversation("cnv_2", THREE), counted, options);
+    await rememberFrom(browserMemories, "adam", conversation("cnv_2", THREE), counted, options);
+    expect(extract).toHaveBeenCalledTimes(1);
+    // The same things said in another conversation are known, and not kept again.
+    expect(await rememberFrom(browserMemories, "adam", conversation("cnv_3", THREE), counted, options)).toEqual([]);
+    expect(extract).toHaveBeenCalledTimes(2);
+    expect(extract.mock.calls[1]?.[0].known).toEqual(expect.arrayContaining(["Likes handheld shots in natural light."]));
+    expect(await browserMemories.list("adam")).toHaveLength(2);
+  });
+
+  it("keeps nothing when the instance can't write memories, and waits for the next third reply", async () => {
+    const failing = { ...calls, extractMemories: vi.fn(async () => null) };
+    expect(await rememberFrom(browserMemories, "adam", conversation("cnv_4", THREE), failing, options)).toEqual([]);
+    expect(await rememberFrom(browserMemories, "adam", conversation("cnv_4", THREE), calls, options)).toEqual([]);
+    expect(await browserMemories.list("adam")).toEqual([]);
+    const six = [...THREE, ...THREE.map(([asked, answered]): [string, string] => [asked, answered])];
+    expect(await rememberFrom(browserMemories, "adam", conversation("cnv_4", six), calls, options)).toHaveLength(2);
+  });
+
+  it("works on keywords alone where nobody serves vectors, and makes the vectors once somebody does", async () => {
+    const kept = await rememberFrom(browserMemories, "adam", conversation("cnv_5", THREE), withoutVectors, options);
+    expect(kept.map((memory) => [memory.vector, memory.model])).toEqual([[null, null], [null, null]]);
+    const embed = vi.fn(withoutVectors.embedTexts);
+    expect((await recall(browserMemories, "adam", "The next lighthouse shot", { embedTexts: embed }, options)).sort()).toEqual(["Is working on a series about a lighthouse keeper.", "Likes handheld shots in natural light."]);
+    // With no vectors kept there is nothing to compare a message's with, so none is asked for.
+    expect(embed).not.toHaveBeenCalled();
+
+    const later: ReadonlyArray<[string, string]> = [["I don't like lens flare", "Noted."], ["A harbour at dawn", "Here it is."], ["Wider", "Done."]];
+    await rememberFrom(browserMemories, "adam", conversation("cnv_6", later), calls, options);
+    const all = await browserMemories.list("adam");
+    expect(all).toHaveLength(3);
+    expect(all.every((memory) => memory.vector && memory.model === "sample-words-256")).toBe(true);
+  });
+
+  it("sends a message with keywords alone when its vector is slow or fails", async () => {
+    await rememberFrom(browserMemories, "adam", conversation("cnv_7", THREE), calls, options);
+    const slow = { embedTexts: () => new Promise<null>(() => {}) };
+    expect((await recall(browserMemories, "adam", "The next lighthouse shot", slow, { ...options, waitMs: 20 })).sort()).toEqual(["Is working on a series about a lighthouse keeper.", "Likes handheld shots in natural light."]);
+    const broken = { embedTexts: async () => Promise.reject(new Error("offline")) };
+    expect((await recall(browserMemories, "adam", "The next lighthouse shot", broken, options)).sort()).toEqual(["Is working on a series about a lighthouse keeper.", "Likes handheld shots in natural light."]);
+  });
+});
