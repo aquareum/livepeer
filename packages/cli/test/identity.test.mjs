@@ -72,8 +72,11 @@ test("setup gives the sign-in pages the instance's mark and colours, and follows
   assert.equal(second.IDENTITY_SYMBOL_URL, "https://cdn.example.test/mark.png");
   assert.equal(second.IDENTITY_SYMBOL_TINT, "false");
   assert.deepEqual(JSON.parse(second.IDENTITY_THEME), { dark: { primary: "#40bf86" } });
-  // No app to look around, so no way out to it.
-  assert.equal(second.IDENTITY_BROWSE_URL, "");
+  // No app to look around. Anyone may sign up here, so the developer pages are the way out.
+  assert.equal(second.IDENTITY_BROWSE_URL, "http://localhost:3200/developers");
+  // Once only the team may sign in, a guest can read nothing, and there is no way out.
+  assert.equal(run(dir, "--sign-up", "closed").status, 0);
+  assert.equal(env(dir).IDENTITY_BROWSE_URL, "");
   // What the realm was made with is still kept.
   assert.equal(second.OIDC_CLIENT_SECRET, first.OIDC_CLIENT_SECRET);
 });

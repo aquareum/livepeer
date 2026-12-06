@@ -42,8 +42,10 @@ export async function GET() {
   // Whether a person signing in for the first time has an allowance to start from: without one they get no
   // engine key and can run nothing. "off" where the instance gives none at all (sample data). Said for `doctor`.
   const newAccountsState = database === "unreachable" ? "unknown" : await builderAccess().then(async (access) => (!access ? "off" : (await newAccounts()) ? "set" : "none"), () => "unknown" as const);
+  // Who may make an account is said too, since the console's Settings page can change it and `doctor` reads
+  // only the config file otherwise.
   return NextResponse.json(
-    { status: ok ? "ok" : "degraded", instance: config.name, mode: mockOnly ? "mock-only" : "live", surfaces: config.surfaces, engine, database, alerts, storage, owner, new_accounts: newAccountsState },
+    { status: ok ? "ok" : "degraded", instance: config.name, mode: mockOnly ? "mock-only" : "live", surfaces: config.surfaces, sign_up: config.auth?.signUp ?? "open", engine, database, alerts, storage, owner, new_accounts: newAccountsState },
     { status: ok ? 200 : 503 },
   );
 }

@@ -23,6 +23,11 @@ INSTANCE_DIR=$PWD docker compose -f deploy/compose.yaml --env-file .env up -d
 | `identity` | `identity` | Keycloak, the bundle's own sign-in, with its realm built in |
 | `identity-db` | `identity` | Postgres' own image, run once on every `up`: makes Keycloak's database, then exits |
 
+Who may make an account is `auth.signUp` in the config, set by `./livepeer setup --sign-up open|invite|closed`
+or on the console's Settings page. The `full` preset starts `open` and `headless` starts `closed`. Once the
+Settings page has been saved its answer is the one in force, and `./livepeer doctor` says so in its
+"developer console" row.
+
 Without the `network` profile only the app, its database and its storage start, in mock-only mode or pointed at an engine
 you already run (`ENGINE_URL`). The `identity` profile is separate from it: either can run without the other.
 
@@ -229,6 +234,11 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
   runs, so a change to the config shows after `./livepeer setup`. A realm made before the pages existed
   shows Keycloak's own until its login theme is set: in Keycloak's console, the `livepeer` realm, Realm
   settings, Themes, Login theme, `livepeer`.
+- **The way out for someone without an account.** The sign-in page links to the app, "look around without
+  an account". An instance without the user app links to its developer pages instead, "read the docs
+  without an account", and only while sign-up is `open`, since a private instance shows a guest nothing.
+  `setup` works this out from the config each time it runs (`IDENTITY_BROWSE_URL`), so after changing who
+  may sign in, run `./livepeer setup` again.
 - **Read once.** The realm is made the first time the service starts. After that the app's address, the
   name, the client secret and Google are changed in Keycloak's console, not in `.env`.
 - **Its records.** Names, email addresses and password hashes are in a database called `keycloak` on the

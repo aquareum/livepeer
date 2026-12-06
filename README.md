@@ -36,7 +36,8 @@ It holds everything that makes up an instance:
 - The bundle that starts them together with a pinned engine.
 
 Each surface can be switched on or off in the instance config. An instance can run the console and API
-without the app (the `headless` preset), or the API alone.
+without the app (the `headless` preset), or the API alone. Without the app it still has a developer console,
+where people sign in, make an API key and see what they have used.
 
 The engine ([livepeer-builder-core](https://github.com/NE-Build-Track/livepeer-builder-core)) is a separate
 service, reached over its REST API.
@@ -181,7 +182,23 @@ Two presets ship in `packages/config/presets/`:
 | Preset | Serves |
 |--------|--------|
 | `full` | User app, operator console, API and MCP |
-| `headless` | Operator console, API and MCP: no customer-facing app, as with a headless CMS |
+| `headless` | Operator console, API and MCP, with a developer console for making keys: no customer-facing app, as with a headless CMS |
+
+Who may sign in is a separate choice, made with `--sign-up` at setup or on the console's Settings page.
+
+| `--sign-up` | Who can make an account | Use it for |
+|-------------|-------------------------|------------|
+| `closed` | Only your team. The `headless` preset starts here | An API your own app calls |
+| `invite` | Your team, and people who open a link made on the console's Users page | Chosen customers, or a closed beta |
+| `open` | Anyone. The `full` preset starts here | An API or an app you offer to the public |
+
+```bash
+./livepeer setup --preset headless --sign-up invite
+```
+
+A key belongs to the person who made it. A backend that calls a headless instance with one key spends that
+person's credits, shares their limits (four jobs at once and 120 requests a minute), and stops if their
+account is suspended or deleted. Every job it runs is recorded as theirs.
 
 Which capabilities an instance offers is separate from the preset. For example, a headless instance that
 starts with transcoding only:
