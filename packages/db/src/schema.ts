@@ -44,6 +44,8 @@ export const browserSessions = pgTable(
     id: text("id").primaryKey(),
     tokenHash: text("token_hash").notNull(),
     userId: text("user_id").notNull(),
+    /** What the browser calls itself, as "Chrome on macOS", so its person can tell their sessions apart. */
+    label: text("label").notNull().default("A browser"),
     role: text("role", { enum: ["user", "operator"] }).notNull(),
     /** On whose word they are an operator. Null for a user. */
     operatorSource: text("operator_source", { enum: ["claim", "grant"] }),

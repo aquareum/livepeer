@@ -5,6 +5,8 @@ export interface BrowserRecord {
   id: string;
   tokenHash: string;
   userId: string;
+  /** What the browser calls itself, as "Chrome on macOS". Not the person's name. */
+  label: string;
   name: string;
   email: string | null;
   role: "user" | "operator";
@@ -34,8 +36,12 @@ export interface BrowserSessionStore {
   touch(id: string, at: string): Promise<void>;
   /** False when there is no such session. */
   change(id: string, change: BrowserChange): Promise<boolean>;
-  /** Ends one session, or every one a person has. Answers with how many ended. */
-  remove(by: { id: string } | { userId: string }): Promise<number>;
+  listForUser(userId: string): Promise<BrowserRecord[]>;
+  /**
+   * Ends one session, one of a person's sessions, or every one a person has, with or without the one named.
+   * Answers with how many ended.
+   */
+  remove(by: { id: string; userId?: string } | { userId: string; exceptId?: string | null }): Promise<number>;
   /** Drops sessions not used since `idleSince`, and those on the provider's word that began before `vouchedBefore`. */
   sweep(input: { idleSince: string; vouchedBefore: string }): Promise<void>;
 }

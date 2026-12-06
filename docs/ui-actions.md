@@ -33,7 +33,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Shell (mobile) | Open the account tray: name, email, credits | `get_me` (session identity and `getCreditBalance`) | Built (slice 1) |
 | Shell (mobile) | Choose the theme (system, dark, light) | Kept on the device; no API function | Built (slice 1) |
 | History (mobile) | Delete a conversation (swipe, then confirm); the phone's copy goes too, and all of them go at sign-out | `deleteConversation` (`delete_conversation`) | Built (slice 2) |
-| Settings · Devices | List signed-in phones and tablets, sign one out | `list_devices`, `revoke_device` (device sessions, `apps/web/lib/devices`); on the web `revokeDeviceAction` | Built (slice 6); this phone signs out from the account tray instead |
+| Settings · Devices | List the browsers signed in on the web, sign one out, or sign out everywhere but this browser. The tab is on every instance | `list_browser_sessions`, `revoke_browser_session`, `revoke_other_browser_sessions` (browser sessions, `apps/web/lib/browser-sessions`); on the web `revokeBrowserAction`, `revokeOtherBrowsersAction` | Not on mobile |
+| Settings · Devices | List signed-in phones and tablets, sign one out. Shown where the instance serves the app on phones | `list_devices`, `revoke_device` (device sessions, `apps/web/lib/devices`); on the web `revokeDeviceAction` | Built (slice 6); this phone signs out from the account tray instead |
 | Shell | Show credit balance | `getCreditBalance` | Built (slice 1): the account tray, through `get_me` |
 | Studio (video, image, audio) | Load capabilities for the medium and mode | `listOfferings` | Built (slice 3): `list_studio_mediums`, the web's mediums resolved against the network, less what the operator withdrew |
 | Studio | Generate (once per variant) | `createGeneration`, priced first with `quote_generation` | Built (slice 3) |

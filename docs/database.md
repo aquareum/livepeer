@@ -135,7 +135,7 @@ provider's opaque ids.
 
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
-| `browser_sessions` | `id`, `token_hash`, `user_id`, `role`, `operator_source` null, `builder_key_sealed` null, `identity_sealed` (D1), `workspace_id` null, `authenticated_at` null, `created_at`, `last_used_at` | PK `id`; unique `token_hash`; index `user_id`; index `last_used_at` |
+| `browser_sessions` | `id`, `token_hash`, `user_id`, `label`, `role`, `operator_source` null, `builder_key_sealed` null, `identity_sealed` (D1), `workspace_id` null, `authenticated_at` null, `created_at`, `last_used_at` | PK `id`; unique `token_hash`; index `user_id`; index `last_used_at` |
 
 **Device sessions (users' phones)**
 

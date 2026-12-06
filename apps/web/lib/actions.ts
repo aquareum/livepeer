@@ -222,6 +222,21 @@ export async function revokeDeviceAction(id: string): Promise<boolean> {
   return devices().revoke(session.userId, id);
 }
 
+/** Signs one of the person's other browsers out (`revoke_browser_session`). */
+export async function revokeBrowserAction(id: string): Promise<boolean> {
+  const session = await getSession();
+  if (!session) redirect("/sign-in");
+  return browserSessions().revoke(session.userId, id);
+}
+
+/** Signs the person out of every browser but this one (`revoke_other_browser_sessions`). Answers whether it was done. */
+export async function revokeOtherBrowsersAction(): Promise<boolean> {
+  const session = await getSession();
+  if (!session) redirect("/sign-in");
+  await browserSessions().revokeOthers(session.userId, session.id);
+  return true;
+}
+
 /** A new key, or the words to show when it wasn't made. A thrown error's message doesn't reach the browser in production. */
 export type ApiKeyOutcome = { key: CreatedApiKey } | { refused: string };
 

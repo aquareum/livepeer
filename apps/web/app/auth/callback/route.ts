@@ -112,7 +112,7 @@ export async function GET(request: NextRequest) {
   // Signing in again, as for a change in the console, replaces this browser's session instead of adding one.
   const before = request.cookies.get(SESSION_COOKIE)?.value;
   if (before) await browserSessions().end(before);
-  const { token } = await startSession(identity, { ...(standing.source ? { operatorSource: standing.source } : {}), authenticatedAt, builderKey });
+  const { token } = await startSession(identity, { ...(standing.source ? { operatorSource: standing.source } : {}), authenticatedAt, builderKey, userAgent: request.headers.get("user-agent") });
   response.cookies.set(SESSION_COOKIE, token, SESSION_COOKIE_OPTIONS);
   return finish(response);
 }

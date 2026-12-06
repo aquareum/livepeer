@@ -18,10 +18,20 @@ for 90 days of use. This plan brings the web in line and keeps the console no ea
 
 Built 6 December 2026 as decided, with migration `0020_browser_sessions`.
 
+## Browsers in Settings
+
+Built 6 December 2026, with migration `0021_browser_session_labels`.
+
+- Settings ▸ Devices lists the browsers a person is signed in on, most recently used first, above their
+  phones. Each other browser has "Sign out", and "Sign out everywhere else" ends all but the one asking.
+  The tab is now on every instance, since everyone has at least the browser they are looking at.
+- A browser is named at sign-in from what it says of itself, as "Chrome on macOS" (`browserLabel`). Only
+  that name is kept, never the header.
+- The operations are `list_browser_sessions`, `revoke_browser_session` and `revoke_other_browser_sessions`.
+  The phone apps don't show browsers yet.
+
 ## What is not in this slice
 
-- **A list of signed-in browsers in Settings**, with "sign out everywhere". The store supports it. It needs
-  operations in the public API first, and a name for each browser.
 - **Longer sessions in Keycloak.** The app no longer leans on Keycloak's own session. By the time a web
   session lapses after 30 idle days the provider's has too, and a confirmation for the console asks for a new
   sign-in on purpose. Changing the realm would be a live change with nothing to show for it.

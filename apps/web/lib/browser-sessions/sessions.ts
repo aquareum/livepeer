@@ -2,6 +2,8 @@ import "server-only";
 
 import { createHmac, randomBytes } from "node:crypto";
 
+import type { BrowserSession } from "@livepeer/api-client";
+
 import { seal, unseal } from "../auth/seal";
 import type { Identity, Session } from "../auth/types";
 import type { BrowserRecord, BrowserSessionStore } from "./store";
@@ -22,17 +24,37 @@ const DAY_MS = 86_400_000;
 
 export interface BrowserSessions {
   /** A new session for someone who has just signed in. Answers the token for their cookie, which is kept nowhere else. */
-  start(input: { identity: Identity; operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null }): Promise<{ token: string; session: Session }>;
+  start(input: { identity: Identity; operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null; userAgent?: string | null }): Promise<{ token: string; session: Session }>;
   /** The session a token opens, if it still stands. Marks it used. */
   find(token: string): Promise<Session | null>;
   /** Keeps a change to the person's standing or the account they work in. False when the session has ended. */
   save(session: Session): Promise<boolean>;
   /** Ends the session a token opens. Any other token does nothing. */
   end(token: string): Promise<void>;
+  /** The browsers a person is signed in on, most recently used first. `currentId` marks the one asking. */
+  list(userId: string, currentId: string | null): Promise<BrowserSession[]>;
+  /** Ends one of the person's sessions. False when it isn't theirs or doesn't exist. */
+  revoke(userId: string, id: string): Promise<boolean>;
+  /** Ends every session the person has but the one asking. Answers with how many ended. */
+  revokeOthers(userId: string, currentId: string | null): Promise<number>;
   /** Ends every session a person has, on every browser. */
   endAll(userId: string): Promise<number>;
   /** Drops what has lapsed. */
   sweep(): Promise<void>;
+}
+
+const BROWSERS: ReadonlyArray<[RegExp, string]> = [[/Edg(e|A|iOS)?\//, "Edge"], [/OPR\/|Opera/, "Opera"], [/Firefox\/|FxiOS\//, "Firefox"], [/Chrome\/|CriOS\//, "Chrome"], [/Safari\//, "Safari"]];
+const SYSTEMS: ReadonlyArray<[RegExp, string]> = [[/iPhone/, "iPhone"], [/iPad/, "iPad"], [/Android/, "Android"], [/CrOS/, "ChromeOS"], [/Windows/, "Windows"], [/Mac OS X|Macintosh/, "macOS"], [/Linux/, "Linux"]];
+
+/**
+ * What to call a browser in its person's list, from what it says of itself: its name and its system, as
+ * "Chrome on macOS". Nothing else of the header is read or kept. The order matters: most browsers also claim
+ * to be Safari, and Edge and Opera to be Chrome.
+ */
+export function browserLabel(userAgent: string | null | undefined): string {
+  const browser = BROWSERS.find(([pattern]) => pattern.test(userAgent ?? ""))?.[1];
+  const system = SYSTEMS.find(([pattern]) => pattern.test(userAgent ?? ""))?.[1];
+  return browser && system ? `${browser} on ${system}` : (browser ?? (system ? `A browser on ${system}` : "A browser"));
 }
 
 /**
@@ -64,7 +86,7 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
   });
 
   return {
-    async start({ identity, operatorSource, authenticatedAt, builderKey }) {
+    async start({ identity, operatorSource, authenticatedAt, builderKey, userAgent }) {
       // What has lapsed goes whenever someone signs in, so nothing has to run between requests for it.
       await sweep();
       const token = `${BROWSER_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -73,6 +95,7 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
         id: `web_${randomBytes(9).toString("base64url")}`,
         tokenHash: hash(token),
         userId: identity.userId,
+        label: browserLabel(userAgent),
         name: identity.name,
         email: identity.email,
         role: identity.role,
@@ -104,6 +127,17 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
       const record = await store.findByTokenHash(hash(token));
       if (record) await store.remove({ id: record.id });
     },
+
+    async list(userId, currentId) {
+      return (await store.listForUser(userId))
+        .filter((entry) => endOf(entry) > now())
+        .sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt))
+        .map((entry) => ({ id: entry.id, name: entry.label, created_at: entry.createdAt, last_used_at: entry.lastUsedAt, current: entry.id === currentId }));
+    },
+
+    revoke: async (userId, id) => (await store.remove({ id, userId })) > 0,
+
+    revokeOthers: (userId, currentId) => store.remove({ userId, exceptId: currentId }),
 
     endAll: (userId) => store.remove({ userId }),
 
