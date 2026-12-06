@@ -504,6 +504,132 @@
         }
       }
     },
+    "/browsers": {
+      "get": {
+        "operationId": "list_browser_sessions",
+        "summary": "List the browsers signed in to the person's account on the web, most recently used first.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BrowserSession"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "revoke_other_browser_sessions",
+        "summary": "Sign the person out of every browser but the one asking. Asked from a phone, that is every browser.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/browsers/{id}": {
+      "delete": {
+        "operationId": "revoke_browser_session",
+        "summary": "Sign one of the person's browsers out. It is asked to sign in again on its next request.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Browser session id, from list_browser_sessions"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/operator-device": {
       "post": {
         "operationId": "create_operator_device_session",
@@ -4026,6 +4152,37 @@
         ],
         "additionalProperties": false,
         "description": "One row of the agent's model menu: a language model, however many apps serve it. Named by the same rules as the web's menu, so every client lists models the same way."
+      },
+      "BrowserSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The browser and the system it runs on, as it reported them at sign-in (\"Chrome on macOS\")."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The session making this request."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "last_used_at",
+          "current"
+        ],
+        "additionalProperties": false,
+        "description": "A browser signed in to the instance on the web, with its own session that can be ended from anywhere."
       },
       "CapabilityLabel": {
         "type": "object",
@@ -7597,7 +7754,7 @@
               },
               "code": {
                 "type": "string",
-                "description": "A stable reason a client can act on: signed_out, mobile_off, account_required, sign_in_expired; for the console on a phone: mobile_console_off, web_only, locked, proof_required, operator_session, operator_device_required, rate_limited, alerts_not_offered, alerts_off."
+                "description": "A stable reason a client can act on: signed_out, mobile_off, account_required, sign_in_expired; for an operator in a browser whose sign-in is too old for a change: sign_in_again; for the console on a phone: mobile_console_off, web_only, locked, proof_required, operator_session, operator_device_required, rate_limited, alerts_not_offered, alerts_off."
               }
             },
             "required": [

@@ -141,6 +141,18 @@ data class AgentModelEntry(
     @SerialName("busy") val busy: Boolean,
 )
 
+/** A browser signed in to the instance on the web, with its own session that can be ended from anywhere. */
+@Serializable
+data class BrowserSession(
+    @SerialName("id") val id: String,
+    /** The browser and the system it runs on, as it reported them at sign-in ("Chrome on macOS"). */
+    @SerialName("name") val name: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("last_used_at") val lastUsedAt: String,
+    /** The session making this request. */
+    @SerialName("current") val current: Boolean,
+)
+
 /** How a discovered app reads in the interface, so every client names it the same way. */
 @Serializable
 data class CapabilityLabel(

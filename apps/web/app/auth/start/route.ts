@@ -43,6 +43,8 @@ export async function GET(request: NextRequest) {
     const url = new URL("/sign-in", origin);
     const next = params.get("next");
     if (next) url.searchParams.set("next", next);
+    // Someone asked to sign in again still is, once they have picked how.
+    if (params.get("fresh") === "1") url.searchParams.set("fresh", "1");
     return NextResponse.redirect(url);
   }
   // The test sign-in answers only where the public can't reach (`testSignInRefused`).

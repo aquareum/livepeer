@@ -34,6 +34,33 @@ export const deviceSessions = pgTable(
   (table) => [uniqueIndex("device_sessions_token_hash").on(table.tokenHash), index("device_sessions_user_id").on(table.userId)],
 );
 
+/**
+ * A browser, signed in on the web. The cookie holds a token and nothing else: who it is, what they may do and
+ * their engine key are here, so a session can be ended from the server.
+ */
+export const browserSessions = pgTable(
+  "browser_sessions",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull(),
+    userId: text("user_id").notNull(),
+    /** What the browser calls itself, as "Chrome on macOS", so its person can tell their sessions apart. */
+    label: text("label").notNull().default("A browser"),
+    role: text("role", { enum: ["user", "operator"] }).notNull(),
+    /** On whose word they are an operator. Null for a user. */
+    operatorSource: text("operator_source", { enum: ["claim", "grant"] }),
+    builderKeySealed: text("builder_key_sealed"),
+    /** The person's name and email as the provider gave them at sign-in. */
+    identitySealed: text("identity_sealed").notNull(),
+    workspaceId: text("workspace_id"),
+    /** When the provider says they actually signed in. Null when it didn't say. */
+    authenticatedAt: time("authenticated_at"),
+    createdAt: time("created_at").notNull(),
+    lastUsedAt: time("last_used_at").notNull(),
+  },
+  (table) => [uniqueIndex("browser_sessions_token_hash").on(table.tokenHash), index("browser_sessions_user_id").on(table.userId), index("browser_sessions_last_used_at").on(table.lastUsedAt)],
+);
+
 /** A finished sign-in waiting for its app to collect it. */
 export const deviceSignInCodes = pgTable(
   "device_sign_in_codes",

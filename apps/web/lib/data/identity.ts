@@ -9,8 +9,7 @@ export interface KeptIdentity {
 }
 
 /**
- * How a name and an email are kept in the database: sealed with SESSION_SECRET, as the browser's session
- * cookie holds them, so no column reads as a person. The provider holds user records; this is only the copy
+ * How a name and an email are kept in the database: sealed with SESSION_SECRET, so no column reads as a person. The provider holds user records; this is only the copy
  * a phone's request needs while the provider can't answer `getUser`, and it goes when it can.
  */
 export function identitySeal(secret: string) {

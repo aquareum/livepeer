@@ -64,6 +64,21 @@ struct API: Sendable {
         try await transport.send("DELETE", "/devices/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
+    /// List the browsers signed in to the person's account on the web, most recently used first.
+    func listBrowserSessions() async throws -> [BrowserSession] {
+        try await transport.send("GET", "/browsers", query: [:], body: nil)
+    }
+
+    /// Sign the person out of every browser but the one asking. Asked from a phone, that is every browser.
+    func revokeOtherBrowserSessions() async throws -> Deleted {
+        try await transport.send("DELETE", "/browsers", query: [:], body: nil)
+    }
+
+    /// Sign one of the person's browsers out. It is asked to sign in again on its next request.
+    func revokeBrowserSession(id: String) async throws -> Deleted {
+        try await transport.send("DELETE", "/browsers/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
     /// List the starting points shown on Home, each with example requests.
     /// Open to guests.
     func listPromptStarters() async throws -> [PromptStarter] {

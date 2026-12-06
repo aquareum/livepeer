@@ -668,6 +668,17 @@ export interface DeviceSession {
   current: boolean;
 }
 
+/** A browser signed in to the instance on the web, with its own session that can be ended from anywhere. */
+export interface BrowserSession {
+  id: string;
+  /** The browser and the system it runs on, as it reported them at sign-in ("Chrome on macOS"). */
+  name: string;
+  created_at: string;
+  last_used_at: string;
+  /** The session making this request. */
+  current: boolean;
+}
+
 /** A new device session. The token is shown once; the instance keeps only a keyed hash of it. */
 export interface DeviceToken {
   token: string;
