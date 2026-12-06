@@ -76,8 +76,8 @@ So the shape is clear and the details are ours to choose.
 | M4 | How many pools? | One per person and account on each device, keyed the way device chats are, so what is learned in a workspace stays in it. A memory records the character that was cast when it was made. There are no separate pools per character until talking in character exists. |
 | M5 | What makes a memory? | After every third reply from the agent, the device sends the last five messages from each side to a new operation, `extract_memories`, which answers with zero or more short memories and an importance for each. A person can also write one by hand. Section 5 has the rules. |
 | M6 | What is worth remembering here? | What helps make the next thing. Taste in look, lens, light and pace. Shapes and lengths they keep choosing. Projects and series in progress. Names of people, places and characters in their work. What they said they dislike. Never a one-off prompt, and never health, money, politics, religion, sexuality, addresses or anything that reads as a secret. The extraction instructions say so. |
-| M7 | Where are embeddings made? | By the engine, through a new operation, `embed_texts`. A model that runs in the browser would keep more on the device, but it is a download of tens of megabytes on the web and a second and third implementation on the phones. If no operator serves `embeddings`, memory still works on keywords alone (M8). |
-| M8 | How is a memory found? | Search by meaning and by keyword on the device, merged by rank, as Venice describes. At a few thousand memories a plain scan is fast enough, so there is no index library. The top five that clear a floor are used. Without embeddings the keyword half runs alone. Section 6 has the numbers. |
+| M7 | Where are embeddings made? | On the device, by a small model the instance serves as a file and the device runs. Decided by the owner on 6 December 2026, who asked for the approach that is right over the one that is less work. Nothing a person wrote leaves the device to be embedded, a message costs nothing to search by, and no operator has to serve anything. The same model runs on the web and on both phones, so a vector made on one can be compared on another. Section 6a has the design and what is still to be measured. |
+| M8 | How is a memory found? | Search by meaning and by keyword on the device, merged by rank, as Venice describes. At a few thousand memories a plain scan is fast enough, so there is no index library. The top five that clear a floor are sent, so only what fits a message passes through the instance. Keywords alone are the fallback while the model is still loading or on a device that can't run it. Section 6 has the numbers. |
 | M9 | How do memories reach the agent? | `create_conversation` and `send_message` take a `memories` field, as they take `history`. The instance puts them in the agent's instructions for that turn and writes them nowhere. At most five, 200 characters each. |
 | M10 | Who pays? | The person, from their credits, as for a chat reply. Extraction is one small chat call every third reply and embedding is smaller. Slice 1 measures both on mocks and prices them from the engine's offerings before anything runs live, and the Settings page says what memory costs in plain words. If the measured cost is more than a few percent of a reply, come back to this row. |
 | M11 | Is it on by default? | Yes, wherever chat is available, with a first-run line in the conversation the first time a memory is made, saying what was remembered and where to manage it. It is a kept preference, `memory`, so it follows the person, because it changes what the instance is asked to do on their behalf. The memories themselves do not follow. |
@@ -91,6 +91,7 @@ So the shape is clear and the details are ours to choose.
 | M19 | The Privacy page | The table gains one row, "What the agent remembers about you". Instance operator and GPU operator both show an eye, with "Sees it while answering. Keeps none of it." under it. Section 9 has the words. |
 | M20 | Mock-only mode | Works fully. The mock writes memories from the words of the conversation and makes repeatable vectors from them, so search, the page and the tests run with no engine. |
 | M21 | A guest | Has no memory. It needs an account, as Settings does. |
+| M22 | Which languages does the model need? | Open. The interface is English, and an English model is a quarter of the download. If people will write in other languages, the multilingual model is the one to carry. Recommended: decide after the spike shows the real sizes and how each does on the recall set. |
 
 ## 3. M1 and M2 in full. Where memories live, and what that buys
 
@@ -182,6 +183,47 @@ conversation's row and are not part of what `get_conversation` returns.
 The numbers in this section are starting points. Slice 2 has a test set of memories and messages with the
 answers a person would expect, and the numbers move until it passes.
 
+## 6a. Vectors made on the device
+
+Added on 6 December 2026. It replaces the engine as the source of vectors (the first M7), after a read of
+the network found no operator serving `embeddings` and the owner chose to build the approach that is right
+for where this is going.
+
+**Why the device.** An instance that is meant to hold nothing should also see as little as it can. With the
+model on the device, the text of a message and of every memory is embedded without leaving it. Search then
+sends only the few memories that fit, so less of a person's profile passes through the instance and the GPU
+operator with each message than if every memory were sent for the model to choose from.
+
+**One model on every client.** The web, iOS and Android run the same model file through ONNX Runtime, in
+the browser by way of a worker. Vectors are then comparable across a person's devices, which export and
+import already need and any later sync would too. The system's own embedders on each phone were considered
+and set aside for that reason. They differ from each other and from anything a browser can run.
+
+**The instance serves the file.** A device fetches the model from its own instance, never from a model
+hub, so no third party learns that a person uses memory and a self-hosted instance works offline. The file
+is pinned by name and hash in one place, as the engine version is.
+
+**Loading.** Nothing is fetched until a person has memory on and a first memory is about to be kept. The
+file is cached by the browser after that. Until it is ready, and on a device that can't run it, search is
+by keyword and new memories are kept without a vector and given one later.
+
+**What goes.** `embed_texts`, `embedTexts`, its live call to the engine and `memory.embeddings` in
+`get_chat_availability` are removed, with the phone clients regenerated. Two sources of vectors that can't
+be compared with each other is worse than one. Q46 is withdrawn.
+
+**To be measured before the model is chosen.** These are from general knowledge of small sentence models
+and not from this app.
+
+| Candidate | Vector | Rough size, 8-bit | Note |
+| --- | --- | --- | --- |
+| all-MiniLM-L6-v2 | 384 | about 23 MB | Smallest. English. Apache 2.0 |
+| bge-small-en-v1.5 | 384 | about 34 MB | Better at search than MiniLM in published tests. English. MIT |
+| multilingual-e5-small | 384 | about 118 MB | Works across languages, at four times the download |
+
+The spike measures, for each, the download, the time to load, the time to embed one message on a laptop and
+on each phone, and the recall set of section 6 with real vectors, and sets `MEANING_FLOOR` from what it
+sees. English only against other languages is the owner's choice (M22).
+
 ## 7. The API client and the public API
 
 Three changes, each with a live and a mock implementation and a row in `docs/data-sources.md`.
@@ -260,9 +302,10 @@ Nothing in these spends. Section 11 says where a paid call first happens.
 | --- | --- | --- |
 | 1 | The API client and the two operations, on mocks | `extractMemories`, `embedTexts`, the `memories` field and the two preferences, with tests and docs. A read-only look at the engine's offerings for `embeddings`, and the cost worked out from the price list. |
 | 2 | The store and the search on the web | Memories are made and found in mock-only mode. No page yet. The recall test set passes. |
+| 2a | Vectors made on the device, on the web | The spike of section 6a, the chosen model served by the instance and run in a worker, `embed_texts` and the engine path removed, and the recall set passing with real vectors. |
 | 3 | Settings ▸ Memory, the lines in a conversation and the Privacy row | The whole feature on the web, in mock-only mode. Screenshots in dark, light and mobile width. |
-| 4 | Live, then export and import | One paid test of each new operation, asked for first. Then the data-source map switches to live. Export and import. |
-| 5 | iOS | A store beside `DeviceChats`, the search in Swift, Settings ▸ Memory. |
+| 4 | Live, then export and import | One paid test of `extract_memories`, asked for first. Export and import. |
+| 5 | iOS | A store beside `DeviceChats`, the same model through ONNX Runtime, the search in Swift, Settings ▸ Memory. |
 | 6 | Android | The same from the same spec, with iOS as the behavioural reference. |
 
 A commit and a pull request after each.
@@ -335,7 +378,9 @@ Three things differ from sections 5 and 6, each found while building.
 
 - **Keywords lose their plural and their request words.** "shots" finds "shot", and words such as make,
   another, like and please are not keywords. Without this a keyword search missed most of what it should find.
-- **Without vectors, up to two of the most important memories are added.** A vague request such as "another
+- **Without vectors, up to two of the most important memories are added.** With section 6a this applies only while
+  the model is loading or on a device that can't run it.
+  Originally: A vague request such as "another
   one like last time" shares no word with what it needs, and no operator serves vectors today, so on the
   network a search by keyword alone would bring nothing back when memory matters most. Only memories of
   importance 7 or more are added, after whatever the search found. This is new and is the owner's to overrule.
