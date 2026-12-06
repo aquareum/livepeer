@@ -9,8 +9,10 @@ import type { NextRequest } from "next/server";
 import { alerts } from "../alerts";
 import { allowApiKey, forgetApiKeys, holdApiKeys, nameBehindKey } from "../api-keys";
 import { apiFor, workspaceOf } from "../api";
+import { mayChange } from "../auth/fresh";
 import { unseal } from "../auth/seal";
 import { SESSION_COOKIE, current, readSessionValue, sessionSecret } from "../auth/session";
+import { browserSessions } from "../browser-sessions";
 import { builderAccess, forgetBuilderKey, keptBuilderKey, newAccounts } from "../builder-keys";
 import { devices, mobileEnabled } from "../devices";
 import { DEVICE_TOKEN_PREFIX } from "../devices/sessions";
@@ -37,6 +39,8 @@ export interface Caller {
   account: Account | null;
   /** The operator device session, when the console on a phone is calling. */
   operatorDevice: OperatorDeviceRecord | null;
+  /** A browser whose sign-in is too old for an operator's change. */
+  signInStale?: boolean;
 }
 
 function same(a: string, b: string): boolean {
@@ -113,7 +117,7 @@ export async function authenticate(request: NextRequest): Promise<Caller | null>
     return { via: "api_key", client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null), operator: null, operatorRole: null, account: null, operatorDevice: null };
   }
 
-  const session = await current(readSessionValue(request.cookies.get(SESSION_COOKIE)?.value));
+  const session = await current(await readSessionValue(request.cookies.get(SESSION_COOKIE)?.value));
   if (!session) return null;
   const user = { id: session.userId, name: session.name, email: session.email };
   const role = await operatorRoleOf(session);
@@ -123,8 +127,9 @@ export async function authenticate(request: NextRequest): Promise<Caller | null>
     client: await apiFor(user, "offered", await workspaceOf(session), false, session.builderKey),
     operator: role ? await clientFor(role) : null,
     operatorRole: role,
-    account: { user, role: session.role, deviceId: null },
+    account: { user, role: session.role, deviceId: null, browserId: session.id },
     operatorDevice: null,
+    ...(role && !mayChange(session) ? { signInStale: true } : {}),
   };
 }
 
@@ -136,5 +141,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), forgetBuilderKey, holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
+  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), forgetBuilderKey, browsers: browserSessions(), holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }

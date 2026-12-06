@@ -46,7 +46,7 @@ afterAll(() => {
 async function signIn(query: Record<string, string>): Promise<{ location: URL; session: Session | null }> {
   const begun = await start(new NextRequest(`http://localhost/auth/start?${new URLSearchParams(query)}`));
   const done = await callback(new NextRequest(begun.headers.get("location")!, { headers: { cookie: `aq_auth_flow=${begun.cookies.get("aq_auth_flow")!.value}` } }));
-  return { location: new URL(done.headers.get("location")!), session: readSessionValue(done.cookies.get("aq_session")?.value) };
+  return { location: new URL(done.headers.get("location")!), session: await readSessionValue(done.cookies.get("aq_session")?.value) };
 }
 
 const OLA = { method: "email", email: "ola@new.example.test" };

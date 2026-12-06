@@ -1,5 +1,6 @@
 import { OutcomeUnknown } from "@livepeer/api-client";
 
+import { SIGN_IN_AGAIN } from "../auth/fresh";
 import { ApiError, roleRefused, type Context, type Operation } from "./operations";
 
 /**
@@ -23,6 +24,8 @@ const target = (input: Record<string, unknown>): string | null => (typeof input.
 export async function runOperation(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
   if (context.via !== "operator_device") {
     if (!roleAllows(operation, context)) throw roleRefused();
+    // A browser session lasts for as long as it is used, so an operator's change asks for a recent sign-in.
+    if (context.signInStale && operation.operator && operation.needs && operation.needs !== "self") throw new ApiError(403, SIGN_IN_AGAIN, "sign_in_again");
     try {
       return await operation.run(context, input);
     } catch (cause) {

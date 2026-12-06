@@ -59,6 +59,18 @@ class Api(private val transport: ApiTransport) {
     suspend fun revokeDevice(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/devices/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
+    /** List the browsers signed in to the person's account on the web, most recently used first. */
+    suspend fun listBrowserSessions(): List<BrowserSession> =
+        transport.send(ListSerializer(BrowserSession.serializer()), "GET", "/browsers", query = emptyMap(), body = null)
+
+    /** Sign the person out of every browser but the one asking. Asked from a phone, that is every browser. */
+    suspend fun revokeOtherBrowserSessions(): Deleted =
+        transport.send(Deleted.serializer(), "DELETE", "/browsers", query = emptyMap(), body = null)
+
+    /** Sign one of the person's browsers out. It is asked to sign in again on its next request. */
+    suspend fun revokeBrowserSession(id: String): Deleted =
+        transport.send(Deleted.serializer(), "DELETE", "/browsers/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
+
     /** List the starting points shown on Home, each with example requests. Open to guests. */
     suspend fun listPromptStarters(): List<PromptStarter> =
         transport.send(ListSerializer(PromptStarter.serializer()), "GET", "/starters", query = emptyMap(), body = null)

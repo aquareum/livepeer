@@ -71,7 +71,7 @@ are shared by its members, its chats are each member's own, and a personal accou
 key made in a workspace calls the instance API in that workspace (`verifyApiKey` answers with its
 `workspace_id`).
 
-The session cookie names the current workspace (`workspaceId`); `workspaceOf` in `apps/web/lib/api.ts` asks
+The session names the current workspace (`workspaceId`); `workspaceOf` in `apps/web/lib/api.ts` asks
 the provider whether the person still belongs on every request. A native app's device session record carries
 the same pointer (`workspaceId` in `apps/web/lib/devices/store.ts`), written only by `switch_account` and
 checked the same way, so on a phone every existing operation acts in the account the app chose.
@@ -157,8 +157,14 @@ render costs almost nothing.
 **Device sessions** belong to the instance, not the engine or the provider, so they aren't API client
 functions either. They are kept by `apps/web/lib/devices` behind the `DeviceSessionStore` interface: in Postgres
 (`device_sessions`, `device_sign_in_codes`). The store holds
-an HMAC of each token keyed with `SESSION_SECRET`, never the token, and the user's builder key sealed as the
-browser session cookie holds it.
+an HMAC of each token keyed with `SESSION_SECRET`, never the token, and the user's builder key sealed with
+the same secret.
+
+**Browser sessions** are the instance's too. `apps/web/lib/browser-sessions` keeps them behind the
+`BrowserSessionStore` interface, in Postgres (`browser_sessions`). The cookie holds a random token and
+nothing else. The row holds what the browser calls itself ("Chrome on macOS"), who signed in, their standing, the account they are working in and their
+builder key, sealed. A session ends 30 days after it was last used, and at sign-out, suspension and account
+deletion (`docs/web-sessions.md`).
 
 | Operation | Does | Token |
 |-----------|------|-------|
@@ -169,6 +175,7 @@ browser session cookie holds it.
 | `switch_account` | Works in another of the person's accounts: checks they belong (`listAccounts`), then writes the workspace's id on the device session record. Refused to anything but a device session (`device_only`) and left out of MCP | a device session | iOS and Android |
 | `get_me` | The signed-in person, their balance (`getCreditBalance`) and their `role`, so an app knows whether to offer the console; and `account`, the account they are working in | a device, operator device or browser session |
 | `list_devices`, `revoke_device` | The person's device sessions; sign one out | a device or browser session |
+| `list_browser_sessions`, `revoke_browser_session`, `revoke_other_browser_sessions` | The browsers the person is signed in on; sign one out, or all but the one asking | a device or browser session |
 
 **Operator device sessions** (`aqo_…`) are what let an operator's phone open the console (`docs/mobile/plan.md`
 §18). They are a separate record, token and file from users' device sessions: `apps/web/lib/operator-devices`

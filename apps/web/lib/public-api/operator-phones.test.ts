@@ -12,8 +12,7 @@ import { POST as mcp } from "../../app/api/mcp/route";
 import { alerts } from "../alerts";
 import { everythingKept, rowsOf, testDatabase, useTestDatabase } from "../data/testing";
 import { roundStatus, runAlertRound } from "../alerts/round";
-import { seal } from "../auth/seal";
-import { SESSION_COOKIE } from "../auth/session";
+import { SESSION_COOKIE, startSession } from "../auth/session";
 import { GET as route } from "../../app/api/v1/[...path]/route";
 import { devices } from "../devices";
 import { operatorAudit, operatorDevices } from "../operator-devices";
@@ -409,7 +408,7 @@ describe("alerts on an operator's phone", () => {
   it("belong to the console's own session: a user's phone, the web console and the operator API token are told so", async () => {
     const code = await devices().issueCode({ identity: sam, builderKey: null, challenge: TEST_CHALLENGE, platform: "ios" });
     const app = (await devices().redeemCode({ code, verifier: TEST_VERIFIER, deviceName: "Sam's iPhone", platform: "ios" }))!;
-    const cookie = `${SESSION_COOKIE}=${seal({ ...sam, builderKey: null, expiresAt: Math.floor(Date.now() / 1000) + 3600 }, "a-session-secret-for-the-operator-phone-tests")}`;
+    const cookie = `${SESSION_COOKIE}=${(await startSession(sam, { builderKey: null })).token}`;
     vi.stubEnv("OPERATOR_API_TOKEN", "an-operator-api-token-for-this-test");
     for (const who of [{ token: app.token }, { cookie }, { token: "an-operator-api-token-for-this-test" }]) {
       for (const [name, input] of [["operator_get_alerts", {}], ["operator_set_alerts", { kinds: ["engine_not_ready"], push_token: PUSH }], ["operator_test_alert", {}]] as const) {

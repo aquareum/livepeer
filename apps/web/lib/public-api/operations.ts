@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
@@ -18,6 +18,8 @@ export interface Account {
   role: "user" | "operator";
   /** The device session making the request, when it comes from an app. */
   deviceId: string | null;
+  /** The browser session making the request, when it comes from the web. */
+  browserId?: string | null;
 }
 
 /** How a caller proved who they are. */
@@ -32,6 +34,16 @@ export interface DeviceAccess {
   revoke(userId: string, id: string): Promise<boolean>;
   /** Ends every device session a user has. */
   revokeAll(userId: string): Promise<number>;
+}
+
+/** The instance's browser sessions, as the operations use them. */
+export interface BrowserAccess {
+  list(userId: string, currentId: string | null): Promise<BrowserSession[]>;
+  revoke(userId: string, id: string): Promise<boolean>;
+  /** Ends every browser session a person has but the one named. */
+  revokeOthers(userId: string, currentId: string | null): Promise<number>;
+  /** Ends every browser session a person has. */
+  endAll(userId: string): Promise<number>;
 }
 
 /** The instance's alerts to operators' phones, as the operations use them. */
@@ -70,6 +82,9 @@ export interface Context {
   can: (action: OperatorAction) => boolean;
   /** Who is signed in. API keys, the operator token and guests have no account. */
   account: Account | null;
+  /** A browser whose sign-in is too old for an operator's change (`mayChange`). Reads are served as ever. */
+  signInStale?: boolean;
+  browsers: BrowserAccess;
   devices: DeviceAccess;
   /** The operator device session making the request, when it comes from the console on a phone. */
   operatorDevice: OperatorDeviceRecord | null;
@@ -444,7 +459,7 @@ export const OPERATIONS: Operation[] = [
     input: object({ account_id: { type: "string", description: "An account id from list_accounts." } }, ["account_id"]),
     run: async (context, input) => {
       const { deviceId } = signedIn(context);
-      // A browser keeps its place in its session cookie, and a key belongs to one account: only an app switches here.
+      // A browser keeps its place in its session, and a key belongs to one account: only an app switches here.
       if (context.via !== "device" || !deviceId) throw new ApiError(400, "Only a native app switches accounts this way.", "device_only");
       const list = (await context.client.listAccounts()).data;
       const target = list.accounts.find((entry) => entry.id === input.account_id);
@@ -464,6 +479,33 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => {
       if (!await context.devices.revoke(signedIn(context).user.id, str(input, "id"))) throw new ApiError(404, "Device not found");
       return { deleted: true };
+    },
+  },
+  { name: "list_browser_sessions", description: "List the browsers signed in to the person's account on the web, most recently used first.", method: "GET", path: "/browsers", output: ["BrowserSession"], input: object({}), run: async (context) => { const { user, browserId } = signedIn(context); return context.browsers.list(user.id, browserId ?? null); } },
+  {
+    name: "revoke_browser_session",
+    description: "Sign one of the person's browsers out. It is asked to sign in again on its next request.",
+    method: "DELETE",
+    path: "/browsers/{id}",
+    output: "Deleted",
+   
+    input: object({ id: text("Browser session id, from list_browser_sessions") }, ["id"]),
+    run: async (context, input) => {
+      if (!await context.browsers.revoke(signedIn(context).user.id, str(input, "id"))) throw new ApiError(404, "Browser not found");
+      return { deleted: true };
+    },
+  },
+  {
+    name: "revoke_other_browser_sessions",
+    description: "Sign the person out of every browser but the one asking. Asked from a phone, that is every browser.",
+    method: "DELETE",
+    path: "/browsers",
+    output: "Deleted",
+   
+    input: object({}),
+    run: async (context) => {
+      const { user, browserId } = signedIn(context);
+      return { deleted: (await context.browsers.revokeOthers(user.id, browserId ?? null)) > 0 };
     },
   },
   {
@@ -795,6 +837,7 @@ export const OPERATIONS: Operation[] = [
       const { user } = signedIn(context);
       await context.client.deleteAccount();
       await context.devices.revokeAll(user.id);
+      await context.browsers.endAll(user.id);
       await context.operatorDevices.revokeUser(user.id, "account deleted");
       await context.moderation.forget(user.id);
       await context.forgetBuilderKey(user.id);
@@ -868,9 +911,10 @@ export const OPERATIONS: Operation[] = [
       if (input.status !== "active" && input.status !== "paused") throw new ApiError(400, "status is active or paused.");
       const paused = input.status === "paused";
       const ok = (await operator(context).setActorStatus(str(input, "id"), paused ? "paused" : "active")).data;
-      // A suspended user's apps sign out on their next request.
+      // A suspended user's apps and browsers sign out on their next request.
       if (ok && paused) {
         await context.devices.revokeAll(str(input, "id"));
+        await context.browsers.endAll(str(input, "id"));
         await context.operatorDevices.revokeUser(str(input, "id"), "suspended");
       }
       // Their API keys stop while they are suspended, and work again once they are resumed.

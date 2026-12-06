@@ -3,6 +3,7 @@ import "server-only";
 import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, mockProvider, operatorCan, type OperatorAction, type OperatorClient, type OperatorRole, type PaymentProvider } from "@livepeer/api-client";
 
 import { apiKeys } from "../api-keys";
+import { SIGN_IN_AGAIN, mayChange } from "../auth/fresh";
 import { getSession } from "../auth/session";
 import type { Session } from "../auth/types";
 import { env } from "../env";
@@ -48,14 +49,15 @@ export async function operatorRoleOf(session: Session | null): Promise<OperatorR
 }
 
 /**
- * Refuses anyone who isn't a signed-in operator, and, for a change, anyone whose role doesn't allow it.
- * Reading needs no action: every operator reads everything.
+ * Refuses anyone who isn't a signed-in operator, and, for a change, anyone whose role doesn't allow it or
+ * whose sign-in is too old (`mayChange`). Reading needs no action: every operator reads everything.
  */
 export async function requireOperator(action?: OperatorAction): Promise<OperatorStanding> {
   const session = await getSession();
   const role = await operatorRoleOf(session);
   if (!session || !role) throw new Error("Operator role required");
   if (action && !operatorCan(role, action)) throw new OperatorRoleRefused();
+  if (action && !mayChange(session)) throw new Error(SIGN_IN_AGAIN);
   return { session, role };
 }
 

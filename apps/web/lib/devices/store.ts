@@ -14,11 +14,11 @@ export interface DeviceRecord {
   role?: "user" | "operator";
   deviceName: string;
   platform: "ios" | "android";
-  /** The user's builder key, sealed with SESSION_SECRET, as the browser session cookie holds it. */
+  /** The user's builder key, sealed with SESSION_SECRET, as a browser's session keeps it. */
   builderKey: string | null;
   /**
    * The workspace the app is working in, or absent for the personal account. Only a pointer, as in the
-   * browser's session cookie: membership is asked of the provider on every request.
+   * browser's session: membership is asked of the provider on every request.
    */
   workspaceId?: string | null;
   createdAt: string;

@@ -180,7 +180,7 @@ that issuer, and `/auth/start?method=email` on the app redirects there.
 - **The realm is made once.** The app's address, the name and the client secret are read the first time
   only. After that they are changed in Keycloak's console.
 - **An instance that already has people** gets new ids for all of them when its provider changes, and a
-  session from before the change lasts up to eight hours. `./livepeer invite-operator` makes the owner a
+  session from before the change lasts for as long as it is used, 30 days at most without (`docs/web-sessions.md`). `./livepeer invite-operator` makes the owner a
   new link (run it with `railway run --service app --` so it has the instance's `SESSION_SECRET`).
 
 ## 7. Open before any key is funded
@@ -373,7 +373,7 @@ waits on the images being published.
   password and came back as a new person, joined as an owner with a link from
   `./livepeer invite-operator`, and was issued an engine key.
 - **A session outlives the switch.** Someone signed in before the change stays signed in as who they were
-  until their session ends, eight hours at most. To see the new sign-in, sign out or use a private window.
+  until they sign out or their session ends, which is 30 days after they last used it. To see the new sign-in, sign out or use a private window.
 - **Every id changes.** People are new to the instance after a change of provider. What the old ids made
   stays in the database under them.
 - Afterwards: Google sign-in, the app's own design on the sign-in pages and one sign-in page, all recorded

@@ -6,10 +6,15 @@ import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// The sign-out route asks for the address the request came to, which only a served request has.
+vi.mock("./lib/origin", () => ({ origin: async () => "http://localhost" }));
 
 import { GET as callback } from "./app/auth/callback/route";
+import { POST as signOut } from "./app/auth/sign-out/route";
 import { GET as start } from "./app/auth/start/route";
-import { emptyDatabase, useTestDatabase } from "./lib/data/testing";
+import { browserSessions } from "./lib/browser-sessions";
+import { IDLE_DAYS } from "./lib/browser-sessions/sessions";
+import { emptyDatabase, rowsOf, useTestDatabase } from "./lib/data/testing";
 import { proxy } from "./proxy";
 
 /**
@@ -155,5 +160,61 @@ describe("the same pages on other instances", () => {
     const adam = await signIn(ADAM);
     expect(await open("/", adam)).toBe("ok");
     expect(await open("/operator", adam)).toBe("404");
+  });
+});
+
+describe("staying signed in", () => {
+  beforeEach(() => configure("open", { app: true }));
+  afterAll(() => vi.useRealTimers());
+
+  it("keeps someone who comes back within thirty days, and asks the rest to sign in, saying why", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const adam = await signIn(ADAM);
+    // The cookie holds a token and nothing about the person.
+    expect(adam).toMatch(/^aq_session=aqb_[\w-]{43}$/);
+    for (let visit = 0; visit < 6; visit += 1) {
+      vi.setSystemTime(Date.now() + 20 * 86_400_000);
+      expect(await open("/settings", adam), `visit ${visit}`).toBe("ok");
+    }
+    vi.setSystemTime(Date.now() + (IDLE_DAYS + 1) * 86_400_000);
+    const response = await proxy(new NextRequest("http://localhost/settings/usage?range=30d", { headers: { cookie: adam! } }));
+    expect(new URL(response.headers.get("location")!).search).toBe("?next=%2Fsettings%2Fusage%3Frange%3D30d&notice=signed_out");
+    // The cookie that opens nothing goes, so the next visit is a guest's and isn't told again.
+    expect(response.cookies.get("aq_session")?.value).toBe("");
+    // A page a guest may look around is simply shown.
+    expect(await open("/studio", adam)).toBe("ok");
+    vi.useRealTimers();
+  });
+
+  it("ends the session on the server at sign-out, so a copy of the cookie opens nothing", async () => {
+    const adam = await signIn(ADAM);
+    expect(await open("/settings", adam)).toBe("ok");
+    await signOut(new NextRequest("http://localhost/auth/sign-out", { method: "POST", headers: { cookie: adam! } }));
+    expect(await open("/settings", adam)).toBe("/sign-in?next=%2Fsettings&notice=signed_out");
+    expect(await rowsOf("browser_sessions")).toEqual([]);
+  });
+
+  it("signs a person out of every browser at once", async () => {
+    const [laptop, desktop, sam] = [await signIn(ADAM), await signIn(ADAM), await signIn(OPERATOR)];
+    expect(await browserSessions().endAll("usr_demo_adam")).toBe(2);
+    expect(await open("/settings", laptop)).toBe("/sign-in?next=%2Fsettings&notice=signed_out");
+    expect(await open("/settings", desktop)).toBe("/sign-in?next=%2Fsettings&notice=signed_out");
+    expect(await open("/operator", sam)).toBe("ok");
+  });
+
+  it("replaces the browser's session when its person signs in again, and keeps the request to", async () => {
+    const before = await signIn(OPERATOR);
+    // No method picked yet: the sign-in page is shown still asking for a new sign-in.
+    const asked = await start(new NextRequest("http://localhost/auth/start?fresh=1&next=%2Foperator%2Fusers", { headers: { cookie: before! } }));
+    expect(new URL(asked.headers.get("location")!).search).toBe("?next=%2Foperator%2Fusers&fresh=1");
+
+    const begun = await start(new NextRequest("http://localhost/auth/start?method=operator&fresh=1&next=%2Foperator%2Fusers", { headers: { cookie: before! } }));
+    const done = await callback(new NextRequest(begun.headers.get("location")!, { headers: { cookie: `${before}; aq_auth_flow=${begun.cookies.get("aq_auth_flow")!.value}` } }));
+    expect(new URL(done.headers.get("location")!).pathname).toBe("/operator/users");
+    const after = `aq_session=${done.cookies.get("aq_session")!.value}`;
+    expect(after).not.toBe(before);
+    expect(await open("/operator", after)).toBe("ok");
+    expect(await open("/operator", before)).toBe("/sign-in?next=%2Foperator&notice=signed_out");
+    expect(await rowsOf("browser_sessions")).toHaveLength(1);
   });
 });

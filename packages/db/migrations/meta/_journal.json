@@ -141,6 +141,20 @@
       "when": 1796523081117,
       "tag": "0019_person_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796569835944,
+      "tag": "0020_browser_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796571076782,
+      "tag": "0021_browser_session_labels",
+      "breakpoints": true
     }
   ]
 }

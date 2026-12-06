@@ -137,6 +137,25 @@ struct AgentModelEntry: Codable, Sendable, Hashable {
     var busy: Bool
 }
 
+/// A browser signed in to the instance on the web, with its own session that can be ended from anywhere.
+struct BrowserSession: Codable, Sendable, Hashable {
+    var id: String
+    /// The browser and the system it runs on, as it reported them at sign-in ("Chrome on macOS").
+    var name: String
+    var createdAt: String
+    var lastUsedAt: String
+    /// The session making this request.
+    var current: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case createdAt = "created_at"
+        case lastUsedAt = "last_used_at"
+        case current
+    }
+}
+
 /// How a discovered app reads in the interface, so every client names it the same way.
 struct CapabilityLabel: Codable, Sendable, Hashable {
     var app: String

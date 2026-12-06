@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { postgresBrowserSessionStore } from "../browser-sessions/postgres";
+import { browserSessions } from "../browser-sessions/sessions";
 import { openTestDatabase, testDatabase } from "../data/testing";
 import { moderation } from "../moderation/moderation";
 import { postgresModerationStore } from "../moderation/postgres";
@@ -53,11 +55,14 @@ const holdApiKeys = vi.fn(async () => {});
 const forgetApiKeys = vi.fn(async () => {});
 const forgetInvitation = vi.fn(async () => {});
 const holdCharacters = vi.fn(async () => {});
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const browsers = browserSessions(postgresBrowserSessionStore(testDatabase(), TEST_SECRET), TEST_SECRET);
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, browsers, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
 const adam: Account = { user: { id: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" }, role: "user", deviceId: "dev_1" };
+
+const priyaIdentity = { userId: "usr_demo_priya", name: "Priya", email: null, role: "user" as const };
 
 describe("public API operations", () => {
   it("names and routes are unique", async () => {
@@ -149,6 +154,34 @@ describe("public API operations", () => {
       else expect(operation.needs, operation.name).toBeDefined();
     }
     expect(OPERATIONS.filter((operation) => operation.needs && !operation.operator)).toEqual([]);
+  });
+
+  it("lists the person's browsers and signs them out, one or all but the one asking", async () => {
+    const run = (account: Account | null, name: string, input: Record<string, unknown> = {}) => runOperation(OPERATIONS.find((operation) => operation.name === name)!, { ...base, via: account ? "browser" : "api_key", account }, input, null);
+    const [here, there, sams] = [await browsers.start({ identity: priyaIdentity, builderKey: null, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/142.0.0.0 Safari/537.36" }), await browsers.start({ identity: priyaIdentity, builderKey: null }), await browsers.start({ identity: { ...priyaIdentity, userId: "usr_demo_sam" }, builderKey: null })];
+    const priya: Account = { user: { id: "usr_demo_priya", name: "Priya", email: null }, role: "user", deviceId: null, browserId: here.session.id };
+
+    // An API key is nobody's browser, and manages nothing about the account.
+    await expect(run(null, "list_browser_sessions")).rejects.toMatchObject({ status: 403, code: "account_required" });
+    await expect(run(null, "revoke_other_browser_sessions")).rejects.toMatchObject({ status: 403, code: "account_required" });
+
+    const listed = (await run(priya, "list_browser_sessions")) as Array<{ id: string }>;
+    expect(listed).toHaveLength(2);
+    expect(listed).toEqual(expect.arrayContaining([expect.objectContaining({ id: here.session.id, name: "Chrome on macOS", current: true }), expect.objectContaining({ id: there.session.id, name: "A browser", current: false })]));
+    await expect(run(priya, "revoke_browser_session", { id: sams.session.id })).rejects.toMatchObject({ status: 404 });
+    expect(await run(priya, "revoke_browser_session", { id: there.session.id })).toEqual({ deleted: true });
+    expect(await run(priya, "revoke_other_browser_sessions")).toEqual({ deleted: false });
+    await browsers.start({ identity: priyaIdentity, builderKey: null });
+    expect(await run(priya, "revoke_other_browser_sessions")).toEqual({ deleted: true });
+    expect(await run(priya, "list_browser_sessions")).toMatchObject([{ id: here.session.id, current: true }]);
+    expect(await browsers.find(sams.token)).not.toBeNull();
+  });
+
+  it("asks a browser for a recent sign-in before an operator's change, and for none to read", async () => {
+    const run = (stale: boolean, name: string, input: Record<string, unknown> = {}) => runOperation(OPERATIONS.find((operation) => operation.name === name)!, { ...base, ...owner, ...(stale ? { signInStale: true } : {}) }, input, null);
+    await expect(run(true, "operator_overview")).resolves.toHaveProperty("jobs_today");
+    await expect(run(true, "operator_create_grant", { label: "Launch", amount_usd: 1 })).rejects.toMatchObject({ status: 403, code: "sign_in_again" });
+    await expect(run(false, "operator_create_grant", { label: "Launch", amount_usd: 1 })).resolves.toHaveProperty("id");
   });
 
   it("holds each operator to their role on the team, whatever the operation itself would do", async () => {
