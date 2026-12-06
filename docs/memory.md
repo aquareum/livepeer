@@ -1,6 +1,7 @@
 # Memory kept on the device
 
-Proposed on 6 December 2026. Not approved, and nothing here is built.
+Proposed on 6 December 2026. The owner chose to plan and build memory before the conversations switch the
+same day, and slice 1 was built on the recommendations below. What is built is recorded at the end.
 
 ## Why
 
@@ -187,9 +188,9 @@ Three changes, each with a live and a mock implementation and a row in `docs/dat
 
 | Function | Operation | Live | Mock |
 | --- | --- | --- | --- |
-| `extractMemories` | `extract_memories`, `POST /memories/extract`, output `["MemoryDraft"]` | The engine's `chat` capability, with the model the agent would choose | Rules over the words. A stated like or dislike, a shape or length chosen twice, a named project |
+| `extractMemories` | `extract_memories`, `POST /memories/extract`, output `["MemoryDraft"]` | The engine's `chat` capability, with the model the agent would choose | Rules over the words. A stated like or dislike, a named project, a name to go by |
 | `embedTexts` | `embed_texts`, `POST /embeddings`, up to 16 texts, output `Embeddings` (`model`, `dimensions`, `vectors` as base64 signed bytes) | The engine's `embeddings` capability. The instance scales each vector to unit length and to signed bytes before answering | Repeatable vectors hashed from the words, so alike texts land near each other |
-| `createConversation`, `sendMessage` | The `memories` field on `create_conversation` and `send_message` | Reaches the agent's instructions | The mock agent uses a remembered shape or look when it writes a prompt |
+| `createConversation`, `sendMessage` | The `memories` field on `create_conversation` and `send_message` | Reaches the agent's instructions | Taken and ignored. The mock agent has no model to tell |
 
 `ChatAvailability` gains `memory`, saying whether memories can be written and whether embeddings are on
 offer, so a client knows to run on keywords without finding out by failing.
@@ -287,6 +288,36 @@ A commit and a pull request after each.
 Added to `docs/engine-requests.md` as Q46. Does any operator serve `embeddings` today, with which model and
 vector length, and at what price? Is the model expected to stay the same, given that a change means every
 kept memory has to be embedded again?
+
+## Built so far
+
+### Slice 1, the API client and the operations (6 December 2026, branch `claude/memoria-like-architecture-90f665`)
+
+- `packages/api-client/src/memory.ts` holds what the instance and a device agree on. The limits, the
+  instructions for writing memories, reading the model's answer, the guard on what must never be written,
+  keywords, and packing a vector to signed bytes and back.
+- `extractMemories` and `embedTexts` are in the API client with a live and a mock implementation each
+  (`live/engine.ts`, `mock/memory.ts`) and rows in `docs/data-sources.md`.
+- `extract_memories` (`POST /memories/extract`) and `embed_texts` (`POST /embeddings`) are in `/api/v1`.
+  `create_conversation` and `send_message` take `memories`. `get_chat_availability` answers with `memory`.
+  `Preferences` has `memory` and `makeMemories`, both on by default.
+- The agent is told the memories under their own heading (`routingMessages`). They are removed before a
+  message reaches the conversation store, and a test checks the stored record and `get_conversation` for them.
+- Both phone clients were regenerated and the two fixtures they decode were updated. No phone uses memory yet.
+
+Read from the engine, without spending.
+
+- `GET /v1/offerings` listed 22 offerings and no embeddings app. So on the network today `embed_texts`
+  answers `model: null`, and memory will run on keywords until an operator serves one (Q46).
+- One language app was on offer, `blueclaw/chat/qwen4-35b-a3b`, at 1 wei a token, with no price in dollars
+  given. At that rate an extraction, about 2,000 tokens in and out, costs nothing a person would notice. M10
+  stands, and the real figure is read from the job's cost at the first paid test in slice 4.
+
+Not verified.
+
+- Neither new function has been run against the live engine. That is the paid test in slice 4.
+- The live shape of an embeddings answer is the capability registry's and has not been seen from a runner.
+- How well the chat model follows the extraction instructions is unknown until it is asked.
 
 ## Sources
 

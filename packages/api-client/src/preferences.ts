@@ -12,9 +12,11 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
   enterSends: true,
   defaultAspect: "16:9",
   defaultDuration: 5,
+  memory: true,
+  makeMemories: true,
 };
 
-const SWITCHES = ["ageConfirmed", "adultContent", "confirmBeforeSpending", "enterSends"] as const;
+const SWITCHES = ["ageConfirmed", "adultContent", "confirmBeforeSpending", "enterSends", "memory", "makeMemories"] as const;
 
 /** A change to preferences named a setting there isn't, or a value that setting can't take. */
 export class PreferenceRefused extends Error {
@@ -89,7 +91,7 @@ export function memoryPreferenceStore(): PreferenceStore {
  */
 export function preferencesFrom(stored: StoredPreferences | null): Preferences {
   const document = stored ?? {};
-  const flag = (key: "confirmBeforeSpending" | "enterSends" | "adultContent"): boolean => (typeof document[key] === "boolean" ? document[key] : DEFAULT_PREFERENCES[key]);
+  const flag = (key: "confirmBeforeSpending" | "enterSends" | "adultContent" | "memory" | "makeMemories"): boolean => (typeof document[key] === "boolean" ? document[key] : DEFAULT_PREFERENCES[key]);
   const ageConfirmed = typeof document.ageConfirmedAt === "string";
   return {
     ageConfirmed,
@@ -98,6 +100,8 @@ export function preferencesFrom(stored: StoredPreferences | null): Preferences {
     enterSends: flag("enterSends"),
     defaultAspect: PREFERENCE_ASPECTS.find((allowed) => allowed === document.defaultAspect) ?? DEFAULT_PREFERENCES.defaultAspect,
     defaultDuration: PREFERENCE_DURATIONS.find((allowed) => allowed === document.defaultDuration) ?? DEFAULT_PREFERENCES.defaultDuration,
+    memory: flag("memory"),
+    makeMemories: flag("makeMemories"),
   };
 }
 

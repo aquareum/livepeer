@@ -270,6 +270,34 @@ export interface SendMessageInput {
    * it keeps them only for a while unless its operator keeps chats, so the device carries the rest.
    */
   history?: HistoryEntry[];
+  /**
+   * What the person's device remembers that fits this message (`docs/memory.md`), as plain sentences. The agent
+   * is shown them for this turn. They are never written into the conversation or kept anywhere.
+   */
+  memories?: string[];
+}
+
+/** One message at the end of a conversation, as memories are written from it. */
+export interface MemoryWindowEntry {
+  role: "user" | "agent";
+  text: string;
+}
+
+/** A memory as the instance writes it, for the device to keep: one plain sentence about the person. */
+export interface MemoryDraft {
+  text: string;
+  /** 1 to 10, and 10 matters most. */
+  importance: number;
+}
+
+/** Vectors for some texts, in the order the texts were given. */
+export interface Embeddings {
+  /** The model that made them, which a device keeps beside each vector. Null when nothing can make one right now. */
+  model: string | null;
+  /** How long each vector is. 0 when there are none. */
+  dimensions: number;
+  /** Each vector scaled to unit length, one signed byte a number, in base64. Empty when `model` is null. */
+  vectors: string[];
 }
 
 /** One message of a conversation as a device keeps it: who said it and the words. */
@@ -459,6 +487,10 @@ export interface Preferences {
   enterSends: boolean;
   defaultAspect: "16:9" | "9:16" | "1:1";
   defaultDuration: number;
+  /** Whether the agent is told what the person's device remembers. The memories themselves stay on each device. */
+  memory: boolean;
+  /** Whether new memories are written as the person talks. Off leaves what is kept in use. */
+  makeMemories: boolean;
 }
 
 export interface CapabilityRun {
@@ -879,6 +911,13 @@ export interface AgentModelEntry {
 export interface ChatAvailability {
   /** False when no language model is on offer: a message that needs one would be answered with "chat isn't available". */
   available: boolean;
+  /** What memory can do right now (`docs/memory.md`). */
+  memory: {
+    /** Whether memories can be written from a conversation, which takes a language model. */
+    extract: boolean;
+    /** Whether vectors can be made. Without them a device finds its memories by keyword alone. */
+    embeddings: boolean;
+  };
 }
 
 /** One way of working in a studio medium, resolved against what the network offers right now. */

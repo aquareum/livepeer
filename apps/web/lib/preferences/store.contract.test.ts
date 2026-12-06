@@ -71,7 +71,7 @@ describe.each(implementations)("the preference store over %s", (_name, open) => 
   it("holds the rules the same way whichever store is under them", async () => {
     let clock = Date.parse(AT);
     const kept = createPreferences({ store: opened.store, now: () => new Date(clock) });
-    expect(await kept.get("usr_adam")).toEqual({ ageConfirmed: false, adultContent: false, confirmBeforeSpending: true, enterSends: true, defaultAspect: "16:9", defaultDuration: 5 });
+    expect(await kept.get("usr_adam")).toEqual({ ageConfirmed: false, adultContent: false, confirmBeforeSpending: true, enterSends: true, defaultAspect: "16:9", defaultDuration: 5, memory: true, makeMemories: true });
     await expect(kept.update("usr_adam", { adultContent: true })).rejects.toMatchObject({ name: "PreferenceRefused", field: "adultContent" });
     expect(await kept.update("usr_adam", { ageConfirmed: true, adultContent: true, defaultDuration: 10 })).toMatchObject({ ageConfirmed: true, adultContent: true, defaultDuration: 10 });
     // When the age was confirmed is the record, and confirming again doesn't move it.

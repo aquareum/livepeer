@@ -4,5 +4,7 @@
     "confirmBeforeSpending": true,
     "enterSends": true,
     "defaultAspect": "16:9",
-    "defaultDuration": 5
+    "defaultDuration": 5,
+    "memory": true,
+    "makeMemories": true
 }

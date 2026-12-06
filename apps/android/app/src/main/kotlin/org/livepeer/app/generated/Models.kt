@@ -290,11 +290,22 @@ enum class ReportReason(val value: String) {
     }
 }
 
+/** What memory can do right now (`docs/memory.md`). */
+@Serializable
+data class ChatAvailabilityMemory(
+    /** Whether memories can be written from a conversation, which takes a language model. */
+    @SerialName("extract") val extract: Boolean,
+    /** Whether vectors can be made. Without them a device finds its memories by keyword alone. */
+    @SerialName("embeddings") val embeddings: Boolean,
+)
+
 /** Whether the agent has a language model to answer with right now. */
 @Serializable
 data class ChatAvailability(
     /** False when no language model is on offer: a message that needs one would be answered with "chat isn't available". */
     @SerialName("available") val available: Boolean,
+    /** What memory can do right now (`docs/memory.md`). */
+    @SerialName("memory") val memory: ChatAvailabilityMemory,
 )
 
 @Serializable(with = ComputeOperatorStatus.Serializer::class)
@@ -569,6 +580,17 @@ data class DeviceToken(
 @Serializable
 data class Done(
     @SerialName("ok") val ok: Boolean,
+)
+
+/** Vectors for some texts, in the order the texts were given. */
+@Serializable
+data class Embeddings(
+    /** The model that made them, which a device keeps beside each vector. Null when nothing can make one right now. */
+    @SerialName("model") val model: String? = null,
+    /** How long each vector is. 0 when there are none. */
+    @SerialName("dimensions") val dimensions: Double,
+    /** Each vector scaled to unit length, one signed byte a number, in base64. Empty when `model` is null. */
+    @SerialName("vectors") val vectors: List<String>,
 )
 
 /** `GET /readyz`. */
@@ -1193,6 +1215,14 @@ data class MediaItem(
     @SerialName("made_by") val madeBy: String? = null,
 )
 
+/** A memory as the instance writes it, for the device to keep: one plain sentence about the person. */
+@Serializable
+data class MemoryDraft(
+    @SerialName("text") val text: String,
+    /** 1 to 10, and 10 matters most. */
+    @SerialName("importance") val importance: Double,
+)
+
 /** What a new account starts with, as the console's Grants page says it on a phone. Choosing it is done on the web. */
 @Serializable
 data class NewAccountsStart(
@@ -1641,6 +1671,10 @@ data class Preferences(
     @SerialName("enterSends") val enterSends: Boolean,
     @SerialName("defaultAspect") val defaultAspect: PreferencesDefaultAspect,
     @SerialName("defaultDuration") val defaultDuration: Double,
+    /** Whether the agent is told what the person's device remembers. The memories themselves stay on each device. */
+    @SerialName("memory") val memory: Boolean,
+    /** Whether new memories are written as the person talks. Off leaves what is kept in use. */
+    @SerialName("makeMemories") val makeMemories: Boolean,
 )
 
 /** How this instance treats what people make, in plain words. */

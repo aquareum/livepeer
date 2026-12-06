@@ -43,6 +43,12 @@ const LANGUAGE_APP = /^chat$|(^|\/)chat\//;
 export function isLanguageApp(app: string): boolean {
   return LANGUAGE_APP.test(app);
 }
+/** An app that turns text into vectors: plain `embeddings`, or one with a model in its name. */
+const EMBEDDING_APP = /^embeddings$|(^|\/)embeddings\//;
+
+export function isEmbeddingApp(app: string): boolean {
+  return EMBEDDING_APP.test(app);
+}
 /** Whether anything on offer can run the agent, its model named or not. */
 export function hasLanguageModel(offerings: ReadonlyArray<Pick<Offering, "app">>): boolean {
   return offerings.some((offering) => isLanguageApp(offering.app));
