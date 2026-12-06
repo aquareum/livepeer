@@ -270,7 +270,9 @@ A commit and a pull request after each.
 
 - Stop an instance keeping conversations. The owner set the direction on 6 December 2026. Conversations
   will eventually be kept in the browser alone by default, and an operator will be able to choose between
-  that and keeping them on the instance. That is the next plan. It needs a conversation the server holds
+  that and keeping them on the instance. It is a setting, not a fixed behaviour. `privacy.retainChats` is
+  still in the config schema and unread since decision 209, so the setting comes back under that name, with
+  its switch in the console and `get_privacy` telling every client which way it is set. That is the next plan. It needs a conversation the server holds
   only while a turn runs, with no hour afterwards, and somewhere for a video that finishes later to land.
   It also has to answer decision 208, since a conversation kept on one device doesn't follow a person to
   another. This plan is built so that memory needs no change when it arrives.
