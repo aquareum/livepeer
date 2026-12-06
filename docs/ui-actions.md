@@ -20,7 +20,6 @@ in `apps/web/lib/public-api/operations.ts`.
 | Shell | List recent conversations (open sidebar) | `listConversations` | Built (slice 2): History, from Home, with search by title. It lists the instance's conversations and the phone's together |
 | Chat | Open a conversation | `getConversation`; on the web, this browser's copy (IndexedDB) laid over it, or alone when the instance has forgotten it | Built (iOS sample); from History by its id in slice 2. iOS and Android read the phone's own copy first and lay the instance's over it, by the web's rules, and open one the instance has forgotten from the phone alone (plan §20). One that is nowhere says so, with New conversation |
 | Chat | Carry on a conversation the instance has forgotten | `sendMessage` with `history` from the browser's copy | iOS and Android: every message carries the recent history from the phone's copy (`send_message` with `history`) |
-| Settings (operator) | Keep conversations on the server, or only on people's devices | `saveSettings` (`privacy.retainChats`); switching it off forgets idle conversations at once, and only after the owner types "delete conversations" in a confirmation that says how many go (`keptConversations`). The server refuses it unconfirmed, and so does a reset that would switch it off | Not on mobile |
 | Chat | Send a follow-up | `sendMessage` | Built (iOS sample) |
 | Chat | Follow the agent's steps | `getConversation` | Built (iOS sample) |
 | Chat | Follow a shot rendering | `getGeneration` | Built (iOS sample) |
@@ -88,7 +87,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Settings · Usage | In a workspace: see usage by member and API key (owner, admin) | `getMemberUsage`; `getUsage` answers a member with their own entries only | iOS and Android: Usage shows the workspace's totals or the member's own (`get_usage`) and says which. By member stays on the web |
 | Settings · Plan | In a workspace: see the plan and balance; only the owner buys credit or changes the plan | `getAccount`, `getCreditBalance`; `buyCreditPack`, `buyCredits`, `changePlan` refuse anyone else | iOS and Android: the workspace's balance and plan under its name (`get_account`, `get_me`), with whose they are to change. Nothing is bought on phones |
 | Developers | In a workspace: keys are listed, made and revoked by its owner and admins | `listApiKeys`, `createApiKey`, `revokeApiKey` refuse a member | Not on mobile |
-| Settings | Read who can see a job | `get_privacy` (`describePrivacy`, the instance's `privacy.retainChats`); the web page draws it as a table from `privacyAccount`, in the same file | Built (slice 6) |
+| Settings | Read who can see a job | `get_privacy` (`describePrivacy`); the web page draws it as a table from `privacyAccount`, in the same file | Built (slice 6) |
 | Settings | Delete the account | `deleteAccount` (`delete_account`: also signs out every device and forgets the person's blocks); on the web `deleteAccountAction` | Built (slice 6) |
 | Settings | Sign out | `POST /auth/sign-out`; on phones `end_device_session` from the account tray | Built (slice 1) |
 | Chat, Home | Attach a video from the library | `listMedia`, then `createConversation` / `sendMessage` with `attachment_ids` | Built (slice 2) |

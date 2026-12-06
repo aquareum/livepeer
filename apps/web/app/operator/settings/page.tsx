@@ -4,8 +4,6 @@ import type { Metadata } from "next";
 import { resetInstanceSettingsAction, saveInstanceSettingsAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { instance } from "@/lib/instance";
-import { keptConversations } from "@/lib/conversations";
-import { effectiveInstance } from "@/lib/instance";
 import { currentSettings } from "@/lib/operator/settings";
 
 export const metadata: Metadata = { title: "Instance settings" };
@@ -14,7 +12,6 @@ export default async function SettingsPage() {
   await operatorApi();
   const { settings, source, saved, ignored } = await currentSettings();
   const apps = (await instance()).mobile;
-  const deployedKeepsChats = (await effectiveInstance()).base.config.privacy?.retainChats ?? true;
   return (
     <SettingsView
       initial={settings}
@@ -24,8 +21,6 @@ export default async function SettingsPage() {
       ignored={ignored}
       save={saveInstanceSettingsAction}
       reset={resetInstanceSettingsAction}
-      keptConversations={await keptConversations()}
-      deployedKeepsChats={deployedKeepsChats}
     />
   );
 }

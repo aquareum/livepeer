@@ -19,8 +19,6 @@ interface ChatProps {
   characters: boolean;
   /** Whose conversations on this device this one belongs with. */
   deviceAccount: string;
-  /** Whether the instance keeps conversations (`privacy.retainChats`), which changes why one can be missing. */
-  instanceKeepsChats: boolean;
   /** The shape and length the composer starts at, and what Enter does. */
   defaults: ComposerDefaults;
 }
@@ -61,7 +59,7 @@ function Screen({ conversation, generations, offerings, agentModels, chatUnavail
  * so the device's copy of those wins. One the instance no longer has opens from the device alone; sending a
  * message brings it back, with what was said so far.
  */
-export function Chat({ id, conversation, instanceKeepsChats, ...props }: ChatProps & { id: string; conversation: Conversation | null }) {
+export function Chat({ id, conversation, ...props }: ChatProps & { id: string; conversation: Conversation | null }) {
   const [kept, setKept] = useState<Awaited<ReturnType<typeof readChat>> | undefined>(undefined);
   useEffect(() => {
     let current = true;
@@ -81,8 +79,8 @@ export function Chat({ id, conversation, instanceKeepsChats, ...props }: ChatPro
       <div className="w-full max-w-[440px]">
         <EmptyState
           icon={MessageSquareDashed}
-          title={instanceKeepsChats ? "This conversation isn't here" : "This conversation isn't on this device"}
-          body={instanceKeepsChats ? "It may have been deleted, or it belongs to another account you use. Start a new one, or switch accounts." : "Conversations are kept on the device they were had on. Open it there, or start a new one."}
+          title="This conversation isn't here"
+          body="It may have been deleted, or it belongs to another account you use. Start a new one, or switch accounts."
           action={<Button asChild><NextLink href="/">New conversation</NextLink></Button>}
         />
       </div>

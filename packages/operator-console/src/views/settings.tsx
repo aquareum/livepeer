@@ -1,7 +1,6 @@
 "use client";
 
 import { Badge, Button, Chip, Field, Input, Sheet, Switch } from "@livepeer/ui";
-import { Check, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { BrandPreview, ColourInput, MarkRow } from "../components/appearance";
@@ -17,7 +16,6 @@ export interface InstanceSettings {
   surfaces: { app: boolean; api: boolean; mcp: boolean; mobile: boolean; mobileConsole: boolean };
   characters: boolean;
   adultContent: boolean;
-  retainChats: boolean;
   primaryDark: string;
   primaryLight: string;
   /** The instance's marks: an uploaded image as a data URL, a path on the site or an https URL. Blank for none. */
@@ -37,101 +35,9 @@ export interface SettingsViewProps {
   overridden: boolean;
   /** What was saved no longer makes a valid config, so the instance is running without it. */
   ignored: boolean;
-  /** `confirmed`: the owner typed their confirmation that switching off keeping conversations deletes them. */
-  save: (settings: InstanceSettings, confirmed?: boolean) => Promise<{ ok: true } | { ok: false; error: string }>;
+  save: (settings: InstanceSettings) => Promise<{ ok: true } | { ok: false; error: string }>;
   /** Forgets what was saved here, and answers with the deployed config's own settings. */
-  reset: (confirmed?: boolean) => Promise<InstanceSettings>;
-  /** How many conversations this server keeps, everyone's: what switching keeping off would delete. */
-  keptConversations: number;
-  /** Whether the deployed config keeps conversations, so a reset that would stop it is confirmed the same way. */
-  deployedKeepsChats: boolean;
-}
-
-/** What an owner types to switch off keeping conversations. Typed, not clicked: it deletes everyone's history. */
-const CONFIRM_PHRASE = "delete conversations";
-
-/** One line of what a change does: what it is on the left, what happens to it on the right. */
-function Consequence({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-10 items-baseline justify-between gap-6 px-3.5 py-2.5">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="text-right">{children}</dd>
-    </div>
-  );
-}
-
-/**
- * The confirmation before this server stops keeping conversations. What is lost comes first, as a number: every
- * person's conversations. Under it, what happens to them, a line each. Deleting is confirmed by typing it, and the
- * button only turns red once the words match; with nothing kept there is nothing to delete, so nothing to type.
- */
-function ForgetConversations({ open, count, then, onCancel, onConfirm }: { open: boolean; count: number; then: "save" | "reset"; onCancel: () => void; onConfirm: () => void }) {
-  const [typed, setTyped] = useState("");
-  const deletes = count > 0;
-  const armed = !deletes || typed.trim().toLowerCase() === CONFIRM_PHRASE;
-  const close = () => {
-    setTyped("");
-    onCancel();
-  };
-  return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => !next && close()}
-      title={deletes ? "Delete everyone's conversations?" : "Stop keeping conversations?"}
-      description={deletes ? "Switching this off deletes what this server keeps. It can't be undone." : "This server keeps none yet, so nothing is deleted."}
-    >
-      {deletes ? (
-        <div className="mb-3 flex items-center gap-3.5 rounded-card border border-[color-mix(in_oklch,var(--destructive)_28%,transparent)] bg-[color-mix(in_oklch,var(--destructive)_9%,transparent)] px-4 py-3.5">
-          <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklch,var(--destructive)_16%,transparent)] text-destructive">
-            <Trash2 className="size-[18px]" strokeWidth={1.75} />
-          </span>
-          <p className="min-w-0">
-            <span className="block font-mono text-[26px] font-medium leading-8 tabular-nums tracking-tight">{count.toLocaleString()}</span>
-            <span className="block text-[13px] text-muted-foreground">{count === 1 ? "conversation" : "conversations"} from everyone here</span>
-          </p>
-        </div>
-      ) : null}
-
-      <dl className="mb-5 divide-y divide-hairline rounded-card border border-hairline text-[13px]">
-        {deletes ? <Consequence label="Idle for an hour">Deleted when you save</Consequence> : null}
-        {deletes ? <Consequence label="Still in use">Deleted an hour after the last message</Consequence> : null}
-        {deletes ? <Consequence label="People keep">Only what their own browser holds</Consequence> : null}
-        <Consequence label="From now on">Kept on people&apos;s devices, not here</Consequence>
-        {deletes ? <Consequence label="Switching back on">Brings nothing back</Consequence> : null}
-      </dl>
-
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!armed) return;
-          setTyped("");
-          onConfirm();
-        }}
-        className="flex flex-col gap-4"
-      >
-        {deletes ? (
-          <label className="block">
-            <span className="mb-1.5 block text-caption text-muted-foreground">
-              To confirm, type <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-foreground">{CONFIRM_PHRASE}</span>
-            </span>
-            <span className="relative block">
-              <Input value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} className="pr-10 font-mono" />
-              {/* The tick is the cause of the button turning red. */}
-              <Check aria-hidden className={`pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-destructive transition-[opacity,transform] duration-200 ease-out-expo ${armed ? "scale-100 opacity-100" : "scale-75 opacity-0"}`} strokeWidth={2.25} />
-            </span>
-          </label>
-        ) : null}
-        {/* Stacked on a narrow screen, so neither label is cut, with the safe choice nearest the thumb. */}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row">
-          <Button type="button" className="sm:flex-1" onClick={close}>{deletes ? "Keep conversations" : "Keep it on"}</Button>
-          {/* Quiet until the words match: the colour arrives with the permission to press it. */}
-          <Button type="submit" variant={armed ? "destructive" : "outline"} className="sm:flex-1" disabled={!armed}>
-            {deletes ? (then === "reset" ? "Delete and reset" : "Delete and save") : then === "reset" ? "Stop keeping and reset" : "Stop keeping and save"}
-          </Button>
-        </div>
-      </form>
-    </Sheet>
-  );
+  reset: () => Promise<InstanceSettings>;
 }
 
 const SIGN_UP: Array<{ value: InstanceSettings["signUp"]; label: string }> = [
@@ -195,7 +101,7 @@ function Section({ title, description, children }: { title: string; description:
   );
 }
 
-export function SettingsView({ initial, phoneAppsNamed, source, overridden, ignored, save, reset, keptConversations, deployedKeepsChats }: SettingsViewProps) {
+export function SettingsView({ initial, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
   const can = useOperatorCan();
   const [value, setValue] = useState(initial);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "reset" } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -210,19 +116,14 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
   // What the instance runs with now, so a second save compares against the first rather than the page load.
   const [saved, setSaved] = useState(initial);
   const [reviewing, setReviewing] = useState(false);
-  // Switching keeping conversations off deletes them: confirmed on its own, typed, before anything else.
-  const [forgetting, setForgetting] = useState<"save" | "reset" | null>(null);
-  const stopsKeeping = saved.retainChats && !value.retainChats;
-  const resetStopsKeeping = saved.retainChats && !deployedKeepsChats;
   const dirty = JSON.stringify(value) !== JSON.stringify(saved);
   const stopping = turnedOff(saved, value);
   const brand = { name: value.name || saved.name, symbol: value.logoSymbol || undefined, wordmark: value.logoWordmark || undefined, tint: value.logoTint };
 
-  const commit = async (confirmed = false) => {
+  const commit = async () => {
     setReviewing(false);
-    setForgetting(null);
     setState({ kind: "saving" });
-    const result = await save(value, confirmed).catch(() => ({ ok: false as const, error: "The settings didn't save." }));
+    const result = await save(value).catch(() => ({ ok: false as const, error: "The settings didn't save." }));
     if (result.ok) {
       setSaved(value);
       setKept({ saved: true, ignored: false });
@@ -230,12 +131,11 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
     setState(result.ok ? { kind: "saved" } : { kind: "error", message: result.error });
   };
 
-  const forget = async (confirmed = false) => {
+  const forget = async () => {
     setResetting(false);
-    setForgetting(null);
     setState({ kind: "saving" });
     try {
-      const settings = await reset(confirmed);
+      const settings = await reset();
       setValue(settings);
       setSaved(settings);
       setKept({ saved: false, ignored: false });
@@ -248,8 +148,7 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
   // Switching a surface off takes it away from people straight away, so that save is reviewed first.
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (stopsKeeping) setForgetting("save");
-    else if (stopping.length > 0) setReviewing(true);
+    if (stopping.length > 0) setReviewing(true);
     else void commit();
   };
 
@@ -291,15 +190,12 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
             </div>
           </Section>
 
-          <Section title="Sign-up and privacy" description="Who can join, and what the instance keeps.">
+          <Section title="Sign-up" description="Who can join.">
             <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
               <Line label="Who can sign up">
                 {SIGN_UP.map((option) => (
                   <Chip key={option.value} selected={value.signUp === option.value} aria-pressed={value.signUp === option.value} onClick={() => set({ signUp: option.value })}>{option.label}</Chip>
                 ))}
-              </Line>
-              <Line label="Keep prompts and outputs on this server" hint="On, conversations are kept here until deleted, and people see them on every device. Off, they're kept on people's devices and this server forgets each one an hour after its last message. The users' Privacy page says which.">
-                <Switch checked={value.retainChats} onCheckedChange={(retainChats) => set({ retainChats })} aria-label="Keep prompts and outputs" />
               </Line>
             </div>
           </Section>
@@ -343,10 +239,10 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
       </form>
       </OwnersOnly>
 
-      <Sheet open={resetting} onOpenChange={setResetting} title="Reset settings to the deployed config?" description={`Everything saved on this page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off.${resetStopsKeeping ? " It also stops this server keeping conversations, which deletes them; you'll confirm that next." : ""} Capabilities keep their own settings.`}>
+      <Sheet open={resetting} onOpenChange={setResetting} title="Reset settings to the deployed config?" description={`Everything saved on this page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off. Capabilities keep their own settings.`}>
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setResetting(false)}>Keep what's saved</Button>
-          <Button variant="destructive" className="flex-1" onClick={() => (resetStopsKeeping ? (setResetting(false), setForgetting("reset")) : void forget())}>Reset</Button>
+          <Button variant="destructive" className="flex-1" onClick={() => void forget()}>Reset</Button>
         </div>
       </Sheet>
 
@@ -370,13 +266,6 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
         </div>
       </Sheet>
 
-      <ForgetConversations
-        open={forgetting !== null}
-        count={keptConversations}
-        then={forgetting ?? "save"}
-        onCancel={() => setForgetting(null)}
-        onConfirm={() => void (forgetting === "reset" ? forget(true) : commit(true))}
-      />
     </ConsolePage>
   );
 }

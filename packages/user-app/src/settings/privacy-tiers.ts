@@ -1,7 +1,7 @@
 import type { PrivacyDescription, PrivacyTier } from "@livepeer/api-client/types";
 
-/** What one party does with one kind of thing: sees it, holds it for an hour and then forgets it, or never receives it. */
-export type PrivacySight = "sees" | "hour" | "hidden";
+/** What one party does with one kind of thing: sees it, or never receives it. */
+export type PrivacySight = "sees" | "hidden";
 
 /** One kind of thing about a person, and what each of the two parties a job passes through does with it. */
 export interface PrivacyRow {
@@ -20,20 +20,13 @@ export interface PrivacyRow {
  * for `get_privacy`, and adds those other ways as its later tiers.
  */
 export interface PrivacyAccount {
-  retains_chats: boolean;
   /** `instance` and `compute` name the two parties, as the table's column heads. */
   here: { lead: string; instance: string; compute: string; rows: PrivacyRow[]; caution: string };
 }
 
 const LIBRARY = "Keeps what you make and upload in your library, with the prompts you used, until you delete them.";
 
-/** What the instance does where people use the app, by whether its operator keeps chats. */
-const APP_ON_DEVICE = [
-  "Knows who you are, because you're signed in.",
-  "Reads your prompt to send the job.",
-  "Holds a conversation until an hour after your last message. After that it is kept on your device only.",
-  LIBRARY,
-];
+/** What the instance does where people use the app. It keeps conversations: there is no setting that stops it. */
 const APP_ON_SERVER = [
   "Knows who you are, because you're signed in.",
   "Reads your prompt to send the job.",
@@ -43,16 +36,10 @@ const APP_ON_SERVER = [
 
 /** The same where there is no app and every job arrives through the API or an agent: nothing is kept on a device. */
 const API_OUTPUTS = "Keeps what you make and upload, with the prompts you used, until you delete them. You read them back through the API.";
-const API_HELD = [
-  "Knows who you are, because your API key identifies you.",
-  "Reads your request to send the job.",
-  "Holds a conversation you start through the API until an hour after its last message, then forgets it.",
-  API_OUTPUTS,
-];
 const API_KEPT = [
   "Knows who you are, because your API key identifies you.",
   "Reads your request to send the job.",
-  "Keeps a conversation you start through the API until you delete it.",
+  "Keeps a conversation you start through the API on its servers until you delete it.",
   API_OUTPUTS,
 ];
 
@@ -91,8 +78,8 @@ const ELSEWHERE: PrivacyTier[] = [
 
 const row = (label: string, hint: string | null, detail: string, instance: PrivacySight = "sees", compute: PrivacySight = "hidden"): PrivacyRow => ({ label, hint, detail, instance, compute });
 
-/** The table's rows, by whether there is an app and whether the operator keeps chats. They say what the sentences above say. */
-function rows(retainsChats: boolean, app: boolean): PrivacyRow[] {
+/** The table's rows, by whether there is an app. They say what the sentences above say. */
+function rows(app: boolean): PrivacyRow[] {
   const kept = "Kept until you delete them";
   const stripped = "Your identity is removed before a job leaves the instance, so the GPU operator never learns who sent it.";
   const oneJob = "The GPU operator sees the content of the one job it runs, and nothing else you've done.";
@@ -100,37 +87,28 @@ function rows(retainsChats: boolean, app: boolean): PrivacyRow[] {
     ? [
         row("Who you are", "You're signed in", `The instance operator knows who you are, because you're signed in. ${stripped}`),
         row("Your prompts and results", null, `The instance operator reads your prompt to send the job. ${oneJob}`, "sees", "sees"),
-        retainsChats
-          ? row("Your conversations", "Kept on the server until you delete them", "The instance keeps your conversations on its servers, for your convenience, so you can return to them from any device. They stay until you delete them. A GPU operator never receives a conversation, only the job that comes out of it.")
-          : row("Your conversations", "Only on your device after an hour", "The instance holds a conversation until an hour after your last message, so the agent can carry on. After that it is kept on your device only. A GPU operator never receives a conversation, only the job that comes out of it.", "hour"),
+        row("Your conversations", "Kept on the server until you delete them", "The instance keeps your conversations on its servers, for your convenience, so you can return to them from any device. They stay until you delete them. A GPU operator never receives a conversation, only the job that comes out of it."),
         row("Your library", "What you make and upload, until you delete it", "The instance keeps what you make and upload, with the prompts you used, until you delete them. A GPU operator has seen the one result it made, and none of the rest."),
       ]
     : [
         row("Who you are", "Your API key identifies you", `The instance operator knows who you are, because your API key identifies you. ${stripped}`),
         row("Your requests and results", null, `The instance operator reads your request to send the job. ${oneJob}`, "sees", "sees"),
-        retainsChats
-          ? row("Conversations", "Kept on the server until you delete them", "The instance keeps a conversation you start through the API on its servers, so you can carry it on later. It stays until you delete it. A GPU operator never receives a conversation, only the job that comes out of it.")
-          : row("Conversations", "Forgotten after an hour", "The instance holds a conversation you start through the API until an hour after its last message, then forgets it. A GPU operator never receives a conversation, only the job that comes out of it.", "hour"),
+        row("Conversations", "Kept on the server until you delete them", "The instance keeps a conversation you start through the API on its servers, so you can carry it on later. It stays until you delete it. A GPU operator never receives a conversation, only the job that comes out of it."),
         row("Outputs and uploads", kept, "The instance keeps what you make and upload, with the prompts you used, until you delete them. You read them back through the API. A GPU operator has seen the one result it made, and none of the rest."),
       ];
 }
 
-function points(retainsChats: boolean, app: boolean): string[] {
-  return app ? (retainsChats ? APP_ON_SERVER : APP_ON_DEVICE) : retainsChats ? API_KEPT : API_HELD;
-}
-
 /**
  * A plain account of who can see a job on this instance. No claims beyond what is true today. `app` is
- * whether the instance has the user app, which decides whether anything is kept on a device.
+ * whether the instance has the user app, which decides whether it speaks of a library or of the API.
  */
-export function privacyAccount(retainsChats: boolean, app = true): PrivacyAccount {
+export function privacyAccount(app = true): PrivacyAccount {
   return {
-    retains_chats: retainsChats,
     here: {
-      lead: `Two parties handle a job. First the instance operator, who runs this ${app ? "app" : "service"}, then the GPU operator, who runs the job.`,
+      lead: `Whatever you send passes through two operators. The instance operator runs this ${app ? "app" : "service"}. The GPU operator runs the machine that does the work.`,
       instance: "Instance operator",
       compute: "GPU operator",
-      rows: rows(retainsChats, app),
+      rows: rows(app),
       caution: CAUTION,
     },
   };
@@ -139,13 +117,14 @@ export function privacyAccount(retainsChats: boolean, app = true): PrivacyAccoun
 const sentences = (list: string[]) => list.join(" ");
 
 /** The same account as `get_privacy` sends it: one tier per way of running the software, this instance first. */
-export function describePrivacy(retainsChats: boolean, app = true): PrivacyDescription {
+export function describePrivacy(app = true): PrivacyDescription {
   const first: PrivacyTier = {
     name: "On this instance",
     status: null,
     summary: "How every job you send here is handled.",
-    instance_sees: sentences(points(retainsChats, app)),
+    instance_sees: sentences(app ? APP_ON_SERVER : API_KEPT),
     compute_sees: `${sentences(COMPUTE)} ${CAUTION}`,
   };
-  return { retains_chats: retainsChats, tiers: [first, ...ELSEWHERE.map((tier) => ({ ...tier }))] };
+  // Every instance keeps conversations, so this is always true. Phones read it to word a missing conversation.
+  return { retains_chats: true, tiers: [first, ...ELSEWHERE.map((tier) => ({ ...tier }))] };
 }

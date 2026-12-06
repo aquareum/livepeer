@@ -4,8 +4,7 @@ import { ConfigError, validateConfig, type InstanceConfig } from "@livepeer/conf
 import type { CapabilityStore } from "@livepeer/api-client";
 import type { InstanceSettings } from "@livepeer/operator-console";
 
-import { forgetIdleConversations } from "../conversations";
-import { effectiveInstance, forgetInstance, instance, type EffectiveInstance } from "../instance";
+import { effectiveInstance, forgetInstance, type EffectiveInstance } from "../instance";
 import { capabilityOf, settingsOf, withCapabilities, withSettings, type SavedCapability } from "../instance-overrides";
 import { cleanLogo } from "./logo";
 import { settingsStore } from "./settings-store";
@@ -31,20 +30,8 @@ export async function capabilityOverrides(): Promise<{ source: string; saved: bo
 
 const problems = (error: unknown): string => (error instanceof ConfigError ? error.issues.map((issue) => `${issue.path || "config"} ${issue.message}`).join("; ") : "The settings couldn't be saved.");
 
-/** Refused without `confirmed`: switching keeping chats off deletes every person's conversations on this server. */
-export const UNCONFIRMED_FORGETTING = "Switching off keeping conversations deletes everyone's conversations on this server. Confirm it to save.";
-
-/** Whether going to `next` stops this instance keeping conversations, which deletes them. */
-async function stopsKeeping(next: boolean): Promise<boolean> {
-  return ((await instance()).privacy?.retainChats ?? true) && !next;
-}
-
-/**
- * Saves the Settings page's fields over the deployed config, once the config is valid with them. A save that stops
- * the instance keeping conversations deletes them, so it needs `confirmed`, whoever sends it.
- */
-export async function saveSettings(settings: InstanceSettings, confirmed = false): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!confirmed && (await stopsKeeping(settings.retainChats))) return { ok: false, error: UNCONFIRMED_FORGETTING };
+/** Saves the Settings page's fields over the deployed config, once the config is valid with them. */
+export async function saveSettings(settings: InstanceSettings): Promise<{ ok: true } | { ok: false; error: string }> {
   const symbol = cleanLogo(settings.logoSymbol);
   if (!symbol.ok) return { ok: false, error: `Symbol: ${symbol.error}` };
   const wordmark = cleanLogo(settings.logoWordmark);
@@ -57,24 +44,13 @@ export async function saveSettings(settings: InstanceSettings, confirmed = false
   }
   await settingsStore().saveSettings(cleaned);
   forgetInstance();
-  await forgetChatsUnlessKept();
   return { ok: true };
 }
 
-/**
- * Forgets what the console saved for a section: the config the instance was deployed with applies again. A reset
- * that stops the instance keeping conversations deletes them, so it needs `confirmed`.
- */
-export async function resetSettings(section: SettingsSection, confirmed = false): Promise<void> {
-  if (section === "settings" && !confirmed && (await stopsKeeping((await effectiveInstance()).base.config.privacy?.retainChats ?? true))) throw new Error(UNCONFIRMED_FORGETTING);
+/** Forgets what the console saved for a section: the config the instance was deployed with applies again. */
+export async function resetSettings(section: SettingsSection): Promise<void> {
   await settingsStore().reset(section);
   forgetInstance();
-  await forgetChatsUnlessKept();
-}
-
-/** With keeping chats off, conversations idle past the window go now, so the Privacy page is true at once. */
-async function forgetChatsUnlessKept(): Promise<void> {
-  if (!((await instance()).privacy?.retainChats ?? true)) await forgetIdleConversations();
 }
 
 /**
