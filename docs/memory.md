@@ -474,7 +474,7 @@ Not verified.
 
 Three things differ from section 9.
 
-- **Export and Import are not on the page yet.** They are slice 4.
+- **Export and Import came in slice 4,** below.
 - **A memory a person writes or corrects is kept at importance 8,** so it goes with every message.
 - **"The first time" is whenever a browser has no other memories,** so it is said again after Delete all.
   No separate flag is kept.
@@ -492,6 +492,33 @@ Not verified.
 - The page's unreadable-storage state and the note for an agent with no language model were not seen in a
   browser. Both are plain branches with no test of their own.
 - Nothing has run against the live engine.
+
+### Slice 4, export and import (6 December 2026, same branch)
+
+- `packages/user-app/src/memory/carry-memories.ts` makes the file and reads one. The file is JSON with a
+  version, when it was made, and for each memory its sentence, importance, source, date, conversation and
+  character. It holds no vectors, since those belong to a model, and the browser that opens it makes its own.
+- Import leaves a memory already here in the same words alone, and one that says nearly the same as a kept
+  memory replaces it. Vectors are asked for sixteen at a time until the instance declines, which is what the
+  limit of 120 a minute does to a large file. The rest are found by their words, and get their vectors the
+  next time memories are written.
+- A file edited by hand still opens. An entry with no words is passed over, and anything else missing gets a
+  plain default. A file that isn't an export, or is from a newer version, is refused and nothing changes.
+- Design decision 217. Screenshots `settings-memory-imported-*`.
+
+Checked.
+
+- 79 tests in `packages/user-app`, four of them new, for a round trip between two accounts, a hand-edited
+  file, the refusals, and an instance that declines part way.
+- In a browser on a mock-only instance. One browser wrote three memories and exported them. Four others, in
+  dark and light and at 390 wide, imported the file and showed the three. The same file again said everything
+  was already here, and a file of plain text was refused in its own words.
+
+Not done.
+
+- **The paid test of `extract_memories` has not run.** This machine has no builder key, only the admin and
+  reader tokens, and running the test needs either a key made on the live engine or one supplied. The parser
+  has still only seen the mock's answers.
 
 ## Sources
 

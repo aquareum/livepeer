@@ -4,8 +4,9 @@ import { MEMORY_LIMITS } from "@livepeer/api-client/memory";
 import type { Preferences } from "@livepeer/api-client/types";
 import { Button, Card, EmptyState, Row, Sheet, Switch, Textarea } from "@livepeer/ui";
 import { CloudOff, NotebookPen, Plus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { MemoryFileRefused, exportMemories, exportName, importMemories } from "../memory/carry-memories";
 import { browserMemories, type DeviceMemories } from "../memory/device-memories";
 import type { MemoryCalls } from "../memory/device-memory";
 import type { KeptMemory } from "../memory/kept-memory";
@@ -24,6 +25,16 @@ export interface MemorySettingsProps {
   /** Where the memories are kept. The browser's own store, unless a test hands in another. */
   store?: DeviceMemories;
 }
+
+/** Hands the person a file to save, made in the browser. It never passes through the instance. */
+function saveFile(name: string, contents: string) {
+  const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+const count = (n: number) => `${n} ${n === 1 ? "memory" : "memories"}`;
 
 const day = (value: string) => new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 
@@ -87,6 +98,8 @@ export function MemorySettings({ initial, update, deviceAccount, embedTexts, cha
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [imported, setImported] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
 
   const read = useCallback(async () => {
     setMemories(null);
@@ -110,7 +123,7 @@ export function MemorySettings({ initial, update, deviceAccount, embedTexts, cha
   };
 
   /** Runs one change to the device's memories, then shows what the device now holds. */
-  const change = async (work: () => Promise<unknown>, failed: string) => {
+  const change = async (work: () => Promise<unknown>, failed: string, say?: (cause: unknown) => string | null) => {
     setBusy(true);
     setError(null);
     try {
@@ -118,14 +131,26 @@ export function MemorySettings({ initial, update, deviceAccount, embedTexts, cha
       setOpen(null);
       setAdding(false);
       setMemories(await store.list(deviceAccount));
-    } catch {
-      setError(failed);
+    } catch (cause) {
+      setError(say?.(cause) ?? failed);
     } finally {
       setBusy(false);
     }
   };
 
   const kept = Array.isArray(memories) ? memories : [];
+
+  const openFile = async (file: File) => {
+    setImported(null);
+    await change(
+      async () => {
+        const { added, alreadyHere } = await importMemories(store, deviceAccount, await file.text(), { embedTexts });
+        setImported(added === 0 && alreadyHere > 0 ? "Everything in that file is already here." : `Added ${count(added)}.${alreadyHere > 0 ? ` ${alreadyHere} ${alreadyHere === 1 ? "was" : "were"} already here.` : ""}`);
+      },
+      "That file couldn’t be read. Try again.",
+      (cause) => (cause instanceof MemoryFileRefused ? cause.message : null),
+    );
+  };
 
   return (
     <>
@@ -188,11 +213,30 @@ export function MemorySettings({ initial, update, deviceAccount, embedTexts, cha
           </Card>
         )}
 
-        {kept.length > 0 ? (
-          <div className="mt-3 flex justify-end">
-            <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>Delete all</Button>
+        {Array.isArray(memories) ? (
+          <div className="mt-3 flex flex-wrap items-center gap-1">
+            {kept.length > 0 ? <Button size="sm" variant="ghost" onClick={() => saveFile(exportName(), JSON.stringify(exportMemories(kept), null, 2))}>Export</Button> : null}
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => picker.current?.click()}>Import</Button>
+            <input
+              ref={picker}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              // The Import button is the control. This is only the browser's way to ask for a file.
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                // Cleared, so choosing the same file again is still a change.
+                event.target.value = "";
+                if (file) void openFile(file);
+              }}
+            />
+            {imported ? <p role="status" className="px-2 text-caption text-muted-foreground">{imported}</p> : null}
+            {kept.length > 0 ? <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setConfirming(true)}>Delete all</Button> : null}
           </div>
         ) : null}
+        {Array.isArray(memories) ? <p className="mt-2 text-caption text-subtle-foreground">An export is a file with these sentences in it. Import it in another browser to carry them there.</p> : null}
       </section>
 
       <Sheet open={confirming} onOpenChange={setConfirming} title={`Delete ${kept.length === 1 ? "this memory" : `all ${kept.length} memories`}?`} description="They are deleted from this browser and can’t be brought back. The agent starts again from nothing here.">

@@ -24,6 +24,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Settings ▸ Memory | Read what this browser remembers | None. Read from the browser (`livepeer-memory`). `getPreferences` for the two switches, and `listAgentModels` with `listOfferings` to say whether the agent can answer | Not built |
 | Settings ▸ Memory | Add a memory, or change what one says | `embedTexts` for its vector. The memory itself is written to the browser, with no API function | Not built |
 | Settings ▸ Memory | Delete a memory, or all of them | None. Deleted from the browser. The instance holds nothing to delete | Not built |
+| Settings ▸ Memory | Export memories to a file, or import them from one | None for export: the file is made in the browser and never passes through the instance. Import uses `embedTexts`, sixteen at a time, to make the new memories findable by meaning | Not built |
 | Chat | See which memories went with a reply, and that a first memory was made | None. Noted in the browser when the message is sent (`livepeer-memory`, `sent`). The instance keeps no record of it | Not built |
 | Chat | Carry on a conversation the instance has forgotten | `sendMessage` with `history` from the browser's copy | iOS and Android: every message carries the recent history from the phone's copy (`send_message` with `history`) |
 | Chat | Send a follow-up | `sendMessage` | Built (iOS sample) |

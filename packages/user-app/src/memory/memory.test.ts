@@ -5,6 +5,7 @@ import { keywordsOf } from "@livepeer/api-client/memory";
 import type { Conversation, Message } from "@livepeer/api-client/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MemoryFileRefused, exportMemories, exportName, importMemories, readMemoryFile } from "./carry-memories";
 import { browserMemories } from "./device-memories";
 import { firstRemembered, recall, rememberFrom, repliesIn, windowOf, type MemoryCalls } from "./device-memory";
 import { findMemories, keywordScores } from "./find-memories";
@@ -314,5 +315,62 @@ describe("memories a person writes and corrects themselves", () => {
     expect(await browserMemories.sentIn("priya", "cnv_s")).toEqual({});
     await browserMemories.clear("adam");
     expect(await browserMemories.sentIn("adam", "cnv_s")).toEqual({});
+  });
+});
+
+describe("carrying memories to another device", () => {
+  beforeEach(async () => {
+    await browserMemories.clear("adam");
+    await browserMemories.clear("priya");
+  });
+  let next = 0;
+  const options = { now: () => new Date("2026-12-07T09:00:00.000Z"), id: () => `c${(next += 1)}` };
+
+  it("exports the sentences and what is known of them, with no vectors, and brings them back whole", async () => {
+    await rememberFrom(browserMemories, "adam", conversation("cnv_x", THREE), calls, { now: () => new Date("2026-12-06T12:00:00.000Z") });
+    await writeMemory(browserMemories, "adam", "The client is a ceramics brand called Kiln.", calls, { now: () => new Date("2026-12-06T13:00:00.000Z") });
+    const file = exportMemories(await browserMemories.list("adam"), new Date("2026-12-07T08:00:00.000Z"));
+    expect(file).toMatchObject({ livepeer_memories: 1, exported_at: "2026-12-07T08:00:00.000Z" });
+    expect(file.memories).toHaveLength(3);
+    expect(file.memories[0]).toEqual({ text: "The client is a ceramics brand called Kiln.", importance: 8, source: "written", created_at: "2026-12-06T13:00:00.000Z", conversation_id: null, character_slug: null });
+    expect(JSON.stringify(file)).not.toMatch(/vector|tokens|account|used_at/);
+    expect(exportName(new Date("2026-12-07T08:00:00.000Z"))).toBe("livepeer-memories-2026-12-07.json");
+
+    // Another person's browser opens the file: the same memories, findable there, under that person alone.
+    expect(await importMemories(browserMemories, "priya", JSON.stringify(file), calls, options)).toEqual({ added: 3, alreadyHere: 0 });
+    const there = await browserMemories.list("priya");
+    expect(there.map((memory) => [memory.text, memory.importance, memory.source, memory.created_at, memory.conversation_id])).toEqual((await browserMemories.list("adam")).map((memory) => [memory.text, memory.importance, memory.source, memory.created_at, memory.conversation_id]));
+    expect(there.every((memory) => memory.account === "priya" && memory.vector && memory.model === "sample-words-256" && memory.tokens.length > 0)).toBe(true);
+    // Opened a second time, nothing is added twice.
+    expect(await importMemories(browserMemories, "priya", JSON.stringify(file), calls, options)).toEqual({ added: 0, alreadyHere: 3 });
+    expect(await browserMemories.list("priya")).toHaveLength(3);
+  });
+
+  it("opens a file edited by hand, and passes over what has no words", () => {
+    const now = new Date("2026-12-07T09:00:00.000Z");
+    const read = readMemoryFile(JSON.stringify({ livepeer_memories: 1, memories: [{ text: "  Likes slow\ntracking shots. " }, { text: "x".repeat(400), importance: 42, source: "elsewhere", created_at: "not a date" }, { text: "   " }, "a string", null, { importance: 9 }, { text: "Dislikes lens flare.", importance: 6.4, source: "conversation", created_at: "2026-11-01T10:00:00Z", conversation_id: "cnv_1" }] }), now);
+    expect(read).toEqual([
+      { text: "Likes slow tracking shots.", importance: 5, source: "written", created_at: "2026-12-07T09:00:00.000Z", conversation_id: null, character_slug: null },
+      { text: "x".repeat(200), importance: 10, source: "written", created_at: "2026-12-07T09:00:00.000Z", conversation_id: null, character_slug: null },
+      { text: "Dislikes lens flare.", importance: 6, source: "conversation", created_at: "2026-11-01T10:00:00.000Z", conversation_id: "cnv_1", character_slug: null },
+    ]);
+  });
+
+  it("refuses a file that isn't an export, or is from a newer version, and changes nothing", async () => {
+    for (const contents of ["not json", "[]", "null", JSON.stringify({ memories: [] }), JSON.stringify({ livepeer_memories: 1, memories: "many" })]) expect(() => readMemoryFile(contents), contents).toThrow("That file isn’t a memory export.");
+    expect(() => readMemoryFile(JSON.stringify({ livepeer_memories: 2, memories: [] }))).toThrow(/newer version/);
+    await expect(importMemories(browserMemories, "adam", "not json", calls, options)).rejects.toBeInstanceOf(MemoryFileRefused);
+    expect(await browserMemories.list("adam")).toEqual([]);
+  });
+
+  it("keeps what it can't get a vector for, and stops asking once the instance declines", async () => {
+    const file = JSON.stringify({ livepeer_memories: 1, memories: Array.from({ length: 40 }, (_, index) => ({ text: `Project scene${index} needs prop${index} and lens${index}.` })) });
+    // The second batch is declined, as a person over their limit for the minute is.
+    const embed = vi.fn(async (texts: string[]) => (embed.mock.calls.length > 1 ? null : (await client.embedTexts(texts)).data));
+    expect((await importMemories(browserMemories, "adam", file, { embedTexts: embed }, options)).added).toBe(40);
+    expect(embed).toHaveBeenCalledTimes(2);
+    const kept = await browserMemories.list("adam");
+    expect(kept.filter((memory) => memory.vector)).toHaveLength(16);
+    expect(kept.filter((memory) => !memory.vector && memory.tokens.length > 0)).toHaveLength(24);
   });
 });
