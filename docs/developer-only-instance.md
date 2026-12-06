@@ -1,6 +1,6 @@
 # A developer console without the user app
 
-5 December 2026. A plan for approval. Nothing here is built.
+Approved on 5 December 2026, S1 to S14 as recommended. What is built is recorded at the end.
 
 Some operators will not build a consumer product. They want to offer an API to their own users, who sign
 in, make a key, read the docs, try a model and watch what they spend. This plan makes that possible, and
