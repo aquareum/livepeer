@@ -485,3 +485,37 @@ export const generations = pgTable(
   },
   (table) => [index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt), index("generations_job_id").on(table.jobId), index("generations_settle").on(table.settleAt), index("generations_given_back").on(table.userId, table.givenBackAt)],
 );
+
+/**
+ * A link that lets new people make an ordinary account on an instance that isn't open to everyone
+ * (`docs/developer-only-instance.md`, S10). One link admits up to `max_uses` people. Only the HMAC of its
+ * token is kept.
+ */
+export const personInvitations = pgTable(
+  "person_invitations",
+  {
+    id: text("id").primaryKey(),
+    /** What the operator called it, for their own reference. */
+    label: text("label").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    maxUses: integer("max_uses").notNull(),
+    /** How many people it has admitted. Never more than `max_uses`. */
+    used: integer("used").notNull().default(0),
+    invitedBy: text("invited_by"),
+    createdAt: time("created_at").notNull(),
+    expiresAt: time("expires_at").notNull(),
+    revokedAt: time("revoked_at"),
+  },
+  (table) => [uniqueIndex("person_invitations_token_hash").on(table.tokenHash), index("person_invitations_created_at").on(table.createdAt)],
+);
+
+/** Who came in through which link, by the provider's opaque id. No name and no email. */
+export const personInvitationJoins = pgTable(
+  "person_invitation_joins",
+  {
+    invitationId: text("invitation_id").notNull(),
+    userId: text("user_id").notNull(),
+    joinedAt: time("joined_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.invitationId, table.userId] }), index("person_invitation_joins_user").on(table.userId)],
+);

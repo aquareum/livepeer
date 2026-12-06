@@ -32,6 +32,13 @@ describe("surfaces", () => {
     expect(surfacePathServed("/setup", apiOnly)).toBe(false);
   });
 
+  it("opens an invitation for a new person wherever there is something to sign in to", () => {
+    expect(surfacePathServed("/invite/ivt_abc", all)).toBe(true);
+    expect(surfacePathServed("/invite/ivt_abc", headless)).toBe(true);
+    expect(surfacePathServed("/invite/ivt_abc", { ...apiOnly, app: true })).toBe(true);
+    expect(surfacePathServed("/invite/ivt_abc", apiOnly)).toBe(false);
+  });
+
   it("serves only the API and health check when that's all there is", () => {
     expect(surfacePathServed("/sign-in", apiOnly)).toBe(false);
     expect(surfacePathServed("/operator", apiOnly)).toBe(false);

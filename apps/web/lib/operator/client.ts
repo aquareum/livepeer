@@ -8,6 +8,7 @@ import type { Session } from "../auth/types";
 import { env } from "../env";
 import { generationStore } from "../generations";
 import { instance } from "../instance";
+import { personInvitations } from "../invitations";
 import { instanceMedia } from "../media";
 import { operators } from "../operators";
 import { configCapabilityStore } from "./settings";
@@ -96,5 +97,6 @@ async function build(readOnly: boolean): Promise<OperatorClient> {
     generations: generationStore() ?? undefined,
     media: instanceMedia,
     apiKeys: apiKeys() ?? undefined,
+    invitations: personInvitations(),
   });
 }

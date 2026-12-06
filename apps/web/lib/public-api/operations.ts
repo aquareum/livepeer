@@ -1,6 +1,7 @@
 import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
+import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
 
 import type { Moderation } from "../moderation/moderation";
@@ -98,6 +99,8 @@ export interface Context {
   namesOf: (ids: string[]) => Promise<Map<string, string>>;
   /** Deletes every API key a person made. */
   forgetApiKeys: (userId: string) => Promise<void>;
+  /** Forgets which invitation a person came through. */
+  forgetInvitation: (userId: string) => Promise<void>;
   /** This instance, as it describes itself to clients. */
   instance: InstanceDescription;
   /** The readable name of each capability on offer, as the interface shows it. */
@@ -796,6 +799,7 @@ export const OPERATIONS: Operation[] = [
       await context.moderation.forget(user.id);
       await context.forgetBuilderKey(user.id);
       await context.forgetApiKeys(user.id);
+      await context.forgetInvitation(user.id);
       return { deleted: true };
     },
   },
@@ -1111,6 +1115,52 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => {
       operator(context);
       if (!await context.team.revokeInvitation(revoker(context), str(input, "id"))) throw new ApiError(404, "Invitation not found, or no longer waiting");
+      return { deleted: true };
+    },
+  },
+  {
+    name: "operator_list_person_invitations",
+    description: "Operator: the links that let new people make an account while sign-up is by invitation or closed. Each has its name, how many people it has admitted out of how many, when it runs out, and who came through it by id. Nobody joins the team through one.",
+    method: "GET",
+    path: "/operator/invitations",
+    output: "PersonInvitation[]",
+    input: object({}),
+    operator: true,
+    run: async (context) => (await operator(context).listPersonInvitations()).data,
+  },
+  {
+    name: "operator_create_person_invitation",
+    description: "Operator: make a link that admits new people as ordinary users. Give it a name for your own reference, how many people it admits (1 to 500, 1 when left out) and when it runs out (seven days when left out, 90 at most). The link is in the answer and nowhere else afterwards. One link with a cap runs a closed beta.",
+    method: "POST",
+    path: "/operator/invitations",
+    output: "NewPersonInvitation",
+    input: object({ label: text("A name for your own reference, 1 to 60 characters"), max_uses: { type: "integer", minimum: 1, maximum: 500 }, expires_at: text("When it runs out, as an ISO 8601 time within the next 90 days") }, ["label"]),
+    operator: true,
+    needs: "invite_people",
+    run: async (context, input) => {
+      const client = operator(context);
+      try {
+        const made = await client.createPersonInvitation({ label: str(input, "label"), maxUses: input.max_uses === undefined ? undefined : Number(input.max_uses), expiresAt: typeof input.expires_at === "string" ? input.expires_at : undefined, by: context.account?.user.id ?? null });
+        await context.audit.write("change", revoker(context), { operation: "operator_create_person_invitation", target: made.data.id, detail: `${made.data.max_uses}` });
+        return made.data;
+      } catch (error) {
+        if (error instanceof PersonInvitationRefused) throw new ApiError(400, error.message);
+        throw error;
+      }
+    },
+  },
+  {
+    name: "operator_revoke_person_invitation",
+    description: "Operator: withdraw a link for new people. It stops at once. People who already came through it keep their accounts.",
+    method: "DELETE",
+    path: "/operator/invitations/{id}",
+    output: "Deleted",
+    input: object({ id: text("Invitation id, from operator_list_person_invitations") }, ["id"]),
+    operator: true,
+    needs: "invite_people",
+    run: async (context, input) => {
+      if (!(await operator(context).revokePersonInvitation(str(input, "id"))).data) throw new ApiError(404, "Invitation not found, or already withdrawn");
+      await context.audit.write("change", revoker(context), { operation: "operator_revoke_person_invitation", target: str(input, "id"), detail: "revoked" });
       return { deleted: true };
     },
   },

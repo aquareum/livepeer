@@ -10,6 +10,7 @@
     "./workspaces": "./src/workspaces.ts",
     "./characters": "./src/characters.ts",
     "./preferences": "./src/preferences.ts",
+    "./person-invitations": "./src/person-invitations.ts",
     "./media": "./src/media.ts",
     "./generation-inputs": "./src/generation-inputs.ts"
   },

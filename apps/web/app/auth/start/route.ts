@@ -10,6 +10,7 @@ import type { SignInMethod } from "@/lib/auth/types";
 import { signInMethods } from "@/lib/auth/methods";
 import { nativeStart, type NativeFlow } from "@/lib/devices/flow";
 import { invitationIn } from "@/lib/operators/links";
+import { personInvitationIn } from "@livepeer/api-client/person-invitations";
 import { publicOrigin } from "@/lib/public-api/instance";
 
 function safeNext(value: string | null): string {
@@ -60,12 +61,14 @@ export async function GET(request: NextRequest) {
   const response = NextResponse.redirect(new URL(target, origin));
   const next = safeNext(params.get("next"));
   const invitation = invitationIn(next);
-  const flow: { state: string; codeVerifier: string; next: string; invitation?: string; native?: NativeFlow } = {
+  const personInvitation = personInvitationIn(next);
+  const flow: { state: string; codeVerifier: string; next: string; invitation?: string; personInvitation?: string; native?: NativeFlow } = {
     state,
     codeVerifier,
     next,
     // A sign-in that began on an invitation's page carries it, so a closed instance lets its person in.
     ...(invitation ? { invitation } : {}),
+    ...(personInvitation ? { personInvitation } : {}),
     ...(native ? { native: native.flow } : {}),
   };
   response.cookies.set(FLOW_COOKIE, seal(flow, sessionSecret()), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 600 });

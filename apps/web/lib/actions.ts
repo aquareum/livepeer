@@ -42,6 +42,7 @@ import { api } from "./api";
 import { clearSession, getSession, writeSession } from "./auth/session";
 import { adultContent, charactersEnabled } from "./content";
 import { forgetApiKeys } from "./api-keys";
+import { personInvitations } from "./invitations";
 import { forgetBuilderKey } from "./builder-keys";
 import { devices } from "./devices";
 import { moderation } from "./moderation";
@@ -207,6 +208,7 @@ export async function deleteAccountAction(): Promise<void> {
   await moderation().forget(session.userId);
   await forgetBuilderKey(session.userId);
   await forgetApiKeys(session.userId);
+  await personInvitations().forget(session.userId);
   await clearSession();
   redirect("/");
 }

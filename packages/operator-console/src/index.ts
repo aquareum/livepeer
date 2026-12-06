@@ -15,6 +15,7 @@ export { CapabilitiesView, type CapabilitiesViewProps, type CapabilityRow } from
 export { ComputeView, type ComputeViewProps } from "./views/compute";
 export { SettingsView, type InstanceSettings, type SettingsViewProps } from "./views/settings";
 export { KeysView, type KeysViewProps } from "./views/keys";
+export { joinedOf, usePeopleInvitations, type InvitationsChanged, type PeopleInvitationsProps, type PersonInvitationRow } from "./views/people-invitations";
 export { PeopleKeys, type PeopleKeysProps, type PersonKeyRow } from "./views/people-keys";
 export { ReportsView, type ReportsViewProps } from "./views/reports";
 export { type OperatorPhonesProps } from "./views/operator-phones";

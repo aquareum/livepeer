@@ -19,6 +19,8 @@ interface Flow {
   next: string;
   /** An invitation to the team the sign-in began from, which lets a new person into a closed instance. */
   invitation?: string;
+  /** A link for new people the sign-in began from, which lets one in while it has room. */
+  personInvitation?: string;
   native?: NativeFlow;
 }
 
@@ -69,7 +71,7 @@ export async function GET(request: NextRequest) {
   // An instance that isn't taking new accounts makes no session for someone it has never seen.
   let allowed;
   try {
-    allowed = await admitted(identity, standing, flow.invitation ?? null);
+    allowed = await admitted(identity, standing, flow.invitation ?? null, flow.personInvitation ?? null);
   } catch {
     return fail("failed");
   }
@@ -101,7 +103,8 @@ export async function GET(request: NextRequest) {
     return finish(returnToApp(callback, { code: handoff, state: flow.native.state }));
   }
 
-  const destination = identity.role === "operator" || !flow.next.startsWith("/operator") ? flow.next : "/";
+  // Someone who came through a link for new people has used it: they go to the front door, not back to the link.
+  const destination = flow.personInvitation ? "/" : identity.role === "operator" || !flow.next.startsWith("/operator") ? flow.next : "/";
   const response = NextResponse.redirect(new URL(destination, origin));
   // Their own engine key, made for them the first time: what they run is paid for from their own budget.
   const builderKey = await builderKeyFor(identity);

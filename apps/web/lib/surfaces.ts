@@ -1,3 +1,5 @@
+import { INVITE_PATH } from "@livepeer/api-client/person-invitations";
+
 import { JOIN_PATH, SETUP_PATH } from "./operators/links";
 
 /** The surfaces an instance can serve, as the instance config sets them. */
@@ -30,6 +32,8 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   if (pathname.startsWith("/api/")) return true;
   if (pathname === "/auth/start" || pathname === "/auth/callback") return surfaces.app || surfaces.console || phones;
   if (isAuthPath(pathname)) return surfaces.app || surfaces.console;
+  // A link for new people opens wherever they could then sign in.
+  if (pathname.startsWith(INVITE_PATH)) return surfaces.app || surfaces.console;
   // An invitation to the team that runs the instance opens wherever there is a console to join.
   if (pathname.startsWith(JOIN_PATH)) return surfaces.console;
   // Where the first owner claims an instance nobody runs yet.

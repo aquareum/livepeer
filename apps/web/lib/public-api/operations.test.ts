@@ -1,4 +1,4 @@
-import { MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
+import { MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, createPersonInvitations, memoryPersonInvitationStore, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 import { describe, expect, it, vi } from "vitest";
@@ -51,8 +51,9 @@ const audit = auditLog(testAudit());
 const alerts: AlertsAccess = { offered: async () => true, accepts: () => true, reportFiled: vi.fn(), phoneAdded: vi.fn(), test: async () => "sent" };
 const holdApiKeys = vi.fn(async () => {});
 const forgetApiKeys = vi.fn(async () => {});
+const forgetInvitation = vi.fn(async () => {});
 const holdCharacters = vi.fn(async () => {});
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -176,6 +177,32 @@ describe("public API operations", () => {
 
     // Someone who isn't an operator is still turned away by the operation, not by a role they don't have.
     await expect(runOperation(OPERATIONS.find((operation) => operation.name === "operator_create_grant")!, base, { label: "x", amount_usd: 1 }, null)).rejects.toMatchObject({ status: 403, code: undefined });
+  });
+
+  it("invites new people: a member makes a link with a cap, lists it and withdraws it, each written down, and a viewer only reads", async () => {
+    const sam: Account = { user: { id: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test" }, role: "operator", deviceId: null };
+    const inviting = createOperatorClient({ provider, env: { MOCK_ONLY: "1" }, pricing: { creditsPerUsd: 100, default: 1.3 }, invitations: createPersonInvitations({ store: memoryPersonInvitationStore(), hash: (token) => `hashed:${token}` }) });
+    const run = (role: OperatorRole, name: string, input: Record<string, unknown> = {}) => runOperation(OPERATIONS.find((operation) => operation.name === name)!, { ...base, ...seat(role), operator: inviting, account: sam }, input, null);
+    const refused = { status: 403, code: "role" };
+
+    const made = (await run("member", "operator_create_person_invitation", { label: "December beta", max_uses: 50 })) as { id: string; path: string };
+    expect(made).toMatchObject({ label: "December beta", max_uses: 50, used: 0, status: "waiting", invited_by: "usr_demo_sam" });
+    expect(made.path).toMatch(/^\/invite\/ivt_/);
+    expect((await audit.list(1))[0]).toMatchObject({ event: "change", user_id: "usr_demo_sam", operation: "operator_create_person_invitation", target: made.id, detail: "50" });
+    await expect(run("member", "operator_create_person_invitation", { label: "Too many", max_uses: 501 })).rejects.toMatchObject({ status: 400 });
+    await expect(run("member", "operator_create_person_invitation", { label: "Too late", expires_at: "2031-01-01T00:00:00Z" })).rejects.toMatchObject({ status: 400 });
+    await expect(run("viewer", "operator_create_person_invitation", { label: "Mine" })).rejects.toMatchObject(refused);
+
+    // Everyone on the team sees the list; the link itself is never in it.
+    const listed = await run("viewer", "operator_list_person_invitations");
+    expect(listed).toMatchObject([{ id: made.id, label: "December beta" }]);
+    expect(JSON.stringify(listed)).not.toContain(made.path);
+
+    await expect(run("viewer", "operator_revoke_person_invitation", { id: made.id })).rejects.toMatchObject(refused);
+    expect(await run("member", "operator_revoke_person_invitation", { id: made.id })).toEqual({ deleted: true });
+    expect((await audit.list(1))[0]).toMatchObject({ operation: "operator_revoke_person_invitation", target: made.id });
+    await expect(run("member", "operator_revoke_person_invitation", { id: made.id })).rejects.toMatchObject({ status: 404 });
+    expect(await run("owner", "operator_list_person_invitations")).toMatchObject([{ status: "revoked" }]);
   });
 
   it("runs the team: invite, add, change a role and remove, each written down, and only an owner may", async () => {
@@ -552,6 +579,7 @@ describe("public API operations", () => {
     expect(devices.revokeAll).toHaveBeenCalledWith(adam.user.id);
     // The keys they made go with the account.
     expect(forgetApiKeys).toHaveBeenCalledWith(adam.user.id);
+    expect(forgetInvitation).toHaveBeenCalledWith(adam.user.id);
     expect((await desk.visible(adam.user.id))({ slug: "juno-live", author: "relay-club", mine: false } as never)).toBe(true);
     expect(await provider.identity.getUser(adam.user.id)).toBeNull();
   });

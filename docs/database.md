@@ -159,6 +159,8 @@ provider's opaque ids.
 | `api_keys` | `id`, `user_id`, `workspace_id` null, `label`, `prefix` (the key's first characters, to show), `token_hash`, `created_at`, `last_used_at` null, `revoked_at` null, `revoked_by` null (`owner`, `operator`), `held_at` null (set while the person is suspended) | PK `id`; unique `token_hash`; (`user_id`, `created_at`); `created_at`. An API key someone made on the Developers page (`docs/api-keys.md`, migration `0014_api_keys`). The key itself is never kept |
 | `operators` | `user_id`, `role` (`owner`, `member`, `viewer`), `source` (`grant`, `claim`), `identity_sealed`, `granted_by` null, `invitation_id` null, `created_at` | PK `user_id` |
 | `operator_invitations` | `id`, `role`, `token_hash` null (null for a link signed by the command line, recorded when used), `invited_by` null, `created_at`, `expires_at`, `revoked_at` null, `accepted_by` null, `accepted_at` null | PK `id`; unique `token_hash` |
+| `person_invitations` | `id`, `label` (the operator's own name for it), `token_hash`, `max_uses`, `used`, `invited_by` null, `created_at`, `expires_at`, `revoked_at` null | PK `id`; unique `token_hash`. Links for new people (`docs/developer-only-instance.md`, S10, migration `0019_person_invitations`) |
+| `person_invitation_joins` | `invitation_id`, `user_id`, `joined_at` | PK (`invitation_id`, `user_id`); index on `user_id`. Who came through a link, by id only. Deleted with the account, while the place they took stays counted |
 
 An invitation holds no name or address. Accepting is one `UPDATE … RETURNING`, so a link works once even if
 two people open it together; changing or removing an owner locks the owner rows, so the last one can't go.
