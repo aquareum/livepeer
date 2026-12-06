@@ -2,6 +2,7 @@ import "server-only";
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 
 import type { Embedder } from "@livepeer/api-client";
 import { MemoryLimited } from "@livepeer/api-client/memory";
@@ -12,45 +13,72 @@ import { tokenize, vocabularyFrom } from "./tokenizer";
 
 /**
  * Vectors made by the instance itself (`docs/memory.md`, section 6a): a small sentence model run as WebAssembly
- * inside this process, with no GPU and no call to anyone. Loaded the first time a vector is asked for and kept.
- * Nothing it reads is stored or logged.
+ * in a thread of this process, with no GPU and no call to anyone. Started the first time a vector is asked for
+ * and kept. Nothing it reads is stored or logged.
  */
 type Embed = (texts: ReadonlyArray<string>) => Promise<number[][]>;
+type Answer = { ready: true } | { id: number; vector: Float32Array } | { id: number; error: string };
+
+const here = (file: string) => readFile(file).then(() => true, () => false);
 
 /** Where the model's files are: the folder named in the environment, the image's, or the one development fetches into. */
 async function modelFolder(): Promise<string | null> {
   const named = env("EMBEDDING_MODEL_DIR");
-  const places = [...(named ? [named] : []), path.join(process.cwd(), "models", EMBEDDING_MODEL.folder), path.join(process.cwd(), "apps/web/models", EMBEDDING_MODEL.folder)];
-  for (const place of places) if (await readFile(path.join(place, "tokenizer.json")).then(() => true, () => false)) return place;
+  // The bundler is told to leave these paths alone, here and below: followed, they pull whole folders into the build.
+  const root = /* turbopackIgnore: true */ process.cwd();
+  const places = [...(named ? [named] : []), path.join(/* turbopackIgnore: true */ root, "models", EMBEDDING_MODEL.folder), path.join(/* turbopackIgnore: true */ root, "apps/web/models", EMBEDDING_MODEL.folder)];
+  for (const place of places) if (await here(path.join(place, "tokenizer.json"))) return place;
   return null;
+}
+
+/** The thread's own file. It is started by path, so it sits beside the app and not inside its bundle. */
+async function workerFile(): Promise<string> {
+  const root = /* turbopackIgnore: true */ process.cwd();
+  for (const place of [path.join(/* turbopackIgnore: true */ root, "lib/embeddings/worker.mjs"), path.join(/* turbopackIgnore: true */ root, "apps/web/lib/embeddings/worker.mjs")]) if (await here(place)) return place;
+  throw new Error("The embedding model's thread has no file to start from.");
 }
 
 async function load(): Promise<Embed | null> {
   const folder = await modelFolder();
   // An instance without the model's files makes no vectors, and devices search by keyword.
   if (!folder) return null;
-  const ort = await import("onnxruntime-web");
-  ort.env.wasm.numThreads = 1;
   const vocabulary = vocabularyFrom(JSON.parse(await readFile(path.join(folder, "tokenizer.json"), "utf8")));
-  const session = await ort.InferenceSession.create(await readFile(path.join(folder, "onnx/model_quantized.onnx")), { executionProviders: ["wasm"] });
-  return async (texts) => {
-    const vectors: number[][] = [];
-    // One text at a time: a run is a few milliseconds, and the server answers other requests between them.
-    for (const text of texts) {
-      const ids = tokenize(text, vocabulary, EMBEDDING_MODEL.maxTokens);
-      const tensor = (values: number[]) => new ort.Tensor("int64", BigInt64Array.from(values, BigInt), [1, ids.length]);
-      const answer = await session.run({ input_ids: tensor(ids), attention_mask: tensor(ids.map(() => 1)), token_type_ids: tensor(ids.map(() => 0)) });
-      const hidden = answer.last_hidden_state;
-      if (!hidden || hidden.dims[2] !== EMBEDDING_MODEL.dimensions) throw new Error("The embedding model answered in a shape other than its own.");
-      // The sentence's vector is the mean of its tokens'. The API client scales it to unit length.
-      const values = hidden.data as Float32Array;
-      const vector = new Array<number>(EMBEDDING_MODEL.dimensions).fill(0);
-      for (let token = 0; token < ids.length; token += 1) for (let place = 0; place < vector.length; place += 1) vector[place] = (vector[place] ?? 0) + (values[token * vector.length + place] ?? 0);
-      vectors.push(vector);
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    return vectors;
-  };
+  // Built this way and not with `new Worker(file)`, which the bundler follows into every file under the app.
+  const worker: Worker = Reflect.construct(Worker, [await workerFile(), { workerData: { model: path.join(folder, "onnx/model_quantized.onnx"), dimensions: EMBEDDING_MODEL.dimensions } }]);
+  // The thread doesn't keep the process alive by itself.
+  worker.unref();
+  const waiting = new Map<number, { resolve: (vector: number[]) => void; reject: (cause: Error) => void }>();
+  let asked = 0;
+  await new Promise<void>((resolve, reject) => {
+    const stopped = (cause: Error) => {
+      // A thread that stops answers nobody: whoever is waiting is told, and the next request starts another.
+      loading = null;
+      for (const one of waiting.values()) one.reject(cause);
+      waiting.clear();
+      reject(cause);
+    };
+    worker.on("error", stopped);
+    worker.on("exit", () => stopped(new Error("The embedding model's thread stopped.")));
+    worker.on("message", (answer: Answer) => {
+      if ("ready" in answer) return resolve();
+      const one = waiting.get(answer.id);
+      waiting.delete(answer.id);
+      if ("error" in answer) one?.reject(new Error(answer.error));
+      else one?.resolve(Array.from(answer.vector));
+    });
+  });
+  // Texts are run one after another in the thread, in the order they were asked for.
+  return (texts) =>
+    Promise.all(
+      texts.map(
+        (text) =>
+          new Promise<number[]>((resolve, reject) => {
+            asked += 1;
+            waiting.set(asked, { resolve, reject });
+            worker.postMessage({ id: asked, ids: tokenize(text, vocabulary, EMBEDDING_MODEL.maxTokens) });
+          }),
+      ),
+    );
 }
 
 let loading: Promise<Embed | null> | null = null;

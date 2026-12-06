@@ -234,8 +234,10 @@ floor of 0.25 comes from. Two texts that say the same thing score 0.98 and two t
 0.69, so the 0.9 that decides a memory replaces another holds. "Another one like last time" scores 0.18
 against everything, which is the case standing memories are for.
 
-**How it runs.** As WebAssembly inside the web app's process (`onnxruntime-web`), with the model's own
-tokenizer written out in `apps/web/lib/embeddings/tokenizer.ts`. The native runtime was tried first and
+**How it runs.** As WebAssembly (`onnxruntime-web`) in a worker thread of the web app's process, so the
+thread that answers requests is never held up by it. Fifty texts sent at once took 0.8 seconds in the image
+and the main thread's longest stall in that time was 5 ms. The model's own tokenizer is written out in
+`apps/web/lib/embeddings/tokenizer.ts`. The native runtime was tried first and
 does not load on the image's Alpine Linux. A vector takes 10 to 18 ms and the model loads in under half a
 second, the first time a vector is asked for. The vectors match the reference runtime's.
 
@@ -423,7 +425,9 @@ Not verified.
 ### Slice 2a, vectors made by the instance (6 December 2026, same branch)
 
 - `apps/web/lib/embeddings/` holds the model's name, source and checksums (`model.ts`), its tokenizer
-  (`tokenizer.ts`) and the embedder with its limit (`index.ts`). `apps/web/lib/api.ts` hands the embedder to
+  (`tokenizer.ts`), the thread the model runs in (`worker.mjs`) and the embedder with its limit (`index.ts`).
+  The thread's file is started by its path and is not bundled, so `next.config.ts` names it and the runtime
+  it imports for the standalone output. A thread that stops is started again at the next request. `apps/web/lib/api.ts` hands the embedder to
   the API client as an option, so the client still knows nothing about a model file.
 - `pnpm embeddings:fetch` fetches the two files and checks them. The Dockerfile runs it at build and the
   image carries the model in `apps/web/models`. CI fetches it too, cached, so the tests run on the real model.
@@ -442,8 +446,8 @@ Checked.
   among them, and the vectors match the reference runtime's to three places.
 - With the real model, four messages each find a memory they share no keyword with, and four unrelated
   messages stay under the floor.
-- The Docker image was built and the model run inside it as the app's user. It gave the reference vector.
-  The server bundle loads the runtime by the same path.
+- The Docker image was built and the thread started inside it as the app's user, from the file and runtime
+  the image carries. It gave the reference vector.
 
 Not verified.
 
