@@ -147,7 +147,7 @@ the instance config, the other is derived.
 | `list_agent_model_menu` | derived from `listAgentModels` | The agent's model menu, one row per model, by `agentModelEntries` in the same file | none |
 | `get_chat_availability` | derived from `listAgentModels` and `listOfferings` | Whether the agent has a language model to answer with, by `chatUnavailable` in `apps/web/lib/catalogue.ts`, the rule the web's composer uses. Always available on a mock instance, whose agent answers by itself | none |
 | `list_studio_mediums` | derived from `listOfferings` | The studio's mediums and modes, by `describeStudio` in `packages/user-app/src/studio/mediums.ts`: each mode's capability, whether it is on offer and whether it needs an input. Modes the operator withdrew (switched off, or not placed in the studio) are left out, and a medium with none left is too | none |
-| `get_privacy` | derived from the instance config (`privacy.retainChats`) | Who can see a job, by `describePrivacy` in `packages/user-app/src/settings/privacy-tiers.ts`, the words Settings ▸ Privacy uses on the web | none |
+| `get_privacy` | derived from the instance config (`privacy.retainChats`) | Who can see a job, by `describePrivacy` in `packages/user-app/src/settings/privacy-tiers.ts`. Settings ▸ Privacy on the web draws the same account as a table, from `privacyAccount` beside it | none |
 | `quote_generation` | live (`quoteGeneration`) | What one result of a draft costs, whether that is an estimate and whether the balance covers it | none, or the person's own |
 
 Every `GET` answers with a weak `ETag` and `Cache-Control: private, no-cache`; a client that sends it back

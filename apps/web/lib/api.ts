@@ -75,7 +75,7 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     background: keepAlive,
     // Kept in the instance's database; for an hour after the last message unless the operator keeps chats.
     ...(conversations ? { conversations } : {}),
-    keepConversations: config.privacy?.retainChats ?? false,
+    keepConversations: config.privacy?.retainChats ?? true,
     describeApps: async (apps) => (await describeApps(apps)).data,
     describeProfile,
     ...(generations ? { generations } : {}),

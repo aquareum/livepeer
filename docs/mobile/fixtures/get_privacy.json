@@ -2,32 +2,32 @@
     "retains_chats": false,
     "tiers": [
         {
-            "name": "Default, on any instance",
+            "name": "On this instance",
             "status": null,
-            "summary": "How a job is handled unless you choose otherwise.",
-            "instance_sees": "Processes your prompt to send the job, but doesn't keep prompts or outputs on its servers. It knows who you are, because you're signed in.",
-            "compute_sees": "Sees the content of the one job it runs. It doesn't see who sent it or anything else you've done; identity is stripped before the job leaves the instance."
+            "summary": "How every job you send here is handled.",
+            "instance_sees": "Knows who you are, because you're signed in. Reads your prompt to send the job. Holds a conversation until an hour after your last message. After that it is kept on your device only. Keeps what you make and upload in your library, with the prompts you used, until you delete them.",
+            "compute_sees": "Sees the content of the one job it runs. Doesn't see who sent it. Your identity is removed before the job leaves this instance. Doesn't see anything else you've done. GPU operators are independent and not bound by a no-retention agreement, so treat a job's content as visible to the one that runs it."
         },
         {
-            "name": "Self-hosted instance",
+            "name": "Your own instance",
             "status": null,
-            "summary": "You run the app yourself, so no outside app provider is involved.",
-            "instance_sees": "That's you. Nobody else operates the app or can see what passes through it.",
-            "compute_sees": "Same as the default: the content of the single job it runs, with no identity attached. Jobs still run on the network unless you route them elsewhere."
+            "summary": "Run this software yourself and you are its operator.",
+            "instance_sees": "Only you. Nobody else runs the instance or sees what passes through it.",
+            "compute_sees": "The same as on this instance. The content of the one job it runs, with no identity attached."
         },
         {
             "name": "Verified compute",
             "status": "Planned, not available",
-            "summary": "Jobs would go only to compute operators running attested secure hardware.",
-            "instance_sees": "Same as the default.",
-            "compute_sees": "Would not be able to see content, because the job runs inside hardware that proves what it's running. This doesn't exist yet."
+            "summary": "Secure hardware that whoever runs the GPU can't see into.",
+            "instance_sees": "The same as on this instance.",
+            "compute_sees": "Nothing of the content, because the job would run inside hardware that proves what it is running."
         },
         {
             "name": "Your own compute",
             "status": "Advanced",
-            "summary": "A self-hosted instance routed only to GPUs you run.",
-            "instance_sees": "You.",
-            "compute_sees": "You. Nobody outside your organisation sees anything."
+            "summary": "Your own instance on your own GPUs. Nobody else sees anything.",
+            "instance_sees": "Only you.",
+            "compute_sees": "Only you, because the GPUs are yours."
         }
     ]
 }

@@ -298,7 +298,7 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
                   <Chip key={option.value} selected={value.signUp === option.value} aria-pressed={value.signUp === option.value} onClick={() => set({ signUp: option.value })}>{option.label}</Chip>
                 ))}
               </Line>
-              <Line label="Keep prompts and outputs on this server" hint="Off, conversations are kept on people's devices and this server forgets each one an hour after its last message. On, they're kept here until deleted, and people see them on every device. The users' Privacy page says which.">
+              <Line label="Keep prompts and outputs on this server" hint="On, conversations are kept here until deleted, and people see them on every device. Off, they're kept on people's devices and this server forgets each one an hour after its last message. The users' Privacy page says which.">
                 <Switch checked={value.retainChats} onCheckedChange={(retainChats) => set({ retainChats })} aria-label="Keep prompts and outputs" />
               </Line>
             </div>

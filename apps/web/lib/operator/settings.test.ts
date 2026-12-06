@@ -16,7 +16,7 @@ import { postgresSettingsStore, settingsStore } from "./settings-store";
 
 const dir = mkdtempSync(path.join(tmpdir(), "livepeer-settings-"));
 const file = path.join(dir, "instance.config.json");
-const deployed = JSON.stringify({ name: "Northlight", domain: "video.example.test", surfaces: { app: true, console: true, api: true, mcp: false }, auth: { provider: "mock", signUp: "invite" }, theme: { dark: { primary: "oklch(0.9 0 0)" } } });
+const deployed = JSON.stringify({ name: "Northlight", domain: "video.example.test", surfaces: { app: true, console: true, api: true, mcp: false }, auth: { provider: "mock", signUp: "invite" }, privacy: { retainChats: false }, theme: { dark: { primary: "oklch(0.9 0 0)" } } });
 
 useTestDatabase();
 
@@ -162,6 +162,15 @@ describe("the settings store", () => {
   });
 });
 
+describe("keeping conversations by default", () => {
+  it("keeps them where the config doesn't say, and in both presets", () => {
+    const { privacy: _unsaid, ...silent } = preset("full");
+    expect(settingsOf(silent).retainChats).toBe(true);
+    expect(preset("full").privacy?.retainChats).toBe(true);
+    expect(preset("headless").privacy?.retainChats).toBe(true);
+  });
+});
+
 describe("switching off keeping conversations", () => {
   const conversation = (id: string, updatedAt: number) => ({ id, title: id, updatedAt, owner: { userId: "usr_adam", workspace: null }, messages: [], turns: {}, asked: null });
 
@@ -186,7 +195,7 @@ describe("switching off keeping conversations", () => {
 
   it("refuses a reset that would stop keeping them, unless confirmed", async () => {
     const { settings } = await currentSettings();
-    // The deployed config keeps nothing, so forgetting what was saved stops keeping.
+    // The deployed config says it keeps nothing, so forgetting what was saved stops keeping.
     await saveSettings({ ...settings, retainChats: true });
     await expect(resetSettings("settings")).rejects.toThrow(UNCONFIRMED_FORGETTING);
     expect((await instance()).privacy?.retainChats).toBe(true);

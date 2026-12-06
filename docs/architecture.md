@@ -90,8 +90,9 @@ reads), admin token (operator writes and sign-up provisioning). All server-side.
 
 **Where conversations are kept.** The instance's database holds each conversation as one row (`conversations`,
 `apps/web/lib/conversations`), whole, as the API client shapes it. Whether it keeps them is the operator's
-`privacy.retainChats` (Settings, "Keep prompts and outputs on this server"). Off, the default: a conversation is
-kept for an hour after its last message, so a turn can finish on any server instance and a follow-up shortly after
+`privacy.retainChats` (Settings, "Keep prompts and outputs on this server"). On, the default since 2026-12-06:
+conversations stay in the database until the person deletes them, and the users' Privacy page says so. Off: a
+conversation is kept for an hour after its last message, so a turn can finish on any server instance and a follow-up shortly after
 works, and the person's browser keeps the rest in IndexedDB. Each message carries the recent history, and the
 instance brings a conversation it has forgotten back from it, under the same id; one that belongs to someone else
 never is. The page reads the device's copy before showing a conversation and keeps it for finished turns, since an

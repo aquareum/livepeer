@@ -35,7 +35,7 @@
     "adultContent": false
   },
   "privacy": {
-    "retainChats": false
+    "retainChats": true
   },
   "home": {
     "backgroundImage": "/home/aurora.webp",

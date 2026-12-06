@@ -11,5 +11,5 @@
   "payments": { "provider": "mock" },
   "pricing": { "creditsPerUsd": 100, "markup": { "default": 1.3 } },
   "content": { "characters": false, "adultContent": false },
-  "privacy": { "retainChats": false }
+  "privacy": { "retainChats": true }
 }
