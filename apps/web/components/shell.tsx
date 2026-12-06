@@ -19,6 +19,7 @@ function Link({ href, ...props }: LinkProps) {
 export function Shell({
   brand,
   appAvailable,
+  phonesAvailable,
   characters,
   recents,
   deviceAccount,
@@ -32,6 +33,8 @@ export function Shell({
   brand: Brand;
   /** Whether the instance has the user app. Without it the shell holds the developer console and nothing of the app's. */
   appAvailable: boolean;
+  /** Whether the instance serves the app on phones, which is when Settings lists the phones signed in. */
+  phonesAvailable: boolean;
   characters: boolean;
   recents: ConversationSummary[];
   /** Whose conversations kept on this device to list beside the instance's. Null for a guest. */
@@ -63,7 +66,7 @@ export function Shell({
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}
-      features={{ app: appAvailable, characters, developers: developerTabs.length > 0 }}
+      features={{ app: appAvailable, characters, developers: developerTabs.length > 0, phones: phonesAvailable }}
       developerTabs={developerTabs}
       account={account}
       switching={accounts ? { accounts, switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
