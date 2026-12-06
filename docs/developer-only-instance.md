@@ -501,6 +501,45 @@ Not checked.
 - Leaving the team by hand. The redirect is covered by a unit test of where it leads.
 - The live instance, which has the app.
 
+### Slice 4, the setup flag and the docs (5 December 2026, branch `feat/setup-sign-up`, not yet merged)
+
+What it is. `./livepeer setup --sign-up open|invite|closed` writes `auth.signUp` on a new config or an
+existing one, says `sign_up` in its JSON output and refuses any other value before writing anything.
+`doctor` has a "developer console" row in section 9's words, and a "new accounts" row marked `warn` when
+sign-up is open and a new account is given credit. The warning never fails the checks, since an open
+instance that gives credit is a choice and not a fault. The bundle's own sign-in page links to
+`/developers` on an instance with no app while sign-up is open, and to nothing while it is not.
+
+Three things differ from the plan.
+
+- `/api/health` now says `sign_up`. The console's Settings page is saved over the config file, so the file
+  alone can be out of date. `doctor` asks the running app first, and when the two disagree it says which
+  is in force. With the app down it reads the file.
+- `setup --sign-up` on an instance whose Settings page has been saved changes the file and not what is in
+  force. `doctor` says so, and the runbook tells the agent to change it in the console then.
+- The Keycloak page's link reads "read the docs without an account" when it leads to `/developers`, to
+  match the app's own sign-in page. The plan gave it an address only.
+
+Left as it was. The Railway deploy (`.railway/railway.ts`) always points that link at the app. The one
+Railway instance has the app, so it is right today. A headless instance on Railway would need the same
+rule there.
+
+Checked.
+
+- CLI tests for the flag on a new and an existing config, with `--identity`, a wrong value, and the link's
+  address in each case. A config test that `headless` ships closed and `full` open. The whole suite and
+  typecheck pass.
+- By hand on a headless mock instance. `setup --preset headless --sign-up open --mock-only`, then `doctor`
+  with the app down and with it running, then `--sign-up closed` and `doctor` again. Each row read as
+  section 9 has it.
+
+Not checked.
+
+- The warning row. It needs an instance that gives new accounts credit, which a mock instance never does.
+  The condition is three lines in `doctor` and was read, not run.
+- The Keycloak page with the new link, which needs the identity image rebuilt. Its typecheck passes.
+- The line `doctor` adds when the Settings page and the file disagree, for the same reason as the first.
+
 ## Sources
 
 This repo at `85d99c2`. `packages/config/schema/instance.schema.json`, `presets/`, `src/presets.ts`,

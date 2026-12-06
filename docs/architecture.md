@@ -52,7 +52,9 @@ privacy { retainChats: boolean }
 ```
 
 Presets: `full` (all surfaces) and `headless` (console + api + mcp, no user app; the console can be switched off). Capability rules are
-independent of presets.
+independent of presets. With no user app the developer console (`/developers`, where people make keys) is
+still served while the API or MCP is on, and `auth.signUp` says who it is for. `full` ships with sign-up
+`open` and `headless` with `closed` (`docs/developer-only-instance.md`).
 
 ## Capability → surface mapping (`packages/config`)
 
@@ -362,9 +364,12 @@ change that breaks one needs a reason written down.
 `deploy/compose.yaml` references published images by `${REGISTRY}/${ORG}/...` tags read from
 `release.config.json`: app, engine (pinned ref), Clearinghouse Batteries, node remote signer, discovery. It
 also runs the instance's own Postgres and object storage (Garage), each prepared by a one-shot service.
-`livepeer setup --preset full|headless [--config file] [--json]` writes `.env` (generated secrets),
-`instance.config.json` and starts the bundle; it is idempotent. `livepeer doctor` checks engine, provider,
-config and keys, with exit codes. `livepeer upgrade` moves app and engine pins together. Because the engine
+`livepeer setup --preset full|headless [--sign-up open|invite|closed] [--config file] [--json]` writes `.env`
+(generated secrets), `instance.config.json` and starts the bundle; it is idempotent. `--sign-up` writes
+`auth.signUp` on a new or an existing config, and its JSON output says `sign_up`. `livepeer doctor` checks
+engine, provider, config and keys, with exit codes. It also says whether the developer console is served and
+who can reach it, asking the running app (`sign_up` in `/api/health`) since the console's Settings page can
+change it, and warns when sign-up is open and a new account is given credit. `livepeer upgrade` moves app and engine pins together. Because the engine
 and Batteries publish no images today (engine request R6), the bundle builds them from pinned Git contexts
 until they do, and mock-only mode needs neither. The app keeps its own state in the bundle's Postgres and
 files in object storage (`docs/database.md`, `docs/media-storage.md`).

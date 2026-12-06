@@ -25,6 +25,8 @@ export default function Login({ kcContext, i18n }: PageProps<Extract<KcContext, 
   const name = instanceName(kcContext);
   // The way back for someone who only wanted a look: an address of the instance's own, or nothing.
   const browse = /^https?:\/\//.test(kcContext.properties.IDENTITY_BROWSE_URL) ? kcContext.properties.IDENTITY_BROWSE_URL : "";
+  // An instance without the user app has only its developer pages to show.
+  const docsOnly = browse.endsWith("/developers");
 
   useScript({ webAuthnButtonId: PASSKEY_BUTTON, kcContext, i18n });
   useEffect(() => {
@@ -50,7 +52,7 @@ export default function Login({ kcContext, i18n }: PageProps<Extract<KcContext, 
             ) : null}
             {browse ? (
               <p className={canRegister ? "mt-1" : undefined}>
-                Or <a href={browse}>look around without an account</a>.
+                Or <a href={browse}>{docsOnly ? "read the docs" : "look around"} without an account</a>.
               </p>
             ) : null}
           </>

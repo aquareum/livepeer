@@ -18,6 +18,11 @@ describe("presets", () => {
     expect(preset("headless").surfaces).toEqual({ app: false, console: true, api: true, mcp: true, mobile: false, mobileConsole: false });
   });
 
+  it("headless is the operator's own API until they say otherwise: only the team may sign in", () => {
+    expect(preset("headless").auth?.signUp).toBe("closed");
+    expect(preset("full").auth?.signUp).toBe("open");
+  });
+
   it("no preset offers the console on phones: an operator opts into it", () => {
     for (const name of PRESET_NAMES) expect(preset(name).surfaces.mobileConsole).toBe(false);
     expect(validateConfig({ name: "Console only", surfaces: { app: false, console: true, api: false, mcp: false, mobileConsole: true } }).surfaces.mobileConsole).toBe(true);

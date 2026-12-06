@@ -20,6 +20,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const CONFIG_PKG = path.join(ROOT, "packages/config");
 const EXIT = { ok: 0, problems: 1, usage: 2, config: 3, docker: 4, start: 5, health: 6, engine: 7 };
 const PRESETS = ["full", "headless"];
+/** Who may make an account: anyone, people an operator invites, or only the team. */
+const SIGN_UP = ["open", "invite", "closed"];
 /** Where the clearinghouse admin token is kept when the console is not to have it. Git-ignored, like .env. */
 const ADMIN_TOKEN_FILE = ".env.clearinghouse-admin";
 
@@ -36,6 +38,7 @@ Commands
 Options
   --preset <full|headless>   Preset to start from (setup; default: full)
   --config <file>            Use this instance config instead of a preset (setup)
+  --sign-up <open|invite|closed>  Who may make an account: anyone, people you invite, or only your team (setup; default: the preset's, or what the config says)
   --mock-only                Run without engine keys; every function is mocked (setup)
   --network                  Also start the engine, payment provider and signer (setup, upgrade)
   --identity                 Also start the bundle's own sign-in (Keycloak) and point the instance at it (setup; kept on afterwards)
@@ -237,9 +240,23 @@ function identityLook(config, appAddress) {
     IDENTITY_SYMBOL_URL: symbol.startsWith("/") ? `${appAddress}${symbol}` : symbol,
     IDENTITY_SYMBOL_TINT: config?.logo?.tint === false ? "false" : "true",
     IDENTITY_THEME: config?.theme ? JSON.stringify(config.theme) : "",
-    // "Look around without an account", where there is an app to look around.
-    IDENTITY_BROWSE_URL: config?.surfaces?.app === false ? "" : `${appAddress}/`,
+    // Where someone without an account can look: the app, or with no app the developer console's docs while
+    // anyone may sign up. Nowhere otherwise.
+    IDENTITY_BROWSE_URL: config?.surfaces?.app !== false ? `${appAddress}/` : developerConsole(config) && signUpOf(config) === "open" ? `${appAddress}/developers` : "",
   };
+}
+
+/** Who may make an account, as a config says it. One that doesn't say is open. */
+const signUpOf = (config) => config?.auth?.signUp ?? "open";
+
+/** The developer console, where people make keys, is served while the API or the MCP server is. */
+const developerConsole = (config) => config?.surfaces?.api === true || config?.surfaces?.mcp === true;
+
+/** Who the developer console is for, in `doctor`'s words. */
+function developerConsoleLine(surfaces, signUp) {
+  if (!developerConsole({ surfaces })) return "off, because the API and the MCP server are both off";
+  const who = { closed: "the team", invite: "the team and people they invite", open: "anyone who signs in" }[signUp];
+  return `on, for ${who} (sign-up is ${signUp})`;
 }
 
 /** Where the bundle's own sign-in is reached from this machine, whatever address it gives the public. */
@@ -288,6 +305,10 @@ async function setup(options) {
   if (!options.config && !PRESETS.includes(presetName)) {
     fail(EXIT.usage, `unknown preset "${presetName}" (expected ${PRESETS.join(" or ")})`, json);
   }
+  const signUp = options["sign-up"];
+  if (signUp !== undefined && !SIGN_UP.includes(signUp)) {
+    fail(EXIT.usage, `unknown --sign-up "${signUp}" (expected ${SIGN_UP.slice(0, -1).join(", ")} or ${SIGN_UP.at(-1)})`, json);
+  }
 
   // 1. Instance config: keep an existing file; otherwise write the preset or the given file.
   const configFile = path.join(dir, "instance.config.json");
@@ -319,11 +340,19 @@ async function setup(options) {
     config = { ...config, auth: { ...config.auth, provider: "oidc", oidc: { issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, clientId: IDENTITY_CLIENT, methodParam: "kc_idp_hint", signInPage: "provider" }, methods: ["email", "passkey"] } };
     if (configAction === "kept") configAction = "updated (sign-in)";
   }
+  // Who may make an account, when asked. Without the flag a new config has its preset's answer and an
+  // existing one keeps its own.
+  if (signUp !== undefined && config.auth?.signUp !== signUp) {
+    config = { ...config, auth: { ...config.auth, signUp } };
+    if (configAction === "kept") configAction = "updated (sign-up)";
+    else if (configAction === "updated (sign-in)") configAction = "updated (sign-in, sign-up)";
+  }
 
   const issues = await validate(config);
   if (issues.length > 0) fail(EXIT.config, `instance config is invalid:\n  ${issues.join("\n  ")}`, json);
   if (configAction !== "kept") writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   say(`instance.config.json ${configAction}`);
+  say(`sign-up: ${signUpOf(config)}`);
 
   // 2. .env: generate what can be generated, never overwrite a value that is already set.
   const haveEngine = Boolean(current.ENGINE_URL);
@@ -359,7 +388,7 @@ async function setup(options) {
   if (mockOnly) say("mode: mock-only (no engine keys needed; add ENGINE_URL and tokens to .env, then run setup again)");
 
   const port = parseEnv(merged.text).APP_PORT;
-  const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", url: `http://localhost:${port}`, started: false };
+  const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", sign_up: signUpOf(config), url: `http://localhost:${port}`, started: false };
 
   // 3. Start the bundle and wait for the health check.
   let names = null;
@@ -459,6 +488,8 @@ async function doctor(options) {
   const dir = path.resolve(options.dir ?? ROOT);
   const checks = [];
   const add = (name, ok, detail, fix) => checks.push({ name, ok, detail, ...(ok || !fix ? {} : { fix }) });
+  // Something the operator should have seen, which is theirs to decide. It never fails the checks.
+  const warn = (name, detail) => checks.push({ name, ok: true, warning: true, detail });
 
   // Config
   const configFile = path.join(dir, "instance.config.json");
@@ -565,6 +596,19 @@ async function doctor(options) {
     add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Grants page, choose the grant under New accounts and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
+  // The developer console, where people make keys: whether it is served and who can reach it. The running app
+  // is asked first, since the console's Settings page can change both; the config answers when it is down.
+  const surfaces = (answered && app.body.surfaces) || config?.surfaces;
+  if (surfaces) {
+    const running = answered && SIGN_UP.includes(app.body.sign_up) ? app.body.sign_up : null;
+    const signUp = running ?? signUpOf(config);
+    const differs = running && config && running !== signUpOf(config) ? `. The console's Settings page set this; instance.config.json says ${signUpOf(config)}` : "";
+    add("developer console", true, `${developerConsoleLine(surfaces, signUp)}${differs}`);
+    if (signUp === "open" && answered && app.body.new_accounts === "set") {
+      warn("new accounts", "sign-up is open and a new account is given credit, so anyone who signs in can spend it");
+    }
+  }
+
   // Database: asked through the app, which is the only thing that can reach the bundle's Postgres.
   if (answered) {
     const database = app.body.database;
@@ -593,7 +637,7 @@ async function doctor(options) {
     process.stdout.write(`${JSON.stringify({ ok, checks })}\n`);
   } else {
     for (const check of checks) {
-      process.stdout.write(`${check.ok ? "ok  " : "FAIL"}  ${check.name.padEnd(16)} ${check.detail}\n`);
+      process.stdout.write(`${!check.ok ? "FAIL" : check.warning ? "warn" : "ok  "}  ${check.name.padEnd(18)} ${check.detail}\n`);
       if (check.fix) process.stdout.write(`      fix: ${check.fix}\n`);
     }
     process.stdout.write(ok ? "\nEverything checks out.\n" : "\nSome checks failed. Apply the fixes above and run doctor again.\n");
@@ -802,6 +846,7 @@ try {
     options: {
       preset: { type: "string" },
       config: { type: "string" },
+      "sign-up": { type: "string" },
       dir: { type: "string" },
       port: { type: "string" },
       url: { type: "string" },
