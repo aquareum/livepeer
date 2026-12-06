@@ -53,7 +53,7 @@ const holdApiKeys = vi.fn(async () => {});
 const forgetApiKeys = vi.fn(async () => {});
 const forgetInvitation = vi.fn(async () => {});
 const holdCharacters = vi.fn(async () => {});
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, endBrowserSessions: async () => 0, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(false), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -149,6 +149,13 @@ describe("public API operations", () => {
       else expect(operation.needs, operation.name).toBeDefined();
     }
     expect(OPERATIONS.filter((operation) => operation.needs && !operation.operator)).toEqual([]);
+  });
+
+  it("asks a browser for a recent sign-in before an operator's change, and for none to read", async () => {
+    const run = (stale: boolean, name: string, input: Record<string, unknown> = {}) => runOperation(OPERATIONS.find((operation) => operation.name === name)!, { ...base, ...owner, ...(stale ? { signInStale: true } : {}) }, input, null);
+    await expect(run(true, "operator_overview")).resolves.toHaveProperty("jobs_today");
+    await expect(run(true, "operator_create_grant", { label: "Launch", amount_usd: 1 })).rejects.toMatchObject({ status: 403, code: "sign_in_again" });
+    await expect(run(false, "operator_create_grant", { label: "Launch", amount_usd: 1 })).resolves.toHaveProperty("id");
   });
 
   it("holds each operator to their role on the team, whatever the operation itself would do", async () => {

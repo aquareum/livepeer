@@ -5,7 +5,8 @@ import { seal, unseal } from "@/lib/auth/seal";
 import { admitted } from "@/lib/auth/sign-up";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import type { Identity } from "@/lib/auth/types";
-import { FLOW_COOKIE, SESSION_COOKIE, authProvider, createSession, sessionSecret } from "@/lib/auth/session";
+import { FLOW_COOKIE, SESSION_COOKIE, SESSION_COOKIE_OPTIONS, authProvider, sessionSecret, startSession } from "@/lib/auth/session";
+import { browserSessions } from "@/lib/browser-sessions";
 import { builderKeyFor } from "@/lib/builder-keys";
 import { appCallback, devices, mobileEnabled } from "@/lib/devices";
 import { returnToApp, type NativeFailure, type NativeFlow } from "@/lib/devices/flow";
@@ -25,7 +26,7 @@ interface Flow {
 }
 
 /**
- * Completes sign-in: checks the state and exchanges the code. A browser gets the sealed session cookie. A
+ * Completes sign-in: checks the state and exchanges the code. A browser gets a session, and the cookie that opens it. A
  * native app gets a one-time code at its own address, which it exchanges with its verifier for a device
  * session (POST /api/v1/auth/device), so no session ever passes through the browser. A sign-in for the
  * console on a phone ends the same way, with a code for an operator device session
@@ -108,12 +109,10 @@ export async function GET(request: NextRequest) {
   const response = NextResponse.redirect(new URL(destination, origin));
   // Their own engine key, made for them the first time: what they run is paid for from their own budget.
   const builderKey = await builderKeyFor(identity);
-  response.cookies.set(SESSION_COOKIE, seal(createSession(identity, { ...(standing.source ? { operatorSource: standing.source } : {}), authenticatedAt, builderKey }), sessionSecret()), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 8 * 3600,
-  });
+  // Signing in again, as for a change in the console, replaces this browser's session instead of adding one.
+  const before = request.cookies.get(SESSION_COOKIE)?.value;
+  if (before) await browserSessions().end(before);
+  const { token } = await startSession(identity, { ...(standing.source ? { operatorSource: standing.source } : {}), authenticatedAt, builderKey });
+  response.cookies.set(SESSION_COOKIE, token, SESSION_COOKIE_OPTIONS);
   return finish(response);
 }

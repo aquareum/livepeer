@@ -8,8 +8,8 @@ import { seal, unseal } from "../auth/seal";
 const { builderKeys } = schema;
 
 /**
- * People's engine keys in Postgres, one row a person, the key sealed with SESSION_SECRET as a session cookie
- * holds it. A copy of the database runs nothing. A key that no longer opens (the secret changed) reads as
+ * People's engine keys in Postgres, one row a person, the key sealed with SESSION_SECRET as a session
+ * keeps it. A copy of the database runs nothing. A key that no longer opens (the secret changed) reads as
  * none, and sign-in issues another.
  */
 export function postgresBuilderKeyStore(db: Database, secret: string): BuilderKeyStore {

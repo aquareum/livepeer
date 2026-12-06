@@ -3,11 +3,11 @@ import "server-only";
 import { cookies } from "next/headers";
 
 import { env, isDev } from "../env";
+import { browserSessions } from "../browser-sessions";
 import { instance } from "../instance";
 import { operators } from "../operators";
 import { mockProvider } from "./mock-provider";
 import { oidcProvider } from "./oidc-provider";
-import { seal, unseal } from "./seal";
 import { mockMode, sessionSecret } from "./secret";
 import type { AuthProvider, Identity, Session } from "./types";
 
@@ -15,7 +15,6 @@ export { mockMode, sessionSecret };
 
 export const SESSION_COOKIE = "aq_session";
 export const FLOW_COOKIE = "aq_auth_flow";
-const SESSION_HOURS = 8;
 
 /** The mock provider is available in development and mock-only mode, never to real end users. */
 export async function authProvider(): Promise<AuthProvider> {
@@ -39,30 +38,32 @@ export async function signInAtProvider(): Promise<boolean> {
   return auth?.provider === "oidc" && auth.oidc?.signInPage === "provider";
 }
 
+/** How the session cookie is set. It outlasts any session: whether it still opens one is the server's word alone. */
+export const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: "lax",
+  secure: process.env.NODE_ENV === "production",
+  path: "/",
+  maxAge: 400 * 86_400,
+} as const;
+
 /**
- * A new session for someone who has just signed in. `operatorSource` says on whose word they are an
- * operator; `authenticatedAt` is when the provider says they actually signed in; `builderKey` is their own
- * engine key (`builderKeyFor`), or null when the instance has none to give.
+ * A new session for someone who has just signed in, and the token for their cookie. `operatorSource` says on
+ * whose word they are an operator; `authenticatedAt` is when the provider says they actually signed in;
+ * `builderKey` is their own engine key (`builderKeyFor`), or null when the instance has none to give.
  */
-export function createSession(identity: Identity, signedIn: { operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null }): Session {
-  return {
-    ...identity,
-    ...(identity.role === "operator" && signedIn.operatorSource ? { operatorSource: signedIn.operatorSource } : {}),
-    authenticatedAt: signedIn.authenticatedAt ?? null,
-    builderKey: signedIn.builderKey,
-    expiresAt: Math.floor(Date.now() / 1000) + SESSION_HOURS * 3600,
-  };
+export function startSession(identity: Identity, signedIn: { operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null }): Promise<{ token: string; session: Session }> {
+  return browserSessions().start({ identity, ...signedIn });
 }
 
-export function readSessionValue(value: string | undefined): Session | null {
-  if (!value) return null;
-  const session = unseal<Session>(value, sessionSecret());
-  return session && session.expiresAt * 1000 > Date.now() ? session : null;
+/** The session a cookie's value opens, if it still stands. Using it moves its end on. */
+export async function readSessionValue(value: string | undefined): Promise<Session | null> {
+  return value ? browserSessions().find(value) : null;
 }
 
 /**
- * A session as it stands now. The cookie says who signed in; a place on the team that this instance granted
- * can be taken away while the cookie is still good, so it is read again here. Someone removed from the team
+ * A session as it stands now. The session says who signed in; a place on the team that this instance granted
+ * can be taken away while the session still stands, so it is read again here. Someone removed from the team
  * is a user from their next request.
  */
 export async function current(session: Session | null): Promise<Session | null> {
@@ -73,19 +74,18 @@ export async function current(session: Session | null): Promise<Session | null> 
 }
 
 export async function getSession(): Promise<Session | null> {
-  return current(readSessionValue((await cookies()).get(SESSION_COOKIE)?.value));
+  return current(await readSessionValue((await cookies()).get(SESSION_COOKIE)?.value));
 }
 
+/** Keeps a change to the session: the person's standing, or the account they work in. */
 export async function writeSession(session: Session): Promise<void> {
-  (await cookies()).set(SESSION_COOKIE, seal(session, sessionSecret()), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_HOURS * 3600,
-  });
+  await browserSessions().save(session);
 }
 
+/** Signs this browser out: the session ends on the server, and the cookie goes. */
 export async function clearSession(): Promise<void> {
-  (await cookies()).delete(SESSION_COOKIE);
+  const jar = await cookies();
+  const value = jar.get(SESSION_COOKIE)?.value;
+  if (value) await browserSessions().end(value);
+  jar.delete(SESSION_COOKIE);
 }

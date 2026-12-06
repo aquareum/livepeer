@@ -71,7 +71,7 @@ are shared by its members, its chats are each member's own, and a personal accou
 key made in a workspace calls the instance API in that workspace (`verifyApiKey` answers with its
 `workspace_id`).
 
-The session cookie names the current workspace (`workspaceId`); `workspaceOf` in `apps/web/lib/api.ts` asks
+The session names the current workspace (`workspaceId`); `workspaceOf` in `apps/web/lib/api.ts` asks
 the provider whether the person still belongs on every request. A native app's device session record carries
 the same pointer (`workspaceId` in `apps/web/lib/devices/store.ts`), written only by `switch_account` and
 checked the same way, so on a phone every existing operation acts in the account the app chose.
@@ -157,8 +157,14 @@ render costs almost nothing.
 **Device sessions** belong to the instance, not the engine or the provider, so they aren't API client
 functions either. They are kept by `apps/web/lib/devices` behind the `DeviceSessionStore` interface: in Postgres
 (`device_sessions`, `device_sign_in_codes`). The store holds
-an HMAC of each token keyed with `SESSION_SECRET`, never the token, and the user's builder key sealed as the
-browser session cookie holds it.
+an HMAC of each token keyed with `SESSION_SECRET`, never the token, and the user's builder key sealed with
+the same secret.
+
+**Browser sessions** are the instance's too. `apps/web/lib/browser-sessions` keeps them behind the
+`BrowserSessionStore` interface, in Postgres (`browser_sessions`). The cookie holds a random token and
+nothing else. The row holds who signed in, their standing, the account they are working in and their
+builder key, sealed. A session ends 30 days after it was last used, and at sign-out, suspension and account
+deletion (`docs/web-sessions.md`).
 
 | Operation | Does | Token |
 |-----------|------|-------|

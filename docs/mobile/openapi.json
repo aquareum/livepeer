@@ -7597,7 +7597,7 @@
               },
               "code": {
                 "type": "string",
-                "description": "A stable reason a client can act on: signed_out, mobile_off, account_required, sign_in_expired; for the console on a phone: mobile_console_off, web_only, locked, proof_required, operator_session, operator_device_required, rate_limited, alerts_not_offered, alerts_off."
+                "description": "A stable reason a client can act on: signed_out, mobile_off, account_required, sign_in_expired; for an operator in a browser whose sign-in is too old for a change: sign_in_again; for the console on a phone: mobile_console_off, web_only, locked, proof_required, operator_session, operator_device_required, rate_limited, alerts_not_offered, alerts_off."
               }
             },
             "required": [

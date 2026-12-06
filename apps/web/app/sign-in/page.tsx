@@ -20,6 +20,11 @@ const ERRORS: Record<string, string> = {
   closed: "This instance isn’t taking new accounts. If you already have one, sign in the way you did before.",
 };
 
+/** Said to someone who was signed in and no longer is, so the sign-in page isn't a surprise. */
+const NOTICES: Record<string, string> = {
+  signed_out: "You’ve been signed out. Sign in to carry on where you left off.",
+};
+
 const PROVIDERS = [
   { method: "apple", label: "Apple", Mark: AppleMark },
   { method: "coinbase", label: "Coinbase", Mark: CoinbaseMark },
@@ -30,8 +35,8 @@ const PROVIDERS = [
 
 const safeNext = (value: string | undefined) => (value && value.startsWith("/") && !value.startsWith("//") ? value : "/");
 
-export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; fresh?: string }> }) {
-  const { next: rawNext, error, fresh } = await searchParams;
+export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; fresh?: string; notice?: string }> }) {
+  const { next: rawNext, error, fresh, notice } = await searchParams;
   const next = safeNext(rawNext);
   // Someone asked to sign in again (to join the team) is shown the ways to, signed in or not.
   const again = fresh === "1";
@@ -64,6 +69,10 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           {error ? (
             <p role="alert" className="mt-3 text-center text-body text-destructive">
               {atProvider && !(error in ERRORS && error !== "failed") ? "Sign-in didn’t complete." : (ERRORS[error] ?? ERRORS.failed)}
+            </p>
+          ) : notice && notice in NOTICES ? (
+            <p role="status" className="mt-3 text-center text-body text-muted-foreground">
+              {NOTICES[notice]}
             </p>
           ) : null}
 

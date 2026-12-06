@@ -70,6 +70,10 @@ export interface Context {
   can: (action: OperatorAction) => boolean;
   /** Who is signed in. API keys, the operator token and guests have no account. */
   account: Account | null;
+  /** A browser whose sign-in is too old for an operator's change (`mayChange`). Reads are served as ever. */
+  signInStale?: boolean;
+  /** Signs a person out of every browser. */
+  endBrowserSessions: (userId: string) => Promise<number>;
   devices: DeviceAccess;
   /** The operator device session making the request, when it comes from the console on a phone. */
   operatorDevice: OperatorDeviceRecord | null;
@@ -444,7 +448,7 @@ export const OPERATIONS: Operation[] = [
     input: object({ account_id: { type: "string", description: "An account id from list_accounts." } }, ["account_id"]),
     run: async (context, input) => {
       const { deviceId } = signedIn(context);
-      // A browser keeps its place in its session cookie, and a key belongs to one account: only an app switches here.
+      // A browser keeps its place in its session, and a key belongs to one account: only an app switches here.
       if (context.via !== "device" || !deviceId) throw new ApiError(400, "Only a native app switches accounts this way.", "device_only");
       const list = (await context.client.listAccounts()).data;
       const target = list.accounts.find((entry) => entry.id === input.account_id);
@@ -795,6 +799,7 @@ export const OPERATIONS: Operation[] = [
       const { user } = signedIn(context);
       await context.client.deleteAccount();
       await context.devices.revokeAll(user.id);
+      await context.endBrowserSessions(user.id);
       await context.operatorDevices.revokeUser(user.id, "account deleted");
       await context.moderation.forget(user.id);
       await context.forgetBuilderKey(user.id);
@@ -868,9 +873,10 @@ export const OPERATIONS: Operation[] = [
       if (input.status !== "active" && input.status !== "paused") throw new ApiError(400, "status is active or paused.");
       const paused = input.status === "paused";
       const ok = (await operator(context).setActorStatus(str(input, "id"), paused ? "paused" : "active")).data;
-      // A suspended user's apps sign out on their next request.
+      // A suspended user's apps and browsers sign out on their next request.
       if (ok && paused) {
         await context.devices.revokeAll(str(input, "id"));
+        await context.endBrowserSessions(str(input, "id"));
         await context.operatorDevices.revokeUser(str(input, "id"), "suspended");
       }
       // Their API keys stop while they are suspended, and work again once they are resumed.

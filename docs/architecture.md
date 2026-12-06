@@ -152,7 +152,7 @@ user app and the web console have it, on mocked data.
   workspaces, members with a role (owner, admin, member), and invitations by email. The app stores none of it.
   The mock implements it in the shape PymtHouse is expected to expose (questions Q18 to Q24 in
   `docs/engine-requests.md`); Batteries reports `features.workspaces: false`.
-- **The app acts in one account at a time.** The session cookie names the current workspace (`workspaceId`),
+- **The app acts in one account at a time.** The session names the current workspace (`workspaceId`),
   and `workspaceOf` (`apps/web/lib/api.ts`) asks the provider on every request whether the person still
   belongs, falling back to their personal account. `createApiClient({ workspaceId })` then reads and charges
   the workspace's account.

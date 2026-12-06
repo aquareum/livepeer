@@ -40,6 +40,7 @@ import { redirect } from "next/navigation";
 
 import { api } from "./api";
 import { clearSession, getSession, writeSession } from "./auth/session";
+import { browserSessions } from "./browser-sessions";
 import { adultContent, charactersEnabled } from "./content";
 import { forgetApiKeys } from "./api-keys";
 import { personInvitations } from "./invitations";
@@ -199,12 +200,13 @@ export async function blockCharacterAction(slug: string): Promise<CharacterBlock
   return blocked;
 }
 
-/** Deletes the signed-in person's account (`delete_account`): their phones are signed out, their blocks and their engine key forgotten. */
+/** Deletes the signed-in person's account (`delete_account`): their phones and browsers are signed out, their blocks and their engine key forgotten. */
 export async function deleteAccountAction(): Promise<void> {
   const session = await getSession();
   if (!session) redirect("/sign-in");
   await (await api()).deleteAccount();
   await devices().revokeAll(session.userId);
+  await browserSessions().endAll(session.userId);
   await moderation().forget(session.userId);
   await forgetBuilderKey(session.userId);
   await forgetApiKeys(session.userId);

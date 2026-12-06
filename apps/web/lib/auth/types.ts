@@ -1,27 +1,34 @@
 export type Role = "user" | "operator";
 
-/** What the sealed session cookie holds. The builder key never leaves the server. */
+/**
+ * Who is signed in on the web, as the instance keeps it (`lib/browser-sessions`). The cookie holds only the
+ * token that finds it, and the builder key never leaves the server.
+ */
 export interface Session {
+  /** The session's own id. Never the token. */
+  id: string;
   userId: string;
   name: string;
   email: string | null;
   role: Role;
   /**
    * On whose word the person is an operator: the identity provider's (`claim`), which holds for as long as
-   * the cookie does, or this instance's own team list (`grant`), which is read again on every request.
+   * the session does, or this instance's own team list (`grant`), which is read again on every request.
    * Absent for a user.
    */
   operatorSource?: "claim" | "grant";
   /** Unix seconds of the sign-in itself, as the provider reported it. Null when it didn't say. */
   authenticatedAt?: number | null;
+  /** Unix seconds of when this session began: the end of the sign-in that made it. */
+  startedAt: number;
   /** The signed-in user's engine key (lpk_…), sent on their behalf. */
   builderKey: string | null;
   /**
    * The workspace the person is working in, or absent for their personal account. Only a pointer: membership
-   * and role are read from the provider on every request, so a removed member's cookie opens nothing.
+   * and role are read from the provider on every request, so a removed member's session opens nothing.
    */
   workspaceId?: string | null;
-  /** Unix seconds. */
+  /** Unix seconds: when the session ends if it isn't used again. Each use moves it on. */
   expiresAt: number;
 }
 

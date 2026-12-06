@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
 import { holdApiKeys } from "../api-keys";
+import { browserSessions } from "../browser-sessions";
 import { holdCharacters } from "../characters";
 import { instance } from "../instance";
 import { afterLeavingTeam } from "../surfaces";
@@ -76,9 +77,10 @@ export async function setUserStatusAction(actorId: string, status: "active" | "p
   } catch (error) {
     throw new Error(explain(error));
   }
-  // A suspended user's apps sign out on their next request, and so does the console on any phone of theirs.
+  // A suspended user's apps and browsers sign out on their next request, and so does the console on any phone of theirs.
   if (status === "paused") {
     await devices().revokeAll(actorId);
+    await browserSessions().endAll(actorId);
     await operatorDevices().revokeUser(actorId, "suspended");
   }
   // Their API keys stop while they are suspended, and work again once they are resumed.
