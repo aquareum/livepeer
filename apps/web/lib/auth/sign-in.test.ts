@@ -10,6 +10,7 @@ vi.mock("server-only", () => ({}));
 import { GET as callback } from "../../app/auth/callback/route";
 import { GET as start } from "../../app/auth/start/route";
 import { emptyDatabase, useTestDatabase } from "../data/testing";
+import { personInvitations } from "../invitations";
 import { operators } from "../operators";
 import { current, readSessionValue } from "./session";
 import type { Session } from "./types";
@@ -130,6 +131,59 @@ describe("an instance that isn't taking new accounts", () => {
     const used = await operators().invite("member", "usr_demo_sam");
     await operators().accept(token(used.path), { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" });
     expect((await signIn({ ...OLA, next: used.path })).session).toBeNull();
+  });
+
+  it.each(["closed", "invite"] as const)("lets as many new people in as an invitation was made for when sign-up is %s, and not one more", async (mode) => {
+    configure(mode);
+    const invitation = await personInvitations().create({ label: "December beta", maxUses: 2, by: "usr_demo_sam" });
+
+    const ola = await signIn({ ...OLA, next: invitation.path });
+    expect(ola.session).toMatchObject({ userId: "usr_new_ola", role: "user" });
+    // An ordinary account, sent to the front door and not back to the invitation.
+    expect(ola.location.pathname).toBe("/");
+    expect(ola.session).not.toHaveProperty("operatorSource");
+    expect((await signIn({ method: "email", email: "ben@new.example.test", next: invitation.path })).session).toMatchObject({ role: "user" });
+
+    const third = await signIn({ method: "email", email: "cy@new.example.test", next: invitation.path });
+    expect(third.session).toBeNull();
+    expect(`${third.location.pathname}${third.location.search}`).toBe("/sign-in?error=closed");
+
+    // Ola came through it, so she signs in with no link from now on, and the link counts her once.
+    expect((await signIn(OLA)).session).toMatchObject({ userId: "usr_new_ola" });
+    expect((await signIn({ ...OLA, next: invitation.path })).session).toMatchObject({ userId: "usr_new_ola" });
+    const [listed] = await personInvitations().list();
+    expect(listed).toMatchObject({ used: 2, status: "full" });
+    expect(listed!.joined.map((join) => join.user_id)).toContain("usr_new_ola");
+
+    // Withdrawing the link leaves the people who joined with their accounts.
+    await personInvitations().revoke(invitation.id);
+    expect((await signIn(OLA)).session).toMatchObject({ userId: "usr_new_ola" });
+  });
+
+  it("doesn't let a new person in with an invitation that was withdrawn, ran out or never existed", async () => {
+    configure("closed");
+    const withdrawn = await personInvitations().create({ label: "Withdrawn", maxUses: 5, by: null });
+    await personInvitations().revoke(withdrawn.id);
+    expect((await signIn({ ...OLA, next: withdrawn.path })).session).toBeNull();
+    expect((await signIn({ ...OLA, next: "/invite/ivt_made-up" })).session).toBeNull();
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const short = await personInvitations().create({ label: "Short", by: null });
+      vi.setSystemTime(Date.now() + 8 * 86_400_000);
+      expect((await signIn({ ...OLA, next: short.path })).session).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes no place on an invitation for someone who already has an account, or when sign-up is open", async () => {
+    configure("closed");
+    const invitation = await personInvitations().create({ label: "Beta", maxUses: 2, by: null });
+    expect((await signIn({ method: "google", next: invitation.path })).session).toMatchObject({ userId: "usr_demo_adam" });
+    configure("open");
+    expect((await signIn({ ...OLA, next: invitation.path })).session).toMatchObject({ userId: "usr_new_ola" });
+    expect(await personInvitations().list()).toMatchObject([{ used: 0, joined: [] }]);
   });
 
   it("tells an app why, in place of a code", async () => {

@@ -7,6 +7,8 @@ import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTransition, type ReactNode } from "react";
 
+import { createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
+
 export function ConsoleLink({ href, ...props }: ConsoleLinkProps) {
   return <NextLink href={href} {...props} />;
 }
@@ -20,9 +22,9 @@ export function Console({ brand, appAvailable, marks, role, account, children }:
 }
 
 /** The Users list, searched by changing the page's address, so a search can be kept, shared and come back to. */
-export function ConsoleUsers(props: Omit<UsersViewProps, "Link" | "onSearch" | "searching">) {
+export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Link" | "onSearch" | "searching" | "invitations"> & { invitations: Pick<UsersViewProps["invitations"], "invitations" | "signUp" | "origin"> }) {
   const router = useRouter();
   const [searching, start] = useTransition();
   const search = (query: string) => start(() => router.replace(query ? `/operator/users?q=${encodeURIComponent(query)}` : "/operator/users", { scroll: false }));
-  return <UsersView {...props} Link={ConsoleLink} searching={searching} onSearch={search} />;
+  return <UsersView {...props} invitations={{ ...invitations, create: createPersonInvitationAction, revoke: revokePersonInvitationAction }} Link={ConsoleLink} searching={searching} onSearch={search} />;
 }

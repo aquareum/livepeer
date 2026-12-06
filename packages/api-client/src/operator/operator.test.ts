@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createApiKeys, createMockProvider, createOperatorClient, memoryApiKeyStore, memoryCapabilityStore } from "../index";
+import { OPERATOR_DATA_SOURCES, createApiKeys, createMockProvider, createOperatorClient, createPersonInvitations, memoryApiKeyStore, memoryCapabilityStore, memoryPersonInvitationStore } from "../index";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -245,5 +245,35 @@ describe("the API keys people made, for an operator", () => {
     const first = listed.data.find((key) => key.status === "active");
     expect((await client.revokePersonApiKey(first?.id ?? "")).data).toMatchObject({ status: "revoked", revoked_by: "operator" });
     expect((await apiKeys.listAll())[0]?.status).toBe("active");
+  });
+});
+
+describe("invitations for new people, for an operator", () => {
+  it("makes, lists and withdraws them in the instance's own store with no call to the engine, in mock-only mode too", async () => {
+    const fetched = vi.fn(async () => new Response("{}", { status: 500 }));
+    vi.stubGlobal("fetch", fetched);
+    const invitations = createPersonInvitations({ store: memoryPersonInvitationStore(), hash: (token) => `hashed:${token}` });
+    const client = createOperatorClient({ provider: createMockProvider(), env: { MOCK_ONLY: "1" }, pricing, invitations });
+
+    const made = await client.createPersonInvitation({ label: "December beta", maxUses: 50, by: "usr_demo_sam" });
+    expect(made.source).toBe("live");
+    expect(made.data).toMatchObject({ label: "December beta", max_uses: 50, used: 0, status: "waiting", invited_by: "usr_demo_sam" });
+    const listed = await client.listPersonInvitations();
+    expect(listed.data).toMatchObject([{ id: made.data.id, label: "December beta" }]);
+    // The link is in the answer to making it, and nowhere after.
+    expect(JSON.stringify(listed.data)).not.toContain(made.data.path);
+
+    expect((await client.revokePersonInvitation(made.data.id)).data).toBe(true);
+    expect((await client.revokePersonInvitation(made.data.id)).data).toBe(false);
+    expect((await client.listPersonInvitations()).data).toMatchObject([{ status: "revoked" }]);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(OPERATOR_DATA_SOURCES).toMatchObject({ listPersonInvitations: "live", createPersonInvitation: "live", revokePersonInvitation: "live" });
+  });
+
+  it("has none to list, and can make none, where nothing keeps them", async () => {
+    const client = createOperatorClient({ provider: createMockProvider(), env: { MOCK_ONLY: "1" }, pricing });
+    expect((await client.listPersonInvitations()).data).toEqual([]);
+    expect((await client.revokePersonInvitation("pinv_1")).data).toBe(false);
+    await expect(client.createPersonInvitation({ label: "Beta", by: null })).rejects.toThrow();
   });
 });

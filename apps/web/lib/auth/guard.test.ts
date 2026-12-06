@@ -25,6 +25,14 @@ describe("role guard", () => {
     expect(checkAccess("/join/operator/opi_abc/more", null)).toBe("sign-in");
   });
 
+  it("lets anyone read an invitation to make an account, and nothing under it", () => {
+    expect(requiredRole("/invite/ivt_abc")).toBeNull();
+    expect(checkAccess("/invite/ivt_abc", null)).toBe("allow");
+    expect(checkAccess("/invite/ivt_abc", user)).toBe("allow");
+    expect(checkAccess("/invite", null)).toBe("sign-in");
+    expect(checkAccess("/invite/ivt_abc/more", null)).toBe("sign-in");
+  });
+
   it("lets guests look around the product", () => {
     for (const path of ["/studio", "/studio/video", "/studio/live", "/characters", "/characters/mira", "/library", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/examples", "/developers/playground"]) {
       expect(checkAccess(path, null)).toBe("allow");

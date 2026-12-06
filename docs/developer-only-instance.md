@@ -392,6 +392,59 @@ nothing a person sees there changes. Operators see the new button on Users after
 - Anything for the engine maintainer. Nothing here waits on the engine, so `docs/engine-requests.md` is
   unchanged.
 
+## Built so far
+
+### Slice 1, inviting people (5 December 2026, branch `feat/invite-people`, not yet merged)
+
+What it is. An operator presses "Invite people" on the console's Users page, names a link, says how many
+people it admits (1 to 500) and the day it runs out (seven days unless changed, 90 at most), and gets a link
+that is shown once. A new person who opens it and signs in gets an ordinary account while sign-up is by
+invitation or closed, until the link is full. Owners and members can make and withdraw links, viewers can
+only read the list. Each make and withdraw is in the audit log.
+
+Where it lives. The service and its store interface are `packages/api-client/src/person-invitations.ts`,
+the Postgres store `apps/web/lib/invitations/postgres.ts`, the tables `person_invitations` and
+`person_invitation_joins` (migration `0019_person_invitations`). The operator client gained
+`listPersonInvitations`, `createPersonInvitation` and `revokePersonInvitation`, and `/api/v1` the three
+operations of the same names under `/operator/invitations`. The page is `/invite/[token]`. Admission is in
+`apps/web/lib/auth/sign-up.ts`.
+
+Three things differ from what section 9 said, each small.
+
+- Someone who came through a link is let in from then on by the instance's own record of it, without
+  asking the payment provider whether it has heard of them. The plan relied on the provider. On mock data
+  the provider never learns of a new person, and on real data there is a moment between the first sign-in
+  and the account being provisioned, so in both the person could have been turned away on their second
+  visit.
+- A new role action, `invite_people`, which members have. The plan said "owners and members" without
+  naming one.
+- The list keeps a link for 30 days after it ends, then drops it, so the page doesn't grow for ever.
+
+Checked.
+
+- Tests for the service, the store over Postgres and memory under one contract (including twelve people
+  asking for three places at once, and one person asking four times at once), sign-in in each mode with and
+  without a link, the three operations with each role, the routes and the guard. The whole suite, typecheck
+  and lint pass.
+- By hand on a mock instance with sign-up by invitation: a link for two people let the first two test
+  people in and turned the third away, with "2 of 2 joined" and both of them on the list. Someone with no
+  link was turned away. One who had joined signed in again without the link, and again after the link was
+  withdrawn. The page says the link is full, and that a withdrawn or made-up link no longer works.
+- Screens in dark, light and at phone width are in `docs/screenshots/` (`operator-invite-people-*`,
+  `invite-*`), reviewed against `docs/design-brief.md`. Decisions 194 to 197 in `docs/design-proposals.md`.
+
+Not checked.
+
+- Against the live instance, Keycloak or PymtHouse. Nothing here has been deployed.
+- Two people taking the last place at the same moment on a real Postgres server. The tests run on the
+  Postgres built into the test process, which answers one request at a time. The place is taken by one
+  conditional `UPDATE`, which is the same statement either way.
+- The names of people who joined. The mock provider doesn't learn of new people, so the who-joined sheet
+  showed their ids. On a real instance the names come from sign-in, as they do for the rest of the page.
+
+Nothing changed on the phones. The three operations aren't marked for them, so the generated clients are
+the same.
+
 ## Sources
 
 This repo at `85d99c2`. `packages/config/schema/instance.schema.json`, `presets/`, `src/presets.ts`,

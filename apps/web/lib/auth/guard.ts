@@ -15,6 +15,8 @@ const PUBLIC = [
   /^\/api\/health$/,
   // An invitation to the team can be read signed out; joining asks for a sign-in.
   /^\/join\/operator\/[^/]+$/,
+  // So can a link for new people: using it is signing in.
+  /^\/invite\/[^/]+$/,
   /^\/studio(\/[^/]+)?$/,
   /^\/characters$/,
   /^\/characters\/(?!new$)[^/]+$/,

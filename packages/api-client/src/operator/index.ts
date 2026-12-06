@@ -1,6 +1,7 @@
 import { isMockOnly } from "../data-sources";
 import { listOfferingsLive } from "../live/engine";
 import type { ApiKeys, PersonApiKey } from "../api-keys";
+import type { NewPersonInvitationInput, PersonInvitations } from "../person-invitations";
 import { listPeopleStoredKeys, revokePersonStoredKey } from "../mock/account";
 import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
@@ -9,7 +10,7 @@ import { EngineError } from "../live/engine";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
 import type { PaymentProvider, Workspace } from "../provider/types";
-import type { Offering } from "../types";
+import type { NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
 import {
@@ -79,6 +80,9 @@ export const OPERATOR_DATA_SOURCES = {
   revokeAccessKey: "live",
   listPeopleApiKeys: "live",
   revokePersonApiKey: "live",
+  listPersonInvitations: "live",
+  createPersonInvitation: "live",
+  revokePersonInvitation: "live",
   setActorStatus: "live",
   getOverview: "mock",
   listComputeOperators: "mock",
@@ -124,6 +128,12 @@ export interface OperatorClient {
   listPeopleApiKeys(): Promise<Sourced<PersonApiKey[]>>;
   /** Revokes a key someone made. Null when there is no such key. */
   revokePersonApiKey(id: string): Promise<Sourced<PersonApiKey | null>>;
+  /** The links that let new people make an account, each with who came through it. Empty on an instance that keeps none. */
+  listPersonInvitations(): Promise<Sourced<PersonInvitation[]>>;
+  /** Makes a link that admits up to `maxUses` new people. Its path is in the answer and nowhere else afterwards. */
+  createPersonInvitation(input: NewPersonInvitationInput): Promise<Sourced<NewPersonInvitation>>;
+  /** Withdraws a link. False when there is no such link, or it was withdrawn before. */
+  revokePersonInvitation(id: string): Promise<Sourced<boolean>>;
   getCostSummary(days: number): Promise<Sourced<CostSummary>>;
   listRunners(app: string): Promise<Sourced<Runner[]>>;
   /** Today, and a series of that many days ending today. Each day is one read of the engine's costs. */
@@ -186,6 +196,8 @@ export interface OperatorClientOptions {
   media?: Pick<MediaStore, "stored"> | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator"> | undefined;
+  /** Where the instance keeps the links that let new people in. They are its own state, in mock-only mode too. */
+  invitations?: Pick<PersonInvitations, "list" | "create" | "revoke"> | undefined;
 }
 
 /** How far back uncertain jobs are looked for: the most the engine lists. */
@@ -381,6 +393,16 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       if (peopleKeys) return { data: await peopleKeys.revokeAsOperator(id), source: "live" };
       await latency(200, 350);
       return mock(revokePersonStoredKey(id));
+    },
+    async listPersonInvitations() {
+      return { data: (await options.invitations?.list()) ?? [], source: "live" };
+    },
+    async createPersonInvitation(input) {
+      if (!options.invitations) throw new Error("This instance keeps no invitations.");
+      return { data: await options.invitations.create(input), source: "live" };
+    },
+    async revokePersonInvitation(id) {
+      return { data: (await options.invitations?.revoke(id)) ?? false, source: "live" };
     },
     getCostSummary(days) {
       const end = new Date();

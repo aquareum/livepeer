@@ -183,7 +183,7 @@ ends their console at once, on the web and on their phone. The session also carr
 in: accepting an invitation needs a sign-in from the last five minutes.
 
 **Operator roles are one rule.** `operatorCan(role, action)` in `packages/api-client/src/operator/roles.ts`:
-an owner does everything; a member looks after people and jobs (suspend, top up, refund, retry, decide
+an owner does everything; a member looks after people and jobs (invite people, suspend, top up, refund, retry, decide
 reports, switch a capability off); a viewer changes nothing. Every server action names the action it needs
 (`requireOperator(action)`), every operator operation declares it (`needs`), and the screens hide with the
 same function. A test reads the actions' source so none can skip the check. A viewer's API client is built

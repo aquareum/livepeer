@@ -12,6 +12,7 @@ import { ConsolePage, GapNote, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan, useOperatorRole } from "../shell/role";
+import { usePeopleInvitations, type PeopleInvitationsProps } from "./people-invitations";
 import { PeopleKeys } from "./people-keys";
 import { joined } from "./team";
 
@@ -51,6 +52,8 @@ export interface UsersViewProps {
   unlinkedAccounts: number;
   Link: LinkType;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
+  /** The links that let new people make an account, and how to make and withdraw one. */
+  invitations: Omit<PeopleInvitationsProps, "Link">;
 }
 
 /** How long after the last keystroke a search is sent. */
@@ -163,9 +166,10 @@ function NamesRefused({ signIn }: { signIn: SignInConsole | null }) {
   );
 }
 
-export function UsersView({ users, search, shownAtMost, names, signIn = null, searching = false, onSearch, unlinkedAccounts, Link, sources }: UsersViewProps) {
+export function UsersView({ users, search, shownAtMost, names, signIn = null, searching = false, onSearch, unlinkedAccounts, Link, sources, invitations }: UsersViewProps) {
+  const invite = usePeopleInvitations({ ...invitations, Link });
   return (
-    <ConsolePage title="Users" description="Everyone who signs in to this instance: their budget, what they've spent and their plan." sources={sources}>
+    <ConsolePage title="Users" description="Everyone who signs in to this instance: their budget, what they've spent and their plan." sources={sources} actions={invite.action}>
       <SearchField search={search} placeholder={names === "provider" || names === "sign-in" ? "Search by name, email or id" : "Search by id"} searching={searching} onSearch={onSearch} />
       {names === "not_allowed" ? <NamesRefused signIn={signIn} /> : null}
       {names === "unavailable" ? <GapNote>Names and emails come from sign-in, and Keycloak didn’t answer just now, so people are listed by id.</GapNote> : null}
@@ -195,6 +199,7 @@ export function UsersView({ users, search, shownAtMost, names, signIn = null, se
           <Link href="/operator/keys" className="text-foreground underline underline-offset-2">Keys</Link>, by account.
         </GapNote>
       ) : null}
+      {invite.panel}
     </ConsolePage>
   );
 }

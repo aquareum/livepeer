@@ -2,8 +2,8 @@
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
 import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
-import { EngineError, OutcomeUnknown, isOperationRef } from "@livepeer/api-client";
-import { UNCONFIRMED_ADDITION, type AddMoneyResult, type CapabilityRow, type InstanceSettings, type CancelJobResult } from "@livepeer/operator-console";
+import { EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
+import { UNCONFIRMED_ADDITION, type AddMoneyResult, type CapabilityRow, type InstanceSettings, type CancelJobResult, type PersonInvitationRow } from "@livepeer/operator-console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
@@ -13,10 +13,11 @@ import { holdCharacters } from "../characters";
 import { instance } from "../instance";
 import { devices } from "../devices";
 import { moderation } from "../moderation";
-import { operatorDevices } from "../operator-devices";
+import { operatorAudit, operatorDevices } from "../operator-devices";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { capabilityRows } from "./capability-rows";
 import { operatorApi, requireOperator } from "./client";
+import { personInvitationRows } from "./invitations";
 import { reportsForConsole } from "./reports";
 import { currentSettings, resetSettings, saveSettings } from "./settings";
 import { settingsStore } from "./settings-store";
@@ -238,6 +239,36 @@ export async function revokePersonApiKeyAction(id: string): Promise<PersonApiKey
   const revoked = (await (await operatorApi("manage_keys")).revokePersonApiKey(id)).data;
   revalidatePath("/operator/users", "layout");
   return revoked;
+}
+
+/** What a change to the links for new people answers with: the links as they now are, or why nothing changed. */
+export type InvitationsResult = { ok: true; invitations: PersonInvitationRow[]; made?: NewPersonInvitation } | { ok: false; error: string };
+
+/**
+ * Makes a link that admits new people as ordinary users (`docs/developer-only-instance.md`, S10). The link
+ * is in the answer and nowhere else afterwards.
+ */
+export async function createPersonInvitationAction(input: { label: string; maxUses: number; expiresAt: string | null }): Promise<InvitationsResult> {
+  const { session } = await requireOperator("invite_people");
+  const client = await operatorApi("invite_people");
+  try {
+    const made = (await client.createPersonInvitation({ label: String(input.label ?? ""), maxUses: Number(input.maxUses), expiresAt: typeof input.expiresAt === "string" ? input.expiresAt : undefined, by: session.userId })).data;
+    await operatorAudit().write("change", actorOf(session), { operation: "operator_create_person_invitation", target: made.id, detail: `${made.max_uses}` });
+    revalidatePath("/operator/users");
+    return { ok: true, invitations: await personInvitationRows(client), made };
+  } catch (error) {
+    if (error instanceof PersonInvitationRefused) return { ok: false, error: error.message };
+    throw error;
+  }
+}
+
+/** Withdraws a link for new people. People who already came through it keep their accounts. */
+export async function revokePersonInvitationAction(id: string): Promise<InvitationsResult> {
+  const { session } = await requireOperator("invite_people");
+  const client = await operatorApi("invite_people");
+  if ((await client.revokePersonInvitation(String(id))).data) await operatorAudit().write("change", actorOf(session), { operation: "operator_revoke_person_invitation", target: String(id), detail: "revoked" });
+  revalidatePath("/operator/users");
+  return { ok: true, invitations: await personInvitationRows(client) };
 }
 
 /** The operator's decision on a report; answers with every report, as the queue shows them. */

@@ -939,3 +939,35 @@ export interface CapabilityLabel {
   /** How it reads where it did a piece of work, with its model when known: "Text to image · FLUX.2 klein 4B". */
   work: string;
 }
+
+/** Someone who made their account through an invitation, by the provider's opaque id. */
+export interface PersonInvitationJoin {
+  user_id: string;
+  joined_at: string;
+}
+
+/**
+ * A link that lets new people make an ordinary account on an instance that isn't open to everyone. It
+ * admits up to `max_uses` people and is shown once, when it is made.
+ */
+export interface PersonInvitation {
+  id: string;
+  /** What the operator called it, for their own reference. */
+  label: string;
+  max_uses: number;
+  /** How many people it has admitted. */
+  used: number;
+  status: "waiting" | "full" | "expired" | "revoked";
+  /** The operator who made it, by id. Null when the instance's own API token did. */
+  invited_by: string | null;
+  created_at: string;
+  expires_at: string;
+  /** Newest first. */
+  joined: PersonInvitationJoin[];
+}
+
+/** A new invitation, with the one sight of its link. */
+export interface NewPersonInvitation extends PersonInvitation {
+  /** The path to send, relative to the instance's address. */
+  path: string;
+}
