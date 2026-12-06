@@ -56,7 +56,10 @@ function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () => void
         <PanelLeftClose className="size-[18px]" strokeWidth={1.75} />
       ) : (
         <>
-          <BrandSymbol className="h-[20px] w-auto transition-[opacity,transform] duration-200 ease-out-expo group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0" />
+          {/* The fade sits on a wrapper: a tinted mark puts its class on an invisible sizing image. */}
+          <span className="inline-flex transition-[opacity,transform] duration-200 ease-out-expo group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0">
+            <BrandSymbol className="h-[20px] w-auto" />
+          </span>
           <PanelLeftOpen
             className="absolute size-[18px] scale-75 opacity-0 transition-[opacity,transform] duration-200 ease-out-expo group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100"
             strokeWidth={1.75}
