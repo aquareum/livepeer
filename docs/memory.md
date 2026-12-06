@@ -70,7 +70,7 @@ So the shape is clear and the details are ours to choose.
 | # | Question | Recommendation |
 | --- | --- | --- |
 | M1 | Where do memories live? | On the device, as Venice does it. The instance never stores one. Section 3 has the honest cost of this and the alternative, which is to keep them in the instance's database. |
-| M2 | Is this the off switch for conversations? | No. This plan adds memory and leaves conversations as they are. Device-only conversations get their own plan afterwards (section 12). Memory comes first because it is useful by itself and because a conversation that exists on one device needs it more, not less. |
+| M2 | Is this the off switch for conversations? | No. This plan adds memory and leaves conversations as they are. Conversations kept in the browser alone, as the default with keeping them as the operator's choice, get their own plan afterwards (section 12). Memory comes first because it is useful by itself and because a conversation that exists on one device needs it more, not less. |
 | M3 | Which clients, in what order? | The web first, in four slices. Then iOS, then Android, each with its own store and search and the same three API operations. A phone has no memory until its slice is built. |
 | M4 | How many pools? | One per person and account on each device, keyed the way device chats are, so what is learned in a workspace stays in it. A memory records the character that was cast when it was made. There are no separate pools per character until talking in character exists. |
 | M5 | What makes a memory? | After every third reply from the agent, the device sends the last five messages from each side to a new operation, `extract_memories`, which answers with zero or more short memories and an importance for each. A person can also write one by hand. Section 5 has the rules. |
@@ -268,10 +268,12 @@ A commit and a pull request after each.
 
 ## 12. What this plan does not do
 
-- Stop an instance keeping conversations. That needs a conversation the server holds only while a turn
-  runs, somewhere for a video that finishes later to land, and a decision on whether the operator, the
-  person or each conversation holds the switch. It is the next plan, and this one is built so that memory
-  needs no change when it arrives.
+- Stop an instance keeping conversations. The owner set the direction on 6 December 2026. Conversations
+  will eventually be kept in the browser alone by default, and an operator will be able to choose between
+  that and keeping them on the instance. That is the next plan. It needs a conversation the server holds
+  only while a turn runs, with no hour afterwards, and somewhere for a video that finishes later to land.
+  It also has to answer decision 208, since a conversation kept on one device doesn't follow a person to
+  another. This plan is built so that memory needs no change when it arrives.
 - Sync memories between devices.
 - Turn uploaded documents into memory.
 - Give each character a memory of their own.
