@@ -74,7 +74,7 @@ Read on `main` at `85d99c2`. Nothing was run against an engine or the Railway in
 | S9 | Can a stranger read the developer pages of a private instance? | Not with the studio off. There the Overview, models, playground and examples are public only while sign-up is `open`, and need a session otherwise. An instance with a studio is unchanged, since guests already look around all of it by design. |
 | S10 | What does the sidebar show with no studio? | The developer console's own pages in place of one Developers item. Overview, Keys, Models, Playground, Examples and Usage. The row of tabs is dropped there. No recent chats and no search. An instance with a studio looks exactly as it does now. |
 | S11 | Do Usage and Plan and credits move? | No. They stay at `/settings/usage` and `/settings/plan`, and the sidebar and the Overview link to them. The usage work rebuilds `/settings/usage` in place, so neither piece waits on the other. |
-| S12 | How does an operator let in chosen people and nobody else? | A link from the console's Users page that admits one new person, which is what `invite` was always meant to do. It is the last slice, built on the team's invitation code, and it works with a studio too. Until it is built `invite` behaves as `closed`, as today. I recommend building it. Without it a headless instance is either open to anyone or closed to everyone but the team. |
+| S12 | How does an operator let in chosen people and nobody else? | A link from the console's Users page that admits new people as ordinary users, which is what `invite` was always meant to do. The operator picks how many people one link admits, so one link with a cap of 50 runs a closed beta and a cap of one invites a single customer. It is the first slice, because it depends on nothing else here and is useful on an instance with a studio today. Until it is built `invite` behaves as `closed`. |
 | S13 | Should the console be able to make a key for a person? | No. A key is shown once to whoever makes it, and the console making one would put a credential that acts as a person in an operator's hands, against A7 in `docs/api-keys.md`. Everyone makes their own in the developer console, the team included. |
 | S14 | A key belongs to a person. Is that enough for an operator's own backend? | Yes for now, said plainly in the docs. Section 7 lists what such a backend will meet. A key that belongs to the instance and not to a person is its own plan. |
 | S15 | Do the MCP server and the phones' switches interact with this? | Barely. An API key already works for `/api/v1` and `/api/mcp`, and the tabs already follow those two switches. The phones are the studio on a phone and have no developer pages, so `mobile` and `mobileConsole` are independent. Keys stay web only, as A7 decided. |
@@ -110,7 +110,7 @@ says that. One preset and a sign-up flag say it directly.
 | --- | --- | --- |
 | `full` | `open` (its default) | A studio, with an API for its users |
 | `headless` | `closed` (its default) | The operator's own API. The team signs in and makes the key their backend uses |
-| `headless` | `invite` | An API for chosen customers (S12) |
+| `headless` | `invite` | An API for chosen customers, or a closed beta (S12) |
 | `headless` | `open` | A public API product |
 
 **The migration.**
@@ -207,16 +207,31 @@ console then spends that allocation, exactly as with a studio.
 | Mode | Who gets in | What the sign-in page says |
 | --- | --- | --- |
 | `closed` | The team and people who already have an account. | "This instance isn’t taking new accounts." |
-| `invite` | The same, and after S12 anyone who opens a link made for them. | "This instance is invitation only. Open the link you were sent to join." |
+| `invite` | The same, and anyone who opens a link while it has room (S12). | "This instance is invitation only. Open the link you were sent to join." |
 | `open` | Anyone. A first sign-in makes the account and gives it what New accounts is set to. | "New here? Signing in for the first time creates your account." |
 
-**Inviting a person (S12).** On the console's Users page, "Invite a person" makes a link, good for seven
-days and one use, the way a team invitation is. Opening it shows who runs the service and a button to sign
-in. A sign-in that began there is admitted in `invite` and `closed` alike, and the person gets an ordinary
-account with no place on the team. Owners and Members can make and withdraw one. A Viewer reads. It adds
-`listPersonInvitations`, `createPersonInvitation` and `revokePersonInvitation` to the operator client, the
-matching operator operations, a table beside `operator_invitations`, and rows in `docs/ui-actions.md` and
-`docs/data-sources.md`. No name or email is stored, in line with where names and emails live.
+**Inviting people (S12).** On the console's Users page, "Invite people" makes a link. The operator gives it
+a name for their own reference ("December beta"), how many people it admits (1 to 500, 1 by default) and
+when it runs out (seven days by default, or a date up to 90 days off). Opening the link shows who runs the
+service and a button to sign in. A sign-in that began there is admitted in `invite` and `closed` alike, and
+the person gets an ordinary account with no place on the team and whatever New accounts gives. Once they
+have an account they sign in without the link, as anyone does.
+
+- A link counts a person once, when their account is made. Someone who already has an account and opens it
+  is signed in and not counted.
+- The Users page lists each link with its name, how many have joined out of how many, when it runs out, and
+  the people who joined through it. Their names are read from sign-in when the page is shown.
+- Withdrawing a link stops it at once. People who already joined keep their accounts. Removing a tester is
+  suspending or deleting them, as today.
+- Ending a beta is switching sign-up to `open` on the Settings page. Links still waiting then do nothing
+  extra and can be withdrawn.
+- Owners and Members can make and withdraw a link. A Viewer reads.
+
+It adds `listPersonInvitations`, `createPersonInvitation` and `revokePersonInvitation` to the operator
+client, the matching operator operations, a table beside `operator_invitations` and one beside it that
+records which link each person came through, by their id only. `docs/ui-actions.md` and
+`docs/data-sources.md` get the rows. No name or email is stored, in line with where names and emails live.
+An allow list of email addresses is left out for that reason, and so is a waiting list.
 
 **Suspending and deleting** work as they do now. Suspending holds a person's keys and deleting removes
 them (A5, A6).
@@ -297,9 +312,12 @@ No category labels. The product generates, edits and understands video.
 | `doctor`, developer console, public | "developer console  on, for anyone who signs in (sign-up is open)" |
 | `doctor`, developer console, none | "developer console  off, because the API and the MCP server are both off" |
 | `doctor`, the warning | "sign-up is open and a new account is given credit, so anyone who signs in can spend it" |
-| Users, the button (S12) | "Invite a person" |
+| Users, the button (S12) | "Invite people" |
+| The sheet's fields (S12) | "Name", with the hint "Only you see this." Then "How many people" and "Runs out". Button "Make link". |
+| A link in the list (S12) | "December beta", "12 of 50 joined" and "Runs out 19 December". |
 | The invitation page (S12) | "{name} has invited you to make an account." Button "Sign in to join". |
-| An invitation that can’t be used (S12) | "This invitation has been used or has run out. Ask whoever sent it for a new one." |
+| An invitation that is full (S12) | "This invitation is full. Ask whoever sent it for a new one." |
+| An invitation that ran out or was withdrawn (S12) | "This invitation no longer works. Ask whoever sent it for a new one." |
 
 Every sentence in the developer pages that points at the studio or the library page is checked in the slice
 that builds the shell, and given a second wording where there is no studio.
@@ -315,7 +333,7 @@ that builds the shell, and given a second wording where there is no studio.
 - The files both pieces might touch are `packages/user-app/src/settings/settings-layout.tsx`, where this
   plan leaves the tabs alone, and `usage.tsx`, which this plan does not open. `general.tsx` loses three
   sections with no studio. The preferences work that last changed it is merged.
-- The rename in slice 1 touches many test fixtures across the repo. It should merge when the other
+- The rename in slice 2 touches many test fixtures across the repo. It should merge when the other
   sessions' branches are quiet, or they rebase over it.
 
 ## 11. Tests, and what can be checked without spending
@@ -348,8 +366,10 @@ an old file, run twice. `IDENTITY_BROWSE_URL` in each case. `doctor`'s new lines
 **The phones.** `corepack pnpm mobile:generate` adds the field to both generated clients. One test each
 that an instance description with and without `studio` decodes.
 
-**Inviting a person (S12).** The store over memory and Postgres, admission in each sign-up mode with and
-without a link, a used or withdrawn link refused, and the role check on the action.
+**Inviting people (S12).** The store over memory and Postgres. Admission in each sign-up mode with and
+without a link. A full, run-out or withdrawn link refused. The cap held when two people finish sign-in at
+the same moment. Someone with an account not counted. The role check on the action. By hand on a mock-only
+instance, a link with a cap of two used by three test people.
 
 **By hand, unpaid.** A mock-only instance on a scratch `INSTANCE_CONFIG_JSON` and `DATA_DIR`, as `full`, as
 headless closed and as headless open. Screenshots of the Overview signed out and signed in, Keys, Models,
@@ -365,27 +385,28 @@ which waits for a yes.
 
 Each is one commit and one pull request. Merging any of them deploys to the live instance, so each waits for
 the owner's go-ahead before it is opened and again before it is merged. The live instance is `full`, so
-nothing a person sees there changes apart from one label on the console's Settings page.
+nothing a person sees there changes. Operators see the new button on Users and one renamed label on Settings.
 
-1. **`refactor(config): rename the app surface to studio`**. The schema and generated types, the loader's
+1. **`feat(console): invite people to make an account`** (S12). The two tables and the store, the three
+   operator functions and operations, admission at the callback, the Users page's button, sheet and list,
+   the invitation page, screenshots and the docs. It stands alone, so it goes first and is useful on the
+   live instance as soon as it merges.
+2. **`refactor(config): rename the app surface to studio`**. The schema and generated types, the loader's
    reading of the old name, both presets, every reader of `surfaces.app`, `readSettings` and `withSettings`,
    `get_instance` with both names and the regenerated phone clients, `setup`'s rename, `doctor`'s line, the
    console's "Studio" label, test fixtures and the docs that name the key. No behaviour changes. After it
    merges, the Railway config is edited once with a go-ahead.
-2. **`feat(web): serve the developer console without the studio`**. `surfacePathServed` and where `/`
+3. **`feat(web): serve the developer console without the studio`**. `surfacePathServed` and where `/`
    leads, the guard in the proxy and the `(app)` layout, guests on a private instance (S9), landing after
    sign-in, and their tests. A headless instance now has working developer pages behind the old shell.
-3. **`feat(web): give an instance without a studio its own shell`**. The sidebar and tab bar, the Overview
+4. **`feat(web): give an instance without a studio its own shell`**. The sidebar and tab bar, the Overview
    signed out and signed in, sign-in's foot, Settings without the studio's parts, the console's link back
    and what leaving the team does, the copy in section 9, screenshots, and the entries in
-   `docs/design-proposals.md`, `docs/route-map.md` and `docs/ui-actions.md`. Opened straight after slice 2,
+   `docs/design-proposals.md`, `docs/route-map.md` and `docs/ui-actions.md`. Opened straight after slice 3,
    so headless is not left long with a one-item sidebar.
-4. **`feat(cli): let setup say who may sign in`**. `--sign-up`, `IDENTITY_BROWSE_URL`, `doctor`'s developer
+5. **`feat(cli): let setup say who may sign in`**. `--sign-up`, `IDENTITY_BROWSE_URL`, `doctor`'s developer
    console line and warning, and the README, `docs/architecture.md`, `docs/agent-runbook.md`,
    `deploy/README.md` and the line in `docs/brief.md`.
-5. **`feat(console): invite a person to make an account`** (S12, if approved). The table and store, the
-   three operator functions and operations, admission at the callback, the Users page's button and list,
-   the invitation page, and the docs.
 
 ## 13. What this does not do
 
