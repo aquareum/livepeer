@@ -75,9 +75,9 @@ So the shape is clear and the details are ours to choose.
 | M3 | Which clients, in what order? | The web first, in four slices. Then iOS, then Android, each with its own store and search and the same three API operations. A phone has no memory until its slice is built. |
 | M4 | How many pools? | One per person and account on each device, keyed the way device chats are, so what is learned in a workspace stays in it. A memory records the character that was cast when it was made. There are no separate pools per character until talking in character exists. |
 | M5 | What makes a memory? | After every third reply from the agent, the device sends the last five messages from each side to a new operation, `extract_memories`, which answers with zero or more short memories and an importance for each. A person can also write one by hand. Section 5 has the rules. |
-| M6 | What is worth remembering here? | What helps make the next thing. Taste in look, lens, light and pace. Shapes and lengths they keep choosing. Projects and series in progress. Names of people, places and characters in their work. What they said they dislike. Never a one-off prompt, and never health, money, politics, religion, sexuality, addresses or anything that reads as a secret. The extraction instructions say so. |
-| M7 | Where are embeddings made? | On the device, by a small model the instance serves as a file and the device runs. Decided by the owner on 6 December 2026, who asked for the approach that is right over the one that is less work. Nothing a person wrote leaves the device to be embedded, a message costs nothing to search by, and no operator has to serve anything. The same model runs on the web and on both phones, so a vector made on one can be compared on another. Section 6a has the design and what is still to be measured. |
-| M8 | How is a memory found? | Search by meaning and by keyword on the device, merged by rank, as Venice describes. At a few thousand memories a plain scan is fast enough, so there is no index library. The top five that clear a floor are sent, so only what fits a message passes through the instance. Keywords alone are the fallback while the model is still loading or on a device that can't run it. Section 6 has the numbers. |
+| M6 | What is worth remembering here? | What helps make the next thing. Taste in look, lens, light and pace. Shapes and lengths they keep choosing. Projects and series in progress. Names of characters and places in their work. What they said they dislike. Never a one-off prompt. Never the person's own name, or anything else that says who they are, because a memory travels to a GPU operator with a job and identity is removed from every job. Never health, money, politics, religion, sexuality, addresses or anything that reads as a secret. The extraction instructions say so. |
+| M7 | Where are embeddings made? | By the instance, with a small model that runs inside the web app's own process. Decided with the owner on 6 December 2026. This is what Venice does, where the party that makes the vector is the party that already handles the chat. The instance sees nothing it doesn't already see, every client gets vectors through `embed_texts`, and no operator on the network has to serve anything. Section 6a has the design, what was considered and what is measured. |
+| M8 | How is a memory found? | Search by meaning and by keyword on the device, merged by rank, as Venice describes. At a few thousand memories a plain scan is fast enough, so there is no index library. Up to two standing memories, the most important ones, go with every message, and search fills the rest of the five. Section 6 has the numbers. |
 | M9 | How do memories reach the agent? | `create_conversation` and `send_message` take a `memories` field, as they take `history`. The instance puts them in the agent's instructions for that turn and writes them nowhere. At most five, 200 characters each. |
 | M10 | Who pays? | The person, from their credits, as for a chat reply. Extraction is one small chat call every third reply and embedding is smaller. Slice 1 measures both on mocks and prices them from the engine's offerings before anything runs live, and the Settings page says what memory costs in plain words. If the measured cost is more than a few percent of a reply, come back to this row. |
 | M11 | Is it on by default? | Yes, wherever chat is available, with a first-run line in the conversation the first time a memory is made, saying what was remembered and where to manage it. It is a kept preference, `memory`, so it follows the person, because it changes what the instance is asked to do on their behalf. The memories themselves do not follow. |
@@ -91,7 +91,7 @@ So the shape is clear and the details are ours to choose.
 | M19 | The Privacy page | The table gains one row, "What the agent remembers about you". Instance operator and GPU operator both show an eye, with "Sees it while answering. Keeps none of it." under it. Section 9 has the words. |
 | M20 | Mock-only mode | Works fully. The mock writes memories from the words of the conversation and makes repeatable vectors from them, so search, the page and the tests run with no engine. |
 | M21 | A guest | Has no memory. It needs an account, as Settings does. |
-| M22 | Which languages does the model need? | Open. The interface is English, and an English model is a quarter of the download. If people will write in other languages, the multilingual model is the one to carry. Recommended: decide after the spike shows the real sizes and how each does on the recall set. |
+| M22 | Which languages does the model need? | English to start, with the model named in one place so a multilingual one can replace it. The interface is English and an English model is a quarter of the size. Changing it later means each device has its memories embedded again, which the device already does a few at a time. |
 
 ## 3. M1 and M2 in full. Where memories live, and what that buys
 
@@ -183,46 +183,41 @@ conversation's row and are not part of what `get_conversation` returns.
 The numbers in this section are starting points. Slice 2 has a test set of memories and messages with the
 answers a person would expect, and the numbers move until it passes.
 
-## 6a. Vectors made on the device
+## 6a. Vectors made by the instance
 
-Added on 6 December 2026. It replaces the engine as the source of vectors (the first M7), after a read of
-the network found no operator serving `embeddings` and the owner chose to build the approach that is right
-for where this is going.
+Settled on 6 December 2026 after three other answers were tried and set aside. They are recorded here so
+the reasons aren't lost.
 
-**Why the device.** An instance that is meant to hold nothing should also see as little as it can. With the
-model on the device, the text of a message and of every memory is embedded without leaving it. Search then
-sends only the few memories that fit, so less of a person's profile passes through the instance and the GPU
-operator with each message than if every memory were sent for the model to choose from.
+| Considered | Why not |
+| --- | --- |
+| The engine's `embeddings` capability | No operator served it that day. It would also show every message and memory to a second GPU operator, which Venice's design never does. |
+| No vectors. Send every memory and let the model choose | Simple, and good at small numbers. But most of a person's profile would pass through the instance and a GPU operator with every message, and it stops working once memories outgrow what a model reads. |
+| A model on each device | The text would never leave the device to be embedded. But the instance already sees every message on its way to the chat model, and writes every memory itself, so this protects nothing more. It costs a download on every device and three implementations that must agree. |
 
-**One model on every client.** The web, iOS and Android run the same model file through ONNX Runtime, in
-the browser by way of a worker. Vectors are then comparable across a person's devices, which export and
-import already need and any later sync would too. The system's own embedders on each phone were considered
-and set aside for that reason. They differ from each other and from anything a browser can run.
+**What is built.** The instance loads a small sentence model the first time it is asked for a vector and
+keeps it in memory. `embedTexts` runs it. No GPU is needed. Nothing is stored, and request bodies are not
+logged.
 
-**The instance serves the file.** A device fetches the model from its own instance, never from a model
-hub, so no third party learns that a person uses memory and a self-hosted instance works offline. The file
-is pinned by name and hash in one place, as the engine version is.
+**Why this is Venice's position.** The party that makes the vector is the party that already handles the
+conversation. Nobody new sees anything. The claim stays what it already is. The instance sees a message in
+passing and keeps none of it.
 
-**Loading.** Nothing is fetched until a person has memory on and a first memory is about to be kept. The
-file is cached by the browser after that. Until it is ready, and on a device that can't run it, search is
-by keyword and new memories are kept without a vector and given one later.
+**The model is part of the instance.** Its file is fetched when the image is built, by name and checksum
+recorded in one place, as the engine's version is. A running instance never fetches it from a model hub, so
+a self-hosted one starts with no third party involved. Without the file `embed_texts` answers `model: null`
+and devices search by keyword.
 
-**What goes.** `embed_texts`, `embedTexts`, its live call to the engine and `memory.embeddings` in
-`get_chat_availability` are removed, with the phone clients regenerated. Two sources of vectors that can't
-be compared with each other is worse than one. Q46 is withdrawn.
+**It is the operator's CPU, so it is limited.** Every other costly call spends the person's credits. This
+one doesn't, so each person is held to a number of texts a minute, and an API key is held to the same.
 
-**To be measured before the model is chosen.** These are from general knowledge of small sentence models
-and not from this app.
+**Standing memories.** A request such as "another one like last time" is close in meaning to nothing, so
+search alone brings nothing back at the moment a person leans on memory most. The two most important
+memories of importance 7 or more therefore go with every message, and search fills the rest of the five.
 
-| Candidate | Vector | Rough size, 8-bit | Note |
-| --- | --- | --- | --- |
-| all-MiniLM-L6-v2 | 384 | about 23 MB | Smallest. English. Apache 2.0 |
-| bge-small-en-v1.5 | 384 | about 34 MB | Better at search than MiniLM in published tests. English. MIT |
-| multilingual-e5-small | 384 | about 118 MB | Works across languages, at four times the download |
+**One loss against a model on the device.** A memory a person writes by hand is sent to be embedded
+straight away, before it has been used in any message.
 
-The spike measures, for each, the download, the time to load, the time to embed one message on a laptop and
-on each phone, and the recall set of section 6 with real vectors, and sets `MEANING_FLOOR` from what it
-sees. English only against other languages is the owner's choice (M22).
+**Mock-only mode** keeps its own vectors, hashed from the words, so tests and CI need no model file.
 
 ## 7. The API client and the public API
 
@@ -302,10 +297,10 @@ Nothing in these spends. Section 11 says where a paid call first happens.
 | --- | --- | --- |
 | 1 | The API client and the two operations, on mocks | `extractMemories`, `embedTexts`, the `memories` field and the two preferences, with tests and docs. A read-only look at the engine's offerings for `embeddings`, and the cost worked out from the price list. |
 | 2 | The store and the search on the web | Memories are made and found in mock-only mode. No page yet. The recall test set passes. |
-| 2a | Vectors made on the device, on the web | The spike of section 6a, the chosen model served by the instance and run in a worker, `embed_texts` and the engine path removed, and the recall set passing with real vectors. |
+| 2a | Vectors made by the instance | The model measured and chosen, run inside the web app, `embedTexts` switched from the engine to it with a limit on each person, standing memories sent with every message, the person's own name kept out of memories, and the recall set passing with real vectors. |
 | 3 | Settings ▸ Memory, the lines in a conversation and the Privacy row | The whole feature on the web, in mock-only mode. Screenshots in dark, light and mobile width. |
 | 4 | Live, then export and import | One paid test of `extract_memories`, asked for first. Export and import. |
-| 5 | iOS | A store beside `DeviceChats`, the same model through ONNX Runtime, the search in Swift, Settings ▸ Memory. |
+| 5 | iOS | A store beside `DeviceChats`, the search in Swift, Settings ▸ Memory. Vectors come from `embed_texts`. |
 | 6 | Android | The same from the same spec, with iOS as the behavioural reference. |
 
 A commit and a pull request after each.
@@ -326,11 +321,12 @@ A commit and a pull request after each.
 - Search a person's old conversations. Memory is the short notes, not the transcripts.
 - Encrypt what is in the browser.
 
-## 13. For Mike
+## 13. For the conversations plan
 
-Added to `docs/engine-requests.md` as Q46. Does any operator serve `embeddings` today, with which model and
-vector length, and at what price? Is the model expected to stay the same, given that a change means every
-kept memory has to be embedded again?
+When an operator chooses to keep conversations on the instance, people will expect memory to follow them
+between devices as conversations do, and memory kept on a device won't. The device's store is behind an
+interface (`DeviceMemories`), so a store on the instance can be added for that mode. Whether to is decided
+with the conversations switch, not here.
 
 ## Built so far
 
