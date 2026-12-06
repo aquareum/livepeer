@@ -19,8 +19,8 @@ export interface AppShellProps {
   Link: ComponentType<LinkProps>;
   /** Routes that exist in this build; others are shown but not yet reachable. */
   availableRoutes: ReadonlyArray<string>;
-  /** Sections the instance can switch off; switched off, they aren’t shown. */
-  features: { characters: boolean; developers: boolean };
+  /** Sections the instance can switch off; switched off, they aren’t shown. With `app` off only the developer console is left. */
+  features: { app: boolean; characters: boolean; developers: boolean };
   /** Recent conversations, listed when the sidebar is open. */
   recents: ReadonlyArray<{ href: string; title: string }>;
   /** The signed-in person, or null for a guest. */
@@ -67,7 +67,7 @@ function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () => void
 export function AppShell({ brand, pathname, Link, availableRoutes, features, recents, account, switching, signOutAction, signInHref, consoleAvailable, initialOpen, children }: AppShellProps) {
   const current = switching?.accounts.accounts.find((entry) => entry.id === switching.accounts.current) ?? null;
   const menu = { account, switching, signOutAction, signInHref, consoleAvailable };
-  const items = NAV_ITEMS.filter((item) => (item.href !== "/characters" || features.characters) && (item.href !== "/developers" || features.developers));
+  const items = NAV_ITEMS.filter((item) => (item.href === "/developers" ? features.developers : features.app && (item.href !== "/characters" || features.characters)));
   const [open, setOpen] = useState(initialOpen);
 
   const toggle = useCallback(() => {
@@ -185,7 +185,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, rec
           aria-label="Primary"
           className="fixed inset-x-3 bottom-3 z-40 flex h-16 items-center justify-around rounded-sheet border border-hairline bg-popover/90 px-2 shadow-float backdrop-blur-xl md:hidden"
         >
-          {items.filter((item) => item.primary).map((item) => {
+          {items.filter((item) => item.primary || !features.app).map((item) => {
             const active = isActive(pathname, item.href);
             const className = cn(
               "flex w-16 flex-col items-center gap-1 text-[10.5px] font-medium",

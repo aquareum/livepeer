@@ -6,6 +6,13 @@ Status: **built** = exists today, otherwise the slice that builds it.
 
 ## User app
 
+Which pages an instance serves follows three groups (`surfacePathServed` in `apps/web/lib/surfaces.ts`,
+`docs/developer-only-instance.md` section 4). The app's pages (`/`, `/chat`, `/studio`, `/characters`,
+`/library`) need `surfaces.app`. The developer console (`/developers/*`) needs the API or the MCP server,
+with or without the app. The account's pages (`/settings/*`, `/join/[token]`, sign-in) are served while
+either group is. With no app, `/` sends an operator to `/operator` and anyone else to `/developers`, and a
+guest may read the developer pages only while sign-up is open (`guestsMayLook`).
+
 | Route | Screen | Ref | Differs from the reference | Slice |
 |-------|--------|-----|----------------------------|-------|
 | `/` | Home: composer and starting points | `/chat/agent` home | Video-first copy. A starting point sends its name and opens the conversation, where the agent asks for the rest (decision 105). `?with=<slug>` arrives from a character's page with that character cast in the composer. | built |
@@ -23,7 +30,7 @@ Status: **built** = exists today, otherwise the slice that builds it.
 | `/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in studio / chat). | d, e |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
 | `/developers/models/[...app]` | Capability detail + generic run screen | — (ours) | Form built from whatever input description discovery provides; today a JSON body editor (see engine request R1). | d |
-| `/developers` | Overview: quick start, base URL, usage | `/settings/api` | Adds MCP connection instructions. The section follows the instance’s API and MCP switches: hidden with both off; playground and examples need the API (`lib/developers.ts`). | d |
+| `/developers` | Overview: quick start, base URL, usage | `/settings/api` | Adds MCP connection instructions. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off; playground and examples need the API (`lib/developers.ts`). It is the front door of an instance with no app. | d |
 | `/developers/keys` | API keys | ▸ Keys | — | d |
 | `/developers/playground` | Playground | ▸ Playground | Adds video understanding and real-time sessions, with request/response and copyable code. | d, e |
 | `/developers/examples` | Example apps on the real-time API | — (ours) | Live avatar, interactive world; description + starter code. | e |

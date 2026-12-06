@@ -19,7 +19,9 @@ release.config.json         { org, repo, engine: { repo, ref } } — the one pla
 
 One host app, two screen packages. The user app and the operator console are separate packages that the host
 mounts by config (`surfaces.app`, `surfaces.console`); a disabled surface's routes answer 404 and its
-package is not loaded. One origin and one session keep self-hosting to a single container.
+package is not loaded. The developer console and the account's settings are part of the user app's package
+but follow the API and MCP switches, so an instance with no user app still has somewhere to make a key
+(`surfacePathServed`, `docs/developer-only-instance.md`). One origin and one session keep self-hosting to a single container.
 
 ## Instance config
 

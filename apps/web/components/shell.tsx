@@ -18,6 +18,7 @@ function Link({ href, ...props }: LinkProps) {
 
 export function Shell({
   brand,
+  appAvailable,
   characters,
   recents,
   deviceAccount,
@@ -29,6 +30,8 @@ export function Shell({
   children,
 }: {
   brand: Brand;
+  /** Whether the instance has the user app. Without it the shell holds the developer console and nothing of the app's. */
+  appAvailable: boolean;
   characters: boolean;
   recents: ConversationSummary[];
   /** Whose conversations kept on this device to list beside the instance's. Null for a guest. */
@@ -60,7 +63,7 @@ export function Shell({
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}
-      features={{ characters, developers: developersAvailable }}
+      features={{ app: appAvailable, characters, developers: developersAvailable }}
       account={account}
       switching={accounts ? { accounts, switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
       consoleAvailable={consoleAvailable}

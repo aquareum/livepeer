@@ -1,5 +1,6 @@
 import { INVITE_PATH } from "@livepeer/api-client/person-invitations";
 
+import { developerPathServed, developerTabs } from "./developers";
 import { JOIN_PATH, SETUP_PATH } from "./operators/links";
 
 /** The surfaces an instance can serve, as the instance config sets them. */
@@ -14,34 +15,67 @@ export interface Surfaces {
   mobileConsole?: boolean;
 }
 
-/** Sign-in and the auth flow: needed by the app and by the console, so served while either is. The apps use the flow itself. */
+/** Sign-in and the auth flow. The apps use the flow itself. */
 export function isAuthPath(pathname: string): boolean {
   return pathname === "/sign-in" || pathname === "/auth" || pathname.startsWith("/auth/");
 }
 
+const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
 /**
- * Whether the instance serves a path, by the surfaces it has on. The console and the API keep their own
- * prefixes; sign-in serves whichever of the app and the console is on; everything else is the app.
+ * Whether the instance has a developer console: the pages where a person makes a key and reads how to use
+ * it. It is where a key comes from, so it is served whenever the API or the MCP server is, with or without
+ * the user app (`docs/developer-only-instance.md`, S1).
+ */
+export function developerConsole(surfaces: Pick<Surfaces, "api" | "mcp">): boolean {
+  return developerTabs(surfaces).length > 0;
+}
+
+/**
+ * Whether the instance serves a path, by the surfaces it has on. Pages fall into three groups. The app's
+ * (Home, chat, the studio, characters, the library) need the user app. The developer console's need the
+ * API or the MCP server. The account's (Settings, a workspace's invitation, sign-in) are served while
+ * either group is. The console and the API keep their own prefixes.
  */
 export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean {
   const phones = surfaces.mobile === true || surfaces.mobileConsole === true;
-  if (pathname === "/operator" || pathname.startsWith("/operator/")) return surfaces.console;
+  const developers = developerConsole(surfaces);
+  const people = surfaces.app || developers;
+  if (under(pathname, "/operator")) return surfaces.console;
   // The native apps are clients of the API. With the API off they still reach it, as device sessions only.
   if (pathname.startsWith("/api/v1")) return surfaces.api || phones;
   if (pathname.startsWith("/api/mcp")) return surfaces.mcp;
   if (pathname.startsWith("/api/")) return true;
-  if (pathname === "/auth/start" || pathname === "/auth/callback") return surfaces.app || surfaces.console || phones;
-  if (isAuthPath(pathname)) return surfaces.app || surfaces.console;
+  if (pathname === "/auth/start" || pathname === "/auth/callback") return people || surfaces.console || phones;
+  if (isAuthPath(pathname)) return people || surfaces.console;
   // A link for new people opens wherever they could then sign in.
-  if (pathname.startsWith(INVITE_PATH)) return surfaces.app || surfaces.console;
+  if (pathname.startsWith(INVITE_PATH)) return people || surfaces.console;
   // An invitation to the team that runs the instance opens wherever there is a console to join.
   if (pathname.startsWith(JOIN_PATH)) return surfaces.console;
   // Where the first owner claims an instance nobody runs yet.
   if (pathname === SETUP_PATH) return surfaces.console;
+  if (under(pathname, "/developers")) return developerPathServed(pathname, surfaces);
+  // The account's own pages, and a workspace's invitation, which is answered from them.
+  if (under(pathname, "/settings") || under(pathname, "/join")) return people;
   return surfaces.app;
 }
 
-/** Where to send someone with nothing in particular to open: the app if there is one, otherwise the console. */
-export function homePath(surfaces: Surfaces): string {
-  return !surfaces.app && surfaces.console ? "/operator" : "/";
+/**
+ * Where someone with nothing in particular to open is sent. The app if there is one. With no app, an
+ * operator goes to the console and anyone else to the developer console; with neither of those, the
+ * console is all there is.
+ */
+export function homePath(surfaces: Surfaces, role: "operator" | "user" | null = null): string {
+  if (surfaces.app) return "/";
+  if (surfaces.console && (role === "operator" || !developerConsole(surfaces))) return "/operator";
+  return developerConsole(surfaces) ? "/developers" : "/";
+}
+
+/**
+ * Whether someone with no session may look around. With the user app they may, by design. With only a
+ * developer console they may while anyone can make an account, so a developer can judge the service first;
+ * an instance that is closed or invitation only shows a stranger nothing (S7).
+ */
+export function guestsMayLook(surfaces: Pick<Surfaces, "app">, signUp: "open" | "invite" | "closed" | undefined): boolean {
+  return surfaces.app || (signUp ?? "open") === "open";
 }

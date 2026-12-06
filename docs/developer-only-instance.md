@@ -445,6 +445,28 @@ Not checked.
 Nothing changed on the phones. The three operations aren't marked for them, so the generated clients are
 the same.
 
+### Slice 2, the developer console without the user app (5 December 2026, branch `feat/developer-console-without-app`, not yet merged)
+
+What it is. `surfacePathServed` knows the three groups of section 4, so `/developers/*` follows the API
+and MCP switches and `/settings/*` and a workspace's invitation follow either group. With no app, `/`
+sends an operator to the console and anyone else to the developer console. The role guard takes one new
+input, whether guests may look around, which is false with no app unless sign-up is open. The proxy and the
+`(app)` layout both apply the two checks. The layout no longer asks for conversations when there is no app.
+The old shell is still there, showing one Developers item. Slice 3 replaces it.
+
+Checked.
+
+- `surfacePathServed` over the table in section 4, one case a cell. Where `/` leads for an operator,
+  another person and a guest. The guard with and without guests.
+- A route test through the proxy and the sign-in routes on a headless config (`apps/web/proxy.test.ts`),
+  with sign-up closed and open, plus an instance with the app, which answers as before.
+- By hand on a headless mock instance. Closed: a guest is sent to sign in everywhere, the operator lands on
+  the console and can open Keys, someone with an account lands on the developer console, a stranger is
+  turned away. Open: a guest reads the Overview, models, playground and examples and is asked to sign in at
+  Keys and Settings, and a new person lands on the developer console.
+
+Not checked. The live instance, which has the app and so sees no change.
+
 ## Sources
 
 This repo at `85d99c2`. `packages/config/schema/instance.schema.json`, `presets/`, `src/presets.ts`,
