@@ -210,7 +210,8 @@ export interface InstanceConfig {
   };
   privacy?: {
     /**
-     * Keep conversations on the instance's servers until the person deletes them, so they follow the person to every device. Off, a conversation is held for an hour after its last message and otherwise lives on the person's device.
+     * @deprecated
+     * No longer read. Every instance keeps conversations on its servers until the person deletes them, and its Privacy page says so. Accepted so that a config written before 2026-12-06 still loads.
      */
     retainChats?: boolean;
   };

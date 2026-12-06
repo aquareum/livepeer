@@ -27,7 +27,6 @@ export function settingsOf(config: InstanceConfig): InstanceSettings {
     surfaces: { app: config.surfaces.app, api: config.surfaces.api, mcp: config.surfaces.mcp, mobile: config.surfaces.mobile ?? false, mobileConsole: config.surfaces.mobileConsole ?? false },
     characters: config.content?.characters ?? true,
     adultContent: config.content?.adultContent ?? false,
-    retainChats: config.privacy?.retainChats ?? true,
     primaryDark: config.theme?.dark?.primary ?? "",
     primaryLight: config.theme?.light?.primary ?? "",
     logoSymbol: config.logo?.symbol ?? "",
@@ -55,7 +54,6 @@ export function readSettings(saved: unknown, base: InstanceSettings): InstanceSe
     surfaces: { app: surface("app"), api: surface("api"), mcp: surface("mcp"), mobile: surface("mobile"), mobileConsole: surface("mobileConsole") },
     characters: flag("characters"),
     adultContent: flag("adultContent"),
-    retainChats: flag("retainChats"),
     primaryDark: text("primaryDark"),
     primaryLight: text("primaryLight"),
     logoSymbol: text("logoSymbol"),
@@ -77,7 +75,6 @@ export function withSettings(base: InstanceConfig, settings: InstanceSettings): 
     surfaces: { ...settings.surfaces, console: base.surfaces.console },
     auth: { ...base.auth, signUp: settings.signUp },
     content: { ...base.content, characters: settings.characters, adultContent: settings.adultContent },
-    privacy: { ...base.privacy, retainChats: settings.retainChats },
   };
   if (settings.domain.trim()) next.domain = settings.domain.trim();
   else delete next.domain;

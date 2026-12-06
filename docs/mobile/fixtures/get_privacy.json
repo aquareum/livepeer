@@ -1,11 +1,11 @@
 {
-    "retains_chats": false,
+    "retains_chats": true,
     "tiers": [
         {
             "name": "On this instance",
             "status": null,
             "summary": "How every job you send here is handled.",
-            "instance_sees": "Knows who you are, because you're signed in. Reads your prompt to send the job. Holds a conversation until an hour after your last message. After that it is kept on your device only. Keeps what you make and upload in your library, with the prompts you used, until you delete them.",
+            "instance_sees": "Knows who you are, because you're signed in. Reads your prompt to send the job. Keeps your conversations on its servers, so you can return to them from any device, until you delete them. Keeps what you make and upload in your library, with the prompts you used, until you delete them.",
             "compute_sees": "Sees the content of the one job it runs. Doesn't see who sent it. Your identity is removed before the job leaves this instance. Doesn't see anything else you've done. GPU operators are independent and not bound by a no-retention agreement, so treat a job's content as visible to the one that runs it."
         },
         {

@@ -52,6 +52,6 @@ export async function studioMediums(): Promise<StudioMedium[]> {
 
 /** Who can see a job on this instance, as Settings ▸ Privacy says it. */
 export async function privacyDescription(): Promise<PrivacyDescription> {
-  const { privacy, surfaces } = await instance();
-  return describePrivacy(privacy?.retainChats ?? true, surfaces.app);
+  const { surfaces } = await instance();
+  return describePrivacy(surfaces.app);
 }

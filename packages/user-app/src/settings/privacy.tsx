@@ -10,13 +10,6 @@ const COLUMNS = "grid grid-cols-[minmax(0,1fr)_4rem_4rem_1rem] items-center gap-
 
 function Sight({ sight, who }: { sight: PrivacySight; who: string }) {
   const party = `The ${who.toLowerCase().replace("gpu", "GPU")}`;
-  if (sight === "hour") {
-    return (
-      <span aria-label={`${party} holds this for an hour`} className="text-center font-mono text-caption text-foreground">
-        1 hour
-      </span>
-    );
-  }
   const Icon = sight === "sees" ? Eye : EyeOff;
   return (
     <span className="flex justify-center">

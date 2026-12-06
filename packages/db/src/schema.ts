@@ -380,9 +380,7 @@ export const pushOutbox = pgTable("push_outbox", {
 });
 
 /**
- * A conversation with the agent, kept whole as the API client shapes it. On an instance that doesn't keep chats
- * (`privacy.retainChats` off) a row lives only for an hour after its last message, and the person's device
- * keeps the rest; with it on, until the person deletes it.
+ * A conversation with the agent, kept whole as the API client shapes it, until the person deletes it.
  */
 export const conversations = pgTable(
   "conversations",

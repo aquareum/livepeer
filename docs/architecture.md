@@ -48,7 +48,7 @@ auth { provider: "mock" | "oidc", oidc { issuer, clientId, methodParam, operator
 payments { provider: "batteries" | "pymthouse" | "mock" }
 pricing { markup: { default: number, perApp: { [app]: number } }, creditsPerUsd: number }
 content { characters: boolean, adultContent: boolean }
-privacy { retainChats: boolean }
+privacy { retainChats: boolean } (accepted, no longer read)
 ```
 
 Presets: `full` (all surfaces) and `headless` (console + api + mcp, no user app; the console can be switched off). Capability rules are
@@ -89,16 +89,17 @@ Tokens, least powerful first: builder key (user-app calls, from the sealed sessi
 reads), admin token (operator writes and sign-up provisioning). All server-side.
 
 **Where conversations are kept.** The instance's database holds each conversation as one row (`conversations`,
-`apps/web/lib/conversations`), whole, as the API client shapes it. Whether it keeps them is the operator's
-`privacy.retainChats` (Settings, "Keep prompts and outputs on this server"). On, the default since 2026-12-06:
-conversations stay in the database until the person deletes them, and the users' Privacy page says so. Off: a
-conversation is kept for an hour after its last message, so a turn can finish on any server instance and a follow-up shortly after
-works, and the person's browser keeps the rest in IndexedDB. Each message carries the recent history, and the
-instance brings a conversation it has forgotten back from it, under the same id; one that belongs to someone else
-never is. The page reads the device's copy before showing a conversation and keeps it for finished turns, since an
-instance that carried on from the history knows only their words. On: conversations are kept until deleted, and
-people see them on every device. Switching keeping off deletes every conversation idle past the hour at once, so
-the Privacy page is true from that moment. The phone apps do the same with files in their own storage (`DeviceChats` on each), one set per person and account, removed when the person signs out or deletes the account.
+`apps/web/lib/conversations`), whole, as the API client shapes it, until the person deletes it. Every instance
+keeps them, and the users' Privacy page says so. There is no setting that stops it: the console's "Keep prompts
+and outputs on this server" switch was removed on 2026-12-06, and `privacy.retainChats` in a config is accepted
+and no longer read. The web also keeps a copy of each conversation in the browser (IndexedDB) and sends the recent
+history with every message, so a conversation the instance has lost carries on. The API client still has the
+option to keep a conversation for only an hour after its last message (`keepConversations`), which the instance
+does not use. Turning storage off is a planned follow-up feature, not a dropped one. It comes back as a setting
+once conversations can live on a device alone with nothing held past a running turn, along the lines of Venice's
+Memoria, which keeps a person's memory in their own browser (https://venice.ai/blog/venice-memoria-technical-overview).
+The phone apps keep their own copy too, as files in their own storage (`DeviceChats` on each), one set per
+person and account, removed when the person signs out or deletes the account.
 
 **A person's builder key is made at sign-in.** `/auth/callback` asks `builderKeyFor` (`apps/web/lib/builder-keys`)
 for the person's key before it writes the session. The first time, `createBuilderAccess`

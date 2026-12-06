@@ -9,10 +9,10 @@ import release from "../../../../../../release.config.json";
 export const metadata: Metadata = { title: "Privacy" };
 
 export default async function PrivacyPage() {
-  const { privacy, surfaces } = await instance();
+  const { surfaces } = await instance();
   return (
     <SettingsLayout current="/settings/privacy">
-      <PrivacySettings account={privacyAccount(privacy?.retainChats ?? true, surfaces.app)} source={`https://github.com/${release.org}/${release.repo}#readme`} />
+      <PrivacySettings account={privacyAccount(surfaces.app)} source={`https://github.com/${release.org}/${release.repo}#readme`} />
     </SettingsLayout>
   );
 }

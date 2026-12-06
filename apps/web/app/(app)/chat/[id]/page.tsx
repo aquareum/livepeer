@@ -8,7 +8,6 @@ import { personalComposerDefaults } from "@/lib/composer-defaults";
 import { charactersEnabled } from "@/lib/content";
 import { deviceAccount } from "@/lib/device-account";
 import { isDev } from "@/lib/env";
-import { instance } from "@/lib/instance";
 import { appModels } from "@/lib/models";
 
 type Props = { params: Promise<{ id: string }> };
@@ -24,7 +23,7 @@ export default async function ChatPage({ params }: Props) {
   const [conversation, offerings, agentModels] = await Promise.all([client.getConversation(id), client.listOfferings(), client.listAgentModels()]);
   const offered = await composerOfferings(offerings.data);
   const models = await appModels(offered);
-  const props = { offerings: offered, agentModels: agentModels.data, chatUnavailable: chatUnavailable(agentModels, offerings.data), models: models.data, characters: await charactersEnabled(), deviceAccount: await deviceAccount(), instanceKeepsChats: (await instance()).privacy?.retainChats ?? true, defaults: await personalComposerDefaults() };
+  const props = { offerings: offered, agentModels: agentModels.data, chatUnavailable: chatUnavailable(agentModels, offerings.data), models: models.data, characters: await charactersEnabled(), deviceAccount: await deviceAccount(), defaults: await personalComposerDefaults() };
   return (
     <>
       <Chat id={id} conversation={conversation.data} {...props} />

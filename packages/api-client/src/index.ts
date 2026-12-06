@@ -329,8 +329,8 @@ export interface ApiClientOptions {
   /** Where conversations are kept. The instance passes its database; without one they are kept in memory. */
   conversations?: ConversationStore;
   /**
-   * Whether the instance keeps conversations (`privacy.retainChats`). When it doesn't, a conversation is kept
-   * only for an hour after its last message, and the person's device keeps the rest.
+   * Whether conversations are kept until deleted. When they aren't, a conversation is kept only for an hour
+   * after its last message, and the person's device keeps the rest. The instance always passes true.
    */
   keepConversations?: boolean;
   /**
@@ -416,7 +416,7 @@ export function processConversations(): ConversationStore {
   return shared("conversations.store", memoryConversations);
 }
 
-/** How long a conversation is kept after its last message on an instance that doesn't keep chats. */
+/** How long a conversation is kept after its last message where `keepConversations` is off. */
 export const CONVERSATION_IDLE_MS = 60 * 60_000;
 
 const DEFAULT_PRICING: MarkupRule = { creditsPerUsd: 100, default: 1.3 };
