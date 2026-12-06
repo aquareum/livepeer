@@ -19,6 +19,8 @@ instance.config.json
 **/*.tsbuildinfo
 **/test-results
 **/playwright-report
+# The embedding model, which the build fetches for itself
+apps/web/models
 
 # Not part of the image
 .git

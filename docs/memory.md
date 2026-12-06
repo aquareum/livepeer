@@ -171,9 +171,9 @@ When a person sends a message, the device does this before the request leaves.
    over `tokens` with the usual settings (k1 1.2, b 0.75).
 3. Merges the two rankings by reciprocal rank with a constant of 60. A message of four words or fewer
    weighs keywords at 0.7 and meaning at 0.3. A longer one reverses that.
-4. Keeps a memory only if its meaning score is at least 0.35 or it matched a keyword, so a message about
-   nothing in particular brings nothing back. Importance breaks ties.
-5. Sends the top five as `memories` and sets their `used_at`.
+4. Keeps a memory only if its meaning score is at least 0.25 or it matched a keyword, so a message about
+   nothing in particular brings nothing back by search. Importance breaks ties.
+5. Adds the standing memories (section 6a), sends five at most as `memories` and sets their `used_at`.
 
 The instance adds them to the agent's instructions under one heading, telling it that this is what the
 person said in earlier conversations, to use it only where it helps, and not to bring it up unprompted. They
@@ -217,7 +217,35 @@ memories of importance 7 or more therefore go with every message, and search fil
 **One loss against a model on the device.** A memory a person writes by hand is sent to be embedded
 straight away, before it has been used in any message.
 
-**Mock-only mode** keeps its own vectors, hashed from the words, so tests and CI need no model file.
+**Mock-only mode** keeps its own vectors, hashed from the words, so a mock instance needs no model file.
+
+**What was measured** on 6 December 2026, with twelve messages that share no keyword with the memory they
+should find, and a set of unrelated ones.
+
+| | all-MiniLM-L6-v2, 8-bit | bge-small-en-v1.5, 8-bit |
+| --- | --- | --- |
+| Right memory first | 11 of 12 | 11 of 12 |
+| File | 23 MB | 34 MB |
+| Dimensions | 384 | 384 |
+
+The two found the same memories, so the smaller one is used. Its licence is Apache 2.0. With it an unrelated
+message scores 0.19 at most against any memory and a related one mostly 0.33 or more, which is where the
+floor of 0.25 comes from. Two texts that say the same thing score 0.98 and two that are alike but different
+0.69, so the 0.9 that decides a memory replaces another holds. "Another one like last time" scores 0.18
+against everything, which is the case standing memories are for.
+
+**How it runs.** As WebAssembly inside the web app's process (`onnxruntime-web`), with the model's own
+tokenizer written out in `apps/web/lib/embeddings/tokenizer.ts`. The native runtime was tried first and
+does not load on the image's Alpine Linux. A vector takes 10 to 18 ms and the model loads in under half a
+second, the first time a vector is asked for. The vectors match the reference runtime's.
+
+**What it costs an operator.** About 260 MB of memory in the app's process once the model has loaded, and
+about 40 MB in the image. An instance where nobody uses memory never loads it. The memory is the runtime's
+own and no setting brought it down. This is the number to weigh against a host's smallest size.
+
+**English first.** The model is trained on English. Another language still gets keyword search and standing
+memories. A multilingual model is a change to one file (`apps/web/lib/embeddings/model.ts`), and vectors
+are kept with their model's name so a device makes them again when it changes.
 
 ## 7. The API client and the public API
 
@@ -346,8 +374,8 @@ with the conversations switch, not here.
 
 Read from the engine, without spending.
 
-- `GET /v1/offerings` listed 22 offerings and no embeddings app. So on the network today `embed_texts`
-  answers `model: null`, and memory will run on keywords until an operator serves one (Q46).
+- `GET /v1/offerings` listed 22 offerings and no embeddings app. That is why the instance makes
+  the vectors itself (slice 2a).
 - One language app was on offer, `blueclaw/chat/qwen4-35b-a3b`, at 1 wei a token, with no price in dollars
   given. At that rate an extraction, about 2,000 tokens in and out, costs nothing a person would notice. M10
   stands, and the real figure is read from the job's cost at the first paid test in slice 4.
@@ -374,14 +402,11 @@ Three things differ from sections 5 and 6, each found while building.
 
 - **Keywords lose their plural and their request words.** "shots" finds "shot", and words such as make,
   another, like and please are not keywords. Without this a keyword search missed most of what it should find.
-- **Without vectors, up to two of the most important memories are added.** With section 6a this applies only while
-  the model is loading or on a device that can't run it.
-  Originally: A vague request such as "another
-  one like last time" shares no word with what it needs, and no operator serves vectors today, so on the
-  network a search by keyword alone would bring nothing back when memory matters most. Only memories of
-  importance 7 or more are added, after whatever the search found. This is new and is the owner's to overrule.
+- **Up to two of the most important memories are added.** A vague request such as "another one like last
+  time" shares no word with what it needs. Only memories of importance 7 or more are added, after whatever
+  the search found. Slice 2a made this the rule with or without vectors (section 6a).
 - **A message asks for its vector only when a kept memory has one.** With nothing to compare it to, the call
-  is not made, so memory on the network today costs nothing at send.
+  is not made.
 
 Checked.
 
@@ -393,8 +418,40 @@ Checked.
 
 Not verified.
 
-- `MEANING_FLOOR` (0.35) is set against the mock's vectors. A real model's scores sit differently, and the
-  number has to be set again when an operator serves one.
+- Nothing has run against the live engine.
+
+### Slice 2a, vectors made by the instance (6 December 2026, same branch)
+
+- `apps/web/lib/embeddings/` holds the model's name, source and checksums (`model.ts`), its tokenizer
+  (`tokenizer.ts`) and the embedder with its limit (`index.ts`). `apps/web/lib/api.ts` hands the embedder to
+  the API client as an option, so the client still knows nothing about a model file.
+- `pnpm embeddings:fetch` fetches the two files and checks them. The Dockerfile runs it at build and the
+  image carries the model in `apps/web/models`. CI fetches it too, cached, so the tests run on the real model.
+  `EMBEDDING_MODEL_DIR` names another folder for an instance run outside the image.
+- `embedTexts` no longer goes to the engine. The engine path and the question to its maintainer (Q46) are
+  withdrawn.
+- Each person is held to 120 texts a minute. Past that `embed_texts` answers 429 `rate_limited`, and the web
+  falls back to keywords for that message.
+- The floor for a match by meaning is 0.25, set against the real model. Standing memories are permanent.
+- The person's own name is never written. The instructions say so and the guard catches "goes by" and
+  "is called".
+
+Checked.
+
+- The tokenizer gives the reference tokenizer's ids for six texts, accents, punctuation and unknown words
+  among them, and the vectors match the reference runtime's to three places.
+- With the real model, four messages each find a memory they share no keyword with, and four unrelated
+  messages stay under the floor.
+- The Docker image was built and the model run inside it as the app's user. It gave the reference vector.
+  The server bundle loads the runtime by the same path.
+
+Not verified.
+
+- The embedder has not been called through a signed-in request on a production build. A mock-only
+  instance uses the mock's vectors, and signing in to a real one needs an engine. The pieces either side
+  are tested, the real request is not.
+- The limit is counted in the process. Two app processes would each allow 120. One process is what the
+  image runs today.
 - Nothing has run against the live engine.
 
 ## Sources

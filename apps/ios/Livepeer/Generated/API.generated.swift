@@ -163,7 +163,7 @@ struct API: Sendable {
         try await transport.send("POST", "/memories/extract", query: [:], body: ["messages": messages, "known": known.map { .array($0.map { .string($0) }) }])
     }
 
-    /// Turn up to 16 texts into vectors, for a device to keep beside its memories and search them by. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. `model` is null and there are no vectors when nothing on the network makes them, and a device then searches by keyword. The instance keeps none of it.
+    /// Turn up to 16 texts into vectors, for a device to keep beside its memories and search them by. The instance makes them with its own small model: nothing is sent to the network, nothing is charged, and nothing is kept. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. `model` is null and there are no vectors on an instance without the model, and a device then searches by keyword. Each person is held to a number of texts a minute.
     func embedTexts(texts: [String]) async throws -> Embeddings {
         try await transport.send("POST", "/embeddings", query: [:], body: ["texts": .array(texts.map { .string($0) })])
     }

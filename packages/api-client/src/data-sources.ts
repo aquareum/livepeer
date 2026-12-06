@@ -26,8 +26,7 @@ export const DATA_SOURCES = {
   deleteConversation: "mock",
   // Memory (docs/memory.md). Written by the language model the agent runs on, and kept only on the device.
   extractMemories: "live",
-  // Live where an operator serves `embeddings`. None did on 6 December 2026, so on the network this answers
-  // that there are no vectors to be had, and a device finds its memories by keyword.
+  // Made by the instance itself, with its own small model (docs/memory.md, section 6a). The engine is never asked.
   embedTexts: "live",
   // Live: one paid job with the person's own key, for any app the instance offers.
   runCapability: "live",

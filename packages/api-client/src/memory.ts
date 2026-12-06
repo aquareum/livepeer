@@ -36,6 +36,14 @@ export class MemoryRefused extends Error {
   }
 }
 
+/** Too many texts were sent to be turned into vectors in a minute. The work is the instance's own, and it is limited. */
+export class MemoryLimited extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MemoryLimited";
+  }
+}
+
 function clip(text: string, limit: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
@@ -78,13 +86,14 @@ export function textsToEmbed(value: unknown): string[] {
 }
 
 /**
- * What must never be written down about a person: health, money, belief, politics, sexuality, where they
- * live, and anything that reads as a secret. The model is told so; this catches the plainest of what it
+ * What must never be written down about a person: who they are, health, money, belief, politics, sexuality,
+ * where they live, and anything that reads as a secret. A memory travels to a GPU operator with a job, and
+ * identity is removed from every job. The model is told so; this catches the plainest of what it
  * writes anyway, and is the mock's only guard. It is about the person, so a film about a church or a bank
  * is still a project worth a note.
  */
 const PRIVATE =
-  /\b(diagnos\w*|medicat\w*|pregnan\w*|hiv|in therapy|salary|income|in debt|credit card|mortgage|bankrupt\w*|password|passcode|social security|passport number|home address|lives? (?:at|on)\b|(?:is|identifies as|votes?|voted)(?: for)?(?: an?| the)? (?:christian|muslim|jewish|hindu|buddhist|atheist|catholic|democrats?|republicans?|conservatives?|liberals?|gay|lesbian|bisexual|transgender|straight)\b)/i;
+  /\b((?:goes by|is called|is named|(?:their|his|her) (?:real |full |own )?name is)\b|diagnos\w*|medicat\w*|pregnan\w*|hiv|in therapy|salary|income|in debt|credit card|mortgage|bankrupt\w*|password|passcode|social security|passport number|home address|lives? (?:at|on)\b|(?:is|identifies as|votes?|voted)(?: for)?(?: an?| the)? (?:christian|muslim|jewish|hindu|buddhist|atheist|catholic|democrats?|republicans?|conservatives?|liberals?|gay|lesbian|bisexual|transgender|straight)\b)/i;
 
 export function isPrivate(text: string): boolean {
   return PRIVATE.test(text);
@@ -92,8 +101,8 @@ export function isPrivate(text: string): boolean {
 
 const INSTRUCTIONS = [
   "You keep short notes for the assistant inside a product where people generate, edit and understand video and pictures. Read the end of a conversation and write down what is worth knowing the next time this person makes something.",
-  "Worth a note: their taste in look, lens, light, colour and pace. Shapes and lengths they keep choosing. A project or series they are in the middle of. The names of people, places and characters in their work. What they said they dislike.",
-  "Never worth a note: a single request and what was made for it, small talk, anything the assistant said about itself, and anything about the person's health, money, religion, politics, sexuality, where they live, or that reads as a secret.",
+  "Worth a note: their taste in look, lens, light, colour and pace. Shapes and lengths they keep choosing. A project or series they are in the middle of. The names of characters and places in their work. What they said they dislike.",
+  "Never worth a note: a single request and what was made for it, small talk, anything the assistant said about itself, the person's own name or anything else that says who they are, and anything about the person's health, money, religion, politics, sexuality, where they live, or that reads as a secret.",
   `Write at most ${MEMORY_LIMITS.drafts} notes, one on a line, as a number from 1 to 10 for how much it matters, then a bar, then the note. Each note is one plain sentence about the person, under ${MEMORY_LIMITS.text} characters, such as "7 | Prefers handheld shots in natural light." Do not repeat a note you are shown as already kept. If one of those is now wrong, write the corrected note. If nothing is worth a note, write the single word none.`,
 ].join("\n\n");
 

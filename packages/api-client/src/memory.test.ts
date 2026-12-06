@@ -59,6 +59,7 @@ describe("the end of a conversation, as memories are written from it", () => {
   it("tells the model what is worth a note, what never is, and what is already kept", () => {
     const [system, user] = extractionMessages([said("user", "I prefer handheld"), said("agent", "Noted.")], ["Likes 9:16."]);
     expect(system?.content).toContain("health, money, religion, politics, sexuality");
+    expect(system?.content).toContain("the person's own name");
     expect(system?.content).toContain("the single word none");
     expect(user?.content).toBe("Already kept:\n- Likes 9:16.\n\nThe conversation:\nPerson: I prefer handheld\nAssistant: Noted.");
     expect(extractionMessages([said("user", "Hello")], [])[1]?.content).toBe("The conversation:\nPerson: Hello");
@@ -95,8 +96,8 @@ describe("reading the model's memories", () => {
   });
 
   it("knows what is about the person and what is about their work", () => {
-    for (const text of ["Was diagnosed with diabetes.", "Is in debt.", "Votes Republican.", "Is a Catholic.", "Lives at 12 Mill Lane.", "Their password is hunter2."]) expect(isPrivate(text), text).toBe(true);
-    for (const text of ["Is making a documentary about a bank robbery.", "Likes shots of churches at dawn.", "Prefers a straight-on framing.", "Is working on a political thriller."]) expect(isPrivate(text), text).toBe(false);
+    for (const text of ["Was diagnosed with diabetes.", "Is in debt.", "Votes Republican.", "Is a Catholic.", "Lives at 12 Mill Lane.", "Their password is hunter2.", "Goes by Ada.", "Their name is Ada Lovelace.", "Is called Ada."]) expect(isPrivate(text), text).toBe(true);
+    for (const text of ["Is making a documentary about a bank robbery.", "Likes shots of churches at dawn.", "Prefers a straight-on framing.", "Is working on a political thriller.", "Is working on a series about a keeper called Maren."]) expect(isPrivate(text), text).toBe(false);
   });
 });
 
@@ -143,10 +144,11 @@ describe("the mock's memories and vectors", () => {
       said("user", "I don't like lens flare"),
       said("user", "Call me Ada."),
     ];
+    // Their own name is never a note: a memory travels with a job, and jobs carry no identity.
     expect(extractStoredMemories(window, [])).toEqual([
-      { text: "Goes by Ada.", importance: 8 },
       { text: "Is working on a series about a lighthouse keeper.", importance: 7 },
       { text: "Dislikes lens flare.", importance: 6 },
+      { text: "Likes handheld shots in natural light.", importance: 5 },
     ]);
   });
 
@@ -169,7 +171,7 @@ describe("the mock's memories and vectors", () => {
   });
 });
 
-/** An engine offering `apps`, that answers a chat job with `answer` and an embeddings job with one vector a text. */
+/** An engine offering `apps`, that answers a chat job with `answer`. */
 function engine(apps: string[], answer = "none") {
   const jobs: Array<{ authorization: string | null; body: { app: string; path: string; payload: { model?: string; input?: string[]; messages?: Array<{ role: string; content: string }>; max_tokens?: number } } }> = [];
   vi.stubGlobal(
@@ -180,14 +182,15 @@ function engine(apps: string[], answer = "none") {
       if (path !== "/v1/jobs") return new Response(null, { status: 404 });
       const body = JSON.parse(String(init?.body)) as (typeof jobs)[number]["body"];
       jobs.push({ authorization: new Headers(init?.headers).get("authorization"), body });
-      if (body.path === "/v1/embeddings") return Response.json({ model: "runner-says", data: (body.payload.input ?? []).map((_, index) => ({ index, embedding: index === 0 ? [3, -4, 0] : [0, 0, 5] })).reverse() });
       return Response.json({ choices: [{ message: { role: "assistant", content: answer } }] });
     }),
   );
   return jobs;
 }
 
-const live = { engine: { url: "https://engine.example" }, builderKey: "lpk_test_builder", env: {}, describeApps: async (apps: string[]) => apps.map((app) => ({ app, model: app.includes("embeddings") ? "bge-m3" : "qwen3.8-27b", context_tokens: 4096 })) };
+const live = { engine: { url: "https://engine.example" }, builderKey: "lpk_test_builder", env: {}, describeApps: async (apps: string[]) => apps.map((app) => ({ app, model: "qwen3.8-27b", context_tokens: 4096 })) };
+/** An instance's own model, standing in: three numbers a text. */
+const embedder = { model: "tiny-3", dimensions: 3, embed: vi.fn(async (texts: ReadonlyArray<string>) => texts.map((_, index) => (index === 0 ? [3, -4, 0] : [0, 0, 5]))) };
 const window = [said("user", "I prefer handheld shots in natural light."), said("agent", "Noted.")];
 
 describe("memory through the API client", () => {
@@ -223,42 +226,33 @@ describe("memory through the API client", () => {
   });
 
   it("writes nothing and makes nothing up for someone with no key on the network", async () => {
-    const jobs = engine(["chat", "embeddings"]);
-    const client = createApiClient({ engine: live.engine, env: {} });
-    await expect(client.extractMemories({ messages: window })).rejects.toBeInstanceOf(NotAvailable);
-    expect(await client.embedTexts(["handheld"])).toEqual({ data: { model: null, dimensions: 0, vectors: [] }, source: "live" });
-    expect(jobs).toHaveLength(0);
-  });
-
-  it("answers that there are no vectors to be had when nobody serves them, and spends nothing", async () => {
     const jobs = engine(["chat"]);
-    expect(await createApiClient(live).embedTexts(["handheld"])).toEqual({ data: { model: null, dimensions: 0, vectors: [] }, source: "live" });
+    await expect(createApiClient({ engine: live.engine, env: {} }).extractMemories({ messages: window })).rejects.toBeInstanceOf(NotAvailable);
     expect(jobs).toHaveLength(0);
   });
 
-  it("makes vectors where an operator serves them, in the order asked, packed for a device", async () => {
-    const jobs = engine(["chat", "acme/embeddings/bge-m3"]);
-    const client = createApiClient(live);
-    // Asked for nothing, it names the model and sends no job.
-    expect((await client.embedTexts([])).data).toEqual({ model: "bge-m3", dimensions: 0, vectors: [] });
-    expect(jobs).toHaveLength(0);
+  it("makes vectors with the instance's own model, packed for a device, and never asks the engine", async () => {
+    const jobs = engine(["chat", "embeddings"]);
+    const client = createApiClient({ ...live, embedder: async () => embedder });
+    // Asked for nothing, it names the model and runs nothing.
+    expect((await client.embedTexts([])).data).toEqual({ model: "tiny-3", dimensions: 3, vectors: [] });
+    expect(embedder.embed).not.toHaveBeenCalled();
 
     const made = await client.embedTexts(["first", "second"]);
-    expect(made.source).toBe("live");
-    expect(made.data).toEqual({ model: "bge-m3", dimensions: 3, vectors: [packVector([3, -4, 0]), packVector([0, 0, 5])] });
-    expect(jobs[0]).toMatchObject({ authorization: "Bearer lpk_test_builder", body: { app: "acme/embeddings/bge-m3", path: "/v1/embeddings", payload: { model: "bge-m3", input: ["first", "second"] } } });
+    expect(made).toEqual({ data: { model: "tiny-3", dimensions: 3, vectors: [packVector([3, -4, 0]), packVector([0, 0, 5])] }, source: "live" });
+    expect(embedder.embed).toHaveBeenCalledWith(["first", "second"]);
+    expect(jobs).toHaveLength(0);
   });
 
-  it("refuses an answer that isn't one vector a text", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: URL | string) =>
-        new URL(String(url)).pathname === "/v1/offerings"
-          ? Response.json([{ app: "embeddings", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "2026-12-06T00:00:00Z" }])
-          : Response.json({ data: [{ index: 0, embedding: [1, 2] }] }),
-      ),
-    );
-    await expect(createApiClient(live).embedTexts(["first", "second"])).rejects.toThrow(/one vector a text/);
+  it("answers that there are no vectors to be had on an instance without a model", async () => {
+    for (const options of [live, { ...live, embedder: async () => null }]) expect(await createApiClient(options).embedTexts(["handheld"])).toEqual({ data: { model: null, dimensions: 0, vectors: [] }, source: "live" });
+  });
+
+  it("refuses an answer that isn't one vector a text, each as long as the model says", async () => {
+    const short = { model: "tiny-3", dimensions: 3, embed: async () => [[1, 2, 3]] };
+    await expect(createApiClient({ ...live, embedder: async () => short }).embedTexts(["first", "second"])).rejects.toThrow(/one vector a text/);
+    const wrong = { model: "tiny-3", dimensions: 3, embed: async () => [[1, 2]] };
+    await expect(createApiClient({ ...live, embedder: async () => wrong }).embedTexts(["first"])).rejects.toThrow(/one vector a text/);
   });
 });
 

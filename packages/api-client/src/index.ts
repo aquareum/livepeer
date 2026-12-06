@@ -1,7 +1,7 @@
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
-import { agentModelsFrom, hasLanguageModel, isEmbeddingApp, isLanguageApp } from "./runner-model";
-import { chatLive, embedLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
+import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
+import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { runCapabilityLive } from "./live/run-capability";
@@ -116,8 +116,8 @@ export * from "./provider";
 export { DATA_SOURCES, isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
-export { agentModelsFrom, appModel, hasLanguageModel, isEmbeddingApp, runnerModel } from "./runner-model";
-export { EXTRACT_MAX_TOKENS, MEMORY_LIMITS, MemoryRefused, extractionMessages, isPrivate, keywordsOf, likeness, memoriesFrom, memoryWindow, packVector, parseDrafts, textsToEmbed, unpackVector } from "./memory";
+export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runner-model";
+export { EXTRACT_MAX_TOKENS, MEMORY_LIMITS, MemoryLimited, MemoryRefused, extractionMessages, isPrivate, keywordsOf, likeness, memoriesFrom, memoryWindow, packVector, parseDrafts, textsToEmbed, unpackVector } from "./memory";
 export * from "./operator";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch, type PeopleDirectory, type Person } from "./identity/keycloak";
@@ -273,8 +273,9 @@ export interface ApiClient {
    */
   extractMemories(input: { messages: MemoryWindowEntry[]; known?: string[] }): Promise<Sourced<MemoryDraft[]>>;
   /**
-   * Vectors for some texts, for a device to keep beside its memories and to search them by. With no texts it
-   * answers only with the model that would make them. `model` is null when nothing can make one right now.
+   * Vectors for some texts, made by the instance's own model, for a device to keep beside its memories and to
+   * search them by. With no texts it answers only with the model that would make them. `model` is null when
+   * the instance has none.
    */
   embedTexts(texts: string[]): Promise<Sourced<Embeddings>>;
 
@@ -355,6 +356,11 @@ export interface ApiClientOptions {
    * their names alone.
    */
   describeApps?: (apps: string[]) => Promise<AppModel[]>;
+  /**
+   * The instance's own model for turning text into vectors (`docs/memory.md`, section 6a), or null when it has
+   * none. Without it no vectors are made, and a device finds its memories by keyword.
+   */
+  embedder?: () => Promise<Embedder | null>;
   /** Where generations are kept. The instance passes its database; without it nothing real is made. */
   generations?: GenerationStore;
   /** How an app's runners are spoken to, from their descriptions, which the user's own key can't read. */
@@ -425,6 +431,14 @@ export class NotOffered extends Error {
     this.name = "NotOffered";
     this.app = app;
   }
+}
+
+/** Something that turns texts into vectors, one a text, each `dimensions` long. Not scaled or packed: the API client does both. */
+export interface Embedder {
+  /** The name a device keeps beside each vector it is given. */
+  model: string;
+  dimensions: number;
+  embed(texts: ReadonlyArray<string>): Promise<number[][]>;
 }
 
 /** The conversations this process keeps in memory when it is given no store: mock-only mode, and tests. */
@@ -1003,22 +1017,18 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return { data: parseDrafts(answer, known), source: "live" };
     },
     async embedTexts(texts) {
-      const none: Embeddings = { model: null, dimensions: 0, vectors: [] };
-      const asking = engineFor("embedTexts");
-      if (!asking) {
-        if (onTheNetwork) return { data: none, source: "live" };
+      if (resolveSource("embedTexts", env) === "mock") {
         if (texts.length > 0) await latency(40, 90);
         return mock(embedStoredTexts(texts));
       }
-      const serving = (await listOfferingsLive(asking)).filter((offering) => isEmbeddingApp(offering.app) && offers(offering.app));
-      const app = (serving.find((offering) => offering.ready_count > 0) ?? serving[0])?.app;
-      // Nobody serves vectors: a device searches by keyword until someone does.
-      if (!app) return { data: none, source: "live" };
-      const described = (await options.describeApps?.([app]))?.find((entry) => entry.app === app)?.model ?? null;
-      const declared = described?.includes(" or ") ? null : described;
-      if (texts.length === 0) return { data: { ...none, model: declared ?? app }, source: "live" };
-      const made = await embedLive(asking, { app, model: declared, texts, operation_ref: `embed-${crypto.randomUUID()}` });
-      return { data: { model: declared ?? made.model ?? app, dimensions: made.vectors[0]?.length ?? 0, vectors: made.vectors.map(packVector) }, source: "live" };
+      const embedder = (await options.embedder?.()) ?? null;
+      // An instance without a model makes no vectors: a device searches by keyword.
+      if (!embedder) return { data: { model: null, dimensions: 0, vectors: [] }, source: "live" };
+      // Asked for nothing, it says which model would make them.
+      if (texts.length === 0) return { data: { model: embedder.model, dimensions: embedder.dimensions, vectors: [] }, source: "live" };
+      const made = await embedder.embed(texts);
+      if (made.length !== texts.length || made.some((vector) => vector.length !== embedder.dimensions)) throw new Error("The embedding model answered with something other than one vector a text.");
+      return { data: { model: embedder.model, dimensions: embedder.dimensions, vectors: made.map(packVector) }, source: "live" };
     },
     async deleteConversation(id) {
       await latency(80, 160);

@@ -7,7 +7,6 @@ const DIMENSIONS = 256;
 
 /** What a person says about themselves, and the note it becomes. The first that fits a sentence wins. */
 const STATEMENTS: ReadonlyArray<{ said: RegExp; note: (what: string) => string; importance: number }> = [
-  { said: /\b(?:my name is|call me)\s+(.+)/i, note: (what) => `Goes by ${what}`, importance: 8 },
   { said: /\bi(?: am|'m|’m) (?:working on|making|shooting|building|in the middle of)\s+(.+)/i, note: (what) => `Is working on ${what}`, importance: 7 },
   { said: /\bi (?:don't|don’t|do not|never) (?:like|want|use)\s+(.+)/i, note: (what) => `Dislikes ${what}`, importance: 6 },
   { said: /\bi (?:hate|can't stand|can’t stand)\s+(.+)/i, note: (what) => `Dislikes ${what}`, importance: 6 },

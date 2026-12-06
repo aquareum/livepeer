@@ -203,10 +203,11 @@ describe("memory across conversations", () => {
     expect(kept.every((memory) => memory.vector && memory.model === "sample-words-256")).toBe(true);
     expect(await browserMemories.list("adam")).toHaveLength(2);
 
-    // The one about the lighthouse comes first; the one about shots shares a word and comes second.
-    expect(await recall(browserMemories, "adam", "The next lighthouse shot, at dusk", calls, options)).toEqual(["Is working on a series about a lighthouse keeper.", "Likes handheld shots in natural light."]);
+    // What the message found comes first, then the standing memories: the project matters enough to go with every message.
+    expect(await recall(browserMemories, "adam", "The next lighthouse shot, at dusk", calls, options)).toEqual(["Likes handheld shots in natural light.", "Is working on a series about a lighthouse keeper."]);
     expect((await browserMemories.list("adam")).find((memory) => memory.text.includes("lighthouse"))?.used_at).toBe("2026-12-06T12:00:00.000Z");
-    expect(await recall(browserMemories, "adam", "What is the capital of Peru?", calls, options)).toEqual([]);
+    // A message about nothing kept still carries the standing memory, and nothing else.
+    expect(await recall(browserMemories, "adam", "What is the capital of Peru?", calls, options)).toEqual(["Is working on a series about a lighthouse keeper."]);
     expect(await recall(browserMemories, "priya", "The next lighthouse shot", calls, options)).toEqual([]);
   });
 

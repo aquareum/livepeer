@@ -37,7 +37,7 @@ import type {
   WorkspaceRole,
 } from "@livepeer/api-client";
 import { ApiKeyRefused, CharacterRefused, EngineError, GenerationRefused, InputRefused, NotAllowed, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
-import { MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
+import { MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -159,7 +159,7 @@ export async function embedTextsAction(texts: string[]): Promise<Embeddings | nu
   try {
     return (await (await client()).embedTexts(textsToEmbed(texts))).data;
   } catch (cause) {
-    if (cause instanceof NotAvailable || cause instanceof MemoryRefused || cause instanceof EngineError) return null;
+    if (cause instanceof MemoryRefused || cause instanceof MemoryLimited) return null;
     throw cause;
   }
 }

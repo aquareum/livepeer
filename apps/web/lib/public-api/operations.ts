@@ -3,7 +3,7 @@ import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, 
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
-import { MEMORY_LIMITS, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
+import { MEMORY_LIMITS, MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 
 import type { Moderation } from "../moderation/moderation";
 import type { AuditLog } from "../operator-devices/audit";
@@ -312,6 +312,7 @@ const MEMORIES = {
 
 /** A request about memory the instance won't carry out, as the API says it. */
 function memoryError(cause: unknown): unknown {
+  if (cause instanceof MemoryLimited) return new ApiError(429, cause.message, "rate_limited");
   return cause instanceof MemoryRefused ? new ApiError(400, cause.message, "invalid_memory_request") : cause;
 }
 
@@ -685,7 +686,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "embed_texts",
-    description: `Turn up to ${MEMORY_LIMITS.embedTexts} texts into vectors, for a device to keep beside its memories and search them by. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. \`model\` is null and there are no vectors when nothing on the network makes them, and a device then searches by keyword. The instance keeps none of it.`,
+    description: `Turn up to ${MEMORY_LIMITS.embedTexts} texts into vectors, for a device to keep beside its memories and search them by. The instance makes them with its own small model: nothing is sent to the network, nothing is charged, and nothing is kept. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. \`model\` is null and there are no vectors on an instance without the model, and a device then searches by keyword. Each person is held to a number of texts a minute.`,
     method: "POST",
     path: "/embeddings",
     output: "Embeddings",

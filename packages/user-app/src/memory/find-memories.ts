@@ -9,12 +9,16 @@ export interface MemoryQuery {
   model: string | null;
 }
 
-/** How alike a memory's meaning has to be to a message to count without sharing a word with it. */
-export const MEANING_FLOOR = 0.35;
+/**
+ * How alike a memory's meaning has to be to a message to count without sharing a word with it. Set against the
+ * instance's model on 6 December 2026: unrelated messages scored up to 0.19 against a set of memories, and
+ * messages that meant the same in other words mostly 0.33 and over.
+ */
+export const MEANING_FLOOR = 0.25;
 /** A memory this important is about the person's taste or work as a whole. */
 const ALWAYS_WORTH_KNOWING = 7;
-/** How many of those are added when there are no vectors to search by. */
-const WITHOUT_VECTORS = 2;
+/** How many of those go with every message. */
+const STANDING = 2;
 const RANK_CONSTANT = 60;
 const K1 = 1.2;
 const B = 0.75;
@@ -55,11 +59,11 @@ function ranks(scores: Map<string, number>): Map<string, number> {
 }
 
 /**
- * The memories that fit a message, the best first. Keywords and meaning are each ranked and the two rankings
- * merged, a short message leaning on keywords and a longer one on meaning. A memory counts only if it shares a
- * keyword or is close enough in meaning, so a message about nothing in particular brings nothing back by
- * search. Without vectors to search by, a couple of the most important memories are added, because a vague
- * request such as "another one like last time" shares no word with what it needs.
+ * The memories to send with a message. Keywords and meaning are each ranked and the two rankings merged, a short
+ * message leaning on keywords and a longer one on meaning. A memory is found only if it shares a keyword or is
+ * close enough in meaning, so a message about nothing in particular finds nothing. The two most important
+ * memories go with every message all the same, after what was found: a request such as "another one like last
+ * time" is close in meaning to nothing, and is exactly when a person leans on being known.
  */
 export function findMemories(memories: ReadonlyArray<KeptMemory>, query: MemoryQuery, limit: number = MEMORY_LIMITS.sent): KeptMemory[] {
   const tokens = keywordsOf(query.text);
@@ -77,12 +81,11 @@ export function findMemories(memories: ReadonlyArray<KeptMemory>, query: MemoryQ
     const score = (keyword ? weight.keyword / (RANK_CONSTANT + keyword) : 0) + (meaning ? weight.meaning / (RANK_CONSTANT + meaning) : 0);
     return [{ memory, score }];
   });
-  const found = scored.sort((a, b) => b.score - a.score || b.memory.importance - a.memory.importance).map((entry) => entry.memory).slice(0, limit);
-  if (byMeaning.size > 0) return found;
-  const chosen = new Set(found.map((memory) => memory.key));
+  const found = scored.sort((a, b) => b.score - a.score || b.memory.importance - a.memory.importance).map((entry) => entry.memory);
   const standing = memories
-    .filter((memory) => memory.importance >= ALWAYS_WORTH_KNOWING && !chosen.has(memory.key))
+    .filter((memory) => memory.importance >= ALWAYS_WORTH_KNOWING)
     .sort((a, b) => b.importance - a.importance || b.created_at.localeCompare(a.created_at))
-    .slice(0, WITHOUT_VECTORS);
-  return [...found, ...standing].slice(0, limit);
+    .slice(0, Math.min(STANDING, limit));
+  const always = new Set(standing.map((memory) => memory.key));
+  return [...found.filter((memory) => !always.has(memory.key)).slice(0, limit - standing.length), ...standing];
 }

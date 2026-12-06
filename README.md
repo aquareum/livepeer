@@ -92,6 +92,7 @@ Agents: see [AGENTS.md](AGENTS.md) for exact commands, expected output and failu
 corepack pnpm install
 corepack pnpm dev            # http://localhost:3100, reads the root .env
 MOCK_ONLY=1 corepack pnpm dev
+corepack pnpm embeddings:fetch   # once: the 23 MB model memory's vectors are made with (docs/memory.md)
 corepack pnpm test           # runs every package's tests
 corepack pnpm typecheck
 ```

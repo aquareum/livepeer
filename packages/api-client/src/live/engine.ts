@@ -140,44 +140,6 @@ export async function chatLive(config: EngineConfig, request: ChatRequest): Prom
   return completion.choices?.[0]?.message?.content ?? "";
 }
 
-export interface EmbeddingRequest {
-  /** The embeddings app to run, as discovery names it. */
-  app: string;
-  /** The model as its runner names it. Null when the runner names none, or several. */
-  model: string | null;
-  texts: ReadonlyArray<string>;
-  operation_ref: string;
-}
-
-interface EmbeddingAnswer {
-  model?: string;
-  data?: Array<{ index?: number; embedding?: number[] }>;
-}
-
-/**
- * Vectors for some texts from an embeddings app, through its OpenAI-style endpoint (`openai.embeddings.v1` in
- * the capability registry), in the order the texts were given. Paid, like any job. No operator served one when
- * this was written (6 December 2026), so the shape is the registry's and has not been seen from a runner.
- */
-export async function embedLive(config: EngineConfig, request: EmbeddingRequest): Promise<{ model: string | null; vectors: number[][] }> {
-  const answer = await runJobLive<EmbeddingAnswer>(config, {
-    app: request.app,
-    path: "/v1/embeddings",
-    method: "POST",
-    payload: { ...(request.model ? { model: request.model } : {}), input: request.texts, encoding_format: "float" },
-    timeout_s: 30,
-    max_attempts: 2,
-    operation_ref: request.operation_ref,
-  });
-  const rows = [...(answer.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-  const vectors = rows.map((row) => row.embedding ?? []);
-  const length = vectors[0]?.length ?? 0;
-  if (vectors.length !== request.texts.length || length === 0 || vectors.some((vector) => vector.length !== length)) {
-    throw new EngineError(502, `The embeddings app ${request.app} answered with something other than one vector a text.`);
-  }
-  return { model: typeof answer.model === "string" && answer.model ? answer.model : null, vectors };
-}
-
 /** GET /v1/offerings — public, no credential needed. */
 export function listOfferingsLive(config: EngineConfig): Promise<Offering[]> {
   return get<Offering[]>(config, "/v1/offerings");

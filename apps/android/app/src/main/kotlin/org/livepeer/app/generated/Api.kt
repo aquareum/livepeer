@@ -131,7 +131,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun extractMemories(messages: JsonElement, known: List<String>? = null): List<MemoryDraft> =
         transport.send(ListSerializer(MemoryDraft.serializer()), "POST", "/memories/extract", query = emptyMap(), body = mapOf("messages" to messages, "known" to known?.let { JsonArray(it.map(::JsonPrimitive)) }))
 
-    /** Turn up to 16 texts into vectors, for a device to keep beside its memories and search them by. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. `model` is null and there are no vectors when nothing on the network makes them, and a device then searches by keyword. The instance keeps none of it. */
+    /** Turn up to 16 texts into vectors, for a device to keep beside its memories and search them by. The instance makes them with its own small model: nothing is sent to the network, nothing is charged, and nothing is kept. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. `model` is null and there are no vectors on an instance without the model, and a device then searches by keyword. Each person is held to a number of texts a minute. */
     suspend fun embedTexts(texts: List<String>): Embeddings =
         transport.send(Embeddings.serializer(), "POST", "/embeddings", query = emptyMap(), body = mapOf("texts" to JsonArray(texts.map(::JsonPrimitive))))
 
