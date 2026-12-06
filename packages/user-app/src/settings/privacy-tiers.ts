@@ -37,7 +37,17 @@ const TIERS: PrivacyTier[] = [
   },
 ];
 
-/** A plain account of who can see a job, per privacy tier, for this instance. No claims beyond what is true today. */
-export function describePrivacy(retainsChats: boolean): PrivacyDescription {
-  return { retains_chats: retainsChats, tiers: TIERS.map((tier) => (tier.instance_sees === KEPT_ON_DEVICE && retainsChats ? { ...tier, instance_sees: KEPT_ON_SERVER } : { ...tier })) };
+/** The same account where there is no app and every job arrives through the API or an agent: nothing is kept on a device. */
+const API_HELD =
+  "Processes your request to send the job. A conversation you start through the API is held until an hour after its last message, so it can carry on, then forgotten. What you make, with the words you asked for, and what you upload are kept until you delete them, and you read them back through the API. It knows who you are, because a key is yours.";
+const API_KEPT =
+  "Processes your request to send the job, and keeps a conversation you start through the API on its servers until you delete it. What you make, with the words you asked for, and what you upload are kept until you delete them, and you read them back through the API. It knows who you are, because a key is yours.";
+
+/**
+ * A plain account of who can see a job, per privacy tier, for this instance. No claims beyond what is true
+ * today. `app` is whether the instance has the user app, which decides whether anything is kept on a device.
+ */
+export function describePrivacy(retainsChats: boolean, app = true): PrivacyDescription {
+  const kept = app ? (retainsChats ? KEPT_ON_SERVER : KEPT_ON_DEVICE) : retainsChats ? API_KEPT : API_HELD;
+  return { retains_chats: retainsChats, tiers: TIERS.map((tier) => (tier.instance_sees === KEPT_ON_DEVICE ? { ...tier, instance_sees: kept } : { ...tier })) };
 }

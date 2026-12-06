@@ -7,6 +7,7 @@ import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, ShieldCheck, Sun, U
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
 import { ROLE_LABEL, WorkspaceMark, count, type Outcome } from "../workspace/shared";
+import { useAppAvailable } from "./app-available";
 import { useCredits } from "./credits";
 import { useLink } from "./link";
 
@@ -34,6 +35,8 @@ export interface AccountMenuProps {
   signInHref: string;
   /** Whether this instance serves the operator console. */
   consoleAvailable: boolean;
+  /** Pages with no room in the phone's tab bar, listed here above Settings. */
+  more?: ReadonlyArray<{ href: string; label: string; icon: LucideIcon }>;
   side?: "top" | "bottom";
 }
 
@@ -83,7 +86,8 @@ const RULE = <div className="my-1 h-px bg-hairline" />;
  * The account, at the foot of the sidebar: who you are, your credits, and the way to plans,
  * settings and sign-out. A guest gets the same place, with a way to sign in.
  */
-export function AccountMenu({ account, switching, expanded = false, signOutAction, signInHref, consoleAvailable, side = "top" }: AccountMenuProps) {
+export function AccountMenu({ account, switching, expanded = false, signOutAction, signInHref, consoleAvailable, more = [], side = "top" }: AccountMenuProps) {
+  const app = useAppAvailable();
   const { credits } = useCredits();
   const { resolved, setPreference } = useTheme();
   const name = account?.name ?? "Guest";
@@ -215,12 +219,19 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                     <RollingNumber value={credits} /> credits
                   </span>
                 ) : (
-                  "Sign in to generate and save your work"
+                  app ? "Sign in to generate and save your work" : "Sign in to make a key"
                 )}
               </p>
             </div>
           </div>
         )}
+
+        {more.length > 0 ? (
+          <>
+            {RULE}
+            {more.map((item) => <Item key={item.href} href={item.href} icon={item.icon}>{item.label}</Item>)}
+          </>
+        ) : null}
 
         {account ? (
           <>
@@ -267,7 +278,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
       open={creating}
       onOpenChange={setCreating}
       title="Create a workspace"
-      description="A shared account for a team: one credit balance, one library, and a role for each person. Your personal account stays as it is."
+      description={app ? "A shared account for a team: one credit balance, one library, and a role for each person. Your personal account stays as it is." : "A shared account for a team: one credit balance, and a role for each person. Your personal account stays as it is."}
     >
       <form onSubmit={create} className="flex flex-col gap-4">
         <Field label="Name" hint="Usually your team's or company's name. You can change it later.">

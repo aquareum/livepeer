@@ -25,7 +25,7 @@ export function Shell({
   account,
   accounts,
   consoleAvailable,
-  developersAvailable,
+  developerTabs,
   sidebarOpen,
   children,
 }: {
@@ -40,8 +40,8 @@ export function Shell({
   /** The accounts the person can work in; null for a guest or where the provider has no workspaces. */
   accounts: Accounts | null;
   consoleAvailable: boolean;
-  /** Whether the instance serves the API or the MCP server, which the Developers section documents. */
-  developersAvailable: boolean;
+  /** The developer pages the instance serves, which follow its API and MCP switches. None with both off. */
+  developerTabs: ReadonlyArray<string>;
   /** From the sidebar cookie, so the first paint matches how the person left it. */
   sidebarOpen: boolean;
   children: ReactNode;
@@ -63,7 +63,8 @@ export function Shell({
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}
-      features={{ app: appAvailable, characters, developers: developersAvailable }}
+      features={{ app: appAvailable, characters, developers: developerTabs.length > 0 }}
+      developerTabs={developerTabs}
       account={account}
       switching={accounts ? { accounts, switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
       consoleAvailable={consoleAvailable}

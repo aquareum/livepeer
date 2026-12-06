@@ -6,6 +6,7 @@ import { ArrowLeft, Blocks, Play, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { offeringLabel } from "../lib/offering";
+import { useAppAvailable } from "../shell/app-available";
 import { useLink } from "../shell/link";
 import { CodeBlock } from "./code-block";
 
@@ -34,6 +35,7 @@ function price(offering: Offering): string {
 
 export function ModelsScreen({ entries }: { entries: CatalogueEntry[] }) {
   const Link = useLink();
+  const app = useAppAvailable();
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -63,7 +65,7 @@ export function ModelsScreen({ entries }: { entries: CatalogueEntry[] }) {
                   {offering.modes.includes("persistent") ? <Badge>Session</Badge> : null}
                   {offering.stale ? <Badge tone="warn">Stale</Badge> : null}
                 </p>
-                <p className="mt-0.5 truncate font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind} · {placement}</p>
+                <p className="mt-0.5 truncate font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind}{app ? ` · ${placement}` : ""}</p>
               </div>
               <div className="text-right font-mono text-[11px] text-muted-foreground">
                 <p>{price(offering)}</p>
@@ -91,6 +93,7 @@ export interface ModelScreenProps {
  */
 export function ModelScreen({ entry, origin, run, api }: ModelScreenProps) {
   const Link = useLink();
+  const app = useAppAvailable();
   const { offering } = entry;
   const [body, setBody] = useState('{\n  "prompt": "A slow push along a harbour at first light"\n}');
   const [result, setResult] = useState<CapabilityRun | null>(null);
@@ -131,10 +134,10 @@ export function ModelScreen({ entry, origin, run, api }: ModelScreenProps) {
       <div className="mb-6">
         <h2 className="text-lead font-semibold">{offeringLabel(offering.app.split("/").pop() ?? offering.app)}</h2>
         <p className="mt-1 font-mono text-caption text-muted-foreground">{offering.app} · {offering.modes.join(", ")} · {price(offering)} · {offering.ready_count}/{offering.runner_count} runners ready</p>
-        <p className="mt-2 text-body text-muted-foreground">Presented in: {entry.placement}.</p>
+        {app ? <p className="mt-2 text-body text-muted-foreground">Presented in: {entry.placement}.</p> : null}
       </div>
       {session ? (
-        <EmptyState icon={Play} title="This capability runs as a live session" body={`It can't be run as a single request. Sessions are opened from Live mode in the studio${api ? ", or from the playground" : ""}.`} />
+        <EmptyState icon={Play} title="This capability runs as a live session" body={app ? `It can't be run as a single request. Sessions are opened from Live mode in the studio${api ? ", or from the playground" : ""}.` : `It can’t be run as a single request.${api ? " Examples shows how to open one." : ""}`} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="flex flex-col gap-3">

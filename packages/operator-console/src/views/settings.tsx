@@ -157,6 +157,19 @@ function turnedOff(saved: InstanceSettings, next: InstanceSettings) {
   return SURFACES.filter((surface) => saved.surfaces[surface.key] && !next.surfaces[surface.key]);
 }
 
+/**
+ * What switching a surface off does to the developer console, which is served while the API or the MCP
+ * server is on and is the only place a key is made or revoked. Said once, on the row it follows from.
+ */
+export function developerConsoleNote(key: keyof InstanceSettings["surfaces"], next: InstanceSettings["surfaces"], stopping: ReadonlyArray<keyof InstanceSettings["surfaces"]>): string | null {
+  if (key === "app") return next.api || next.mcp ? "The developer console stays while the API or the MCP server is on." : null;
+  if (key !== "api" && key !== "mcp") return null;
+  if (next.api || next.mcp) return null;
+  // Both going at once: say it on the second, so it is read after both.
+  const last = stopping.includes("mcp") ? "mcp" : "api";
+  return key === last ? "The developer console goes with it, so nobody can make or revoke a key." : null;
+}
+
 function Line({ label, hint, children }: { label: string; hint?: string; children?: React.ReactNode }) {
   return (
     <div className="flex min-h-[48px] items-center justify-between gap-4 px-4 py-2">
@@ -346,7 +359,8 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
         <ul className="mb-4 flex flex-col gap-2">
           {stopping.map((surface) => (
             <li key={surface.key} className="text-[13px]">
-              <span className="font-medium">{surface.label}.</span> <span className="text-muted-foreground">{surface.stops}</span>
+              <span className="font-medium">{surface.label}.</span>{" "}
+              <span className="text-muted-foreground">{[surface.stops, developerConsoleNote(surface.key, value.surfaces, stopping.map((entry) => entry.key))].filter(Boolean).join(" ")}</span>
             </li>
           ))}
         </ul>

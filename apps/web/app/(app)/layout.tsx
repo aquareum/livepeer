@@ -44,7 +44,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         account={session ? { name: session.name, email: session.email, role: session.role } : null}
         accounts={list?.workspaces_supported ? list : null}
         consoleAvailable={surfaces.console}
-        developersAvailable={developerTabs(surfaces).length > 0}
+        developerTabs={developerTabs(surfaces)}
         sidebarOpen={sidebarOpenFrom((await cookies()).get(SIDEBAR_COOKIE)?.value)}
       >
         {children}

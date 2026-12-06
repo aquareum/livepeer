@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { signInMethods } from "@/lib/auth/methods";
 import { authProvider, getSession, signInAtProvider } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
+import { developerConsole, guestsMayLook } from "@/lib/surfaces";
 import { invitationIn } from "@/lib/operators/links";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -131,6 +132,16 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
               Or{" "}
               <Link href="/" className="text-foreground underline underline-offset-2">
                 look around without an account
+              </Link>
+              .
+            </p>
+          ) : null}
+          {/* With no app there is the developer console to read, where the instance lets a guest. */}
+          {!config.surfaces.app && developerConsole(config.surfaces) && guestsMayLook(config.surfaces, signUp) ? (
+            <p className="mt-1">
+              Or{" "}
+              <Link href="/developers" className="text-foreground underline underline-offset-2">
+                read the docs without an account
               </Link>
               .
             </p>

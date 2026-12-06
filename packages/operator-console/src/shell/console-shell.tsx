@@ -70,6 +70,8 @@ export interface ConsoleShellProps {
   pathname: string;
   Link: ComponentType<ConsoleLinkProps>;
   appAvailable: boolean;
+  /** Whether the instance has a developer console (`/developers`), with or without the app. */
+  developersAvailable: boolean;
   /** Pages to mark with a dot in the navigation, by href, each with what the dot means. */
   marks?: Readonly<Record<string, string>>;
   /** What the signed-in operator may do. Every view below hides what their role doesn't allow. */
@@ -82,8 +84,8 @@ export interface ConsoleShellProps {
 }
 
 /** The console's frame: the same sidebar-and-panel as the user app, tuned denser. */
-export function ConsoleShell({ brand, pathname, Link, appAvailable, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
-  const menu = { account, role, Link, appAvailable, signOutAction };
+export function ConsoleShell({ brand, pathname, Link, appAvailable, developersAvailable, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
+  const menu = { account, role, Link, appAvailable, developersAvailable, signOutAction };
   const items = GROUPS.flatMap((group) => group.items);
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
