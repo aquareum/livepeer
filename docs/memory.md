@@ -1,0 +1,290 @@
+# Memory kept on the device
+
+Proposed on 6 December 2026. Not approved, and nothing here is built.
+
+## Why
+
+The agent starts every conversation knowing nothing about the person. Someone who always wants 9:16, shoots
+on a handheld look, or is three shots into a series about the same lighthouse has to say so again each time.
+Venice's Memoria (https://venice.ai/blog/venice-memoria-technical-overview) answers that by writing short
+memories out of a person's conversations, keeping them in the person's own browser, and handing the few that
+matter back to the model with each message. This plan builds the same thing for an instance.
+
+It is a plan for memory. It is not the switch that stops an instance keeping conversations. Section 3 says
+how the two relate, and section 12 says what that switch still needs.
+
+Section 2 lists the decisions that are the project owner's. Each has a recommendation, and the rest of the
+plan assumes them.
+
+## 1. What is true today
+
+Read on `main` at `1e197c6`. Nothing was run against an engine or the hosted instance for this plan.
+
+### 1.1 Conversations
+
+- The instance keeps every conversation in its database until the person deletes it, and there is no
+  switch to stop that (`docs/architecture.md`, "Where conversations are kept", and decision 209).
+- The web also keeps each conversation in the browser's IndexedDB (`packages/user-app/src/chat/device-chats.ts`),
+  one set per person and account. Both phones do the same in files (`DeviceChats`).
+- Every message carries the last 16 entries of the conversation (`historyOf`, `send_message`'s `history`),
+  which the instance reads only when it no longer has the conversation.
+- Nothing carries from one conversation to the next.
+
+### 1.2 The agent
+
+- The agent reads a conversation and decides what the latest message needs (`packages/api-client/src/agent/route.ts`).
+  It answers in words, asks a question, or writes the prompt for a picture, a shot or a film.
+- It is shown little. The last 8 turns, 600 characters of each, in a context of about 4,096 tokens with
+  600 kept for its answer. Whatever memory adds has to fit beside that.
+- It runs through the engine's `chat` capability with the person's own builder key. Whether chat is on
+  offer is `get_chat_availability`.
+- A character can be cast in a scene. Talking with a character in their own voice is not built
+  (`docs/characters.md`, section 9).
+
+### 1.3 Embeddings
+
+- The engine's capability list has `embeddings`, with one profile in the release that was read
+  (`docs/research/capabilities-and-discovery.md`). Nobody has checked that an operator serves it, which
+  model it is, how long its vectors are or what it costs. The app has never called it.
+
+### 1.4 What Venice's post says, and what it leaves out
+
+- A memory is a short summary with a 1,024-number embedding squeezed to one byte a number, keyword tokens,
+  an importance from 1 to 10, where it came from and two timestamps. It lives in IndexedDB.
+- After every third reply, the last five messages from each side go to a model that writes the summary and
+  scores it.
+- Recall is a search by meaning and a search by keyword, merged by rank, with short queries leaning on
+  keywords.
+- There is one pool for chat and one per character. Uploaded documents are chunked into the same store.
+- Their servers write the summaries and make the embeddings. The claim is that nothing is stored there, not
+  that nothing is seen.
+- There is no sync between devices and memories are not in their backups.
+- The post names no model, no index settings and no numbers for how many memories come back. It says
+  embeddings are salted with something derived from the person's encryption key and does not say what that
+  does or where the key lives. It gives the importance scale in both directions.
+
+So the shape is clear and the details are ours to choose.
+
+## 2. Decisions for the project owner
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| M1 | Where do memories live? | On the device, as Venice does it. The instance never stores one. Section 3 has the honest cost of this and the alternative, which is to keep them in the instance's database. |
+| M2 | Is this the off switch for conversations? | No. This plan adds memory and leaves conversations as they are. Device-only conversations get their own plan afterwards (section 12). Memory comes first because it is useful by itself and because a conversation that exists on one device needs it more, not less. |
+| M3 | Which clients, in what order? | The web first, in four slices. Then iOS, then Android, each with its own store and search and the same three API operations. A phone has no memory until its slice is built. |
+| M4 | How many pools? | One per person and account on each device, keyed the way device chats are, so what is learned in a workspace stays in it. A memory records the character that was cast when it was made. There are no separate pools per character until talking in character exists. |
+| M5 | What makes a memory? | After every third reply from the agent, the device sends the last five messages from each side to a new operation, `extract_memories`, which answers with zero or more short memories and an importance for each. A person can also write one by hand. Section 5 has the rules. |
+| M6 | What is worth remembering here? | What helps make the next thing. Taste in look, lens, light and pace. Shapes and lengths they keep choosing. Projects and series in progress. Names of people, places and characters in their work. What they said they dislike. Never a one-off prompt, and never health, money, politics, religion, sexuality, addresses or anything that reads as a secret. The extraction instructions say so. |
+| M7 | Where are embeddings made? | By the engine, through a new operation, `embed_texts`. A model that runs in the browser would keep more on the device, but it is a download of tens of megabytes on the web and a second and third implementation on the phones. If no operator serves `embeddings`, memory still works on keywords alone (M8). |
+| M8 | How is a memory found? | Search by meaning and by keyword on the device, merged by rank, as Venice describes. At a few thousand memories a plain scan is fast enough, so there is no index library. The top five that clear a floor are used. Without embeddings the keyword half runs alone. Section 6 has the numbers. |
+| M9 | How do memories reach the agent? | `create_conversation` and `send_message` take a `memories` field, as they take `history`. The instance puts them in the agent's instructions for that turn and writes them nowhere. At most five, 200 characters each. |
+| M10 | Who pays? | The person, from their credits, as for a chat reply. Extraction is one small chat call every third reply and embedding is smaller. Slice 1 measures both on mocks and prices them from the engine's offerings before anything runs live, and the Settings page says what memory costs in plain words. If the measured cost is more than a few percent of a reply, come back to this row. |
+| M11 | Is it on by default? | Yes, wherever chat is available, with a first-run line in the conversation the first time a memory is made, saying what was remembered and where to manage it. It is a kept preference, `memory`, so it follows the person, because it changes what the instance is asked to do on their behalf. The memories themselves do not follow. |
+| M12 | An instance switch for operators? | None. Memory is available where chat is. A config switch is a schema change nobody has asked for, and the operator stores nothing either way. |
+| M13 | What does the person control? | A new page, Settings ▸ Memory. Switch memory off. Switch off making new ones while still using what is kept. Read, edit and delete each memory. Write one. Delete all of them. Switching off deletes nothing. |
+| M14 | Encryption and the salt | Don't copy the claim. Memories sit in IndexedDB as plain text, as conversations already do, protected by the browser keeping one site's data from another and by the device's own lock. Encrypting with a key the page itself holds protects against nothing that can read the page. |
+| M15 | Sign-out and deleting the account | Follow device chats on each client. On the web, signing out leaves them, and another person signing in on the same browser can't see them, because the key is the person and account. Deleting the account deletes them on that device. On phones they go at sign-out, as `DeviceChats` does. |
+| M16 | Moving memories between devices | Export to a file and import from one, on Settings ▸ Memory, in slice 4. No sync. It is the one honest way to carry them while they are kept on the device, and Venice has not shipped it. |
+| M17 | Limits | 2,000 memories per person and account on a device, 200 characters each. Past the limit the least important and least recently used go first. A new memory that says nearly the same as an old one replaces it. |
+| M18 | Uploaded documents as memory | Not in this plan. It is a different feature with its own limits and a file parser. |
+| M19 | The Privacy page | The table gains one row, "What the agent remembers about you". Instance operator and GPU operator both show an eye, with "Sees it while answering. Keeps none of it." under it. Section 9 has the words. |
+| M20 | Mock-only mode | Works fully. The mock writes memories from the words of the conversation and makes repeatable vectors from them, so search, the page and the tests run with no engine. |
+| M21 | A guest | Has no memory. It needs an account, as Settings does. |
+
+## 3. M1 and M2 in full. Where memories live, and what that buys
+
+Keeping memories on the device is what was asked for and what this plan recommends. It should be chosen
+knowing what it does and doesn't give today.
+
+**What it gives.** The instance holds no profile of a person. Deleting a conversation doesn't leave a
+summary of it behind on a server. And it is the only design that still works on the day a conversation can
+be kept on the device alone, which is where `docs/architecture.md` says this is going.
+
+**What it doesn't give yet.** The instance keeps every conversation, so an operator who wanted to know
+what a person likes could read it there. Until device-only conversations exist, memory on the device is
+tidier, not more private. The Privacy page must not suggest otherwise.
+
+**What it costs.** A memory made in the browser is not on the phone. That is the same gap that led to
+decision 208, where keeping conversations on the device alone was dropped because they didn't follow a
+person between devices. Here the loss is smaller. A person without their memories still has every
+conversation, and the agent is only a little less informed. Export and import (M16) is the bridge.
+
+**The alternative.** Keep memories in the instance's database, one table, searched on the server. It is
+about a third of the work. Every client gets it through the API with no store or search of its own, and
+memories follow the person. It also puts a written summary of each person's taste and projects on the
+operator's server, and it has to be rebuilt when the off switch comes back. If following the person across
+devices matters more than where the summary sits, choose this, and sections 4 and 6 move to the server
+without changing shape.
+
+The recommendation stands on one thing. The stated direction is that an instance should be able to hold
+nothing, and memory built on the server walks away from that.
+
+## 4. What is stored
+
+One IndexedDB database on the web, `livepeer-memory`, with one store, `memories`, indexed by account. It
+sits beside `livepeer-chats` and is opened the same way.
+
+| Field | What it is |
+| --- | --- |
+| `key` | `account:id` |
+| `account` | The person and the account they are working in, as device chats use it |
+| `id` | Made on the device |
+| `text` | The memory, one or two plain sentences, at most 200 characters |
+| `tokens` | Its keywords, lower-cased, without common words |
+| `vector` | The embedding, one signed byte a number, base64. Absent when none could be made |
+| `model` | The embedding model's name and vector length, so a change of model is noticed |
+| `importance` | 1 to 10, and 10 matters most |
+| `source` | `conversation` or `written` |
+| `conversation_id`, `character_slug` | Where it came from, when it came from a conversation |
+| `created_at`, `used_at` | When it was made and when it last went to the agent |
+
+A vector made by a different model can't be compared with the current one. Such a memory is found by
+keywords until it is embedded again, which the device does a few at a time when the page is idle.
+
+## 5. Making a memory
+
+1. The device counts the agent's finished replies in a conversation. After every third, and only while
+   memory and making new ones are both on, it calls `extract_memories` with the last five messages from
+   each side, each cut to 600 characters, and the texts of the five kept memories nearest to them.
+2. The instance asks the chat model for memories, with instructions that follow M6 and ask for at most
+   three, each with an importance. The nearest kept memories are shown so it doesn't repeat them and can
+   say when one is out of date. The call is made with the person's builder key. Nothing about it is stored
+   and the request body is not logged.
+3. The device drops anything under an importance of 4, then calls `embed_texts` for what is left.
+4. A new memory whose vector is within 0.9 of an old one replaces it and keeps the older `created_at`.
+   Without vectors, the same test is run on keywords.
+5. If either call fails, nothing is kept and nothing is shown. The next third reply tries again with a
+   window that still covers most of what was missed.
+
+A turn that only made something, with no words from the agent beyond the steps, still counts as a reply.
+Extraction never runs on a conversation the device is only reading.
+
+## 6. Finding a memory
+
+When a person sends a message, the device does this before the request leaves.
+
+1. Takes the message's keywords and, at the same moment, asks `embed_texts` for its vector. It waits at
+   most 400 ms for that. A late or failed answer means keywords alone for this message.
+2. Scores every kept memory two ways. By meaning, the dot product of the two vectors. By keyword, BM25
+   over `tokens` with the usual settings (k1 1.2, b 0.75).
+3. Merges the two rankings by reciprocal rank with a constant of 60. A message of four words or fewer
+   weighs keywords at 0.7 and meaning at 0.3. A longer one reverses that.
+4. Keeps a memory only if its meaning score is at least 0.35 or it matched a keyword, so a message about
+   nothing in particular brings nothing back. Importance breaks ties.
+5. Sends the top five as `memories` and sets their `used_at`.
+
+The instance adds them to the agent's instructions under one heading, telling it that this is what the
+person said in earlier conversations, to use it only where it helps, and not to bring it up unprompted. They
+are cut to 200 characters each, which keeps the addition near 250 tokens. They are not written into the
+conversation's row and are not part of what `get_conversation` returns.
+
+The numbers in this section are starting points. Slice 2 has a test set of memories and messages with the
+answers a person would expect, and the numbers move until it passes.
+
+## 7. The API client and the public API
+
+Three changes, each with a live and a mock implementation and a row in `docs/data-sources.md`.
+
+| Function | Operation | Live | Mock |
+| --- | --- | --- | --- |
+| `extractMemories` | `extract_memories`, `POST /memories/extract`, output `["MemoryDraft"]` | The engine's `chat` capability, with the model the agent would choose | Rules over the words. A stated like or dislike, a shape or length chosen twice, a named project |
+| `embedTexts` | `embed_texts`, `POST /embeddings`, up to 16 texts, output `Embeddings` (`model`, `dimensions`, `vectors` as base64 signed bytes) | The engine's `embeddings` capability. The instance scales each vector to unit length and to signed bytes before answering | Repeatable vectors hashed from the words, so alike texts land near each other |
+| `createConversation`, `sendMessage` | The `memories` field on `create_conversation` and `send_message` | Reaches the agent's instructions | The mock agent uses a remembered shape or look when it writes a prompt |
+
+`ChatAvailability` gains `memory`, saying whether memories can be written and whether embeddings are on
+offer, so a client knows to run on keywords without finding out by failing.
+
+`Preferences` gains `memory` and `makeMemories`, both on by default, changed through `update_preferences`.
+
+Reading, editing, deleting, writing, exporting and importing memories happen on the device and have no API
+function, as the theme and device chats don't. `docs/ui-actions.md` lists them that way.
+
+All of it is in `/api/v1`, so a phone, an API key and MCP can use the two new operations. A script that
+sends `memories` of its own is doing nothing the `text` field doesn't already allow.
+
+## 8. Where the code goes
+
+- `packages/user-app/src/memory/`. The store, the keyword scoring, the vector scoring, the merge, the
+  replace-or-add rule and the limit. Everything but the store is a plain function with tests.
+- `packages/api-client/src/memory.ts` and `mock/memory.ts`. The two functions, the limits both clients
+  share, and the instructions for extraction.
+- `packages/api-client/src/agent/route.ts`. `routingMessages` takes the memories and adds the heading.
+- `packages/user-app/src/settings/memory.tsx`. The page.
+- `apps/web/lib/public-api/operations.ts`. The two operations and the new field.
+
+No migration. The instance's database is untouched apart from the two preference keys, which need none.
+
+## 9. Screens and states
+
+**Settings ▸ Memory.** A new tab after Privacy.
+
+- Two switches at the top. "Remember across conversations" and, under it, "Add new memories as we talk".
+- One line under them. "Memories are kept in this browser. They aren't on your other devices."
+- The list, newest first, each row the memory's text and a quiet line with when it was made and the
+  conversation it came from. A row opens in place to edit or delete. "Add a memory" above the list.
+- "Export", "Import" and "Delete all" at the foot. Delete all asks first.
+- Loading shows the rows' shapes. Empty says "Nothing remembered yet. As you talk with the agent, it will
+  note what you like and what you're working on." An error reading the store says the browser wouldn't
+  open it, with a way to try again. Where chat isn't available the page says memory needs it.
+
+**In a conversation.** The first time a memory is made on a device, one line under the agent's reply says
+"Remembered for next time" with the memory's text and a link to the page. After that it is silent. A reply
+that used memories has a small mark that opens to the ones it was given.
+
+**Privacy.** The new row, opened, reads along these lines. "The agent keeps short notes on what you like
+and what you're working on. They are stored in this browser. The few that fit your message are sent with it
+so the agent can use them. The instance and the GPU operator see those while they answer and keep none of
+them. Your conversations are a separate row, and the instance keeps those."
+
+Each of these is a decision for the design log once built, in dark and light and at mobile width.
+
+## 10. Tests
+
+- The store against a fake IndexedDB. Add, replace, limit, per-account separation, a database that exists
+  without its table.
+- Keyword scoring, vector scoring and the merge, as plain functions, and the recall test set from section 6.
+- Scaling to signed bytes and back, and that a vector from another model is never compared.
+- `extract_memories` and `embed_texts` through the public API in mock-only mode, with their limits and
+  refusals.
+- `routingMessages` with memories. They appear once, under their heading, cut to length, and the whole
+  still fits the context.
+- That the conversation store never receives a memory.
+- The main flow in the browser. Three replies, a memory appears on the page, a new conversation uses it.
+
+Nothing in these spends. Section 11 says where a paid call first happens.
+
+## 11. Slices
+
+| # | Slice | What exists at the end |
+| --- | --- | --- |
+| 1 | The API client and the two operations, on mocks | `extractMemories`, `embedTexts`, the `memories` field and the two preferences, with tests and docs. A read-only look at the engine's offerings for `embeddings`, and the cost worked out from the price list. |
+| 2 | The store and the search on the web | Memories are made and found in mock-only mode. No page yet. The recall test set passes. |
+| 3 | Settings ▸ Memory, the lines in a conversation and the Privacy row | The whole feature on the web, in mock-only mode. Screenshots in dark, light and mobile width. |
+| 4 | Live, then export and import | One paid test of each new operation, asked for first. Then the data-source map switches to live. Export and import. |
+| 5 | iOS | A store beside `DeviceChats`, the search in Swift, Settings ▸ Memory. |
+| 6 | Android | The same from the same spec, with iOS as the behavioural reference. |
+
+A commit and a pull request after each.
+
+## 12. What this plan does not do
+
+- Stop an instance keeping conversations. That needs a conversation the server holds only while a turn
+  runs, somewhere for a video that finishes later to land, and a decision on whether the operator, the
+  person or each conversation holds the switch. It is the next plan, and this one is built so that memory
+  needs no change when it arrives.
+- Sync memories between devices.
+- Turn uploaded documents into memory.
+- Give each character a memory of their own.
+- Search a person's old conversations. Memory is the short notes, not the transcripts.
+- Encrypt what is in the browser.
+
+## 13. For Mike
+
+Added to `docs/engine-requests.md` as Q46. Does any operator serve `embeddings` today, with which model and
+vector length, and at what price? Is the model expected to stay the same, given that a change means every
+kept memory has to be embedded again?
+
+## Sources
+
+- Venice, "Venice Memoria technical overview", 23 January 2026, read on 6 December 2026.
+  https://venice.ai/blog/venice-memoria-technical-overview

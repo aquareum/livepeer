@@ -98,6 +98,8 @@ option to keep a conversation for only an hour after its last message (`keepConv
 does not use. Turning storage off is a planned follow-up feature, not a dropped one. It comes back as a setting
 once conversations can live on a device alone with nothing held past a running turn, along the lines of Venice's
 Memoria, which keeps a person's memory in their own browser (https://venice.ai/blog/venice-memoria-technical-overview).
+Memory of that kind is planned in `docs/memory.md`, proposed on 2026-12-06 and not yet approved. It is separate
+from the switch, which gets its own plan after it.
 The phone apps keep their own copy too, as files in their own storage (`DeviceChats` on each), one set per
 person and account, removed when the person signs out or deletes the account.
 
