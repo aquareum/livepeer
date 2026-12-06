@@ -27,7 +27,7 @@ export function settingsOf(config: InstanceConfig): InstanceSettings {
     surfaces: { app: config.surfaces.app, api: config.surfaces.api, mcp: config.surfaces.mcp, mobile: config.surfaces.mobile ?? false, mobileConsole: config.surfaces.mobileConsole ?? false },
     characters: config.content?.characters ?? true,
     adultContent: config.content?.adultContent ?? false,
-    retainChats: config.privacy?.retainChats ?? false,
+    retainChats: config.privacy?.retainChats ?? true,
     primaryDark: config.theme?.dark?.primary ?? "",
     primaryLight: config.theme?.light?.primary ?? "",
     logoSymbol: config.logo?.symbol ?? "",

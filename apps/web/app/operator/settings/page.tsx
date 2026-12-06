@@ -14,7 +14,7 @@ export default async function SettingsPage() {
   await operatorApi();
   const { settings, source, saved, ignored } = await currentSettings();
   const apps = (await instance()).mobile;
-  const deployedKeepsChats = (await effectiveInstance()).base.config.privacy?.retainChats ?? false;
+  const deployedKeepsChats = (await effectiveInstance()).base.config.privacy?.retainChats ?? true;
   return (
     <SettingsView
       initial={settings}

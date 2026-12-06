@@ -36,7 +36,7 @@ export const UNCONFIRMED_FORGETTING = "Switching off keeping conversations delet
 
 /** Whether going to `next` stops this instance keeping conversations, which deletes them. */
 async function stopsKeeping(next: boolean): Promise<boolean> {
-  return ((await instance()).privacy?.retainChats ?? false) && !next;
+  return ((await instance()).privacy?.retainChats ?? true) && !next;
 }
 
 /**
@@ -66,7 +66,7 @@ export async function saveSettings(settings: InstanceSettings, confirmed = false
  * that stops the instance keeping conversations deletes them, so it needs `confirmed`.
  */
 export async function resetSettings(section: SettingsSection, confirmed = false): Promise<void> {
-  if (section === "settings" && !confirmed && (await stopsKeeping((await effectiveInstance()).base.config.privacy?.retainChats ?? false))) throw new Error(UNCONFIRMED_FORGETTING);
+  if (section === "settings" && !confirmed && (await stopsKeeping((await effectiveInstance()).base.config.privacy?.retainChats ?? true))) throw new Error(UNCONFIRMED_FORGETTING);
   await settingsStore().reset(section);
   forgetInstance();
   await forgetChatsUnlessKept();
@@ -74,7 +74,7 @@ export async function resetSettings(section: SettingsSection, confirmed = false)
 
 /** With keeping chats off, conversations idle past the window go now, so the Privacy page is true at once. */
 async function forgetChatsUnlessKept(): Promise<void> {
-  if (!((await instance()).privacy?.retainChats ?? false)) await forgetIdleConversations();
+  if (!((await instance()).privacy?.retainChats ?? true)) await forgetIdleConversations();
 }
 
 /**

@@ -210,7 +210,7 @@ export interface InstanceConfig {
   };
   privacy?: {
     /**
-     * Keep prompts and outputs on the instance's servers.
+     * Keep conversations on the instance's servers until the person deletes them, so they follow the person to every device. Off, a conversation is held for an hour after its last message and otherwise lives on the person's device.
      */
     retainChats?: boolean;
   };
