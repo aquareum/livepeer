@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { homePath, surfacePathServed } from "./surfaces";
+import { guestsMayLook, homePath, surfacePathServed } from "./surfaces";
 
 const all = { app: true, console: true, api: true, mcp: true };
 const headless = { app: false, console: true, api: true, mcp: true };
@@ -18,15 +18,82 @@ describe("surfaces", () => {
     expect(surfacePathServed("/auth/callback", headless)).toBe(true);
     expect(surfacePathServed("/operator", headless)).toBe(true);
     expect(surfacePathServed("/studio", headless)).toBe(false);
-    expect(homePath(headless)).toBe("/operator");
+  });
+
+  // The table in docs/developer-only-instance.md, section 4, one case a cell.
+  const columns = {
+    "the app, with the API or MCP": all,
+    "the app, API and MCP off": { app: true, console: true, api: false, mcp: false },
+    "no app, with the API or MCP": headless,
+    "no app, API and MCP off": { app: false, console: true, api: false, mcp: false },
+  };
+  it.each([
+    ["/chat/cnv_1", [true, true, false, false]],
+    ["/studio", [true, true, false, false]],
+    ["/studio/video", [true, true, false, false]],
+    ["/characters", [true, true, false, false]],
+    ["/characters/mira", [true, true, false, false]],
+    ["/library", [true, true, false, false]],
+    ["/developers", [true, false, true, false]],
+    ["/developers/keys", [true, false, true, false]],
+    ["/developers/models/livepeer/text-to-video", [true, false, true, false]],
+    ["/developers/playground", [true, false, true, false]],
+    ["/developers/examples", [true, false, true, false]],
+    ["/settings", [true, true, true, false]],
+    ["/settings/usage", [true, true, true, false]],
+    ["/settings/plan", [true, true, true, false]],
+    ["/join/wsp_token", [true, true, true, false]],
+    ["/sign-in", [true, true, true, true]],
+    ["/auth/start", [true, true, true, true]],
+    ["/auth/callback", [true, true, true, true]],
+    ["/operator", [true, true, true, true]],
+    ["/join/operator/opi_abc", [true, true, true, true]],
+    ["/setup", [true, true, true, true]],
+  ] as const)("serves %s by the groups its page belongs to", (path, expected) => {
+    expect(Object.values(columns).map((surfaces) => surfacePathServed(path, surfaces))).toEqual([...expected]);
+  });
+
+  it("serves the playground and the examples only with the API on, app or no app", () => {
+    for (const app of [true, false]) {
+      const mcpOnly = { app, console: true, api: false, mcp: true };
+      expect(surfacePathServed("/developers", mcpOnly)).toBe(true);
+      expect(surfacePathServed("/developers/keys", mcpOnly)).toBe(true);
+      expect(surfacePathServed("/developers/playground", mcpOnly)).toBe(false);
+      expect(surfacePathServed("/developers/examples", mcpOnly)).toBe(false);
+    }
+  });
+
+  it("serves sign-in and the account's pages with no app and no console, while the API is on", () => {
+    expect(surfacePathServed("/sign-in", apiOnly)).toBe(true);
+    expect(surfacePathServed("/auth/callback", apiOnly)).toBe(true);
+    expect(surfacePathServed("/developers/keys", apiOnly)).toBe(true);
+    expect(surfacePathServed("/settings/usage", apiOnly)).toBe(true);
+    expect(surfacePathServed("/operator", apiOnly)).toBe(false);
+    expect(surfacePathServed("/studio", apiOnly)).toBe(false);
+  });
+
+  it("sends someone with nowhere to go to the app, or with no app to the console or the developer console by who they are", () => {
+    const consoleOnly = { app: false, console: true, api: false, mcp: false };
+    const nothing = { app: false, console: false, api: false, mcp: false };
+    const where = (surfaces: Parameters<typeof homePath>[0]) => [homePath(surfaces, "operator"), homePath(surfaces, "user"), homePath(surfaces, null)];
+    expect(where(all)).toEqual(["/", "/", "/"]);
+    expect(where(headless)).toEqual(["/operator", "/developers", "/developers"]);
+    expect(where(consoleOnly)).toEqual(["/operator", "/operator", "/operator"]);
+    expect(where(apiOnly)).toEqual(["/developers", "/developers", "/developers"]);
+    expect(where(nothing)).toEqual(["/", "/", "/"]);
+  });
+
+  it("lets guests look around with the app, and with no app only while anyone can make an account", () => {
+    expect([guestsMayLook(all, "open"), guestsMayLook(all, "invite"), guestsMayLook(all, "closed"), guestsMayLook(all, undefined)]).toEqual([true, true, true, true]);
+    expect([guestsMayLook(headless, "open"), guestsMayLook(headless, "invite"), guestsMayLook(headless, "closed"), guestsMayLook(headless, undefined)]).toEqual([true, false, false, true]);
   });
 
   it("opens an invitation to the team wherever there is a console to join, app or no app", () => {
     expect(surfacePathServed("/join/operator/opi_abc", headless)).toBe(true);
     expect(surfacePathServed("/join/operator/opi_abc", all)).toBe(true);
     expect(surfacePathServed("/join/operator/opi_abc", apiOnly)).toBe(false);
-    // A workspace's invitation belongs to the user app.
-    expect(surfacePathServed("/join/wsp_token", headless)).toBe(false);
+    // A workspace's invitation is the account's, so it follows the app or the developer console.
+    expect(surfacePathServed("/join/wsp_token", { ...headless, api: false, mcp: false })).toBe(false);
     // The page where the first owner claims the instance belongs to the console too.
     expect(surfacePathServed("/setup", headless)).toBe(true);
     expect(surfacePathServed("/setup", apiOnly)).toBe(false);
@@ -36,15 +103,19 @@ describe("surfaces", () => {
     expect(surfacePathServed("/invite/ivt_abc", all)).toBe(true);
     expect(surfacePathServed("/invite/ivt_abc", headless)).toBe(true);
     expect(surfacePathServed("/invite/ivt_abc", { ...apiOnly, app: true })).toBe(true);
-    expect(surfacePathServed("/invite/ivt_abc", apiOnly)).toBe(false);
+    expect(surfacePathServed("/invite/ivt_abc", apiOnly)).toBe(true);
+    expect(surfacePathServed("/invite/ivt_abc", { ...apiOnly, api: false, mcp: false })).toBe(false);
   });
 
-  it("serves only the API and health check when that's all there is", () => {
-    expect(surfacePathServed("/sign-in", apiOnly)).toBe(false);
-    expect(surfacePathServed("/operator", apiOnly)).toBe(false);
+  it("serves nothing to open in a browser when every surface but the phones' is off", () => {
+    const nothing = { app: false, console: false, api: false, mcp: false };
+    expect(surfacePathServed("/sign-in", nothing)).toBe(false);
+    expect(surfacePathServed("/operator", nothing)).toBe(false);
+    expect(surfacePathServed("/developers", nothing)).toBe(false);
+    expect(surfacePathServed("/settings", nothing)).toBe(false);
+    expect(surfacePathServed("/api/v1/offerings", nothing)).toBe(false);
+    expect(surfacePathServed("/api/health", nothing)).toBe(true);
     expect(surfacePathServed("/api/v1/offerings", apiOnly)).toBe(true);
-    expect(surfacePathServed("/api/health", apiOnly)).toBe(true);
-    expect(homePath(all)).toBe("/");
   });
 
   it("serves the console on phones its sign-in and API with only that surface on", () => {

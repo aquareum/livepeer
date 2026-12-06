@@ -12,30 +12,39 @@ import { getSession } from "@/lib/auth/session";
 import { developerTabs } from "@/lib/developers";
 import { isDev } from "@/lib/env";
 import { brandOf, instance } from "@/lib/instance";
+import { guestsMayLook, surfacePathServed } from "@/lib/surfaces";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const config = await instance();
-  if (!config.surfaces.app) notFound();
+  const { surfaces } = config;
   const session = await getSession();
-  const pathname = (await headers()).get("x-pathname") ?? "";
-  // Guests can look around; account pages need a session (lib/auth/guard.ts). The proxy enforces it too.
-  if (!session && checkAccess(pathname || "/unknown", null) !== "allow") redirect("/sign-in");
+  // The page the proxy passed down, so this applies the proxy's own two checks and a page is never protected by it alone.
+  const pathname = (await headers()).get("x-pathname") || "/unknown";
+  if (!surfacePathServed(pathname, surfaces)) notFound();
+  // Guests can look around where the instance lets them; account pages need a session (lib/auth/guard.ts).
+  if (!session && checkAccess(pathname, null, { guests: guestsMayLook(surfaces, config.auth?.signUp) }) !== "allow") redirect("/sign-in");
   const client = await api();
   const [credits, recents, list] = session
-    ? await Promise.all([client.getCreditBalance().then((result) => result.data.credits), client.listConversations().then((result) => result.data.slice(0, 12)), accounts()])
+    ? await Promise.all([
+        client.getCreditBalance().then((result) => result.data.credits),
+        // Conversations belong to the user app: with no app there is nowhere to list them.
+        surfaces.app ? client.listConversations().then((result) => result.data.slice(0, 12)) : [],
+        accounts(),
+      ])
     : [0, [], null];
   return (
     // Keyed by account, so switching starts the balance again from the new account's.
     <CreditsProvider key={list?.current ?? "guest"} initial={credits}>
       <Shell
         brand={brandOf(config)}
+        appAvailable={surfaces.app}
         characters={config.content?.characters ?? true}
         recents={recents}
         deviceAccount={session ? await deviceAccount() : null}
         account={session ? { name: session.name, email: session.email, role: session.role } : null}
         accounts={list?.workspaces_supported ? list : null}
-        consoleAvailable={config.surfaces.console}
-        developersAvailable={developerTabs(config.surfaces).length > 0}
+        consoleAvailable={surfaces.console}
+        developersAvailable={developerTabs(surfaces).length > 0}
         sidebarOpen={sidebarOpenFrom((await cookies()).get(SIDEBAR_COOKIE)?.value)}
       >
         {children}

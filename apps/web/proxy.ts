@@ -2,11 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { checkAccess, requiredRole } from "@/lib/auth/guard";
 import { SESSION_COOKIE, current, readSessionValue } from "@/lib/auth/session";
-import { developerPathServed } from "@/lib/developers";
 import { instance } from "@/lib/instance";
 import { firstOwnerOpen } from "@/lib/operators/first-owner";
 import { SETUP_PATH } from "@/lib/operators/links";
-import { homePath, surfacePathServed } from "@/lib/surfaces";
+import { guestsMayLook, homePath, surfacePathServed } from "@/lib/surfaces";
 
 /**
  * Runs before every page: turns off surfaces the instance doesn't serve, and applies the role
@@ -14,16 +13,24 @@ import { homePath, surfacePathServed } from "@/lib/surfaces";
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const { surfaces } = await instance();
+  const config = await instance();
+  const { surfaces } = config;
+  const guests = guestsMayLook(surfaces, config.auth?.signUp);
   const isApi = pathname.startsWith("/api/");
-  // With no app, the front door is the console.
-  if (pathname === "/" && homePath(surfaces) !== "/") return NextResponse.redirect(new URL(homePath(surfaces), request.url));
-  if (!surfacePathServed(pathname, surfaces) || !developerPathServed(pathname, surfaces)) return new NextResponse("Not found", { status: 404 });
+  const sealed = isApi ? null : readSessionValue(request.cookies.get(SESSION_COOKIE)?.value);
+  // With no app there is no Home: the front door is the console for an operator and the developer console for anyone else.
+  if (pathname === "/" && !surfaces.app) {
+    const signedIn = sealed && sealed.expiresAt * 1000 > Date.now() ? sealed : null;
+    const home = homePath(surfaces, signedIn?.role ?? null);
+    if (home === "/") return new NextResponse("Not found", { status: 404 });
+    // A guest who may not look around signs in first, and is then sent by who they turn out to be.
+    return NextResponse.redirect(new URL(!signedIn && home === "/developers" && !guests ? "/sign-in" : home, request.url));
+  }
+  if (!surfacePathServed(pathname, surfaces)) return new NextResponse("Not found", { status: 404 });
   if (isApi) return NextResponse.next();
 
-  const sealed = readSessionValue(request.cookies.get(SESSION_COOKIE)?.value);
   // Only the console asks whether a place on the team still stands; every other page takes the cookie's word.
-  const access = checkAccess(pathname, requiredRole(pathname) === "operator" ? await current(sealed) : sealed);
+  const access = checkAccess(pathname, requiredRole(pathname, { guests }) === "operator" ? await current(sealed) : sealed, { guests });
   if (access === "sign-in") {
     const url = new URL("/sign-in", request.url);
     url.searchParams.set("next", pathname + request.nextUrl.search);
