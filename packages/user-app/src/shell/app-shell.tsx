@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
 
 import { AccountProvider } from "./account";
-import { AppAvailableProvider } from "./app-available";
+import { AppAvailableProvider, PhonesAvailableProvider } from "./app-available";
 import { AccountMenu, type Account, type AccountSwitching } from "./account-menu";
 import { LinkProvider, type LinkProps } from "./link";
 import { isActive, navItems } from "./nav";
@@ -21,7 +21,7 @@ export interface AppShellProps {
   /** Routes that exist in this build; others are shown but not yet reachable. */
   availableRoutes: ReadonlyArray<string>;
   /** Sections the instance can switch off; switched off, they aren’t shown. With `app` off only the developer console is left. */
-  features: { app: boolean; characters: boolean; developers: boolean };
+  features: { app: boolean; characters: boolean; developers: boolean; phones: boolean };
   /** The developer pages the instance serves. With no app each is its own item in the sidebar. */
   developerTabs: ReadonlyArray<string>;
   /** Recent conversations, listed when the sidebar is open. */
@@ -93,6 +93,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, dev
     <LinkProvider Link={Link}>
     <AccountProvider account={current}>
     <AppAvailableProvider available={features.app}>
+    <PhonesAvailableProvider available={features.phones}>
     {/* Fades in once when the page loads; the layout persists across navigation, so it doesn't repeat. */}
     <div className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
       {/* Sidebar (tablet and up): a rail of icons, or open with the wordmark and labels */}
@@ -219,6 +220,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, dev
         </nav>
       </div>
     </div>
+    </PhonesAvailableProvider>
     </AppAvailableProvider>
     </AccountProvider>
     </LinkProvider>

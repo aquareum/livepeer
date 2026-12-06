@@ -38,6 +38,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <Shell
         brand={brandOf(config)}
         appAvailable={surfaces.app}
+        phonesAvailable={surfaces.mobile === true}
         characters={config.content?.characters ?? true}
         recents={recents}
         deviceAccount={session ? await deviceAccount() : null}

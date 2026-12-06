@@ -16,3 +16,14 @@ export function AppAvailableProvider({ available, children }: { available: boole
 export function useAppAvailable(): boolean {
   return useContext(AppAvailableContext);
 }
+
+const PhonesAvailableContext = createContext(true);
+
+/** Whether the instance serves the app on phones. Without it nobody has a phone signed in, so Settings has no Devices tab. */
+export function PhonesAvailableProvider({ available, children }: { available: boolean; children: ReactNode }) {
+  return <PhonesAvailableContext.Provider value={available}>{children}</PhonesAvailableContext.Provider>;
+}
+
+export function usePhonesAvailable(): boolean {
+  return useContext(PhonesAvailableContext);
+}

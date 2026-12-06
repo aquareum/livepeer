@@ -394,7 +394,7 @@ nothing a person sees there changes. Operators see the new button on Users after
 
 ## Built so far
 
-### Slice 1, inviting people (5 December 2026, branch `feat/invite-people`, not yet merged)
+### Slice 1, inviting people (5 December 2026, branch `feat/invite-people`, merged)
 
 What it is. An operator presses "Invite people" on the console's Users page, names a link, says how many
 people it admits (1 to 500) and the day it runs out (seven days unless changed, 90 at most), and gets a link
@@ -445,7 +445,7 @@ Not checked.
 Nothing changed on the phones. The three operations aren't marked for them, so the generated clients are
 the same.
 
-### Slice 2, the developer console without the user app (5 December 2026, branch `feat/developer-console-without-app`, not yet merged)
+### Slice 2, the developer console without the user app (5 December 2026, branch `feat/developer-console-without-app`, merged)
 
 What it is. `surfacePathServed` knows the three groups of section 4, so `/developers/*` follows the API
 and MCP switches and `/settings/*` and a workspace's invitation follow either group. With no app, `/`
@@ -467,7 +467,7 @@ Checked.
 
 Not checked. The live instance, which has the app and so sees no change.
 
-### Slice 3, the shell for an instance without the user app (5 December 2026, branch `feat/developer-console-shell`, not yet merged)
+### Slice 3, the shell for an instance without the user app (5 December 2026, branch `feat/developer-console-shell`, merged)
 
 What it is. With no app the sidebar lists the developer console's pages and Usage, the tabs are dropped,
 and each page has its own title. The Overview greets a guest and shows a signed-in person their balance.
@@ -482,8 +482,8 @@ Two things differ from the plan.
 
 - Each standalone page has one line under its title. Section 9 gave words for the Overview only. The four
   others are short and plain, and are in `developers-layout.tsx`.
-- The Devices tab in Settings is unchanged. Section 4 said it is shown only where the phones are on "as
-  today", but today it is always shown. Changing that is its own small piece and is not done here.
+- The Devices tab in Settings was left alone in this slice. Section 4 said it is shown only where the phones
+  are on "as today", but it was always shown. The tidy-up below does it.
 
 Checked.
 
@@ -501,7 +501,7 @@ Not checked.
 - Leaving the team by hand. The redirect is covered by a unit test of where it leads.
 - The live instance, which has the app.
 
-### Slice 4, the setup flag and the docs (5 December 2026, branch `feat/setup-sign-up`, not yet merged)
+### Slice 4, the setup flag and the docs (5 December 2026, branch `feat/setup-sign-up`, merged)
 
 What it is. `./livepeer setup --sign-up open|invite|closed` writes `auth.signUp` on a new config or an
 existing one, says `sign_up` in its JSON output and refuses any other value before writing anything.
@@ -520,9 +520,7 @@ Three things differ from the plan.
 - The Keycloak page's link reads "read the docs without an account" when it leads to `/developers`, to
   match the app's own sign-in page. The plan gave it an address only.
 
-Left as it was. The Railway deploy (`.railway/railway.ts`) always points that link at the app. The one
-Railway instance has the app, so it is right today. A headless instance on Railway would need the same
-rule there.
+Left for the tidy-up below. The Railway deploy (`.railway/railway.ts`) always pointed that link at the app.
 
 Checked.
 
@@ -540,7 +538,20 @@ Not checked.
 - The Keycloak page with the new link, which needs the identity image rebuilt. Its typecheck passes.
 - The line `doctor` adds when the Settings page and the file disagree, for the same reason as the first.
 
-## Sources
+### Tidy-up (5 December 2026, branch `fix/developer-console-loose-ends`)
+
+All four slices were merged to `main` on 5 December 2026, in order. Three loose ends were closed after.
+
+- **Devices.** Settings shows the Devices tab only where the instance serves the app on phones
+  (`surfaces.mobile`), and `/settings/devices` is not found otherwise. This changes an instance with the app
+  too. One with phones off loses a tab that could only ever say "No phones signed in".
+- **Railway.** `LIVEPEER_IDENTITY_BROWSE` says where the sign-in page sends someone without an account. It
+  is `app` unless set, so an apply without it changes nothing. `developers` and `none` are for an instance
+  without the user app, open and private. The file never reads the instance's config, so it has to be told.
+- **This record.** Each slice above now says it is merged.
+
+Checked. A test of the Settings tabs in each shape, the whole suite and typecheck. The Railway file was read
+and not applied, since an apply changes the live instance.
 
 This repo at `85d99c2`. `packages/config/schema/instance.schema.json`, `presets/`, `src/presets.ts`,
 `src/load.ts`, `src/config.test.ts`; `apps/web/lib/surfaces.ts`, `developers.ts`, `instance-overrides.ts`,

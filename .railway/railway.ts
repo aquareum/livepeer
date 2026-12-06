@@ -42,6 +42,14 @@ const identity = process.env.LIVEPEER_IDENTITY === "1";
 // The app built by Railway from main, once CI has passed for the commit, instead of the published image
 // (docs/railway.md, section 4). Only the app: the engine, the signer and what they hold move when a pin does.
 const followMain = process.env.LIVEPEER_FOLLOW_MAIN === "1";
+// Where the sign-in page sends someone who has no account, the rule `./livepeer setup` follows for the bundle.
+// "app" (the default) is the app, for an instance that has one. "developers" is the developer pages, for an
+// instance without the user app while anyone may sign up. "none" is no link, for one where only the team or
+// invited people sign in. This file never reads the instance's config, so it is told.
+const BROWSE: Record<string, string> = { app: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}/", developers: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}/developers", none: "" };
+const browseChoice = process.env.LIVEPEER_IDENTITY_BROWSE ?? "app";
+const browse = BROWSE[browseChoice];
+if (browse === undefined) throw new Error(`LIVEPEER_IDENTITY_BROWSE must be app, developers or none, not "${browseChoice}"`);
 // Where the volumes live. Railway put the first ones in its default region; moving a volume is destructive,
 // so the file names the region it is in.
 const region = process.env.LIVEPEER_RAILWAY_REGION ?? "us-west2";
@@ -113,8 +121,8 @@ export default defineRailway(() => {
             KC_BOOTSTRAP_ADMIN_USERNAME: "admin",
             KC_BOOTSTRAP_ADMIN_PASSWORD: preserve(),
             IDENTITY_NAME: process.env.LIVEPEER_IDENTITY_NAME ?? "Livepeer",
-            // "Look around without an account" on its sign-in page leads to the app.
-            IDENTITY_BROWSE_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}/",
+            // Where its sign-in page sends someone without an account: the app unless told otherwise.
+            IDENTITY_BROWSE_URL: browse,
             // The mark on its sign-in pages: the one the app serves, unless another address is given.
             IDENTITY_SYMBOL_URL: process.env.LIVEPEER_IDENTITY_SYMBOL_URL ?? "https://${{app.RAILWAY_PUBLIC_DOMAIN}}/brand/livepeer-symbol.svg",
             APP_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}",

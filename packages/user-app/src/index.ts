@@ -36,7 +36,7 @@ export { Playground, type PlaygroundProps } from "./developers/playground";
 export { ExamplesScreen } from "./developers/examples";
 export { AccountMenu, type Account, type AccountMenuProps, type AccountSwitching } from "./shell/account-menu";
 export { AccountProvider, useAccount } from "./shell/account";
-export { AppAvailableProvider, useAppAvailable } from "./shell/app-available";
+export { AppAvailableProvider, PhonesAvailableProvider, useAppAvailable, usePhonesAvailable } from "./shell/app-available";
 export { WorkspaceSettings, type WorkspaceSettingsProps } from "./workspace/workspace-settings";
 export { JoinWorkspace, type JoinWorkspaceProps } from "./workspace/join";
 export type { Outcome } from "./workspace/shared";

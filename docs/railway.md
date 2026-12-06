@@ -90,6 +90,11 @@ deployment names its commit. No Railway token is kept in GitHub.
 Apply with `LIVEPEER_FOLLOW_MAIN=1` beside the instance's other flags, reading the plan first. An apply
 without it returns the app to the published image.
 
+An instance without the user app that runs its own sign-in also sets `LIVEPEER_IDENTITY_BROWSE`, which says
+where the sign-in page sends someone who has no account. `developers` is the developer pages, for an instance
+anyone may sign up to. `none` is no link, for one where only the team or invited people sign in. Unset it is
+`app`, which is right for an instance with the app.
+
 - It needs Railway's GitHub app on the repository, and a project member who can push to it.
 - Each deployment runs the app's migrations first, and the health check must pass before it takes traffic.
   Rolling back to an earlier deployment does not undo a migration.
