@@ -1,10 +1,13 @@
-# An instance with a developer console and no studio
+# A developer console without the studio
 
 5 December 2026. A plan for approval. Nothing here is built.
 
 Some operators will not build a consumer product. They want to offer an API to their own users, who sign
-in, make a key, read the docs, try a model and watch what they spend. This plan adds that shape of
-instance beside the two that exist.
+in, make a key, read the docs, try a model and watch what they spend. This plan makes that possible, and
+fixes a headless instance along the way.
+
+Revised the same day after talking it through with the owner. The first draft added a `developers` switch
+and a third preset. This one has neither. Section 3 says why.
 
 Section 2 lists the decisions that are the project owner's. Each has a recommendation. The rest of the
 plan assumes the recommendations.
@@ -20,8 +23,7 @@ Read on `main` at `85d99c2`. Nothing was run against an engine or the Railway in
 - Two presets ship. `full` has everything but the phones. `headless` sets `app` off, `signUp` to `closed`
   and `content.characters` off, and keeps `console`, `api` and `mcp`.
 - The console's Settings page can switch `app`, `api`, `mcp`, `mobile` and `mobileConsole`. What it saves is
-  laid over the deployed config (`apps/web/lib/instance-overrides.ts`). A saved field that is missing takes
-  the deployed config's value.
+  laid over the deployed config (`apps/web/lib/instance-overrides.ts`).
 - `get_instance` reports `surfaces.app`, `console`, `api`, `mcp`, `mobile` and `mobile_console`. Neither
   phone app reads `app`. They read `mobile` and `mobile_console` only.
 
@@ -38,15 +40,17 @@ Read on `main` at `85d99c2`. Nothing was run against an engine or the Railway in
 - A guest can read `/developers`, the models, the playground and the examples. Keys and Settings need a
   session (`apps/web/lib/auth/guard.ts`).
 
-### 1.3 What a headless instance is today
+### 1.3 A headless instance cannot run a paid job through its API
 
-- The API and MCP server work. The only web pages are sign-in and the console.
-- A person who is not an operator can finish sign-in if sign-up admits them. They are given a builder
-  account and an engine key, because the callback provisions one whatever the surfaces are. Then they land
-  on `/`, are sent to `/operator`, and get a 404. There is no page where they can make a key.
-- The console's Keys page lists and revokes the keys people made. It cannot make one.
-- So headless means the operator's own API, reached with `OPERATOR_API_TOKEN` or a key made elsewhere. It
-  is not an API product for the operator's users.
+- The only web pages are sign-in and the console.
+- `OPERATOR_API_TOKEN` administers the instance. It has no person behind it and no engine key
+  (`apps/web/lib/public-api/auth.ts`), so anything paid is refused for it.
+- The only credential that can generate is an API key a person made. Keys are made on the Developers page,
+  which headless switches off. The console's Keys page lists and revokes keys and cannot make one.
+- A person who is not an operator can finish sign-in if sign-up admits them, and is given a builder account
+  and an engine key. Then they land on `/`, are sent to `/operator`, and get a 404.
+- So an API with no pages for anyone is not a working shape. Nobody has hit this yet because no headless
+  instance runs on the network.
 
 ### 1.4 Sign-up
 
@@ -59,121 +63,135 @@ Read on `main` at `85d99c2`. Nothing was run against an engine or the Railway in
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| S1 | What is the config shape? | Keep `surfaces.app` as it is and add one optional switch, `surfaces.developers`. `app` goes on meaning chat, the studio, characters and the library, which is how the console already describes it. `developers` is the developer console. Section 3 compares this with renaming `app` to `studio`. |
-| S2 | How do existing instances keep working with no hand edit? | Where `developers` is absent it follows `app`. A `full` instance has both, a `headless` one has neither, and that is what each has today. The same rule holds for settings the console saved before this change, so an operator who switched the user app off in the console does not gain a developer console by upgrading. |
-| S3 | Does the developer console need the API? | Yes. It is served when `developers` is on and at least one of `api` and `mcp` is on, which is the rule the section follows today. `doctor` and the console say so when `developers` is on with both off. |
-| S4 | What does `get_instance` report? | `surfaces.developers` is added, as the answer after S2 and S3 are applied. `surfaces.app` stays, with its meaning unchanged. Nothing on the phones changes. |
-| S5 | Which pages belong to which switch? | Three groups, in section 4. Studio pages need `app`. `/developers` needs `developers`. Settings (profile, plan and credits, usage, devices, workspace) and a workspace's invitation are the account's, and are served while either is on. No file moves. |
-| S6 | Where does a person land with no studio, and is there a home page? | `/` goes to `/developers`, and so does a finished sign-in with nowhere else to go. The Overview is the front door, readable signed out as it is today. No separate landing page. |
-| S7 | What does the sidebar show with no studio? | The developer console's own pages in place of one Developers item. Overview, Keys, Models, Playground, Examples and Usage. The row of tabs is dropped there since the sidebar now says the same thing. No recent chats and no search. The account menu keeps the balance, Plan and credits, Settings and the way to the console for an operator. An instance with both switches on looks exactly as it does now. |
-| S8 | Do Usage and Plan and credits move? | No. They stay at `/settings/usage` and `/settings/plan`, and the sidebar and the Overview link to them. The usage work rebuilds `/settings/usage` in place, so neither piece waits on the other. Section 9 has the detail. |
-| S9 | Which sign-up mode does the new preset ship with? | `open`, like `full`. A preset starts on the test sign-in and sample data, so nothing is exposed until the operator connects real sign-in, and the runbook already asks at that step whether to close sign-up. What a new account is given stays the console's New accounts setting. |
-| S10 | How does an operator let in chosen people and nobody else? | A link from the console's Users page that admits one new person, which is what `invite` was always meant to do. It is the last slice, built on the team's invitation code, and it works on a `full` instance too. Until it is built `invite` behaves as `closed`, as today. I recommend building it, because without it a developer-only instance is either open to anyone or closed to everyone but the team. It is the one part of this plan that adds functions to the API client. |
-| S11 | Should the console be able to make a key for a person? | No. A key is shown once to whoever makes it, and the console making one would put a credential that acts as a person in an operator's hands. That reverses A7 in `docs/api-keys.md`. The person makes their own in the developer console. An operator who wants a key for their own backend signs in and makes one there too. |
-| S12 | What is the preset called? | `developers`, the same word as the switch, the section and the sidebar. `./livepeer setup --preset developers`. The presets are then `full`, `developers` and `headless`. |
-| S13 | Do the MCP server and the phones' switches interact with this? | Barely. An API key already works for both `/api/v1` and `/api/mcp`, and the tabs already follow those two switches. The phones are the studio on a phone and have no developer pages, so `mobile` and `mobileConsole` are independent and stay off in the new preset. Keys stay web only, as A7 decided. |
-| S14 | What does the console call the two switches? | "Studio" for `app`, in place of "User app", and "Developer console" for `developers`. The developer console is also for users, so "User app" would now name half of what users get. |
-| S15 | Should `headless` change? | No. It stays the operator's own API with no pages for anyone else. An operator who wants keys for themselves on a headless instance can switch the developer console on and leave sign-up closed. |
+| S1 | What does an operator choose? | Two things. Whether there is a studio, which is one switch. Who may sign in, which is `signUp` and exists already. The developer console is not a third choice. It is where a key comes from, so it is served whenever the API or the MCP server is on. |
+| S2 | What is the switch called? | `surfaces.studio`, renamed from `surfaces.app`. It means chat, the studio, characters and the library, which is how the console already describes it. |
+| S3 | How do existing instances move? | `app` is still read as an old name for `studio` until the owner says to remove it. `./livepeer setup` renames the key in a file it finds, `doctor` says when the old name is in use, and settings the console saved are read either way. The Railway instance needs one edit to its config, asked for first. Section 3 has the detail. |
+| S4 | What does `get_instance` report? | `surfaces.studio` is added. `surfaces.app` stays as a copy of it, because phone builds already released expect the field. Neither phone app acts on either. |
+| S5 | Which presets ship? | Two, as now. `full` and `headless`. Headless means what the word means elsewhere, an API with no front end of its own, and it now has a developer console. There is no `developers` preset. |
+| S6 | How does an operator say who the API is for? | `./livepeer setup --sign-up open`, `invite` or `closed`. Headless stays `closed` unless asked, so the default is the operator's own API and opening it to their users is a deliberate flag. |
+| S7 | Which pages belong to what? | Three groups, in section 4. Studio pages need `studio`. `/developers` needs the API or the MCP server. Settings and a workspace's invitation are the account's, and are served while either group is. No file moves. |
+| S8 | Where does a person land with no studio? | An operator lands on the console, as on a headless instance today. Anyone else lands on `/developers`. There is no separate landing page. |
+| S9 | Can a stranger read the developer pages of a private instance? | Not with the studio off. There the Overview, models, playground and examples are public only while sign-up is `open`, and need a session otherwise. An instance with a studio is unchanged, since guests already look around all of it by design. |
+| S10 | What does the sidebar show with no studio? | The developer console's own pages in place of one Developers item. Overview, Keys, Models, Playground, Examples and Usage. The row of tabs is dropped there. No recent chats and no search. An instance with a studio looks exactly as it does now. |
+| S11 | Do Usage and Plan and credits move? | No. They stay at `/settings/usage` and `/settings/plan`, and the sidebar and the Overview link to them. The usage work rebuilds `/settings/usage` in place, so neither piece waits on the other. |
+| S12 | How does an operator let in chosen people and nobody else? | A link from the console's Users page that admits one new person, which is what `invite` was always meant to do. It is the last slice, built on the team's invitation code, and it works with a studio too. Until it is built `invite` behaves as `closed`, as today. I recommend building it. Without it a headless instance is either open to anyone or closed to everyone but the team. |
+| S13 | Should the console be able to make a key for a person? | No. A key is shown once to whoever makes it, and the console making one would put a credential that acts as a person in an operator's hands, against A7 in `docs/api-keys.md`. Everyone makes their own in the developer console, the team included. |
+| S14 | A key belongs to a person. Is that enough for an operator's own backend? | Yes for now, said plainly in the docs. Section 7 lists what such a backend will meet. A key that belongs to the instance and not to a person is its own plan. |
+| S15 | Do the MCP server and the phones' switches interact with this? | Barely. An API key already works for `/api/v1` and `/api/mcp`, and the tabs already follow those two switches. The phones are the studio on a phone and have no developer pages, so `mobile` and `mobileConsole` are independent. Keys stay web only, as A7 decided. |
+| S16 | What does the console call the switch? | "Studio", in place of "User app". |
 
-## 3. S1 in full. Two config shapes
+## 3. S1 to S6 in full. How the shape was reached
 
-**Option A, rename.** `surfaces.app` becomes `surfaces.studio`, and `surfaces.developers` is added. `app` is
-read for a while as an old name for both.
+Three shapes were weighed.
 
-**Option B, add one switch.** `surfaces.app` stays. `surfaces.developers` is added and follows `app` when
-it is absent.
+| | A. Add `developers` beside `app` | B. `studio` and `developers`, two switches | C. `studio` only (recommended) |
+| --- | --- | --- | --- |
+| Switches a person sets | Two, and a rule that a missing one follows the other | Two, and a rule that `developers` needs the API | One |
+| Existing config files | No edit | Migrated | Migrated |
+| A headless instance | Stays unable to run a paid job | Stays unable to run a paid job | Gains a place to make a key |
+| The fourth combination, a studio with the API on and no developer pages | Possible | Possible | Not possible. Nobody is expected to want it, and a switch can be added later without breaking anyone |
+| Presets | Three | Three, two of which sound alike | Two |
 
-| | A. Rename to `studio` | B. Add `developers` (recommended) |
+A was the first draft, chosen to avoid a migration. The owner is willing to migrate, which removes its one
+advantage. B fell when section 1.3 was checked. Its reason for a second switch was to keep an API with no
+pages, and that API cannot generate. C also settled the preset names. `headless` and `developers` would
+have been two names for an API without a front end, differing only in who may sign in, and neither name
+says that. One preset and a sign-up flag say it directly.
+
+**The config.**
+
+```json
+"surfaces": { "studio": true, "console": true, "api": true, "mcp": true, "mobile": false, "mobileConsole": false }
+```
+
+**What an operator ends up with.**
+
+| `--preset` | `--sign-up` | What it is |
 | --- | --- | --- |
-| Existing config files | Valid only while the old name is still read. Every file is eventually edited by hand or by a migration in `setup`. | Valid for good. No edit. |
-| `INSTANCE_CONFIG_JSON` on Railway | Has to be rewritten on the live instance. | Untouched. |
-| Settings the console saved | A saved `surfaces.app` has to be read as two fields. | A saved document with no `developers` follows its own `app`. |
-| `get_instance` | `surfaces.app` has to stay anyway, because phone builds already released decode it. So the old name lives on in the API whatever the config says. | `app` stays and one field is added. |
-| The name | `studio` is clearer than `app`. It is also the name of one page inside it, beside chat, characters and the library. | `app` is vague. The console's label says what it means (S14). |
-| Code that reads `surfaces.app` | About twenty places change name. | The same places change only where the meaning changes, which is the route guard, the shell and four links. |
-| `IDENTITY_BROWSE_URL`, the mobile plan, the deploy docs | All rewritten. | A line each. |
+| `full` | `open` (its default) | A studio, with an API for its users |
+| `headless` | `closed` (its default) | The operator's own API. The team signs in and makes the key their backend uses |
+| `headless` | `invite` | An API for chosen customers (S12) |
+| `headless` | `open` | A public API product |
 
-B is recommended. The rename buys a better word in one file and costs a migration of every config, the live
-one included, with the old word still in the API. If the name matters later it can be changed by itself,
-and nothing in this plan makes that harder.
+**The migration.**
 
-**How the rule is applied.** One function in `packages/config` answers what an instance serves, and
-`validateConfig` fills `developers` from `app` when it is absent, so everything after the loader sees a
-boolean. `readSettings` applies the same rule to a saved document before it falls back to the deployed
-config. The order matters. A saved `app: false` with no `developers` means off, even over a deployed config
-that has both on.
+- The schema requires `studio` and still allows `app`. The loader copies `app` into `studio` when `studio`
+  is absent and then drops `app`, so everything after the loader sees one name. With both present `studio`
+  wins.
+- `./livepeer setup` renames the key in an existing `instance.config.json` and says so in its output. It
+  already edits that file for `--identity`.
+- `./livepeer doctor` has a line that passes on the new name and warns on the old one, naming the fix.
+- Settings the console saved hold `surfaces.app`. `readSettings` reads either name, and the next save
+  writes the new one.
+- The Railway instance reads its config from `INSTANCE_CONFIG_JSON`, made from the file at the repo root.
+  The file is edited and applied once, with the owner's go-ahead. Until then the old name keeps working.
+- `get_instance` reports both names (S4).
+- The old name is removed from the schema in a later change of its own, when the owner says so.
 
-**The four combinations.**
+## 4. S7 in full. Which path is served when
 
-| `app` | `developers` | What it is |
-| --- | --- | --- |
-| on | on | `full`, as today |
-| off | off | `headless`, as today |
-| off | on | The new shape, the `developers` preset |
-| on | off | A studio with no developer pages for its users. New, and free. Keys people already made keep working, since the API switch is separate. They can't be managed by the person until the switch is back on, and the console can still revoke them. |
+"404" is the plain not found a switched-off surface answers today.
 
-## 4. S5 in full. Which path is served when
-
-The console is on in every column. "404" is the plain not found a switched-off surface answers today.
-
-| Path | Studio and developers | Studio only | Developers only | Neither |
+| Path | Studio, with the API or MCP | Studio, API and MCP off | No studio, with the API or MCP | No studio, API and MCP off |
 | --- | --- | --- | --- | --- |
-| `/` | Home | Home | To `/developers` | To `/operator` |
+| `/` | Home | Home | An operator to `/operator`, anyone else to `/developers` | To `/operator` |
 | `/chat/*`, `/studio/*`, `/characters/*`, `/library` | Served | Served | 404 | 404 |
 | `/developers`, `/developers/keys`, `/developers/models/*` | Served | 404 | Served | 404 |
 | `/developers/playground`, `/developers/examples` | Served with the API on | 404 | Served with the API on | 404 |
-| `/settings`, `/settings/general`, `/settings/privacy`, `/settings/plan`, `/settings/usage`, `/settings/devices`, `/settings/workspace` | Served | Served | Served | 404 |
-| `/join/[token]` (a workspace's invitation) | Served | Served | Served | 404 |
-| `/sign-in`, `/auth/*` | Served | Served | Served | Served, for the console |
+| `/settings/*`, `/join/[token]` | Served | Served | Served | 404 |
+| `/sign-in`, `/auth/*` | Served | Served | Served | Served with the console on |
 | `/operator/*`, `/join/operator/*`, `/setup` | Follow `console`, as today | | | |
 | `/api/v1/*`, `/api/mcp` | Follow `api`, `mcp` and the phones, as today | | | |
 
-With the console off as well, "Neither" serves only the API and the health check, as today. With the
-console off and developers on, sign-in is still served, which is new.
+The first, second and fourth columns are what those instances do today. Only the third changes, and it is
+every headless instance. Sign-in is now served there with the console off too.
 
 **What the API offers does not change.** With the studio off, `/api/v1` and MCP still have conversations,
-the library, uploads and characters, because on this shape of instance those are the product. A generation
+the library, uploads and characters, because on a headless instance those are the product. A generation
 started with a key still lands in the person's library, and they read it back through the API. There is no
-library page to browse it on. A page of past requests for a developer is a sensible later addition and is
-not in this plan.
+library page to browse it on. A page of a developer's past requests is a sensible later addition and is not
+in this plan.
 
-**Who can read what signed out.** Unchanged. The Overview, the models, the playground and the examples are
-public, so a developer can judge the service before making an account. Keys and Settings need a session.
+**Who can read what signed out (S9).** With a studio, unchanged. With no studio and sign-up `open`, the
+Overview, models, playground and examples are public, so a developer can judge the service before making an
+account. With no studio and sign-up `invite` or `closed`, every page needs a session and a guest is sent to
+sign in. Keys and Settings always need one.
 
 **Settings with no studio.** The same pages, with the parts about the studio left out. General keeps
 Appearance and drops Composer, Generating and Adult content. Privacy keeps the rows that are true of an API
 call and drops the ones about chat. Devices is shown only where the phones are on, as today. Profile, Plan
 and credits, Usage and Workspace are unchanged.
 
-**How it is guarded.** `surfacePathServed` learns the three groups and stays the one place that decides.
-The proxy already calls it for every page. The `(app)` layout calls it too with the path the proxy passes
-down, in place of its test of `surfaces.app`, so a page is still never protected by the proxy alone. The
-layout stops asking for recent conversations when the studio is off.
+**How it is guarded.** `surfacePathServed` learns the three groups and stays the one place that decides
+what is served. `checkAccess` is told whether guests may look around, which is the one new input to the
+role guard. The proxy already calls both for every page. The `(app)` layout calls them too with the path
+the proxy passes down, in place of its test of `surfaces.app`, so a page is still never protected by the
+proxy alone. The layout stops asking for recent conversations when the studio is off.
 
 ## 5. Sign-in, landing and the shell
 
-**After sign-in.** `homePath` answers `/` with the studio on, `/developers` with only the developer console,
-and `/operator` with only the console. A sign-in that began on a page goes back to that page, as today. An
-operator on a developer-only instance lands on `/developers` like anyone else and opens the console from the
-account menu, the way they do on a `full` instance.
+**After sign-in.** A sign-in that began on a page goes back to that page, as today. With nowhere to go and
+no studio, an operator goes to the console and anyone else to `/developers`. An operator reaches the
+developer console from the console's account menu.
 
-**The console's side.** Its account menu has a link back to the app. On a developer-only instance that link
-goes to `/developers` and reads "Developer console". Leaving the team sends the person to `homePath`, and
-signs them out only when there is nothing left for them to open.
+**The console's side.** Its account menu has a link back to the app, shown today only when there is one.
+With no studio that link goes to `/developers` and reads "Developer console". Leaving the team sends the
+person to `/developers`, and signs them out only when there is nothing left for them to open.
 
-**The sidebar.** With no studio the items are Overview, Keys, Models, Playground, Examples and Usage, each
-with its own icon, and the brand mark leads to `/developers`. On a phone's width the tab bar holds
+**The sidebar (S10).** With no studio the items are Overview, Keys, Models, Playground, Examples and Usage,
+each with its own icon, and the brand mark leads to `/developers`. On a phone's width the tab bar holds
 Overview, Keys, Models and Playground, and the rest sit behind the account button with Settings. The
-balance in the account menu rolls its digits as it does now when a playground run spends.
+account menu keeps the balance, Plan and credits, Settings and the way to the console for an operator. The
+balance rolls its digits as it does now when a playground run spends.
 
-**The Overview.** Signed out it leads with what the service does and two actions. Signed in it is the
-quick start it is today, with the person's balance beside it and a link to Usage. The balance is
+**The Overview.** Signed out it leads with what the service does and two actions. Signed in it is the quick
+start it is today, with the person's balance beside it and a link to Usage. The balance is
 `getCreditBalance`, which is already live. A usage figure on the Overview waits for the usage work, so this
 plan reads `getUsage` nowhere new.
 
 **Sign-in at the bundle's own provider.** The Keycloak page's "look around" link is given an address by
-`setup` (`IDENTITY_BROWSE_URL`). It is empty today when the app is off. With developers on it becomes
-`/developers`.
+`setup` (`IDENTITY_BROWSE_URL`). It is empty today when the app is off. With no studio it becomes
+`/developers` where guests may read it (S9), and stays empty otherwise.
 
 Each of these is a design decision to log in `docs/design-proposals.md` when it is built, with screenshots
 in dark, light and at mobile width.
@@ -182,17 +200,17 @@ in dark, light and at mobile width.
 
 **Provisioning needs no change.** The callback gives every admitted person a builder account, an
 allocation and their kept engine key before it looks at where to send them. A key made in the developer
-console then spends that allocation, exactly as on a `full` instance.
+console then spends that allocation, exactly as with a studio.
 
-**The three modes on a developer-only instance.**
+**The three modes with no studio.**
 
 | Mode | Who gets in | What the sign-in page says |
 | --- | --- | --- |
-| `open` | Anyone. A first sign-in makes the account and gives it what New accounts is set to. | "New here? Signing in for the first time creates your account." |
-| `invite` | The team, people who already have an account, and after S10 anyone who opens a link made for them. | "This instance is invitation only. Open the link you were sent to join." |
 | `closed` | The team and people who already have an account. | "This instance isn’t taking new accounts." |
+| `invite` | The same, and after S12 anyone who opens a link made for them. | "This instance is invitation only. Open the link you were sent to join." |
+| `open` | Anyone. A first sign-in makes the account and gives it what New accounts is set to. | "New here? Signing in for the first time creates your account." |
 
-**Inviting a person (S10).** On the console's Users page, "Invite a person" makes a link, good for seven
+**Inviting a person (S12).** On the console's Users page, "Invite a person" makes a link, good for seven
 days and one use, the way a team invitation is. Opening it shows who runs the service and a button to sign
 in. A sign-in that began there is admitted in `invite` and `closed` alike, and the person gets an ordinary
 account with no place on the team. Owners and Members can make and withdraw one. A Viewer reads. It adds
@@ -203,69 +221,90 @@ matching operator operations, a table beside `operator_invitations`, and rows in
 **Suspending and deleting** work as they do now. Suspending holds a person's keys and deleting removes
 them (A5, A6).
 
-## 7. The preset, the CLI and the runbook
+## 7. S14 in full. What an operator's own backend will meet
 
-**`packages/config/presets/developers.json`.** `surfaces` is `app` off, `developers` on, `console`, `api`
-and `mcp` on, `mobile` and `mobileConsole` off. `auth.signUp` is `open`. `content.characters` and
-`adultContent` are off. No `home` block, since there is no home page. `full.json` gains
-`"developers": true` and `headless.json` gains `"developers": false`, so each preset says what it is.
+A headless instance with sign-up closed is used by one backend holding one key, made by someone on the team.
+That key is a person's, with a person's limits.
 
-**`./livepeer setup`.** `--preset` takes `full`, `developers` or `headless`, and the help text and the
-unknown-preset error name all three. An existing `instance.config.json` is kept, as now, so the flag only
-chooses a starting point. To change an instance that is already running, set `surfaces` in its config or
-use the switches on the console's Settings page. That is one edit an agent can make and check with
-`doctor`.
+- It spends that person's allocation. The operator tops it up from the console's Users page like any
+  account.
+- Four jobs in flight at once (G9) and 120 requests a minute (A8). Both were sized for one person at a
+  screen. A backend serving many end users will reach the first quickly.
+- It dies with the person. Removing them from the team leaves the key working, since it is their account's
+  and not their role's. Deleting or suspending their account stops the backend.
+- Every job is recorded as that one person's, so the operator's own customers are not told apart.
 
-**`./livepeer doctor`.** One new line, "developer console". It passes when the switch is off, or on with
-the API or the MCP server on, and says which of the two is missing otherwise. It warns when the developer
-console is on, sign-up is `open` and New accounts is set to give credit, so the operator has seen that
-anyone who signs in is given some. `/api/health` already reports `surfaces`, so it carries the new switch.
+None of this is new. It is how a key has worked since 4 December, and it is enough to make headless work
+where today it cannot generate at all. The README and the runbook say it in a few lines so nobody finds out
+in production. Raising the limits for one account, or a key that belongs to the instance, is a plan of its
+own and is not started here.
 
-**`docs/agent-runbook.md`.** Step A4 starts with one question for the person, before `setup` runs.
+## 8. The presets, the CLI and the runbook
 
-> Ask what the instance is for. A studio their users open in a browser is `--preset full`. An API their
-> users sign in to and make keys for is `--preset developers`. An API for their own backend, with no pages
-> for anyone else, is `--preset headless`. They can change this later in the console.
+**Presets.** `full.json` and `headless.json` use `studio` in place of `app`. Nothing else in them changes.
+Headless keeps `signUp` at `closed` and characters off.
 
-Step A5 already asks whether to close sign-up. It gains a line for the `developers` preset about what New
-accounts gives.
+**`./livepeer setup`.** `--sign-up open|invite|closed` writes `auth.signUp`, on a new config or an existing
+one. Without the flag a new config takes its preset's value and an existing one is left alone. An old `app`
+key is renamed (section 3). The JSON output gains `sign_up`.
 
-**Other docs.** The README's preset table and its opening lines, `docs/architecture.md` (the surfaces line,
-the presets line, the `setup` line), `docs/route-map.md` (which switch each route follows),
-`docs/mobile/plan.md` (one line that the phones don't follow the new switch) and `deploy/README.md`.
-`docs/brief.md` says two presets ship. It is the owner's document, so I would add one dated line under that
-sentence and change nothing else.
+**`./livepeer doctor`.**
+- "surfaces" passes on `studio`, and warns on `app` with "rename surfaces.app to surfaces.studio, or run
+  setup again".
+- "developer console" says whether it is served and who can reach it, from the API and MCP switches and
+  sign-up.
+- A warning when sign-up is `open` and New accounts gives credit, so the operator has seen that anyone who
+  signs in is given some.
 
-**CI.** The one-command install runs in three presets.
+**`docs/agent-runbook.md`.** Step A4 starts with two questions for the person, before `setup` runs.
 
-## 8. Copy
+> Ask whether their users get a studio to make things in. Yes is `--preset full`. No is `--preset headless`,
+> which serves the API and a developer console where people make keys.
+>
+> For headless, ask who should be able to sign in. Only their own team is `--sign-up closed`, for an API
+> their own app calls. Anyone is `--sign-up open`, for an API they offer to developers. Both can be changed
+> later in the console.
+
+Step A5 already asks whether to close sign-up. It gains a line on what New accounts gives when sign-up is
+open.
+
+**Other docs.** The README's preset table, its opening lines and the note from section 7.
+`docs/architecture.md` (the surfaces line, the presets line, the `setup` line), `docs/route-map.md` (what
+each route follows), `docs/mobile/plan.md` and `docs/mobile/dev.instance.config.json` (the new name),
+`docs/railway.md` and `deploy/README.md`. `docs/brief.md` says headless is the API and MCP with no user app.
+It is the owner's document, so I would add one dated line under that sentence, that headless keeps a
+developer console so a key can be made, and change nothing else.
+
+**CI.** The one-command install keeps its two presets. A CLI test covers `--sign-up`.
+
+## 9. Copy
 
 No category labels. The product generates, edits and understands video.
 
 | Where | Words |
 | --- | --- |
 | Console, Settings, Surfaces, first switch | **Studio.** "Chat, the studio, characters and the library." |
-| The same, when switching it off | "Every user loses chat, the studio, characters and the library, including anything they have open." |
-| Second switch | **Developer console.** "Where people make API keys, read the docs, try a model and see what they have used." |
-| The same, when switching it off | "People can no longer make or revoke keys or open the docs here. Keys they already made keep working." |
-| The same, with the API and MCP both off | The switch is disabled. "Needs the API or the MCP server." |
+| The same, when switching it off | "Every user loses chat, the studio, characters and the library, including anything they have open. The developer console stays." |
+| API and MCP switches, when the last of the two goes off | Added to what each says now. "The developer console goes with it, so nobody can make or revoke a key." |
 | Overview, signed out, no studio | Title "Build with {name}". "Generate, edit and understand video from your own code, or connect an agent to do it." Buttons "Sign in" and "Browse models". |
 | Overview, signed in, the first step | "Make a key" and "A key acts as you. It spends your credits." |
 | Overview, the balance | "{n} credits" and a link, "See what you’ve used". |
-| Sign-in, the foot, no studio | "Or read the docs without an account." in place of "Or look around without an account." |
+| Sign-in, the foot, no studio, guests may read | "Or read the docs without an account." in place of "Or look around without an account." |
+| Sign-in, the foot, no studio, private | No such line. |
 | A model that runs as a session, no studio | "This capability runs as a live session. It can’t be run as a single request. Examples shows how to open one." |
-| Console, account menu, no studio | "Developer console" in place of the link to the app. |
-| `doctor`, passing | "developer console  on, with the API and the MCP server" |
-| `doctor`, failing | "surfaces.developers is on but the API and the MCP server are both off" |
+| Console, account menu, no studio | "Developer console" |
+| `doctor`, developer console, team only | "developer console  on, for the team (sign-up is closed)" |
+| `doctor`, developer console, public | "developer console  on, for anyone who signs in (sign-up is open)" |
+| `doctor`, developer console, none | "developer console  off, because the API and the MCP server are both off" |
 | `doctor`, the warning | "sign-up is open and a new account is given credit, so anyone who signs in can spend it" |
-| Users, the button (S10) | "Invite a person" |
-| The invitation page (S10) | "{name} has invited you to make an account." Button "Sign in to join". |
-| An invitation that can’t be used (S10) | "This invitation has been used or has run out. Ask whoever sent it for a new one." |
+| Users, the button (S12) | "Invite a person" |
+| The invitation page (S12) | "{name} has invited you to make an account." Button "Sign in to join". |
+| An invitation that can’t be used (S12) | "This invitation has been used or has run out. Ask whoever sent it for a new one." |
 
 Every sentence in the developer pages that points at the studio or the library page is checked in the slice
 that builds the shell, and given a second wording where there is no studio.
 
-## 9. Usage and credits, and the order with the usage work
+## 10. Usage and credits, and the order with the usage work
 
 - No page moves and none is re-homed. Usage stays `/settings/usage`. Plan and credits stays
   `/settings/plan`. This plan changes who is served them (section 4) and adds links to them.
@@ -275,82 +314,87 @@ that builds the shell, and given a second wording where there is no studio.
   with. This plan reads `getUsage` nowhere new, so the two can merge in either order.
 - The files both pieces might touch are `packages/user-app/src/settings/settings-layout.tsx`, where this
   plan leaves the tabs alone, and `usage.tsx`, which this plan does not open. `general.tsx` loses three
-  sections on a developer-only instance. The preferences work that last changed it is merged.
-- If the usage work later wants a usage figure on the Overview, that is its change to make.
+  sections with no studio. The preferences work that last changed it is merged.
+- The rename in slice 1 touches many test fixtures across the repo. It should merge when the other
+  sessions' branches are quiet, or they rebase over it.
 
-## 10. Tests, and what can be checked without spending
+## 11. Tests, and what can be checked without spending
 
 **`packages/config`.**
-- The schema takes `developers`, and still takes every config without it.
-- `validateConfig` fills `developers` from `app`. An explicit value is kept either way round.
-- The function that answers what is served, for all four combinations with the API and MCP on and off.
-- Each of the three presets is valid and has exactly the surfaces section 7 lists. Adult content is off in
-  all three, and none offers the phones.
+- The schema takes `studio`. A config with only `app` loads with `studio` set and no `app`. With both,
+  `studio` wins. With neither it is refused.
+- Both presets are valid, use the new name, and have the surfaces they have today.
 
 **`apps/web/lib`.**
-- `surfacePathServed` over the table in section 4, one case a cell, and `homePath` for each combination.
-  Sign-in is served with developers on and the console off.
-- `developerTabs` with the switch off, and on with the API off.
-- `readSettings` and `withSettings`. A saved document with no `developers` follows its own `app`, over a
-  deployed config that says otherwise. An explicit saved value wins. The console still can't be switched
-  off from inside.
-- The role guard is unchanged, and its tests say so for the developer pages.
-- `describeInstance` reports `developers` as resolved.
+- `surfacePathServed` over the table in section 4, one case a cell. Sign-in is served with no studio and no
+  console while the API is on.
+- Where `/` leads, for an operator, another person and a guest, in each column.
+- `checkAccess` with no studio. Guests read the developer pages while sign-up is open and are sent to sign
+  in otherwise. With a studio its answers are the ones it gives today.
+- `readSettings` and `withSettings`. A saved `surfaces.app` is read as `studio`, a save writes `studio`,
+  and the console still can't be switched off from inside.
+- `describeInstance` reports `studio` and `app` with the same value.
 
-**The main flow, as route tests on a developer-only config.** A guest opens `/` and arrives at
-`/developers`. A guest opening `/developers/keys` is sent to sign in and comes back to it. A signed-in
-person who is not an operator gets `/developers/keys` and `/settings/usage`, and a 404 at `/studio`,
-`/library` and `/operator`. An operator gets the console as well.
+**The main flow, as route tests on a headless config.**
+- Sign-up closed. A guest at `/` and at `/developers` is sent to sign in. An operator lands on the console
+  and can open `/developers/keys`. A stranger who signs in is refused as today.
+- Sign-up open. A guest reads `/developers` and is sent to sign in at `/developers/keys`. A signed-in person
+  who is not an operator gets `/developers/keys` and `/settings/usage`, and a 404 at `/studio`, `/library`
+  and `/operator`.
 
-**`packages/cli`.** `--preset developers` writes that preset. An unknown name is refused with all three
-listed. `IDENTITY_BROWSE_URL` for each preset. `doctor`'s new line in its three states.
+**`packages/cli`.** `--sign-up` on a new and an existing config, and a wrong value refused. The rename of
+an old file, run twice. `IDENTITY_BROWSE_URL` in each case. `doctor`'s new lines.
 
 **The phones.** `corepack pnpm mobile:generate` adds the field to both generated clients. One test each
-that an instance description with and without `developers` decodes.
+that an instance description with and without `studio` decodes.
 
-**Inviting a person (S10).** The store over memory and Postgres, admission in each sign-up mode with and
+**Inviting a person (S12).** The store over memory and Postgres, admission in each sign-up mode with and
 without a link, a used or withdrawn link refused, and the role check on the action.
 
-**By hand, unpaid.** A mock-only instance on a scratch `INSTANCE_CONFIG_JSON` and `DATA_DIR` for each of the
-four combinations. Screenshots of the Overview signed out and signed in, Keys, Models, Playground, Usage,
-Plan and credits, sign-in and the console's Settings page, in dark, light and at mobile width, into
-`docs/screenshots/` and reviewed against `docs/design-brief.md`. `./livepeer setup --preset developers
---mock-only` and `doctor` from a clean checkout.
+**By hand, unpaid.** A mock-only instance on a scratch `INSTANCE_CONFIG_JSON` and `DATA_DIR`, as `full`, as
+headless closed and as headless open. Screenshots of the Overview signed out and signed in, Keys, Models,
+Playground, Usage, Plan and credits, sign-in and the console's Settings page, in dark, light and at mobile
+width, into `docs/screenshots/` and reviewed against `docs/design-brief.md`. `./livepeer setup --preset
+headless --sign-up open --mock-only` and `doctor` from a clean checkout, and `setup` again over a config
+that still says `app`.
 
-**Not needed.** No paid job, and nothing against the Railway instance. It is a `full` instance and stays
-one.
+**Not needed.** No paid job. The only contact with the Railway instance is the config edit in section 3,
+which waits for a yes.
 
-## 11. Slices
+## 12. Slices
 
 Each is one commit and one pull request. Merging any of them deploys to the live instance, so each waits for
-the owner's go-ahead before it is opened and again before it is merged. The live instance has both switches
-on after every slice, so nothing a person sees there changes apart from the console's Settings page in
-slice 2.
+the owner's go-ahead before it is opened and again before it is merged. The live instance is `full`, so
+nothing a person sees there changes apart from one label on the console's Settings page.
 
-1. **`feat(config): add the developers surface and preset`**. The schema and generated types, the rule
-   that fills `developers` from `app`, the three preset files, `surfacePathServed` and `homePath`, the
-   guard in the proxy and the `(app)` layout, `developerTabs`, `get_instance` and the regenerated phone
-   clients, `readSettings` and `withSettings`, and their tests. A developer-only config now works, behind
-   the old shell with its one Developers item.
-2. **`feat(web): give a developer-only instance its own shell`**. The console's two switches and their
-   words, the sidebar and tab bar, the Overview signed out and signed in, sign-in's foot, Settings without
-   the studio's parts, the console's link back and what leaving the team does, the copy in section 8,
-   screenshots, and the entries in `docs/design-proposals.md`, `docs/route-map.md` and
-   `docs/ui-actions.md`.
-3. **`feat(cli): add the developers preset to setup and doctor`**. `--preset developers`, the help and
-   error text, `IDENTITY_BROWSE_URL`, `doctor`'s line and warning, the CI matrix, and the README,
-   `docs/architecture.md`, `docs/agent-runbook.md`, `deploy/README.md`, `docs/mobile/plan.md` and the line
-   in `docs/brief.md`.
-4. **`feat(console): invite a person to make an account`** (S10, if approved). The table and store, the
+1. **`refactor(config): rename the app surface to studio`**. The schema and generated types, the loader's
+   reading of the old name, both presets, every reader of `surfaces.app`, `readSettings` and `withSettings`,
+   `get_instance` with both names and the regenerated phone clients, `setup`'s rename, `doctor`'s line, the
+   console's "Studio" label, test fixtures and the docs that name the key. No behaviour changes. After it
+   merges, the Railway config is edited once with a go-ahead.
+2. **`feat(web): serve the developer console without the studio`**. `surfacePathServed` and where `/`
+   leads, the guard in the proxy and the `(app)` layout, guests on a private instance (S9), landing after
+   sign-in, and their tests. A headless instance now has working developer pages behind the old shell.
+3. **`feat(web): give an instance without a studio its own shell`**. The sidebar and tab bar, the Overview
+   signed out and signed in, sign-in's foot, Settings without the studio's parts, the console's link back
+   and what leaving the team does, the copy in section 9, screenshots, and the entries in
+   `docs/design-proposals.md`, `docs/route-map.md` and `docs/ui-actions.md`. Opened straight after slice 2,
+   so headless is not left long with a one-item sidebar.
+4. **`feat(cli): let setup say who may sign in`**. `--sign-up`, `IDENTITY_BROWSE_URL`, `doctor`'s developer
+   console line and warning, and the README, `docs/architecture.md`, `docs/agent-runbook.md`,
+   `deploy/README.md` and the line in `docs/brief.md`.
+5. **`feat(console): invite a person to make an account`** (S12, if approved). The table and store, the
    three operator functions and operations, admission at the callback, the Users page's button and list,
    the invitation page, and the docs.
 
-## 12. What this does not do
+## 13. What this does not do
 
-- Rename `surfaces.app` (section 3).
-- Move or rebuild Usage or Plan and credits (section 9).
+- A switch to hide the developer console while the API is on (section 3).
+- A third preset.
+- Move or rebuild Usage or Plan and credits (section 10).
+- A key that belongs to the instance, or higher limits for a backend's account (section 7).
 - A page of a developer's past requests or outputs.
-- Keys made by the operator for someone else (S11), keys on phones, or key operations in `/api/v1`.
+- Keys made by the operator for someone else (S13), keys on phones, or key operations in `/api/v1`.
 - A developer console on the phones.
 - A marketing or pricing page in front of the Overview.
 - Anything for the engine maintainer. Nothing here waits on the engine, so `docs/engine-requests.md` is
@@ -359,11 +403,11 @@ slice 2.
 ## Sources
 
 This repo at `85d99c2`. `packages/config/schema/instance.schema.json`, `presets/`, `src/presets.ts`,
-`src/validate.ts`, `src/config.test.ts`; `apps/web/lib/surfaces.ts`, `developers.ts`,
-`instance-overrides.ts`, `auth/guard.ts`, `auth/sign-up.ts`, `public-api/instance.ts`; `apps/web/proxy.ts`;
-`apps/web/app/(app)/layout.tsx`, `app/sign-in/page.tsx`, `app/auth/callback/route.ts`;
+`src/load.ts`, `src/validate.ts`, `src/config.test.ts`; `apps/web/lib/surfaces.ts`, `developers.ts`,
+`instance-overrides.ts`, `auth/guard.ts`, `auth/sign-up.ts`, `public-api/auth.ts`, `public-api/instance.ts`;
+`apps/web/proxy.ts`; `apps/web/app/(app)/layout.tsx`, `app/sign-in/page.tsx`, `app/auth/callback/route.ts`;
 `packages/user-app/src/shell/`, `src/developers/`, `src/settings/`;
 `packages/operator-console/src/views/settings.tsx`; `packages/cli/bin/livepeer.mjs`;
 `apps/ios/Livepeer/App/InstanceStore.swift`, `apps/android/.../LivepeerApplication.kt`;
-`docs/api-keys.md`, `docs/operator-invitations.md`, `docs/agent-runbook.md`, and `docs/usage.md` on
-`docs/usage-plan`.
+`docs/api-keys.md`, `docs/operator-invitations.md`, `docs/agent-runbook.md`, `docs/railway.md`, and
+`docs/usage.md` on `docs/usage-plan`.
