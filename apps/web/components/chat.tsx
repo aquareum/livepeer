@@ -2,7 +2,7 @@
 
 import type { AgentModel, AppModel, Conversation, Generation, Offering } from "@livepeer/api-client";
 import { Button, EmptyState } from "@livepeer/ui";
-import { ChatScreen, mergeConversation, readChat, type ComposerDefaults, type MemorySettings } from "@livepeer/user-app";
+import { ChatScreen, mergeConversation, readChat, type ComposerDefaults, type MemoryChoices } from "@livepeer/user-app";
 import { MessageSquareDashed } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,7 +22,7 @@ interface ChatProps {
   /** The shape and length the composer starts at, and what Enter does. */
   defaults: ComposerDefaults;
   /** Whether this device remembers across conversations, and writes new memories. */
-  memory: MemorySettings;
+  memory: MemoryChoices;
 }
 
 function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, deviceAccount, defaults, memory }: Omit<ChatProps, "instanceKeepsChats"> & { conversation: Conversation; generations?: Record<string, Generation> }) {

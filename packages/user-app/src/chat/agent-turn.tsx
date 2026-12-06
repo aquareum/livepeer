@@ -2,13 +2,14 @@
 
 import type { AgentMessage, AgentStep, AppModel, Generation, VideoMoment } from "@livepeer/api-client/types";
 import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
-import { Check, ChevronDown, Clapperboard, Eye, ListTree, Wrench } from "lucide-react";
+import { Check, ChevronDown, Clapperboard, Eye, ListTree, NotebookPen, Wrench } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { ThinkingOrb } from "thinking-orbs";
 
 import { agentOrbState } from "../lib/agent-orb";
 import { workLabel } from "../lib/capability-menu";
+import { useLink } from "../shell/link";
 import { GenerationTile } from "../studio/generation-tile";
 
 export interface AgentTurnProps {
@@ -19,6 +20,10 @@ export interface AgentTurnProps {
   onOpenInStudio: (generation: Generation) => void;
   onCancel?: (generation: Generation) => void;
   onOpenMoment: (moment: VideoMoment) => void;
+  /** What the agent was told from earlier conversations when it wrote this reply. Kept by this device alone. */
+  told?: ReadonlyArray<string>;
+  /** What this reply's conversation gave the device to remember, the first time it remembers anything. */
+  remembered?: ReadonlyArray<string>;
 }
 
 const STEP_ICON = { plan: ListTree, tool: Wrench, review: Eye } as const;
@@ -63,10 +68,40 @@ function StepRow({ step, last, model }: { step: AgentStep; last: boolean; model:
 }
 
 /**
+ * A quiet line under a reply about memory: what the agent was told from earlier conversations, or what it has
+ * just noted for the next one. It opens in place to the memories themselves, and leads to where they are kept.
+ */
+function MemoryNote({ label, texts, startOpen = false }: { label: string; texts: ReadonlyArray<string>; startOpen?: boolean }) {
+  const Link = useLink();
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <div className="mt-3 max-w-[62ch]">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="inline-flex h-7 items-center gap-1.5 rounded-full text-caption text-muted-foreground transition-colors hover:text-foreground">
+        <NotebookPen className="size-3.5" aria-hidden />
+        {label}
+        <ChevronDown className={cn("size-3.5 transition-transform duration-200", open && "rotate-180")} aria-hidden />
+      </button>
+      {open ? (
+        <div className="mt-1 border-l border-hairline pl-3">
+          <ul className="space-y-1">
+            {texts.map((text) => (
+              <li key={text} className="text-caption text-muted-foreground">{text}</li>
+            ))}
+          </ul>
+          <Link href="/settings/memory" className="mt-1.5 inline-block text-caption text-subtle-foreground underline-offset-2 hover:text-foreground hover:underline">
+            Kept in this browser. See them all
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * One agent turn. While it works, each tool call shows as a step; when it finishes the steps fold
  * into a one-line summary that opens again in place.
  */
-export function AgentTurn({ message, generations, models, onOpenInStudio, onCancel, onOpenMoment }: AgentTurnProps) {
+export function AgentTurn({ message, generations, models, onOpenInStudio, onCancel, onOpenMoment, told, remembered }: AgentTurnProps) {
   const working = message.state === "working";
   const [expanded, setExpanded] = useState(false);
   const open = working || expanded;
@@ -153,6 +188,9 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
             {message.text}
           </motion.p>
         ) : null}
+
+        {!working && told && told.length > 0 ? <MemoryNote label={`Used ${told.length} ${told.length === 1 ? "memory" : "memories"}`} texts={told} /> : null}
+        {!working && remembered && remembered.length > 0 ? <MemoryNote label="Remembered for next time" texts={remembered} startOpen /> : null}
       </div>
     </div>
   );

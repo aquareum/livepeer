@@ -13,7 +13,7 @@ export interface MemoryCalls {
 }
 
 /** The person's own choices (`Preferences.memory` and `makeMemories`), and how the device reaches the instance. */
-export interface MemorySettings {
+export interface MemoryChoices {
   /** Whether the agent is told what this device remembers. */
   use: boolean;
   /** Whether new memories are written as the person talks. */
@@ -128,4 +128,14 @@ export async function rememberFrom(store: DeviceMemories, account: string, conve
   const gone = new Set(change.remove);
   await store.change([...refreshed.filter((memory) => !gone.has(memory.key)), ...change.put], change.remove);
   return change.put.filter((memory) => fresh.some((made) => made.key === memory.key));
+}
+
+/**
+ * Whether what was just kept is the first this device remembers for the account. A person is told once that
+ * memories are being made, and where to find them. After that it happens quietly.
+ */
+export async function firstRemembered(store: DeviceMemories, account: string, kept: ReadonlyArray<KeptMemory>): Promise<boolean> {
+  if (kept.length === 0) return false;
+  const all = await store.list(account);
+  return all.every((memory) => kept.some((made) => made.key === memory.key));
 }

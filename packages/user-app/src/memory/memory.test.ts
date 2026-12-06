@@ -6,10 +6,11 @@ import type { Conversation, Message } from "@livepeer/api-client/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { browserMemories } from "./device-memories";
-import { recall, rememberFrom, repliesIn, windowOf, type MemoryCalls } from "./device-memory";
+import { firstRemembered, recall, rememberFrom, repliesIn, windowOf, type MemoryCalls } from "./device-memory";
 import { findMemories, keywordScores } from "./find-memories";
 import { keepMemories, saysTheSame } from "./keep-memories";
 import type { KeptMemory } from "./kept-memory";
+import { WRITTEN_IMPORTANCE, forgetMemory, memoryText, rewriteMemory, writeMemory } from "./write-memory";
 
 const client = createApiClient({ env: { MOCK_ONLY: "1" } });
 const calls: MemoryCalls = {
@@ -254,5 +255,64 @@ describe("memory across conversations", () => {
     expect((await recall(browserMemories, "adam", "The next lighthouse shot", slow, { ...options, waitMs: 20 })).sort()).toEqual(["Is working on a series about a lighthouse keeper.", "Likes handheld shots in natural light."]);
     const broken = { embedTexts: async () => Promise.reject(new Error("offline")) };
     expect((await recall(browserMemories, "adam", "The next lighthouse shot", broken, options)).sort()).toEqual(["Is working on a series about a lighthouse keeper.", "Likes handheld shots in natural light."]);
+  });
+});
+
+describe("memories a person writes and corrects themselves", () => {
+  beforeEach(() => browserMemories.clear("adam"));
+  let next = 0;
+  const options = { now: () => new Date("2026-12-06T12:00:00.000Z"), id: () => `w${(next += 1)}` };
+
+  it("keeps a written memory as one line, findable by its words and its meaning, and important enough to stand", async () => {
+    const kept = await writeMemory(browserMemories, "adam", "  The client is a ceramics brand\ncalled Kiln.  ", calls, options);
+    expect(kept).toMatchObject({ text: "The client is a ceramics brand called Kiln.", source: "written", importance: WRITTEN_IMPORTANCE, conversation_id: null, model: "sample-words-256", created_at: "2026-12-06T12:00:00.000Z" });
+    expect(kept?.tokens).toEqual(expect.arrayContaining(["ceramic", "kiln"]));
+    // It goes with a message that has nothing to do with it, as a standing memory.
+    expect(await recall(browserMemories, "adam", "Another one like last time", calls, options)).toEqual(["The client is a ceramics brand called Kiln."]);
+    expect(await writeMemory(browserMemories, "adam", "   \n ", calls, options)).toBeNull();
+    expect(memoryText("x".repeat(500))).toHaveLength(200);
+  });
+
+  it("replaces a memory that says nearly the same, and keeps one without a vector where none can be made", async () => {
+    await writeMemory(browserMemories, "adam", "Prefers handheld shots in natural light.", calls, options);
+    await writeMemory(browserMemories, "adam", "prefers handheld shots, in natural light", calls, options);
+    expect((await browserMemories.list("adam")).map((memory) => memory.text)).toEqual(["prefers handheld shots, in natural light"]);
+    const plain = await writeMemory(browserMemories, "adam", "Dislikes lens flare.", withoutVectors, options);
+    expect(plain).toMatchObject({ vector: null, model: null });
+    const offline = await writeMemory(browserMemories, "adam", "Usually goes for 9:16.", { embedTexts: async () => Promise.reject(new Error("offline")) }, options);
+    expect(offline).toMatchObject({ vector: null, model: null, text: "Usually goes for 9:16." });
+  });
+
+  it("rewrites a memory in place, makes it findable by its new words, and deletes one", async () => {
+    const [first] = await rememberFrom(browserMemories, "adam", conversation("cnv_w", THREE), calls, options);
+    const changed = await rewriteMemory(browserMemories, first!, "Is working on a series about a harbour pilot.", calls);
+    expect(changed).toMatchObject({ key: first!.key, created_at: first!.created_at, conversation_id: "cnv_w", source: "written", text: "Is working on a series about a harbour pilot." });
+    expect(changed?.vector).not.toBe(first!.vector);
+    expect(changed?.tokens).toContain("harbour");
+    expect((await browserMemories.list("adam")).map((memory) => memory.text)).not.toContain(first!.text);
+    // Nothing changes for the same words, and empty words change nothing: deleting is its own act.
+    expect(await rewriteMemory(browserMemories, changed!, changed!.text, { embedTexts: async () => Promise.reject(new Error("not asked")) })).toBe(changed);
+    expect(await rewriteMemory(browserMemories, changed!, "  ", calls)).toBeNull();
+    await forgetMemory(browserMemories, changed!);
+    expect((await browserMemories.list("adam")).map((memory) => memory.key)).not.toContain(changed!.key);
+  });
+
+  it("says so the first time a device remembers anything, and not again", async () => {
+    const kept = await rememberFrom(browserMemories, "adam", conversation("cnv_f", THREE), calls, options);
+    expect(await firstRemembered(browserMemories, "adam", kept)).toBe(true);
+    expect(await firstRemembered(browserMemories, "adam", [])).toBe(false);
+    const later = await writeMemory(browserMemories, "adam", "Dislikes heavy colour grading.", calls, options);
+    expect(await firstRemembered(browserMemories, "adam", [later!])).toBe(false);
+  });
+
+  it("notes which memories went with which reply, for each account apart, until everything is deleted", async () => {
+    await browserMemories.markSent("adam", "cnv_s", "msg_2", ["Likes handheld shots."]);
+    await browserMemories.markSent("adam", "cnv_s", "msg_4", ["Likes handheld shots.", "Dislikes lens flare."]);
+    await browserMemories.markSent("adam", "cnv_s2", "msg_2", ["Usually goes for 9:16."]);
+    await browserMemories.markSent("adam", "cnv_s", "msg_6", []);
+    expect(await browserMemories.sentIn("adam", "cnv_s")).toEqual({ msg_2: ["Likes handheld shots."], msg_4: ["Likes handheld shots.", "Dislikes lens flare."] });
+    expect(await browserMemories.sentIn("priya", "cnv_s")).toEqual({});
+    await browserMemories.clear("adam");
+    expect(await browserMemories.sentIn("adam", "cnv_s")).toEqual({});
   });
 });

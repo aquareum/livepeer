@@ -31,6 +31,7 @@ const APP_ON_SERVER = [
   "Knows who you are, because you're signed in.",
   "Reads your prompt to send the job.",
   "Keeps your conversations on its servers, so you can return to them from any device, until you delete them.",
+  "Reads the few memories your device sends with a message so the agent can use them, and keeps none of them. The memories themselves stay in the browser or on the phone they were made on.",
   LIBRARY,
 ];
 
@@ -88,6 +89,13 @@ function rows(app: boolean): PrivacyRow[] {
         row("Who you are", "You're signed in", `The instance operator knows who you are, because you're signed in. ${stripped}`),
         row("Your prompts and results", null, `The instance operator reads your prompt to send the job. ${oneJob}`, "sees", "sees"),
         row("Your conversations", "Kept on the server until you delete them", "The instance keeps your conversations on its servers, for your convenience, so you can return to them from any device. They stay until you delete them. A GPU operator never receives a conversation, only the job that comes out of it."),
+        row(
+          "What the agent remembers",
+          "Kept in this browser, not on the server",
+          "The agent keeps short notes on what you like and what you're working on. They are stored in this browser. The few that fit your message are sent with it so the agent can use them. The instance and the GPU operator see those while they answer and keep none of them. Your conversations are a separate row, and the instance keeps those.",
+          "sees",
+          "sees",
+        ),
         row("Your library", "What you make and upload, until you delete it", "The instance keeps what you make and upload, with the prompts you used, until you delete them. A GPU operator has seen the one result it made, and none of the rest."),
       ]
     : [

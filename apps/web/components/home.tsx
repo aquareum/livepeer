@@ -1,7 +1,7 @@
 "use client";
 
 import type { AgentModel, CharacterCast, Offering, PromptStarter } from "@livepeer/api-client";
-import { HomeScreen, browserMemories, messageFrom, recall, type ComposerDefaults, type MemorySettings } from "@livepeer/user-app";
+import { HomeScreen, browserMemories, messageFrom, recall, type ComposerDefaults, type MemoryChoices } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
 import { createConversationAction, embedTextsAction, listCastableCharactersAction, listMediaAction } from "@/lib/actions";
@@ -23,7 +23,7 @@ export interface HomeProps {
   /** Whose memories on this device a first message is sent with. Null for a guest. */
   deviceAccount: string | null;
   /** Whether this device remembers across conversations. */
-  memory: MemorySettings;
+  memory: MemoryChoices;
 }
 
 export function Home({ signedIn, characters, deviceAccount, memory, ...props }: HomeProps) {
@@ -42,6 +42,9 @@ export function Home({ signedIn, characters, deviceAccount, memory, ...props }: 
         // What this device remembers that fits the message goes with it. A device that can't read its memories sends none.
         const memories = deviceAccount && memory.use ? await recall(browserMemories, deviceAccount, value.prompt, { embedTexts: embedTextsAction }).catch(() => []) : [];
         const conversation = await createConversationAction({ ...messageFrom(value), ...(memories.length > 0 ? { memories } : {}) });
+        // Which memories went with the first reply is noted on this device, the only place it is kept.
+        const reply = conversation.messages.findLast((message) => message.role === "agent");
+        if (deviceAccount && reply) await browserMemories.markSent(deviceAccount, conversation.id, reply.id, memories).catch(() => undefined);
         router.push(`/chat/${conversation.id}`);
       }}
     />

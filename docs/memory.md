@@ -458,6 +458,41 @@ Not verified.
   image runs today.
 - Nothing has run against the live engine.
 
+### Slice 3, Settings ▸ Memory, the lines in a conversation and the Privacy row (6 December 2026, same branch)
+
+- `packages/user-app/src/settings/memory.tsx` is the page, at `/settings/memory`. The tab is there only where
+  the instance has the app. Adding, changing and deleting are plain functions in
+  `packages/user-app/src/memory/write-memory.ts`.
+- A reply shows "Used 2 memories" when it was given any, and the first memories a browser makes are announced
+  once under their reply as "Remembered for next time" (`chat/agent-turn.tsx`).
+- The browser's store has a third table, `sent`, with the memories that went with each reply. Delete all
+  clears it with the rest.
+- Privacy has the row "What the agent remembers", and `get_privacy` has the matching sentence.
+- Design decisions 210 to 216 in `docs/design-proposals.md`. Screenshots in dark, light and at mobile width
+  are in `docs/screenshots/`, named `settings-memory-*`, `chat-remembered-*`, `chat-used-memories-*` and
+  `settings-privacy-memory-*`.
+
+Three things differ from section 9.
+
+- **Export and Import are not on the page yet.** They are slice 4.
+- **A memory a person writes or corrects is kept at importance 8,** so it goes with every message.
+- **"The first time" is whenever a browser has no other memories,** so it is said again after Delete all.
+  No separate flag is kept.
+
+Checked.
+
+- 75 tests in `packages/user-app`, with new ones for writing, rewriting and deleting a memory, the first-time
+  rule, the record of what was sent, the tabs and the Privacy row.
+- The whole flow was run in a browser on a mock-only instance, in dark and light and at 390 wide. Three
+  messages made two memories and the line appeared. A new conversation from Home sent both and showed them
+  under its reply. A memory was added by hand, one was opened to edit, and Delete all asked first.
+
+Not verified.
+
+- The page's unreadable-storage state and the note for an agent with no language model were not seen in a
+  browser. Both are plain branches with no test of their own.
+- Nothing has run against the live engine.
+
 ## Sources
 
 - Venice, "Venice Memoria technical overview", 23 January 2026, read on 6 December 2026.

@@ -3,11 +3,14 @@ import type { KeptMemory } from "./kept-memory";
 /**
  * Memories kept on this device, in the browser's IndexedDB, beside the conversations it keeps. Each account on a
  * shared browser has its own. `progress` remembers how far into each conversation memories have been written
- * from, so the same replies are never read twice.
+ * from, so the same replies are never read twice. `sent` remembers which memories went with which reply, so a
+ * person can see what the agent was told. The instance keeps no record of that, so this is the only one.
  */
 const DATABASE = "livepeer-memory";
 const MEMORIES = "memories";
 const PROGRESS = "progress";
+const SENT = "sent";
+const STORES = [MEMORIES, PROGRESS, SENT];
 
 interface Progress {
   key: string;
@@ -16,13 +19,20 @@ interface Progress {
   replies: number;
 }
 
+interface Sent {
+  /** `account:conversation:message`. */
+  key: string;
+  account: string;
+  message_id: string;
+  texts: string[];
+}
+
 function openAt(version?: number): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = version === undefined ? indexedDB.open(DATABASE) : indexedDB.open(DATABASE, version);
     request.onupgradeneeded = () => {
       const db = request.result;
-      if (!db.objectStoreNames.contains(MEMORIES)) db.createObjectStore(MEMORIES, { keyPath: "key" }).createIndex("account", "account");
-      if (!db.objectStoreNames.contains(PROGRESS)) db.createObjectStore(PROGRESS, { keyPath: "key" }).createIndex("account", "account");
+      for (const name of STORES) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "key" }).createIndex("account", "account");
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -32,8 +42,8 @@ function openAt(version?: number): Promise<IDBDatabase> {
 async function open(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === "undefined") return null;
   const db = await openAt();
-  if (db.objectStoreNames.contains(MEMORIES) && db.objectStoreNames.contains(PROGRESS)) return db;
-  // A database that exists without its tables, such as one something else opened first, is given them.
+  if (STORES.every((name) => db.objectStoreNames.contains(name))) return db;
+  // A database that exists without its tables, such as one an earlier version made, is given them.
   const version = db.version + 1;
   db.close();
   return openAt(version);
@@ -62,11 +72,14 @@ export interface DeviceMemories {
   list(account: string): Promise<KeptMemory[]>;
   /** Writes and deletes in one step. */
   change(put: ReadonlyArray<KeptMemory>, remove: ReadonlyArray<string>): Promise<void>;
-  /** Deletes every memory this account has here, and how far each conversation was read. */
+  /** Deletes every memory this account has here, how far each conversation was read, and what went with each reply. */
   clear(account: string): Promise<void>;
   /** How many of a conversation's replies memories have been written from. */
   repliesRead(account: string, conversationId: string): Promise<number>;
   markRead(account: string, conversationId: string, replies: number): Promise<void>;
+  /** The memories that went with each of a conversation's replies, by the reply's id. */
+  sentIn(account: string, conversationId: string): Promise<Record<string, string[]>>;
+  markSent(account: string, conversationId: string, messageId: string, texts: ReadonlyArray<string>): Promise<void>;
 }
 
 export const browserMemories: DeviceMemories = {
@@ -84,8 +97,8 @@ export const browserMemories: DeviceMemories = {
     });
   },
   async clear(account) {
-    await within([MEMORIES, PROGRESS], "readwrite", (transaction) => {
-      for (const name of [MEMORIES, PROGRESS]) {
+    await within(STORES, "readwrite", (transaction) => {
+      for (const name of STORES) {
         const store = transaction.objectStore(name);
         const keys = store.index("account").getAllKeys(account);
         keys.onsuccess = () => {
@@ -102,5 +115,15 @@ export const browserMemories: DeviceMemories = {
   async markRead(account, conversationId, replies) {
     const progress: Progress = { key: `${account}:${conversationId}`, account, replies };
     await within([PROGRESS], "readwrite", (transaction) => transaction.objectStore(PROGRESS).put(progress));
+  },
+  async sentIn(account, conversationId) {
+    const from = `${account}:${conversationId}:`;
+    const found = (await within<Sent[]>([SENT], "readonly", (transaction) => transaction.objectStore(SENT).getAll(IDBKeyRange.bound(from, `${from}\uffff`)))) ?? [];
+    return Object.fromEntries(found.map((entry) => [entry.message_id, entry.texts]));
+  },
+  async markSent(account, conversationId, messageId, texts) {
+    if (texts.length === 0) return;
+    const sent: Sent = { key: `${account}:${conversationId}:${messageId}`, account, message_id: messageId, texts: [...texts] };
+    await within([SENT], "readwrite", (transaction) => transaction.objectStore(SENT).put(sent));
   },
 };
