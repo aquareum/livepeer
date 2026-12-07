@@ -372,7 +372,18 @@ before each press.
 
 **Not checked.** A passkey or a Google sign-in at the confirmation, since the local realm had neither.
 Keycloak's own "restart sign-in" as another person, which the tests cover through the routes but no browser
-run did. The project's own instance. Keycloak's page already wears the instance's theme. Its words are still
-its own, "Sign in to Livepeer" and "Please re-authenticate to continue", and it doesn't show who is being
-asked. Saying "Confirm it's you" with the person's email is a follow-up in `packages/identity`.
+run did. The project's own instance.
+
+**The confirm page's words.** Keycloak drew this step with its sign-in page's words, "Sign in to Livepeer" and
+"Please re-authenticate to continue", and didn't show who was being asked. The bundle's theme in
+`packages/identity` now words it as a confirmation. The heading is "Confirm it's you", the person's email is
+under it, and the button reads "Confirm". Keycloak's notice is left out because the heading says it. Under
+the email is "Not you? Use another account", which is Keycloak's own restart of the sign-in, and the same
+words the setup page uses. The lines about creating an account and looking around are left off, since the
+person is already someone. `confirmingAs` in `src/login/confirming.ts` decides which page this is from what
+Keycloak hands the theme (the email field hidden and a known person), so the first sign-in page is unchanged.
+Run against the Compose bundle in dark, light and at 375 wide. Confirm carried out the paused change, and
+"Use another account" opened the ordinary sign-in page, where a different person signing in left the change
+unmade. A passkey or Google button on this page was not seen, since the local realm had neither. The page
+draws them from the same code as the sign-in page.
 

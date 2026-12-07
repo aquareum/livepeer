@@ -6,7 +6,7 @@ import { applyTheme } from "./login/theme";
 
 /**
  * `pnpm dev` only. Shows a page on Keycloakify's sample data, with no Keycloak behind it:
- *   /?page=login.ftl            any page id; add &ui_theme=light, &state=refused|plain
+ *   /?page=login.ftl            any page id; add &ui_theme=light, &state=refused|plain|confirm
  * The mark is the one the app serves in development.
  */
 const { getKcContextMock } = createGetKcContextMock({
@@ -27,6 +27,13 @@ export default function Preview() {
     overrides.enableWebAuthnConditionalUI = true;
     overrides.realm = { resetPasswordAllowed: false, rememberMe: false };
     if (state !== "plain") overrides.social = { displayInfo: true, providers: [GOOGLE] };
+    // Someone Keycloak knows, asked to sign in again: what the console's confirmation before a change shows.
+    if (state === "confirm") {
+      overrides.usernameHidden = true;
+      overrides.auth = { showUsername: true, showResetCredentials: false, attemptedUsername: "sam@example.test" };
+      overrides.login = { username: "sam@example.test" };
+      overrides.message = { type: "info", summary: "Please re-authenticate to continue" };
+    }
     if (state === "refused") {
       overrides.login = { username: "ola@example.test" };
       overrides.messagesPerField = { existsError: (...fields: string[]) => fields.includes("password"), getFirstError: () => "That email and password don’t match an account.", exists: () => false, get: () => "", printIfExists: () => undefined };
