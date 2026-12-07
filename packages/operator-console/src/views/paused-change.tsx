@@ -29,7 +29,8 @@ const NOT_MADE: Record<"cancelled" | "late", string> = {
   late: "That took more than five minutes, so nothing was changed. Do it again and it will go through.",
 };
 
-type Phase = { kind: "idle" } | { kind: "asking" } | { kind: "running" } | { kind: "said"; outcome: ChangeOutcome };
+/** `settling` is the moment after the change is made and before the page's own data, read again, has arrived. */
+type Phase = { kind: "idle" } | { kind: "asking" } | { kind: "running" } | { kind: "settling"; outcome: ChangeOutcome | null } | { kind: "said"; outcome: ChangeOutcome };
 
 /**
  * Wraps every console page, and is where a change paused for a confirmation is finished. The console says
@@ -51,9 +52,22 @@ export function PausedChange({ pending, finish, drop, children }: { pending: Pen
     setPhase({ kind: "running" });
     const outcome = await finish().catch((): ChangeOutcome => ({ ok: false, message: "That didn't go through. Look at the page before trying again." }));
     // Null when it was already carried out, in another tab say. The page then simply opens.
-    setPhase(outcome ? { kind: "said", outcome } : { kind: "idle" });
-    if (outcome?.ok && outcome.shown) setShown(outcome.shown);
+    setPhase({ kind: "settling", outcome });
   }, [finish]);
+
+  // The page is drawn only once the server has read it again, which is when it stops naming a change to
+  // finish. Drawn sooner, a list would open as it was before the change. It isn't waited for long.
+  const settled = phase.kind === "settling" && pending === null;
+  useEffect(() => {
+    if (phase.kind !== "settling") return;
+    const show = () => {
+      setPhase(phase.outcome ? { kind: "said", outcome: phase.outcome } : { kind: "idle" });
+      if (phase.outcome?.ok && phase.outcome.shown) setShown(phase.outcome.shown);
+    };
+    if (settled) return show();
+    const timer = window.setTimeout(show, 4000);
+    return () => window.clearTimeout(timer);
+  }, [phase, settled]);
 
   useEffect(() => {
     if (begun.current || first === null) return;
@@ -85,7 +99,7 @@ export function PausedChange({ pending, finish, drop, children }: { pending: Pen
   };
   const value = shown ? (shown.kind === "path" ? `${window.location.origin}${shown.value}` : shown.value) : "";
 
-  if (phase.kind === "running") {
+  if (phase.kind === "running" || phase.kind === "settling") {
     return (
       <div role="status" className="flex min-h-[50dvh] flex-1 items-center justify-center px-6 text-body text-muted-foreground">
         {first?.state === "confirmed" ? `${first.doing}…` : null}

@@ -48,7 +48,7 @@ const addCredit = change("test_add_credit", { doing: "Adding credit", done: (_id
     return { ok: false, error: error instanceof Error ? error.message : "refused" };
   }
 });
-const refund = change("test_refund", { doing: "Refunding the payment", done: "Payment refunded.", again: { title: "Refund this payment?", body: "This can't be undone.", confirm: "Refund" } }, async (id: string): Promise<{ id: string } | null> => {
+const refund = change("test_refund", { doing: "Refunding the payment", done: "Payment refunded.", again: (id: string) => ({ title: `Refund ${id}?`, body: "This can't be undone.", confirm: "Refund" }) }, async (id: string): Promise<{ id: string } | null> => {
   await requireOperator("adjust_account");
   made.push(`refunded ${id}`);
   return id === "pay_gone" ? null : { id };
@@ -164,7 +164,7 @@ describe("a change in the console", () => {
     browser.session = sam("web_old", OLD);
     await pressed(() => refund("pay_1"));
     await confirmAs(sam("web_new", 0));
-    expect(await pendingChange("web_new")).toEqual({ state: "confirmed", doing: "Refunding the payment", again: { title: "Refund this payment?", body: "This can't be undone.", confirm: "Refund" } });
+    expect(await pendingChange("web_new")).toEqual({ state: "confirmed", doing: "Refunding the payment", again: { title: "Refund pay_1?", body: "This can't be undone.", confirm: "Refund" } });
     expect(made).toEqual([]);
     expect(await finishPausedChange()).toEqual({ ok: true, message: "Payment refunded." });
     expect(made).toEqual(["refunded pay_1"]);

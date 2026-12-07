@@ -333,7 +333,7 @@ change with its own key.
 | P5 | A sign-in the provider says is older than the press doesn't confirm anything. A provider that gives no time is taken at its word, as the 8 hour rule already takes it. | `prompt=login` is a request. The provider's `auth_time` is the proof it was honoured. |
 | P6 | On return the console's layout finds the confirmed change and carries it out before the page is drawn, through one server action, then shows the page with a short line at the foot saying what was done. | The page opens already showing the change, so no view needs code to merge a late result. A second tab or a reload finds nothing left to run. |
 | P7 | A change that answers with something shown once (a new engine key, an invitation's link) hands it straight to the page in the same answer, in a sheet with Copy. It is never written down. | A secret kept even for a minute is one more place to lose it. |
-| P8 | Four changes are asked about once more instead of being carried out by themselves: refunding a payment, revoking every operator phone, resetting settings and resetting capabilities. Each can't be taken back and reaches past the one row it was pressed on. The sheet says "You've confirmed it's you" and repeats the question. | Minutes may have passed, and these are the ones where a surprise costs most. Everything else, including revoking one key, was already confirmed where it was pressed. |
+| P8 | Four changes are asked about once more instead of being carried out by themselves: refunding a payment, revoking every operator phone, resetting settings and resetting capabilities. Each can't be taken back and either moves money or reaches past the one row it was pressed on. The sheet says "You've confirmed it's you" and repeats the question as it was first asked, so a refund names its amount and its person again. | Minutes may have passed, and these are the ones where a surprise costs most. Everything else, including revoking one key, was already confirmed where it was pressed. |
 | P9 | Coming back without confirming returns the operator to their page, still signed in, with "You didn't confirm it was you, so nothing was changed." Coming back after five minutes says so and says to do it again, which then goes through because the sign-in is now new. Going back in the browser reloads the page as it was before the press. | Every way out ends on the same page with a true sentence, and none of them makes the change. |
 | P10 | The request to Keycloak is `prompt=login`, `max_age=0` and `login_hint` set to the signed-in person's email. | Keycloak then opens with the person already named and asks only for their password or passkey. |
 | P11 | The development sign-in has no page of its own, so a confirmation there comes straight back as the same person. | `MOCK_ONLY=1` demos and tests follow the same path, with nothing to type. |
@@ -345,4 +345,34 @@ the form would have reported in its own place.
 
 **Not built, as decided.** No password field in the page, no popup window and no iframe. The instance never
 handles a password, and someone who signs in with Google or a passkey has none.
+
+**Built the same day**, as planned, with two things found while running it.
+
+- The framework fetches the address a server action redirects to in the background before the browser opens
+  it, once on the server and once from the page. `/auth/start` began a sign-in for each, and now and then
+  the last to answer left a flow cookie that didn't match the sign-in the browser was in. The confirmation
+  then came back as not confirmed. `/auth/start` now begins a sign-in only for the browser's own request and
+  answers the background ones with nothing.
+- A page whose list keeps its own state, such as Keys, opened with the list as it was before the change.
+  The console now waits for the page's data to be read again before drawing it, for at most four seconds.
+
+**Checked.** Against the Compose bundle (`./livepeer setup --identity --mock-only`) with Keycloak 26.8.2 and
+the console's mocked data, in a browser, with the session's sign-in set nine hours back in the database
+before each press.
+
+- No line on any console page with the old sign-in.
+- Add credit, then Keycloak asking only for the password under "Please re-authenticate to continue", then
+  the person's page with the new budget and "$50.00 of credit added."
+- Issue key, with the key shown once in its sheet on return and the new row at the top of the list.
+- Refund, which asked once more by amount and name, and was made only when pressed there.
+- Back from Keycloak without confirming, which showed the page as it was with nothing changed.
+- The provider answering without a code, which returned to the page with "You didn't confirm it was you, so
+  nothing was changed." and the budget as it was.
+- Dark, light and at 375 wide.
+
+**Not checked.** A passkey or a Google sign-in at the confirmation, since the local realm had neither.
+Keycloak's own "restart sign-in" as another person, which the tests cover through the routes but no browser
+run did. The project's own instance. Keycloak's page already wears the instance's theme. Its words are still
+its own, "Sign in to Livepeer" and "Please re-authenticate to continue", and it doesn't show who is being
+asked. Saying "Confirm it's you" with the person's email is a follow-up in `packages/identity`.
 

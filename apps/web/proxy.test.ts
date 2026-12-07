@@ -242,6 +242,17 @@ describe("staying signed in", () => {
     expect(await rowsOf("paused_changes")).toHaveLength(1);
   });
 
+  it("begins no sign-in for the framework's background fetches of the start address, only for the browser's own", async () => {
+    const before = (await signIn(OPERATOR))!;
+    for (const headers of [{ rsc: "1" }, { "next-router-prefetch": "1" }]) {
+      const asked = await start(new NextRequest(CONFIRM, { headers: { cookie: before, ...headers } }));
+      expect(asked.status).toBe(204);
+      expect(asked.cookies.get("aq_auth_flow")).toBeUndefined();
+    }
+    expect((await start(new NextRequest(CONFIRM, { method: "HEAD", headers: { cookie: before } }))).status).toBe(204);
+    expect((await start(new NextRequest(CONFIRM, { headers: { cookie: before } }))).cookies.get("aq_auth_flow")).toBeDefined();
+  });
+
   it("forgets the paused change when someone else signs in to confirm it", async () => {
     const before = (await signIn(OPERATOR))!;
     await pause(before);

@@ -18,7 +18,7 @@ import { moderation } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { capabilityRows } from "./capability-rows";
-import { change, finishPausedChange } from "./change";
+import { change, finishPausedChange, type AskAgain } from "./change";
 import { operatorApi, requireOperator } from "./client";
 import { pausedChanges } from "./paused-changes";
 import { personInvitationRows } from "./invitations";
@@ -55,6 +55,12 @@ async function addMoney<T>(amountUsd: number, operationRef: string, add: (amount
     if (error instanceof EngineError && error.status !== 401 && error.status !== 403) return { ok: false, error: `The engine refused this (${error.code ?? error.status}). Nothing was added.` };
     return { ok: false, error: explain(error) };
   }
+}
+
+/** The refund's question as the Billing page first asked it, naming the amount and the person when the payment is still there. A read. */
+async function refundQuestion(id: string): Promise<AskAgain> {
+  const payment = (await (await operatorApi()).listPayments()).data.find((entry) => entry.id === id);
+  return { title: payment ? `Refund ${dollars(Number(payment.amount.amount))} to ${payment.user_name}?` : "Refund this payment?", body: "The money goes back to the person who paid. This can't be undone.", confirm: "Refund" };
 }
 
 export const retryJobAction = change("retryJob", { doing: "Trying the job again", done: "The job is being tried again." }, async (id: string): Promise<EngineJob | null> => {
@@ -158,7 +164,7 @@ export const updateBillingAction = change("updateBilling", { doing: "Saving bill
   return (await (await operatorApi("set_pricing")).updateBillingSettings(patch)).data;
 });
 
-export const refundPaymentAction = change("refundPayment", { doing: "Refunding the payment", done: "Payment refunded.", again: { title: "Refund this payment?", body: "The money goes back to the person who paid. This can't be undone.", confirm: "Refund" } }, async (id: string): Promise<Payment | null> => {
+export const refundPaymentAction = change("refundPayment", { doing: "Refunding the payment", done: "Payment refunded.", again: refundQuestion }, async (id: string): Promise<Payment | null> => {
   return (await (await operatorApi("adjust_account")).refundPayment(id)).data;
 });
 
@@ -213,7 +219,7 @@ export const saveInstanceSettingsAction = change("saveInstanceSettings", { doing
 });
 
 /** Forgets what the Settings page saved, and answers with the settings the instance was deployed with. */
-export const resetInstanceSettingsAction = change("resetInstanceSettings", { doing: "Resetting settings", done: "Settings reset to the deployed config.", again: { title: "Reset settings to the deployed config?", body: "Everything saved on the Settings page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off.", confirm: "Reset" } }, async (): Promise<InstanceSettings> => {
+export const resetInstanceSettingsAction = change("resetInstanceSettings", { doing: "Resetting settings", done: "Settings reset to the deployed config.", again: () => ({ title: "Reset settings to the deployed config?", body: "Everything saved on the Settings page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off.", confirm: "Reset" }) }, async (): Promise<InstanceSettings> => {
   await operatorApi("change_settings");
   await resetSettings("settings");
   revalidatePath("/", "layout");
@@ -221,7 +227,7 @@ export const resetInstanceSettingsAction = change("resetInstanceSettings", { doi
 });
 
 /** Puts every capability back as the instance was deployed with it, and answers with the page's rows as they then are. */
-export const resetCapabilitiesAction = change("resetCapabilities", { doing: "Resetting capabilities", done: "Capabilities reset to the deployed config.", again: { title: "Reset capabilities to the deployed config?", body: "Every capability goes back to how the instance was deployed with it, within 10 seconds. That changes what people can use and what they are charged.", confirm: "Reset" } }, async (): Promise<CapabilityRow[]> => {
+export const resetCapabilitiesAction = change("resetCapabilities", { doing: "Resetting capabilities", done: "Capabilities reset to the deployed config.", again: () => ({ title: "Reset capabilities to the deployed config?", body: "Every capability goes back to how the instance was deployed with it, within 10 seconds. That changes what people can use and what they are charged.", confirm: "Reset" }) }, async (): Promise<CapabilityRow[]> => {
   await (await operatorApi("set_pricing")).resetCapabilitySettings();
   revalidatePath("/", "layout");
   // A new client: it reads the config as it is now, where the one that reset still holds what it started with.
@@ -298,7 +304,7 @@ export const revokeOperatorPhoneAction = change("revokeOperatorPhone", { doing: 
 });
 
 /** Revokes every operator phone; answers with the phones still enrolled. */
-export const revokeAllOperatorPhonesAction = change("revokeAllOperatorPhones", { doing: "Revoking every phone", done: "Every operator phone revoked.", again: { title: "Revoke every operator phone?", body: "The console stops on every phone at its next request, and none is sent another alert. Each operator signs in again on their phone to get it back.", confirm: "Revoke all" } }, async (): Promise<OperatorPhone[]> => {
+export const revokeAllOperatorPhonesAction = change("revokeAllOperatorPhones", { doing: "Revoking every phone", done: "Every operator phone revoked.", again: () => ({ title: "Revoke every operator phone?", body: "The console stops on every phone at its next request, and none is sent another alert. Each operator signs in again on their phone to get it back.", confirm: "Revoke all" }) }, async (): Promise<OperatorPhone[]> => {
   const { session } = await requireOperator("manage_team");
   await operatorDevices().revokeAll(actorOf(session));
   revalidatePath("/operator", "layout");

@@ -21,12 +21,16 @@ export interface ChangeWords<A extends unknown[], R> {
   done: string | ((...args: A) => string);
   /**
    * Set for a change that is asked about once more after the confirmation instead of being carried out by
-   * itself: one that can't be taken back and reaches past the one thing it was pressed on.
+   * itself: one that can't be taken back and reaches past the one thing it was pressed on. Given what the
+   * change was asked with, so the question can name what it is about as the first one did.
    */
-  again?: { title: string; body: string; confirm: string };
+  again?: (...args: A) => Promise<AskAgain> | AskAgain;
   /** What the change answers with that is shown once and kept nowhere: a new key, an invitation's link. */
   shown?: (result: R) => ChangeShown | null;
 }
+
+/** The question a change is asked about once more with. */
+export type AskAgain = { title: string; body: string; confirm: string };
 
 interface Change {
   words: ChangeWords<unknown[], unknown>;
@@ -131,5 +135,5 @@ export async function pendingChange(sessionId: string): Promise<PendingChange | 
   if (!paused || paused.state === "waiting") return null;
   if (paused.state !== "confirmed") return { state: paused.state };
   const words = changes.get(paused.name)?.words;
-  return words ? { state: "confirmed", doing: words.doing, again: words.again ?? null } : null;
+  return words ? { state: "confirmed", doing: words.doing, again: words.again ? await words.again(...paused.args) : null } : null;
 }

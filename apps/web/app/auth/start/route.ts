@@ -25,6 +25,12 @@ const METHODS: SignInMethod[] = ["email", "passkey", "google", "apple", "discord
  * and get the result back at their own address instead of a cookie.
  */
 export async function GET(request: NextRequest) {
+  // When a server action sends the browser here, as the console does before a change, the framework first
+  // asks for this address in the background, on the server and again from the page. Each asking would begin
+  // a sign-in of its own, and the last to answer would leave a cookie that doesn't match the one the browser
+  // is in the middle of. A sign-in is begun only by the browser opening this address itself. Anything else
+  // is answered with nothing, which the framework takes as "open it as a page".
+  if (request.headers.has("rsc") || request.headers.has("next-router-prefetch") || request.method === "HEAD") return new NextResponse(null, { status: 204 });
   const params = request.nextUrl.searchParams;
   const origin = await publicOrigin(request);
   const native = await nativeStart(params);
