@@ -181,7 +181,7 @@ describe("keys and preferences", () => {
 describe("preferences on an instance that keeps them", () => {
   const adam = { id: "usr_kc_adam", name: "Adam Soffer" };
   const ines = { id: "usr_kc_ines", name: "Inés Castellanos" };
-  const DEFAULTS = { ageConfirmed: false, adultContent: false, confirmBeforeSpending: true, enterSends: true, defaultAspect: "16:9", defaultDuration: 5 };
+  const DEFAULTS = { ageConfirmed: false, adultContent: false, confirmBeforeSpending: true, enterSends: true, defaultAspect: "16:9", defaultDuration: 5, memory: true, makeMemories: true };
 
   it("reads and changes a person's settings in the instance's store, and another client finds them", async () => {
     const preferences = createPreferences({ store: memoryPreferenceStore() });

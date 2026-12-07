@@ -8,6 +8,8 @@ import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "../home
 import { AgentTurn } from "./agent-turn";
 import { historyOf, mergeConversation } from "./chat-history";
 import { keepChat } from "./device-chats";
+import { browserMemories } from "../memory/device-memories";
+import { firstRemembered, recall, rememberFrom, type MemoryCalls, type MemoryChoices } from "../memory/device-memory";
 
 export interface ChatScreenProps {
   conversation: Conversation;
@@ -37,6 +39,11 @@ export interface ChatScreenProps {
   initialGenerations?: Record<string, Generation>;
   /** The shape and length the composer starts at, and what Enter does. The person's own, when they have any. */
   defaults?: ComposerDefaults;
+  /**
+   * What this device remembers across conversations (`docs/memory.md`): the person's choices, and how the
+   * instance is asked to write a memory and make its vector. Absent, nothing is remembered or recalled.
+   */
+  memory?: MemoryChoices & MemoryCalls;
 }
 
 const POLL_MS = 700;
@@ -53,7 +60,7 @@ function CastLabel({ cast }: { cast: CharacterCast }) {
     </span>
   );
 }
-export function ChatScreen({ conversation: initial, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations, defaults = COMPOSER_DEFAULTS }: ChatScreenProps) {
+export function ChatScreen({ conversation: initial, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations, defaults = COMPOSER_DEFAULTS, memory }: ChatScreenProps) {
   const [empty] = useState(() => emptyComposer(defaults));
   const [conversation, setConversation] = useState(initial);
   // Steps name the model that did each piece of work, the agent's own model included.
@@ -149,10 +156,36 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
     if (deviceAccount && !working) void keepChat(deviceAccount, conversation, generations);
   }, [deviceAccount, working, conversation, generations]);
 
+  // Memories are written from a conversation the person is in, as a reply lands, and never from one only opened to read.
+  const wasWorking = useRef(false);
+  const remembering = useRef(memory);
+  remembering.current = memory;
+  useEffect(() => {
+    const landed = wasWorking.current && !working;
+    wasWorking.current = working;
+    const asked = remembering.current;
+    if (!landed || !deviceAccount || !asked?.use || !asked.make) return;
+    const reply = conversation.messages.findLast((message) => message.role === "agent");
+    void rememberFrom(browserMemories, deviceAccount, conversation, asked)
+      .then(async (kept) => {
+        // The first time this device remembers anything, the reply it came from says so, once.
+        if (reply && (await firstRemembered(browserMemories, deviceAccount, kept))) setRemembered({ messageId: reply.id, texts: kept.map((memory) => memory.text) });
+      })
+      .catch(() => undefined);
+  }, [working, deviceAccount, conversation]);
+
+  // Which memories went with which reply. The instance keeps no record of it, so this device's is the only one.
+  const [remembered, setRemembered] = useState<{ messageId: string; texts: string[] } | null>(null);
+  const [sent, setSent] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    if (deviceAccount) void browserMemories.sentIn(deviceAccount, initial.id).then(setSent, () => undefined);
+  }, [deviceAccount, initial.id]);
+
   const count = conversation.messages.length;
+  // The line that says a memory was made arrives after its reply, and is brought into view as a reply is.
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [count, working]);
+  }, [count, working, remembered]);
 
   const submit = useCallback(
     async (input: ComposerValue) => {
@@ -160,14 +193,22 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
       // The character stays cast for the next message, so a follow-up can direct them further.
       setValue({ ...input, prompt: "", attachments: [] });
       // What was said so far goes with the message, for an instance that has since forgotten the conversation.
-      const next = await sendMessage(conversation.id, { ...messageFrom(input), history: historyOf(conversation) }).catch(() => null);
-      if (next) setConversation((current) => mergeConversation(current, next));
-      else {
+      // So does what this device remembers that fits it. A device that can't read its memories sends none.
+      const memories = deviceAccount && memory?.use ? await recall(browserMemories, deviceAccount, input.prompt, memory).catch(() => []) : [];
+      const next = await sendMessage(conversation.id, { ...messageFrom(input), history: historyOf(conversation), ...(memories.length > 0 ? { memories } : {}) }).catch(() => null);
+      if (next) {
+        setConversation((current) => mergeConversation(current, next));
+        const reply = next.messages.findLast((message) => message.role === "agent");
+        if (deviceAccount && reply && memories.length > 0) {
+          setSent((current) => ({ ...current, [reply.id]: memories }));
+          void browserMemories.markSent(deviceAccount, next.id, reply.id, memories).catch(() => undefined);
+        }
+      } else {
         setError("That message didn’t send. Try again.");
         setValue(input);
       }
     },
-    [conversation, sendMessage],
+    [conversation, sendMessage, deviceAccount, memory],
   );
 
   return (
@@ -189,6 +230,8 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
                 onOpenInStudio={onOpenInStudio}
                 {...(cancel ? { onCancel: cancel } : {})}
                 onOpenMoment={onOpenMoment}
+                {...(sent[message.id] ? { told: sent[message.id] } : {})}
+                {...(remembered?.messageId === message.id ? { remembered: remembered.texts } : {})}
               />
             ),
           )}

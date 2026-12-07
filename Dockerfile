@@ -9,6 +9,8 @@ COPY apps ./apps
 COPY packages ./packages
 RUN pnpm install --frozen-lockfile
 RUN MOCK_ONLY=1 pnpm --filter @livepeer/web build
+# The model the instance makes memory's vectors with (docs/memory.md), fetched once and checked against its recorded checksums.
+RUN pnpm embeddings:fetch
 # The migration runner as one file, so the image needs none of the build's node_modules to run it.
 RUN pnpm --filter @livepeer/db bundle
 
@@ -21,6 +23,7 @@ COPY --from=build --chown=app:app /app/apps/web/.next/static ./apps/web/.next/st
 # The standalone output leaves the site's own files (the default logo among them) for the image to bring.
 COPY --chown=app:app apps/web/public ./apps/web/public
 COPY --chown=app:app packages/config/presets ./presets
+COPY --from=build --chown=app:app /app/apps/web/models ./apps/web/models
 COPY --from=build --chown=app:app /app/packages/db/dist/migrate.cjs ./migrate.cjs
 COPY --chown=app:app packages/db/migrations ./migrations
 USER app

@@ -127,13 +127,21 @@ class Api(private val transport: ApiTransport) {
     suspend fun cancelGeneration(id: String): Generation =
         transport.send(Generation.serializer(), "POST", "/generations/${ApiTransport.escape(id)}/cancel", query = emptyMap(), body = null)
 
+    /** Write short memories from the end of a conversation, for the person's device to keep: what they like and what they are working on. Send the last few messages, at most 10, and what the device already keeps that is near them so nothing is written twice. Answers with at most 3, often none. The instance keeps none of it. It runs on the agent's language model and is charged like a reply. */
+    suspend fun extractMemories(messages: JsonElement, known: List<String>? = null): List<MemoryDraft> =
+        transport.send(ListSerializer(MemoryDraft.serializer()), "POST", "/memories/extract", query = emptyMap(), body = mapOf("messages" to messages, "known" to known?.let { JsonArray(it.map(::JsonPrimitive)) }))
+
+    /** Turn up to 16 texts into vectors, for a device to keep beside its memories and search them by. The instance makes them with its own small model: nothing is sent to the network, nothing is charged, and nothing is kept. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. `model` is null and there are no vectors on an instance without the model, and a device then searches by keyword. Each person is held to a number of texts a minute. */
+    suspend fun embedTexts(texts: List<String>): Embeddings =
+        transport.send(Embeddings.serializer(), "POST", "/embeddings", query = emptyMap(), body = mapOf("texts" to JsonArray(texts.map(::JsonPrimitive))))
+
     /** List the user's conversations with the agent, newest first. */
     suspend fun listConversations(): List<ConversationSummary> =
         transport.send(ListSerializer(ConversationSummary.serializer()), "GET", "/conversations", query = emptyMap(), body = null)
 
     /** Start a conversation with the agent. It plans the job, calls capabilities and reports each step. */
-    suspend fun createConversation(text: String, app: String? = null, aspect: String? = null, durationSeconds: Double? = null, attachmentIds: List<String>? = null, agentModel: String? = null, characterSlug: String? = null): Conversation =
-        transport.send(Conversation.serializer(), "POST", "/conversations", query = emptyMap(), body = mapOf("text" to JsonPrimitive(text), "app" to app?.let { JsonPrimitive(it) }, "aspect" to aspect?.let { JsonPrimitive(it) }, "duration_seconds" to durationSeconds?.let { JsonPrimitive(it) }, "attachment_ids" to attachmentIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "agent_model" to agentModel?.let { JsonPrimitive(it) }, "character_slug" to characterSlug?.let { JsonPrimitive(it) }))
+    suspend fun createConversation(text: String, app: String? = null, aspect: String? = null, durationSeconds: Double? = null, attachmentIds: List<String>? = null, agentModel: String? = null, characterSlug: String? = null, memories: List<String>? = null): Conversation =
+        transport.send(Conversation.serializer(), "POST", "/conversations", query = emptyMap(), body = mapOf("text" to JsonPrimitive(text), "app" to app?.let { JsonPrimitive(it) }, "aspect" to aspect?.let { JsonPrimitive(it) }, "duration_seconds" to durationSeconds?.let { JsonPrimitive(it) }, "attachment_ids" to attachmentIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "agent_model" to agentModel?.let { JsonPrimitive(it) }, "character_slug" to characterSlug?.let { JsonPrimitive(it) }, "memories" to memories?.let { JsonArray(it.map(::JsonPrimitive)) }))
 
     /** Read a conversation, including the agent's steps, results and any video analysis. */
     suspend fun getConversation(id: String): Conversation =
@@ -144,8 +152,8 @@ class Api(private val transport: ApiTransport) {
         transport.send(Deleted.serializer(), "DELETE", "/conversations/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
     /** Send a follow-up message in a conversation. */
-    suspend fun sendMessage(id: String, text: String, app: String? = null, aspect: String? = null, durationSeconds: Double? = null, attachmentIds: List<String>? = null, agentModel: String? = null, characterSlug: String? = null, history: JsonElement? = null): Conversation =
-        transport.send(Conversation.serializer(), "POST", "/conversations/${ApiTransport.escape(id)}/messages", query = emptyMap(), body = mapOf("text" to JsonPrimitive(text), "app" to app?.let { JsonPrimitive(it) }, "aspect" to aspect?.let { JsonPrimitive(it) }, "duration_seconds" to durationSeconds?.let { JsonPrimitive(it) }, "attachment_ids" to attachmentIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "agent_model" to agentModel?.let { JsonPrimitive(it) }, "character_slug" to characterSlug?.let { JsonPrimitive(it) }, "history" to history?.let { it }))
+    suspend fun sendMessage(id: String, text: String, app: String? = null, aspect: String? = null, durationSeconds: Double? = null, attachmentIds: List<String>? = null, agentModel: String? = null, characterSlug: String? = null, history: JsonElement? = null, memories: List<String>? = null): Conversation =
+        transport.send(Conversation.serializer(), "POST", "/conversations/${ApiTransport.escape(id)}/messages", query = emptyMap(), body = mapOf("text" to JsonPrimitive(text), "app" to app?.let { JsonPrimitive(it) }, "aspect" to aspect?.let { JsonPrimitive(it) }, "duration_seconds" to durationSeconds?.let { JsonPrimitive(it) }, "attachment_ids" to attachmentIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "agent_model" to agentModel?.let { JsonPrimitive(it) }, "character_slug" to characterSlug?.let { JsonPrimitive(it) }, "history" to history?.let { it }, "memories" to memories?.let { JsonArray(it.map(::JsonPrimitive)) }))
 
     /** Search the user's media by what is in it: subjects, places, actions, tags. */
     suspend fun searchLibrary(query: String? = null, kind: String? = null): List<MediaItem> =
@@ -199,13 +207,13 @@ class Api(private val transport: ApiTransport) {
     suspend fun getAccount(): PlanAndCredits =
         transport.send(PlanAndCredits.serializer(), "GET", "/account", query = emptyMap(), body = null)
 
-    /** The user's settings: asking before spending, default shape and length, Enter to send, and adult content. */
+    /** The user's settings: asking before spending, default shape and length, Enter to send, memory, and adult content. */
     suspend fun getPreferences(): Preferences =
         transport.send(Preferences.serializer(), "GET", "/preferences", query = emptyMap(), body = null)
 
     /** Change some of the user's settings. A setting that doesn't exist, or a value one can't take, is refused. Adult content and the age confirmation can only be changed on the web, never from a phone. */
-    suspend fun updatePreferences(confirmBeforeSpending: Boolean? = null, enterSends: Boolean? = null, defaultAspect: String? = null, defaultDuration: Double? = null, ageConfirmed: Boolean? = null, adultContent: Boolean? = null): Preferences =
-        transport.send(Preferences.serializer(), "PATCH", "/preferences", query = emptyMap(), body = mapOf("confirmBeforeSpending" to confirmBeforeSpending?.let { JsonPrimitive(it) }, "enterSends" to enterSends?.let { JsonPrimitive(it) }, "defaultAspect" to defaultAspect?.let { JsonPrimitive(it) }, "defaultDuration" to defaultDuration?.let { JsonPrimitive(it) }, "ageConfirmed" to ageConfirmed?.let { JsonPrimitive(it) }, "adultContent" to adultContent?.let { JsonPrimitive(it) }))
+    suspend fun updatePreferences(confirmBeforeSpending: Boolean? = null, enterSends: Boolean? = null, defaultAspect: String? = null, defaultDuration: Double? = null, ageConfirmed: Boolean? = null, adultContent: Boolean? = null, memory: Boolean? = null, makeMemories: Boolean? = null): Preferences =
+        transport.send(Preferences.serializer(), "PATCH", "/preferences", query = emptyMap(), body = mapOf("confirmBeforeSpending" to confirmBeforeSpending?.let { JsonPrimitive(it) }, "enterSends" to enterSends?.let { JsonPrimitive(it) }, "defaultAspect" to defaultAspect?.let { JsonPrimitive(it) }, "defaultDuration" to defaultDuration?.let { JsonPrimitive(it) }, "ageConfirmed" to ageConfirmed?.let { JsonPrimitive(it) }, "adultContent" to adultContent?.let { JsonPrimitive(it) }, "memory" to memory?.let { JsonPrimitive(it) }, "makeMemories" to makeMemories?.let { JsonPrimitive(it) }))
 
     /** Who can see a job on this instance: the instance operator and the compute operator, for each way of running it. Open to guests. */
     suspend fun getPrivacy(): PrivacyDescription =

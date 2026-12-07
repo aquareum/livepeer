@@ -45,8 +45,17 @@ describe("who can see a job", () => {
     for (const app of [true, false]) {
       const { rows } = privacyAccount(app).here;
       expect(rows.every((row) => row.instance === "sees")).toBe(true);
-      expect(rows.filter((row) => row.compute !== "hidden").map((row) => row.label)).toEqual([app ? "Your prompts and results" : "Your requests and results"]);
+      // With the app, the few memories that go with a message reach the GPU operator as part of the job.
+      expect(rows.filter((row) => row.compute !== "hidden").map((row) => row.label)).toEqual(app ? ["Your prompts and results", "What the agent remembers"] : ["Your requests and results"]);
     }
+  });
+
+  it("says memories are kept in the browser, and that both parties see the few sent and keep none", () => {
+    const row = privacyAccount(true).here.rows.find((entry) => entry.label === "What the agent remembers");
+    expect(row).toMatchObject({ hint: "Kept in this browser, not on the server", instance: "sees", compute: "sees" });
+    expect(row?.detail).toContain("keep none of them");
+    expect(describePrivacy(true).tiers[0]?.instance_sees).toContain("The memories themselves stay in the browser or on the phone they were made on.");
+    expect(describePrivacy(false).tiers[0]?.instance_sees).not.toContain("memories");
   });
 
   it("says in the table that conversations are kept on the server until deleted", () => {

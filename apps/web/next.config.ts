@@ -6,6 +6,17 @@ const config: NextConfig = {
   transpilePackages: ["@livepeer/api-client", "@livepeer/config", "@livepeer/db", "@livepeer/operator-console", "@livepeer/storage", "@livepeer/ui", "@livepeer/user-app"],
   // The instance's secrets live in one root .env for the app and the Compose bundle alike.
   output: "standalone",
+  // The embedding model runs in a thread started from a file by its path (lib/embeddings), which the standalone
+  // output can't see, so that file and the runtime it imports are named here.
+  outputFileTracingIncludes: {
+    "/**": [
+      "./lib/embeddings/worker.mjs",
+      "./node_modules/onnxruntime-web/package.json",
+      "./node_modules/onnxruntime-web/dist/ort.node.min.mjs",
+      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}",
+      "../../node_modules/.pnpm/onnxruntime-web@*/node_modules/onnxruntime-common/**",
+    ],
+  },
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   // The instance's marks are public, and the bundle's own sign-in pages draw them from another address
   // (packages/identity), which a browser allows only when the file says any page may.

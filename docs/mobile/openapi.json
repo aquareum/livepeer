@@ -1518,6 +1518,157 @@
         }
       }
     },
+    "/memories/extract": {
+      "post": {
+        "operationId": "extract_memories",
+        "summary": "Write short memories from the end of a conversation, for the person's device to keep: what they like and what they are working on. Send the last few messages, at most 10, and what the device already keeps that is near them so nothing is written twice. Answers with at most 3, often none. The instance keeps none of it. It runs on the agent's language model and is charged like a reply.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "messages": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "enum": [
+                            "user",
+                            "agent"
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "text"
+                      ]
+                    },
+                    "description": "What was said, oldest first"
+                  },
+                  "known": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "description": "Memories the device already keeps that are near this conversation"
+                  }
+                },
+                "required": [
+                  "messages"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemoryDraft"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/embeddings": {
+      "post": {
+        "operationId": "embed_texts",
+        "summary": "Turn up to 16 texts into vectors, for a device to keep beside its memories and search them by. The instance makes them with its own small model: nothing is sent to the network, nothing is charged, and nothing is kept. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. `model` is null and there are no vectors on an instance without the model, and a device then searches by keyword. Each person is held to a number of texts a minute.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "texts": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The texts, each read up to its first 600 characters"
+                  }
+                },
+                "required": [
+                  "texts"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Embeddings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/conversations": {
       "get": {
         "operationId": "list_conversations",
@@ -1602,6 +1753,15 @@
                   "character_slug": {
                     "type": "string",
                     "description": "A character to put on screen"
+                  },
+                  "memories": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "description": "What the person's device remembers that fits this message, as plain sentences, the best fit first. The agent is shown them for this turn. They are not written into the conversation or kept"
                   }
                 },
                 "required": [
@@ -1827,6 +1987,15 @@
                       ]
                     },
                     "description": "What was said so far, as the device kept it, oldest first. Read only when the instance no longer has the conversation, which it then carries on under the same id"
+                  },
+                  "memories": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "description": "What the person's device remembers that fits this message, as plain sentences, the best fit first. The agent is shown them for this turn. They are not written into the conversation or kept"
                   }
                 },
                 "required": [
@@ -2688,7 +2857,7 @@
     "/preferences": {
       "get": {
         "operationId": "get_preferences",
-        "summary": "The user's settings: asking before spending, default shape and length, Enter to send, and adult content.",
+        "summary": "The user's settings: asking before spending, default shape and length, Enter to send, memory, and adult content.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -2758,6 +2927,14 @@
                   "adultContent": {
                     "type": "boolean",
                     "description": "Show adult content (web only)"
+                  },
+                  "memory": {
+                    "type": "boolean",
+                    "description": "Tell the agent what the person's device remembers about them"
+                  },
+                  "makeMemories": {
+                    "type": "boolean",
+                    "description": "Write new memories as the person talks"
                   }
                 },
                 "required": [],
@@ -4460,10 +4637,30 @@
           "available": {
             "type": "boolean",
             "description": "False when no language model is on offer: a message that needs one would be answered with \"chat isn't available\"."
+          },
+          "memory": {
+            "type": "object",
+            "properties": {
+              "extract": {
+                "type": "boolean",
+                "description": "Whether memories can be written from a conversation, which takes a language model."
+              },
+              "embeddings": {
+                "type": "boolean",
+                "description": "Whether vectors can be made. Without them a device finds its memories by keyword alone."
+              }
+            },
+            "required": [
+              "extract",
+              "embeddings"
+            ],
+            "additionalProperties": false,
+            "description": "What memory can do right now (`docs/memory.md`)."
           }
         },
         "required": [
-          "available"
+          "available",
+          "memory"
         ],
         "additionalProperties": false,
         "description": "Whether the agent has a language model to answer with right now."
@@ -5021,6 +5218,36 @@
         ],
         "additionalProperties": false,
         "description": "The answer to a change that has nothing else to say."
+      },
+      "Embeddings": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model that made them, which a device keeps beside each vector. Null when nothing can make one right now."
+          },
+          "dimensions": {
+            "type": "number",
+            "description": "How long each vector is. 0 when there are none."
+          },
+          "vectors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each vector scaled to unit length, one signed byte a number, in base64. Empty when `model` is null."
+          }
+        },
+        "required": [
+          "model",
+          "dimensions",
+          "vectors"
+        ],
+        "additionalProperties": false,
+        "description": "Vectors for some texts, in the order the texts were given."
       },
       "EngineHealth": {
         "type": "object",
@@ -6295,6 +6522,24 @@
         "additionalProperties": false,
         "description": "Something in the user's library: an upload or a generation, with what the product understood about it."
       },
+      "MemoryDraft": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "importance": {
+            "type": "number",
+            "description": "1 to 10, and 10 matters most."
+          }
+        },
+        "required": [
+          "text",
+          "importance"
+        ],
+        "additionalProperties": false,
+        "description": "A memory as the instance writes it, for the device to keep: one plain sentence about the person."
+      },
       "NewAccountsStart": {
         "type": "object",
         "properties": {
@@ -7212,6 +7457,14 @@
           },
           "defaultDuration": {
             "type": "number"
+          },
+          "memory": {
+            "type": "boolean",
+            "description": "Whether the agent is told what the person's device remembers. The memories themselves stay on each device."
+          },
+          "makeMemories": {
+            "type": "boolean",
+            "description": "Whether new memories are written as the person talks. Off leaves what is kept in use."
           }
         },
         "required": [
@@ -7220,7 +7473,9 @@
           "confirmBeforeSpending",
           "enterSends",
           "defaultAspect",
-          "defaultDuration"
+          "defaultDuration",
+          "memory",
+          "makeMemories"
         ],
         "additionalProperties": false
       },

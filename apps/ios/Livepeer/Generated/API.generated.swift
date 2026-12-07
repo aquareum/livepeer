@@ -158,14 +158,24 @@ struct API: Sendable {
         try await transport.send("POST", "/generations/\(APITransport.escape(id))/cancel", query: [:], body: nil)
     }
 
+    /// Write short memories from the end of a conversation, for the person's device to keep: what they like and what they are working on. Send the last few messages, at most 10, and what the device already keeps that is near them so nothing is written twice. Answers with at most 3, often none. The instance keeps none of it. It runs on the agent's language model and is charged like a reply.
+    func extractMemories(messages: JSONValue, known: [String]? = nil) async throws -> [MemoryDraft] {
+        try await transport.send("POST", "/memories/extract", query: [:], body: ["messages": messages, "known": known.map { .array($0.map { .string($0) }) }])
+    }
+
+    /// Turn up to 16 texts into vectors, for a device to keep beside its memories and search them by. The instance makes them with its own small model: nothing is sent to the network, nothing is charged, and nothing is kept. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. `model` is null and there are no vectors on an instance without the model, and a device then searches by keyword. Each person is held to a number of texts a minute.
+    func embedTexts(texts: [String]) async throws -> Embeddings {
+        try await transport.send("POST", "/embeddings", query: [:], body: ["texts": .array(texts.map { .string($0) })])
+    }
+
     /// List the user's conversations with the agent, newest first.
     func listConversations() async throws -> [ConversationSummary] {
         try await transport.send("GET", "/conversations", query: [:], body: nil)
     }
 
     /// Start a conversation with the agent. It plans the job, calls capabilities and reports each step.
-    func createConversation(text: String, app: String? = nil, aspect: String? = nil, durationSeconds: Double? = nil, attachmentIds: [String]? = nil, agentModel: String? = nil, characterSlug: String? = nil) async throws -> Conversation {
-        try await transport.send("POST", "/conversations", query: [:], body: ["text": .string(text), "app": app.map { .string($0) }, "aspect": aspect.map { .string($0) }, "duration_seconds": durationSeconds.map { .number($0) }, "attachment_ids": attachmentIds.map { .array($0.map { .string($0) }) }, "agent_model": agentModel.map { .string($0) }, "character_slug": characterSlug.map { .string($0) }])
+    func createConversation(text: String, app: String? = nil, aspect: String? = nil, durationSeconds: Double? = nil, attachmentIds: [String]? = nil, agentModel: String? = nil, characterSlug: String? = nil, memories: [String]? = nil) async throws -> Conversation {
+        try await transport.send("POST", "/conversations", query: [:], body: ["text": .string(text), "app": app.map { .string($0) }, "aspect": aspect.map { .string($0) }, "duration_seconds": durationSeconds.map { .number($0) }, "attachment_ids": attachmentIds.map { .array($0.map { .string($0) }) }, "agent_model": agentModel.map { .string($0) }, "character_slug": characterSlug.map { .string($0) }, "memories": memories.map { .array($0.map { .string($0) }) }])
     }
 
     /// Read a conversation, including the agent's steps, results and any video analysis.
@@ -179,8 +189,8 @@ struct API: Sendable {
     }
 
     /// Send a follow-up message in a conversation.
-    func sendMessage(id: String, text: String, app: String? = nil, aspect: String? = nil, durationSeconds: Double? = nil, attachmentIds: [String]? = nil, agentModel: String? = nil, characterSlug: String? = nil, history: JSONValue? = nil) async throws -> Conversation {
-        try await transport.send("POST", "/conversations/\(APITransport.escape(id))/messages", query: [:], body: ["text": .string(text), "app": app.map { .string($0) }, "aspect": aspect.map { .string($0) }, "duration_seconds": durationSeconds.map { .number($0) }, "attachment_ids": attachmentIds.map { .array($0.map { .string($0) }) }, "agent_model": agentModel.map { .string($0) }, "character_slug": characterSlug.map { .string($0) }, "history": history.map { $0 }])
+    func sendMessage(id: String, text: String, app: String? = nil, aspect: String? = nil, durationSeconds: Double? = nil, attachmentIds: [String]? = nil, agentModel: String? = nil, characterSlug: String? = nil, history: JSONValue? = nil, memories: [String]? = nil) async throws -> Conversation {
+        try await transport.send("POST", "/conversations/\(APITransport.escape(id))/messages", query: [:], body: ["text": .string(text), "app": app.map { .string($0) }, "aspect": aspect.map { .string($0) }, "duration_seconds": durationSeconds.map { .number($0) }, "attachment_ids": attachmentIds.map { .array($0.map { .string($0) }) }, "agent_model": agentModel.map { .string($0) }, "character_slug": characterSlug.map { .string($0) }, "history": history.map { $0 }, "memories": memories.map { .array($0.map { .string($0) }) }])
     }
 
     /// Search the user's media by what is in it: subjects, places, actions, tags.
@@ -250,14 +260,14 @@ struct API: Sendable {
         try await transport.send("GET", "/account", query: [:], body: nil)
     }
 
-    /// The user's settings: asking before spending, default shape and length, Enter to send, and adult content.
+    /// The user's settings: asking before spending, default shape and length, Enter to send, memory, and adult content.
     func getPreferences() async throws -> Preferences {
         try await transport.send("GET", "/preferences", query: [:], body: nil)
     }
 
     /// Change some of the user's settings. A setting that doesn't exist, or a value one can't take, is refused. Adult content and the age confirmation can only be changed on the web, never from a phone.
-    func updatePreferences(confirmBeforeSpending: Bool? = nil, enterSends: Bool? = nil, defaultAspect: String? = nil, defaultDuration: Double? = nil, ageConfirmed: Bool? = nil, adultContent: Bool? = nil) async throws -> Preferences {
-        try await transport.send("PATCH", "/preferences", query: [:], body: ["confirmBeforeSpending": confirmBeforeSpending.map { .bool($0) }, "enterSends": enterSends.map { .bool($0) }, "defaultAspect": defaultAspect.map { .string($0) }, "defaultDuration": defaultDuration.map { .number($0) }, "ageConfirmed": ageConfirmed.map { .bool($0) }, "adultContent": adultContent.map { .bool($0) }])
+    func updatePreferences(confirmBeforeSpending: Bool? = nil, enterSends: Bool? = nil, defaultAspect: String? = nil, defaultDuration: Double? = nil, ageConfirmed: Bool? = nil, adultContent: Bool? = nil, memory: Bool? = nil, makeMemories: Bool? = nil) async throws -> Preferences {
+        try await transport.send("PATCH", "/preferences", query: [:], body: ["confirmBeforeSpending": confirmBeforeSpending.map { .bool($0) }, "enterSends": enterSends.map { .bool($0) }, "defaultAspect": defaultAspect.map { .string($0) }, "defaultDuration": defaultDuration.map { .number($0) }, "ageConfirmed": ageConfirmed.map { .bool($0) }, "adultContent": adultContent.map { .bool($0) }, "memory": memory.map { .bool($0) }, "makeMemories": makeMemories.map { .bool($0) }])
     }
 
     /// Who can see a job on this instance: the instance operator and the compute operator, for each way of running it.

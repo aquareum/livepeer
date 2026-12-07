@@ -769,7 +769,9 @@ async function owned(scope: ConversationScope, conversationId: string): Promise<
 /** `uploads` are the files the person attached from their own library, which the instance keeps, not this mock. */
 export async function createStoredConversation(scope: ConversationScope, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, film: true, animate: true, watch: true } }): Promise<Conversation> {
   const record: ConversationRecord = { id: id("cnv"), title: titleFor(input.text), updatedAt: Date.now(), owner: scope.owner, messages: [], turns: {}, asked: null };
-  append(scope.store, record, input, uploads, agent);
+  // What the device remembers is for the model alone, so it never reaches the record.
+  const { history: _history, memories: _memories, ...message } = input;
+  append(scope.store, record, message, uploads, agent);
   await scope.store.put(record);
   return snapshot(record);
 }
@@ -779,7 +781,7 @@ export async function createStoredConversation(scope: ConversationScope, input: 
  * from the history the device sent with the message; one that belongs to someone else never is.
  */
 export async function sendStoredMessage(scope: ConversationScope, conversationId: string, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, film: true, animate: true, watch: true } }): Promise<Conversation | null> {
-  const { history, ...message } = input;
+  const { history, memories: _memories, ...message } = input;
   let record = await owned(scope, conversationId);
   if (!record) {
     if (!history?.length || (await scope.store.get(conversationId))) return null;

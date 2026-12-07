@@ -20,6 +20,12 @@ jobs:
       - run: pnpm typecheck
       - name: Generated native code is current
         run: pnpm mobile:generate && git diff --exit-code -- docs/mobile/openapi.json apps/ios/Livepeer/Generated apps/android
+      # The model memory's vectors are made with, so its tests run against the real thing. Checked against its recorded checksums.
+      - uses: actions/cache@v4
+        with:
+          path: apps/web/models
+          key: embedding-model-${{ hashFiles('apps/web/lib/embeddings/model.ts') }}
+      - run: pnpm embeddings:fetch
       - run: pnpm test
       - run: pnpm build
 

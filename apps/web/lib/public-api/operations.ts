@@ -3,6 +3,7 @@ import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, 
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
+import { MEMORY_LIMITS, MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 
 import type { Moderation } from "../moderation/moderation";
 import type { AuditLog } from "../operator-devices/audit";
@@ -299,6 +300,20 @@ async function changePreferences(client: ApiClient, input: Record<string, unknow
     if (error instanceof PreferenceRefused) throw new ApiError(400, error.message, "invalid_preference");
     throw error;
   }
+}
+
+/** What a device remembers that fits a message, as `create_conversation` and `send_message` take it. */
+const MEMORIES = {
+  type: "array",
+  maxItems: MEMORY_LIMITS.sent,
+  items: { type: "string", maxLength: MEMORY_LIMITS.text },
+  description: "What the person's device remembers that fits this message, as plain sentences, the best fit first. The agent is shown them for this turn. They are not written into the conversation or kept",
+} as const;
+
+/** A request about memory the instance won't carry out, as the API says it. */
+function memoryError(cause: unknown): unknown {
+  if (cause instanceof MemoryLimited) return new ApiError(429, cause.message, "rate_limited");
+  return cause instanceof MemoryRefused ? new ApiError(400, cause.message, "invalid_memory_request") : cause;
 }
 
 /** The words a character is made of, as `create_character` and `update_character` take them. */
@@ -648,6 +663,42 @@ export const OPERATIONS: Operation[] = [
       }
     },
   },
+  {
+    name: "extract_memories",
+    description: `Write short memories from the end of a conversation, for the person's device to keep: what they like and what they are working on. Send the last few messages, at most ${MEMORY_LIMITS.window}, and what the device already keeps that is near them so nothing is written twice. Answers with at most ${MEMORY_LIMITS.drafts}, often none. The instance keeps none of it. It runs on the agent's language model and is charged like a reply.`,
+    method: "POST",
+    path: "/memories/extract",
+    output: ["MemoryDraft"],
+    input: object(
+      {
+        messages: { type: "array", maxItems: MEMORY_LIMITS.window, items: { type: "object", properties: { role: { enum: ["user", "agent"] }, text: { type: "string" } }, required: ["role", "text"] }, description: "What was said, oldest first" },
+        known: { type: "array", maxItems: MEMORY_LIMITS.known, items: { type: "string", maxLength: MEMORY_LIMITS.text }, description: "Memories the device already keeps that are near this conversation" },
+      },
+      ["messages"],
+    ),
+    run: async ({ client }, input) => {
+      try {
+        return (await client.extractMemories({ messages: memoryWindow(input.messages), known: memoriesFrom(input.known) })).data;
+      } catch (cause) {
+        throw memoryError(cause);
+      }
+    },
+  },
+  {
+    name: "embed_texts",
+    description: `Turn up to ${MEMORY_LIMITS.embedTexts} texts into vectors, for a device to keep beside its memories and search them by. The instance makes them with its own small model: nothing is sent to the network, nothing is charged, and nothing is kept. Each vector is scaled to unit length and sent as one signed byte a number, in base64. With no texts it answers only with the model that would make them. \`model\` is null and there are no vectors on an instance without the model, and a device then searches by keyword. Each person is held to a number of texts a minute.`,
+    method: "POST",
+    path: "/embeddings",
+    output: "Embeddings",
+    input: object({ texts: { type: "array", maxItems: MEMORY_LIMITS.embedTexts, items: { type: "string" }, description: "The texts, each read up to its first 600 characters" } }, ["texts"]),
+    run: async ({ client }, input) => {
+      try {
+        return (await client.embedTexts(textsToEmbed(input.texts))).data;
+      } catch (cause) {
+        throw memoryError(cause);
+      }
+    },
+  },
   { name: "list_conversations", description: "List the user's conversations with the agent, newest first.", method: "GET", path: "/conversations", output: ["ConversationSummary"], input: object({}), run: async ({ client }) => (await client.listConversations()).data },
   {
     name: "create_conversation",
@@ -655,11 +706,11 @@ export const OPERATIONS: Operation[] = [
     method: "POST",
     path: "/conversations",
     output: "Conversation",
-    input: object({ text: text("The request"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" }, description: "Library item ids to work from" }, agent_model: text("Language model to run the agent, from list_agent_models; leave out to let the agent choose"), character_slug: text("A character to put on screen") }, ["text"]),
+    input: object({ text: text("The request"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" }, description: "Library item ids to work from" }, agent_model: text("Language model to run the agent, from list_agent_models; leave out to let the agent choose"), character_slug: text("A character to put on screen"), memories: MEMORIES }, ["text"]),
     run: async ({ client }, input) => (await client.createConversation(message(input))).data,
   },
   { name: "get_conversation", description: "Read a conversation, including the agent's steps, results and any video analysis.", method: "GET", path: "/conversations/{id}", output: "Conversation", input: object({ id: text("Conversation id") }, ["id"]), run: async ({ client }, input) => found((await client.getConversation(str(input, "id"))).data, "Conversation") },
-  { name: "send_message", description: "Send a follow-up message in a conversation.", method: "POST", path: "/conversations/{id}/messages", output: "Conversation", input: object({ id: text("Conversation id"), text: text("The message"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" } }, agent_model: text("Language model to run the agent; leave out to let the agent choose"), character_slug: text("A character to put on screen"), history: { type: "array", items: { type: "object", properties: { id: { type: "string" }, role: { enum: ["user", "agent"] }, text: { type: "string" }, created_at: { type: "string" } }, required: ["id", "role", "text", "created_at"] }, description: "What was said so far, as the device kept it, oldest first. Read only when the instance no longer has the conversation, which it then carries on under the same id" } }, ["id", "text"]), run: async ({ client }, input) => found((await client.sendMessage(str(input, "id"), { ...message(input), ...history(input) })).data, "Conversation") },
+  { name: "send_message", description: "Send a follow-up message in a conversation.", method: "POST", path: "/conversations/{id}/messages", output: "Conversation", input: object({ id: text("Conversation id"), text: text("The message"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" } }, agent_model: text("Language model to run the agent; leave out to let the agent choose"), character_slug: text("A character to put on screen"), history: { type: "array", items: { type: "object", properties: { id: { type: "string" }, role: { enum: ["user", "agent"] }, text: { type: "string" }, created_at: { type: "string" } }, required: ["id", "role", "text", "created_at"] }, description: "What was said so far, as the device kept it, oldest first. Read only when the instance no longer has the conversation, which it then carries on under the same id" }, memories: MEMORIES }, ["id", "text"]), run: async ({ client }, input) => found((await client.sendMessage(str(input, "id"), { ...message(input), ...history(input) })).data, "Conversation") },
   { name: "delete_conversation", description: "Delete a conversation. Its shots stay in the library. This can't be undone.", method: "DELETE", path: "/conversations/{id}", output: "Deleted", input: object({ id: text("Conversation id") }, ["id"]), run: async ({ client }, input) => {
       if (!(await client.deleteConversation(str(input, "id"))).data) throw new ApiError(404, "Conversation not found");
       return { deleted: true };
@@ -804,7 +855,7 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => context.moderation.block(signedIn(context).user.id, await shared(context, str(input, "slug"))),
   },
   { name: "get_account", description: "The user's plan, the plans and credit packs on offer, and what the payment provider supports.", method: "GET", path: "/account", output: "PlanAndCredits", input: object({}), run: async ({ client }) => (await client.getAccount()).data },
-  { name: "get_preferences", description: "The user's settings: asking before spending, default shape and length, Enter to send, and adult content.", method: "GET", path: "/preferences", output: "Preferences", input: object({}), run: async ({ client }) => (await client.getPreferences()).data },
+  { name: "get_preferences", description: "The user's settings: asking before spending, default shape and length, Enter to send, memory, and adult content.", method: "GET", path: "/preferences", output: "Preferences", input: object({}), run: async ({ client }) => (await client.getPreferences()).data },
   {
     name: "update_preferences",
     description: "Change some of the user's settings. A setting that doesn't exist, or a value one can't take, is refused. Adult content and the age confirmation can only be changed on the web, never from a phone.",
@@ -818,6 +869,8 @@ export const OPERATIONS: Operation[] = [
       defaultDuration: { type: "number", description: `Default length in seconds: ${PREFERENCE_DURATIONS.join(", ")}` },
       ageConfirmed: { type: "boolean", description: "Confirmed to be 18 or over (web only)" },
       adultContent: { type: "boolean", description: "Show adult content (web only)" },
+      memory: { type: "boolean", description: "Tell the agent what the person's device remembers about them" },
+      makeMemories: { type: "boolean", description: "Write new memories as the person talks" },
     }),
     run: async (context, input) => {
       // App stores let adult content be switched on only on the website, so a phone can't change it.
@@ -1328,6 +1381,7 @@ function message(input: Record<string, unknown>) {
     ...(Array.isArray(input.attachment_ids) ? { attachment_ids: input.attachment_ids.map(String) } : {}),
     ...(typeof input.agent_model === "string" && input.agent_model ? { agent_model: input.agent_model } : {}),
     ...(typeof input.character_slug === "string" && input.character_slug ? { character_slug: input.character_slug } : {}),
+    ...(memoriesFrom(input.memories).length > 0 ? { memories: memoriesFrom(input.memories) } : {}),
   };
 }
 

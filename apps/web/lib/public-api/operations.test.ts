@@ -45,7 +45,7 @@ const devices: DeviceAccess = {
   revokeAll: vi.fn(async () => 1),
 };
 const agentModelMenu = async () => [];
-const chatAvailability = async () => ({ available: true });
+const chatAvailability = async () => ({ available: true, memory: { extract: true, embeddings: true } });
 const studioMediums = async () => describeStudio([]);
 await openTestDatabase();
 const desk = moderation(postgresModerationStore(testDatabase()));
@@ -587,9 +587,34 @@ describe("public API operations", () => {
     expect(await run("request_upload", { kind: "image", name: "face.png", content_type: "image/png", size_bytes: 2048, purpose: "character" })).toMatchObject({ method: "PUT" });
     await expect(run("request_upload", { kind: "video", name: "walk.mp4", content_type: "video/mp4", size_bytes: 2048, purpose: "character" })).rejects.toMatchObject({ status: 415, code: "unsupported_type" });
   });
+  it("writes memories and makes vectors for a device to keep, and takes what it remembers with a message", async () => {
+    const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, account: adam }, input);
+    expect(await run("extract_memories", { messages: [{ role: "user", text: "I prefer handheld shots in natural light." }, { role: "agent", text: "Noted." }] })).toEqual([{ text: "Likes handheld shots in natural light.", importance: 5 }]);
+    // What the device already keeps isn't written again.
+    expect(await run("extract_memories", { messages: [{ role: "user", text: "I prefer handheld shots in natural light." }], known: ["Likes handheld shots in natural light."] })).toEqual([]);
+    await expect(run("extract_memories", { messages: [{ role: "agent", text: "Here is your shot." }] })).rejects.toMatchObject({ status: 400, code: "invalid_memory_request" });
+    await expect(run("extract_memories", {})).rejects.toMatchObject({ status: 400, code: "invalid_memory_request" });
+
+    const made = (await run("embed_texts", { texts: ["handheld shots", "natural light"] })) as { model: string; dimensions: number; vectors: string[] };
+    expect(made).toMatchObject({ model: "sample-words-256", dimensions: 256 });
+    expect(made.vectors.map((vector) => atob(vector).length)).toEqual([256, 256]);
+    expect(await run("embed_texts", { texts: [] })).toEqual({ model: "sample-words-256", dimensions: 256, vectors: [] });
+    await expect(run("embed_texts", { texts: Array.from({ length: 17 }, () => "a") })).rejects.toMatchObject({ status: 400, code: "invalid_memory_request" });
+    await expect(run("embed_texts", { texts: "handheld" })).rejects.toMatchObject({ status: 400, code: "invalid_memory_request" });
+
+    // A message carries memories to the agent, and the conversation it answers with has none of them.
+    const created = await run("create_conversation", { text: "A fox crosses a frozen lake, slow tracking shot", memories: ["Prefers handheld shots in natural light.", 7] });
+    expect(JSON.stringify(created)).not.toContain("handheld");
+    expect(JSON.stringify(await run("send_message", { id: (created as { id: string }).id, text: "Slower", memories: ["Prefers handheld shots in natural light."] }))).not.toContain("handheld");
+
+    expect(await run("update_preferences", { makeMemories: false })).toMatchObject({ memory: true, makeMemories: false });
+    expect(await run("update_preferences", { memory: false, makeMemories: true })).toMatchObject({ memory: false, makeMemories: true });
+    await expect(run("update_preferences", { memory: "off" })).rejects.toMatchObject({ status: 400, code: "invalid_preference" });
+    expect(await run("update_preferences", { memory: true })).toMatchObject({ memory: true, makeMemories: true });
+  });
   it("keeps adult content off phones, and deletes an account with everything the instance holds for it", async () => {
     const run = (name: string, input: Record<string, unknown>, account: Account | null = adam) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, account }, input);
-    expect(await run("get_preferences", {})).toEqual({ ageConfirmed: false, adultContent: false, confirmBeforeSpending: true, enterSends: true, defaultAspect: "16:9", defaultDuration: 5 });
+    expect(await run("get_preferences", {})).toEqual({ ageConfirmed: false, adultContent: false, confirmBeforeSpending: true, enterSends: true, defaultAspect: "16:9", defaultDuration: 5, memory: true, makeMemories: true });
     expect(await run("update_preferences", { defaultAspect: "9:16", defaultDuration: 10 })).toMatchObject({ defaultAspect: "9:16", defaultDuration: 10 });
     // A setting there isn't, or a value one can't take, is refused by name and nothing is changed.
     await expect(run("update_preferences", { saveChats: false })).rejects.toMatchObject({ status: 400, code: "invalid_preference", message: "There is no setting called saveChats." });
@@ -602,8 +627,8 @@ describe("public API operations", () => {
     await expect(run("update_preferences", { adultContent: true }, { ...adam, deviceId: null })).rejects.toMatchObject({ status: 400, code: "invalid_preference" });
     expect(await run("update_preferences", { ageConfirmed: true, adultContent: true }, { ...adam, deviceId: null })).toMatchObject({ adultContent: true });
     expect(await run("get_account", {})).toMatchObject({ plans: expect.any(Array), provider: { features: expect.any(Object) } });
-    expect(await run("get_chat_availability", {}, null)).toEqual({ available: true });
-    expect(await OPERATIONS.find((operation) => operation.name === "get_chat_availability")!.run({ ...base, account: null, chatAvailability: async () => ({ available: false }) }, {})).toEqual({ available: false });
+    expect(await run("get_chat_availability", {}, null)).toEqual({ available: true, memory: { extract: true, embeddings: true } });
+    expect(await OPERATIONS.find((operation) => operation.name === "get_chat_availability")!.run({ ...base, account: null, chatAvailability: async () => ({ available: false, memory: { extract: false, embeddings: false } }) }, {})).toEqual({ available: false, memory: { extract: false, embeddings: false } });
     expect(await run("get_privacy", {}, null)).toMatchObject({ retains_chats: true, tiers: expect.arrayContaining([expect.objectContaining({ name: "Verified compute", status: "Planned, not available" })]) });
 
     await expect(run("delete_account", {}, null)).rejects.toMatchObject({ status: 403, code: "account_required" });

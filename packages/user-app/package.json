@@ -29,6 +29,7 @@
   "devDependencies": {
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

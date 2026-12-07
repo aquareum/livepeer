@@ -8,6 +8,9 @@
 # the instance's own state in development (device sessions)
 .data/
 
+# the embedding model, fetched by `pnpm embeddings:fetch` and when the image is built
+/apps/web/models/
+
 # dependencies and build output
 node_modules/
 .next/

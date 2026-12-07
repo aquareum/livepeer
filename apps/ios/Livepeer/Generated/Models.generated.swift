@@ -300,10 +300,20 @@ enum ReportReason: String, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
+/// What memory can do right now (`docs/memory.md`).
+struct ChatAvailabilityMemory: Codable, Sendable, Hashable {
+    /// Whether memories can be written from a conversation, which takes a language model.
+    var extract: Bool
+    /// Whether vectors can be made. Without them a device finds its memories by keyword alone.
+    var embeddings: Bool
+}
+
 /// Whether the agent has a language model to answer with right now.
 struct ChatAvailability: Codable, Sendable, Hashable {
     /// False when no language model is on offer: a message that needs one would be answered with "chat isn't available".
     var available: Bool
+    /// What memory can do right now (`docs/memory.md`).
+    var memory: ChatAvailabilityMemory
 }
 
 enum ComputeOperatorStatus: String, Codable, Sendable, Hashable, CaseIterable {
@@ -624,6 +634,16 @@ struct DeviceToken: Codable, Sendable, Hashable {
 /// The answer to a change that has nothing else to say.
 struct Done: Codable, Sendable, Hashable {
     var ok: Bool
+}
+
+/// Vectors for some texts, in the order the texts were given.
+struct Embeddings: Codable, Sendable, Hashable {
+    /// The model that made them, which a device keeps beside each vector. Null when nothing can make one right now.
+    var model: String?
+    /// How long each vector is. 0 when there are none.
+    var dimensions: Double
+    /// Each vector scaled to unit length, one signed byte a number, in base64. Empty when `model` is null.
+    var vectors: [String]
 }
 
 /// `GET /readyz`.
@@ -1373,6 +1393,13 @@ struct MediaItem: Codable, Sendable, Hashable {
     }
 }
 
+/// A memory as the instance writes it, for the device to keep: one plain sentence about the person.
+struct MemoryDraft: Codable, Sendable, Hashable {
+    var text: String
+    /// 1 to 10, and 10 matters most.
+    var importance: Double
+}
+
 /// What a new account starts with, as the console's Grants page says it on a phone. Choosing it is done on the web.
 struct NewAccountsStart: Codable, Sendable, Hashable {
     /// The grant new accounts start from. Null when none is chosen, or the one chosen is no longer on the engine.
@@ -1913,6 +1940,10 @@ struct Preferences: Codable, Sendable, Hashable {
     var enterSends: Bool
     var defaultAspect: PreferencesDefaultAspect
     var defaultDuration: Double
+    /// Whether the agent is told what the person's device remembers. The memories themselves stay on each device.
+    var memory: Bool
+    /// Whether new memories are written as the person talks. Off leaves what is kept in use.
+    var makeMemories: Bool
 }
 
 /// How this instance treats what people make, in plain words.

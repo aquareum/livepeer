@@ -40,8 +40,10 @@ export async function agentModelMenu(client: ApiClient): Promise<AgentModelEntry
  * (`chatUnavailable`), so a client that can't run it knows before anything is sent.
  */
 export async function chatAvailability(client: ApiClient): Promise<ChatAvailability> {
-  const [agentModels, offerings] = await Promise.all([client.listAgentModels(), client.listOfferings()]);
-  return { available: !chatUnavailable(agentModels, offerings.data) };
+  // Asked for no texts, the client says which model would make vectors, and spends nothing.
+  const [agentModels, offerings, vectors] = await Promise.all([client.listAgentModels(), client.listOfferings(), client.embedTexts([])]);
+  const available = !chatUnavailable(agentModels, offerings.data);
+  return { available, memory: { extract: available, embeddings: vectors.data.model !== null } };
 }
 
 /** The studio's mediums and modes, as the web's studio has them: what the instance offers there, against what the network offers now. */

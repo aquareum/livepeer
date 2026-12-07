@@ -24,6 +24,10 @@ export const DATA_SOURCES = {
   createConversation: "live",
   sendMessage: "live",
   deleteConversation: "mock",
+  // Memory (docs/memory.md). Written by the language model the agent runs on, and kept only on the device.
+  extractMemories: "live",
+  // Made by the instance itself, with its own small model (docs/memory.md, section 6a). The engine is never asked.
+  embedTexts: "live",
   // Live: one paid job with the person's own key, for any app the instance offers.
   runCapability: "live",
   listMedia: "live",

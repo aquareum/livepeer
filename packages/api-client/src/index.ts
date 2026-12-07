@@ -1,7 +1,9 @@
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
-import { isMockOnly, resolveSource } from "./data-sources";
+import { isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
 import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
+import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
+import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { runCapabilityLive } from "./live/run-capability";
 import { createStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
@@ -80,6 +82,7 @@ import type {
   CreatedApiKey,
   CreditBalance,
   DataSource,
+  Embeddings,
   Generation,
   GenerationFilter,
   Quote,
@@ -92,6 +95,8 @@ import type {
   LiveSession,
   LiveSessionInput,
   MediaItem,
+  MemoryDraft,
+  MemoryWindowEntry,
   Offering,
   Preferences,
   PromptStarter,
@@ -112,6 +117,7 @@ export { DATA_SOURCES, isMockOnly, resolveSource, type ApiFunctionName } from ".
 export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
 export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runner-model";
+export { EXTRACT_MAX_TOKENS, MEMORY_LIMITS, MemoryLimited, MemoryRefused, extractionMessages, isPrivate, keywordsOf, likeness, memoriesFrom, memoryWindow, packVector, parseDrafts, textsToEmbed, unpackVector } from "./memory";
 export * from "./operator";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch, type PeopleDirectory, type Person } from "./identity/keycloak";
@@ -261,6 +267,17 @@ export interface ApiClient {
   createConversation(input: SendMessageInput): Promise<Sourced<Conversation>>;
   sendMessage(conversationId: string, input: SendMessageInput): Promise<Sourced<Conversation | null>>;
   deleteConversation(id: string): Promise<Sourced<boolean>>;
+  /**
+   * Writes memories from the end of a conversation, for the person's device to keep (`docs/memory.md`). `known`
+   * is what the device already keeps that is near it, so nothing is written twice. Nothing is stored here.
+   */
+  extractMemories(input: { messages: MemoryWindowEntry[]; known?: string[] }): Promise<Sourced<MemoryDraft[]>>;
+  /**
+   * Vectors for some texts, made by the instance's own model, for a device to keep beside its memories and to
+   * search them by. With no texts it answers only with the model that would make them. `model` is null when
+   * the instance has none.
+   */
+  embedTexts(texts: string[]): Promise<Sourced<Embeddings>>;
 
   listMedia(filter?: MediaFilter): Promise<Sourced<MediaItem[]>>;
   deleteMedia(id: string): Promise<Sourced<boolean>>;
@@ -339,6 +356,11 @@ export interface ApiClientOptions {
    * their names alone.
    */
   describeApps?: (apps: string[]) => Promise<AppModel[]>;
+  /**
+   * The instance's own model for turning text into vectors (`docs/memory.md`, section 6a), or null when it has
+   * none. Without it no vectors are made, and a device finds its memories by keyword.
+   */
+  embedder?: () => Promise<Embedder | null>;
   /** Where generations are kept. The instance passes its database; without it nothing real is made. */
   generations?: GenerationStore;
   /** How an app's runners are spoken to, from their descriptions, which the user's own key can't read. */
@@ -409,6 +431,14 @@ export class NotOffered extends Error {
     this.name = "NotOffered";
     this.app = app;
   }
+}
+
+/** Something that turns texts into vectors, one a text, each `dimensions` long. Not scaled or packed: the API client does both. */
+export interface Embedder {
+  /** The name a device keeps beside each vector it is given. */
+  model: string;
+  dimensions: number;
+  embed(texts: ReadonlyArray<string>): Promise<number[][]>;
 }
 
 /** The conversations this process keeps in memory when it is given no store: mock-only mode, and tests. */
@@ -618,7 +648,18 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
    * The engine as the signed-in user, when the agent runs on the live language model. Null leaves the agent
    * and its model menu on the mock together, so invented and real models are never mixed.
    */
-  const agentEngine = (): EngineConfig | null => (resolveSource("sendMessage", env) === "live" && engine && options.builderKey ? { url: engine.url, token: options.builderKey } : null);
+  const engineFor = (name: ApiFunctionName): EngineConfig | null => (resolveSource(name, env) === "live" && engine && options.builderKey ? { url: engine.url, token: options.builderKey } : null);
+  const agentEngine = (): EngineConfig | null => engineFor("sendMessage");
+  /**
+   * The language app a job goes to and the model its runners declare: the one the person picked, or the first
+   * with a runner free. The name is never guessed from the app's, and runners that name different models get none.
+   */
+  const languageModel = async (offerings: Offering[], picked?: string): Promise<{ app: string; model: string | null }> => {
+    const models = picked ? [] : await liveAgentModels(offerings);
+    const app = picked ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? offerings.find((offering) => isLanguageApp(offering.app))?.app ?? "chat";
+    const declared = (await options.describeApps?.([app]))?.find((entry) => entry.app === app)?.model ?? null;
+    return { app, model: declared?.includes(" or ") ? null : declared };
+  };
   const liveAgentModels = async (read?: Offering[]): Promise<AgentModel[]> => {
     if (!engine) return [];
     const offerings = read ?? (await listOfferingsLive(engine));
@@ -673,12 +714,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         if (input.agent_model && !offerings.some((offering) => offering.app === input.agent_model)) {
           throw new NotAvailable(input.agent_model, "That model isn't available right now, so nothing was made or charged. Pick another, or Auto.");
         }
-        const models = input.agent_model ? [] : await liveAgentModels(offerings);
-        const app = input.agent_model ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? offerings.find((offering) => isLanguageApp(offering.app))?.app ?? "chat";
-        // The name its runners declare, never one guessed from the app's. Runners that name different models get none.
-        const declared = (await options.describeApps?.([app]))?.find((entry) => entry.app === app)?.model ?? null;
-        const model = declared?.includes(" or ") ? null : declared;
-        const answer = await chatLive(asking, { app, model, messages: routingMessages(history, can), max_tokens: ROUTE_MAX_TOKENS, operation_ref: `agent-${crypto.randomUUID()}` });
+        const { app, model } = await languageModel(offerings, input.agent_model);
+        // What the device remembers goes to the model with this message and nowhere else.
+        const answer = await chatLive(asking, { app, model, messages: routingMessages(history, can, memoriesFrom(input.memories)), max_tokens: ROUTE_MAX_TOKENS, operation_ref: `agent-${crypto.randomUUID()}` });
         const route = parseRoute(answer);
         if (!route) throw new Error("The model answered with nothing.");
         return { route, app, can, apps };
@@ -963,6 +1001,34 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const agent = await agentFor(input);
       if (!agent.think) await latency(200, 380);
       return { data: await sendStoredMessage(chats, conversationId, input, await attachedUploads(input), agent), source: agent.think ? "live" : "mock" };
+    },
+    async extractMemories({ messages, known = [] }) {
+      const asking = engineFor("extractMemories");
+      if (!asking) {
+        // With no key to ask with on the network, nothing is written and nothing is made up.
+        if (onTheNetwork) return mustBeAble("chat");
+        await latency(300, 600);
+        return mock(extractStoredMemories(messages, known));
+      }
+      const offerings = (await listOfferingsLive(asking)).filter((offering) => offers(offering.app));
+      if (!hasLanguageModel(offerings)) throw new NotAvailable("chat", NO_CHAT);
+      const { app, model } = await languageModel(offerings);
+      const answer = await chatLive(asking, { app, model, messages: extractionMessages(messages, known), max_tokens: EXTRACT_MAX_TOKENS, operation_ref: `memory-${crypto.randomUUID()}` });
+      return { data: parseDrafts(answer, known), source: "live" };
+    },
+    async embedTexts(texts) {
+      if (resolveSource("embedTexts", env) === "mock") {
+        if (texts.length > 0) await latency(40, 90);
+        return mock(embedStoredTexts(texts));
+      }
+      const embedder = (await options.embedder?.()) ?? null;
+      // An instance without a model makes no vectors: a device searches by keyword.
+      if (!embedder) return { data: { model: null, dimensions: 0, vectors: [] }, source: "live" };
+      // Asked for nothing, it says which model would make them.
+      if (texts.length === 0) return { data: { model: embedder.model, dimensions: embedder.dimensions, vectors: [] }, source: "live" };
+      const made = await embedder.embed(texts);
+      if (made.length !== texts.length || made.some((vector) => vector.length !== embedder.dimensions)) throw new Error("The embedding model answered with something other than one vector a text.");
+      return { data: { model: embedder.model, dimensions: embedder.dimensions, vectors: made.map(packVector) }, source: "live" };
     },
     async deleteConversation(id) {
       await latency(80, 160);

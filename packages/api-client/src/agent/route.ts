@@ -70,12 +70,24 @@ function clip(text: string): string {
   return clean.length > TURN_CHARS ? `${clean.slice(0, TURN_CHARS - 1)}…` : clean;
 }
 
-/** The messages sent to the model: the instructions, then the end of the conversation. */
-export function routingMessages(history: ReadonlyArray<RouterTurn>, can: RouteOptions): ChatMessage[] {
+/**
+ * What the person's device remembers that fits this message, as the model is told it. Their own words from
+ * earlier conversations, there to be used and not to be recited.
+ */
+function remembered(memories: ReadonlyArray<string>): string {
+  return [
+    "From earlier conversations, this is what is known about the person. Use it only where it helps with what they are asking now, and don't mention it unless they ask what you remember.",
+    ...memories.map((memory) => `- ${memory}`),
+  ].join("\n");
+}
+
+/** The messages sent to the model: the instructions, what is remembered about the person, then the end of the conversation. */
+export function routingMessages(history: ReadonlyArray<RouterTurn>, can: RouteOptions, memories: ReadonlyArray<string> = []): ChatMessage[] {
   const recent = history.slice(-HISTORY_TURNS);
   // A chat template expects the conversation to open with the person, not the assistant.
   const from = recent.findIndex((turn) => turn.role === "user");
-  return [{ role: "system", content: instructions(can) }, ...recent.slice(Math.max(0, from)).map((turn) => ({ role: turn.role, content: clip(turn.content) }))];
+  const system = memories.length > 0 ? `${instructions(can)}\n\n${remembered(memories)}` : instructions(can);
+  return [{ role: "system", content: system }, ...recent.slice(Math.max(0, from)).map((turn) => ({ role: turn.role, content: clip(turn.content) }))];
 }
 
 /** How a settled turn reads back to the model: in the same form it is asked to answer in. */

@@ -15,6 +15,7 @@ import { instance } from "./instance";
 import { instanceMedia } from "./media";
 import { moderation } from "./moderation";
 import { generationStore } from "./generations";
+import { embedderFor } from "./embeddings";
 import { describeApps, describeProfile } from "./models";
 
 /**
@@ -78,6 +79,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     keepConversations: true,
     describeApps: async (apps) => (await describeApps(apps)).data,
     describeProfile,
+    // Vectors for a person's memories are made here, by the instance's own model, held to that person's limit.
+    ...(user ? { embedder: () => embedderFor(user.id) } : {}),
     ...(generations ? { generations } : {}),
     // The keys people make are kept in the instance's database, and checked there.
     ...(keys ? { apiKeys: keys, apiKeysHeld: () => (user ? suspended(user.id) : Promise.resolve(false)), apiKeyId } : {}),
