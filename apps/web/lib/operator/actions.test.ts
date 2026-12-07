@@ -8,13 +8,13 @@ import { describe, expect, it } from "vitest";
  * call to `operatorApi("…")` or `requireOperator("…")` naming the change. The few that act only on the
  * caller's own place are listed here, so a new action can't be added without someone deciding.
  */
-const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhonesAction", "removeOperatorAction"];
+const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhonesAction", "removeOperatorAction", "finishPausedChangeAction", "dropPausedChangeAction"];
 
 /** Reads a page asks for after it has loaded. Every operator may read, so they name no change, and make none. */
 const READS = { readJobDetailAction: "getJobDetail" } as const;
 
 const source = readFileSync(path.join(import.meta.dirname, "actions.ts"), "utf8");
-const actions = source.split(/\n(?=export async function )/).slice(1).map((body) => ({ name: /^export async function (\w+)/.exec(body)![1]!, body }));
+const actions = source.split(/\n(?=export async function |export const \w+ = change\()/).slice(1).map((body) => ({ name: /^export (?:async function|const) (\w+)/.exec(body)![1]!, body }));
 
 describe("the console's server actions", () => {
   it("each name the change they make, so the caller's role is checked", () => {
@@ -33,6 +33,19 @@ describe("the console's server actions", () => {
       expect(body.match(/operatorApi\(/g), name).toHaveLength(1);
       expect(body, name).toMatch(new RegExp(`\\(await operatorApi\\(\\)\\)\\.${call}\\(`));
     }
+  });
+
+  it("are each made with change() when they name a change, so an old sign-in pauses them instead of losing them", () => {
+    const names = new Set<string>();
+    for (const { name, body } of actions) {
+      const made = /^export const \w+ = change\("(\w+)"/.exec(body)?.[1];
+      // Naming a change, or guarding one on the way, is what can be refused for an old sign-in.
+      if (/(operatorApi|requireOperator)\("/.test(body)) expect(made, name).toBeDefined();
+      if (!made) continue;
+      expect(names.has(made), made).toBe(false);
+      names.add(made);
+    }
+    expect(names.size).toBeGreaterThan(20);
   });
 
   it("guard even the ones that act only on the caller's own place", () => {

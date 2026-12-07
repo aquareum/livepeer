@@ -65,6 +65,11 @@ export interface AuthProvider {
     email?: string;
     /** Ask the person to sign in again now, whatever session the provider already has for this browser. */
     fresh?: boolean;
+    /**
+     * The signed-in person being asked to confirm it is them, by their email. The provider's page then
+     * opens with them already named, and asks only for their password or passkey.
+     */
+    confirming?: string;
     /** The theme the person is looking at, for a provider whose own pages can follow it. */
     theme?: "light" | "dark";
   }): Promise<string>;

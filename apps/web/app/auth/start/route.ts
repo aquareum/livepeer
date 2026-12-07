@@ -4,7 +4,7 @@ import { THEME_COOKIE } from "@livepeer/ui";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { seal } from "@/lib/auth/seal";
-import { FLOW_COOKIE, authProvider, sessionSecret, signInAtProvider } from "@/lib/auth/session";
+import { FLOW_COOKIE, SESSION_COOKIE, authProvider, readSessionValue, sessionSecret, signInAtProvider } from "@/lib/auth/session";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import type { SignInMethod } from "@/lib/auth/types";
 import { signInMethods } from "@/lib/auth/methods";
@@ -25,6 +25,12 @@ const METHODS: SignInMethod[] = ["email", "passkey", "google", "apple", "discord
  * and get the result back at their own address instead of a cookie.
  */
 export async function GET(request: NextRequest) {
+  // When a server action sends the browser here, as the console does before a change, the framework first
+  // asks for this address in the background, on the server and again from the page. Each asking would begin
+  // a sign-in of its own, and the last to answer would leave a cookie that doesn't match the one the browser
+  // is in the middle of. A sign-in is begun only by the browser opening this address itself. Anything else
+  // is answered with nothing, which the framework takes as "open it as a page".
+  if (request.headers.has("rsc") || request.headers.has("next-router-prefetch") || request.method === "HEAD") return new NextResponse(null, { status: 204 });
   const params = request.nextUrl.searchParams;
   const origin = await publicOrigin(request);
   const native = await nativeStart(params);
@@ -36,7 +42,12 @@ export async function GET(request: NextRequest) {
   // The development operator sign-in is for the console: on the web, or in the app when it asks for the console.
   const allowed = method === "operator" ? (await authProvider()).id === "mock" && (!native || forConsole) : method !== undefined && offered.includes(method);
   // No method, on an instance whose provider's own page is where one is picked: straight there.
-  const atProvider = !native && params.get("method") === null && (await signInAtProvider());
+  const fresh = params.get("fresh") === "1";
+  // Someone signed in who is asked to confirm it is them, as before a change in the console, is named to the
+  // provider, so its page asks only for their password or passkey.
+  const confirming = !native && fresh && params.get("method") === null ? await readSessionValue(request.cookies.get(SESSION_COOKIE)?.value) : null;
+  // The development sign-in has no page to pick on: a confirmation comes straight back as the same person.
+  const atProvider = !native && params.get("method") === null && ((await signInAtProvider()) || (confirming !== null && (await authProvider()).id === "mock"));
   if (!atProvider && (!method || !allowed)) {
     if (native) return native.fail("method");
     // No method, or one this instance doesn't offer: go to the sign-in screen to choose.
@@ -44,7 +55,7 @@ export async function GET(request: NextRequest) {
     const next = params.get("next");
     if (next) url.searchParams.set("next", next);
     // Someone asked to sign in again still is, once they have picked how.
-    if (params.get("fresh") === "1") url.searchParams.set("fresh", "1");
+    if (fresh) url.searchParams.set("fresh", "1");
     return NextResponse.redirect(url);
   }
   // The test sign-in answers only where the public can't reach (`testSignInRefused`).
@@ -59,7 +70,7 @@ export async function GET(request: NextRequest) {
   // The theme on the person's screen: the app's cookie, or what a native app says.
   const asked = params.get("theme") ?? request.cookies.get(THEME_COOKIE)?.value;
   const theme = asked === "light" || asked === "dark" ? asked : undefined;
-  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || params.get("fresh") === "1" ? { fresh: true } : {}), ...(theme ? { theme } : {}) });
+  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(theme ? { theme } : {}) });
   const response = NextResponse.redirect(new URL(target, origin));
   const next = safeNext(params.get("next"));
   const invitation = invitationIn(next);

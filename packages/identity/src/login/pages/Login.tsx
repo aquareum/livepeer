@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { ERROR_CLASS, FIELD_CLASS, LABEL_CLASS } from "../classes";
 import { PasswordField } from "../components/password-field";
 import { Divider, Providers } from "../components/providers";
+import { confirmingAs } from "../confirming";
 import { Notice, Shell, instanceName } from "../components/shell";
 import type { I18n } from "../i18n";
 import type { KcContext } from "../KcContext";
@@ -17,6 +18,10 @@ const PASSKEY_BUTTON = "authenticateWebAuthnButton";
 /**
  * Sign in: the realm's identity providers, then an email address and a password, then a passkey. The same
  * order and the same card as the app's own sign-in page, which is where most people come from.
+ *
+ * It is also where someone already signed in confirms it is them, when an app asks Keycloak to ask again
+ * (`confirmingAs`). The page then says so, names them, and offers the same ways to prove it and one way to
+ * be someone else. It has nothing for a newcomer or a visitor, who can't be here.
  */
 export default function Login({ kcContext, i18n }: PageProps<Extract<KcContext, { pageId: "login.ftl" }>, I18n>) {
   const { social, realm, url, usernameHidden, login, auth, registrationDisabled, message, messagesPerField, enableWebAuthnConditionalUI, authenticators } = kcContext;
@@ -28,10 +33,13 @@ export default function Login({ kcContext, i18n }: PageProps<Extract<KcContext, 
   // An instance without the user app has only its developer pages to show.
   const docsOnly = browse.endsWith("/developers");
 
+  const confirming = confirmingAs(kcContext);
+  const title = confirming ? "Confirm it’s you" : `Sign in to ${name}`;
+
   useScript({ webAuthnButtonId: PASSKEY_BUTTON, kcContext, i18n });
   useEffect(() => {
-    document.title = msgStr("loginTitle", name);
-  }, [msgStr, name]);
+    document.title = confirming ? title : msgStr("loginTitle", name);
+  }, [confirming, title, msgStr, name]);
 
   const refused = messagesPerField.existsError("username", "password");
   const providers = realm.password ? (social?.providers ?? []) : [];
@@ -41,9 +49,21 @@ export default function Login({ kcContext, i18n }: PageProps<Extract<KcContext, 
   return (
     <Shell
       kcContext={kcContext}
-      title={`Sign in to ${name}`}
+      title={title}
+      lead={
+        confirming ? (
+          <>
+            <span className="break-all text-foreground">{confirming}</span>
+            <br />
+            Not you?{" "}
+            <a id="reset-login" href={url.loginRestartFlowUrl} className="text-foreground underline underline-offset-2">
+              Use another account
+            </a>
+          </>
+        ) : undefined
+      }
       footer={
-        canRegister || browse ? (
+        confirming ? undefined : canRegister || browse ? (
           <>
             {canRegister ? (
               <p>
@@ -59,7 +79,8 @@ export default function Login({ kcContext, i18n }: PageProps<Extract<KcContext, 
         ) : undefined
       }
     >
-      {message !== undefined && !refused ? (
+      {/* Keycloak's own line for a confirmation, "Please re-authenticate to continue", is what the title now says. */}
+      {message !== undefined && !refused && !(confirming && message.type === "info") ? (
         <Notice kind={message.type}>
           <span dangerouslySetInnerHTML={{ __html: kcSanitize(message.summary) }} />
         </Notice>
@@ -118,7 +139,7 @@ export default function Login({ kcContext, i18n }: PageProps<Extract<KcContext, 
 
             <input type="hidden" id="id-hidden-input" name="credentialId" value={auth.selectedCredential ?? ""} />
             <Button type="submit" id="kc-login" name="login" variant="primary" size="lg" disabled={sending} className="mt-1 w-full">
-              {msg("doLogIn")}
+              {confirming ? "Confirm" : msg("doLogIn")}
             </Button>
           </form>
         ) : null}
