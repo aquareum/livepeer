@@ -384,9 +384,10 @@ Read from the engine, without spending.
 
 Not verified.
 
-- Neither new function has been run against the live engine. That is the paid test in slice 4.
+- Neither new function had been run against the live engine at this point. Slice 4's paid test did it, below.
 - The live shape of an embeddings answer is the capability registry's and has not been seen from a runner.
-- How well the chat model follows the extraction instructions is unknown until it is asked.
+- How well the chat model follows the extraction instructions was unknown until it was asked. The paid test
+  below asked it.
 
 ### Slice 2, the store and the search on the web (6 December 2026, same branch)
 
@@ -514,11 +515,43 @@ Checked.
   dark and light and at 390 wide, imported the file and showed the three. The same file again said everything
   was already here, and a file of plain text was refused in its own words.
 
-Not done.
+### The paid test on the live instance
 
-- **The paid test of `extract_memories` has not run.** This machine has no builder key, only the admin and
-  reader tokens, and running the test needs either a key made on the live engine or one supplied. The parser
-  has still only seen the mock's answers.
+Run on 6 December 2026, after the merge of pull request 149, in Chrome on the Railway instance, signed in as
+the owner, with both switches on.
+
+- Three messages were sent in a new conversation, each asking for words and nothing made. They named a film in
+  progress and its character, a taste for handheld shots in natural light, the 9:16 shape, clips of about
+  eight seconds, and a dislike of saturated colour.
+- After the third reply the conversation showed "Remembered for next time" with two memories. "Working on a
+  short film called "Low Tide" about a lighthouse keeper named Maren." came back at importance 10, and
+  "Prefers 9:16 aspect ratio, clips around 8 seconds, handheld shots, natural light, and desaturated colors."
+  at importance 8. The model, `gemma4-26b`, followed the note format, so the parser has now read a real answer.
+  Nothing private was written. The second note folds four tastes into one sentence, which is within the rules
+  and means one memory carries them all or none.
+- Both were in the browser's store with a 384-byte vector under the model name `all-MiniLM-L6-v2-q8`. The
+  instance's own embedder works on the production build, in its worker thread.
+- Settings ▸ Memory listed both, each marked as from a conversation.
+- The cost console counted four chat jobs for the day, the three replies and the extraction, at 0.00048 US
+  dollars wholesale together. An extraction costs a few hundredths of a cent. M10 stands.
+
+- A fourth message, in a new conversation, asked for a lighthouse at dusk "the way I'd want it for my film"
+  and named none of the tastes. The reply described a handheld shot in desaturated tones and natural light,
+  and the conversation showed "Used 2 memories". The browser recorded both as sent with that message and
+  stamped both as used.
+
+Not checked in this test.
+
+- The search choosing between memories. Both memories score 7 or more, so both go with every message whatever
+  the search finds. A browser with more memories than a message carries is still only tried on a mock instance.
+- The extraction's own share of the cost. The console gives the jobs together.
+
+Seen in passing.
+
+- Settings ▸ Usage said "No usage yet" after the four jobs, while the balance showed 1.76 dollars of the
+  allowance spent. Chat jobs do not appear there. That is older than memory and is not looked into here.
+- The browser logged one React hydration error (418) on a page load during the test. Which page and whether
+  this change caused it is not known.
 
 ## Sources
 
