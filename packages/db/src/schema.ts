@@ -61,6 +61,29 @@ export const browserSessions = pgTable(
   (table) => [uniqueIndex("browser_sessions_token_hash").on(table.tokenHash), index("browser_sessions_user_id").on(table.userId), index("browser_sessions_last_used_at").on(table.lastUsedAt)],
 );
 
+/**
+ * A change an operator asked for in the console when their sign-in was too old for it, kept while they
+ * confirm at the identity provider (`docs/sign-in-keycloak.md`, "Asking again at the moment of a change").
+ * One per browser session, and gone within minutes whether or not it is carried out.
+ */
+export const pausedChanges = pgTable(
+  "paused_changes",
+  {
+    /** The browser session that asked. A new sign-in by the same person moves it to the new session. */
+    sessionId: text("session_id").primaryKey(),
+    userId: text("user_id").notNull(),
+    /** Which change, by its name in the console's list of changes. */
+    name: text("name").notNull(),
+    /** What it was asked with and the page it was asked from, sealed with SESSION_SECRET. */
+    askedSealed: text("asked_sealed").notNull(),
+    /** `waiting` for the person to confirm, `confirmed` once they have, or why it will not be carried out. */
+    state: text("state", { enum: ["waiting", "confirmed", "cancelled", "late"] }).notNull(),
+    createdAt: time("created_at").notNull(),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (table) => [index("paused_changes_expires_at").on(table.expiresAt)],
+);
+
 /** A finished sign-in waiting for its app to collect it. */
 export const deviceSignInCodes = pgTable(
   "device_sign_in_codes",

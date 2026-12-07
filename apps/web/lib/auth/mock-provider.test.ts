@@ -28,4 +28,14 @@ describe("the development provider", () => {
     expect(await signIn({ method: "email", email: "sam@example.test" })).toMatchObject({ userId: "usr_demo_sam", role: "operator" });
     expect(await signIn({ method: "email", email: " Sam@Example.test " })).toMatchObject({ role: "operator" });
   });
+
+  it("confirms someone already signed in as themselves, with no method picked", async () => {
+    const confirm = async (confirming: string) => {
+      const target = new URL(await mockProvider.authorizationUrl({ redirectUri: "http://localhost:3100/auth/callback", state: "state", codeVerifier: "verifier", fresh: true, confirming }));
+      return (await mockProvider.exchange({ code: target.searchParams.get("code") ?? "", redirectUri: "http://localhost:3100/auth/callback", codeVerifier: "verifier" })).identity;
+    };
+    expect(await confirm("sam@example.test")).toMatchObject({ userId: "usr_demo_sam", role: "operator" });
+    expect(await confirm("adam@example.test")).toMatchObject({ userId: "usr_demo_adam" });
+    expect(await confirm("ola@new.example.test")).toMatchObject({ userId: "usr_new_ola" });
+  });
 });

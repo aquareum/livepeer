@@ -307,3 +307,42 @@ a second run changed nothing, and the sign-in page still answered. On a realm fr
 was changed. A wrong admin password was refused with a message and exit 1. No secret was in any output.
 Not run: a whole `./livepeer setup --identity` or `upgrade` through Compose, which call the same function, the
 `railway run` line, and a Keycloak older than 26.8.2.
+
+### Asking again at the moment of a change (6 December 2026)
+
+The console needs a sign-in from the last 8 hours before it changes anything (`docs/web-sessions.md`, W4).
+It used to say so in a line across every page, and a change pressed with an older sign-in was refused until
+the operator followed the line's link, came back and pressed it again. The project owner found the line
+unfamiliar and asked for what Stripe, GitHub and Keycloak itself do. The console says nothing while its
+operator reads. A change pressed with an old sign-in sends them to Keycloak to confirm, and is carried out
+when they return.
+
+**The rule is unchanged.** Eight hours, every change, every role that can change something.
+`requireOperator` and `runOperation` refuse exactly what they refused before. A viewer is still told their
+role doesn't allow the change and is never sent to sign in. Phones are untouched, since a phone confirms each
+change with its own key.
+
+**The plan.**
+
+| # | Decision | Why |
+| --- | --- | --- |
+| P1 | Every server action that changes something is made with one wrapper, `change()` in `apps/web/lib/operator/change.ts`. When the guard refuses for an old sign-in the wrapper keeps the change and redirects the browser to `/auth/start?fresh=1&next=<page>`. | One place. A form does nothing of its own, and a new action gets this by being written like the others. A test fails an action that names a change without the wrapper. |
+| P2 | The paused change is a row in `paused_changes` (migration `0022`). It holds the change's name, and what it was asked with and the page it was asked from, sealed with `SESSION_SECRET`. Its key is the browser session's id, so a session has one at most. | Nothing about the change is in the address or in the browser, where it could be read or altered. A row can be taken exactly once, which a cookie can't promise. |
+| P3 | It waits five minutes for the confirmation. Once confirmed it waits five more to be carried out. | Long enough for a passkey or a password manager. Short enough that a change is never made on a later visit. |
+| P4 | The sign-in callback already replaces the browser's session. It now also moves the paused change to the new session when the same person signed in, and deletes it when anyone else did. | Bound to the person and to the browser. Someone else at the same keyboard gets their own session and no trace of the change. |
+| P5 | A sign-in the provider says is older than the press doesn't confirm anything. A provider that gives no time is taken at its word, as the 8 hour rule already takes it. | `prompt=login` is a request. The provider's `auth_time` is the proof it was honoured. |
+| P6 | On return the console's layout finds the confirmed change and carries it out before the page is drawn, through one server action, then shows the page with a short line at the foot saying what was done. | The page opens already showing the change, so no view needs code to merge a late result. A second tab or a reload finds nothing left to run. |
+| P7 | A change that answers with something shown once (a new engine key, an invitation's link) hands it straight to the page in the same answer, in a sheet with Copy. It is never written down. | A secret kept even for a minute is one more place to lose it. |
+| P8 | Four changes are asked about once more instead of being carried out by themselves: refunding a payment, revoking every operator phone, resetting settings and resetting capabilities. Each can't be taken back and reaches past the one row it was pressed on. The sheet says "You've confirmed it's you" and repeats the question. | Minutes may have passed, and these are the ones where a surprise costs most. Everything else, including revoking one key, was already confirmed where it was pressed. |
+| P9 | Coming back without confirming returns the operator to their page, still signed in, with "You didn't confirm it was you, so nothing was changed." Coming back after five minutes says so and says to do it again, which then goes through because the sign-in is now new. Going back in the browser reloads the page as it was before the press. | Every way out ends on the same page with a true sentence, and none of them makes the change. |
+| P10 | The request to Keycloak is `prompt=login`, `max_age=0` and `login_hint` set to the signed-in person's email. | Keycloak then opens with the person already named and asks only for their password or passkey. |
+| P11 | The development sign-in has no page of its own, so a confirmation there comes straight back as the same person. | `MOCK_ONLY=1` demos and tests follow the same path, with nothing to type. |
+
+**What it costs.** One small table and its migration, one wrapper around each of the console's 33 changes,
+and one component around the console's pages. An operator who presses one of the four changes in P8 with an
+old sign-in presses twice. A change made this way reports with a general line at the foot of the page, where
+the form would have reported in its own place.
+
+**Not built, as decided.** No password field in the page, no popup window and no iframe. The instance never
+handles a password, and someone who signs in with Google or a passkey has none.
+

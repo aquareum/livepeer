@@ -97,4 +97,14 @@ describe("who an OIDC sign-in says signed in", () => {
     expect(new URL(await signIn.authorizationUrl({ ...base, method: "google" })).searchParams.get("kc_idp_hint")).toBe("google");
     expect(new URL(await signIn.authorizationUrl(base)).searchParams.has("kc_idp_hint")).toBe(false);
   });
+
+  it("asks for a new sign-in from the person already signed in, by name, when they confirm before a change", async () => {
+    provider(answer({}), answer({}));
+    const base = { redirectUri: "https://app.example.test/auth/callback", state: "s", codeVerifier: "v" };
+    const signIn = oidcProvider({ issuer: ISSUER, clientId: "web_test" });
+    const asked = new URL(await signIn.authorizationUrl({ ...base, fresh: true, confirming: "sam@example.test" })).searchParams;
+    expect([asked.get("prompt"), asked.get("max_age"), asked.get("login_hint")]).toEqual(["login", "0", "sam@example.test"]);
+    const plain = new URL(await signIn.authorizationUrl(base)).searchParams;
+    expect([plain.has("prompt"), plain.has("max_age"), plain.has("login_hint")]).toEqual([false, false, false]);
+  });
 });

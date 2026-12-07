@@ -12,6 +12,7 @@ import { instance } from "../instance";
 import { personInvitations } from "../invitations";
 import { instanceMedia } from "../media";
 import { operators } from "../operators";
+import { noteSignInTooOld } from "./change";
 import { configCapabilityStore } from "./settings";
 
 export async function pricing() {
@@ -57,7 +58,11 @@ export async function requireOperator(action?: OperatorAction): Promise<Operator
   const role = await operatorRoleOf(session);
   if (!session || !role) throw new Error("Operator role required");
   if (action && !operatorCan(role, action)) throw new OperatorRoleRefused();
-  if (action && !mayChange(session)) throw new Error(SIGN_IN_AGAIN);
+  if (action && !mayChange(session)) {
+    // Refused all the same. Saying so lets the console keep the change while its operator confirms (`change`).
+    noteSignInTooOld();
+    throw new Error(SIGN_IN_AGAIN);
+  }
   return { session, role };
 }
 

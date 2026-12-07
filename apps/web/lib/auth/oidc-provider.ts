@@ -82,7 +82,7 @@ export function oidcProvider(options: OidcOptions): AuthProvider {
 
   return {
     id: "oidc",
-    async authorizationUrl({ redirectUri, state, codeVerifier, method, email, fresh, theme }) {
+    async authorizationUrl({ redirectUri, state, codeVerifier, method, email, fresh, confirming, theme }) {
       const { authorization_endpoint } = await discover();
       const url = new URL(authorization_endpoint);
       url.search = new URLSearchParams({
@@ -95,7 +95,7 @@ export function oidcProvider(options: OidcOptions): AuthProvider {
         code_challenge_method: "S256",
         // Tell the provider what was picked, so it can skip its own chooser.
         ...(method ? { [options.methodParam ?? "connection"]: method } : {}),
-        ...(email ? { login_hint: email } : {}),
+        ...(email ?? confirming ? { login_hint: email ?? confirming } : {}),
         // A sign-in that must be new: the provider asks again even when it has a session for this browser.
         ...(fresh ? { prompt: "login", max_age: "0" } : {}),
         // The bundle's own sign-in pages read this and match the app (packages/identity). Others ignore it.

@@ -155,6 +155,13 @@
       "when": 1796571076782,
       "tag": "0021_browser_session_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796612322818,
+      "tag": "0022_paused_changes",
+      "breakpoints": true
     }
   ]
 }

@@ -21,15 +21,17 @@ function newcomer(email: string): Identity {
  * picked, the flow comes straight back signed in as a test user. The test operator signs in with the
  * operator method, or by giving the operator's own address to the email method, which is how the apps'
  * ordinary sign-in reaches an account that runs the instance. An address at `new.example.test` signs in as
- * a person with no account, which is how joining a closed instance is tried.
+ * a person with no account, which is how joining a closed instance is tried. Someone asked to confirm it is
+ * them comes straight back as themselves: there is nothing to type here, so that is all a confirmation is.
  */
 export const mockProvider: AuthProvider = {
   id: "mock",
-  async authorizationUrl({ redirectUri, state, method, email }) {
+  async authorizationUrl({ redirectUri, state, method, email, confirming }) {
     const url = new URL(redirectUri);
-    const address = email?.trim().toLowerCase() ?? "";
+    const address = (email ?? confirming)?.trim().toLowerCase() ?? "";
     const asOperator = method === "operator" || address === PEOPLE.operator.email;
-    url.searchParams.set("code", asOperator ? "operator" : method === "email" && address.endsWith(NEWCOMER_DOMAIN) ? `new:${address}` : "user");
+    const typed = method === "email" || (method === undefined && confirming !== undefined);
+    url.searchParams.set("code", asOperator ? "operator" : typed && address.endsWith(NEWCOMER_DOMAIN) ? `new:${address}` : "user");
     url.searchParams.set("state", state);
     return url.toString();
   },

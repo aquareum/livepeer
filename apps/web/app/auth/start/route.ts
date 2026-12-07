@@ -4,7 +4,7 @@ import { THEME_COOKIE } from "@livepeer/ui";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { seal } from "@/lib/auth/seal";
-import { FLOW_COOKIE, authProvider, sessionSecret, signInAtProvider } from "@/lib/auth/session";
+import { FLOW_COOKIE, SESSION_COOKIE, authProvider, readSessionValue, sessionSecret, signInAtProvider } from "@/lib/auth/session";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import type { SignInMethod } from "@/lib/auth/types";
 import { signInMethods } from "@/lib/auth/methods";
@@ -36,7 +36,12 @@ export async function GET(request: NextRequest) {
   // The development operator sign-in is for the console: on the web, or in the app when it asks for the console.
   const allowed = method === "operator" ? (await authProvider()).id === "mock" && (!native || forConsole) : method !== undefined && offered.includes(method);
   // No method, on an instance whose provider's own page is where one is picked: straight there.
-  const atProvider = !native && params.get("method") === null && (await signInAtProvider());
+  const fresh = params.get("fresh") === "1";
+  // Someone signed in who is asked to confirm it is them, as before a change in the console, is named to the
+  // provider, so its page asks only for their password or passkey.
+  const confirming = !native && fresh && params.get("method") === null ? await readSessionValue(request.cookies.get(SESSION_COOKIE)?.value) : null;
+  // The development sign-in has no page to pick on: a confirmation comes straight back as the same person.
+  const atProvider = !native && params.get("method") === null && ((await signInAtProvider()) || (confirming !== null && (await authProvider()).id === "mock"));
   if (!atProvider && (!method || !allowed)) {
     if (native) return native.fail("method");
     // No method, or one this instance doesn't offer: go to the sign-in screen to choose.
@@ -44,7 +49,7 @@ export async function GET(request: NextRequest) {
     const next = params.get("next");
     if (next) url.searchParams.set("next", next);
     // Someone asked to sign in again still is, once they have picked how.
-    if (params.get("fresh") === "1") url.searchParams.set("fresh", "1");
+    if (fresh) url.searchParams.set("fresh", "1");
     return NextResponse.redirect(url);
   }
   // The test sign-in answers only where the public can't reach (`testSignInRefused`).
@@ -59,7 +64,7 @@ export async function GET(request: NextRequest) {
   // The theme on the person's screen: the app's cookie, or what a native app says.
   const asked = params.get("theme") ?? request.cookies.get(THEME_COOKIE)?.value;
   const theme = asked === "light" || asked === "dark" ? asked : undefined;
-  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || params.get("fresh") === "1" ? { fresh: true } : {}), ...(theme ? { theme } : {}) });
+  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(theme ? { theme } : {}) });
   const response = NextResponse.redirect(new URL(target, origin));
   const next = safeNext(params.get("next"));
   const invitation = invitationIn(next);

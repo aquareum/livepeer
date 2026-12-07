@@ -1,17 +1,16 @@
-import { NewPhoneNotice, SignInAgainNotice } from "@livepeer/operator-console";
+import { NewPhoneNotice, PausedChange } from "@livepeer/operator-console";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Console, ConsoleLink } from "@/components/console";
 import { DevRoleSwitch } from "@/components/dev-role-switch";
-import { CHANGE_HOURS, mayChange, signInAgainPath } from "@/lib/auth/fresh";
 import { getSession } from "@/lib/auth/session";
 import { isDev } from "@/lib/env";
 import { brandOf, instance } from "@/lib/instance";
 import { operatorDevices } from "@/lib/operator-devices";
-import { dismissNewPhonesAction } from "@/lib/operator/actions";
+import { dismissNewPhonesAction, dropPausedChangeAction, finishPausedChangeAction } from "@/lib/operator/actions";
+import { pendingChange } from "@/lib/operator/change";
 import { operatorRoleOf } from "@/lib/operator/client";
 import { firstOwnerOpen } from "@/lib/operators/first-owner";
 import { SETUP_PATH } from "@/lib/operators/links";
@@ -38,14 +37,16 @@ export default async function OperatorLayout({ children }: { children: ReactNode
   const { announced, marked } = await operatorDevices().newPhones(session.userId);
   const marks: Record<string, string> = {};
   if (marked.length > 0) marks["/operator/system"] = marked.length === 1 ? "an operator phone was added in the last two days" : `${marked.length} operator phones were added in the last two days`;
-  // A viewer changes nothing, so is never asked. Anyone else is told before they try.
-  const signInAgain = role !== "viewer" && !mayChange(session) ? signInAgainPath((await headers()).get("x-pathname") || "/operator") : null;
+  // Nothing here says how old the sign-in is. A change asked for with one too old is kept while its operator
+  // confirms, and finished here when they return (`lib/operator/change.ts`).
+  const pending = await pendingChange(session.id);
   return (
     <>
       <Console brand={brandOf(config)} appAvailable={surfaces.app} developersAvailable={developerConsole(surfaces)} marks={marks} role={role} account={{ name: session.name, email: session.email }}>
-        {signInAgain ? <SignInAgainNotice href={signInAgain} hours={CHANGE_HOURS} /> : null}
-        <NewPhoneNotice phones={announced} dismiss={dismissNewPhonesAction.bind(null, announced.map((phone) => phone.id))} Link={ConsoleLink} />
-        {children}
+        <PausedChange pending={pending} finish={finishPausedChangeAction} drop={dropPausedChangeAction}>
+          <NewPhoneNotice phones={announced} dismiss={dismissNewPhonesAction.bind(null, announced.map((phone) => phone.id))} Link={ConsoleLink} />
+          {children}
+        </PausedChange>
       </Console>
       {isDev ? <DevRoleSwitch role={session.role} /> : null}
     </>
