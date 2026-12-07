@@ -535,11 +535,16 @@ the owner, with both switches on.
 - The cost console counted four chat jobs for the day, the three replies and the extraction, at 0.00048 US
   dollars wholesale together. An extraction costs a few hundredths of a cent. M10 stands.
 
+- A fourth message, in a new conversation, asked for a lighthouse at dusk "the way I'd want it for my film"
+  and named none of the tastes. The reply described a handheld shot in desaturated tones and natural light,
+  and the conversation showed "Used 2 memories". The browser recorded both as sent with that message and
+  stamped both as used.
+
 Not checked in this test.
 
-- A memory being used. No fourth message was sent, so the search and the "Used N memories" line have only run
-  on a mock instance.
-- The extraction's own share of the cost. The console gives the four jobs together.
+- The search choosing between memories. Both memories score 7 or more, so both go with every message whatever
+  the search finds. A browser with more memories than a message carries is still only tried on a mock instance.
+- The extraction's own share of the cost. The console gives the jobs together.
 
 Seen in passing.
 
