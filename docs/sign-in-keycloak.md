@@ -384,6 +384,14 @@ person is already someone. `confirmingAs` in `src/login/confirming.ts` decides w
 Keycloak hands the theme (the email field hidden and a known person), so the first sign-in page is unchanged.
 Run against the Compose bundle in dark, light and at 375 wide. Confirm carried out the paused change, and
 "Use another account" opened the ordinary sign-in page, where a different person signing in left the change
-unmade. A passkey or Google button on this page was not seen, since the local realm had neither. The page
-draws them from the same code as the sign-in page.
+unmade.
+
+**Someone who signs in with Google.** Checked afterwards on the same bundle, with a second realm standing in
+for Google and a person who had only ever signed in through it. The confirm page showed "Continue with
+Google" above the password field (`docs/screenshots/console-confirm-keycloak-google-light.jpg`). Pressing it
+went to the provider, which was handed `prompt=login` and asked for the password again, and the paused change
+was made on return. Two things are left. The password field is still drawn for a person who has no password,
+because Keycloak doesn't tell the theme whether they have one. And real Google was not tried. It may not ask
+again on `prompt=login`, in which case confirming with Google is one press. A passkey on this page was not
+seen either.
 
