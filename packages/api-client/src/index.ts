@@ -707,12 +707,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       think: async (history) => {
         const apps = chosen ?? (await onOffer());
         const can = canMake(apps);
-        // The model the person picked, or on Auto the first with a runner free.
+        // The model the person picked, or on Agent the first with a runner free.
         const offerings = (await listOfferingsLive(asking)).filter((offering) => offers(offering.app));
         // A job nobody can run fails before it starts, so it isn't sent.
         if (!hasLanguageModel(offerings)) throw new NotAvailable("chat", NO_CHAT);
         if (input.agent_model && !offerings.some((offering) => offering.app === input.agent_model)) {
-          throw new NotAvailable(input.agent_model, "That model isn't available right now, so nothing was made or charged. Pick another, or Auto.");
+          throw new NotAvailable(input.agent_model, "That model isn't available right now, so nothing was made or charged. Pick another, or Agent.");
         }
         const { app, model } = await languageModel(offerings, input.agent_model);
         // What the device remembers goes to the model with this message and nowhere else.

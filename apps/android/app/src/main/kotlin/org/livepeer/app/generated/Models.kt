@@ -375,7 +375,7 @@ data class UserMessage(
     @SerialName("text") val text: String,
     /** The character the message asked to put on screen, if any. */
     @SerialName("cast") val cast: CharacterCast? = null,
-    /** The language model the user picked to run the agent; `null` was Auto. */
+    /** The language model the user picked to run the agent; `null` was Agent, which picks for each request. */
     @SerialName("agent_model") val agentModel: String? = null,
     @SerialName("created_at") val createdAt: String,
 )

@@ -221,7 +221,7 @@ export interface UserMessage {
   text: string;
   /** The character the message asked to put on screen, if any. */
   cast: CharacterCast | null;
-  /** The language model the user picked to run the agent; `null` was Auto. */
+  /** The language model the user picked to run the agent; `null` was Agent, which picks for each request. */
   agent_model: string | null;
   created_at: string;
 }

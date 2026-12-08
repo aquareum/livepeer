@@ -391,7 +391,7 @@ struct UserMessage: Codable, Sendable, Hashable {
     var text: String
     /// The character the message asked to put on screen, if any.
     var cast: CharacterCast?
-    /// The language model the user picked to run the agent; `null` was Auto.
+    /// The language model the user picked to run the agent; `null` was Agent, which picks for each request.
     var agentModel: String?
     var createdAt: String
 

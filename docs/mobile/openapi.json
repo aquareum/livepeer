@@ -4778,7 +4778,7 @@
               "string",
               "null"
             ],
-            "description": "The language model the user picked to run the agent; `null` was Auto."
+            "description": "The language model the user picked to run the agent; `null` was Agent, which picks for each request."
           },
           "created_at": {
             "type": "string"

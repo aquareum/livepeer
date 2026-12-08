@@ -26,7 +26,7 @@ export interface ComposerValue {
    * to the agent. Not chosen here directly: capabilities are picked in the studio.
    */
   app: string | null;
-  /** The language model that runs the agent; `null` is Auto. */
+  /** The language model that runs the agent; `null` is Agent. */
   model: string | null;
   aspect: Aspect;
   durationSeconds: number;

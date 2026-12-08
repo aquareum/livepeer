@@ -52,7 +52,7 @@ const NAMED_MODEL = /(^|\/)chat\/([^/]+)$/;
 /**
  * The language models on offer, from discovery and what each app's runners say. An app is named
  * by its runners' model, or failing that by the model in its name; a plain app whose model is
- * unknown is left out (Auto still uses it).
+ * unknown is left out (Agent still uses it).
  */
 export function agentModelsFrom(offerings: ReadonlyArray<Offering>, models: ReadonlyArray<AppModel>): AgentModel[] {
   const byApp = new Map(models.map((model) => [model.app, model]));
