@@ -13,9 +13,20 @@ const { engineCredentials } = await import("./index");
 afterEach(() => {
   sells.value = null;
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("a person's engine credential", () => {
+  it("limits the direct key to the configured demo subject", async () => {
+    vi.stubEnv("DEMO_BUILDER_SUBJECT", "demo");
+    vi.stubEnv("DEMO_BUILDER_API_KEY", "test-key");
+    sells.value = { tokens: { tokenFor: async (id) => `rt_${id}`, forget: () => {} } };
+    const credentials = await engineCredentials();
+    expect(await credentials.tokenFor("demo")).toBe("test-key");
+    expect(await credentials.tokenFor("other")).toBe("rt_other");
+    vi.stubEnv("DEMO_BUILDER_API_KEY", "");
+    await expect(credentials.tokenFor("demo")).rejects.toThrow("Demo builder credential is missing");
+  });
   it("is their kept builder key on an instance that doesn't sell through PymtHouse", async () => {
     const credentials = await engineCredentials();
     await credentials.prepare({ userId: "usr_1" });

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { builderKeyFor, forgetBuilderKey, keptBuilderKey } from "../builder-keys";
+import { env } from "../env";
 import { pymthouse } from "../payments/pymthouse";
 
 /**
@@ -46,6 +47,13 @@ export async function engineCredentials(): Promise<EngineCredentials> {
         }
       },
       async tokenFor(userId) {
+        // Scope the direct builder credential to the designated demo subject.
+        // Both the allowance read and paid engine requests use this resolver.
+        if (userId === env("DEMO_BUILDER_SUBJECT")) {
+          const key = env("DEMO_BUILDER_API_KEY");
+          if (!key) throw new Error("Demo builder credential is missing");
+          return key;
+        }
         try {
           return await sells.tokens.tokenFor(userId);
         } catch (error) {
