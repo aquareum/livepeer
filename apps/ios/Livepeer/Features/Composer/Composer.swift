@@ -11,7 +11,7 @@ struct Draft: Equatable {
     var attachments: [MediaItem] = []
     /// A character to put on screen, starting from their portrait.
     var cast: CharacterCast?
-    /// The language model that runs the agent; nil is Auto.
+    /// The language model that runs the agent; nil is Agent.
     var model: String?
 
     var isVideo: Bool { app?.contains("video") == true && app?.hasPrefix("live") == false }
@@ -192,7 +192,7 @@ struct Composer: View {
     private func modelMenu(named: Bool) -> some View {
         Menu {
             Picker("Model", selection: $draft.model) {
-                Text("Auto").tag(String?.none)
+                Text("Agent").tag(String?.none)
                 ForEach(choices.models, id: \.app) { entry in
                     Button {} label: {
                         Text(entry.name)
@@ -209,7 +209,7 @@ struct Composer: View {
                     .frame(width: 20 * iconScale, height: 20 * iconScale)
                     .accessibilityHidden(true)
                 if named {
-                    Text(chosenModel?.name ?? "Auto").text(.caption, weight: .medium).lineLimit(1).fixedSize()
+                    Text(chosenModel?.name ?? "Agent").text(.caption, weight: .medium).lineLimit(1).fixedSize()
                 }
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }
@@ -218,7 +218,7 @@ struct Composer: View {
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("Model, \(chosenModel?.name ?? "Auto")")
+        .accessibilityLabel("Model, \(chosenModel?.name ?? "Agent")")
     }
 
     /// What has been added, each removable: who is cast and what is attached.

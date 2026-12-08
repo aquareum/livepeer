@@ -100,7 +100,7 @@ data class Draft(
     val attachments: List<MediaItem> = emptyList(),
     /** A character to put on screen, starting from their portrait. */
     val cast: CharacterCast? = null,
-    /** The language model that runs the agent; null is Auto. */
+    /** The language model that runs the agent; null is Agent. */
     val model: String? = null,
 ) {
     val isVideo: Boolean get() = app?.contains("video") == true && app?.startsWith("live") == false
@@ -254,7 +254,7 @@ private fun Tool(icon: ImageVector, label: String, scale: Float, on: Boolean, on
 private fun ModelMenu(draft: Draft, choices: ComposerChoices, chosen: AgentModelEntry?, scale: Float, onDraft: (Draft) -> Unit, modifier: Modifier) {
     val palette = LocalPalette.current
     var open by remember { mutableStateOf(false) }
-    val name = chosen?.name ?: "Auto"
+    val name = chosen?.name ?: "Agent"
     val tint = if (chosen != null) palette.foreground else palette.mutedForeground
     Box(modifier) {
         Row(
@@ -268,7 +268,7 @@ private fun ModelMenu(draft: Draft, choices: ComposerChoices, chosen: AgentModel
             Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = palette.popover) {
-            ModelItem("Auto", "Picks a model for each request", draft.model == null) { open = false; onDraft(draft.copy(model = null)) }
+            ModelItem("Agent", "Picks a model for each request", draft.model == null) { open = false; onDraft(draft.copy(model = null)) }
             for (entry in choices.models) {
                 ModelItem(entry.name, if (entry.busy) "Busy · ${entry.description}" else entry.description, chosen?.app == entry.app) { open = false; onDraft(draft.copy(model = entry.app)) }
             }

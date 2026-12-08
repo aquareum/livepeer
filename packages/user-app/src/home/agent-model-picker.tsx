@@ -10,7 +10,7 @@ import { MenuPicker } from "./offering-picker";
 export interface AgentModelPickerProps {
   /** The language models on offer (`listAgentModels`). */
   models: ReadonlyArray<AgentModel>;
-  /** The language model that runs the agent; `null` is Auto. */
+  /** The language model that runs the agent; `null` is Agent, which picks for each request. */
   value: string | null;
   onValueChange: (model: string | null) => void;
 }
@@ -23,7 +23,7 @@ export interface AgentModelPickerProps {
  */
 export function AgentModelPicker({ models, value, onValueChange }: AgentModelPickerProps) {
   const entries = useMemo(() => agentModelEntries(models), [models]);
-  // With one model or none, Auto is the only real choice, so there is nothing to pick, and a model
+  // With one model or none, Agent is the only real choice, so there is nothing to pick, and a model
   // carried over from an earlier message must not ride along unseen.
   const choosing = entries.length >= 2;
   useEffect(() => {
@@ -35,7 +35,7 @@ export function AgentModelPicker({ models, value, onValueChange }: AgentModelPic
       entries={entries}
       value={value}
       onValueChange={onValueChange}
-      auto={{ description: "Picks a model for each request" }}
+      auto={{ label: "Agent", description: "Picks a model for each request" }}
       icon={<Bot className="size-4" aria-hidden />}
       side="top"
     />
