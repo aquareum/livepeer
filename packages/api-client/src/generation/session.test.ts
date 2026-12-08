@@ -53,6 +53,8 @@ describe("what a session is sent", () => {
     // Ray is only ever asked for five seconds: ten would outlast the session.
     expect(sessionRequest("storyboard/fal-ray-32-t2v", { ...picture, kind: "video", app: "storyboard/fal-ray-32-t2v", aspect: "9:16", duration_seconds: 10, resolution: "1080p" })).toEqual({ model_id: "luma/agent/ray/v3.2/text-to-video", prompt: picture.prompt, aspect_ratio: "9:16", duration: "5s", resolution: "1080p" });
     expect(sessionRequest(VIDEO, { ...picture, kind: "video", app: VIDEO, duration_seconds: 60 })).toMatchObject({ duration: 15 });
+    // Wan makes one length, at no more than 720p, whatever is asked.
+    expect(sessionRequest("storyboard/fal-wan-22-5b-t2v", { ...picture, kind: "video", app: "storyboard/fal-wan-22-5b-t2v", aspect: "9:16", duration_seconds: 10, resolution: "1080p" })).toEqual({ model_id: "fal-ai/wan/v2.2-5b/text-to-video", prompt: picture.prompt, aspect_ratio: "9:16", resolution: "720p", num_frames: 81, frames_per_second: 16, num_interpolated_frames: 1 });
   });
 
   it("is nothing for an app this instance hasn't confirmed", () => {

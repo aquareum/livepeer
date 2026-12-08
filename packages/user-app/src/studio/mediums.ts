@@ -1,5 +1,5 @@
 import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium } from "@livepeer/api-client/types";
-import { capabilityOf, isSessionApp } from "@livepeer/config/session-apps";
+import { capabilityOf, isSessionApp, studioRank } from "@livepeer/config/session-apps";
 import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
 
 export type Medium = MediaKind;
@@ -250,10 +250,13 @@ export function inputsFrom(generation: Generation, slots: ReadonlyArray<SlotSpec
 
 /**
  * What a mode can run: single requests, and the session endpoints this app knows how to ask, each of which
- * stands in for a capability (`SESSION_APPS`).
+ * stands in for a capability (`SESSION_APPS`). Session endpoints come first, in the studio's order, so a new
+ * draft starts on the first of them; the rest keep the network's order.
  */
 export function offeringsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): Offering[] {
-  return offerings.filter((offering) => (offering.modes.includes("single-shot") || isSessionApp(offering.app)) && mode.apps.test(capabilityOf(offering.app)));
+  return offerings
+    .filter((offering) => (offering.modes.includes("single-shot") || isSessionApp(offering.app)) && mode.apps.test(capabilityOf(offering.app)))
+    .sort((a, b) => (studioRank(a.app) === studioRank(b.app) ? 0 : studioRank(a.app) < studioRank(b.app) ? -1 : 1));
 }
 
 /** A mode's key across mediums, as `video:text`. */

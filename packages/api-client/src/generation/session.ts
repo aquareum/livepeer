@@ -40,6 +40,12 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     // Its lengths are 5 and 10 seconds. Five took 56 seconds of a session's 70, so ten is never asked for.
     input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: "5s", ...(request.resolution ? { resolution: request.resolution } : {}) }),
   },
+  "storyboard/fal-wan-22-5b-t2v": {
+    model: "fal-ai/wan/v2.2-5b/text-to-video",
+    // One length and at most 720p. 81 frames made at 16 a second, with one drawn between each pair, play for
+    // 5 seconds at 32. Its default 81 frames at 24 a second came back 19 seconds after it was asked, as 3 seconds.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, resolution: "720p", num_frames: 81, frames_per_second: 16, num_interpolated_frames: 1 }),
+  },
 };
 
 const KIND: Record<(typeof SESSION_APPS)[SessionApp]["serves"], MediaKind> = { "text-to-image": "image", "text-to-video": "video" };

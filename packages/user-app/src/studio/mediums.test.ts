@@ -1,7 +1,7 @@
 import type { Offering } from "@livepeer/api-client/types";
 import { describe, expect, it } from "vitest";
 
-import { MEDIUMS, describeStudio, shortfallWords, startingFrame, studioModes, withdrawnModes } from "./mediums";
+import { MEDIUMS, describeStudio, offeringsFor, shortfallWords, startingFrame, studioModes, withdrawnModes } from "./mediums";
 
 const offering = (app: string): Offering => ({ app, modes: ["single-shot"] }) as unknown as Offering;
 const network = ["text-to-video", "image-to-video", "text-to-image", "image-edit", "music"].map(offering);
@@ -34,6 +34,19 @@ describe("the studio an instance offers", () => {
     // From words alone: nothing on offer starts from a frame, so the mode shows no slots.
     expect(studio.find((medium) => medium.kind === "video")?.modes.find((mode) => mode.value === "frames")).toMatchObject({ app: "storyboard/fal-grok-imagine-lite-t2v", available: true, inputs: [], input_app: null });
     expect(studio.find((medium) => medium.kind === "video")?.modes.find((mode) => mode.value === "edit")).toMatchObject({ available: false });
+  });
+
+  it("lists session endpoints first, Wan 2.2 leading, then the rest in the network's order", () => {
+    const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
+    const listed = [offering("text-to-video"), ...["storyboard/fal-grok-imagine-lite-t2v", "storyboard/fal-grok-imagine-video-t2v", "storyboard/fal-ray-32-t2v", "storyboard/fal-wan-22-5b-t2v"].map(session)];
+    const frames = MEDIUMS.video.modes.find((mode) => mode.value === "frames")!;
+    expect(offeringsFor(frames, listed).map((entry) => entry.app)).toEqual([
+      "storyboard/fal-wan-22-5b-t2v",
+      "storyboard/fal-ray-32-t2v",
+      "storyboard/fal-grok-imagine-video-t2v",
+      "storyboard/fal-grok-imagine-lite-t2v",
+      "text-to-video",
+    ]);
   });
 
   it("drops a medium with every mode withdrawn", () => {

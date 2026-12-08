@@ -658,6 +658,15 @@ What a generation that failed is called is not known, so any other state is read
   now listed first and is what the chat agent uses, at twice Grok Imagine's price and with about 14 seconds
   to spare in its one measured session. A run that takes longer than the session lasts is charged and makes
   nothing. A video asked for in chat is 5 seconds whatever length was asked, since that is all Ray is sent.
+- **Wan 2.2 first in the studio (8 December 2026).** Ray failed on 7 and 8 December with the network paid
+  and nothing made, so two cheaper models were tried in one paid session each. Wan 2.2 5B
+  (`storyboard/fal-wan-22-5b-t2v`, listed $0.15, `fal-ai/wan/v2.2-5b/text-to-video`) answered 19 seconds
+  after it was asked, with a 3 second clip at its default 81 frames at 24 a second. MiniMax Hailuo h3
+  (`storyboard/fal-minimax-h3-t2v`, $0.06, `minimax/h3/text-to-video`, 768p, 5 seconds) was still running
+  when its session ended about 60 seconds after it was asked, and is not wired. Wan is sent 81 frames at 16 a
+  second with one drawn between each pair, which plays for 5 seconds at 32; that setting has not yet been run
+  in a paid session. The owner keeps Ray first for the agent and the Developers sample, and wants Wan first in
+  the studio, so the studio lists session models in its own order (`studioRank`): Wan, then the agent's order.
 - **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
   agent does not ask before a video, since it spends nothing.
 
