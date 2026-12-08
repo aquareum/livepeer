@@ -1,6 +1,8 @@
 import "server-only";
 
 import { createApiClient, mockProvider, type AccountSummary, type Accounts, type ApiClient } from "@livepeer/api-client";
+import { appModel, appProfile } from "@livepeer/api-client";
+import { listRunnerMetadata } from "@livepeer/api-client/live/engine";
 import { after } from "next/server";
 import { cache } from "react";
 import { isCapabilityEnabled } from "@livepeer/config";
@@ -65,6 +67,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
   const mockOnly = env("MOCK_ONLY");
   const conversations = conversationStore();
   const generations = generationStore();
+  const runners = url && engineToken ? (app: string) =>
+    listRunnerMetadata({ url, token: engineToken }, app).catch(() => []) : null;
   return createApiClient({
     ...(url ? { engine: { url } } : {}),
     ...(engineToken ? { engineToken } : {}),
@@ -74,8 +78,10 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     // Kept in the instance's database; for an hour after the last message unless the operator keeps chats.
     ...(conversations ? { conversations } : {}),
     keepConversations: config.privacy?.retainChats ?? false,
-    describeApps: async (apps) => (await describeApps(apps)).data,
-    describeProfile,
+    describeApps: async (apps) => runners
+      ? (await Promise.all(apps.map(async app => appModel(app, await runners(app))))).flatMap(model => model ?? [])
+      : (await describeApps(apps)).data,
+    describeProfile: runners ? async app => appProfile(app, await runners(app)) : describeProfile,
     ...(generations ? { generations } : {}),
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     ...(scope === "offered" ? { offers: (app: string) => isCapabilityEnabled(app, config.capabilities) } : {}),

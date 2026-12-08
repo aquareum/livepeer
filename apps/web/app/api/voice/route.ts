@@ -68,6 +68,14 @@ export async function POST(request: Request) {
     const thread = input.conversationId;
     if (thread !== undefined) {
       if (typeof thread !== "string" || typeof input.turnId !== "string" || !uuid.test(input.turnId)) return error("Invalid conversation", 400);
+      const utterance = history.at(-1)!.content.trim();
+      const imageRequest = /^(?:(?:can|could|would) you |please )?(?:please )?(?:draw|sketch|paint)\b|^(?:(?:can|could|would) you |please )?(?:please )?(?:make|create|generate|render) (?:me )?(?:an? |the )?(?:image|photo|illustration|picture|portrait)\b/i;
+      if (imageRequest.test(utterance)) {
+        if (!(await client.getConversation(thread)).data) return error("Conversation unavailable", 404);
+        const result = await client.sendMessage(thread, { text: utterance, app: "text-to-image", aspect: "1:1", duration_seconds: 5 });
+        if (!result.data) return error("Could not submit the image request", 503);
+        return Response.json({ answer: "I’ve sent your image request to the chat.", conversation: result.data }, { headers: { "Cache-Control": "no-store" } });
+      }
       await client.saveVoiceLine(thread, { id: input.turnId, role: "user", text: history.at(-1)!.content, created_at: new Date().toISOString() });
     }
     const [network, starters] = await Promise.all([

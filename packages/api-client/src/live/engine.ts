@@ -31,6 +31,10 @@ async function get<T>(config: EngineConfig, path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+export function listRunnerMetadata(config: EngineConfig, app: string) {
+  return get<import("../operator/types").Runner[]>(config, `/v1/runners?app=${encodeURIComponent(app)}`);
+}
+
 /** The part of the engine's `JobRequest` this app sends. The engine refuses fields it doesn't know. */
 export interface JobRequestBody {
   app: string;

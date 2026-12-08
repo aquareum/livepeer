@@ -22,6 +22,7 @@ function conversationalVoice(voices: SpeechSynthesisVoice[]) {
 export interface VoiceThread {
   id: string;
   history: { role: "user" | "assistant"; content: string }[];
+  replace(conversation: import("@livepeer/api-client/types").Conversation): void;
   append(id: string, role: "user" | "agent", text: string): void;
 }
 
@@ -117,11 +118,12 @@ export function VoiceButton({ signIn, thread }: { signIn?: (() => void) | undefi
             const reply = await request({ action: "turn", ticket, conversationId: thread.id, turnId, messages: history.slice(-16) });
             if (closed || turn !== generation) return;
             if (!reply.ok) throw new Error("Could not get a voice reply.");
-            const { answer } = await reply.json();
+            const { answer, conversation } = await reply.json();
             if (closed || turn !== generation) return;
             if (typeof answer !== "string" || !answer.trim()) throw new Error("Empty voice reply.");
             history.push({ role: "assistant", content: answer });
-            thread.append(turnId + "-reply", "agent", answer);
+            if (conversation) thread.replace(conversation);
+            else thread.append(turnId + "-reply", "agent", answer);
             setStatus("Speaking…");
             speaking = new SpeechSynthesisUtterance(answer);
             speaking.voice = conversationalVoice(window.speechSynthesis.getVoices());

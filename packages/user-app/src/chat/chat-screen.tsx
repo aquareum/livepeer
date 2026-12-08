@@ -201,6 +201,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
         <Composer voiceThread={{
           id: conversation.id,
           history: conversation.messages.filter(m => m.text).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.text! })),
+          replace: setConversation,
           append: (id, role, text) => setConversation(current => {
             if (current.messages.some(m => m.id === id)) return current;
             const created_at = new Date().toISOString();
