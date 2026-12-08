@@ -667,6 +667,10 @@ What a generation that failed is called is not known, so any other state is read
   second with one drawn between each pair, which plays for 5 seconds at 32; that setting has not yet been run
   in a paid session. The owner keeps Ray first for the agent and the Developers sample, and wants Wan first in
   the studio, so the studio lists session models in its own order (`studioRank`): Wan, then the agent's order.
+- **Luma Ray first in the studio again (8 December 2026).** The owner wants Ray to be the first model in
+  both chat and the studio, so the studio no longer keeps its own order. Its picker lists session models in
+  the order of `SESSION_APPS`, the same order the agent uses: Luma Ray 3.2, Wan 2.2, Grok Imagine, Grok
+  Imagine Lite. A new video draft starts on Ray.
 - **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
   agent does not ask before a video, since it spends nothing.
 

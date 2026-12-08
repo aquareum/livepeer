@@ -36,13 +36,13 @@ describe("the studio an instance offers", () => {
     expect(studio.find((medium) => medium.kind === "video")?.modes.find((mode) => mode.value === "edit")).toMatchObject({ available: false });
   });
 
-  it("lists session endpoints first, Wan 2.2 leading, then the rest in the network's order", () => {
+  it("lists session endpoints first, Luma Ray leading as in chat, then the rest in the network's order", () => {
     const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
     const listed = [offering("text-to-video"), ...["storyboard/fal-grok-imagine-lite-t2v", "storyboard/fal-grok-imagine-video-t2v", "storyboard/fal-ray-32-t2v", "storyboard/fal-wan-22-5b-t2v"].map(session)];
     const frames = MEDIUMS.video.modes.find((mode) => mode.value === "frames")!;
     expect(offeringsFor(frames, listed).map((entry) => entry.app)).toEqual([
-      "storyboard/fal-wan-22-5b-t2v",
       "storyboard/fal-ray-32-t2v",
+      "storyboard/fal-wan-22-5b-t2v",
       "storyboard/fal-grok-imagine-video-t2v",
       "storyboard/fal-grok-imagine-lite-t2v",
       "text-to-video",

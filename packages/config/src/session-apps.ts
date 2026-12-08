@@ -21,17 +21,10 @@ export const isSessionApp = (app: string): app is SessionApp => Object.hasOwn(SE
 export const capabilityOf = (app: string): string => (isSessionApp(app) ? SESSION_APPS[app].serves : app);
 
 /**
- * The session apps the studio's picker lists ahead of the rest, the first being the one a new draft starts on.
- * Wan 2.2 is the quickest to answer, so the studio starts there, while the agent keeps the order above.
+ * Where an app sits in the studio's picker: session apps first, in the order above, so a new draft starts on
+ * the model the chat agent uses; then the rest.
  */
-const STUDIO_FIRST: readonly SessionApp[] = ["storyboard/fal-wan-22-5b-t2v"];
-
-/** Where an app sits in the studio's picker: session apps first, those in `STUDIO_FIRST` leading, then the rest. */
-export const studioRank = (app: string): number => {
-  if (!isSessionApp(app)) return Number.POSITIVE_INFINITY;
-  const first = STUDIO_FIRST.indexOf(app);
-  return first >= 0 ? first : STUDIO_FIRST.length + Object.keys(SESSION_APPS).indexOf(app);
-};
+export const studioRank = (app: string): number => (isSessionApp(app) ? Object.keys(SESSION_APPS).indexOf(app) : Number.POSITIVE_INFINITY);
 
 /** The session apps that stand in for a capability, in the order they are listed. */
 export const sessionAppsServing = (capability: string): SessionApp[] => (Object.keys(SESSION_APPS) as SessionApp[]).filter((app) => SESSION_APPS[app].serves === capability);
