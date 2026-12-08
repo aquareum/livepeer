@@ -52,7 +52,7 @@ export async function engineCredentials(): Promise<EngineCredentials> {
         if (userId === env("DEMO_BUILDER_SUBJECT")) {
           const key = env("DEMO_BUILDER_API_KEY");
           if (!key) throw new Error("Demo builder credential is missing");
-          return key;
+          return (await sells.client.mintRouterToken(userId, key)).token;
         }
         try {
           return await sells.tokens.tokenFor(userId);
