@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionAppsServing } from "@livepeer/config/session-apps";
 import { Button, Card, RollingNumber } from "@livepeer/ui";
 import { KeyRound } from "lucide-react";
 
@@ -8,6 +9,13 @@ import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
 import { CodeBlock } from "./code-block";
 import type { DeveloperSurfaces } from "./developers-layout";
+
+/**
+ * The model the sample asks for a video with: the first that stands in for text-to-video, which is the one the
+ * chat agent uses too. The capability itself has no runner whose way of being asked for a video is known, so a
+ * request naming it is refused (docs/generation.md, section 17).
+ */
+const SAMPLE_VIDEO_APP = sessionAppsServing("text-to-video")[0] ?? "text-to-video";
 
 /** What a visitor to an instance with no app can do before they have an account. */
 export function OverviewActions({ signInHref }: { signInHref: string }) {
@@ -56,7 +64,7 @@ export function DevelopersOverview({ origin, instanceName, surfaces, signedIn = 
                 <CodeBlock
                   className="mt-3"
                   label="Create a generation"
-                  code={`curl ${origin}/api/v1/generations \\\n  -H "Authorization: Bearer $API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"kind":"video","app":"text-to-video","prompt":"A slow push along a harbour at first light","aspect":"16:9","duration_seconds":5,"resolution":"720p"}'`}
+                  code={`curl ${origin}/api/v1/generations \\\n  -H "Authorization: Bearer $API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"kind":"video","app":"${SAMPLE_VIDEO_APP}","prompt":"A slow push along a harbour at first light","aspect":"16:9","duration_seconds":5,"resolution":"720p"}'`}
                 />
               </li>
             </>
