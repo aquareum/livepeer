@@ -120,6 +120,21 @@ interface ChatCompletion {
 
 /** One answer from a language app, through its OpenAI-style chat endpoint. Paid, like any job. */
 export async function chatLive(config: EngineConfig, request: ChatRequest): Promise<string> {
+  // PymtHouse's OpenAI gateway maps the low profile to the advertised Qwen offering
+  // and settles the job against this user's router token.
+  if (new URL(config.url).origin === "https://router.pymthouse.com" && request.app === "blueclaw/chat/qwen4-35b-a3b") {
+    if (!config.token) throw new EngineError(401, "Sign in to run a chat job");
+    const response = await fetch(new URL("/v1/chat/completions", config.url), {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(60000),
+      headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "Qwen4-35B-A3B-low", messages: request.messages, max_tokens: request.max_tokens, stream: false }),
+    });
+    if (!response.ok) throw new EngineError(response.status, "The PymtHouse chat job failed", await problemCode(response));
+    const answer: ChatCompletion = await response.json();
+    return answer.choices?.[0]?.message?.content ?? "";
+  }
   const completion = await runJobLive<ChatCompletion>(config, {
     app: request.app,
     path: "/v1/chat/completions",
