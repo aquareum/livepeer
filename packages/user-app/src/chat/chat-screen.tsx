@@ -198,7 +198,18 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
             {error}
           </p>
         ) : null}
-        <Composer value={value} onChange={setValue} onSubmit={submit} offerings={offerings} agentModels={agentModels} chatUnavailable={chatUnavailable} placeholder="Ask for a change, or describe the next shot…" compact loadLibrary={loadLibrary} upload={upload} {...(loadCharacters ? { loadCharacters } : {})} />
+        <Composer voiceThread={{
+          id: conversation.id,
+          history: conversation.messages.filter(m => m.text).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.text! })),
+          append: (id, role, text) => setConversation(current => {
+            if (current.messages.some(m => m.id === id)) return current;
+            const created_at = new Date().toISOString();
+            const message = role === "user"
+              ? { id, role, text, created_at, cast: null, agent_model: null } as const
+              : { id, role, text, created_at, state: "done" as const, steps: [], generation_ids: [], analysis: null, elapsed_ms: 0 };
+            return { ...current, updated_at: created_at, messages: [...current.messages, message] };
+          }),
+        }} value={value} onChange={setValue} onSubmit={submit} offerings={offerings} agentModels={agentModels} chatUnavailable={chatUnavailable} placeholder="Ask for a change, or describe the next shot…" compact loadLibrary={loadLibrary} upload={upload} {...(loadCharacters ? { loadCharacters } : {})} />
       </div>
     </div>
   );

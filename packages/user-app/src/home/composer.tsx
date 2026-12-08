@@ -10,7 +10,7 @@ import { CharacterPortrait } from "../characters/character-portrait";
 import { MediaStill } from "../media/media-still";
 
 import { isVideoApp } from "../lib/offering";
-import { VoiceButton } from "./voice-button";
+import { VoiceButton, type VoiceThread } from "./voice-button";
 import { AgentModelPicker } from "./agent-model-picker";
 
 export type Aspect = "16:9" | "9:16" | "1:1";
@@ -33,6 +33,7 @@ export interface ComposerValue {
 }
 
 export interface ComposerProps {
+  voiceThread?: VoiceThread;
   value: ComposerValue;
   onChange: (value: ComposerValue) => void;
   onSubmit: (value: ComposerValue) => void | Promise<void>;
@@ -102,6 +103,7 @@ export function Composer({
   onSubmit,
   offerings,
   agentModels,
+  voiceThread,
   textareaRef,
   placeholder = "A slow push along a harbour at first light…",
   compact = false,
@@ -310,7 +312,7 @@ export function Composer({
           ) : null}
         </AnimatePresence>
         <div className="ml-auto flex items-center gap-1">
-          <VoiceButton signIn={guest?.signIn} />
+          <VoiceButton thread={voiceThread} signIn={guest?.signIn} />
           <button
             type="submit"
             aria-label="Send"

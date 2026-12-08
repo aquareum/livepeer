@@ -667,6 +667,26 @@ async function owned(scope: ConversationScope, conversationId: string): Promise<
 }
 
 /** `uploads` are the files the person attached from their own library, which the instance keeps, not this mock. */
+export async function startVoiceChat(scope: ConversationScope): Promise<Conversation> {
+  const record = fromHistory(id("cnv"), scope.owner, []);
+  record.title = "Voice chat";
+  await scope.store.put(record);
+  return snapshot(record);
+}
+
+export async function saveVoiceLine(scope: ConversationScope, conversationId: string, line: HistoryEntry, after?: string): Promise<void> {
+  if (!(await owned(scope, conversationId))) throw new Error("Conversation unavailable");
+  await scope.store.update(conversationId, record => {
+    if (record.messages.some(message => message.id === line.id)) return;
+    const parsed = fromHistory(conversationId, record.owner, [line]);
+    if (!record.messages.length && line.role === "user") record.title = titleFor(line.text);
+    const previous = after ? record.messages.findIndex(message => message.id === after) : -1;
+    record.messages.splice(previous < 0 ? record.messages.length : previous + 1, 0, ...parsed.messages);
+    Object.assign(record.turns, parsed.turns);
+    record.updatedAt = Date.now();
+  });
+}
+
 export async function createStoredConversation(scope: ConversationScope, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, animate: true, watch: true } }): Promise<Conversation> {
   const record: ConversationRecord = { id: id("cnv"), title: titleFor(input.text), updatedAt: Date.now(), owner: scope.owner, messages: [], turns: {}, asked: null };
   append(scope.store, record, input, uploads, agent);
