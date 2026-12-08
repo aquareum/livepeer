@@ -576,8 +576,13 @@ What a generation that failed is called is not known, so any other state is read
 
 - The engine records the session and its charge, and not the request that follows. A generation that fails
   after the session opened was paid for, and is given back as any other (G7).
-- A session nobody asks about makes nothing. A person who starts one and closes the page at once has paid for
-  it. The next read of their generations sends the request, if the session is still there.
+- A session's time runs from when it opens, and is paid for. Until 8 December 2026 its model was asked only
+  when someone read the generation, so a person who closed the page paid for nothing, and chat, which shows
+  the tile only once the agent's turn is over, asked late. Luma Ray needs about 55 of a session's 70 seconds,
+  and every Ray video started from chat ran out of time and was charged. Now the server moves a new session on
+  by itself from the moment its job starts, asking about it every second for three minutes
+  (`createLiveGenerations`, `background`), so the model is asked at once whoever started it and whether or
+  not anyone is reading. Reads and the generation round carry on after that, as before.
 - The instance's server calls an address a runner gave it. Only `https` addresses on a named host are called.
 
 ### Slices

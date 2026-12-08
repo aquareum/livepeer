@@ -624,6 +624,38 @@ describe("a picture the agent makes", () => {
   });
 });
 
+describe("a session, from the moment it opens", () => {
+  const RAY = "storyboard/fal-ray-32-t2v";
+  const video: GenerationRequest = { kind: "video", app: RAY, prompt: "A praying mantis on a Vespa on Mars", aspect: "16:9", duration_seconds: 5, resolution: "720p" };
+
+  it("is moved on by the server, so its model is asked with nobody reading", async () => {
+    const made = setup();
+    made.state.sessions = [RAY];
+    made.state.result = JSON.stringify({ app_url: "https://abc.orch.example", control_url: "https://api.orch.example/apps/r-1/session/session_1" });
+    let model = "running";
+    made.state.override = (method, path) => (method === "POST" && path === "/generate" ? { status: 202, body: { state: model } } : null);
+    const work: Array<Promise<void>> = [];
+    const api = made.client({ describeProfile: async (app) => knownProfile(app, []), background: (job) => void work.push(job) });
+
+    const { data } = await api.createGeneration(video);
+    expect(work).toHaveLength(1);
+    made.finish("job-1", succeeded);
+    await vi.waitFor(() => expect(made.asked).toContain("POST /generate"), { timeout: 5000 });
+
+    // It goes on until the session ends, then stops by itself.
+    model = "failed";
+    await work[0];
+    expect((await made.generations.get(data.id))?.state).toBe("failed");
+  });
+
+  it("is the only kind the server moves on: an ordinary job waits to be read", async () => {
+    const made = setup();
+    const work: Array<Promise<void>> = [];
+    await made.client({ background: (job) => void work.push(job) }).createGeneration(request);
+    expect(work).toEqual([]);
+  });
+});
+
 describe("what the agent makes with a session model", () => {
   const FLUX = "storyboard/fal-flux-schnell";
   const GROK = "storyboard/fal-grok-imagine-lite-t2v";

@@ -341,7 +341,7 @@ export interface ApiClientOptions {
    * Server-side only. Without it nothing paid is sent and the agent is the mock one.
    */
   builderKey?: string;
-  /** Keeps the host alive for work that finishes after a call has answered, such as the agent's decision. */
+  /** Keeps the host alive for work that finishes after a call has answered: the agent's decision, and a new session moved on by the server. */
   background?: (work: Promise<void>) => void;
   /** Where conversations are kept. The instance passes its database; without one they are kept in memory. */
   conversations?: ConversationStore;
@@ -631,6 +631,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           offerings: () => listOfferingsLive(engine),
           pricing,
           artworkFor,
+          ...(options.background ? { background: options.background } : {}),
         })
       : null;
   const live = options.builderKey && mediaAccount ? network : null;
