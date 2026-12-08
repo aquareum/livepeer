@@ -50,6 +50,9 @@ export async function engineCredentials(): Promise<EngineCredentials> {
         // Scope the direct builder credential to the designated demo subject.
         // Both the allowance read and paid engine requests use this resolver.
         if (userId === env("DEMO_BUILDER_SUBJECT")) {
+          if (env("DEMO_BUILDER_USE_OWNER") === "true") {
+            return (await sells.client.mintRouterToken(null)).token;
+          }
           const key = env("DEMO_BUILDER_API_KEY");
           if (!key) throw new Error("Demo builder credential is missing");
           return (await sells.client.mintRouterToken(userId, key)).token;
