@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./live/engine": "./src/live/engine.ts",
     "./types": "./src/types.ts",
     "./provider": "./src/provider/types.ts",
     "./workspaces": "./src/workspaces.ts",

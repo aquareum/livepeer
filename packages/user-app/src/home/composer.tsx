@@ -310,7 +310,7 @@ export function Composer({
           ) : null}
         </AnimatePresence>
         <div className="ml-auto flex items-center gap-1">
-          <VoiceButton signIn={guest?.signIn} onTranscript={(text) => void onSubmit({ ...value, prompt: [value.prompt.trim(), text].filter(Boolean).join(" "), model: "blueclaw/chat/qwen4-35b-a3b" })} />
+          <VoiceButton signIn={guest?.signIn} />
           <button
             type="submit"
             aria-label="Send"

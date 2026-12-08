@@ -1,3 +1,4 @@
+import { chatLive } from "@livepeer/api-client/live/engine";
 import { getSession, sessionSecret } from "@/lib/auth/session";
 import { seal, unseal } from "@/lib/auth/seal";
 import { engineCredentials } from "@/lib/engine-credentials";
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
   });
   if (input.action === "open" && typeof input.ref === "string" && uuid.test(input.ref)) {
     const reply = await post("/v1/sessions", JSON.stringify({ app: "live/voice-agent", operation_ref: input.ref,
-      max_duration_s: 90, idle_timeout_s: 15, keepalive_path: "/healthz", relay: "verbatim" }));
+      max_duration_s: 600, idle_timeout_s: 15, keepalive_path: "/healthz", relay: "verbatim" }));
     if (!reply.ok) return error("Voice sessions are unavailable on this engine", reply.status);
     const { id } = await reply.json();
     if (typeof id !== "string" || !uuid.test(id)) return error("Invalid engine session", 502);
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
       if (!minted.ok) throw new Error("Voice runner is unavailable");
       const result = await minted.json();
       if (typeof result.client_secret?.value !== "string") throw new Error("Invalid voice session");
-      const ticket: VoiceTicket = { kind: "voice", owner: person.userId, id, secret: result.client_secret.value, until: Date.now() + 120000 };
+      const ticket: VoiceTicket = { kind: "voice", owner: person.userId, id, secret: result.client_secret.value, until: Date.now() + 630000 };
       return Response.json({ ticket: seal(ticket, sessionSecret()), iceServers: result.ice_servers ?? [] }, { headers: { "Cache-Control": "no-store" } });
     } catch {
       await post(`/v1/sessions/${id}/close`);
@@ -47,6 +48,23 @@ export async function POST(request: Request) {
   if (input.action === "close") {
     const closed = await post(path + "/close");
     return new Response(null, { status: closed.ok ? 204 : 502 });
+  }
+  if (input.action === "turn") {
+    const history: unknown = input.messages;
+    type Line = { role: "user" | "assistant"; content: string };
+    const valid = (line: unknown): line is Line => !!line && typeof line === "object"
+      && "role" in line && (line.role === "user" || line.role === "assistant")
+      && "content" in line && typeof line.content === "string" && line.content.length > 0 && line.content.length <= 4000;
+    if (!Array.isArray(history) || !history.length || history.length > 16 || !history.every(valid)
+      || history.at(-1)?.role !== "user") return error("Invalid voice turn", 400);
+    const answer = await chatLive({ url: engine, token }, {
+      app: "blueclaw/chat/qwen4-35b-a3b", model: "Qwen4-35B-A3B-low", max_tokens: 256,
+      operation_ref: crypto.randomUUID(), messages: [
+        { role: "system", content: "You are in a spoken conversation. Answer briefly in natural sentences." },
+        ...history,
+      ],
+    });
+    return Response.json({ answer }, { headers: { "Cache-Control": "no-store" } });
   }
   if (input.action !== "offer" || typeof input.sdp !== "string" || input.sdp.length > 65536) return error("Invalid voice offer", 400);
   const answer = await post(path + "/app/realtime?client_secret=" + encodeURIComponent(ticket.secret), input.sdp, "application/sdp");

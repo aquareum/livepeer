@@ -7,12 +7,11 @@ function request(body: object, keepalive = false) {
   return fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive });
 }
 
-export function VoiceButton({ onTranscript, signIn }: { onTranscript: (text: string) => void; signIn?: (() => void) | undefined }) {
+export function VoiceButton({ signIn }: { signIn?: (() => void) | undefined }) {
   const [status, setStatus] = useState("");
   const [active, setActive] = useState(false);
   const cleanup = useRef<(() => void) | null>(null);
-  const transcript = useRef(onTranscript);
-  useEffect(() => { transcript.current = onTranscript; }, [onTranscript]);
+  const [caption, setCaption] = useState("");
   useEffect(() => {
     const stop = () => cleanup.current?.();
     window.addEventListener("pagehide", stop);
@@ -25,7 +24,15 @@ export function VoiceButton({ onTranscript, signIn }: { onTranscript: (text: str
     let stream: MediaStream | undefined;
     let peer: RTCPeerConnection | undefined;
     let ticket: string | undefined;
+    let generation = 0;
+    let speaking: SpeechSynthesisUtterance | undefined;
+    const history: {role: "user" | "assistant"; content: string}[] = [];
+    function interrupt() {
+      generation++;
+      if (speaking) { speaking = undefined; window.speechSynthesis.cancel(); }
+    }
     const stop = () => {
+      interrupt();
       closed = true;
       clearTimeout(timer);
       peer?.close();
@@ -36,12 +43,14 @@ export function VoiceButton({ onTranscript, signIn }: { onTranscript: (text: str
       setActive(false);
       setStatus("");
     };
-    const timer = setTimeout(stop, 90000);
+    const timer = setTimeout(() => { stop(); setStatus("Ten-minute call ended."); }, 600000);
     cleanup.current = stop;
     setActive(true);
     setStatus("Connecting microphone…");
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!("speechSynthesis" in window)) throw new Error("This browser does not support spoken replies.");
+      setCaption("");
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (closed) { stream.getTracks().forEach(track => track.stop()); return; }
       const opened = await request({ action: "open", ref: crypto.randomUUID() });
       if (!opened.ok) throw new Error("Voice session unavailable");
@@ -53,12 +62,38 @@ export function VoiceButton({ onTranscript, signIn }: { onTranscript: (text: str
       for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
       const channel = pc.createDataChannel("oai-events");
       channel.onopen = () => setStatus("Listening…");
-      channel.onmessage = event => {
+      channel.onclose = () => { if (!closed) { stop(); setStatus("Voice call ended."); } };
+      channel.onmessage = async event => {
         if (closed) return;
         const message = JSON.parse(event.data);
+        if (message.type === "input_audio_buffer.speech_started") {
+          interrupt();
+          setStatus("Listening…");
+        }
         if (message.type === "conversation.item.input_audio_transcription.completed" && message.transcript?.trim()) {
-          stop();
-          transcript.current(message.transcript.trim());
+          interrupt();
+          const turn = generation;
+          const content = message.transcript.trim();
+          history.push({ role: "user", content });
+          setCaption(content);
+          setStatus("Thinking…");
+          try {
+            const reply = await request({ action: "turn", ticket, messages: history.slice(-16) });
+            if (closed || turn !== generation) return;
+            if (!reply.ok) throw new Error("Could not get a voice reply.");
+            const { answer } = await reply.json();
+            if (closed || turn !== generation) return;
+            if (typeof answer !== "string" || !answer.trim()) throw new Error("Empty voice reply.");
+            history.push({ role: "assistant", content: answer });
+            setCaption(answer);
+            setStatus("Speaking…");
+            speaking = new SpeechSynthesisUtterance(answer);
+            speaking.onend = () => { if (!closed && turn === generation) { speaking = undefined; setStatus("Listening…"); } };
+            speaking.onerror = () => { if (!closed && turn === generation) setStatus("Playback unavailable. Listening…"); };
+            window.speechSynthesis.speak(speaking);
+          } catch {
+            if (!closed && turn === generation) setStatus("Reply failed. Speak to try again.");
+          }
         }
         if (message.type === "conversation.item.input_audio_transcription.failed") {
           stop(); setStatus("Transcription failed. Try again.");
@@ -81,8 +116,9 @@ export function VoiceButton({ onTranscript, signIn }: { onTranscript: (text: str
     }
   }
   return <>
+    {caption && <span title={caption} className="max-w-44 truncate text-xs">{caption}</span>}
     {status && <span role="status" className="text-xs">{status}</span>}
-    <button type="button" aria-label={active ? "Stop voice input" : "Speak to chat"} aria-pressed={active} onClick={() => void toggle()}
+    <button type="button" aria-label={active ? "Hang up voice call" : "Speak to chat"} aria-pressed={active} onClick={() => void toggle()}
       className="inline-flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-hover">
       {active ? <Square size={18} /> : <Mic size={18} />}
     </button>
