@@ -80,7 +80,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
         <ThinkingOrb state={working ? agentOrbState(running) : "breathing"} paused={!working} size={20} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <button
+        {(working || count > 0) && <button
           type="button"
           disabled={working}
           onClick={() => setExpanded((value) => !value)}
@@ -95,7 +95,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
               <ChevronDown className={cn("size-4 transition-transform duration-200", open && "rotate-180")} />
             </>
           )}
-        </button>
+        </button>}
 
         <AnimatePresence initial={false}>
           {open && count > 0 ? (
@@ -148,7 +148,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.32, ease: EASE_OUT_EXPO }}
-            className="mt-3 max-w-[62ch] text-lead text-foreground"
+            className={cn("max-w-[62ch] whitespace-pre-wrap text-lead text-foreground", count ? "mt-3" : "w-fit rounded-card border border-hairline bg-card px-4 py-2.5")}
           >
             {message.text}
           </motion.p>

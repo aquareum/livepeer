@@ -207,7 +207,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
             const message = role === "user"
               ? { id, role, text, created_at, cast: null, agent_model: null } as const
               : { id, role, text, created_at, state: "done" as const, steps: [], generation_ids: [], analysis: null, elapsed_ms: 0 };
-            return { ...current, updated_at: created_at, messages: [...current.messages, message] };
+            return { ...current, title: current.messages.length ? current.title : text.slice(0, 48), updated_at: created_at, messages: [...current.messages, message] };
           }),
         }} value={value} onChange={setValue} onSubmit={submit} offerings={offerings} agentModels={agentModels} chatUnavailable={chatUnavailable} placeholder="Ask for a change, or describe the next shot…" compact loadLibrary={loadLibrary} upload={upload} {...(loadCharacters ? { loadCharacters } : {})} />
       </div>
