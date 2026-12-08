@@ -32,11 +32,11 @@ function Row({ entry, selected, onSelect }: { entry: Pick<MenuEntry, "name" | "d
 
 export interface MenuPickerProps {
   entries: ReadonlyArray<MenuEntry>;
-  /** `null` is Auto. */
+  /** `null` is the default choice, `auto`. */
   value: string | null;
   onValueChange: (app: string | null) => void;
-  /** Offered first when set: what Auto does. */
-  auto?: { description: string };
+  /** Offered first when set: the default choice, its name and what it does. */
+  auto?: { label: string; description: string };
   /** Shown before the label on the trigger. */
   icon?: ReactNode;
   /** Opens upward, for a composer near the foot of the screen. */
@@ -44,11 +44,11 @@ export interface MenuPickerProps {
   className?: string;
 }
 
-/** A short glass menu of described choices, with an optional Auto first. */
+/** A short glass menu of described choices, with an optional default choice first. */
 export function MenuPicker({ entries, value, onValueChange, auto, icon, side = "bottom", className }: MenuPickerProps) {
   const [open, setOpen] = useState(false);
   const matches = (entry: MenuEntry) => value !== null && (entry.app === value || (entry.also?.includes(value) ?? false));
-  const label = value ? (entries.find(matches)?.name ?? value) : "Auto";
+  const label = value ? (entries.find(matches)?.name ?? value) : (auto?.label ?? "");
   const pick = (app: string | null) => {
     onValueChange(app);
     setOpen(false);
@@ -78,7 +78,7 @@ export function MenuPicker({ entries, value, onValueChange, auto, icon, side = "
         }}
         className="glass-menu w-[min(340px,calc(100vw-24px))] border-glass-edge bg-glass-menu p-1.5">
         <div className="max-h-[min(380px,calc(var(--radix-popover-content-available-height)-16px))] overflow-y-auto">
-          {auto ? <Row entry={{ name: "Auto", description: auto.description }} selected={value === null} onSelect={() => pick(null)} /> : null}
+          {auto ? <Row entry={{ name: auto.label, description: auto.description }} selected={value === null} onSelect={() => pick(null)} /> : null}
           {entries.map((entry) => (
             <Row key={entry.app} entry={entry} selected={matches(entry)} onSelect={() => pick(entry.app)} />
           ))}
