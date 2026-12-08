@@ -2,7 +2,7 @@
 
 import type { AgentModel, Character, CharacterCast, MediaItem, Offering, SendMessageInput } from "@livepeer/api-client/types";
 import { Chip, EASE_OUT_EXPO, Sheet, cn } from "@livepeer/ui";
-import { ArrowUp, Check, Film, ImageIcon, Mic, Plus, Upload, UserRound, X } from "lucide-react";
+import { ArrowUp, Check, Film, ImageIcon, Plus, Upload, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
 
@@ -10,6 +10,7 @@ import { CharacterPortrait } from "../characters/character-portrait";
 import { MediaStill } from "../media/media-still";
 
 import { isVideoApp } from "../lib/offering";
+import { VoiceButton } from "./voice-button";
 import { AgentModelPicker } from "./agent-model-picker";
 
 export type Aspect = "16:9" | "9:16" | "1:1";
@@ -309,13 +310,7 @@ export function Composer({
           ) : null}
         </AnimatePresence>
         <div className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Dictate"
-            className="inline-flex size-10 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-200 ease-out-expo hover:bg-hover hover:text-foreground active:scale-[0.92]"
-          >
-            <Mic className="size-[18px]" />
-          </button>
+          <VoiceButton signIn={guest?.signIn} onTranscript={(text) => void onSubmit({ ...value, prompt: [value.prompt.trim(), text].filter(Boolean).join(" "), model: "blueclaw/chat/qwen4-35b-a3b" })} />
           <button
             type="submit"
             aria-label="Send"

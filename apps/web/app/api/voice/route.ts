@@ -1,0 +1,55 @@
+import { getSession, sessionSecret } from "@/lib/auth/session";
+import { seal, unseal } from "@/lib/auth/seal";
+import { engineCredentials } from "@/lib/engine-credentials";
+import { instance } from "@/lib/instance";
+
+interface VoiceTicket { kind: "voice"; owner: string; id: string; secret: string; until: number }
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const error = (message: string, status: number) => Response.json({ error: message }, { status });
+
+export async function POST(request: Request) {
+  const config = await instance();
+  if (request.headers.get("origin") !== `https://${config.domain}`) return error("Invalid origin", 403);
+  const person = await getSession();
+  if (!person) return error("Sign in to use voice", 401);
+  const input = await request.json().catch(() => null);
+  if (!input || typeof input !== "object") return error("Invalid request", 400);
+  const token = await (await engineCredentials()).tokenFor(person.userId);
+  const engine = config.engine?.url;
+  if (!token || !engine) return error("Voice requires an active engine account", 403);
+  const post = (path: string, body?: string, type = "application/json") => fetch(new URL(path, engine), {
+    method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000),
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": type }, ...(body === undefined ? {} : { body }),
+  });
+  if (input.action === "open" && typeof input.ref === "string" && uuid.test(input.ref)) {
+    const reply = await post("/v1/sessions", JSON.stringify({ app: "live/voice-agent", operation_ref: input.ref,
+      max_duration_s: 90, idle_timeout_s: 15, keepalive_path: "/healthz", relay: "verbatim" }));
+    if (!reply.ok) return error("Voice sessions are unavailable on this engine", reply.status);
+    const { id } = await reply.json();
+    if (typeof id !== "string" || !uuid.test(id)) return error("Invalid engine session", 502);
+    try {
+      const minted = await post(`/v1/sessions/${id}/app/session`, JSON.stringify({
+        turn_detection: { type: "server_vad", create_response: false },
+      }));
+      if (!minted.ok) throw new Error("Voice runner is unavailable");
+      const result = await minted.json();
+      if (typeof result.client_secret?.value !== "string") throw new Error("Invalid voice session");
+      const ticket: VoiceTicket = { kind: "voice", owner: person.userId, id, secret: result.client_secret.value, until: Date.now() + 120000 };
+      return Response.json({ ticket: seal(ticket, sessionSecret()), iceServers: result.ice_servers ?? [] }, { headers: { "Cache-Control": "no-store" } });
+    } catch {
+      await post(`/v1/sessions/${id}/close`);
+      return error("Voice runner could not start", 503);
+    }
+  }
+  const ticket = typeof input.ticket === "string" && unseal<VoiceTicket>(input.ticket, sessionSecret());
+  if (!ticket || ticket.kind !== "voice" || ticket.owner !== person.userId || ticket.until < Date.now()) return error("Expired voice session", 403);
+  const path = `/v1/sessions/${ticket.id}`;
+  if (input.action === "close") {
+    const closed = await post(path + "/close");
+    return new Response(null, { status: closed.ok ? 204 : 502 });
+  }
+  if (input.action !== "offer" || typeof input.sdp !== "string" || input.sdp.length > 65536) return error("Invalid voice offer", 400);
+  const answer = await post(path + "/app/realtime?client_secret=" + encodeURIComponent(ticket.secret), input.sdp, "application/sdp");
+  if (!answer.ok) return error("Voice negotiation failed", 502);
+  return new Response(await answer.text(), { headers: { "Content-Type": "application/sdp", "Cache-Control": "no-store" } });
+}
