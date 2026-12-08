@@ -9,6 +9,12 @@ import type { GenerationAccount, GenerationRecord, GenerationStore } from "./sto
 
 /** How many generations are listed. */
 const LIST = 100;
+/**
+ * How long the server moves a new session on by itself, asking about it every second: past a session's 70
+ * seconds and the copy after it. Later, whoever reads it and the generation round carry on.
+ */
+const DRIVE_MS = 3 * 60_000;
+const DRIVE_EVERY_MS = 1000;
 
 export interface LiveGenerationsOptions {
   /** The engine, as the person: their own key. */
@@ -23,6 +29,14 @@ export interface LiveGenerationsOptions {
   offerings: () => Promise<Offering[]>;
   pricing: MarkupRule;
   artworkFor: (prompt: string) => MediaItem["artwork"];
+  /**
+   * Work that goes on after a call has answered. Given, a job that opens a session is moved on by the server
+   * from the moment it starts: the session's time is running and paid for, so its model is asked at once,
+   * whether or not anyone is reading.
+   */
+  background?: (work: Promise<void>) => void;
+  /** Waits between the server's own reads. */
+  pause?: (ms: number) => Promise<void>;
   now?: () => number;
 }
 
@@ -91,6 +105,25 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   const { fail, follow } = createFollower({ engine, store, media: options.media, now });
   /** Asks about one of the person's own. A job is its own person's to read, so another member of the workspace sees what was last recorded. */
   const refresh = async (record: GenerationRecord): Promise<GenerationRecord> => (record.user_id === account.userId ? follow(record) : record);
+  const pause = options.pause ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  /**
+   * Moves a new one on until it ends or `DRIVE_MS` is up. Reads by anyone else at the same time are safe: a
+   * job is asked about at most once a second, a session's request sent again changes nothing, and only one
+   * caller copies the result.
+   */
+  const drive = async (id: string): Promise<void> => {
+    const until = now() + DRIVE_MS;
+    while (now() < until) {
+      const record = await store.get(id).catch(() => null);
+      if (!record || ended(record)) return;
+      await follow(record).catch(() => undefined);
+      await pause(DRIVE_EVERY_MS);
+    }
+  };
+  const driveIfSession = (id: string, profile: AppProfile): void => {
+    if (profile.profile.session && options.background) options.background(drive(id));
+  };
 
   const view = async (record: GenerationRecord, withCost: boolean): Promise<Generation> => {
     const [quoted, typical] = await Promise.all([price(record.app).catch(() => null), ended(record) ? null : store.typicalMs(record.app).catch(() => null)]);
@@ -150,7 +183,9 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       }
       try {
         const job = await submitJob(engine, submission);
-        return await view((await store.change(id, { job_id: job.id, state: job.state === "running" ? "running" : "queued" })) ?? record, false);
+        const started = (await store.change(id, { job_id: job.id, state: job.state === "running" ? "running" : "queued" })) ?? record;
+        driveIfSession(id, profile);
+        return await view(started, false);
       } catch (cause) {
         if (cause instanceof EngineError && cause.code === "busy") {
           await store.delete(id);
@@ -163,6 +198,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
         }
         // The answer was lost, and the job may be there. The next read sends the same request again, which the
         // engine answers with the job it made, so it is never made twice.
+        driveIfSession(id, profile);
         return view(record, false);
       }
     },
