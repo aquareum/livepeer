@@ -62,7 +62,7 @@ export interface PymthousePaymentMethod {
 
 export interface PymthouseClient {
   /** A router token for one person, named by their id at this app (`external_user_id`). */
-  mintRouterToken(externalUserId: string | null, apiKey?: string): Promise<RouterToken>;
+  mintRouterToken(externalUserId: string): Promise<RouterToken>;
   /** A Stripe Checkout for a person's top-up. `amountUsd` is dollars with at most two decimals. */
   createTopUpCheckout(input: { externalUserId: string; amountUsd: string; successUrl: string; cancelUrl: string }): Promise<TopUpCheckout>;
   /** A person's cards. */
@@ -106,13 +106,11 @@ export function createPymthouseClient(config: PymthouseConfig): PymthouseClient 
   };
 
   return {
-    async mintRouterToken(externalUserId, apiKey) {
-      const form = apiKey
-        ? new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token_type: "urn:pymthouse:oauth:token-type:api_key", subject_token: apiKey, resource: config.routerAudience })
-        : new URLSearchParams({ grant_type: "client_credentials", resource: config.routerAudience, ...(externalUserId === null ? {} : { external_user_id: externalUserId }) });
+    async mintRouterToken(externalUserId) {
+      const form = new URLSearchParams({ grant_type: "client_credentials", resource: config.routerAudience, external_user_id: externalUserId });
       const response = await fetch(new URL("/api/v1/oidc/token", config.url), {
         method: "POST",
-        headers: { ...(!apiKey && { Authorization: authorization }), "content-type": "application/x-www-form-urlencoded" },
+        headers: { Authorization: authorization, "content-type": "application/x-www-form-urlencoded" },
         body: form,
         cache: "no-store",
         signal: AbortSignal.timeout(TIMEOUT_MS),
