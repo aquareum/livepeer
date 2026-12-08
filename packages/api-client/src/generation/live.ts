@@ -10,8 +10,8 @@ import type { GenerationAccount, GenerationRecord, GenerationStore } from "./sto
 /** How many generations are listed. */
 const LIST = 100;
 /**
- * How long the server moves a new session on by itself, asking about it every second: past a session's 70
- * seconds and the copy after it. Later, whoever reads it and the generation round carry on.
+ * How long the server moves a new session on by itself, asking about it every second: longer than a session
+ * lasts, with the copy after it. Later, whoever reads it and the generation round carry on.
  */
 const DRIVE_MS = 3 * 60_000;
 const DRIVE_EVERY_MS = 1000;
@@ -35,8 +35,6 @@ export interface LiveGenerationsOptions {
    * whether or not anyone is reading.
    */
   background?: (work: Promise<void>) => void;
-  /** Waits between the server's own reads. */
-  pause?: (ms: number) => Promise<void>;
   now?: () => number;
 }
 
@@ -105,7 +103,6 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   const { fail, follow } = createFollower({ engine, store, media: options.media, now });
   /** Asks about one of the person's own. A job is its own person's to read, so another member of the workspace sees what was last recorded. */
   const refresh = async (record: GenerationRecord): Promise<GenerationRecord> => (record.user_id === account.userId ? follow(record) : record);
-  const pause = options.pause ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   /**
    * Moves a new one on until it ends or `DRIVE_MS` is up. Reads by anyone else at the same time are safe: a
@@ -118,7 +115,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       const record = await store.get(id).catch(() => null);
       if (!record || ended(record)) return;
       await follow(record).catch(() => undefined);
-      await pause(DRIVE_EVERY_MS);
+      await new Promise<void>((resolve) => setTimeout(resolve, DRIVE_EVERY_MS));
     }
   };
   const driveIfSession = (id: string, profile: AppProfile): void => {
