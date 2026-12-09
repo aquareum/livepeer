@@ -434,3 +434,20 @@ describe("where conversations are kept", () => {
     expect((await mine.getConversation(created.id)).data?.messages[0]).toMatchObject({ text: "What aspect ratio suits a phone?" });
   });
 });
+
+it("restores device history for two voice turns and keeps the restored conversation private", async () => {
+  const conversations = memoryConversations();
+  const asUser = (id: string) => createApiClient({ conversations, user: { id, name: id }, env: { MOCK_ONLY: "1" } });
+  const john = asUser("john");
+  const thread = await john.startVoiceChat();
+  await conversations.delete(thread.id);
+  const prior = { id: "original", role: "user" as const, text: "Earlier message", created_at: new Date().toISOString() };
+  expect(await john.resumeVoiceChat(thread.id, [prior])).toBe(true);
+  expect(await asUser("other").resumeVoiceChat(thread.id, [prior])).toBe(false);
+  for (const id of ["first", "second"]) {
+    await john.saveVoiceLine(thread.id, { ...prior, id, text: id });
+    await john.saveVoiceLine(thread.id, { ...prior, id: id + "-reply", role: "agent", text: "answer" }, id);
+  }
+  const reloaded = (await asUser("john").getConversation(thread.id)).data;
+  expect(reloaded?.messages.map(message => message.id)).toEqual(["original", "first", "first-reply", "second", "second-reply"]);
+});

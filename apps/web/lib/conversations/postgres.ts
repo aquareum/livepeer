@@ -17,6 +17,9 @@ export function postgresConversationStore(db: Database): ConversationStore {
       const [found] = await db.select({ record: conversations.record }).from(conversations).where(eq(conversations.id, id));
       return (found?.record as ConversationRecord | undefined) ?? null;
     },
+    async insertIfAbsent(record) {
+      await db.insert(conversations).values({ id: record.id, ...row(record) }).onConflictDoNothing();
+    },
     async put(record) {
       const values = row(record);
       await db.insert(conversations).values({ id: record.id, ...values }).onConflictDoUpdate({ target: conversations.id, set: values });

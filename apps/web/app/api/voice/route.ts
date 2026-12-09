@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
 import { catalogue } from "@/lib/catalogue";
-import { OPERATIONS } from "@/lib/public-api/operations";
+import { OPERATIONS, history as deviceHistory } from "@/lib/public-api/operations";
 import { chatLive } from "@livepeer/api-client/live/engine";
 import { getSession, sessionSecret } from "@/lib/auth/session";
 import { seal, unseal } from "@/lib/auth/seal";
@@ -76,6 +76,7 @@ export async function POST(request: Request) {
     const thread = input.conversationId;
     if (thread !== undefined) {
       if (typeof thread !== "string" || typeof input.turnId !== "string" || !uuid.test(input.turnId)) return error("Invalid conversation", 400);
+      if (!await client.resumeVoiceChat(thread, deviceHistory(input).history ?? [])) return error("Conversation unavailable", 404);
       const utterance = history.at(-1)!.content.trim();
       const imageRequest = /^(?:(?:can|could|would) you |please )?(?:please )?(?:draw|sketch|paint)\b|^(?:(?:can|could|would) you |please )?(?:please )?(?:make|create|generate|render) (?:me )?(?:an? |the )?(?:image|photo|illustration|picture|portrait)\b/i;
       if (imageRequest.test(utterance)) {

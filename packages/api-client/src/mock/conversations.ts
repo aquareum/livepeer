@@ -74,6 +74,7 @@ export interface ConversationStore {
   get(id: string): Promise<ConversationRecord | null>;
   /** Writes a conversation whole, new or not. */
   put(record: ConversationRecord): Promise<void>;
+  insertIfAbsent(record: ConversationRecord): Promise<void>;
   /**
    * Changes a conversation in one step, so a turn the model finishes and a message sent at the same moment
    * never undo each other. Null when there is no such conversation.
@@ -100,6 +101,7 @@ export function memoryConversations(): ConversationStore {
       const record = kept.get(id);
       return record ? copy(record) : null;
     },
+    insertIfAbsent: async record => { if (!kept.has(record.id)) kept.set(record.id, copy(record)); },
     put: async (record) => void kept.set(record.id, copy(record)),
     update: async (id, change) => {
       const record = kept.get(id);
@@ -672,6 +674,16 @@ export async function startVoiceChat(scope: ConversationScope): Promise<Conversa
   record.title = "Voice chat";
   await scope.store.put(record);
   return snapshot(record);
+}
+
+export async function resumeVoiceChat(scope: ConversationScope, id: string, history: HistoryEntry[]): Promise<boolean> {
+  await tidy(scope);
+  const existing = await scope.store.get(id);
+  if (existing) return sameOwner(existing.owner, scope.owner);
+  if (!history.length) return false;
+  await scope.store.insertIfAbsent(fromHistory(id, scope.owner, history));
+  const saved = await scope.store.get(id);
+  return !!saved && sameOwner(saved.owner, scope.owner);
 }
 
 export async function saveVoiceLine(scope: ConversationScope, conversationId: string, line: HistoryEntry, after?: string): Promise<void> {

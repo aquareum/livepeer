@@ -1173,7 +1173,7 @@ const HISTORY_ENTRIES = 16;
 const HISTORY_ENTRY_CHARS = 2000;
 
 /** What a device kept of a conversation, sent with a message. Anything that isn't an entry is left out. */
-function history(input: Record<string, unknown>): { history?: HistoryEntry[] } {
+export function history(input: Record<string, unknown>): { history?: HistoryEntry[] } {
   if (!Array.isArray(input.history)) return {};
   const entries = input.history.flatMap((entry): HistoryEntry[] => {
     if (entry === null || typeof entry !== "object") return [];

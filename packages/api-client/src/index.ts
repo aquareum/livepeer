@@ -6,7 +6,7 @@ import { runCapabilityLive } from "./live/run-capability";
 import { createStoredKey, listStoredKeys, readStoredPreferences, revokeStoredKey, runStoredCapability, updateStoredPreferences, verifyStoredKey } from "./mock/account";
 import { createStoredCharacter, listStoredCharacters, readStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
-  createStoredConversation, startVoiceChat, saveVoiceLine,
+  createStoredConversation, startVoiceChat, resumeVoiceChat, saveVoiceLine,
   deleteStoredConversation,
   listStoredConversations,
   readStoredConversation,
@@ -230,6 +230,7 @@ export interface ApiClient {
 
   listConversations(): Promise<Sourced<ConversationSummary[]>>;
   startVoiceChat(): Promise<Conversation>;
+  resumeVoiceChat(id: string, history: import("./types").HistoryEntry[]): Promise<boolean>;
   saveVoiceLine(id: string, line: import("./types").HistoryEntry, after?: string): Promise<void>;
   getConversation(id: string): Promise<Sourced<Conversation | null>>;
   createConversation(input: SendMessageInput): Promise<Sourced<Conversation>>;
@@ -839,6 +840,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(await listStoredConversations(chats));
     },
     startVoiceChat: () => startVoiceChat(chats),
+    resumeVoiceChat: (id, history) => resumeVoiceChat(chats, id, history),
     saveVoiceLine: (id, line, after) => saveVoiceLine(chats, id, line, after),
     async getConversation(id) {
       await latency(60, 140);
