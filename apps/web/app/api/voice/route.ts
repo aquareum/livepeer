@@ -37,7 +37,9 @@ export async function POST(request: Request) {
     if (typeof id !== "string" || !uuid.test(id)) return error("Invalid engine session", 502);
     try {
       const minted = await post(`/v1/sessions/${id}/app/session`, JSON.stringify({
-        instructions: "You are the Livepeer voice assistant. Answer warmly in short spoken sentences using plain words. Avoid emoji and markdown. You can help plan videos and request images. Only claim a job started when the app confirms it.",
+        instructions: "You are the Livepeer voice assistant. Answer warmly in short spoken sentences using plain words. Avoid emoji and markdown. You can help plan videos and request images. Use generate_image when the user asks for a picture or approves a prompt discussed earlier. Build the prompt from the conversation and call the tool immediately. For brainstorming alone, discuss ideas. Only report submission after the tool returns success.",
+        tools: [{ type: "function", name: "generate_image", description: "Submit a text-to-image request to this chat when the user asks to generate an image, including follow-up approvals.",
+          parameters: { type: "object", properties: { prompt: { type: "string", description: "Complete visual prompt from the conversation" } }, required: ["prompt"] } }],
         turn_detection: { type: "server_vad", create_response: false },
       }));
       if (!minted.ok) throw new Error("Voice runner is unavailable");
@@ -64,6 +66,15 @@ export async function POST(request: Request) {
   if (input.action === "close") {
     const closed = await post(path + "/close");
     return new Response(null, { status: closed.ok ? 204 : 502 });
+  }
+  if (input.action === "generateImage") {
+    const { conversationId, prompt } = input;
+    if (typeof conversationId !== "string" || typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) return error("Invalid image request", 400);
+    const client = await api();
+    if (!(await client.getConversation(conversationId)).data) return error("Conversation unavailable", 404);
+    const result = await client.sendMessage(conversationId, { text: prompt.trim(), app: "text-to-image", aspect: "1:1", duration_seconds: 5 });
+    if (!result.data) return error("Image submission failed", 503);
+    return Response.json({ conversation: result.data }, { headers: { "Cache-Control": "no-store" } });
   }
   if (input.action === "voiceLine") {
     const { conversationId, turnId, role, text } = input;
