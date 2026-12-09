@@ -23,8 +23,9 @@ COPY --chown=app:app apps/web/public ./apps/web/public
 COPY --chown=app:app packages/config/presets ./presets
 COPY --from=build --chown=app:app /app/packages/db/dist/migrate.cjs ./migrate.cjs
 COPY --chown=app:app packages/db/migrations ./migrations
+COPY --chown=app:app apps/web/voice-server.cjs ./apps/web/voice-server.cjs
 USER app
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
-CMD ["node", "apps/web/server.js"]
+CMD ["node", "apps/web/voice-server.cjs"]

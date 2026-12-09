@@ -58,7 +58,8 @@ export function VoiceButton({ signIn, thread }: { signIn?: (() => void) | undefi
     }
     let closed = false;
     let stream: MediaStream | undefined;
-    let peer: RTCPeerConnection | undefined;
+    let socket: WebSocket | undefined;
+    let audio: AudioContext | undefined;
     let ticket: string | undefined;
     let generation = 0;
     let speaking: SpeechSynthesisUtterance | undefined;
@@ -71,7 +72,8 @@ export function VoiceButton({ signIn, thread }: { signIn?: (() => void) | undefi
       interrupt();
       closed = true;
       clearTimeout(timer);
-      peer?.close();
+      socket?.close();
+      if (audio) void audio.close().catch(() => {});
       stream?.getTracks().forEach(track => track.stop());
       if (ticket) void request({ action: "close", ticket }, true).catch(() => {});
       ticket = undefined;
@@ -93,11 +95,22 @@ export function VoiceButton({ signIn, thread }: { signIn?: (() => void) | undefi
       const session = await opened.json();
       ticket = session.ticket;
       if (closed) { await request({ action: "close", ticket }); return; }
-      const pc = new RTCPeerConnection({ iceServers: session.iceServers });
-      peer = pc;
-      for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
-      const channel = pc.createDataChannel("oai-events");
-      channel.onopen = () => setStatus("Listening…");
+      audio = new AudioContext({ sampleRate: 24000 });
+      await audio.audioWorklet.addModule("/voice-pcm.js");
+      if (closed) return;
+      const source = audio.createMediaStreamSource(stream);
+      const capture = new AudioWorkletNode(audio, "voice-pcm");
+      const mute = audio.createGain();
+      mute.gain.value = 0;
+      source.connect(capture).connect(mute).connect(audio.destination);
+      const channel = new WebSocket("wss://" + location.host + "/api/voice/socket", ["realtime", "ticket." + ticket]);
+      socket = channel;
+      capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+        if (closed || channel.readyState !== WebSocket.OPEN) return;
+        if (channel.bufferedAmount > 96000) { stop(); setStatus("Audio connection is too slow."); return; }
+        channel.send(JSON.stringify({ type: "input_audio_buffer.append", audio: btoa(String.fromCharCode(...new Uint8Array(data))) }));
+      };
+      channel.onopen = () => { void audio?.resume(); setStatus("Listening…"); };
       channel.onclose = () => { if (!closed) { stop(); setStatus("Voice call ended."); } };
       channel.onmessage = async event => {
         if (closed) return;
@@ -140,18 +153,7 @@ export function VoiceButton({ signIn, thread }: { signIn?: (() => void) | undefi
           stop(); setStatus("Transcription failed. Try again.");
         }
       };
-      pc.onconnectionstatechange = () => {
-        if (!closed && pc.connectionState === "failed") { stop(); setStatus("Voice connection failed."); }
-      };
-      await pc.setLocalDescription(await pc.createOffer());
-      if (pc.iceGatheringState !== "complete") await new Promise<void>(resolve => {
-        const timeout = setTimeout(resolve, 3000);
-        pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === "complete") { clearTimeout(timeout); resolve(); } };
-      });
-      if (closed) return;
-      const answer = await request({ action: "offer", ticket, sdp: pc.localDescription?.sdp });
-      if (!answer.ok) throw new Error("Voice connection unavailable");
-      if (!closed) await pc.setRemoteDescription({ type: "answer", sdp: await answer.text() });
+      channel.onerror = () => { if (!closed) { stop(); setStatus("Voice connection failed."); } };
     } catch (err) {
       if (!closed) { stop(); setStatus(err instanceof Error ? err.message : "Microphone unavailable"); }
     }

@@ -52,6 +52,14 @@ export async function POST(request: Request) {
   const ticket = typeof input.ticket === "string" && unseal<VoiceTicket>(input.ticket, sessionSecret());
   if (!ticket || ticket.kind !== "voice" || ticket.owner !== person.userId || ticket.until < Date.now()) return error("Expired voice session", 403);
   const path = `/v1/sessions/${ticket.id}`;
+  if (input.action === "authorizeSocket") {
+    const key = process.env.VOICE_RELAY_KEY;
+    if (!key || request.headers.get("x-voice-relay-key") !== key) return error("Forbidden", 403);
+    return Response.json({
+      endpoint: new URL(path + "/app/realtime", engine).href, token,
+      runnerProtocol: "openai-insecure-api-key." + ticket.secret,
+    }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (input.action === "close") {
     const closed = await post(path + "/close");
     return new Response(null, { status: closed.ok ? 204 : 502 });
