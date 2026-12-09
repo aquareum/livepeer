@@ -37,6 +37,7 @@ export async function POST(request: Request) {
     if (typeof id !== "string" || !uuid.test(id)) return error("Invalid engine session", 502);
     try {
       const minted = await post(`/v1/sessions/${id}/app/session`, JSON.stringify({
+        instructions: "You are the Livepeer voice assistant. Answer warmly in short spoken sentences using plain words. Avoid emoji and markdown. You can help plan videos and request images. Only claim a job started when the app confirms it.",
         turn_detection: { type: "server_vad", create_response: false },
       }));
       if (!minted.ok) throw new Error("Voice runner is unavailable");
