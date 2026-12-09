@@ -7,18 +7,6 @@ function request(body: object, keepalive = false) {
   return fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive });
 }
 
-// Browser voices have names and locales but no standardized gender field.
-const preferredVoices = ["Samantha", "Aria", "Jenny", "Ava", "Serena", "Sonia", "Zira", "Victoria", "Google UK English Female"];
-
-function conversationalVoice(voices: SpeechSynthesisVoice[]) {
-  const english = voices.filter(voice => /^en(?:-|_|$)/i.test(voice.lang));
-  for (const name of preferredVoices) {
-    const match = english.find(voice => voice.name.toLowerCase().includes(name.toLowerCase()));
-    if (match) return match;
-  }
-  return english.find(voice => /female/i.test(voice.name)) ?? null;
-}
-
 export interface VoiceThread {
   id: string;
   deviceHistory: import("@livepeer/api-client/types").HistoryEntry[];
@@ -63,11 +51,21 @@ export function VoiceButton({ signIn, thread }: { signIn?: (() => void) | undefi
     let audio: AudioContext | undefined;
     let ticket: string | undefined;
     let generation = 0;
-    let speaking: SpeechSynthesisUtterance | undefined;
-    const history: {role: "user" | "assistant"; content: string}[] = [...thread.history];
+    let turnId = "";
+    let playbackEnd = 0;
+    let playbackStart = 0;
+    let playbackItem = "";
+    const queued = new Set<AudioBufferSourceNode>();
     function interrupt() {
       generation++;
-      if (speaking) { speaking = undefined; window.speechSynthesis.cancel(); }
+      if (queued.size && audio && playbackItem && socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "conversation.item.truncate", item_id: playbackItem, content_index: 0,
+          audio_end_ms: Math.max(0, Math.floor((audio.currentTime - playbackStart) * 1000)) }));
+      }
+      for (const source of queued) source.stop();
+      queued.clear();
+      playbackEnd = 0;
+      playbackItem = "";
     }
     const stop = () => {
       interrupt();
@@ -87,8 +85,6 @@ export function VoiceButton({ signIn, thread }: { signIn?: (() => void) | undefi
     setActive(true);
     setStatus("Connecting microphone…");
     try {
-      if (!("speechSynthesis" in window)) throw new Error("This browser does not support spoken replies.");
-      window.speechSynthesis.getVoices(); // Start loading system voices before the first reply.
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (closed) { stream.getTracks().forEach(track => track.stop()); return; }
       const opened = await request({ action: "open", ref: crypto.randomUUID() });
@@ -121,35 +117,50 @@ export function VoiceButton({ signIn, thread }: { signIn?: (() => void) | undefi
           setStatus("Listening…");
         }
         if (message.type === "conversation.item.input_audio_transcription.completed" && message.transcript?.trim()) {
-          interrupt();
-          const turn = generation;
           const content = message.transcript.trim();
-          history.push({ role: "user", content });
-          const turnId = crypto.randomUUID();
+          const turn = generation;
+          turnId = crypto.randomUUID();
           thread.append(turnId, "user", content);
-          setStatus("Thinking…");
+          setStatus("Thinking�");
+          const image = /^(?:(?:can|could|would) you |please )?(?:draw|sketch|paint|(?:make|create|generate|render) (?:me )?(?:an? |the )?(?:image|picture|photo|illustration|portrait))\b/i.test(content);
           try {
-            const reply = await request({ action: "turn", ticket, conversationId: thread.id, turnId, history: thread.deviceHistory, messages: history.slice(-16) });
+            const saved = await request({ action: image ? "turn" : "voiceLine", ticket, conversationId: thread.id,
+              turnId, history: thread.deviceHistory, role: "user", text: content, messages: [{ role: "user", content }] });
+            if (!saved.ok) throw new Error();
             if (closed || turn !== generation) return;
-            if (!reply.ok) throw new Error("Could not get a voice reply.");
-            const { answer, conversation } = await reply.json();
-            if (closed || turn !== generation) return;
-            if (typeof answer !== "string" || !answer.trim()) throw new Error("Empty voice reply.");
-            history.push({ role: "assistant", content: answer });
-            if (conversation) thread.replace(conversation);
-            else thread.append(turnId + "-reply", "agent", answer);
-            setStatus("Speaking…");
-            speaking = new SpeechSynthesisUtterance(answer);
-            speaking.voice = conversationalVoice(window.speechSynthesis.getVoices());
-            speaking.lang = speaking.voice?.lang ?? "en-US";
-            speaking.rate = 0.98;
-            speaking.onend = () => { if (!closed && turn === generation) { speaking = undefined; setStatus("Listening…"); } };
-            speaking.onerror = () => { if (!closed && turn === generation) setStatus("Playback unavailable. Listening…"); };
-            window.speechSynthesis.speak(speaking);
-          } catch {
-            if (!closed && turn === generation) setStatus("Reply failed. Speak to try again.");
-          }
+            if (image) {
+              const result = await saved.json();
+              if (result.conversation) thread.replace(result.conversation);
+              channel.send(JSON.stringify({type: "response.create", response: {instructions: "Briefly confirm that the image request was submitted."}}));
+            } else channel.send(JSON.stringify({type: "response.create"}));
+          } catch { if (!closed) setStatus("Could not save your voice turn."); }
         }
+        if (message.type === "response.audio.delta" && audio && message.delta) {
+          const bytes = atob(message.delta);
+          const buffer = audio.createBuffer(1, bytes.length / 2, 24000);
+          const samples = buffer.getChannelData(0);
+          for (let i = 0; i < samples.length; i++) {
+            const value = bytes.charCodeAt(i * 2) | (bytes.charCodeAt(i * 2 + 1) << 8);
+            samples[i] = ((value << 16) >> 16) / 32768;
+          }
+          const source = audio.createBufferSource();
+          source.buffer = buffer;
+          source.connect(audio.destination);
+          const start = Math.max(audio.currentTime, playbackEnd);
+          if (playbackItem !== message.item_id) { playbackItem = message.item_id; playbackStart = start; }
+          playbackEnd = start + buffer.duration;
+          queued.add(source);
+          source.onended = () => { queued.delete(source); source.disconnect(); if (!closed && !queued.size) setStatus("Listening�"); };
+          source.start(start);
+          setStatus("Speaking�");
+        }
+        if (message.type === "response.audio_transcript.done" && message.transcript?.trim() && turnId) {
+          const text = message.transcript.trim();
+          thread.append(turnId + "-reply", "agent", text);
+          const saved = await request({ action: "voiceLine", ticket, conversationId: thread.id, history: thread.deviceHistory, turnId, role: "agent", text });
+          if (!saved.ok && !closed) setStatus("Could not save the spoken reply.");
+        }
+        if (message.type === "error") setStatus("Voice runner could not complete this turn.");
         if (message.type === "conversation.item.input_audio_transcription.failed") {
           stop(); setStatus("Transcription failed. Try again.");
         }

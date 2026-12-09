@@ -64,6 +64,16 @@ export async function POST(request: Request) {
     const closed = await post(path + "/close");
     return new Response(null, { status: closed.ok ? 204 : 502 });
   }
+  if (input.action === "voiceLine") {
+    const { conversationId, turnId, role, text } = input;
+    if (typeof conversationId !== "string" || !uuid.test(turnId) || !["user", "agent"].includes(role)
+      || typeof text !== "string" || !text.trim() || text.length > 12000) return error("Invalid voice line", 400);
+    const client = await api();
+    if (!await client.resumeVoiceChat(conversationId, deviceHistory(input).history ?? [])) return error("Conversation unavailable", 404);
+    await client.saveVoiceLine(conversationId, { id: role === "user" ? turnId : turnId + "-reply", role, text,
+      created_at: new Date().toISOString() }, role === "agent" ? turnId : undefined);
+    return new Response(null, { status: 204 });
+  }
   if (input.action === "turn") {
     const history: unknown = input.messages;
     type Line = { role: "user" | "assistant"; content: string };
