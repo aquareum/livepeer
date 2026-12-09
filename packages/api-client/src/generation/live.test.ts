@@ -87,7 +87,7 @@ describe("a picture, as a real job", () => {
     const made = await api.createGeneration(request);
     expect(made.source).toBe("live");
     expect(made.data).toMatchObject({ state: "queued", progress: null, credits_charged: 2, credits_final: false, failure: null, media_id: null, image: null });
-    expect(JSON.parse(submits[0] ?? "")).toEqual({ app: "text-to-image", path: "/v1/images/generations", method: "POST", mode: "async", payload: { model: "flux", prompt: request.prompt, n: 1, size: "1024x1024", response_format: "b64_json" }, timeout_s: 120, max_attempts: 2, operation_ref: made.data.id });
+    expect(JSON.parse(submits[0] ?? "")).toEqual({ app: "text-to-image", path: "/v1/images/generations", method: "POST", mode: "async", raw_body: Buffer.from(JSON.stringify({ model: "flux", prompt: request.prompt, n: 1, size: "1024x1024", response_format: "b64_json" })).toString("base64url"), content_type: "application/json", timeout_s: 120, max_attempts: 2, operation_ref: made.data.id });
 
     later();
     finish("job-1", { state: "running", started_at: "2026-11-30T12:00:01.000Z" });
@@ -545,7 +545,9 @@ describe("a picture the agent makes", () => {
     const message = await said(api, (await api.createConversation(ask)).data.id);
     expect(message.text).toMatch(/^I've started the picture, for 2 credits\./);
     expect(message.steps.map((step) => step.app)).toEqual(["chat", "text-to-image"]);
-    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: "text-to-image", mode: "async", payload: { prompt: "A lighthouse at dusk, 35mm", size: "1280x720" } });
+    const sent = JSON.parse(submits[0] ?? "");
+    expect(sent).toMatchObject({ app: "text-to-image", mode: "async", content_type: "application/json" });
+    expect(JSON.parse(Buffer.from(sent.raw_body, "base64url").toString())).toMatchObject({ prompt: "A lighthouse at dusk, 35mm", size: "1280x720" });
     const [id = ""] = message.generation_ids;
     expect((await api.getGeneration(id)).data?.state).toBe("queued");
     later();

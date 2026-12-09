@@ -201,9 +201,10 @@ export interface JobCost {
   billable?: { fee_usd: string | null };
 }
 
-export interface AsyncJobBody extends JobRequestBody {
-  mode: "async";
-}
+export type AsyncJobBody = Omit<JobRequestBody, "payload"> & { mode: "async" } & (
+  | { payload: Record<string, unknown> }
+  | { raw_body: string; content_type: "application/json" }
+);
 
 /** The most of a stored result that is read: the engine's own limit on one, with room for an operator who raised it. */
 const RESULT_MAX_BYTES = 32 * 1024 * 1024;

@@ -140,7 +140,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       if (!held || held.credits < quoted.credits) throw new GenerationRefused("insufficient_credits", `This costs ${quoted.credits} credits and the balance doesn't cover it. Nothing was started.`);
 
       const id = `gen_${token()}`;
-      const submission: AsyncJobBody = { app: request.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
+      const submission: AsyncJobBody = { app: request.app, path: profile.profile.path, method: "POST", mode: "async", raw_body: Buffer.from(JSON.stringify(profile.profile.payload(request, profile.model)), "utf8").toString("base64url"), content_type: "application/json", timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
       const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null };
       if (!(await place(record))) {
         throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
