@@ -61,7 +61,10 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 6. **Temporary chat** and **local-only chat storage**: kept as "don't save this chat"; where chats are
    stored is an instance decision and is stated on the Privacy page.
 
-## Operator console (`/operator/*`, operator role only)
+## The admin (`/operator/*`, the team only)
+
+Called the operator console until 14 December 2026 (design decision 222). The interface says "{name} admin";
+the routes, the `operator` role and the package keep their names.
 
 Uses builder-core-console's names: actors, allocations, grants, offerings, orchestrators, runners.
 

@@ -31,9 +31,9 @@ Commands
   setup             Write .env and instance.config.json, then start the bundle
   doctor            Check config, keys, engine and provider; say what to fix
   upgrade           Move the app and its pinned engine to this checkout's release, then restart
-  invite-operator   Print a link that makes whoever opens it an owner of the console, once
+  invite-operator   Print a link that makes whoever opens it an owner of the instance, once
   connect-engine    Give the instance its place on the engine: its grant, and the keys it reads and writes with
-  grant-names       Let the console read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
+  grant-names       Let the admin read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
 
 Options
   --preset <full|headless>   Preset to start from (setup; default: full)
@@ -52,7 +52,7 @@ Options
   --name <name>              The grant's name (connect-engine; default: the instance's name)
   --engine-url <address>     Where this machine reaches the engine (connect-engine; default: the bundle's own)
   --admin-token-stdin        Read a clearinghouse admin token from stdin, instead of asking the bundle's engine for one (connect-engine)
-  --host-top-up              Keep the clearinghouse admin token in a file beside .env, where the app can't read it: the grant is then topped up on the host, not in the console (connect-engine)
+  --host-top-up              Keep the clearinghouse admin token in a file beside .env, where the app can't read it: the grant is then topped up on the host, not in the admin (connect-engine)
   --json                     Machine-readable output
   -h, --help                 Show this help`;
 
@@ -269,12 +269,12 @@ const identityHere = (port) => `http://127.0.0.1:${port}/identity`;
 async function ensureNames(env, say) {
   const granted = await grantNames({ base: identityHere(env.IDENTITY_PORT || 8180), realm: IDENTITY_REALM, clientId: IDENTITY_CLIENT, adminUser: "admin", adminPassword: env.IDENTITY_ADMIN_PASSWORD ?? "" });
   if (granted.ok) {
-    say(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})` : "the console can read names and emails from sign-in");
+    say(granted.changed.length > 0 ? `the admin can now read names and emails from sign-in (added: ${granted.changed.join(", ")})` : "the admin can read names and emails from sign-in");
     return { readable: true, changed: granted.changed };
   }
   say(
     granted.reason === "admin_refused"
-      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the console's Users page lists ids, it says how to fix it."
+      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the admin's Users page lists ids, it says how to fix it."
       : `names and emails: not set up (${granted.detail}). Run: livepeer doctor`,
   );
   return { readable: false, reason: granted.reason };
@@ -416,7 +416,7 @@ async function setup(options) {
   if (merged.changed.includes("SESSION_SECRET")) {
     const link = operatorLink({ secret: parseEnv(merged.text).SESSION_SECRET, origin: publicAddress(config, port) });
     result.owner_invitation = link;
-    say(`first owner: open this link, sign in, and the console is yours. It works once, for ${LINK_HOURS} hours.\n  ${link.url}\n  For another later: livepeer invite-operator`);
+    say(`first owner: open this link, sign in, and the admin is yours. It works once, for ${LINK_HOURS} hours.\n  ${link.url}\n  For another later: livepeer invite-operator`);
   }
   if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
 }
@@ -538,11 +538,11 @@ async function doctor(options) {
     }
     add("sign-in", ok, detail, ours ? "Start it: livepeer setup --identity. If it is running, IDENTITY_URL in .env and auth.oidc.issuer in the config must name the same address" : "Check auth.oidc.issuer in the config against the provider's own issuer address");
     if (ours || env.OIDC_CLIENT_SECRET) add("OIDC_CLIENT_SECRET", Boolean(env.OIDC_CLIENT_SECRET), env.OIDC_CLIENT_SECRET ? "set" : "missing", "Run: livepeer setup --identity (generates one)");
-    // The console's Users list reads names and emails from Keycloak, with the sign-in client.
+    // The admin's Users list reads names and emails from Keycloak, with the sign-in client.
     const keycloak = keycloakIssuer(issuer);
     if (ok && keycloak && env.OIDC_CLIENT_SECRET) {
       const readable = await namesReadable({ base: ours ? identityHere(env.IDENTITY_PORT || 8180) : keycloak.base, realm: keycloak.realm, clientId: config.auth.oidc.clientId, clientSecret: env.OIDC_CLIENT_SECRET });
-      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the console's Users page");
+      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the admin's Users page");
     }
   }
 
@@ -593,16 +593,16 @@ async function doctor(options) {
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
     const detail = { set: "a grant is chosen for new accounts", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no grant is chosen, so a new person's builder account has nothing to start from" }[state] ?? "could not be read";
-    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Grants page, choose the grant under New accounts and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the admin's Grants page, choose the grant under New accounts and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
   // The developer console, where people make keys: whether it is served and who can reach it. The running app
-  // is asked first, since the console's Settings page can change both; the config answers when it is down.
+  // is asked first, since the admin's Settings page can change both; the config answers when it is down.
   const surfaces = (answered && app.body.surfaces) || config?.surfaces;
   if (surfaces) {
     const running = answered && SIGN_UP.includes(app.body.sign_up) ? app.body.sign_up : null;
     const signUp = running ?? signUpOf(config);
-    const differs = running && config && running !== signUpOf(config) ? `. The console's Settings page set this; instance.config.json says ${signUpOf(config)}` : "";
+    const differs = running && config && running !== signUpOf(config) ? `. The admin's Settings page set this; instance.config.json says ${signUpOf(config)}` : "";
     add("developer console", true, `${developerConsoleLine(surfaces, signUp)}${differs}`);
     if (signUp === "open" && answered && app.body.new_accounts === "set") {
       warn("new accounts", "sign-up is open and a new account is given credit, so anyone who signs in can spend it");
@@ -622,8 +622,8 @@ async function doctor(options) {
       add("file storage", storage.status === "ok", storage.status !== "ok" ? (storage.kind === "s3" ? "object storage can't be used: the bucket is missing, unreachable, or the key was refused" : "the app has no disk it can write files to") : storage.kind === "s3" ? "object storage, reachable" : "the app's own disk, in DATA_DIR (set S3_BUCKET to use object storage)", storage.kind === "s3" ? (env.S3_ENDPOINT ? "Check S3_BUCKET, S3_ENDPOINT, S3_REGION and the access key in .env. The System page in the console says which it is" : "Check the bundle's storage: docker compose -f deploy/compose.yaml ps storage storage-init") : "Set S3_BUCKET and the other S3_* values in .env, or give the app a writable DATA_DIR");
     }
     // Who owns the console. None is where every instance starts, so it is said and never fails the checks.
-    if (app.body.owner === "set") add("console owner", true, "set");
-    else if (app.body.owner === "none") add("console owner", true, env.ENGINE_ADMIN_TOKEN ? "none yet. Open the first-owner link setup printed, or run: livepeer invite-operator" : "none yet. Whoever signs in and opens /operator first becomes the owner, until the engine admin token is set; or run: livepeer invite-operator");
+    if (app.body.owner === "set") add("instance owner", true, "set");
+    else if (app.body.owner === "none") add("instance owner", true, env.ENGINE_ADMIN_TOKEN ? "none yet. Open the first-owner link setup printed, or run: livepeer invite-operator" : "none yet. Whoever signs in and opens /operator first becomes the owner, until the engine admin token is set; or run: livepeer invite-operator");
     // Operators' alerts are sent by a round of checks each minute. With nothing running it, they are told nothing.
     if (app.body.alerts === "overdue") {
       add("alert checks", false, "nothing has run them in the last five minutes", env.CRON_SECRET ? "CRON_SECRET is set, so a scheduler has to call /api/cron/alerts every minute with it as a bearer token. Unset it on a host whose server stays running, and the server runs them itself" : "Check the app container's logs: its own timer should run them each minute");
@@ -668,7 +668,7 @@ async function inviteOperator(options) {
   if (!/^https?:\/\/[^\s/]+/.test(origin)) fail(EXIT.usage, `--url is the instance's address, such as https://video.example.com (got "${origin}")`, json);
   const link = operatorLink({ secret, origin });
   if (json) process.stdout.write(`${JSON.stringify({ ok: true, url: link.url, expires_at: link.expiresAt })}\n`);
-  else process.stdout.write(`Open this link and sign in to become an owner of the console. It works once, until ${link.expiresAt}.\n  ${link.url}\n`);
+  else process.stdout.write(`Open this link and sign in to become an owner of the instance. It works once, until ${link.expiresAt}.\n  ${link.url}\n`);
 }
 
 /** One call to the engine. Never prints a token: an error says the route and the engine's own words. */
@@ -788,7 +788,7 @@ async function connectEngine(options) {
   else {
     process.stdout.write(`connected: grant "${name}" with ${amount} USD; .env updated (${merged.changed.join(", ") || "nothing new"})\n`);
     process.stdout.write(`next: set "payments": { "provider": "batteries" } in instance.config.json, then run: livepeer setup\n`);
-    if (options["host-top-up"]) process.stdout.write(`the clearinghouse admin token is in ${ADMIN_TOKEN_FILE}, which the app does not read, so the grant can't be topped up in the console. Back that file up with .env\n`);
+    if (options["host-top-up"]) process.stdout.write(`the clearinghouse admin token is in ${ADMIN_TOKEN_FILE}, which the app does not read, so the grant can't be topped up in the admin. Back that file up with .env\n`);
   }
 }
 
@@ -811,9 +811,9 @@ async function grantNamesCommand(options) {
   const password = env.IDENTITY_ADMIN_PASSWORD || env.KC_BOOTSTRAP_ADMIN_PASSWORD;
   if (!password) fail(EXIT.usage, "set IDENTITY_ADMIN_PASSWORD to a Keycloak admin's password, in the environment or in .env", json);
   const granted = await grantNames({ base, realm: named?.realm ?? IDENTITY_REALM, clientId: oidc?.clientId ?? IDENTITY_CLIENT, adminUser: options["admin-user"] ?? "admin", adminPassword: password });
-  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the console's Users page." : ""}`, json);
+  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the admin's Users page." : ""}`, json);
   if (json) process.stdout.write(`${JSON.stringify({ ok: true, changed: granted.changed })}\n`);
-  else process.stdout.write(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the console can already read names and emails from sign-in\n");
+  else process.stdout.write(granted.changed.length > 0 ? `the admin can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the admin can already read names and emails from sign-in\n");
 }
 
 async function upgrade(options) {

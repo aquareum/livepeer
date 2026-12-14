@@ -241,7 +241,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             {workspace ? <Item href="/settings/workspace" icon={Users}>Members</Item> : null}
             <Item href="/settings" icon={Settings2}>Settings</Item>
             <Item href="/settings/privacy" icon={ShieldCheck}>Who can see what</Item>
-            {account.role === "operator" && consoleAvailable ? <Item href="/operator" icon={Wrench}>Operator console</Item> : null}
+            {account.role === "operator" && consoleAvailable ? <Item href="/operator" icon={Wrench}>Admin</Item> : null}
           </>
         ) : null}
 

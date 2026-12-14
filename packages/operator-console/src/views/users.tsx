@@ -324,7 +324,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
       {/* A membership like the ones above, and shown only for the few who have it: most people here are not on the team. */}
       {team ? (
         <Panel
-          title="Operator team"
+          title="Team"
           description="This person helps run the instance."
           actions={<Link href="/operator/team" className="shrink-0 text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{can("manage_team") ? "Manage on Team" : "See the team"}</Link>}
         >

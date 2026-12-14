@@ -3,7 +3,7 @@
 The open-source video platform you own.
 
 Use it as a ready-made video studio, or headless as the video backend for your own app. Livepeer brings the
-product, the API and the console; the Livepeer Network's open market of GPUs brings the compute, paid per job.
+product, the API and the admin; the Livepeer Network's open market of GPUs brings the compute, paid per job.
 
 <img alt="The Livepeer app on the web and on iPhone: a prompt box under the heading Direct anything, with shortcuts to make a video, animate an image, understand a video or restyle a live camera." src="docs/readme/app.jpg" width="100%">
 
@@ -11,7 +11,7 @@ product, the API and the console; the Livepeer Network's open market of GPUs bri
   can switch it off for you.
 - **Two ways in:** a complete app for making and understanding video, an API and MCP server for your own
   products and agents, or both.
-- **One console:** choose the network's capabilities, manage users and keys, and see usage and cost job by
+- **One admin:** choose the network's capabilities, manage users and keys, and see usage and cost job by
   job. Plans, credits and payments are there when you sell to others.
 - **Simple economics:** you pay the network its wholesale cost per job. If you sell to others, they pay you in
   credits and the markup is yours.
@@ -20,22 +20,22 @@ Run it yourself with one command, or have it hosted.
 
 ## A look around
 
-The console, where you run the instance, on the web and on your phone:
+The admin, where you run the instance, on the web and on your phone:
 
-<img alt="The operator console on the web and on iPhone: the sidebar with every section, today's users, jobs, revenue, network cost and margin, a 14-day chart, the engine's status and the latest jobs." src="docs/readme/console.jpg" width="100%">
+<img alt="The admin on the web and on iPhone: the sidebar with every section, today's users, jobs, revenue, network cost and margin, a 14-day chart, the engine's status and the latest jobs." src="docs/readme/console.jpg" width="100%">
 
 The iOS and Android apps have one side for your users and one for you:
 
-<img alt="The native iOS app has two sides. For your users: the library of made images and videos, and a finished chat with a generated shot. For you: the console's job list, and revenue and margin for today and the last 14 days." src="docs/readme/phones.jpg" width="100%">
+<img alt="The native iOS app has two sides. For your users: the library of made images and videos, and a finished chat with a generated shot. For you: the admin's job list, and revenue and margin for today and the last 14 days." src="docs/readme/phones.jpg" width="100%">
 
 ## This repository
 
 It holds everything that makes up an instance:
 
-- The user app, the operator console, and the instance API and MCP server.
+- The user app, the admin, and the instance API and MCP server.
 - The bundle that starts them together with a pinned engine.
 
-Each surface can be switched on or off in the instance config. An instance can run the console and API
+Each surface can be switched on or off in the instance config. An instance can run the admin and API
 without the app (the `headless` preset), or the API alone. Without the app it still has a developer console,
 where people sign in, make an API key and see what they have used.
 
@@ -70,17 +70,17 @@ Any other OpenID Connect provider works too. Both are in [deploy/README.md](depl
 ```bash
 ./livepeer doctor      # checks config, keys, engine and provider, and says what to fix
 ./livepeer upgrade     # moves the app and its pinned engine to this checkout's release
-./livepeer invite-operator   # prints a link that makes whoever opens it an owner of the console
+./livepeer invite-operator   # prints a link that makes whoever opens it an owner of the instance
 ```
 
-### The operator team
+### The team
 
 The first time `./livepeer setup` runs it prints a link. Whoever opens it and signs in becomes the first
-owner of the operator console. Owners invite everyone else from **Team** in the console: pick a role (owner,
+owner of the instance. Owners invite everyone else from **Team** in the admin: pick a role (owner,
 member or viewer), copy the link and send it. A link works once and lasts 72 hours. If nobody can reach the
-console, `./livepeer invite-operator` prints a new owner link. On a host without the bundle (Vercel, Fly),
+admin, `./livepeer invite-operator` prints a new owner link. On a host without the bundle (Vercel, Fly),
 the first person to sign in and open `/operator` sets the instance up and becomes its owner, as long as it
-holds no engine admin token yet ([deploy/README.md](deploy/README.md), "Your first operator"). The plan and its decisions are in
+holds no engine admin token yet ([deploy/README.md](deploy/README.md), "Your first owner"). The plan and its decisions are in
 [docs/operator-invitations.md](docs/operator-invitations.md).
 
 Agents: see [AGENTS.md](AGENTS.md) for exact commands, expected output and failure fixes, and
@@ -127,14 +127,14 @@ release.config.json       The GitHub organisation, registry and pinned engine/pr
 ## Native apps
 
 iOS (`apps/ios`, Swift and SwiftUI) and Android (`apps/android`, Kotlin and Compose) are native clients of an
-instance's `/api/v1`. They are opt-in for operators: `./livepeer setup` never builds them, and an operator
-who wants them builds and publishes their own. The plan, and what is built so far, is in
+instance's `/api/v1`. They are opt-in: `./livepeer setup` never builds them, and whoever runs an instance
+and wants them builds and publishes their own. The plan, and what is built so far, is in
 `docs/mobile/plan.md`.
 
 A build belongs to one instance. `apps/ios/Config/Instance.xcconfig` holds the only build-time values (name,
 bundle identifier, instance URL); theme, sign-in methods and features come from the instance at run time.
 
-Phones are a surface an operator switches on (`surfaces.mobile`, off in both presets), naming the apps built
+Phones are a surface the team switches on (`surfaces.mobile`, off in both presets), naming the apps built
 for the instance in `mobile.ios.bundleId` and `mobile.android.applicationId`: sign-in hands a session only to
 those. The apps sign in in the system's own browser session and get a revocable device session of their own;
 the instance keeps sessions, and reports and blocks of shared characters, in its Postgres database. The
@@ -151,7 +151,7 @@ server side is built: an operator's phone gets its own short-lived session, boun
 secure hardware, which reads only after a face or fingerprint and needs a new one for every change; phones
 are listed and revoked on the web console's System page. On iOS the first stage is built: Status, Jobs,
 Reports and Users, deciding a report and suspending or resuming a user, each change confirmed with Face ID.
-Android is not built yet. See `docs/mobile/plan.md` section 18. The development config below turns the console on; sign in to the app as `sam@example.test`, the
+Android is not built yet. See `docs/mobile/plan.md` section 18. The development config below turns it on; sign in to the app as `sam@example.test`, the
 mock provider's operator, to be offered it (`adam@example.test` is an ordinary user).
 
 ```bash
@@ -168,29 +168,29 @@ fails when the generated files are out of date.
 
 ## Instance config and presets
 
-What the console's Settings and Capabilities pages change is kept by the instance itself, laid over this
+What the admin's Settings and Capabilities pages change is kept by the instance itself, laid over this
 config; the config is never written by the app, and "Reset to deployed config" on either page goes back to
 it. On a host with no file to mount, give the config itself in `INSTANCE_CONFIG_JSON`.
 
 An instance is one file, `instance.config.json`, validated against
 [`packages/config/schema/instance.schema.json`](packages/config/schema/instance.schema.json), plus
 environment variables for secrets (see [.env.example](.env.example)). It covers the name, logo and colours,
-the engine URL, which surfaces are served (user app, operator console, API, MCP), capability allow and block
+the engine URL, which surfaces are served (user app, admin, API, MCP), capability allow and block
 rules, the auth and payment provider, pricing markup and content policy.
 
 Two presets ship in `packages/config/presets/`:
 
 | Preset | Serves |
 |--------|--------|
-| `full` | User app, operator console, API and MCP |
-| `headless` | Operator console, API and MCP, with a developer console for making keys: no customer-facing app, as with a headless CMS |
+| `full` | User app, admin, API and MCP |
+| `headless` | Admin, API and MCP, with a developer console for making keys: no customer-facing app, as with a headless CMS |
 
-Who may sign in is a separate choice, made with `--sign-up` at setup or on the console's Settings page.
+Who may sign in is a separate choice, made with `--sign-up` at setup or on the admin's Settings page.
 
 | `--sign-up` | Who can make an account | Use it for |
 |-------------|-------------------------|------------|
 | `closed` | Only your team. The `headless` preset starts here | An API your own app calls |
-| `invite` | Your team, and people who open a link made on the console's Users page | Chosen customers, or a closed beta |
+| `invite` | Your team, and people who open a link made on the admin's Users page | Chosen customers, or a closed beta |
 | `open` | Anyone. The `full` preset starts here | An API or an app you offer to the public |
 
 ```bash
@@ -221,7 +221,7 @@ Every API function has a live and a mock implementation behind one signature.
 `MOCK_ONLY=1` forces every function to its mock, for tests, CI, demos and first runs.
 
 A live function that spends needs the signed-in user's builder key. Each person gets their own the first time they
-sign in, with a starting allowance from the grant the operator chooses on the console's Grants page, so
+sign in, with a starting allowance from the grant an owner chooses on the admin's Grants page, so
 nobody creates one by hand. In development `BUILDER_API_KEY` stands in for it. The agent in chat is the first
 function that spends. With a key each message is one paid job to a language model on the network, which
 decides whether to answer, ask, or make a picture or a video. Without a key the mock agent decides.

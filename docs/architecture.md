@@ -17,6 +17,10 @@ release.config.json         { org, repo, engine: { repo, ref } } — the one pla
                             (a repo named without an owner, like "engine", is the organisation's own)
 ```
 
+Naming: the interface calls the operator console "the admin" ("{name} admin" in full) since 14 December 2026
+(`docs/design-proposals.md`, 222). Code, routes, environment variables and this document still say operator
+and console; they mean the same place.
+
 One host app, two screen packages. The user app and the operator console are separate packages that the host
 mounts by config (`surfaces.app`, `surfaces.console`); a disabled surface's routes answer 404 and its
 package is not loaded. The developer console and the account's settings are part of the user app's package

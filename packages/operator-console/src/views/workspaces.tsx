@@ -143,7 +143,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
         <Stat label="Status" value={<Status value={workspace.status} />} hint={`${workspace.member_count} ${workspace.member_count === 1 ? "member" : "members"}`} />
       </div>
 
-      <Panel title="Members" description="Roles are the workspace's own: its owner handles the plan and credit, admins handle people and keys. Changing them is the owner's to do, not the console's.">
+      <Panel title="Members" description="Roles are the workspace's own: its owner handles the plan and credit, admins handle people and keys. Changing them is the workspace owner's to do, and can't be done from here.">
         <Table
           caption="Members"
           rows={workspace.members}

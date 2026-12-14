@@ -216,8 +216,8 @@ export function TeamView({ team: initial, me, origin, invite, revokeInvitation, 
         description={
           managing?.step === "remove"
             ? leaving
-              ? "You lose the console straight away, here and on your phone. Your account stays as it is."
-              : "They lose the console straight away, on the web and on their phone. Their account stays as it is."
+              ? "You lose the admin straight away, here and on your phone. Your account stays as it is."
+              : "They lose the admin straight away, on the web and on their phone. Their account stays as it is."
             : undefined
         }
       >

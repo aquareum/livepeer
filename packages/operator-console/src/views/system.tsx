@@ -110,7 +110,7 @@ export function SystemView({ health, healthError, tally, provider, versions, che
       <OperatorPhonesPanel {...phones} />
       <PhoneActivityPanel entries={phoneActivity} />
 
-      <Panel title="Sources and gaps" description="Every function this console calls, and whether it reads the live engine or a mock. Detail and blockers are in docs/data-sources.md.">
+      <Panel title="Sources and gaps" description="Every function the admin calls, and whether it reads the live engine or a mock. Detail and blockers are in docs/data-sources.md.">
         <Table
           caption="Data sources"
           rows={dataSources}

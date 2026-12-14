@@ -170,7 +170,7 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
             </div>
           </Section>
 
-          <Section title="Appearance" description="How the app and the console look, in both themes.">
+          <Section title="Appearance" description="How the app and the admin look, in both themes.">
             <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
               <div className="p-3">
                 <BrandPreview brand={brand} primary={{ dark: value.primaryDark, light: value.primaryLight }} />
@@ -210,8 +210,8 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
                   <Switch checked={value.surfaces[surface.key]} onCheckedChange={(checked) => set({ surfaces: { ...value.surfaces, [surface.key]: checked } })} aria-label={surface.label} />
                 </Line>
               )))}
-              <Line label="Operator console" hint="This console. To run an instance without it, set surfaces.console to false in the config file.">
-                <Switch checked disabled aria-label="Operator console, always on here" />
+              <Line label="Admin" hint="These pages. To run an instance without it, set surfaces.console to false in the config file.">
+                <Switch checked disabled aria-label="Admin, always on here" />
               </Line>
             </div>
           </Section>

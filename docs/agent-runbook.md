@@ -84,7 +84,7 @@ which serves the API and a developer console where people make keys.
 
 For headless, ask who should be able to sign in. Only their own team is `--sign-up closed`, for an API
 their own app calls. People they invite is `--sign-up invite`. Anyone is `--sign-up open`, for an API they
-offer to developers. All of this can be changed later in the console.
+offer to developers. All of this can be changed later in the admin.
 
 ```bash
 ./livepeer setup --preset full --json
@@ -120,13 +120,13 @@ The bundle runs its own identity provider, Keycloak, so this step needs no accou
    `https://<domain>/identity`, generates its secrets into `.env`, and waits for it.
 3. If only the team should get in for now, run `./livepeer setup --sign-up closed --json`. A headless
    instance is closed already unless A4 opened it. While sign-up is open, whatever New accounts gives on the
-   console's Grants page (A9) goes to anyone who signs in, and `doctor` warns about it. If the console's
+   admin's Grants page (A9) goes to anyone who signs in, and `doctor` warns about it. If the admin's
    Settings page has been saved, it decides who may sign in and `doctor` says so. Change it there.
 
 People sign in with an email address and a password, or a passkey. For Google as well, the person makes a
 Google OAuth client first and its three values go in `.env` before step 2 (`deploy/README.md`).
 
-Check: `./livepeer doctor --json` has `sign-in` and `names and emails` passing. The second says the console's
+Check: `./livepeer doctor --json` has `sign-in` and `names and emails` passing. The second says the admin's
 Users page can show who people are. Setup grants that itself, and so does `./livepeer upgrade` for an instance
 made by an earlier release. If it fails, run `./livepeer grant-names --json` and check again. If that says
 Keycloak didn't accept its admin, the person has replaced the first admin with their own: they follow How to
@@ -142,7 +142,7 @@ redirect address `https://<domain>/auth/callback` and gives you the issuer and c
 `"auth": { "provider": "oidc", "oidc": { "issuer": "<issuer>", "clientId": "<client id>" }, "signUp": "open" }`
 with only the `"methods"` the provider's login page offers. The person pastes the client secret after
 `OIDC_CLIENT_SECRET=` in `.env`, on that one line. Then `./livepeer setup --json`. When that provider is a
-Keycloak of their own, the console's Users page lists people by id until its client may read them:
+Keycloak of their own, the admin's Users page lists people by id until its client may read them:
 `./livepeer doctor --json` then has `names and emails` failing. The person puts a Keycloak admin's password
 after `IDENTITY_ADMIN_PASSWORD=` in `.env` and you run `./livepeer grant-names --admin-user <their admin> --json`,
 or they follow How to fix on the Users page. With any other provider the page lists ids, and nothing reads names yet. If the provider keeps
@@ -173,7 +173,7 @@ If the page is a 404 (the admin token is already set, or someone got there first
 ```
 
 Give the person the `url` from its output. It works once, for 72 hours. If a stranger claimed the
-instance, the person removes them on the console's Team page afterwards.
+instance, the person removes them on the admin's Team page afterwards.
 
 Check: `/api/health` reports `"owner":"set"`. If sign-in ends on "Sign-in didn't complete", read the
 app's log for a line starting `[auth] sign-in failed:` (`docker logs livepeer-app-1 2>&1 | grep '\[auth\]'`).
@@ -186,7 +186,7 @@ Run `./livepeer doctor --json` once more and tell the person, in plain words:
 - the address, and that they are the owner;
 - that it is in mock-only mode: generations, the library and credit are sample data until the real network
   is connected (`docs/data-sources.md` lists what is mocked);
-- how to add teammates (Team in the console), and how to upgrade (`git pull && ./livepeer upgrade --json`);
+- how to add teammates (Team in the admin), and how to upgrade (`git pull && ./livepeer upgrade --json`);
 - what to back up: the database (`docker compose -f deploy/compose.yaml --env-file .env exec -T db pg_dump
   -U livepeer livepeer > backup.sql`), the `storage-data` volume, and `.env`. A restored database is
   unreadable without the same `SESSION_SECRET`.
@@ -207,14 +207,14 @@ signer, and from then on jobs cost real money.
 - **Give people a way to pay for what they run (Person decides the amounts).** Each person gets an engine
   key of their own the first time they sign in, and an allowance to start from. You set
   `"payments": { "provider": "batteries" }` in `instance.config.json` and run `./livepeer setup --json`. The
-  person then opens Grants in the console, and under New accounts chooses the grant and sets what each
+  person then opens Grants in the admin, and under New accounts chooses the grant and sets what each
   new person starts with. That is real money per sign-up, so it is theirs to decide. `doctor` then has
   a row "keys for new sign-ins" that must pass. Without it people can sign in and look around, but nothing
   they ask for runs on the network. Nobody creates or pastes a builder key by hand: `BUILDER_API_KEY` is
   for development and a production build ignores it. To fix the choice in the deployed config instead, set
-  `payments.newAccounts` to `{ "grantId": "<id>", "allowanceUsd": "2.00" }`; the console's choice wins over it.
+  `payments.newAccounts` to `{ "grantId": "<id>", "allowanceUsd": "2.00" }`; the admin's choice wins over it.
 - If someone still can't run anything, the reason is in the app's log on a line starting
-  `[auth] no engine key`, and on the console's System page.
+  `[auth] no engine key`, and on the admin's System page.
 - **This profile has not been run from this repository**, because it needs a funded key. Expect to debug
   the first start, and tell the person so before they fund anything.
 - Make sure A7 is done first: the setup page closes once `ENGINE_ADMIN_TOKEN` is set.

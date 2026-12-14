@@ -16,7 +16,11 @@ import { firstOwnerOpen } from "@/lib/operators/first-owner";
 import { SETUP_PATH } from "@/lib/operators/links";
 import { developerConsole } from "@/lib/surfaces";
 
-export const metadata: Metadata = { title: { default: "Operator console", template: "%s · Operator console" } };
+/** "Acme admin": the admin is named after the instance it runs. */
+export async function generateMetadata(): Promise<Metadata> {
+  const title = `${(await instance()).name} admin`;
+  return { title: { default: title, template: `%s · ${title}` } };
+}
 export const dynamic = "force-dynamic";
 
 export default async function OperatorLayout({ children }: { children: ReactNode }) {

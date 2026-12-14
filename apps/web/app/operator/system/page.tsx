@@ -44,7 +44,7 @@ export default async function SystemPage() {
   const mockOnly = isMockOnly({ MOCK_ONLY: env("MOCK_ONLY") });
   const resolve = (source: DataSource): DataSource => (mockOnly ? "mock" : source);
   const dataSources = [
-    ...Object.entries(OPERATOR_DATA_SOURCES).map(([name, source]) => ({ name, source: resolve(source), area: "Operator console" })),
+    ...Object.entries(OPERATOR_DATA_SOURCES).map(([name, source]) => ({ name, source: resolve(source), area: "Admin" })),
     ...Object.entries(DATA_SOURCES).map(([name, source]) => ({ name, source: resolve(source), area: "User app" })),
   ];
   return (

@@ -54,7 +54,7 @@ export function ModelsScreen({ entries }: { entries: CatalogueEntry[] }) {
         </div>
       </div>
       {shown.length === 0 ? (
-        <EmptyState icon={Blocks} title={entries.length === 0 ? "Nothing discovered yet" : "No capability matches"} body={entries.length === 0 ? "The engine hasn't reported any capabilities. Check the engine connection in the operator console." : "Try part of a name, like “video” or “transcode”."} />
+        <EmptyState icon={Blocks} title={entries.length === 0 ? "Nothing discovered yet" : "No capability matches"} body={entries.length === 0 ? "The engine hasn't reported any capabilities. Check the engine connection in the admin." : "Try part of a name, like “video” or “transcode”."} />
       ) : (
         <Card className="divide-y divide-hairline">
           {shown.map(({ offering, placement, kind }) => (

@@ -73,5 +73,5 @@ export function teamManagement(): TeamManagement {
 export const TEAM_REFUSALS: Record<Exclude<TeamChange, "done">, string> = {
   missing: "That person isn't on the team any more.",
   last_owner: "The team needs an owner. Make someone else an owner first.",
-  from_provider: "Your identity provider makes this person an operator. Change it there.",
+  from_provider: "Your identity provider puts this person on the team. Change it there.",
 };

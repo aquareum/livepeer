@@ -89,11 +89,11 @@ export function ConsoleShell({ brand, pathname, Link, appAvailable, developersAv
   const items = GROUPS.flatMap((group) => group.items);
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <nav aria-label="Operator console" className="hidden w-[216px] shrink-0 flex-col overflow-y-auto px-3 py-4 md:flex">
+      <nav aria-label={`${brand.name} admin`} className="hidden w-[216px] shrink-0 flex-col overflow-y-auto px-3 py-4 md:flex">
         {/* The wordmark and the console's name, one link home; the badge sparkles while it's hovered or focused. */}
-        <Link href="/operator" aria-label="Operator console overview" className="mb-4 flex h-8 items-center gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring">
+        <Link href="/operator" aria-label={`${brand.name} admin overview`} className="mb-4 flex h-8 items-center gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring">
           <BrandWordmark brand={brand} className="h-[12px] w-auto shrink-0" />
-          <BrandBadge label="Operator" />
+          <BrandBadge label="Admin" />
         </Link>
         {/* Said once, where it is always in view: why some controls aren't there. */}
         {role === "owner" ? null : <p className="mb-3 px-2 text-[11px] leading-4 text-subtle-foreground">{role === "viewer" ? "You're a viewer here: you can look, not change." : "You're a member here: pricing, keys, settings and the team are an owner's."}</p>}
