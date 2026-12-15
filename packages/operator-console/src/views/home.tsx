@@ -193,16 +193,16 @@ function LowFunding({ standing, href, Link }: { standing: SpendStanding | null; 
   );
 }
 
-/** A figure that opens the page where it is acted on. `lead` is the one read first, and `wide` fills a row of two that would be left with a gap. */
-function Figure({ label: name, value, hint, href, Link, lead = false, wide = false }: { label: string; value: string; hint?: ReactNode; href: string; Link: LinkType; lead?: boolean; wide?: boolean }) {
+/** A figure that opens the page where it is acted on. `wide` fills a row of two that would be left with a gap. */
+function Figure({ label: name, value, hint, href, Link, wide = false }: { label: string; value: string; hint?: ReactNode; href: string; Link: LinkType; wide?: boolean }) {
   return (
-    <Link href={href} className={cn("group flex flex-col rounded-card border border-hairline bg-card px-4 py-3 outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring", (lead || wide) && "max-lg:col-span-2")}>
+    <Link href={href} className={cn("group flex flex-col rounded-card border border-hairline bg-card px-4 py-3 outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring", wide && "max-lg:col-span-2")}>
       <span className="flex items-center justify-between gap-2 text-[12px] text-subtle-foreground">
         {name}
         <ArrowRight aria-hidden className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
       </span>
-      <span className={cn("mt-1 font-semibold tabular-nums tracking-[-0.01em]", lead ? "text-[30px] leading-9" : "text-[22px] leading-7")}>{value}</span>
-      {hint ? <span className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-subtle-foreground">{hint}</span> : null}
+      <span className="mt-1 text-[22px] font-semibold leading-7 tabular-nums tracking-[-0.01em]">{value}</span>
+      {hint ? <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-subtle-foreground">{hint}</span> : null}
     </Link>
   );
 }
@@ -232,15 +232,15 @@ export function HomeView({ stats, health, recent, names, standing, steps, sellin
           </div>
         </>
       ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Figure
-            lead label="Left to spend" href={links.funding} Link={Link}
+            label="Left to spend" href={links.funding} Link={Link}
             value={standing ? usd(standing.left_usd) : "—"}
             hint={standing ? <><SpendHint standing={standing} />{spendNeeds(standing) ? <span className="whitespace-normal font-sans">{spendNeeds(standing)}</span> : null}</> : "couldn't be read"}
           />
           <Figure label="Spend today" href={links.usage} Link={Link} value={usd(stats.wholesale_usd)} hint={progress ?? "paid to the network"} />
           {jobsToday}
-          <Figure wide label="People active" href={links.people} Link={Link} value={count(stats.active_users)} hint="in the last 7 days" />
+          <Figure label="People active" href={links.people} Link={Link} value={count(stats.active_users)} hint="in the last 7 days" />
         </div>
       )}
 
@@ -304,8 +304,8 @@ export interface TeammateHomeProps {
 export function TeammateHomeView({ left, granted, spentToday, jobsToday, failedToday, recent, working, links, Link, sources }: TeammateHomeProps) {
   return (
     <ConsolePage title="Home" sources={sources} actions={<Badge tone={working ? "live" : "warn"}>{working ? "Working" : "Not working"}</Badge>}>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-[1.5fr_1fr_1fr]">
-        <Figure lead label="Left of your budget" href={links.budget} Link={Link} value={usd(left)} hint={`of ${usd(granted)}`} />
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <Figure wide label="Left of your budget" href={links.budget} Link={Link} value={usd(left)} hint={`of ${usd(granted)}`} />
         <Figure label="Your spend today" href={links.usage} Link={Link} value={usd(spentToday)} />
         <Figure label="Your jobs today" href={links.jobs} Link={Link} value={count(jobsToday)} hint={<span className={cn(failedToday > 0 && "text-destructive")}>{count(failedToday)} failed</span>} />
       </div>
