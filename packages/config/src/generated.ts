@@ -173,7 +173,7 @@ export interface InstanceConfig {
      */
     newAccounts?: {
       /**
-       * The grant new allowances are drawn from, as the operator console's Grants page lists it.
+       * The grant new allowances are drawn from, as the admin's Billing page lists it.
        */
       grantId: string;
       /**
@@ -181,6 +181,14 @@ export interface InstanceConfig {
        */
       allowanceUsd: string;
     };
+    /**
+     * Dollars left to spend, under which the admin's Home and Billing say the instance is at risk. Omitted, it is 25.
+     */
+    lowBalanceUsd?: number;
+    /**
+     * Who pays for what this instance runs: "owner" if you do, "merchant" if the people who use it do. Omitted, it is "merchant" with the app on and "owner" with it off.
+     */
+    mode?: "owner" | "merchant";
     provider?: "mock" | "batteries" | "pymthouse";
   };
   /**

@@ -1,6 +1,7 @@
 export type { InstanceConfig } from "./generated";
 export { ConfigError, validateConfig, type ConfigIssue } from "./validate";
 export { PRESET_NAMES, isPresetName, preset, type PresetName } from "./presets";
+export { adminOpenToAll, adminPages, isRetiredPortal, mayOpenAdminPage, modeOf, pricingOf, type AdminPage, type PaymentsMode } from "./mode";
 export { DEFAULT_CONFIG_FILE, loadConfig, type LoadOptions, type LoadedConfig } from "./load";
 export { filterCapabilities, isCapabilityEnabled } from "./capabilities";
 export {

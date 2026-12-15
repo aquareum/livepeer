@@ -7,6 +7,8 @@ import { KeyRound } from "lucide-react";
 import { useAppAvailable } from "../shell/app-available";
 import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
+import { useMoney } from "../shell/money";
+import { useApiViewBase } from "./api-view";
 import { CodeBlock } from "./code-block";
 import type { DeveloperSurfaces } from "./developers-layout";
 
@@ -20,10 +22,11 @@ const SAMPLE_VIDEO_APP = sessionAppsServing("text-to-video")[0] ?? "text-to-vide
 /** What a visitor to an instance with no app can do before they have an account. */
 export function OverviewActions({ signInHref }: { signInHref: string }) {
   const Link = useLink();
+  const base = useApiViewBase();
   return (
     <>
       <Button asChild variant="primary"><a href={signInHref}>Sign in</a></Button>
-      <Button asChild><Link href="/developers/models">Browse models</Link></Button>
+      <Button asChild><Link href={`${base}/models`}>Browse models and services</Link></Button>
     </>
   );
 }
@@ -36,10 +39,12 @@ export function DevelopersOverview({ origin, instanceName, surfaces, signedIn = 
   const Link = useLink();
   const app = useAppAvailable();
   const { credits } = useCredits();
+  const { ownerPays } = useMoney();
+  const base = useApiViewBase();
   const slug = instanceName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return (
     <div className="flex flex-col gap-8">
-      {!app && signedIn ? (
+      {!app && signedIn && base === "/developers" ? (
         <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-4">
           <p className="text-body font-semibold"><span className="font-mono"><RollingNumber value={credits} /></span> credits</p>
           <Link href="/settings/usage" className="text-body text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground">See what you’ve used</Link>
@@ -48,16 +53,16 @@ export function DevelopersOverview({ origin, instanceName, surfaces, signedIn = 
       <Card className="p-5">
         <ol className="flex flex-col gap-6">
           <li>
-            <h2 className="text-body font-semibold">{app ? "1. Create a key" : "1. Make a key"}</h2>
-            <p className="mt-1 text-body text-muted-foreground">{app ? "A key acts as you: it spends your credits and sees your library." : "A key acts as you. It spends your credits."}</p>
-            <Button asChild className="mt-3"><Link href="/developers/keys"><KeyRound />Manage keys</Link></Button>
+            <h2 className="text-body font-semibold">1. Make a key</h2>
+            <p className="mt-1 text-body text-muted-foreground">{`A key acts as you: it spends your ${ownerPays ? "budget" : "credits"}${app ? " and sees your library" : ""}.`}</p>
+            <Button asChild className="mt-3"><Link href={`${base}/keys`}><KeyRound />Manage keys</Link></Button>
           </li>
           {surfaces.api ? (
             <>
               <li>
                 <h2 className="text-body font-semibold">2. See what the network offers</h2>
-                <p className="mt-1 text-body text-muted-foreground">Capabilities are discovered, not fixed. List them before you run one.</p>
-                <CodeBlock className="mt-3" label="List capabilities" code={`curl ${origin}/api/v1/offerings \\\n  -H "Authorization: Bearer $API_KEY"`} />
+                <p className="mt-1 text-body text-muted-foreground">Models and services are discovered, not fixed. List them before you run one. The API calls each one a capability.</p>
+                <CodeBlock className="mt-3" label="List models and services" code={`curl ${origin}/api/v1/offerings \\\n  -H "Authorization: Bearer $API_KEY"`} />
               </li>
               <li>
                 <h2 className="text-body font-semibold">3. Generate a video</h2>

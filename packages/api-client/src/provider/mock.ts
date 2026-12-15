@@ -15,6 +15,7 @@ import type {
   WorkspaceMember,
   WorkspaceRole,
 } from "./types";
+import { mockCustomers } from "./mock-customers";
 
 const usd = (amount: number): Money => ({ amount: amount.toFixed(2), currency: "USD" });
 const num = (money: Money) => Number(money.amount);
@@ -212,7 +213,7 @@ export function createMockProvider(): PaymentProvider {
   return {
     id: "mock",
     name: "Built-in mock provider",
-    features: { users: true, grants: true, create_grants: true, fund_grants: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, invoices: true, oidc: true, workspaces: true },
+    features: { users: true, grants: true, create_grants: true, fund_grants: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, invoices: true, oidc: true, workspaces: true, customers: true },
 
     identity: {
       async listUsers() {
@@ -341,6 +342,8 @@ export function createMockProvider(): PaymentProvider {
         return { ...next };
       },
     },
+
+    customers: mockCustomers(),
 
     usage: {
       async listUsage({ limit = 50, ...filter }) {

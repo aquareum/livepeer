@@ -2,7 +2,7 @@
 
 import { OPERATOR_ROLE_COPY, type OperatorRole } from "@livepeer/api-client";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger, cn, useTheme } from "@livepeer/ui";
-import { ArrowLeft, LogOut, Moon, Settings2, Sun, Terminal, type LucideIcon } from "lucide-react";
+import { ArrowLeft, LogOut, Moon, Sun, UserRound, type LucideIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
 import type { ConsoleLinkProps } from "./console-shell";
@@ -15,12 +15,11 @@ export interface ConsoleAccount {
 
 export interface ConsoleAccountMenuProps {
   account: ConsoleAccount;
-  role: OperatorRole;
+  /** Null for someone who uses the instance and doesn't run it. */
+  role: OperatorRole | null;
   Link: ComponentType<ConsoleLinkProps>;
-  /** Whether this instance has a user app to go back to. */
-  appAvailable: boolean;
-  /** Whether it has a developer console, which is where an operator makes a key and, with no app, where they go back to. */
-  developersAvailable: boolean;
+  /** The way out of the admin: to the app, where there is one. */
+  elsewhere: { href: string; label: string } | null;
   /** Where the sign-out form posts. */
   signOutAction: string;
   /** Shows the name and role beside the mark (the sidebar); without it the mark stands alone (the phone bar). */
@@ -30,7 +29,7 @@ export interface ConsoleAccountMenuProps {
 }
 
 /** Where signing out lands when there is no user app to land on: the way back in to the console. */
-const SIGN_IN_AGAIN = "/sign-in?next=/operator";
+const SIGN_IN_AGAIN = "/sign-in?next=/admin";
 
 const ROW = "flex h-9 w-full items-center gap-2.5 rounded-field px-2 text-left text-body text-foreground transition-colors duration-150 hover:bg-hover";
 
@@ -69,12 +68,12 @@ function Item({ Link, href, icon, children }: { Link: ComponentType<ConsoleLinkP
 const RULE = <div className="my-1 h-px bg-hairline" />;
 
 /**
- * The console's account menu: who is signed in and as what, the way to their account settings and back to
- * the app where there is one, the theme, and sign-out. Leaving the team stays on Team, beside the role.
+ * The admin's account menu: who is signed in and as what, the way to their own account and back to the app
+ * where there is one, the theme, and sign-out. Leaving the team stays on Team, beside the role.
  */
-export function ConsoleAccountMenu({ account, role, Link, appAvailable, developersAvailable, signOutAction, expanded = false, side = "top", align = "start" }: ConsoleAccountMenuProps) {
+export function ConsoleAccountMenu({ account, role, Link, elsewhere, signOutAction, expanded = false, side = "top", align = "start" }: ConsoleAccountMenuProps) {
   const { resolved, setPreference } = useTheme();
-  const roleName = OPERATOR_ROLE_COPY[role].name;
+  const roleName = role ? OPERATOR_ROLE_COPY[role].name : "Teammate";
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -104,22 +103,18 @@ export function ConsoleAccountMenu({ account, role, Link, appAvailable, develope
           </div>
         </div>
         <p className="px-2 pb-1.5 pt-0.5 text-[11px] leading-4 text-subtle-foreground">
-          <span className="font-medium text-muted-foreground">{roleName}.</span> {OPERATOR_ROLE_COPY[role].can}
+          <span className="font-medium text-muted-foreground">{roleName}.</span> {role ? OPERATOR_ROLE_COPY[role].can : "Uses this instance and sees their own keys, usage and jobs."}
         </p>
 
-        {appAvailable || developersAvailable ? (
-          <>
-            {RULE}
-            <Item Link={Link} href="/settings" icon={Settings2}>Account settings</Item>
-            {appAvailable ? <Item Link={Link} href="/" icon={ArrowLeft}>Back to the app</Item> : <Item Link={Link} href="/developers" icon={Terminal}>Developer console</Item>}
-          </>
-        ) : null}
+        {RULE}
+        <Item Link={Link} href="/settings" icon={UserRound}>Your account</Item>
+        {elsewhere ? <Item Link={Link} href={elsewhere.href} icon={ArrowLeft}>{elsewhere.label}</Item> : null}
 
         {RULE}
         {/* Leaving and the theme share the last row, as in the app's own menu. */}
         <div className="flex items-center gap-1">
           <form action={signOutAction} method="post" className="min-w-0 flex-1">
-            {appAvailable ? null : <input type="hidden" name="next" value={SIGN_IN_AGAIN} />}
+            {elsewhere?.href === "/" ? null : <input type="hidden" name="next" value={SIGN_IN_AGAIN} />}
             <button type="submit" className={ROW}>
               <Lead icon={LogOut} />
               Sign out

@@ -19,6 +19,8 @@ export interface KeysViewProps {
   peopleKeys: PersonKeyRow[];
   revokePersonKey: (id: string) => Promise<PersonApiKey | null>;
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
+  /** "Mine / Everyone", beside the title. */
+  filter?: ReactNode;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
@@ -28,7 +30,7 @@ const KINDS: Array<{ value: IssuableKeyKind; label: string; hint: string }> = [
 ];
 const KIND_LABEL: Record<AccessKey["kind"], string> = { actor: "builder", auditor: "reader", tenant_admin: "admin", clearinghouse_admin: "clearinghouse admin", service: "service" };
 
-export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePersonKey, Link, sources }: KeysViewProps) {
+export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePersonKey, filter, Link, sources }: KeysViewProps) {
   const can = useOperatorCan();
   const [keys, setKeys] = useState(initial);
   const [creating, setCreating] = useState(false);
@@ -62,11 +64,20 @@ export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePerso
 
   return (
     <ConsolePage
-      title="API and admin keys"
-      description="Engine keys, which the engine checks, and the API keys people made on the Developers page, which this instance checks."
+      title="Keys"
+      description="The API keys people made, which this instance checks, and the engine's own keys, which the engine checks."
       sources={sources}
-      actions={can("manage_keys") ? <Button size="sm" variant="primary" onClick={() => setCreating(true)}><Plus />Issue key</Button> : null}
+      actions={<>{filter}{can("manage_keys") ? <Button size="sm" variant="outline" onClick={() => setCreating(true)}><Plus />Issue engine key</Button> : null}</>}
     >
+      <PeopleKeys
+        keys={peopleKeys}
+        revoke={revokePersonKey}
+        Link={Link}
+        title="API keys people made"
+        description="Each calls this instance as the person who made it, and spends their budget. A key is shown once to its owner and never kept, so it isn't here."
+        empty="Nobody has made a key yet."
+      />
+
       <Panel title="Engine keys" description="Builder keys act as one account, reader keys read across accounts, and admin keys can change anything.">
         <Table
           caption="Access keys"
@@ -83,15 +94,6 @@ export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePerso
           ]}
         />
       </Panel>
-
-      <PeopleKeys
-        keys={peopleKeys}
-        revoke={revokePersonKey}
-        Link={Link}
-        title="API keys people made"
-        description="Each calls this instance as the person who made it, and spends their allowance. A key is shown once to its owner and never kept, so it isn't here."
-        empty="Nobody has made a key yet."
-      />
 
       <Sheet open={creating} onOpenChange={(open) => !open && close()} title={token ? "Copy the key now" : "Issue a key"} description={token ? "It's shown once. Store it somewhere safe." : undefined}>
         {token ? (

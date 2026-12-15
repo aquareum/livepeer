@@ -4,6 +4,7 @@ import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { count, wait } from "./format";
+import { PageTitle } from "./section";
 import { Waited } from "./when";
 
 /** A console page: dense header, optional actions, content. */
@@ -23,7 +24,7 @@ export function ConsolePage({ title, description, actions, sources, note, childr
       <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.01em]">{title}</h1>
+            <PageTitle>{title}</PageTitle>
             {sources && sources.length > 0 ? (
               <Tooltip
                 side="bottom"
@@ -115,6 +116,7 @@ const STATUS_TONE: Record<string, "neutral" | "live" | "warn"> = {
   suspended: "warn",
   exhausted: "warn",
   blocked: "warn",
+  refused: "warn",
   not_reaching: "warn",
   refunded: "neutral",
   failed_after_payment: "warn",

@@ -1,15 +1,15 @@
 "use client";
 
-import { BrandProvider, BrandSymbol, BrandWordmark, cn, type Brand } from "@livepeer/ui";
+import { BrandSymbol, BrandWordmark, cn, type Brand } from "@livepeer/ui";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
 
-import { AccountProvider } from "./account";
-import { AppAvailableProvider, PhonesAvailableProvider } from "./app-available";
 import { AccountMenu, type Account, type AccountSwitching } from "./account-menu";
-import { LinkProvider, type LinkProps } from "./link";
+import type { LinkProps } from "./link";
+import type { MoneyShown } from "./money";
 import { isActive, navItems } from "./nav";
+import { AppProviders } from "./providers";
 import { SIDEBAR_COOKIE } from "./sidebar";
 
 export interface AppShellProps {
@@ -20,10 +20,10 @@ export interface AppShellProps {
   Link: ComponentType<LinkProps>;
   /** Routes that exist in this build; others are shown but not yet reachable. */
   availableRoutes: ReadonlyArray<string>;
-  /** Sections the instance can switch off; switched off, they aren’t shown. With `app` off only the developer console is left. */
-  features: { app: boolean; characters: boolean; developers: boolean; phones: boolean };
-  /** The developer pages the instance serves. With no app each is its own item in the sidebar. */
-  developerTabs: ReadonlyArray<string>;
+  /** Sections the instance can switch off; switched off, they aren’t shown. With `app` off only the API view is left. */
+  features: { app: boolean; characters: boolean; developers: boolean; admin: boolean; phones: boolean };
+  /** Whether the instance shows credits or dollars, and whether a person has a plan or a budget. */
+  money: MoneyShown;
   /** Recent conversations, listed when the sidebar is open. */
   recents: ReadonlyArray<{ href: string; title: string }>;
   /** The signed-in person, or null for a guest. */
@@ -70,15 +70,15 @@ function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () => void
   );
 }
 
-export function AppShell({ brand, pathname, Link, availableRoutes, features, developerTabs, recents, account, switching, signOutAction, signInHref, consoleAvailable, initialOpen, children }: AppShellProps) {
+export function AppShell({ brand, pathname, Link, availableRoutes, features, money, recents, account, switching, signOutAction, signInHref, consoleAvailable, initialOpen, children }: AppShellProps) {
   const current = switching?.accounts.accounts.find((entry) => entry.id === switching.accounts.current) ?? null;
   const menu = { account, switching, signOutAction, signInHref, consoleAvailable };
-  const items = navItems(features, developerTabs);
-  // With no app there is no Home: the mark leads to the developer console's Overview.
+  const items = navItems(features);
+  // With no app there is no Home: the mark leads to the API view.
   const home = features.app ? "/" : "/developers";
   // The phone's tab bar holds the first few; with no app the rest are reached from the account menu.
   const tabs = items.filter((item) => item.primary);
-  const overflow = features.app ? [] : items.filter((item) => !item.primary);
+  const overflow = items.filter((item) => !item.primary);
   const [open, setOpen] = useState(initialOpen);
 
   const toggle = useCallback(() => {
@@ -92,11 +92,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, dev
   const reachable = (href: string) => !features.app || availableRoutes.includes(href);
 
   return (
-    <BrandProvider brand={brand}>
-    <LinkProvider Link={Link}>
-    <AccountProvider account={current}>
-    <AppAvailableProvider available={features.app}>
-    <PhonesAvailableProvider available={features.phones}>
+    <AppProviders brand={brand} Link={Link} account={current} app={features.app} phones={features.phones} money={money}>
     {/* Fades in once when the page loads; the layout persists across navigation, so it doesn't repeat. */}
     <div className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
       {/* Sidebar (tablet and up): a rail of icons, or open with the wordmark and labels */}
@@ -118,7 +114,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, dev
           )}
         </div>
         {items.map((item) => {
-          const active = isActive(pathname, item.href, features.app);
+          const active = isActive(pathname, item.href);
           const content = (
             <>
               {active ? (
@@ -199,7 +195,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, dev
           className="fixed inset-x-3 bottom-3 z-40 flex h-16 items-center justify-around rounded-sheet border border-hairline bg-popover/90 px-2 shadow-float backdrop-blur-xl md:hidden"
         >
           {tabs.map((item) => {
-            const active = isActive(pathname, item.href, features.app);
+            const active = isActive(pathname, item.href);
             const className = cn(
               "flex w-16 flex-col items-center gap-1 text-[10.5px] font-medium",
               active ? "text-foreground" : "text-muted-foreground",
@@ -223,10 +219,6 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, dev
         </nav>
       </div>
     </div>
-    </PhonesAvailableProvider>
-    </AppAvailableProvider>
-    </AccountProvider>
-    </LinkProvider>
-    </BrandProvider>
+    </AppProviders>
   );
 }

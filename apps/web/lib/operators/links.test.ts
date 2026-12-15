@@ -9,6 +9,6 @@ describe("an invitation's link", () => {
     expect(invitationIn("/join/operator/")).toBeNull();
     expect(invitationIn("/join/operator/a/b")).toBeNull();
     expect(invitationIn("/join/wsp_token")).toBeNull();
-    expect(invitationIn("/operator")).toBeNull();
+    expect(invitationIn("/admin")).toBeNull();
   });
 });

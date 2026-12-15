@@ -1,0 +1,39 @@
+import { modeOf } from "@livepeer/config";
+import { ConsoleBody, ModelsView } from "@livepeer/operator-console";
+import type { Metadata } from "next";
+
+import { Catalogue } from "@/components/api-view";
+import { ConsoleLink } from "@/components/console";
+import { instance } from "@/lib/instance";
+import { resetCapabilitiesAction, updateCapabilityAction } from "@/lib/operator/actions";
+import { capabilityRows } from "@/lib/operator/capability-rows";
+import { operatorApi, pricing } from "@/lib/operator/client";
+import { capabilityOverrides } from "@/lib/operator/settings";
+import { adminViewer } from "@/lib/operator/standing";
+
+export const metadata: Metadata = { title: "Models and services" };
+
+export default async function ModelsPage() {
+  // The list is the same for everyone. Those who run the instance also choose what is on it.
+  if (!(await adminViewer()).role) return <ConsoleBody><Catalogue /></ConsoleBody>;
+  const client = await operatorApi();
+  const config = await instance();
+  const { surfaces, mobile } = config;
+  const phones = surfaces.mobile === true && Boolean(mobile?.ios?.bundleId || mobile?.android?.applicationId);
+  const { rows, source } = await capabilityRows(client);
+  const overrides = await capabilityOverrides();
+  return (
+    <ModelsView
+      rows={rows}
+      defaultMarkup={modeOf(config) === "merchant" ? (await pricing()).default : null}
+      base="/admin/api/models"
+      Link={ConsoleLink}
+      update={updateCapabilityAction}
+      placing={surfaces.app || phones}
+      overridden={overrides.saved}
+      ignored={overrides.ignored}
+      reset={resetCapabilitiesAction}
+      sources={[{ name: "listOfferings", source }, { name: "updateCapabilitySetting", source: "live" }]}
+    />
+  );
+}

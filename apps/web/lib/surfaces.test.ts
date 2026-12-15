@@ -8,7 +8,7 @@ const apiOnly = { app: false, console: false, api: true, mcp: true };
 
 describe("surfaces", () => {
   it("serves everything with every surface on", () => {
-    for (const path of ["/", "/studio", "/sign-in", "/auth/start", "/operator", "/operator/users", "/api/v1/offerings", "/api/mcp", "/api/health"]) {
+    for (const path of ["/", "/studio", "/sign-in", "/auth/start", "/admin", "/admin/customers", "/api/v1/offerings", "/api/mcp", "/api/health"]) {
       expect(surfacePathServed(path, all)).toBe(true);
     }
   });
@@ -16,7 +16,7 @@ describe("surfaces", () => {
   it("lets operators sign in to the console when there is no app", () => {
     expect(surfacePathServed("/sign-in", headless)).toBe(true);
     expect(surfacePathServed("/auth/callback", headless)).toBe(true);
-    expect(surfacePathServed("/operator", headless)).toBe(true);
+    expect(surfacePathServed("/admin", headless)).toBe(true);
     expect(surfacePathServed("/studio", headless)).toBe(false);
   });
 
@@ -46,7 +46,7 @@ describe("surfaces", () => {
     ["/sign-in", [true, true, true, true]],
     ["/auth/start", [true, true, true, true]],
     ["/auth/callback", [true, true, true, true]],
-    ["/operator", [true, true, true, true]],
+    ["/admin", [true, true, true, true]],
     ["/join/operator/opi_abc", [true, true, true, true]],
     ["/setup", [true, true, true, true]],
   ] as const)("serves %s by the groups its page belongs to", (path, expected) => {
@@ -68,25 +68,26 @@ describe("surfaces", () => {
     expect(surfacePathServed("/auth/callback", apiOnly)).toBe(true);
     expect(surfacePathServed("/developers/keys", apiOnly)).toBe(true);
     expect(surfacePathServed("/settings/usage", apiOnly)).toBe(true);
-    expect(surfacePathServed("/operator", apiOnly)).toBe(false);
+    expect(surfacePathServed("/admin", apiOnly)).toBe(false);
     expect(surfacePathServed("/studio", apiOnly)).toBe(false);
   });
 
   it("sends someone with nowhere to go to the app, or with no app to the console or the developer console by who they are", () => {
     const consoleOnly = { app: false, console: true, api: false, mcp: false };
     const nothing = { app: false, console: false, api: false, mcp: false };
-    const where = (surfaces: Parameters<typeof homePath>[0]) => [homePath(surfaces, "operator"), homePath(surfaces, "user"), homePath(surfaces, null)];
+    const where = (surfaces: Parameters<typeof homePath>[0]["surfaces"], mode: "owner" | "merchant" = "owner") => (["operator", "user", null] as const).map((role) => homePath({ surfaces, payments: { mode } }, role));
     expect(where(all)).toEqual(["/", "/", "/"]);
-    expect(where(headless)).toEqual(["/operator", "/developers", "/developers"]);
-    expect(where(consoleOnly)).toEqual(["/operator", "/operator", "/operator"]);
+    expect(where(headless)).toEqual(["/admin", "/admin", "/admin"]);
+    expect(where(consoleOnly)).toEqual(["/admin", "/admin", "/admin"]);
     expect(where(apiOnly)).toEqual(["/developers", "/developers", "/developers"]);
     expect(where(nothing)).toEqual(["/", "/", "/"]);
   });
 
   it("sends someone who leaves the team to what they can still open, or nowhere when the console was all there was", () => {
-    expect(afterLeavingTeam(all)).toBe("/");
-    expect(afterLeavingTeam(headless)).toBe("/developers");
-    expect(afterLeavingTeam({ app: false, console: true, api: false, mcp: false })).toBeNull();
+    expect(afterLeavingTeam({ surfaces: all, payments: { mode: "merchant" } })).toBe("/");
+    // With no app, whoever signs in has their own pages in the admin still.
+    expect(afterLeavingTeam({ surfaces: headless, payments: { mode: "owner" } })).toBe("/admin");
+    expect(afterLeavingTeam({ surfaces: { app: false, console: false, api: false, mcp: false }, payments: { mode: "owner" } })).toBeNull();
   });
 
   it("lets guests look around with the app, and with no app only while anyone can make an account", () => {
@@ -116,7 +117,7 @@ describe("surfaces", () => {
   it("serves nothing to open in a browser when every surface but the phones' is off", () => {
     const nothing = { app: false, console: false, api: false, mcp: false };
     expect(surfacePathServed("/sign-in", nothing)).toBe(false);
-    expect(surfacePathServed("/operator", nothing)).toBe(false);
+    expect(surfacePathServed("/admin", nothing)).toBe(false);
     expect(surfacePathServed("/developers", nothing)).toBe(false);
     expect(surfacePathServed("/settings", nothing)).toBe(false);
     expect(surfacePathServed("/api/v1/offerings", nothing)).toBe(false);
@@ -129,7 +130,7 @@ describe("surfaces", () => {
     expect(surfacePathServed("/auth/start", consoleOnPhones)).toBe(true);
     expect(surfacePathServed("/auth/callback", consoleOnPhones)).toBe(true);
     expect(surfacePathServed("/api/v1/operator/status", consoleOnPhones)).toBe(true);
-    expect(surfacePathServed("/operator", consoleOnPhones)).toBe(false);
+    expect(surfacePathServed("/admin", consoleOnPhones)).toBe(false);
     expect(surfacePathServed("/sign-in", consoleOnPhones)).toBe(false);
   });
 

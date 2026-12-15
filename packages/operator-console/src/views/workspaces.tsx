@@ -17,7 +17,7 @@ type LinkType = ComponentType<{ href: string; className?: string; children: Reac
 type Sources = ReadonlyArray<{ name: string; source: DataSource }>;
 
 const LINK = "whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline";
-const userHref = (id: string) => `/operator/users/${encodeURIComponent(id)}`;
+const userHref = (id: string) => `/admin/customers/${encodeURIComponent(id)}`;
 
 export interface WorkspacesViewProps {
   workspaces: OperatorWorkspace[];
@@ -37,7 +37,7 @@ export function WorkspacesView({ workspaces, supported, Link, sources }: Workspa
           rowKey={(workspace) => workspace.id}
           empty="No workspaces yet. One appears here when someone creates it from their account menu."
           columns={[
-            { key: "name", header: "Workspace", cell: (workspace) => <Link href={`/operator/workspaces/${encodeURIComponent(workspace.id)}`} className={LINK}>{workspace.name}</Link> },
+            { key: "name", header: "Workspace", cell: (workspace) => <Link href={`/admin/workspaces/${encodeURIComponent(workspace.id)}`} className={LINK}>{workspace.name}</Link> },
             { key: "owner", header: "Owner", cell: (workspace) => <Link href={userHref(workspace.owner_id)} className="whitespace-nowrap text-muted-foreground underline-offset-2 hover:underline">{workspace.owner_name}</Link>, wide: true },
             { key: "members", header: "Members", cell: (workspace) => count(workspace.member_count), mono: true, align: "right" },
             { key: "status", header: "Status", cell: (workspace) => <Status value={workspace.status} /> },
@@ -52,7 +52,7 @@ export function WorkspacesView({ workspaces, supported, Link, sources }: Workspa
         <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
           <p className="font-medium text-foreground">No workspaces</p>
           <p className="mx-auto mt-1 max-w-[52ch]">
-            The connected payment provider has no shared accounts, so every budget belongs to one person. Find them on <Link href="/operator/users" className={LINK}>Users</Link>.
+            The connected payment provider has no shared accounts, so every budget belongs to one person. Find them on <Link href="/admin/customers" className={LINK}>Users</Link>.
           </p>
         </div>
       )}
@@ -131,7 +131,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
         </>
       }
     >
-      <Link href="/operator/workspaces" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
+      <Link href="/admin/workspaces" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" />Workspaces
       </Link>
       {error ? <p role="alert" className="mb-4 text-[13px] text-destructive">{error}</p> : null}

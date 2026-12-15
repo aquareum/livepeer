@@ -28,6 +28,8 @@ export interface JobsViewProps {
   retry: (id: string) => Promise<EngineJob | null>;
   /** The status to open on, when a link from another view asked for one. Anything that isn't a filter is ignored. */
   status?: string | undefined;
+  /** "Mine / Everyone", beside the title. */
+  filter?: ReactNode;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
@@ -35,7 +37,7 @@ const FILTERS = ["all", "queued", "running", "failed", "uncertain", "succeeded"]
 type JobsFilter = (typeof FILTERS)[number];
 const FILTER_NAMES: Record<JobsFilter, string> = { all: "All", queued: "Waiting", running: "Running", failed: "Failed", uncertain: "Uncertain", succeeded: "Succeeded" };
 const EMPTY: Record<JobsFilter, string> = {
-  all: "No jobs yet. They appear here as users generate.",
+  all: "No jobs yet. They appear here as they run.",
   queued: "Nothing is waiting.",
   running: "Nothing is running.",
   failed: "Nothing has failed.",
@@ -56,7 +58,7 @@ function fee(entry: UncertainJob): string {
   return entry.cost.fees.fee_usd === null ? `${entry.cost.fees.fee_eth} ETH` : usd(entry.cost.fees.fee_usd, 4);
 }
 
-export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail, cancel, retry, status, Link, sources }: JobsViewProps) {
+export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail, cancel, retry, status, filter: whose, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
   const [jobs, setJobs] = useState(initial);
   const [filter, setFilter] = useState<JobsFilter>(FILTERS.find((value) => value === status) ?? "all");
@@ -112,7 +114,7 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
   };
 
   return (
-    <ConsolePage title="Jobs" description="Every job across users, newest first, with the attempts the engine made and why a job failed." sources={sources} note="What was asked for and what was made are never shown here. Live sessions and retry are not served by the engine yet: sessions aren't listed, and Retry is simulated.">
+    <ConsolePage title="Jobs" description="Every job, newest first, with the attempts the engine made and why a job failed." sources={sources} actions={whose} note="What was asked for and what was made are never shown here. Live sessions and retry are not served by the engine yet: sessions aren't listed, and Retry is simulated.">
       <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
         {FILTERS.map((value) => (
           <Chip key={value} selected={filter === value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
@@ -138,8 +140,8 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
             <thead>
               <tr className="border-b border-hairline text-left text-[11px] font-medium uppercase tracking-[0.04em] text-subtle-foreground">
                 <th scope="col" className="h-9 w-8 pl-3" />
-                <th scope="col" className="h-9 px-3 font-medium">Capability</th>
-                <th scope="col" className="hidden h-9 px-3 font-medium md:table-cell">User</th>
+                <th scope="col" className="h-9 px-3 font-medium">Model or service</th>
+                <th scope="col" className="hidden h-9 px-3 font-medium md:table-cell">Who</th>
                 <th scope="col" className="h-9 px-3 font-medium max-md:text-right">Status</th>
                 <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">{priced ? "Fee" : "Ran"}</th>
                 <th scope="col" className="hidden h-9 px-3 pr-4 text-right font-medium md:table-cell">Asked for</th>

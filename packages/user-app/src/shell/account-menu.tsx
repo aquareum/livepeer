@@ -3,13 +3,14 @@
 import type { Accounts } from "@livepeer/api-client";
 import { can } from "@livepeer/api-client/workspaces";
 import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, cn, useTheme } from "@livepeer/ui";
-import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, ShieldCheck, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, ShieldCheck, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
-import { ROLE_LABEL, WorkspaceMark, count, type Outcome } from "../workspace/shared";
+import { ROLE_LABEL, WorkspaceMark, type Outcome } from "../workspace/shared";
 import { useAppAvailable } from "./app-available";
 import { useCredits } from "./credits";
 import { useLink } from "./link";
+import { useMoney } from "./money";
 
 export interface Account {
   name: string;
@@ -33,7 +34,7 @@ export interface AccountMenuProps {
   /** Where the sign-out form posts. */
   signOutAction: string;
   signInHref: string;
-  /** Whether this instance serves the operator console. */
+  /** Whether this instance serves the admin, and it isn't already in the sidebar. */
   consoleAvailable: boolean;
   /** Pages with no room in the phone's tab bar, listed here above Settings. */
   more?: ReadonlyArray<{ href: string; label: string; icon: LucideIcon }>;
@@ -89,6 +90,7 @@ const RULE = <div className="my-1 h-px bg-hairline" />;
 export function AccountMenu({ account, switching, expanded = false, signOutAction, signInHref, consoleAvailable, more = [], side = "top" }: AccountMenuProps) {
   const app = useAppAvailable();
   const { credits } = useCredits();
+  const { ownerPays, figure } = useMoney();
   const { resolved, setPreference } = useTheme();
   const name = account?.name ?? "Guest";
   const Link = useLink();
@@ -143,8 +145,8 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                 {account ? (
                   <>
                     {workspace ? <span className="min-w-0 truncate font-sans text-[12px]">{workspace.name} ·</span> : null}
-                    <Coins className="size-3 shrink-0" aria-hidden />
-                    <RollingNumber value={credits} />
+                    {ownerPays ? null : <Coins className="size-3 shrink-0" aria-hidden />}
+                    <RollingNumber value={credits} format={figure} />
                   </>
                 ) : (
                   "Not signed in"
@@ -171,7 +173,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                           {entry.kind === "workspace" ? `${ROLE_LABEL[entry.role]}${entry.status === "paused" ? " · Suspended" : ""}` : "Personal"}
                         </span>
                       </span>
-                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{count(selected ? credits : entry.credits)}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{figure(selected ? credits : entry.credits)}</span>
                       <Check className={cn("size-3.5 shrink-0 text-foreground", selected ? "opacity-100" : "opacity-0")} strokeWidth={2.25} aria-hidden />
                     </button>
                   </li>
@@ -215,8 +217,8 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
               <p className="flex items-center gap-1 text-[11px] leading-[15px] text-subtle-foreground">
                 {account ? (
                   <span className="flex items-center gap-1 font-mono">
-                    <Coins className="size-3" aria-hidden />
-                    <RollingNumber value={credits} /> credits
+                    {ownerPays ? null : <Coins className="size-3" aria-hidden />}
+                    <RollingNumber value={credits} format={figure} /> {ownerPays ? "left" : "credits"}
                   </span>
                 ) : (
                   app ? "Sign in to generate and save your work" : "Sign in to make a key"
@@ -237,11 +239,11 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
           <>
             {RULE}
             {/* One page holds both, so one row leads to it. Only someone who can buy is offered credits by name. */}
-            <Item href="/settings/plan" icon={Coins}>{!current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
+            <Item href="/settings/plan" icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
             {workspace ? <Item href="/settings/workspace" icon={Users}>Members</Item> : null}
             <Item href="/settings" icon={Settings2}>Settings</Item>
             <Item href="/settings/privacy" icon={ShieldCheck}>Who can see what</Item>
-            {account.role === "operator" && consoleAvailable ? <Item href="/operator" icon={Wrench}>Admin</Item> : null}
+            {account.role === "operator" && consoleAvailable ? <Item href="/admin" icon={Wrench}>Admin</Item> : null}
           </>
         ) : null}
 

@@ -30,6 +30,8 @@ export interface UserRow {
   spent: number | null;
   remaining: number | null;
   lastSeen: string | null;
+  /** Made by an owner's backend, so they never sign in here. */
+  madeByBackend?: boolean;
 }
 
 /** Where the people's names and emails came from, and if they couldn't be read, why. */
@@ -102,7 +104,7 @@ function SearchField({ search, placeholder, searching, onSearch }: { search: str
       }
     >
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
-      <Input ref={field} name="q" type="search" value={value} onChange={(event) => setValue(event.target.value)} placeholder={placeholder} aria-label="Search users" autoComplete="off" maxLength={SEARCH_MAX} className="h-9 px-9 text-[13px] [&::-webkit-search-cancel-button]:hidden" />
+      <Input ref={field} name="q" type="search" value={value} onChange={(event) => setValue(event.target.value)} placeholder={placeholder} aria-label="Search customers" autoComplete="off" maxLength={SEARCH_MAX} className="h-9 px-9 text-[13px] [&::-webkit-search-cancel-button]:hidden" />
       {value ? (
         <button
           type="button"
@@ -169,20 +171,21 @@ function NamesRefused({ signIn }: { signIn: SignInConsole | null }) {
 export function UsersView({ users, search, shownAtMost, names, signIn = null, searching = false, onSearch, unlinkedAccounts, Link, sources, invitations }: UsersViewProps) {
   const invite = usePeopleInvitations({ ...invitations, Link });
   return (
-    <ConsolePage title="Users" description="Everyone who signs in to this instance: their budget, what they've spent and their plan." sources={sources} actions={invite.action}>
+    <ConsolePage title="Customers" description="Everyone this instance serves: people who signed up here, and those your own backend made." sources={sources} actions={invite.action}>
       <SearchField search={search} placeholder={names === "provider" || names === "sign-in" ? "Search by name, email or id" : "Search by id"} searching={searching} onSearch={onSearch} />
       {names === "not_allowed" ? <NamesRefused signIn={signIn} /> : null}
       {names === "unavailable" ? <GapNote>Names and emails come from sign-in, and Keycloak didn’t answer just now, so people are listed by id.</GapNote> : null}
       <div aria-busy={searching} className={cn("transition-opacity duration-200", searching && "opacity-60")}>
         <Table
-          caption="Users"
+          caption="Customers"
           rows={users}
           rowKey={(user) => user.id}
-          empty={search ? `Nobody matches “${search}”.` : "No users yet. People appear here when they sign up and are given an allocation."}
+          empty={search ? `Nobody matches “${search}”.` : "No customers yet. They appear here when they sign up, or when your backend makes them."}
           columns={[
-            { key: "name", header: "User", cell: (user) => <Link href={`/operator/users/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
+            { key: "name", header: "Customer", cell: (user) => <Link href={`/admin/customers/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
             { key: "email", header: "Email", cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
             { key: "status", header: "Status", cell: (user) => <Status value={user.status} /> },
+            { key: "signin", header: "Signs in", cell: (user) => <span className="text-muted-foreground">{user.madeByBackend ? "No" : "Yes"}</span>, wide: true },
             { key: "plan", header: "Plan", cell: (user) => user.plan ?? "—", wide: true },
             { key: "budget", header: "Budget", cell: (user) => (user.budget === null ? "—" : usd(user.budget)), mono: true, align: "right", wide: true },
             { key: "spent", header: "Spent", cell: (user) => (user.spent === null ? "—" : usd(user.spent)), mono: true, align: "right" },
@@ -196,7 +199,7 @@ export function UsersView({ users, search, shownAtMost, names, signIn = null, se
         <GapNote className="mt-4">
           {unlinkedAccounts === 1 ? "1 engine account isn't" : `${unlinkedAccounts} engine accounts aren't`} linked to anyone who signs in: made on the engine directly, for a
           service, a test or another app. They're on{" "}
-          <Link href="/operator/keys" className="text-foreground underline underline-offset-2">Keys</Link>, by account.
+          <Link href="/admin/api/keys" className="text-foreground underline underline-offset-2">Keys</Link>, by account.
         </GapNote>
       ) : null}
       {invite.panel}
@@ -220,13 +223,17 @@ export interface UserDetailProps {
   /** The person's role on the team that runs the instance, or null for the many who aren't on it. */
   team: TeamOperator | null;
   assignPlan: (planId: string | null) => Promise<void>;
+  /** Whether the instance sells plans and credits. Where its owner pays, a person has only a budget. */
+  selling: boolean;
+  /** The list the page was opened from. */
+  back: { href: string; label: string };
   topUp: (amountUsd: number, operationRef: string) => Promise<AddMoneyResult>;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
 const TOP_UPS = [10, 25, 50, 100];
 
-export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKeys, revokeApiKey, workspaces, Link, setStatus, team, assignPlan, topUp, sources }: UserDetailProps) {
+export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKeys, revokeApiKey, workspaces, Link, setStatus, team, assignPlan, topUp, selling, back, sources }: UserDetailProps) {
   const can = useOperatorCan();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -269,7 +276,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
       sources={sources}
       actions={
         <>
-          {can("adjust_account") ? <Button size="sm" onClick={() => setAdding(true)}>Add credit</Button> : null}
+          {can("adjust_account") ? <Button size="sm" onClick={() => setAdding(true)}>{selling ? "Add credit" : "Add to budget"}</Button> : null}
           {can("suspend_account") ? (
             <Button size="sm" variant={paused ? "primary" : "outline"} disabled={busy !== null} onClick={() => (paused ? run("status", () => setStatus("active")) : setSuspending(true))}>
               {paused ? "Resume" : "Suspend"}
@@ -278,19 +285,19 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
         </>
       }
     >
-      <Link href="/operator/users" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" />Users
+      <Link href={back.href} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-3.5" />{back.label}
       </Link>
       {error ? <p role="alert" className="mb-4 text-[13px] text-destructive">{error}</p> : null}
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Budget" value={user.budget === null ? "—" : usd(user.budget)} hint="allocation granted" />
+        <Stat label="Budget" value={user.budget === null ? "—" : usd(user.budget)} hint={selling ? "credit granted" : "given so far"} />
         <Stat label="Spent" value={user.spent === null ? "—" : usd(user.spent)} />
         <Stat label="Remaining" value={user.remaining === null ? "—" : usd(user.remaining)} tone={user.remaining !== null && user.remaining <= 0 ? "negative" : undefined} />
         <Stat label="Status" value={<Status value={user.status} />} hint={`last seen ${ago(user.lastSeen)}`} />
       </div>
 
-      <Panel title="Plan" description={plansSupported ? "Assigning a plan takes effect on the user's next billing period." : undefined}>
+      {selling ? <Panel title="Plan" description={plansSupported ? "Assigning a plan takes effect on their next billing period." : undefined}>
         {plansSupported ? (
           <div className="flex flex-wrap gap-1.5 rounded-card border border-hairline bg-card p-3">
             <Chip selected={user.plan === null} aria-pressed={user.plan === null} disabled={busy !== null || !can("adjust_account")} onClick={() => user.plan !== null && setChoosing("none")}>No plan</Chip>
@@ -301,9 +308,9 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
             ))}
           </div>
         ) : (
-          <GapNote>The connected provider doesn't support plans. This user pays for what they use from their allocation.</GapNote>
+          <GapNote>The connected provider doesn't support plans. They pay for what they use from their balance.</GapNote>
         )}
-      </Panel>
+      </Panel> : null}
 
       {workspaces.length > 0 ? (
         <Panel title="Workspaces" description="Shared accounts this person belongs to. Suspending the person stops them in all of them.">
@@ -313,7 +320,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
             rowKey={(workspace) => workspace.id}
             empty="This person belongs to no workspace."
             columns={[
-              { key: "name", header: "Workspace", cell: (workspace) => <Link href={`/operator/workspaces/${encodeURIComponent(workspace.id)}`} className="font-medium text-foreground underline-offset-2 hover:underline">{workspace.name}</Link> },
+              { key: "name", header: "Workspace", cell: (workspace) => <Link href={`/admin/workspaces/${encodeURIComponent(workspace.id)}`} className="font-medium text-foreground underline-offset-2 hover:underline">{workspace.name}</Link> },
               { key: "role", header: "Role", cell: (workspace) => <span className="capitalize">{workspace.role}</span> },
               { key: "status", header: "Status", cell: (workspace) => <Status value={workspace.status} /> },
             ]}
@@ -326,7 +333,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
         <Panel
           title="Team"
           description="This person helps run the instance."
-          actions={<Link href="/operator/team" className="shrink-0 text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{can("manage_team") ? "Manage on Team" : "See the team"}</Link>}
+          actions={<Link href="/admin/settings/team" className="shrink-0 text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{can("manage_team") ? "Manage on Team" : "See the team"}</Link>}
         >
           <div className="flex flex-col gap-1 rounded-card border border-hairline bg-card px-4 py-3 text-[13px] sm:flex-row sm:items-baseline sm:gap-4">
             <p className="w-[88px] shrink-0 font-medium">{OPERATOR_ROLE_COPY[team.role].name}</p>
@@ -340,7 +347,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
         keys={apiKeys.map((key) => ({ ...key, person: user.name }))}
         revoke={revokeApiKey}
         title="API keys"
-        description="Made by this person on the Developers page. Each calls this instance as them and spends their allowance."
+        description="Made by this person. Each calls this instance as them and spends their budget."
         empty="This person has made no API keys."
       />
 
@@ -365,16 +372,16 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
           rowKey={(entry) => entry.id}
           empty="No usage yet."
           columns={[
-            { key: "app", header: "Capability", cell: (entry) => label(entry.app) },
+            { key: "app", header: "Model or service", cell: (entry) => label(entry.app) },
             { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} /> },
-            { key: "cost", header: "Network cost", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: true },
-            { key: "credits", header: "Credits", cell: (entry) => count(entry.credits), mono: true, align: "right" },
+            { key: "cost", header: selling ? "Network cost" : "Cost", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: selling },
+            ...(selling ? [{ key: "credits", header: "Credits", cell: (entry: UsageEntry) => count(entry.credits), mono: true, align: "right" as const }] : []),
             { key: "when", header: "When", cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
           ]}
         />
       </Panel>
 
-      <Sheet open={suspending} onOpenChange={setSuspending} title={`Suspend ${user.name}?`} description="Their allocation is paused: they can sign in but can't run anything until you resume them.">
+      <Sheet open={suspending} onOpenChange={setSuspending} title={`Suspend ${user.name}?`} description="Their budget is paused: they can sign in but can't run anything until you resume them.">
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setSuspending(false)}>Cancel</Button>
           <Button variant="destructive" className="flex-1" onClick={() => { setSuspending(false); void run("status", () => setStatus("paused")); }}>Suspend</Button>
@@ -383,7 +390,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
 
       <PlanChangeSheet choice={choosing} name={user.name} kind="person" current={user.plan} busy={busy !== null} onClose={() => setChoosing(null)} onConfirm={(planId) => { setChoosing(null); void run("plan", () => assignPlan(planId)); }} />
 
-      <Sheet open={adding} onOpenChange={setAdding} title="Add credit" description={`A one-off top-up of ${user.name}'s allocation, as a manual adjustment.`}>
+      <Sheet open={adding} onOpenChange={setAdding} title={selling ? "Add credit" : "Add to budget"} description={`A one-off addition to what ${user.name} may spend, set aside from your funding.`}>
         <div className="mb-4 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Amount">
           {TOP_UPS.map((value) => (
             <Chip key={value} role="radio" aria-checked={amount === value} selected={amount === value} onClick={() => setAmount(value)} className="font-mono">{usd(value, 0)}</Chip>

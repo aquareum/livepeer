@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { offeringLabel } from "../lib/offering";
 import { useAppAvailable } from "../shell/app-available";
 import { useLink } from "../shell/link";
+import { useApiViewBase } from "./api-view";
 import { CodeBlock } from "./code-block";
 
 export interface CatalogueEntry {
@@ -36,6 +37,7 @@ function price(offering: Offering): string {
 export function ModelsScreen({ entries }: { entries: CatalogueEntry[] }) {
   const Link = useLink();
   const app = useAppAvailable();
+  const base = useApiViewBase();
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -46,19 +48,19 @@ export function ModelsScreen({ entries }: { entries: CatalogueEntry[] }) {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-body text-muted-foreground">
-          <span className="font-mono text-foreground">{entries.length}</span> capabilities on the network right now, registered by compute operators.
+          <span className="font-mono text-foreground">{entries.length}</span> models and services on the network right now, registered by compute operators.
         </p>
         <div className="relative w-full sm:w-[260px]">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" aria-hidden />
-          <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search capabilities" aria-label="Search capabilities" className="rounded-full pl-10" />
+          <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search models and services" aria-label="Search models and services" className="rounded-full pl-10" />
         </div>
       </div>
       {shown.length === 0 ? (
-        <EmptyState icon={Blocks} title={entries.length === 0 ? "Nothing discovered yet" : "No capability matches"} body={entries.length === 0 ? "The engine hasn't reported any capabilities. Check the engine connection in the admin." : "Try part of a name, like “video” or “transcode”."} />
+        <EmptyState icon={Blocks} title={entries.length === 0 ? "Nothing discovered yet" : "Nothing matches"} body={entries.length === 0 ? "The engine hasn't reported any models or services. Check the engine connection in the admin." : "Try part of a name, like “video” or “transcode”."} />
       ) : (
         <Card className="divide-y divide-hairline">
           {shown.map(({ offering, placement, kind }) => (
-            <Link key={`${offering.app}:${offering.rate_low?.unit ?? ""}`} href={`/developers/models/${offering.app}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-hover">
+            <Link key={`${offering.app}:${offering.rate_low?.unit ?? ""}`} href={`${base}/models/${offering.app}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-hover">
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-body font-medium">
                   {offeringLabel(offering.app.split("/").pop() ?? offering.app)}
@@ -94,6 +96,7 @@ export interface ModelScreenProps {
 export function ModelScreen({ entry, origin, run, api }: ModelScreenProps) {
   const Link = useLink();
   const app = useAppAvailable();
+  const base = useApiViewBase();
   const { offering } = entry;
   const [body, setBody] = useState('{\n  "prompt": "A slow push along a harbour at first light"\n}');
   const [result, setResult] = useState<CapabilityRun | null>(null);
@@ -128,7 +131,7 @@ export function ModelScreen({ entry, origin, run, api }: ModelScreenProps) {
 
   return (
     <>
-      <Link href="/developers/models" className="mb-4 inline-flex h-9 items-center gap-1.5 text-body text-muted-foreground transition-colors hover:text-foreground">
+      <Link href={`${base}/models`} className="mb-4 inline-flex h-9 items-center gap-1.5 text-body text-muted-foreground transition-colors hover:text-foreground">
         <ArrowLeft className="size-4" />All capabilities
       </Link>
       <div className="mb-6">

@@ -1,3 +1,4 @@
+import { adminOpenToAll, type InstanceConfig } from "@livepeer/config";
 import { INVITE_PATH } from "@livepeer/api-client/person-invitations";
 
 import { developerPathServed, developerTabs } from "./developers";
@@ -41,7 +42,7 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   const phones = surfaces.mobile === true || surfaces.mobileConsole === true;
   const developers = developerConsole(surfaces);
   const people = surfaces.app || developers;
-  if (under(pathname, "/operator")) return surfaces.console;
+  if (under(pathname, "/admin")) return surfaces.console;
   // The native apps are clients of the API. With the API off they still reach it, as device sessions only.
   if (pathname.startsWith("/api/v1")) return surfaces.api || phones;
   if (pathname.startsWith("/api/mcp")) return surfaces.mcp;
@@ -61,13 +62,14 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
 }
 
 /**
- * Where someone with nothing in particular to open is sent. The app if there is one. With no app, an
- * operator goes to the console and anyone else to the developer console; with neither of those, the
- * console is all there is.
+ * Where someone with nothing in particular to open is sent. The app if there is one. With no app it is the
+ * admin, for everyone it is open to; elsewhere, and where the admin is switched off, whoever doesn't run
+ * the instance goes to the developer pages.
  */
-export function homePath(surfaces: Surfaces, role: "operator" | "user" | null = null): string {
+export function homePath(config: Pick<InstanceConfig, "surfaces" | "auth" | "payments">, role: "operator" | "user" | null = null): string {
+  const { surfaces } = config;
   if (surfaces.app) return "/";
-  if (surfaces.console && (role === "operator" || !developerConsole(surfaces))) return "/operator";
+  if (surfaces.console && (role === "operator" || adminOpenToAll(config) || !developerConsole(surfaces))) return "/admin";
   return developerConsole(surfaces) ? "/developers" : "/";
 }
 
@@ -81,10 +83,11 @@ export function guestsMayLook(surfaces: Pick<Surfaces, "app">, signUp: "open" | 
 }
 
 /**
- * What someone who has just left the team can still open: the app, or with no app the developer console.
- * Null when the console was all there was, which is when leaving also signs them out.
+ * What someone who has just left the team can still open: the app, the admin where it is everyone's, or the
+ * developer pages. Null when there is nothing left for them, which is when leaving also signs them out.
  */
-export function afterLeavingTeam(surfaces: Surfaces): string | null {
-  if (surfaces.app) return "/";
-  return developerConsole(surfaces) ? "/developers" : null;
+export function afterLeavingTeam(config: Pick<InstanceConfig, "surfaces" | "auth" | "payments">): string | null {
+  if (config.surfaces.app) return "/";
+  if (adminOpenToAll(config)) return "/admin";
+  return developerConsole(config.surfaces) ? "/developers" : null;
 }

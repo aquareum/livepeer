@@ -111,7 +111,7 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
   return {
     id: "batteries",
     name: "Clearinghouse Batteries",
-    features: { users: false, grants: true, create_grants: false, fund_grants: Boolean(engine.clearinghouse), plans: false, allowances: false, credit_packs: false, custom_top_up: false, invoices: false, oidc: false, workspaces: false },
+    features: { users: false, grants: true, create_grants: false, fund_grants: Boolean(engine.clearinghouse), plans: false, allowances: false, credit_packs: false, custom_top_up: false, invoices: false, oidc: false, workspaces: false, customers: false },
 
     identity: {
       listUsers: unsupported("listing users"),
@@ -169,6 +169,27 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
       listUsage: unsupported("per-user usage (read job costs from the engine instead)"),
       getUsageSummary: unsupported("usage summaries (read /v1/costs/summary from the engine instead)"),
       getUsageByMember: unsupported("usage by member"),
+    },
+
+    // The record of whose customer someone is is what the clearinghouse lacks (H18). Reads answer "none".
+    customers: {
+      async list() {
+        return [];
+      },
+      async get() {
+        return null;
+      },
+      upsert: unsupported("customers"),
+      setStatus: unsupported("customers"),
+      setLimit: unsupported("customers"),
+      async listUsage() {
+        return [];
+      },
+      async listKeys() {
+        return [];
+      },
+      createKey: unsupported("customers"),
+      revokeKey: unsupported("customers"),
     },
 
     // Batteries has no users, so nobody to belong to anything. Reads answer "none" so a screen can ask.

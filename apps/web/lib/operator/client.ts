@@ -1,5 +1,6 @@
 import "server-only";
 
+import { pricingOf } from "@livepeer/config";
 import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, mockProvider, operatorCan, type OperatorAction, type OperatorClient, type OperatorRole, type PaymentProvider } from "@livepeer/api-client";
 
 import { apiKeys } from "../api-keys";
@@ -16,8 +17,7 @@ import { noteSignInTooOld } from "./change";
 import { configCapabilityStore } from "./settings";
 
 export async function pricing() {
-  const config = (await instance()).pricing;
-  return { creditsPerUsd: config?.creditsPerUsd ?? 100, default: config?.markup?.default ?? 1.3, perApp: config?.markup?.perApp ?? {} };
+  return pricingOf(await instance());
 }
 
 /** The payment provider this instance is configured for. `readOnly` leaves the admin token out of it. */

@@ -15,7 +15,7 @@ function setUp() {
   const clock = { now: START };
   return { clock, paused: pausedChangesOver(testDatabase(), "a-secret-for-the-paused-change-tests-01", () => clock.now) };
 }
-const asked = { sessionId: "web_old", userId: "usr_demo_sam", name: "topUpUser", args: ["usr_demo_priya", 50, "ref_1"], page: "/operator/users/usr_demo_priya?tab=credit" };
+const asked = { sessionId: "web_old", userId: "usr_demo_sam", name: "topUpUser", args: ["usr_demo_priya", 50, "ref_1"], page: "/admin/customers/usr_demo_priya?tab=credit" };
 const confirmed = { from: "web_old", to: "web_new", userId: "usr_demo_sam", authenticatedAt: START / 1000 + 20 };
 
 describe("a change paused for a confirmation", () => {
@@ -27,7 +27,7 @@ describe("a change paused for a confirmation", () => {
     expect(await paused.take("web_old", "usr_demo_sam")).toBeNull();
     const kept = await everythingKept();
     expect(kept).not.toContain("usr_demo_priya");
-    expect(kept).not.toContain("/operator/users");
+    expect(kept).not.toContain("/admin/customers");
   });
 
   it("moves to the new session when the same person signs in again, and is carried out once", async () => {

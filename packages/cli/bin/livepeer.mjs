@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { createPrivateKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +23,8 @@ const EXIT = { ok: 0, problems: 1, usage: 2, config: 3, docker: 4, start: 5, hea
 const PRESETS = ["full", "headless"];
 /** Who may make an account: anyone, people an operator invites, or only the team. */
 const SIGN_UP = ["open", "invite", "closed"];
+/** Who pays for what the instance runs: its owner, or the people who use it. */
+const MODES = ["owner", "merchant"];
 /** Where the clearinghouse admin token is kept when the console is not to have it. Git-ignored, like .env. */
 const ADMIN_TOKEN_FILE = ".env.clearinghouse-admin";
 
@@ -38,6 +41,7 @@ Commands
 Options
   --preset <full|headless>   Preset to start from (setup; default: full)
   --config <file>            Use this instance config instead of a preset (setup)
+  --mode <owner|merchant>    Who pays for what the instance runs: you, or the people who use it (setup; asked in a terminal, else the preset's, or what the config says)
   --sign-up <open|invite|closed>  Who may make an account: anyone, people you invite, or only your team (setup; default: the preset's, or what the config says)
   --mock-only                Run without engine keys; every function is mocked (setup)
   --network                  Also start the engine, payment provider and signer (setup, upgrade)
@@ -88,8 +92,17 @@ async function validate(config) {
   }
   const ajv = new Ajv({ allErrors: true, strict: false, formats: { uri: true } });
   const check = ajv.compile(schema);
-  if (check(config)) return [];
+  if (check(config)) return modeIssues(config);
   return (check.errors ?? []).map((error) => `${error.instancePath || "/"} ${error.message}`);
+}
+
+/** What is wrong with the mode a config names: the same rule as packages/config/src/mode.ts. */
+function modeIssues(config) {
+  const mode = config.payments?.mode;
+  if (!mode || signUpOf(config) !== "open") return [];
+  if (mode === "owner") return ['/auth/signUp can\'t be "open" while payments.mode is "owner": anyone could sign up and spend your money. Use "invite" or "closed"'];
+  if (!config.surfaces.app) return ['/auth/signUp can\'t be "open" with the app off: people would have nowhere to sign in to. Turn the app on, or use "invite" or "closed"'];
+  return [];
 }
 
 function parseEnv(text) {
@@ -249,6 +262,34 @@ function identityLook(config, appAddress) {
 /** Who may make an account, as a config says it. One that doesn't say is open. */
 const signUpOf = (config) => config?.auth?.signUp ?? "open";
 
+/** The mode an instance runs in, where a config that names none is read as packages/config/src/mode.ts reads it. */
+const modeOf = (config) => config?.payments?.mode ?? (config?.surfaces?.app || signUpOf(config) === "open" ? "merchant" : "owner");
+
+const MODE_QUESTION = `Who pays for what this instance runs?
+
+  1. You do (owner)
+     For yourself, your team, or as the backend of your own product,
+     where you charge your users yourself. Jobs cost what the network charges.
+
+  2. The people who use it (merchant)
+     This instance sets prices and collects payment from them.
+
+`;
+
+async function askMode() {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    process.stdout.write(MODE_QUESTION);
+    for (;;) {
+      const answer = (await terminal.question("Choose 1 or 2: ")).trim();
+      if (answer === "1") return "owner";
+      if (answer === "2") return "merchant";
+    }
+  } finally {
+    terminal.close();
+  }
+}
+
 /** The developer console, where people make keys, is served while the API or the MCP server is. */
 const developerConsole = (config) => config?.surfaces?.api === true || config?.surfaces?.mcp === true;
 
@@ -310,6 +351,10 @@ async function setup(options) {
     fail(EXIT.usage, `unknown --sign-up "${signUp}" (expected ${SIGN_UP.slice(0, -1).join(", ")} or ${SIGN_UP.at(-1)})`, json);
   }
 
+  if (options.mode !== undefined && !MODES.includes(options.mode)) {
+    fail(EXIT.usage, `unknown --mode "${options.mode}" (expected ${MODES.join(" or ")})`, json);
+  }
+
   // 1. Instance config: keep an existing file; otherwise write the preset or the given file.
   const configFile = path.join(dir, "instance.config.json");
   let configAction = "kept";
@@ -340,18 +385,29 @@ async function setup(options) {
     config = { ...config, auth: { ...config.auth, provider: "oidc", oidc: { issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, clientId: IDENTITY_CLIENT, methodParam: "kc_idp_hint", signInPage: "provider" }, methods: ["email", "passkey"] } };
     if (configAction === "kept") configAction = "updated (sign-in)";
   }
+  // Who pays. Asked once, of a person starting a new instance; a script takes the preset's answer.
+  const asks = configAction === "written" && !options.config && !json && process.stdin.isTTY && process.stdout.isTTY;
+  const mode = options.mode ?? (asks ? await askMode() : undefined);
+  if (mode !== undefined && (config.payments?.mode !== mode)) {
+    config = { ...config, payments: { ...config.payments, mode } };
+    if (configAction === "kept") configAction = "updated (mode)";
+    else if (configAction.startsWith("updated")) configAction = configAction.replace(")", ", mode)");
+  }
+  // An owner's instance is never open to anyone who finds it, so a config that was becomes by invitation.
+  if (mode === "owner" && signUp === undefined && signUpOf(config) === "open") config = { ...config, auth: { ...config.auth, signUp: "invite" } };
   // Who may make an account, when asked. Without the flag a new config has its preset's answer and an
   // existing one keeps its own.
   if (signUp !== undefined && config.auth?.signUp !== signUp) {
     config = { ...config, auth: { ...config.auth, signUp } };
     if (configAction === "kept") configAction = "updated (sign-up)";
-    else if (configAction === "updated (sign-in)") configAction = "updated (sign-in, sign-up)";
+    else if (configAction.startsWith("updated")) configAction = configAction.replace(")", ", sign-up)");
   }
 
   const issues = await validate(config);
   if (issues.length > 0) fail(EXIT.config, `instance config is invalid:\n  ${issues.join("\n  ")}`, json);
   if (configAction !== "kept") writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   say(`instance.config.json ${configAction}`);
+  say(`mode: ${modeOf(config)}. ${modeOf(config) === "owner" ? "You pay for everything this instance runs." : "The people who use this instance pay for what they run."} Change it in the admin under Settings.`);
   say(`sign-up: ${signUpOf(config)}`);
 
   // 2. .env: generate what can be generated, never overwrite a value that is already set.
@@ -385,10 +441,10 @@ async function setup(options) {
   const merged = mergeEnv(template, updates, { overwrite: [...pins, ...look, "MOCK_ONLY", ...(options.port ? ["APP_PORT"] : [])] });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
   say(`.env ${merged.changed.length > 0 ? `updated (${merged.changed.join(", ")})` : "unchanged"}`);
-  if (mockOnly) say("mode: mock-only (no engine keys needed; add ENGINE_URL and tokens to .env, then run setup again)");
+  if (mockOnly) say("data: mock-only (no engine keys needed; add ENGINE_URL and tokens to .env, then run setup again)");
 
   const port = parseEnv(merged.text).APP_PORT;
-  const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", sign_up: signUpOf(config), url: `http://localhost:${port}`, started: false };
+  const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", payments_mode: modeOf(config), sign_up: signUpOf(config), url: `http://localhost:${port}`, started: false };
 
   // 3. Start the bundle and wait for the health check.
   let names = null;
@@ -506,6 +562,11 @@ async function doctor(options) {
     }
   }
 
+  if (config?.surfaces) {
+    const mode = MODES.includes(config.payments?.mode) ? config.payments.mode : modeOf(config);
+    add("who pays", true, `${mode}: ${mode === "owner" ? "you pay for everything this instance runs" : "the people who use it pay, at your prices"}${config.payments?.mode ? "" : " (not set; taken from whether the app is on)"}`);
+  }
+
   // The console on phones signs operators in through an app named in the config, and only works beside the web console that manages its phones.
   if (config?.surfaces?.mobileConsole === true) {
     const named = Boolean(config.mobile?.ios?.bundleId || config.mobile?.android?.applicationId);
@@ -593,7 +654,7 @@ async function doctor(options) {
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
     const detail = { set: "a grant is chosen for new accounts", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no grant is chosen, so a new person's builder account has nothing to start from" }[state] ?? "could not be read";
-    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the admin's Grants page, choose the grant under New accounts and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the admin's Billing page, choose the grant under New accounts and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
   // The developer console, where people make keys: whether it is served and who can reach it. The running app
@@ -603,7 +664,10 @@ async function doctor(options) {
     const running = answered && SIGN_UP.includes(app.body.sign_up) ? app.body.sign_up : null;
     const signUp = running ?? signUpOf(config);
     const differs = running && config && running !== signUpOf(config) ? `. The admin's Settings page set this; instance.config.json says ${signUpOf(config)}` : "";
-    add("developer console", true, `${developerConsoleLine(surfaces, signUp)}${differs}`);
+    add("API pages", true, `${developerConsoleLine(surfaces, signUp)}${differs}`);
+    if (!surfaces.app && signUp === "open" && developerConsole({ surfaces })) {
+      warn("retired arrangement", "the app is off and sign-up is open, so people sign in only to make keys. A later release will refuse this. Turn the app on (surfaces.app), or set auth.signUp to invite or closed");
+    }
     if (signUp === "open" && answered && app.body.new_accounts === "set") {
       warn("new accounts", "sign-up is open and a new account is given credit, so anyone who signs in can spend it");
     }
@@ -623,7 +687,7 @@ async function doctor(options) {
     }
     // Who owns the console. None is where every instance starts, so it is said and never fails the checks.
     if (app.body.owner === "set") add("instance owner", true, "set");
-    else if (app.body.owner === "none") add("instance owner", true, env.ENGINE_ADMIN_TOKEN ? "none yet. Open the first-owner link setup printed, or run: livepeer invite-operator" : "none yet. Whoever signs in and opens /operator first becomes the owner, until the engine admin token is set; or run: livepeer invite-operator");
+    else if (app.body.owner === "none") add("instance owner", true, env.ENGINE_ADMIN_TOKEN ? "none yet. Open the first-owner link setup printed, or run: livepeer invite-operator" : "none yet. Whoever signs in and opens /admin first becomes the owner, until the engine admin token is set; or run: livepeer invite-operator");
     // Operators' alerts are sent by a round of checks each minute. With nothing running it, they are told nothing.
     if (app.body.alerts === "overdue") {
       add("alert checks", false, "nothing has run them in the last five minutes", env.CRON_SECRET ? "CRON_SECRET is set, so a scheduler has to call /api/cron/alerts every minute with it as a bearer token. Unset it on a host whose server stays running, and the server runs them itself" : "Check the app container's logs: its own timer should run them each minute");
@@ -845,6 +909,7 @@ try {
     allowPositionals: true,
     options: {
       preset: { type: "string" },
+      mode: { type: "string" },
       config: { type: "string" },
       "sign-up": { type: "string" },
       dir: { type: "string" },

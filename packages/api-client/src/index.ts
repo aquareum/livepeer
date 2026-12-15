@@ -4,7 +4,9 @@ import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model
 import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
+import { listOwnJobs, ownJob } from "./live/own-jobs";
 import { runCapabilityLive } from "./live/run-capability";
+import { mockJobDetail, mockJobs } from "./operator/mock";
 import { createStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
@@ -73,6 +75,7 @@ import type {
   AgentModel,
   ApiKey,
   AppModel,
+  OwnJob,
   CapabilityRun,
   Character,
   CharacterCall,
@@ -304,6 +307,8 @@ export interface ApiClient {
   buyCredits(amount: Money, operationRef: string): Promise<Sourced<CreditBalance>>;
   changePlan(planId: string | null): Promise<Sourced<Plan | null>>;
   getUsage(): Promise<Sourced<Usage>>;
+  /** The person's own jobs, newest first, with what each one cost. */
+  listJobs(limit?: number): Promise<Sourced<OwnJob[]>>;
 
   listApiKeys(): Promise<Sourced<ApiKey[]>>;
   createApiKey(label: string): Promise<Sourced<CreatedApiKey>>;
@@ -450,6 +455,8 @@ export function processConversations(): ConversationStore {
 export const CONVERSATION_IDLE_MS = 60 * 60_000;
 
 const DEFAULT_PRICING: MarkupRule = { creditsPerUsd: 100, default: 1.3 };
+/** The most of their own jobs a person is listed at once: each one's cost is a read of its own. */
+const OWN_JOBS_MAX = 100;
 const DEMO_USER = { id: "usr_demo_adam", name: "Adam Soffer" };
 let sharedMockProvider: PaymentProvider | null = null;
 
@@ -1170,6 +1177,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const filter = { userId: accountId, ...(workspaceId && !can(await role(), "view_all_usage") ? { memberId: user.id } : {}) };
       const [summary, entries] = await Promise.all([provider.usage.getUsageSummary(filter), provider.usage.listUsage({ ...filter, limit: 25 })]);
       return mock({ summary, entries });
+    },
+    async listJobs(limit = 50) {
+      const most = Math.min(Math.max(1, Math.floor(limit) || 1), OWN_JOBS_MAX);
+      if (resolveSource("listJobs", env) === "live" && !workspaceId && engine && options.builderKey) return { data: await listOwnJobs({ url: engine.url, token: options.builderKey }, most), source: "live" };
+      await latency(120, 260);
+      return mock(mockJobs(200).filter((job) => job.actor_id === accountId).slice(0, most).map((job) => ownJob(job, mockJobDetail(job.id).cost)));
     },
 
     async listApiKeys() {

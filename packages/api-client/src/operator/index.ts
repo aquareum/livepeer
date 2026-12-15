@@ -58,6 +58,7 @@ import type {
 export * from "./jobs";
 export * from "./roles";
 export * from "./types";
+export * from "./spend";
 export type { OperatorEngine } from "./live";
 
 /**

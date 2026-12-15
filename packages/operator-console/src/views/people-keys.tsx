@@ -30,7 +30,7 @@ export interface PeopleKeysProps {
 const statusOf = (key: PersonApiKey): string => (key.status === "revoked" && key.revoked_by === "operator" ? "revoked_by_operator" : key.status);
 
 /**
- * The API keys people made on the Developers page, for an operator: whose each is, its name and first
+ * The API keys people made in the API view, for an operator: whose each is, its name and first
  * characters, when it was made and last used. The key itself is never here; the instance doesn't have it.
  */
 export function PeopleKeys({ keys: initial, revoke, title, description, empty, Link }: PeopleKeysProps) {
@@ -64,7 +64,7 @@ export function PeopleKeys({ keys: initial, revoke, title, description, empty, L
               </>
             ),
           },
-          ...(Link ? [{ key: "person", header: "Person", wide: true, cell: (key: PersonKeyRow) => <Link href={`/operator/users/${encodeURIComponent(key.user_id)}`} className="whitespace-nowrap text-foreground underline underline-offset-2">{key.person ?? key.user_id}</Link> }] : []),
+          ...(Link ? [{ key: "person", header: "Person", wide: true, cell: (key: PersonKeyRow) => <Link href={`/admin/customers/${encodeURIComponent(key.user_id)}`} className="whitespace-nowrap text-foreground underline underline-offset-2">{key.person ?? key.user_id}</Link> }] : []),
           { key: "status", header: "Status", cell: (key) => <span className="whitespace-nowrap"><Status value={statusOf(key)} /></span> },
           { key: "created", header: "Made", cell: (key) => <When at={key.created_at} />, mono: true, align: "right", wide: true },
           { key: "used", header: "Last used", cell: (key) => (key.last_used_at ? <When at={key.last_used_at} /> : "Never"), mono: true, align: "right", wide: true },

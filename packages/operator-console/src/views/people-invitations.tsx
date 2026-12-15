@@ -202,7 +202,7 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
         <ul className="divide-y divide-hairline rounded-card border border-hairline text-[13px]">
           {(showing?.people ?? []).map((person) => (
             <li key={person.user_id} className="flex items-center justify-between gap-3 px-3 py-2">
-              <Link href={`/operator/users/${encodeURIComponent(person.user_id)}`} className="min-w-0 truncate text-foreground underline underline-offset-2">{person.name ?? person.user_id}</Link>
+              <Link href={`/admin/customers/${encodeURIComponent(person.user_id)}`} className="min-w-0 truncate text-foreground underline underline-offset-2">{person.name ?? person.user_id}</Link>
               <span className="shrink-0 font-mono text-caption text-muted-foreground"><When at={person.joined_at} /></span>
             </li>
           ))}

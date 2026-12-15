@@ -3,7 +3,7 @@ import "server-only";
 import { createApiClient, mockProvider, type AccountSummary, type Accounts, type ApiClient } from "@livepeer/api-client";
 import { after } from "next/server";
 import { cache } from "react";
-import { isCapabilityEnabled } from "@livepeer/config";
+import { isCapabilityEnabled, pricingOf } from "@livepeer/config";
 
 import { apiKeys, suspended } from "./api-keys";
 import { getSession } from "./auth/session";
@@ -95,11 +95,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     viaApiKey,
     // Files are kept for real whatever else is mocked: in object storage, or on this instance's disk.
     media: instanceMedia,
-    pricing: {
-      creditsPerUsd: config.pricing?.creditsPerUsd ?? 100,
-      default: config.pricing?.markup?.default ?? 1.3,
-      ...(config.pricing?.markup?.perApp ? { perApp: config.pricing.markup.perApp } : {}),
-    },
+    // On an owner's instance this is the network's price, whatever markup the config holds.
+    pricing: pricingOf(config),
   });
 }
 

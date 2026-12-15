@@ -54,6 +54,19 @@ export interface EngineMoney {
   currency: string;
 }
 
+/** One of a person's own jobs. */
+export interface OwnJob {
+  id: string;
+  app: string;
+  /** `cancelled` is one ended while it waited, which cost nothing. `uncertain` is one the engine can't say the end of. */
+  state: "queued" | "running" | "succeeded" | "failed" | "uncertain" | "cancelled";
+  /** What the network charged, in dollars. Null until it is final, or where it can't be read. */
+  cost_usd: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
 /** `GET /v1/allowance`: an allocation's amounts as the provider reports them. */
 export interface Allowance {
   allocation_id: string;

@@ -5,15 +5,31 @@ import { Badge, Button, Segmented, Sheet } from "@livepeer/ui";
 import { Check, Copy, UserPlus } from "lucide-react";
 import { useState } from "react";
 
-import { day } from "../components/format";
+import { day, usd } from "../components/format";
 import { ConsolePage, Panel } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
+import { usePeopleInvitations, type PeopleInvitationsProps } from "./people-invitations";
 
 type Changed = { ok: true; team: OperatorTeam } | { ok: false; error: string };
 
+/** Someone invited to use the instance and not to run it: their place on the team is "None". */
+export interface TeamPerson {
+  id: string;
+  name: string;
+  email: string | null;
+  status: string;
+  spent: number | null;
+  remaining: number | null;
+}
+
 export interface TeamViewProps {
   team: OperatorTeam;
+  /**
+   * Everyone else who belongs, where the owner pays and nobody is a customer, and how more are let in. Left
+   * out on an instance that sells, whose other people are on Customers.
+   */
+  people?: { rows: TeamPerson[]; budgets: Readonly<Record<string, TeamPerson>>; invitations: Omit<PeopleInvitationsProps, "Link">; Link: PeopleInvitationsProps["Link"] };
   /** The signed-in operator's id. */
   me: string;
   /** The instance's public address, which an invitation's link starts with. Blank to use the address the console is open at. */
@@ -26,6 +42,19 @@ export interface TeamViewProps {
   /** Where someone who has just left goes. */
   onLeft: () => void;
 }
+
+/** One line of the list: someone who runs the instance, or someone who only uses it. */
+interface Row {
+  id: string;
+  name: string;
+  email: string | null;
+  operator: TeamOperator | null;
+  budget: TeamPerson | null;
+}
+
+const money = (amount: number | null | undefined): string => (amount === null || amount === undefined ? "—" : usd(amount));
+const refused = () => Promise.resolve({ ok: false as const, error: "This instance invites people from Customers." });
+const NO_INVITATIONS: PeopleInvitationsProps = { invitations: [], signUp: "closed", origin: "", create: refused, revoke: refused, Link: () => null };
 
 const ROLE_OPTIONS = OPERATOR_ROLES.map((role) => ({ value: role, label: OPERATOR_ROLE_COPY[role].name }));
 
@@ -48,7 +77,7 @@ function RolePicker({ value, onChange }: { value: OperatorRole; onChange: (role:
 }
 
 /** The people who run this instance. Owners invite, change roles and remove; everyone else sees who is here and can leave. */
-export function TeamView({ team: initial, me, origin, invite, revokeInvitation, setRole, remove, onLeft }: TeamViewProps) {
+export function TeamView({ team: initial, people, me, origin, invite, revokeInvitation, setRole, remove, onLeft }: TeamViewProps) {
   const [team, setTeam] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +86,11 @@ export function TeamView({ team: initial, me, origin, invite, revokeInvitation, 
   const [managing, setManaging] = useState<{ operator: TeamOperator; role: OperatorRole; step: "role" | "remove" } | null>(null);
   const [revoking, setRevoking] = useState<OperatorInvitation | null>(null);
   const owner = team.role === "owner";
+  const letIn = usePeopleInvitations(people ? { ...people.invitations, Link: people.Link } : NO_INVITATIONS);
+  const rows: Row[] = [
+    ...team.operators.map((operator) => ({ id: operator.user_id, name: operator.name, email: operator.email, operator, budget: people?.budgets[operator.user_id] ?? null })),
+    ...(people?.rows ?? []).filter((person) => !team.operators.some((operator) => operator.user_id === person.id)).map((person) => ({ id: person.id, name: person.name, email: person.email, operator: null, budget: person })),
+  ];
   // Only read once a link exists, which is after a click, so the address is the browser's own.
   const link = inviting?.made ? `${origin || window.location.origin}${inviting.made.path}` : "";
 
@@ -114,37 +148,49 @@ export function TeamView({ team: initial, me, origin, invite, revokeInvitation, 
   return (
     <ConsolePage
       title="Team"
-      description="The people who run this instance, and what each may do."
-      actions={owner ? <Button size="sm" variant="primary" onClick={() => setInviting({ role: "member", made: null })}><UserPlus />Invite</Button> : null}
+      description={people ? "Everyone who belongs to this instance. Those with a role run it; everyone else uses it." : "The people who run this instance, and what each may do."}
+      actions={
+        <>
+          {people ? letIn.action : null}
+          {owner ? <Button size="sm" variant={people ? "outline" : "primary"} onClick={() => setInviting({ role: "member", made: null })}><UserPlus />{people ? "Invite to run it" : "Invite"}</Button> : null}
+        </>
+      }
     >
-      <Panel title={`Operators (${team.operators.length})`}>
+      <Panel title={`${people ? "People" : "Members"} (${rows.length})`}>
         <Table
-          caption="Operators"
-          rows={team.operators}
-          rowKey={(operator) => operator.user_id}
+          caption="Team"
+          rows={rows}
+          rowKey={(row) => row.id}
           empty="Nobody is on the team."
           columns={[
             {
               key: "name",
               header: "Person",
-              cell: (operator) => (
+              cell: (row) => (
                 <span className="flex items-center gap-2 whitespace-nowrap font-medium">
-                  {operator.name}
-                  {operator.user_id === me ? <Badge>You</Badge> : null}
+                  {people ? <people.Link href={`/admin/settings/team/${encodeURIComponent(row.id)}`} className="text-foreground underline-offset-2 hover:underline">{row.name}</people.Link> : row.name}
+                  {row.id === me ? <Badge>You</Badge> : null}
                 </span>
               ),
             },
-            { key: "email", header: "Email", cell: (operator) => <span className="text-muted-foreground">{operator.email ?? "—"}</span>, wide: true },
-            { key: "role", header: "Role", cell: (operator) => OPERATOR_ROLE_COPY[operator.role].name },
-            { key: "joined", header: "Joined", cell: (operator) => <span className="text-muted-foreground">{joined(operator)}</span>, wide: true },
-            { key: "since", header: "Since", cell: (operator) => day(operator.since), mono: true, align: "right", wide: true },
+            { key: "email", header: "Email", cell: (row) => <span className="text-muted-foreground">{row.email ?? "—"}</span>, wide: true },
+            { key: "role", header: "Role", cell: (row) => (row.operator ? OPERATOR_ROLE_COPY[row.operator.role].name : <span className="text-muted-foreground">None</span>) },
+            ...(people
+              ? [
+                  { key: "spent", header: "Spent", cell: (row: Row) => money(row.budget?.spent), mono: true, align: "right" as const, wide: true },
+                  { key: "left", header: "Left", cell: (row: Row) => money(row.budget?.remaining), mono: true, align: "right" as const },
+                ]
+              : [
+                  { key: "joined", header: "Joined", cell: (row: Row) => <span className="text-muted-foreground">{row.operator ? joined(row.operator) : ""}</span>, wide: true },
+                  { key: "since", header: "Since", cell: (row: Row) => day(row.operator?.since), mono: true, align: "right" as const, wide: true },
+                ]),
             {
               key: "act",
               header: "",
               align: "right",
-              cell: (operator) =>
-                // The identity provider decides for its own operators, so the console offers nothing for them.
-                operator.via === "provider" ? null : owner && operator.user_id !== me ? (
+              cell: ({ operator }) =>
+                // The identity provider decides for its own people, so the admin offers nothing for them.
+                !operator || operator.via === "provider" ? null : owner && operator.user_id !== me ? (
                   <Button size="sm" variant="ghost" onClick={() => setManaging({ operator, role: operator.role, step: "role" })}>Manage</Button>
                 ) : operator.user_id === me ? (
                   <Button size="sm" variant="ghost" onClick={() => setManaging({ operator, role: operator.role, step: "remove" })}>Leave</Button>
@@ -172,6 +218,8 @@ export function TeamView({ team: initial, me, origin, invite, revokeInvitation, 
         </Panel>
       ) : null}
 
+      {people ? letIn.panel : null}
+
       <Panel title="What each role can do">
         <dl className="divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px]">
           {OPERATOR_ROLES.map((role) => (
@@ -180,6 +228,12 @@ export function TeamView({ team: initial, me, origin, invite, revokeInvitation, 
               <dd className="text-muted-foreground">{OPERATOR_ROLE_COPY[role].can}</dd>
             </div>
           ))}
+          {people ? (
+            <div className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
+              <dt className="w-[88px] shrink-0 font-medium">None</dt>
+              <dd className="text-muted-foreground">Uses the instance, and sees their own keys, usage and jobs.</dd>
+            </div>
+          ) : null}
         </dl>
       </Panel>
 

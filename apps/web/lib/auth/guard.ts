@@ -34,20 +34,22 @@ export interface GuardOptions {
    * instance with no user app that isn't taking new accounts says false, and shows a stranger nothing.
    */
   guests?: boolean;
+  /** Whether a path in the admin needs a role. True unless said otherwise: the host answers from the mode (`lib/admin-paths.ts`). */
+  adminNeedsRole?: boolean;
   now?: number;
 }
 
-/** Which role a path needs: operator for the console, a signed-in user for everything else. */
-export function requiredRole(pathname: string, { guests = true }: Pick<GuardOptions, "guests"> = {}): Role | null {
+/** Which role a path needs: operator for the admin, a signed-in user for everything else. */
+export function requiredRole(pathname: string, { guests = true, adminNeedsRole = true }: Pick<GuardOptions, "guests" | "adminNeedsRole"> = {}): Role | null {
   if (OPEN.some((pattern) => pattern.test(pathname))) return null;
   if (guests && LOOK_AROUND.some((pattern) => pattern.test(pathname))) return null;
-  if (pathname === "/operator" || pathname.startsWith("/operator/")) return "operator";
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return adminNeedsRole ? "operator" : "user";
   return "user";
 }
 
-/** The role guard. Operators can use the user app; users cannot reach the console. */
-export function checkAccess(pathname: string, session: Pick<Session, "role" | "expiresAt"> | null, { guests = true, now = Date.now() }: GuardOptions = {}): Access {
-  const needed = requiredRole(pathname, { guests });
+/** The role guard. Operators can use the user app; users reach only the admin pages that need no role. */
+export function checkAccess(pathname: string, session: Pick<Session, "role" | "expiresAt"> | null, { guests = true, adminNeedsRole = true, now = Date.now() }: GuardOptions = {}): Access {
+  const needed = requiredRole(pathname, { guests, adminNeedsRole });
   if (needed === null) return "allow";
   if (!session || session.expiresAt * 1000 <= now) return "sign-in";
   if (needed === "operator" && session.role !== "operator") return "forbidden";

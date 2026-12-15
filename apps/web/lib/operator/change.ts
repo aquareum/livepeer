@@ -49,7 +49,7 @@ export function noteSignInTooOld(): void {
 
 const NOT_DONE = "That didn't go through. Look at the page before trying again.";
 
-const inConsole = (pathname: string | null | undefined): pathname is string => pathname === "/operator" || pathname?.startsWith("/operator/") === true;
+const inConsole = (pathname: string | null | undefined): pathname is string => pathname === "/admin" || pathname?.startsWith("/admin/") === true;
 
 /** The console page a change was asked from, which is where its operator returns. */
 async function askedFrom(): Promise<string> {
@@ -61,7 +61,7 @@ async function askedFrom(): Promise<string> {
     // No page named: the one the request was made to will do.
   }
   const pathname = sent.get("x-pathname");
-  return inConsole(pathname) ? pathname : "/operator";
+  return inConsole(pathname) ? pathname : "/admin";
 }
 
 /**
