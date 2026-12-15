@@ -215,6 +215,7 @@ code we could read.
 | H25 | Someone reselling API access with no site of their own, whose customers sign in to a hosted developer console. | **Retired by the owner on 15 December 2026.** `docs/developer-only-instance.md` built it on 5 December, as an instance with the app off and sign-up open. No such customer could be named; anyone serious about reselling access has a site of their own, which is use case 2 or 4; and PymtHouse, whose business is people who build on this network, offers no hosted portal for it either. Retiring it is what lets the console be for the people who run the instance and no one else. An instance running that way today is not stopped: it carries on as it is, and `doctor` says the arrangement is retired and names the two ways on, turning the app on or closing sign-up. It is refused in a later release, once nobody is warned. Such a reseller can turn the app on, and their customers get Developers beside the studio. |
 | H26 | The developer pages are spread across the sidebar on an instance without the app, and are tabs under one entry with it. | **Decided by the owner on 15 December 2026: one view, called "API", everywhere**, as Venice has it and as the app's Developers section already is. One sidebar entry opens Overview, Keys, Models and services, Playground and Examples as tabs. It is in the admin on an `owner` instance and on a `merchant` instance without the app, and in the app on a `merchant` instance with it, where it takes the place of Developers. What is made once or read once goes behind the one entry, and the sidebar keeps what is returned to: Usage, Jobs and Customers. Home stays apart from the view's Overview: Home is the state of the instance, with what is left, spend today, recent jobs and the first-run list, and Overview is how to connect, with the API's and the MCP server's addresses, a first request and the docs. The entry is "API" and not "Developers", which says nothing where everyone is one. The addresses under `/developers` do not change. Folding Examples into the Playground, as code for the request being made, is left for later. |
 | H27 | The same things are "Models" to a developer and "Capabilities" to the admin. | **Decided by the owner on 15 December 2026: "Models and services"**, wherever a person reads it: the tab in the API view, the page's title, and the admin's page on a `merchant` instance with the app. "Models" alone is wrong for transcoding, live delivery and the media tools, and "capabilities" is the engine's word, which a newcomer does not read as what can be called. It is written with "and", as "Pricing and plans" is. "Model" stays in the pickers in chat and the studio, where every choice is one. "Capability" stays in the API, the config file and the code, and the developer docs say once that the API calls each of these a capability. On an `owner` instance and on a `merchant` instance without the app the two pages become one: the tab lists what the instance can run, and those with a role also get the switch, the defaults and the routing on each, as Keys, Jobs and Usage are treated (H12). So Capabilities leaves Settings there. On a `merchant` instance with the app they stay two pages under the one name: the catalogue in the app for customers, and the page for managing them in the admin. |
+| H28 | What is on Home? | The state of the instance: whether it is working, whether there is money left, and what ran lately. It is today's admin Overview without the selling figures. **For those who run the instance:** a getting-started list, engine connected, funded, first key made and first call made, which goes once all four are done; four figures, what is left to spend, spend today, jobs today with how many failed, and people or customers active in seven days; spend for each of the last 14 days; the engine, ready or not, jobs running and waiting, the last cost sync and the version; and the latest jobs. What is left to spend comes first and is the largest, with Billing's state (H8) beside it, because it is the one number that stops everything at zero. Each figure opens the page where it is acted on: Billing, Usage, and Jobs filtered to those that failed. **For a teammate with no role** it is the same page about themselves: what is left of their budget, their spend today and their own latest jobs, with the engine shown only as working or not, and nothing about the instance's balance. How to connect is not here but in the API view's Overview (H26), which "first call made" links to. On a `merchant` instance without the app, Home also keeps today's revenue and margin. On a `merchant` instance with the app, the admin keeps its Overview as it is. |
 
 ## 4. What setup asks
 
@@ -305,7 +306,14 @@ entries of their own beside it. The tab and the page are titled "Models and serv
 what is on and how it is routed, and those controls call the admin's existing functions for capabilities,
 which still check the role.
 
-**One page, two scopes.** Each of Keys, Jobs, Usage and Home is one view told whose data to show. The filter
+**Home.** The admin's `OverviewView` (`packages/operator-console/src/views/overview.tsx`), told which
+figures to show and whose. Its chart takes one series, spend, where revenue is not shown. The
+getting-started list is worked out on each load from what the instance already knows, the engine's
+readiness, the grant's balance, whether any API key exists and whether any job has run, so nothing is
+stored and it comes back if, say, the instance is unfunded again. A teammate's version reads their own
+budget, usage and jobs with their own key.
+
+**One page, two scopes.** Each of Keys, Jobs and Usage is one view told whose data to show. The filter
 calls the admin's existing API functions, which still check the role and still use the reader or admin
 token, so nothing new is reachable by someone who only uses the instance.
 
@@ -364,6 +372,10 @@ Everything runs against mocks. Nothing here needs a paid job.
 - Each page with a filter: someone who only uses the instance is offered no filter, and asking for
   everyone's data is refused for them by the API function, not only hidden.
 - A person's own jobs: only theirs are listed, with their own key.
+- Home: the getting-started list shows what is not done and goes when all four are; revenue and margin are
+  absent on an `owner` instance and present on a `merchant` one; someone with no role is given no balance
+  for the instance by the function behind the page, not only by the view; a new instance with no jobs and no
+  funding has a full page and no empty chart.
 - `/operator` and anything under it is sent to the same page under `/admin`.
 - The API view: one entry and the same five tabs on every instance; on an instance with one "Models and
   services" page, someone with no role is offered no switch, and changing one is refused for them by the
@@ -405,7 +417,7 @@ Everything runs against mocks. Nothing here needs a paid job.
    `merchant` instance Payments and Finance in place of Billing and Costs (H7, H8).
 5. Team in place of Users and Team on an `owner` instance, and Users renamed Customers on a `merchant` one
    (H11).
-6. A person's own jobs, then the filter on Keys, Jobs, Usage and Home (H12).
+6. A person's own jobs, then the filter on Keys, Jobs and Usage (H12), and Home (H28).
 7. The API view as one entry with its tabs on every instance, and "Models and services" as the name and,
    where there is one page, with the admin's controls in it (H26, H27). It stands alone.
 8. The admin's sidebar as H13 lists it: on an `owner` instance, Customers and Settings, and with the app on,
