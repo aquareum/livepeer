@@ -46,7 +46,7 @@ export function PreviewSwitch({ preview, cases, role, customers }: PreviewSwitch
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className="fixed bottom-[92px] right-3 z-50 inline-flex h-8 items-center gap-2 rounded-full border border-hairline bg-popover px-3 text-[12px] text-foreground shadow-float md:bottom-4 md:right-5">
+        <button type="button" className="fixed bottom-[132px] right-3 z-50 inline-flex h-8 items-center gap-2 rounded-full border border-hairline bg-popover px-3 text-[12px] text-foreground shadow-float md:bottom-4 md:right-[124px]">
           <span className="text-muted-foreground">Preview</span>
           {cases ? current : null}
           {role ? <span className="text-muted-foreground">{role === "operator" ? "as owner" : customers ? "as customer" : "as teammate"}</span> : null}

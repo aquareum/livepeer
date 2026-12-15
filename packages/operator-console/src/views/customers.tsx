@@ -197,7 +197,7 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
           columns={[
             { key: "app", header: "Model or service", cell: (entry) => label(entry.app) },
             { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} /> },
-            { key: "cost", header: "Network cost", cell: (entry) => usd(entry.wholesale.amount, 3), mono: true, align: "right" },
+            { key: "cost", header: selling ? "Network cost" : "Cost", cell: (entry) => usd(entry.wholesale.amount, 3), mono: true, align: "right" },
             { key: "when", header: "When", cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right", wide: true },
           ]}
         />

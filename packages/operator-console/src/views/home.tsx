@@ -182,7 +182,7 @@ function GettingStarted({ steps, Link }: { steps: ReadonlyArray<SetupStep>; Link
 /** A figure that opens the page where it is acted on. The first, what is left, is the one that stops everything at zero. */
 function Figure({ label: name, value, hint, href, Link, lead = false }: { label: string; value: string; hint?: ReactNode; href: string; Link: LinkType; lead?: boolean }) {
   return (
-    <Link href={href} className={cn("group flex flex-col rounded-card border border-hairline bg-card px-4 py-3 outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring", lead && "max-lg:col-span-2")}>
+    <Link href={href} className={cn("group flex flex-col rounded-card border border-hairline bg-card px-4 py-3 outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring", lead ? "max-lg:col-span-2" : "max-lg:nth-4:col-span-2")}>
       <span className="flex items-center justify-between gap-2 text-[12px] text-subtle-foreground">
         {name}
         <ArrowRight aria-hidden className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />

@@ -6,7 +6,7 @@ import { operatorApi } from "@/lib/operator/client";
 import { instance } from "@/lib/instance";
 import { currentSettings } from "@/lib/operator/settings";
 
-export const metadata: Metadata = { title: "Instance settings" };
+export const metadata: Metadata = { title: "General settings" };
 
 export default async function SettingsPage() {
   await operatorApi();

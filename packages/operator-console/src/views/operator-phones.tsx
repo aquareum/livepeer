@@ -90,7 +90,7 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
           caption="Operator phones"
           rows={phones}
           rowKey={(phone) => phone.id}
-          empty={offered ? "No phones are enrolled. An operator adds one by opening the console in the app and signing in." : "The console on phones is off. Turn it on under Settings, in Surfaces."}
+          empty={offered ? "No phones are enrolled. Someone who runs the instance adds one by opening the admin in the app and signing in." : "The admin on phones is off. Turn it on under Settings, in Surfaces."}
           columns={[
             {
               key: "phone",
@@ -123,7 +123,7 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
         open={asking !== null}
         onOpenChange={(value) => !value && setAsking(null)}
         title={asking === "all" ? "Revoke every operator phone?" : `Revoke ${asking?.name ?? "this phone"}?`}
-        description={asking === "all" ? "The console stops on every phone at its next request, and none is sent another alert. Each operator signs in again on their phone to get it back. The user app on those phones isn't affected." : `The console stops on it at its next request, and it is sent no more alerts. ${asking?.user_name ?? "They"} can sign in again on the phone if they are still an operator. The user app on it isn't affected.`}
+        description={asking === "all" ? "The admin stops on every phone at its next request, and none is sent another alert. Each person signs in again on their phone to get it back. The user app on those phones isn't affected." : `The admin stops on it at its next request, and it is sent no more alerts. ${asking?.user_name ?? "They"} can sign in again on the phone if they are still an operator. The user app on it isn't affected.`}
       >
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setAsking(null)}>Keep {asking === "all" ? "them" : "it"}</Button>

@@ -50,7 +50,7 @@ const SURFACES: Array<{ key: keyof InstanceSettings["surfaces"]; label: string; 
   { key: "api", label: "API", name: "the API", hint: "The instance's REST API.", stops: "Apps and scripts built on the API stop working. Their keys stay valid, but every request is refused." },
   { key: "mcp", label: "MCP server", name: "the MCP server", hint: "Tools for agents.", stops: "Agents connected over MCP lose their tools." },
   { key: "mobile", label: "User app on phones", name: "the user app on phones", hint: "Chat, studio, characters and library in this instance's iOS and Android apps. Turn off to pause it, say while a bad release is fixed. Phones stay signed in.", stops: "The user app stops working on phones and says the service isn't offered there. Signed-in phones carry on when you turn it back on." },
-  { key: "mobileConsole", label: "Console on phones", name: "the console on phones", hint: "Lets operators open this console in the phone app, behind Face ID or a fingerprint. They can check status, jobs, reports and users, decide a report and suspend a user. Keys, pricing, billing and settings stay here.", stops: "Operators' phones lose the console at once and say it isn't offered. Their phones stay enrolled and carry on when you turn it back on." },
+  { key: "mobileConsole", label: "Admin on phones", name: "the admin on phones", hint: "Lets people who run the instance open the admin in the phone app, behind Face ID or a fingerprint. They can check status, jobs, reports and users, decide a report and suspend a user. Keys, pricing, billing and settings stay here.", stops: "Operators' phones lose the admin at once and say it isn't offered. Their phones stay enrolled and carry on when you turn it back on." },
 ];
 
 /** "the API", "the API and the MCP server", "the user app, the API and the MCP server". */
@@ -153,7 +153,7 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
   };
 
   return (
-    <ConsolePage title="Instance settings" description="What this instance is called, who can join, what it serves and what it allows.">
+    <ConsolePage title="General" description="What this instance is called, who can join, what it serves and what it allows.">
       <OwnersOnly allowed={can("change_settings")} what="these settings">
       <form onSubmit={submit}>
         {kept.ignored ? (
@@ -239,7 +239,7 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
       </form>
       </OwnersOnly>
 
-      <Sheet open={resetting} onOpenChange={setResetting} title="Reset settings to the deployed config?" description={`Everything saved on this page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off. Capabilities keep their own settings.`}>
+      <Sheet open={resetting} onOpenChange={setResetting} title="Reset settings to the deployed config?" description={`Everything saved on this page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off. Models and services keep their own settings.`}>
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setResetting(false)}>Keep what's saved</Button>
           <Button variant="destructive" className="flex-1" onClick={() => void forget()}>Reset</Button>

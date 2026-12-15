@@ -2,7 +2,7 @@
 
 import { BrandBadge, BrandWordmark, cn, type Brand } from "@livepeer/ui";
 import type { OperatorRole } from "@livepeer/api-client";
-import type { ComponentType, ReactNode } from "react";
+import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 
 import { entryOf, isCurrent, type AdminNavItem } from "./admin-nav";
 import { ConsoleAccountMenu, type ConsoleAccount } from "./account-menu";
@@ -51,6 +51,13 @@ const ROLE_LINE: Partial<Record<OperatorRole, string>> = {
 
 /** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
 export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
+  // On a phone the open page's entry may be past the end of the bar, as Settings is.
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const current = bar.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (bar.current && current) bar.current.scrollLeft = current.offsetLeft - (bar.current.clientWidth - current.offsetWidth) / 2;
+  }, [pathname]);
+
   const menu = { account, role, Link, elsewhere, signOutAction };
   const settings = nav.find((item) => item.page === "settings");
   const entry = (item: AdminNavItem) => {
@@ -91,7 +98,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         {/* On a phone the entries scroll sideways and the account menu stays put at the end of the bar. */}
         <div className="flex h-12 shrink-0 items-center gap-1 pr-2 md:hidden">
-          <nav aria-label={`${brand.name} admin`} className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
+          <nav ref={bar} aria-label={`${brand.name} admin`} className="scrollbar-none relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
             {nav.map((item) => {
               const current = isCurrent(pathname, item);
               return (

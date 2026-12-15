@@ -20,7 +20,8 @@ export { CharacterScreen, type CharacterScreenProps } from "./characters/charact
 export { CharacterForm, type CharacterFormProps } from "./characters/character-form";
 export { CharacterOwnerMenu, type CharacterOwnerMenuProps } from "./characters/character-owner-menu";
 export { ApiViewProvider, useApiViewBase, type ApiViewBase } from "./developers/api-view";
-export { DevelopersLayout, describeService, type ApiViewPage, type DeveloperSurfaces } from "./developers/developers-layout";
+export { DevelopersLayout, type ApiViewPage } from "./developers/developers-layout";
+export { describeService, type DeveloperSurfaces } from "./developers/describe";
 export { DevelopersOverview, OverviewActions } from "./developers/overview";
 export { KeysScreen, KeysUnavailable, type KeysScreenProps } from "./developers/keys";
 export { ModelScreen, ModelsScreen, type CatalogueEntry, type ModelScreenProps } from "./developers/models";

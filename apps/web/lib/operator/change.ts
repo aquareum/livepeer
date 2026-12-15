@@ -71,7 +71,8 @@ async function askedFrom(): Promise<string> {
  * the address or is kept in the browser. `name` is the change's own and is never reused.
  */
 export function change<A extends unknown[], R>(name: string, words: ChangeWords<A, R>, run: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
-  if (changes.has(name)) throw new Error(`Two changes are named ${name}`);
+  // The development server runs a module again when something it uses is edited, and the newer one counts.
+  if (changes.has(name) && process.env.NODE_ENV !== "development") throw new Error(`Two changes are named ${name}`);
   changes.set(name, { words, run } as unknown as Change);
   return async (...args: A): Promise<R> => {
     const state = { signInTooOld: false };

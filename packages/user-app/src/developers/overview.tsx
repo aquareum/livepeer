@@ -10,7 +10,7 @@ import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
 import { useApiViewBase } from "./api-view";
 import { CodeBlock } from "./code-block";
-import type { DeveloperSurfaces } from "./developers-layout";
+import type { DeveloperSurfaces } from "./describe";
 
 /**
  * The model the sample asks for a video with: the first that stands in for text-to-video, which is the one the
