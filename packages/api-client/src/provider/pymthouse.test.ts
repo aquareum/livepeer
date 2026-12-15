@@ -19,6 +19,7 @@ function fakeClient(): PymthouseClient & { checkouts: unknown[]; mints: string[]
       mints.push(externalUserId);
       return { token: `rt_${externalUserId}_${mints.length}`, expiresAt: Date.now() + 900_000 };
     },
+    async registerPerson() {},
     async createTopUpCheckout(input) {
       checkouts.push(input);
       return { checkoutUrl: "https://checkout.stripe.example/cs_test", sessionId: "cs_test", amountUsdMicros: "25000000" };
@@ -146,6 +147,37 @@ describe("a person's usage and cards at PymtHouse", () => {
   it("shows no sample plans: PymtHouse keeps none for an M4 app yet", async () => {
     const { provider: p } = provider();
     expect(p.features).toMatchObject({ plans: false, allowances: false, users: false });
+  });
+});
+
+describe("registering a person with PymtHouse", () => {
+  const client = () => createPymthouseClient({ url: "https://pymthouse.example", clientId: "app_1", m2mClientId: "m2m_1", m2mClientSecret: "s3cret", routerAudience: "https://router.example" });
+
+  it("names only their id, with the app's M2M client", async () => {
+    const fetch = vi.fn(async () => Response.json({ externalUserId: "sub-123", status: "active" }, { status: 201 }));
+    vi.stubGlobal("fetch", fetch);
+    await client().registerPerson("sub-123");
+    const [url, init] = fetch.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(init.method).toBe("POST");
+    expect(String(url)).toBe("https://pymthouse.example/api/v1/apps/app_1/users");
+    expect(new Headers(init.headers).get("authorization")).toBe(`Basic ${Buffer.from("m2m_1:s3cret").toString("base64")}`);
+    // A status would reactivate someone the app's owner deactivated at PymtHouse.
+    expect(JSON.parse(String(init.body))).toEqual({ externalUserId: "sub-123" });
+  });
+
+  it("carries PymtHouse's refusal without the credential", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Unauthorized" }, { status: 401 })));
+    const refused = await client().registerPerson("sub-123").catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(PymthouseError);
+    expect(refused).toMatchObject({ status: 401 });
+    expect(String((refused as Error).message)).toBe("PymtHouse refused to register a person: Unauthorized");
+  });
+
+  it("says why when PymtHouse answers with problem details, as it does at the app's user limit", async () => {
+    const problem = { type: "https://pymthouse.example/problems/app-not-activated", title: "App cannot provision end users", status: 403, code: "end_user_cap_reached", detail: "App end-user cap reached" };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(problem, { status: 403 })));
+    const refused = await client().registerPerson("sub-123").catch((error: unknown) => error);
+    expect(refused).toMatchObject({ status: 403, code: "end_user_cap_reached", message: "PymtHouse refused to register a person: App end-user cap reached" });
   });
 });
 

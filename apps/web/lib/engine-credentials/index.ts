@@ -35,10 +35,17 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : "un
 export async function engineCredentials(): Promise<EngineCredentials> {
   const sells = await pymthouse();
   if (sells) {
-    // A PymtHouse router token, minted for the person by their id at this app (their OIDC subject). The
-    // first one also allots them and registers their payment route at PymtHouse.
+    // A PymtHouse router token, minted for the person by their id at this app (their OIDC subject). PymtHouse
+    // mints one only for a user of the app, and signing in there doesn't make them one, so a sign-in registers
+    // them first. The first token also allots them and registers their payment route at PymtHouse.
     return {
       async prepare(person) {
+        try {
+          await sells.client.registerPerson(person.userId);
+        } catch (error) {
+          // Someone registered by an earlier sign-in can still have a token.
+          console.error(`[auth] this sign-in is not registered with PymtHouse: ${reason(error)}`);
+        }
         try {
           await sells.tokens.tokenFor(person.userId);
         } catch (error) {
