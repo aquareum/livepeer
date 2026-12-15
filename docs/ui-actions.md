@@ -205,7 +205,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Screen | Action | API function | Mobile |
 |--------|--------|--------------|--------|
 | Admin · Jobs, Home | See your own jobs | `listJobs` (`list_jobs`) | Operation generated, no screen yet |
-| Admin · Usage, Jobs, Keys | Switch between Mine and Everyone | none: a link; `scopeFor` (`apps/web/lib/operator/standing.ts`) refuses Everyone without a role | Not on mobile |
+| Admin · Costs, Jobs, Keys | Switch between Mine and Everyone | none: a link; `scopeFor` (`apps/web/lib/operator/standing.ts`) refuses Everyone without a role | Not on mobile |
 | Admin · Customers | Add a customer under your own id | `createCustomer` → `provider.customers.upsert` | Not on mobile |
 | Admin · Customer | Make inactive or active again | `setCustomerStatus` → `provider.customers` | Not on mobile |
 | Admin · Customer | Set or remove a limit | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |

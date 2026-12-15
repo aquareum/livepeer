@@ -1,6 +1,6 @@
 import { NewPhoneNotice, PausedChange } from "@livepeer/operator-console";
 import { adminOpenToAll } from "@livepeer/config";
-import { CreditsProvider } from "@livepeer/user-app";
+import { ApiViewProvider, CreditsProvider } from "@livepeer/user-app";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -38,14 +38,15 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
     if (!adminOpenToAll(config)) notFound();
   }
   // New phones are announced to each person who runs the instance until they close the notice. After that
-  // Settings carries a dot until they open System, where the phone is listed and tagged as new.
+  // System carries a dot until they open it, where the phone is listed and tagged as new.
   const { announced, marked } = role ? await operatorDevices().newPhones(session.userId) : { announced: [], marked: [] };
   const marks: Record<string, string> = {};
-  if (marked.length > 0) marks[ADMIN_PATHS.settings] = marked.length === 1 ? "a phone was added to System in the last two days" : `${marked.length} phones were added to System in the last two days`;
+  if (marked.length > 0) marks[ADMIN_PATHS.system] = marked.length === 1 ? "a phone was added in the last two days" : `${marked.length} phones were added in the last two days`;
   const [credits, account] = await Promise.all([(await api()).getCreditBalance().then((result) => result.data.credits, () => 0), currentAccount()]);
   const elsewhere = surfaces.app ? { href: "/", label: "Back to the app" } : !adminOpenToAll(config) && developerConsole(surfaces) ? { href: "/developers", label: "What people see" } : null;
   return (
     <CreditsProvider key={account?.id ?? session.userId} initial={credits}>
+      <ApiViewProvider base="/admin">
       <AppScreens brand={brandOf(config)} account={account} app={surfaces.app} phones={surfaces.mobile === true} money={moneyShown(config)}>
         <Console brand={brandOf(config)} nav={adminNav(config, role !== null)} elsewhere={elsewhere} marks={marks} role={role} account={{ name: session.name, email: session.email }}>
           {role ? (
@@ -58,6 +59,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
           ) : children}
         </Console>
       </AppScreens>
+      </ApiViewProvider>
     </CreditsProvider>
   );
 }

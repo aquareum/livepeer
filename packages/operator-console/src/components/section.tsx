@@ -18,16 +18,18 @@ export interface ConsoleSectionProps {
   children: ReactNode;
 }
 
-/** One sidebar entry that holds several pages, each a tab: the API view, and Settings. */
+/** One sidebar entry that holds several pages, each a tab: the API page. With one page there are no tabs. */
 export function ConsoleSection({ title, description, tabs, pathname, Link, children }: ConsoleSectionProps) {
   return (
     <>
       <div className="mx-auto w-full max-w-[1280px] px-4 pt-5 md:px-6">
         <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.01em]">{title}</h1>
         {description ? <p className="mt-0.5 max-w-[70ch] text-[13px] text-muted-foreground">{description}</p> : null}
-        <div className="mt-3">
-          <TabNav label={title} tabs={tabs} current={currentTab(pathname, tabs)} Link={Link} />
-        </div>
+        {tabs.length > 1 ? (
+          <div className="mt-3">
+            <TabNav label={title} tabs={tabs} current={currentTab(pathname, tabs)} Link={Link} />
+          </div>
+        ) : null}
       </div>
       <InSection.Provider value>{children}</InSection.Provider>
     </>

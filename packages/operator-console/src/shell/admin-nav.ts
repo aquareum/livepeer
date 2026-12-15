@@ -1,18 +1,27 @@
-import { Activity, BarChart3, Building2, Flag, House, Landmark, Settings2, Tags, Terminal, Users, type LucideIcon } from "lucide-react";
+import { Activity, Blocks, Building2, Cpu, CreditCard, Flag, Gift, House, KeyRound, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, type LucideIcon } from "lucide-react";
 
-/** The pages that are entries in the admin's sidebar. The rest are tabs of one of these. */
+/** The sidebar's groups, in order. */
+const GROUPS = ["Operate", "Money", "Network", "Instance", "Build"] as const;
+
+/** Every page of the admin: its name, its mark and the group it is listed in. */
 const ENTRIES = {
-  home: { label: "Home", icon: House },
-  api: { label: "API", icon: Terminal },
-  usage: { label: "Usage", icon: BarChart3 },
-  jobs: { label: "Jobs", icon: Activity },
-  customers: { label: "Customers", icon: Users },
-  workspaces: { label: "Workspaces", icon: Building2 },
-  reports: { label: "Reports", icon: Flag },
-  pricing: { label: "Pricing and plans", icon: Tags },
-  finance: { label: "Finance", icon: Landmark },
-  settings: { label: "Settings", icon: Settings2 },
-} satisfies Record<string, { label: string; icon: LucideIcon }>;
+  home: { label: "Home", icon: House, group: "Operate" },
+  customers: { label: "Customers", icon: Users, group: "Operate" },
+  workspaces: { label: "Workspaces", icon: Building2, group: "Operate" },
+  jobs: { label: "Jobs", icon: Activity, group: "Operate" },
+  reports: { label: "Reports", icon: Flag, group: "Operate" },
+  pricing: { label: "Pricing and plans", icon: Tags, group: "Money" },
+  billing: { label: "Billing", icon: CreditCard, group: "Money" },
+  costs: { label: "Costs", icon: ReceiptText, group: "Money" },
+  grants: { label: "Grants", icon: Gift, group: "Money" },
+  models: { label: "Models and services", icon: Blocks, group: "Network" },
+  compute: { label: "Compute", icon: Cpu, group: "Network" },
+  settings: { label: "Settings", icon: Settings2, group: "Instance" },
+  team: { label: "Team", icon: UsersRound, group: "Instance" },
+  keys: { label: "Keys", icon: KeyRound, group: "Instance" },
+  system: { label: "System", icon: ServerCog, group: "Instance" },
+  api: { label: "API", icon: Terminal, group: "Build" },
+} satisfies Record<string, { label: string; icon: LucideIcon; group: (typeof GROUPS)[number] }>;
 
 export type AdminEntry = keyof typeof ENTRIES;
 
@@ -23,6 +32,10 @@ export interface AdminNavItem {
 }
 
 export const entryOf = (page: AdminEntry): { label: string; icon: LucideIcon } => ENTRIES[page];
+
+/** The entries under their groups, leaving out a group with nothing in it. */
+export const grouped = (nav: ReadonlyArray<AdminNavItem>): Array<{ group: string; items: AdminNavItem[] }> =>
+  GROUPS.map((group) => ({ group, items: nav.filter((item) => ENTRIES[item.page].group === group) })).filter(({ items }) => items.length > 0);
 
 /** Whether the page on screen belongs to an entry. Home is the one whose address every other page starts with. */
 export function isCurrent(pathname: string, { page, href }: AdminNavItem): boolean {

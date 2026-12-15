@@ -191,7 +191,7 @@ Who pays for what runs is `payments.mode`, chosen with `--mode` at setup or on t
 | `payments.mode` | Who pays | What it adds |
 |-----------------|----------|--------------|
 | `owner` | You pay the network for everything, at its own price. Sign-up is by invitation or closed | Nothing is sold: people have a budget in dollars |
-| `merchant` | Your customers pay you, and you pay the network | Pricing and plans, Finance, Payments, and Workspaces with the app on |
+| `merchant` | Your customers pay you, and you pay the network | Pricing and plans, Billing, and Workspaces with the app on |
 
 A config without it is `merchant` with the app on and `owner` with it off, unless sign-up is open.
 `payments.lowBalanceUsd` is the balance under which the admin warns that funding is running low. Collecting

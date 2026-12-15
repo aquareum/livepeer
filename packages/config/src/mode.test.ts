@@ -36,27 +36,30 @@ describe("the mode", () => {
 });
 
 describe("what a mode serves in the admin", () => {
-  const common = ["home", "api", "usage", "jobs", "customers", "settings", "team", "billing", "system", "compute"];
+  const common = ["home", "customers", "jobs", "costs", "grants", "models", "compute", "settings", "team", "keys", "system", "api"];
   it.each([
     ["owner, app off", make(false, "closed", "owner"), []],
     ["owner, app on", make(true, "closed", "owner"), ["reports"]],
-    ["merchant, app off", make(false, "closed", "merchant"), ["pricing", "finance", "payments"]],
-    ["merchant, app on", make(true, "open", "merchant"), ["workspaces", "reports", "pricing", "finance", "payments"]],
+    ["merchant, app off", make(false, "closed", "merchant"), ["pricing", "billing"]],
+    ["merchant, app on", make(true, "open", "merchant"), ["workspaces", "reports", "pricing", "billing"]],
   ])("%s", (_name, config, extra) => {
     expect([...adminPages(config)].sort()).toEqual([...common, ...extra].sort());
   });
 
-  it("gives someone with no role Home, API, Usage and Jobs, and a customer nothing", () => {
+  it("gives someone with no role the pages about themselves and what they can call, and a customer nothing", () => {
     const theirs = (config: InstanceConfig) => adminPages(config).filter((page) => mayOpenAdminPage(page, config, false));
     for (const config of [make(false, "closed", "owner"), make(true, "closed", "owner"), make(false, "closed", "merchant")]) {
-      expect(theirs(config)).toEqual(["home", "api", "usage", "jobs"]);
+      expect(theirs(config)).toEqual(["home", "jobs", "costs", "models", "keys", "api"]);
     }
     expect(adminOpenToAll(make(true, "open", "merchant"))).toBe(false);
     expect(theirs(make(true, "open", "merchant"))).toEqual([]);
   });
 
-  it("has no API view with the API and the MCP server both off", () => {
+  it("has no API page with the API and the MCP server both off, and gives only those who run it keys and models", () => {
     const off = { ...make(true, "open", "merchant"), surfaces: { app: true, console: true, api: false, mcp: false } };
     expect(adminPages(off)).not.toContain("api");
+    expect(mayOpenAdminPage("models", off, true)).toBe(true);
+    const owned = { ...off, auth: { signUp: "closed" as const }, payments: { mode: "owner" as const } };
+    expect(adminPages(owned).filter((page) => mayOpenAdminPage(page, owned, false))).toEqual(["home", "jobs", "costs"]);
   });
 });

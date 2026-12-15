@@ -4,13 +4,14 @@ import type { ComponentType, ReactNode } from "react";
 import { count, label, usd } from "../components/format";
 import { ConsolePage, GapNote, Panel, Stat } from "../components/parts";
 import { Table } from "../components/table";
-import { Received, type ReceivedProps } from "./received";
 
-export interface FinanceViewProps extends ReceivedProps {
+export interface CostsViewProps {
   summary: CostSummary;
   days: number;
   /** Markup applied per app, and the default. */
   markup: { default: number; perApp: Record<string, number> };
+  /** Whose costs, for someone who may ask for either. */
+  filter: ReactNode;
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
@@ -25,7 +26,7 @@ const failedFee = (summary: Classes) => fee(summary, "failed_after_payment") + f
  * The page reads as revenue, less cost, is margin. Network cost is everything paid for jobs that have ended,
  * failed ones included, so the three figures add up with nothing left over; what failed is called out under it.
  */
-export function FinanceView({ summary, days, markup, payments, refund, Link, sources }: FinanceViewProps) {
+export function CostsView({ summary, days, markup, filter, Link, sources }: CostsViewProps) {
   const rows = Object.entries(summary.by_app)
     .map(([app, classes]) => {
       const delivered = fee(classes, "delivered");
@@ -41,7 +42,7 @@ export function FinanceView({ summary, days, markup, payments, refund, Link, sou
   const pending = fee(summary.by_class, "pending");
 
   return (
-    <ConsolePage title="Finance" description={`What you earned and what you spent, over the last ${days} days, and the payments that came in.`} sources={sources} note="Network cost is the engine's own record. Revenue is that cost at each one's markup; the engine doesn't know what customers were charged. Payments are simulated until a processor is connected.">
+    <ConsolePage title="Costs" description={`What jobs earned against what the network was paid for them, over the last ${days} days.`} sources={sources} actions={filter} note="Network cost is the engine's own record. Revenue is that cost at each one's markup; the engine doesn't know what customers were charged.">
       <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat
           label="Revenue"
@@ -52,7 +53,7 @@ export function FinanceView({ summary, days, markup, payments, refund, Link, sou
         <Stat
           label="Network cost"
           value={usd(cost)}
-          hint={failed > 0 ? <Link href="/admin/jobs?status=failed" className="text-destructive underline underline-offset-2">{usd(failed)} on failed jobs</Link> : `${count(summary.jobs_with_cost)} ${summary.jobs_with_cost === 1 ? "job" : "jobs"}`}
+          hint={failed > 0 ? <Link href="/admin/jobs?whose=everyone&status=failed" className="text-destructive underline underline-offset-2">{usd(failed)} on failed jobs</Link> : `${count(summary.jobs_with_cost)} ${summary.jobs_with_cost === 1 ? "job" : "jobs"}`}
           about="What the network was paid for every job that has ended. It is paid when a job starts, so a job that fails still costs money."
         />
         <Stat
@@ -70,7 +71,7 @@ export function FinanceView({ summary, days, markup, payments, refund, Link, sou
       ) : null}
       <Panel title="By model or service" className="mt-6">
         <Table
-          caption="Finance by model or service"
+          caption="Costs by model or service"
           rows={rows}
           rowKey={(row) => row.app}
           empty="No costs in this period."
@@ -85,7 +86,6 @@ export function FinanceView({ summary, days, markup, payments, refund, Link, sou
           ]}
         />
       </Panel>
-      <Received payments={payments} refund={refund} />
     </ConsolePage>
   );
 }

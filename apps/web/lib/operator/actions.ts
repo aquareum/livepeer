@@ -169,7 +169,7 @@ export const refundPaymentAction = change("refundPayment", { doing: "Refunding t
   return (await (await operatorApi("adjust_account")).refundPayment(id)).data;
 });
 
-export const createGrantAction = change("createGrant", { doing: "Adding the fund", done: "Fund added." }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
+export const createGrantAction = change("createGrant", { doing: "Creating the grant", done: "Grant created." }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
   try {
     return await (await operatorApi("manage_grants")).provider.budgets.createGrant({ label: input.label, amount: usd(input.amountUsd) });
   } catch (error) {
@@ -198,7 +198,7 @@ export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving wh
   if (!grants.some((grant) => grant.id === input.grantId)) throw new Error("That grant isn't on the engine any more. Nothing was changed.");
   const start: NewAccounts = { grantId: input.grantId, allowance: usd(input.allowanceUsd) };
   await settingsStore().saveNewAccounts(start);
-  revalidatePath("/admin/settings/billing");
+  revalidatePath("/admin/grants");
   return start;
 });
 
@@ -341,14 +341,14 @@ export const inviteOperatorAction = change("inviteOperator", { doing: "Making th
   const standing = await requireOperator("manage_team");
   if (!OPERATOR_ROLES.includes(role)) return { ok: false, error: "Choose a role for the invitation." };
   const invitation = await teamManagement().invite(actorOf(standing.session), role);
-  revalidatePath("/admin/settings/team");
+  revalidatePath("/admin/team");
   return { ok: true, invitation, team: await teamManagement().view(standing.role) };
 });
 
 export const revokeInvitationAction = change("revokeInvitation", { doing: "Withdrawing the invitation", done: "Invitation withdrawn." }, async (id: string): Promise<TeamResult> => {
   const standing = await requireOperator("manage_team");
   await teamManagement().revokeInvitation(actorOf(standing.session), id);
-  revalidatePath("/admin/settings/team");
+  revalidatePath("/admin/team");
   return teamNow(standing.role);
 });
 

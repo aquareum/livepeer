@@ -168,7 +168,7 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
               header: "Person",
               cell: (row) => (
                 <span className="flex items-center gap-2 whitespace-nowrap font-medium">
-                  {people ? <people.Link href={`/admin/settings/team/${encodeURIComponent(row.id)}`} className="text-foreground underline-offset-2 hover:underline">{row.name}</people.Link> : row.name}
+                  {people ? <people.Link href={`/admin/team/${encodeURIComponent(row.id)}`} className="text-foreground underline-offset-2 hover:underline">{row.name}</people.Link> : row.name}
                   {row.id === me ? <Badge>You</Badge> : null}
                 </span>
               ),

@@ -40,8 +40,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       steps={steps}
       selling={selling}
       links={{
-        billing: ADMIN_PATHS.billing,
-        usage: `${ADMIN_PATHS.usage}?whose=everyone`,
+        billing: ADMIN_PATHS.grants,
+        usage: `${ADMIN_PATHS.costs}?whose=everyone`,
         jobs: ADMIN_PATHS.jobs,
         failed: `${ADMIN_PATHS.jobs}?whose=everyone&status=failed`,
         people: selling ? ADMIN_PATHS.customers : ADMIN_PATHS.team,
@@ -71,7 +71,7 @@ async function TeammateHome() {
       failedToday={today.failed}
       recent={jobs.data.slice(0, 8)}
       working={health?.data.ready ?? false}
-      links={{ budget: "/settings/plan", usage: ADMIN_PATHS.usage, jobs: ADMIN_PATHS.jobs, start: ADMIN_PATHS.api }}
+      links={{ budget: "/settings/plan", usage: ADMIN_PATHS.costs, jobs: ADMIN_PATHS.jobs, start: ADMIN_PATHS.api }}
       Link={ConsoleLink}
       sources={[{ name: "getCreditBalance", source: balance.source }, { name: "listJobs", source: jobs.source }]}
     />

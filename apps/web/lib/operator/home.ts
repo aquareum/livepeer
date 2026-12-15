@@ -14,9 +14,9 @@ export function setupSteps({ config, health, grants, keys, ranAnything }: { conf
   const developers = config.surfaces.api || config.surfaces.mcp;
   return [
     { done: health.ready, title: "Connect the engine", about: "It isn't answering. System says what to check.", href: ADMIN_PATHS.system, action: "Open System" },
-    { done: grants === null || grants.some((grant) => Number(grant.funded.amount) > 0), title: "Fund the instance", about: "Jobs are paid for from this, so nothing runs until there is some.", href: ADMIN_PATHS.billing, action: "Open Billing" },
+    { done: grants === null || grants.some((grant) => Number(grant.funded.amount) > 0), title: "Fund the instance", about: "Jobs are paid for from this, so nothing runs until there is some.", href: ADMIN_PATHS.grants, action: "Open Grants" },
     ...(developers
-      ? [{ done: ranAnything || keys.some((key) => key.status === "active"), title: "Make your first key", about: modeOf(config) === "merchant" ? "Your app's backend uses it to run jobs." : "Your code uses it to run jobs.", href: `${ADMIN_PATHS.api}/keys`, action: "Make a key" }]
+      ? [{ done: ranAnything || keys.some((key) => key.status === "active"), title: "Make your first key", about: modeOf(config) === "merchant" ? "Your app's backend uses it to run jobs." : "Your code uses it to run jobs.", href: ADMIN_PATHS.keys, action: "Make a key" }]
       : []),
     { done: ranAnything, title: developers ? "Make your first call" : "Run your first job", about: developers ? "The API page has one ready to copy." : "Generate something in the app.", href: developers ? ADMIN_PATHS.api : "/", action: developers ? "See how" : "Open the app" },
   ];

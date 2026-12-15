@@ -9,7 +9,7 @@ import { settingsOf } from "@/lib/instance-overrides";
 import { currentSettings } from "@/lib/operator/settings";
 import { previewCase } from "@/lib/preview";
 
-export const metadata: Metadata = { title: "General settings" };
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   await operatorApi();

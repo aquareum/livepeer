@@ -13,10 +13,10 @@ export { UserDetailView, UsersView, type PeopleNames, type SignInConsole, type U
 export { WorkspaceDetailView, WorkspacesView, type WorkspaceDetailProps, type WorkspacesViewProps } from "./views/workspaces";
 export { ConsoleLoading } from "./components/loading";
 export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs";
-export { FinanceView, type FinanceViewProps } from "./views/finance";
+export { CostsView, type CostsViewProps } from "./views/costs";
 export { PricingView, type PricingViewProps } from "./views/pricing";
 export { BillingView, type BillingViewProps } from "./views/billing";
-export { PaymentsView, type PaymentsViewProps } from "./views/payments";
+export { GrantsView, type GrantsViewProps } from "./views/grants";
 export { ModelsView, type CapabilityRow, type ModelsViewProps } from "./views/models";
 export { ComputeView, type ComputeViewProps } from "./views/compute";
 export { SettingsView, type InstanceSettings, type SettingsViewProps } from "./views/settings";

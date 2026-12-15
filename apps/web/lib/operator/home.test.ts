@@ -42,12 +42,12 @@ describe("where the admin's navigation says you are", () => {
   it("is on Home at its own address only, and on an entry at every page under it", () => {
     expect(isCurrent("/admin/jobs", { page: "home", href: "/admin" })).toBe(false);
     expect(isCurrent("/admin", { page: "home", href: "/admin" })).toBe(true);
-    expect(isCurrent("/admin/settings/team", { page: "settings", href: "/admin/settings" })).toBe(true);
+    expect(isCurrent("/admin/team/usr_1", { page: "team", href: "/admin/team" })).toBe(true);
   });
 
   it("is on the tab with the longest address that fits", () => {
-    const tabs = [{ href: "/admin/api", label: "Overview" }, { href: "/admin/api/models", label: "Models" }];
-    expect(currentTab("/admin/api/models/livepeer/x", tabs)).toBe("/admin/api/models");
+    const tabs = [{ href: "/admin/api", label: "Overview" }, { href: "/admin/api/playground", label: "Playground" }];
+    expect(currentTab("/admin/api/playground/x", tabs)).toBe("/admin/api/playground");
     expect(currentTab("/admin/api", tabs)).toBe("/admin/api");
   });
 });

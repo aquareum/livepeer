@@ -4,7 +4,7 @@ import { BrandBadge, BrandWordmark, cn, type Brand } from "@livepeer/ui";
 import type { OperatorRole } from "@livepeer/api-client";
 import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 
-import { entryOf, isCurrent, type AdminNavItem } from "./admin-nav";
+import { entryOf, grouped, isCurrent, type AdminNavItem } from "./admin-nav";
 import { ConsoleAccountMenu, type ConsoleAccount } from "./account-menu";
 import { OperatorRoleProvider } from "./role";
 
@@ -29,7 +29,7 @@ export interface ConsoleShellProps {
   brand: Brand;
   pathname: string;
   Link: ComponentType<ConsoleLinkProps>;
-  /** The entries whoever is signed in may open, in order. Settings, where it is one of them, sits at the foot. */
+  /** The entries whoever is signed in may open, in order. */
   nav: ReadonlyArray<AdminNavItem>;
   /** The way out of the admin: to the app, where there is one. */
   elsewhere: { href: string; label: string } | null;
@@ -51,7 +51,7 @@ const ROLE_LINE: Partial<Record<OperatorRole, string>> = {
 
 /** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
 export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
-  // On a phone the open page's entry may be past the end of the bar, as Settings is.
+  // On a phone the open page's entry may be past the end of the bar, as System is.
   const bar = useRef<HTMLElement>(null);
   useEffect(() => {
     const current = bar.current?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -59,7 +59,6 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
   }, [pathname]);
 
   const menu = { account, role, Link, elsewhere, signOutAction };
-  const settings = nav.find((item) => item.page === "settings");
   const entry = (item: AdminNavItem) => {
     const { label, icon: Icon } = entryOf(item.page);
     const current = isCurrent(pathname, item);
@@ -89,9 +88,18 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
         </Link>
         {/* Said once, where it is always in view: why some controls aren't there. */}
         {role && ROLE_LINE[role] ? <p className="mb-3 px-2 text-[11px] leading-4 text-subtle-foreground">{ROLE_LINE[role]}</p> : null}
-        <div className="flex flex-col gap-0.5">{nav.filter((item) => item !== settings).map(entry)}</div>
-        <div className="mt-auto flex flex-col gap-2 pt-4">
-          {settings ? entry(settings) : null}
+        {/* Someone with no role has too few pages to need headings. */}
+        {role ? (
+          grouped(nav).map(({ group, items }) => (
+            <div key={group} role="group" aria-label={group} className="mb-3">
+              <p aria-hidden className="px-2.5 pb-1 text-[11px] font-medium text-subtle-foreground">{group}</p>
+              <div className="flex flex-col gap-0.5">{items.map(entry)}</div>
+            </div>
+          ))
+        ) : (
+          <div className="flex flex-col gap-0.5">{nav.map(entry)}</div>
+        )}
+        <div className="mt-auto pt-2">
           <ConsoleAccountMenu {...menu} expanded />
         </div>
       </nav>

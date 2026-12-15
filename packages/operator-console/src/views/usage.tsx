@@ -27,7 +27,7 @@ const rows = (summary: Classes) => (["delivered", "failed_after_payment", "uncer
 /** Paid with nothing to show for it: work that failed, and work nobody could confirm. */
 const failed = (summary: Classes) => fee(summary, "failed_after_payment") + fee(summary, "uncertain");
 
-/** What the instance used and what the network was paid for it. What was earned is Finance's. */
+/** What the instance used and what the network was paid for it. An instance that sells shows `CostsView` instead, with what was earned. */
 export function UsageView({ summary, days, people, filter, sources }: UsageViewProps) {
   const spent = fee(summary.by_class, "delivered") + failed(summary.by_class);
   const pending = fee(summary.by_class, "pending");
@@ -35,7 +35,7 @@ export function UsageView({ summary, days, people, filter, sources }: UsageViewP
     .map(([app, classes]) => ({ app, jobs: rows(classes), spent: fee(classes, "delivered") + failed(classes), failed: failed(classes) }))
     .sort((a, b) => b.spent - a.spent);
   return (
-    <ConsolePage title="Usage" description={`What everyone ran over the last ${days} days, and what the network was paid for it.`} sources={sources} actions={filter}>
+    <ConsolePage title="Costs" description={`What everyone ran over the last ${days} days, and what the network was paid for it.`} sources={sources} actions={filter}>
       <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat label="Spent" value={usd(spent)} about="What the network was paid for every job that has ended. It is paid when a job starts, so a job that fails still costs money." />
         <Stat label="Jobs" value={count(summary.jobs_with_cost)} />
@@ -44,7 +44,7 @@ export function UsageView({ summary, days, people, filter, sources }: UsageViewP
       {pending > 0 ? <GapNote>{usd(pending)} more is paid for {count(summary.jobs_pending)} {summary.jobs_pending === 1 ? "job" : "jobs"} in progress.</GapNote> : null}
       <Panel title="By model or service" className="mt-6">
         <Table
-          caption="Usage by model or service"
+          caption="Costs by model or service"
           rows={models}
           rowKey={(row) => row.app}
           empty="Nothing was run in this period."
@@ -58,7 +58,7 @@ export function UsageView({ summary, days, people, filter, sources }: UsageViewP
       </Panel>
       <Panel title="By person" description="Since each account was made.">
         <Table
-          caption="Usage by person"
+          caption="Costs by person"
           rows={people}
           rowKey={(row) => row.id}
           empty="Nobody has an account yet."

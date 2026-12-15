@@ -1,4 +1,4 @@
-import { describeService, ApiViewProvider } from "@livepeer/user-app";
+import { describeService } from "@livepeer/user-app";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -7,13 +7,11 @@ import { apiTabs } from "@/lib/admin-nav";
 import { instance } from "@/lib/instance";
 import { developerConsole } from "@/lib/surfaces";
 
-/** The API view in the admin. Its links stay here, and it exists while the API or the MCP server is on. */
+/** How to call this instance. It exists while the API or the MCP server is on. */
 export default async function ApiViewLayout({ children }: { children: ReactNode }) {
   const config = await instance();
   if (!developerConsole(config.surfaces)) notFound();
   return (
-    <ApiViewProvider base="/admin/api">
-      <Section title="API" description={describeService(config.surfaces)} tabs={apiTabs(config)}>{children}</Section>
-    </ApiViewProvider>
+    <Section title="API" description={describeService(config.surfaces)} tabs={apiTabs(config)}>{children}</Section>
   );
 }

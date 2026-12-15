@@ -491,3 +491,20 @@ Where it differs from the sections above:
   would have spent the owner's money.
 - On a `merchant` instance with the app off and the phone apps on, people with no role can't open the admin,
   because the people who sign in on phones are customers.
+
+## 11. The layout was changed after it was used
+
+On 15 December 2026 the owner found the admin built from this plan harder to use than the console it replaced,
+and chose to keep that console's grouped sidebar. This replaces the layout in H13, the names of the money
+pages in H7, and the parts of H12, H26 and H27 that put Keys and Models and services inside the API page:
+
+| Group | Every instance | Added on a `merchant` one |
+| --- | --- | --- |
+| Operate | Home, Customers, Jobs, Reports with the app on | Workspaces with the app on |
+| Money | Costs, Grants | Pricing and plans, Billing |
+| Network | Models and services, Compute | |
+| Instance | Settings, Team, Keys, System | |
+| Build | API: quick start, playground, examples | |
+
+What each mode hides, who may open the admin, the app being a shell of its own and the Mine or Everyone filter
+are as planned. In a customers' app the API view still has Keys and Models and services as tabs.

@@ -68,25 +68,27 @@ Called the operator console until 14 December 2026 (design decision 222), and at
 `operator` role, the `operator_*` operations and the package keep their names.
 
 What is served depends on who pays (`payments.mode`) and whether the app is on; `docs/owner-and-merchant.md`
-has the reasons. Someone with no role reaches Home, API, Usage and Jobs, about themselves, where the people
+has the reasons. Someone with no role reaches Home, Jobs, Costs, Models and services, Keys and API, about themselves, where the people
 signed in belong to the instance. On a merchant instance with the app, a customer finds nothing under `/admin`.
 
-| Route | View | Served | Data |
-|-------|------|--------|------|
-| `/admin` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
-| `/admin/api`, `/keys`, `/models`, `/models/[...app]`, `/playground`, `/examples` | API: the developer pages, with the admin's controls on Models and services, and Mine or Everyone on Keys | API or MCP on | live (discovery, engine keys) + instance |
-| `/admin/usage` | Usage, Mine or Everyone | always | live (costs) |
-| `/admin/jobs`, `?id=` | Jobs, Mine or Everyone | always | live (jobs) + mock (sessions, retry) |
-| `/admin/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes | a role | live (accounts) + mock (customers) |
-| `/admin/reports` | Reports of characters | a role, app and characters on | instance |
-| `/admin/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
-| `/admin/finance` | Finance: revenue, cost, margin, payments received | merchant | live (costs) + mock (retail, payments) |
-| `/admin/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
-| `/admin/settings` | General, including who pays | a role | config |
-| `/admin/settings/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
-| `/admin/settings/billing` | Billing: what you pay the network, funding and budgets | a role | live (grants) |
-| `/admin/settings/payments` | Payments: processor, tax, currency | merchant | mock |
-| `/admin/settings/system`, `/compute` | System, and Compute inside it | a role | live + mock |
+| Group | Route | View | Served | Data |
+|-------|-------|------|--------|------|
+| Operate | `/admin` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
+| Operate | `/admin/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes | a role | live (accounts) + mock (customers) |
+| Operate | `/admin/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
+| Operate | `/admin/jobs`, `?id=` | Jobs, Mine or Everyone | always | live (jobs) + mock (sessions, retry) |
+| Operate | `/admin/reports` | Reports of characters | a role, app and characters on | instance |
+| Money | `/admin/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
+| Money | `/admin/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
+| Money | `/admin/costs` | Costs, Mine or Everyone. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
+| Money | `/admin/grants` | Grants: funding, budgets set aside, what new people start with | a role | live |
+| Network | `/admin/models`, `/[...app]` | Models and services: what is offered, at what markup, where it appears. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
+| Network | `/admin/compute` | Compute | a role | live (runners) + mock |
+| Instance | `/admin/settings` | Settings, including who pays | a role | config |
+| Instance | `/admin/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
+| Instance | `/admin/keys` | Keys, Mine or Everyone, with engine keys under Everyone | always with a role, else API or MCP on | live + instance |
+| Instance | `/admin/system` | System | a role | live |
+| Build | `/admin/api`, `/playground`, `/examples` | API: quick start, playground, examples | API or MCP on | live + mock |
 
 **Where we differ from builder-core-console, flagged:**
 - It is read-only pages plus a separate "Operator actions" area; we put actions on the page they belong to,

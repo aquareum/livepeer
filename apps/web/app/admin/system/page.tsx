@@ -2,7 +2,7 @@ import { DATA_SOURCES, OPERATOR_DATA_SOURCES, isMockOnly, type DataSource, type 
 import { SystemView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
 
-import release from "../../../../../../release.config.json";
+import release from "../../../../../release.config.json";
 
 import { alerts } from "@/lib/alerts";
 import { env } from "@/lib/env";

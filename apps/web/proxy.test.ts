@@ -77,7 +77,7 @@ describe("an instance with no user app, closed to new accounts", () => {
   it("sends a guest to sign in, at the front door and at every page", async () => {
     expect(await open("/")).toBe("/sign-in");
     expect(await open("/admin")).toBe("/sign-in?next=%2Fadmin");
-    expect(await open("/admin/api/models")).toBe("/sign-in?next=%2Fadmin%2Fapi%2Fmodels");
+    expect(await open("/admin/models")).toBe("/sign-in?next=%2Fadmin%2Fmodels");
     expect(await open("/settings/plan")).toBe("/sign-in?next=%2Fsettings%2Fplan");
     expect(await open("/sign-in")).toBe("ok");
     expect(await open("/studio")).toBe("404");
@@ -87,21 +87,21 @@ describe("an instance with no user app, closed to new accounts", () => {
     const sam = await signIn(OPERATOR);
     expect(await open("/", sam)).toBe("/admin");
     expect(await open("/admin", sam)).toBe("ok");
-    expect(await open("/admin/settings/billing", sam)).toBe("ok");
+    expect(await open("/admin/grants", sam)).toBe("ok");
     expect(await open("/developers", sam)).toBe("/admin/api");
-    expect(await open("/developers/models/livepeer/text-to-video?tab=api", sam)).toBe("/admin/api/models/livepeer/text-to-video?tab=api");
-    expect(await open("/operator/grants", sam)).toBe("/admin/settings/billing");
+    expect(await open("/developers/models/livepeer/text-to-video?tab=api", sam)).toBe("/admin/models/livepeer/text-to-video?tab=api");
+    expect(await open("/operator/grants", sam)).toBe("/admin/grants");
     expect(await open("/settings/plan", sam)).toBe("ok");
     // Its owner pays, so nothing about selling is there, even to them.
-    for (const page of ["/admin/pricing", "/admin/finance", "/admin/workspaces", "/admin/settings/payments"]) expect(await open(page, sam)).toBe("404");
+    for (const page of ["/admin/pricing", "/admin/billing", "/admin/workspaces"]) expect(await open(page, sam)).toBe("404");
     expect(await open("/library", sam)).toBe("404");
   });
 
   it("gives someone with no role the pages about themselves and no others, and turns a stranger away", async () => {
     const adam = await signIn(ADAM);
     expect(await open("/", adam)).toBe("/admin");
-    for (const page of ["/admin", "/admin/api", "/admin/api/keys", "/admin/usage", "/admin/jobs"]) expect(await open(page, adam)).toBe("ok");
-    for (const page of ["/admin/customers", "/admin/settings", "/admin/settings/team", "/admin/settings/billing", "/admin/settings/system", "/admin/pricing"]) expect(await open(page, adam)).toBe("404");
+    for (const page of ["/admin", "/admin/api", "/admin/keys", "/admin/models", "/admin/costs", "/admin/jobs"]) expect(await open(page, adam)).toBe("ok");
+    for (const page of ["/admin/customers", "/admin/settings", "/admin/team", "/admin/grants", "/admin/system", "/admin/compute", "/admin/pricing"]) expect(await open(page, adam)).toBe("404");
     expect(await signIn(OLA)).toBeNull();
   });
 });

@@ -161,7 +161,7 @@ export function SettingsView({ initial, payer, phoneAppsNamed, source, overridde
   };
 
   return (
-    <ConsolePage title="General" description="What this instance is called, who can join, what it serves and what it allows.">
+    <ConsolePage title="Settings" description="What this instance is called, who can join, what it serves and what it allows.">
       <OwnersOnly allowed={can("change_settings")} what="these settings">
       <form onSubmit={submit}>
         {kept.ignored ? (
@@ -273,7 +273,7 @@ export function SettingsView({ initial, payer, phoneAppsNamed, source, overridde
           {pays !== paid ? (
             <li className="text-[13px]">
               <span className="font-medium">Who pays.</span>{" "}
-              <span className="text-muted-foreground">{pays === "owner" ? "Everyone here spends your money, up to the budget you give them. Plans, credits, prices and Finance are put away, and nothing is deleted. Money already paid is not refunded." : "Prices go up by your markup, and Pricing and plans, Finance and Payments appear. People keep the budgets they have, as credit."}</span>
+              <span className="text-muted-foreground">{pays === "owner" ? "Everyone here spends your money, up to the budget you give them. Plans, credits, prices and Billing are put away, and nothing is deleted. Money already paid is not refunded." : "Prices go up by your markup, and Pricing and plans and Billing appear. People keep the budgets they have, as credit."}</span>
             </li>
           ) : null}
           {stopping.map((surface) => (

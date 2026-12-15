@@ -1,22 +1,23 @@
-import { adminOpenToAll, mayOpenAdminPage, modeOf, type AdminPage, type InstanceConfig } from "@livepeer/config";
+import { adminOpenToAll, mayOpenAdminPage, type AdminPage, type InstanceConfig } from "@livepeer/config";
 
-/** Where each admin page is. Settings' pages are its tabs, and Compute opens from System. */
+/** Where each admin page is. */
 export const ADMIN_PATHS: Record<AdminPage, string> = {
   home: "/admin",
-  api: "/admin/api",
-  usage: "/admin/usage",
-  jobs: "/admin/jobs",
   customers: "/admin/customers",
   workspaces: "/admin/workspaces",
+  jobs: "/admin/jobs",
   reports: "/admin/reports",
   pricing: "/admin/pricing",
-  finance: "/admin/finance",
+  billing: "/admin/billing",
+  costs: "/admin/costs",
+  grants: "/admin/grants",
+  models: "/admin/models",
+  compute: "/admin/compute",
   settings: "/admin/settings",
-  team: "/admin/settings/team",
-  billing: "/admin/settings/billing",
-  payments: "/admin/settings/payments",
-  system: "/admin/settings/system",
-  compute: "/admin/settings/compute",
+  team: "/admin/team",
+  keys: "/admin/keys",
+  system: "/admin/system",
+  api: "/admin/api",
 };
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -24,9 +25,8 @@ const under = (pathname: string, prefix: string) => pathname === prefix || pathn
 /** The admin page an address belongs to, or null when it is none. */
 export function adminPageAt(pathname: string): AdminPage | null {
   if (pathname === ADMIN_PATHS.home) return "home";
-  const pages = (Object.entries(ADMIN_PATHS) as Array<[AdminPage, string]>).filter(([page, path]) => page !== "home" && under(pathname, path));
-  // The longest match, so a Settings tab is itself and not Settings.
-  return pages.sort(([, a], [, b]) => b.length - a.length)[0]?.[0] ?? null;
+  const pages = Object.entries(ADMIN_PATHS) as Array<[AdminPage, string]>;
+  return pages.find(([page, path]) => page !== "home" && under(pathname, path))?.[0] ?? null;
 }
 
 /** Whether someone may open an address in the admin, by what the instance serves and whether they run it. */
@@ -41,34 +41,26 @@ export function mayOpenAdmin(pathname: string, config: InstanceConfig, runsInsta
  */
 export const apiViewInAdminOnly = adminOpenToAll;
 
-/** The operator console's old pages, by the first part of their address, and where each went. */
-function movedConsolePage(page: string, config: InstanceConfig): string {
-  const merchant = modeOf(config) === "merchant";
-  switch (page) {
-    case "": return ADMIN_PATHS.home;
-    case "users": return ADMIN_PATHS.customers;
-    case "grants": return ADMIN_PATHS.billing;
-    case "billing": return merchant ? ADMIN_PATHS.finance : ADMIN_PATHS.billing;
-    case "costs": return merchant ? ADMIN_PATHS.finance : ADMIN_PATHS.usage;
-    case "capabilities": return `${ADMIN_PATHS.api}/models`;
-    case "keys": return `${ADMIN_PATHS.api}/keys`;
-    case "compute": return ADMIN_PATHS.compute;
-    case "team": return ADMIN_PATHS.team;
-    case "system": return ADMIN_PATHS.system;
-    default: return `/admin/${page}`;
-  }
-}
+/** The operator console's pages whose names changed. The rest are where they were, under the admin's address. */
+const RENAMED: Readonly<Record<string, string>> = { users: "customers", capabilities: "models" };
+
+/** The developer pages that the admin has pages of its own for. The rest are tabs of its API page. */
+const DEVELOPER_PAGES: Readonly<Record<string, string>> = { keys: ADMIN_PATHS.keys, models: ADMIN_PATHS.models };
 
 /** Where a page that has moved is now, or null for one that hasn't. Any search after it is the caller's to keep. */
 export function movedTo(pathname: string, config: InstanceConfig): string | null {
   if (under(pathname, "/operator") && config.surfaces.console) {
     const [, , page = "", ...rest] = pathname.split("/");
-    return [movedConsolePage(page, config), ...rest].join("/");
+    return page ? ["/admin", RENAMED[page] ?? page, ...rest].join("/") : ADMIN_PATHS.home;
   }
   if (!apiViewInAdminOnly(config)) return null;
   const { api, mcp } = config.surfaces;
-  if (under(pathname, "/developers")) return api || mcp ? `${ADMIN_PATHS.api}${pathname.slice("/developers".length)}` : null;
-  // A person's own usage is the admin's Usage page, which opens on theirs.
-  if (pathname === "/settings/usage" && (config.surfaces.app || api || mcp)) return ADMIN_PATHS.usage;
+  if (under(pathname, "/developers")) {
+    if (!api && !mcp) return null;
+    const [, , page = "", ...rest] = pathname.split("/");
+    return DEVELOPER_PAGES[page] ? [DEVELOPER_PAGES[page], ...rest].join("/") : `${ADMIN_PATHS.api}${pathname.slice("/developers".length)}`;
+  }
+  // A person's own usage is the admin's Costs page, which opens on theirs.
+  if (pathname === "/settings/usage" && (config.surfaces.app || api || mcp)) return ADMIN_PATHS.costs;
   return null;
 }

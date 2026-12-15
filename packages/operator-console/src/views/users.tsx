@@ -199,7 +199,7 @@ export function UsersView({ users, search, shownAtMost, names, signIn = null, se
         <GapNote className="mt-4">
           {unlinkedAccounts === 1 ? "1 engine account isn't" : `${unlinkedAccounts} engine accounts aren't`} linked to anyone who signs in: made on the engine directly, for a
           service, a test or another app. They're on{" "}
-          <Link href="/admin/api/keys" className="text-foreground underline underline-offset-2">Keys</Link>, by account.
+          <Link href="/admin/keys?whose=everyone" className="text-foreground underline underline-offset-2">Keys</Link>, by account.
         </GapNote>
       ) : null}
       {invite.panel}
@@ -333,7 +333,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
         <Panel
           title="Team"
           description="This person helps run the instance."
-          actions={<Link href="/admin/settings/team" className="shrink-0 text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{can("manage_team") ? "Manage on Team" : "See the team"}</Link>}
+          actions={<Link href="/admin/team" className="shrink-0 text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{can("manage_team") ? "Manage on Team" : "See the team"}</Link>}
         >
           <div className="flex flex-col gap-1 rounded-card border border-hairline bg-card px-4 py-3 text-[13px] sm:flex-row sm:items-baseline sm:gap-4">
             <p className="w-[88px] shrink-0 font-medium">{OPERATOR_ROLE_COPY[team.role].name}</p>
