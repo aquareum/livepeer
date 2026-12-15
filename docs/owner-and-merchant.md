@@ -10,6 +10,11 @@ PymtHouse, has offered to work with him on building that functionality in this p
 called the choice `audience` with the values `team` and `customers`. The owner also decided that day that
 balances stay in the clearinghouse (H18).
 
+Reworked once more that day so that the mode says only who pays. Where accounts are held is a separate
+matter, which leaves room for an owner whose users sign up in their own app and are billed by the instance
+(H22). Tracking a customer's spend without giving them a budget (H23) and a label on a job (H24) came from
+asking what a product such as Daydream or Frameworks would need.
+
 Section 3 lists the decisions that are the project owner's. Each has a recommendation. The rest of the plan
 assumes the recommendations.
 
@@ -31,29 +36,32 @@ instance. They pay the network its cost and know everyone who signs in. What the
 the engine, fund it, make keys, see usage and jobs when a call fails, invite a teammate, and cap what a
 person, a key or one of their product's users may spend.
 
-So there are two modes, named as PymtHouse names them:
+So there are two modes, named as PymtHouse names them. The mode says who pays, and nothing else:
 
 | | `owner` | `merchant` |
 | --- | --- | --- |
-| Who pays for usage | The instance's owner, for all of it | The people who use it, through the owner |
-| Who has accounts on the instance | The owner and people they invite | Customers, and the owner's staff |
-| Who sets prices and collects | Nobody here. If the owner sells something, it is their own product | The instance |
-| Typical cases | One developer, a team, the backend of a product | A studio people subscribe to, an API business |
+| Who pays for usage | The instance's owner, for all of it | The people who use it, through the instance |
+| Who sets prices and collects | Nobody here. If the owner sells something, it is in their own product | The instance |
+| What a job costs | What the network charges | That, at the owner's markup |
 
-Whether the app is on is a separate matter. Someone selling API access to developers has no app and still
-has customers who need accounts, keys and a bill, on the developer console. So the mode cannot be read from
+**Where accounts are held is a second question**, and it does not follow from the first. People can have
+accounts on the instance, or the owner's backend can make them as customers under its own id, as a business
+does with a payment processor. PymtHouse documents the second for this network in both of its modes (2.6).
+That gives four cases:
+
+| | Accounts on the instance | Accounts in the owner's own app |
+| --- | --- | --- |
+| **`owner`** | One developer, or a team | The backend of a product that has its own sign-up and billing |
+| **`merchant`** | A studio people subscribe to, or an API business | An app with its own sign-up whose users the instance bills (H22, later) |
+
+Whether the app is on is a third matter. Someone selling API access to developers has no app and still has
+customers who need accounts, keys and a bill, on the developer console. So neither answer can be read from
 the surfaces.
 
-**Two ways to have customers.** An owner behind their own product has customers too. They are held
-differently:
-
-| | Who holds the accounts | Who prices and bills | Where the owner sees them |
-| --- | --- | --- | --- |
-| Customers in your product (`owner`) | Your product | Your product | Admin, Customers, by your own id for each |
-| Customers on this instance (`merchant`) | This instance | This instance | Admin, Users |
-
-The first is how a business uses a payment processor: its backend makes a customer under its own id, and
-the dashboard shows that customer's activity. PymtHouse documents the same thing for this network (2.6).
+| | Who holds the accounts | Where the owner sees them |
+| --- | --- | --- |
+| People with accounts on the instance | This instance | Admin, Team on an `owner` instance, Users on a `merchant` one |
+| Customers made by the owner's backend | The owner's product | Admin, Customers, by the owner's id for each |
 
 **Two money flows.** Only one of them depends on the mode:
 
@@ -138,6 +146,9 @@ code we could read.
 
 - **Two billing modes.** `owner_rollup`: the app's owner pays for all of the app's usage. `merchant`: end
   users pay, through the owner's Stripe Connect account.
+- **In both modes the users are made by the owner's backend.** In `merchant` each pays through a checkout
+  link and a hosted invoice page. PymtHouse has no sign-up page of its own for them unless the owner turns
+  on its white-label login.
 - **The owner's side.** A wallet with a top-up through a checkout page and a list of invoices, and a spend
   state that is one of `active`, `overage`, `at_risk` or `blocked`, with a reason and a next action.
 - **Users made by a backend.** An upsert under the owner's `externalUserId`, with an optional email and a
@@ -154,7 +165,7 @@ code we could read.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| H1 | How is the choice stored? | One config value, `payments.mode`, either `owner` or `merchant`, beside `payments.provider`. They are PymtHouse's two billing modes; its `owner_rollup` is shortened to `owner` here, and a provider maps the value to its own. A config without it is `merchant`, so every instance running today behaves as it does now. |
+| H1 | How is the choice stored? | One config value, `payments.mode`, either `owner` or `merchant`, beside `payments.provider`. They are PymtHouse's two billing modes; its `owner_rollup` is shortened to `owner` here, and a provider maps the value to its own. It says who pays and nothing about where accounts are held, which `auth.signUp` and Customers (H17) already answer. A config without it is `merchant`, so every instance running today behaves as it does now. |
 | H2 | Where is it chosen? | `./livepeer setup --mode owner` or `--mode merchant`. Run in a terminal without the flag, setup asks its one question (section 4). Run by a script, it takes the preset's answer and says so in a line: a new `headless` instance is `owner` and a new `full` one is `merchant`, which is what each preset's sign-up already implies. It can be changed later on the admin's Settings page, in a row above the surfaces. |
 | H3 | Who may sign up to an `owner` instance? | The owner and people they invite. `owner` with sign-up `open` is refused by the config check and by setup, because anyone who signed in would spend the owner's money. An instance open to the public is `merchant`, even at a markup of 1. |
 | H4 | What does `owner` do to prices? | Jobs cost what the network charges. `pricing.markup` stays in the config and is not applied, so switching to `merchant` brings it back. |
@@ -170,36 +181,37 @@ code we could read.
 | H14 | Is "operator" the right word? | No. The console is "the admin" on every instance: the badge, the navigation's label, page copy, the CLI's output and the docs. Three reasons. An operator runs a service for someone else, and a developer with a key does not think of themselves as one. On this network an operator is whoever runs GPUs, and the Privacy page already has to tell the two apart. And "admin" reads correctly for one person, a team of five and a merchant with customers. |
 | H15 | Does the address change with the name? | Yes. `/operator` becomes `/admin`, and the old address is sent to the new one. The address bar is the one place an owner would still read the old word. The `operator` role, `packages/operator-console` and the `operator_*` operations keep their names: they are not shown to anyone, and renaming operations would break the phone apps. |
 | H16 | A backend's key is a person's and dies with the person. | Add a key that belongs to the instance, as PymtHouse gives a backend its own machine client. Made on the Keys page by those who run the instance, with limits of its own, set when it is made. Removing or suspending whoever made it changes nothing. Only an instance key may make and manage customers (H17). |
-| H17 | How does an owner behind their own product see and manage its users? | As customers, in PymtHouse's shape. The owner's backend makes a customer under its own id, with an optional email; gives it a key or runs jobs on its behalf; sets and tops up what it may spend; reads its usage; and sets it inactive. The admin gains a page, "Customers", with each customer's id, status, balance, spend and keys. A customer never signs in to the instance. The page appears once the instance has an instance key, so a team with no product never sees an empty list. |
-| H18 | Where do customers and their balances live? | **Decided by the owner on 14 December 2026: balances stay in the clearinghouse.** It already holds the ledger and already decides, for each payment, whether a budget can cover it, so a second set of balances here would have to be kept in step with it. A customer is therefore an allocation out of the instance's grant, with a key, which is what a signed-in person already gets, and its balance, top-ups and spend are that allocation's. This app adds only what the clearinghouse lacks: the record that says whose customer an allocation is, under the owner's id, with its optional email and status. That record is reached through the provider interface, which gains a customers area beside identity, budgets, plans and usage, mocked in PymtHouse's documented shape first. Whether the engine lets the instance make such an account with no person behind it is Q48. |
+| H17 | How does an owner whose product has its own sign-up see and manage its users? | As customers, in PymtHouse's shape, in either mode. The owner's backend makes a customer under its own id, with an optional email; runs jobs on its behalf or gives it a key; reads its usage; limits what it may spend; and sets it inactive. The admin gains a page, "Customers", with each customer's id, status, spend, limit and keys. A customer never signs in to the instance. The page appears once the instance has an instance key, so a team with no product never sees an empty list. Until H22 is built the owner pays for a customer's usage in either mode. |
+| H18 | Where do customers and their balances live? | **Decided by the owner on 14 December 2026: balances stay in the clearinghouse.** It already holds the ledger and already decides, for each payment, whether a budget can cover it, so a second set of balances here would have to be kept in step with it. A customer with a limit is therefore an allocation out of the instance's grant, which is what a signed-in person already gets, and its balance, top-ups and spend are that allocation's. A customer with no limit has no balance at all (H23). This app adds only what the clearinghouse lacks: the record that says whose customer it is, under the owner's id, with its optional email and status. That record is reached through the provider interface, which gains a customers area beside identity, budgets, plans and usage, mocked in PymtHouse's documented shape first. Whether the engine lets the instance make an allocation with no person behind it is Q48. |
 | H19 | Does the mode change guards or credentials? | No. A page that is not served answers not found, as a switched-off surface does. Nothing is deleted, and switching back restores every page with its data. Who may open the admin and which token each call uses are untouched. |
 | H20 | John has offered to help build PymtHouse's functionality in this project. What is built here? | The top half that the clearinghouse lacks, as an implementation of the provider interface in a package of its own in this repo, written with John and holding to PymtHouse's documented shapes: customers under the owner's id, their keys, the owner's wallet view, and later collecting money for `merchant`. Balances and metering are not part of it (H18), which keeps to the brief's rule against a separate ledger. Two things to settle with him first (Q49): which parts come over and in what order, and the licence, since PymtHouse's repository has none set and this repo is MIT, so nothing can be copied across until that is settled. |
 | H21 | An instance used by its own team and also sold to others. | It is `merchant`. It needs everything in that column, and the people who run it are users as well. |
+| H22 | An owner has their own app and sign-up and wants the instance to bill their users. | It is `merchant` with customers made by the backend, the fourth case in section 1, and it is what PymtHouse's `merchant` mode is. It needs a real way to collect money, which is still open (Q2), and a checkout link and invoices for each customer. So it is not built in this plan. The plan only avoids ruling it out: the mode does not decide where accounts are held, and Customers is offered in both modes. |
+| H23 | Must every customer be given a budget? | No. An app with thousands of users will not fund each one before they do anything. By default a job run for a customer is paid from the instance key's own budget and recorded against the customer's id, so the owner sees what each one cost and nothing is set aside. A customer gets an allocation of their own only when the owner sets a limit for them. The instance keeps the customer's id beside the job in its own database until the engine records it (R10, open); that is a record of who a job was for, not a balance. |
+| H24 | A product's customers may have users of their own. | An optional `label` on any operation that runs a job: a short string of the caller's choosing, kept with the job, which Usage and Jobs can be filtered and summed by. A platform such as Frameworks can put its customer's id in the customer and that customer's own user in the label. No hierarchy is modelled. |
 
 ## 4. What setup asks
 
 Only in a terminal, and only when `--mode` is not given:
 
 ```
-How will you use this instance?
+Who pays for what this instance runs?
 
-  1. Use it (owner)
-     For yourself, your team, or as the backend of your own product.
-     You pay for everything it runs, at what the network charges.
+  1. You do (owner)
+     For yourself, your team, or as the backend of your own product,
+     where you charge your users yourself. Jobs cost what the network charges.
 
-  2. Sell access to it (merchant)
-     Customers get their own accounts and keys on this instance,
-     and you set prices and collect payment.
+  2. The people who use it (merchant)
+     This instance sets prices and collects payment from them.
 
 Choose 1 or 2:
 ```
 
-- Each choice leads with who has accounts and where money changes hands, the two facts that separate the
-  modes.
+- The question is the mode's own: who pays. It does not ask where people sign up, which is a separate
+  setting.
 - The first choice names the backend of a product outright. That owner is a business with paying users and
   would otherwise choose the second.
-- The second says "on this instance", not "here", so it is not read as the studio app alone. Someone
-  selling API access has customers who sign up on the developer console.
+- The second says the instance does the pricing and collecting, which is what that owner does not want.
 - Choosing 1 sets sign-up to `invite` unless `--sign-up` says otherwise. Choosing 2 leaves sign-up as the
   preset has it.
 - Afterwards setup prints one line, for example "mode: owner. You pay for everything this instance runs.
@@ -216,7 +228,8 @@ Choose 1 or 2:
 | Revenue, margin, plans, retail prices | Not shown | Shown |
 | A person's money page | Budget | Plan and credits |
 | Sign-up | Closed or by invitation | Any |
-| The people pages | Team, and Customers once there is an instance key | Users and Team |
+| The people pages | Team | Users and Team |
+| Customers, once there is an instance key | Yes | Yes |
 | Keys, Jobs, Costs, Overview | One page each, with a filter | A person's own, and the admin's |
 | Workspaces | Not served | Served |
 | The admin | A section of the one console | A console of its own |
@@ -270,11 +283,13 @@ account's engine key. Operations that need a signed-in person still refuse it.
 **Customers.** The provider interface in `packages/api-client` gains a customers area: make or update one
 by the owner's id, list them, read one, set its status, make and revoke its keys, read and top up its
 allowance, and read its usage. The mock answers in PymtHouse's documented shape. Against the clearinghouse,
-the allowance and usage calls are the existing budget and usage functions for that customer's allocation,
-and only the customer's record is new. Each has an API function and an operation in `apps/web/lib/public-api/operations.ts`, open to an instance key and to those who run
+a customer with a limit has an allocation, and its allowance calls are the existing budget functions for
+it. A customer with no limit has none: its usage is summed from the costs of the jobs recorded against its
+id (H23). Only the customer's record and the id beside each job are new. Each has an API function and an operation in `apps/web/lib/public-api/operations.ts`, open to an instance key and to those who run
 the instance, so the owner's backend and the Customers page go through the same functions. An operation
 that runs a job takes an optional customer id when called with an instance key; a customer's own key needs
-none. A customer's id is the owner's own and the docs say to send nothing personal in it.
+none. The same operations take an optional `label` (H24). A customer's id and a label are the owner's own,
+and the docs say to send nothing personal in either.
 
 **The public API.** `get_instance` gains the mode. The operations for plans, credit packs and buying
 credits refuse on an `owner` instance with a sentence that says why. Every change to an operation means
@@ -300,6 +315,10 @@ Everything runs against mocks. Nothing here needs a paid job.
   suspended, and it is refused by the operations that need a person.
 - The provider interface's customers area, against the mock: making one twice under the same id makes one;
   an inactive customer's key is refused; a top-up adds once for one reference; usage is summed by customer.
+- A customer with no limit: a job run for them is paid from the instance key's budget and counted in their
+  usage. Setting a limit gives them an allocation, and a job past it is refused.
+- A label is kept with the job, and usage is summed by it.
+- Customers is served in both modes.
 - The customer operations are refused for a person's key and for a customer's own key.
 - The public API: the refused operations, and `get_instance`.
 - `setup --mode`, the question in a terminal, the preset's answer without one, and the refusal.
@@ -317,8 +336,9 @@ Everything runs against mocks. Nothing here needs a paid job.
 7. One console on an `owner` instance, with the Admin section (H13). Phone width with it.
 8. Instance keys (H16), once Q48 is answered.
 9. Customers in the provider interface, mocked in PymtHouse's shape, with the operations (H17, H18).
-10. The Customers page, and running a job for a customer.
-11. A customer's own keys, allowance and status, from the page and from the owner's backend.
+10. The Customers page, running a job for a customer paid from the instance key's budget, and the label
+    (H23, H24).
+11. A customer's limit, own keys and status, from the page and from the owner's backend.
 12. Dollars on an `owner` instance (H9).
 13. README: the presets table becomes the two modes and their cases from section 1. Screenshots in dark
     and light and at phone width, and the design decisions log.
@@ -332,6 +352,10 @@ built against the mock and do not wait for it.
 
 - It does not build the provider package of H20, or connect the hosted PymtHouse.
 - It keeps no balances outside the clearinghouse (H18).
+- It does not bill a customer made by a backend (H22). That waits on Q2.
+- It gives Customers only to those who run an instance. On a `merchant` instance that someone else hosts, a
+  developer with an account there cannot yet keep customers of their own under it, as every account on a
+  payment processor can. That is a later plan.
 - It does not connect a card processor or settle who collects from users (Q2). Billing stays simulated, and
   a `merchant` instance works as it does today.
 - It invents no invoice or payment record for the payable side beyond what the provider gives (Q47).
