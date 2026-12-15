@@ -4,8 +4,8 @@ import { ArrowRight, Check } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
 import { ago, count, label, usd } from "../components/format";
-import { ConsolePage, JobStatus, Panel, Queue, Stat, Status } from "../components/parts";
-import { SpendStateBadge, spendStateAbout } from "../components/spend-state";
+import { ConsolePage, GapNote, JobStatus, Panel, Queue, Stat, Status } from "../components/parts";
+import { SpendBadge, SpendHint, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { OwnJobsTable } from "./own-jobs";
@@ -33,7 +33,7 @@ export interface HomeProps {
   /** Whether the instance sells what it runs, which is when revenue and margin mean something. */
   selling: boolean;
   /** Where each figure is acted on. */
-  links: { billing: string; usage: string; failed: string; people: string; jobs: string };
+  links: { funding: string; usage: string; failed: string; people: string; jobs: string };
   Link: LinkType;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
@@ -179,16 +179,30 @@ function GettingStarted({ steps, Link }: { steps: ReadonlyArray<SetupStep>; Link
   );
 }
 
-/** A figure that opens the page where it is acted on. The first, what is left, is the one that stops everything at zero. */
-function Figure({ label: name, value, hint, href, Link, lead = false }: { label: string; value: string; hint?: ReactNode; href: string; Link: LinkType; lead?: boolean }) {
+/** Where a merchant is told the balance needs attention. The rest of the time it is on Funding, and Home is about what was sold. */
+function LowFunding({ standing, href, Link }: { standing: SpendStanding | null; href: string; Link: LinkType }) {
+  if (!standing) return <GapNote>What is left to pay the network with couldn&rsquo;t be read. <Link href={href} className="underline underline-offset-2">Open Funding</Link> to see why.</GapNote>;
+  const needs = spendNeeds(standing);
+  if (standing.state === "active" || !needs) return null;
   return (
-    <Link href={href} className={cn("group flex flex-col rounded-card border border-hairline bg-card px-4 py-3 outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring", lead ? "max-lg:col-span-2" : "max-lg:nth-4:col-span-2")}>
+    <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]">
+      <SpendBadge state={standing.state} />
+      <p className="min-w-0 flex-1 basis-[240px]">{standing.left_usd > 0 ? <><span className="font-medium">{usd(standing.left_usd)} left to pay the network.</span> </> : null}{needs}</p>
+      <Link href={href} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-3 font-medium text-background transition-opacity hover:opacity-90">Open Funding<ArrowRight aria-hidden className="size-3.5" /></Link>
+    </div>
+  );
+}
+
+/** A figure that opens the page where it is acted on. `lead` is the one read first, and `wide` fills a row of two that would be left with a gap. */
+function Figure({ label: name, value, hint, href, Link, lead = false, wide = false }: { label: string; value: string; hint?: ReactNode; href: string; Link: LinkType; lead?: boolean; wide?: boolean }) {
+  return (
+    <Link href={href} className={cn("group flex flex-col rounded-card border border-hairline bg-card px-4 py-3 outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring", (lead || wide) && "max-lg:col-span-2")}>
       <span className="flex items-center justify-between gap-2 text-[12px] text-subtle-foreground">
         {name}
         <ArrowRight aria-hidden className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
       </span>
       <span className={cn("mt-1 font-semibold tabular-nums tracking-[-0.01em]", lead ? "text-[30px] leading-9" : "text-[22px] leading-7")}>{value}</span>
-      {hint ? <span className="mt-0.5 flex items-center gap-2 text-[11px] text-subtle-foreground">{hint}</span> : null}
+      {hint ? <span className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-subtle-foreground">{hint}</span> : null}
     </Link>
   );
 }
@@ -197,26 +211,38 @@ function Figure({ label: name, value, hint, href, Link, lead = false }: { label:
 export function HomeView({ stats, health, recent, names, standing, steps, selling, links, Link, sources }: HomeProps) {
   const started = steps.every((step) => step.done);
   const spent = stats.series.reduce((total, day) => total + day.wholesale_usd, 0);
+  const estimate = stats.revenue_estimated ? "estimated" : undefined;
+  const progress = stats.pending_usd > 0 ? `${usd(stats.pending_usd)} in progress` : undefined;
+  const jobsToday = <Figure label="Jobs today" href={stats.jobs_failed_today > 0 ? links.failed : links.jobs} Link={Link} value={count(stats.jobs_today)} hint={<span className={cn(stats.jobs_failed_today > 0 && "text-destructive")}>{count(stats.jobs_failed_today)} failed</span>} />;
   return (
     <ConsolePage title="Home" sources={sources}>
       {started ? null : <GettingStarted steps={steps} Link={Link} />}
-      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
-        <Figure
-          lead label="Left to spend" href={links.billing} Link={Link}
-          value={standing ? usd(standing.left_usd) : "—"}
-          hint={standing ? <><SpendStateBadge state={standing.state} />{standing.state === "active" ? null : <span className="whitespace-normal">{spendStateAbout(standing.state)}</span>}</> : "couldn't be read"}
-        />
-        <Figure label="Spend today" href={links.usage} Link={Link} value={usd(stats.wholesale_usd)} hint={stats.pending_usd > 0 ? `${usd(stats.pending_usd)} in progress` : "paid to the network"} />
-        <Figure label="Jobs today" href={stats.jobs_failed_today > 0 ? links.failed : links.jobs} Link={Link} value={count(stats.jobs_today)} hint={<span className={cn(stats.jobs_failed_today > 0 && "text-destructive")}>{count(stats.jobs_failed_today)} failed</span>} />
-        <Figure label={selling ? "Customers active" : "People active"} href={links.people} Link={Link} value={count(stats.active_users)} hint="in the last 7 days" />
-      </div>
       {selling ? (
-        <div className="mb-3 grid grid-cols-2 gap-3">
-          <Stat label="Revenue today" value={usd(stats.revenue_usd)} hint={stats.revenue_estimated ? "estimated" : undefined} about={stats.revenue_estimated ? "Network cost at your default markup, until the payment provider reports what customers were charged." : undefined} />
-          {/* An estimated margin stays neutral: colour would claim a profit or loss the provider hasn’t confirmed. */}
-          <Stat label="Margin today" value={usd(stats.margin_usd)} hint={stats.revenue_estimated ? "estimated" : undefined} tone={stats.revenue_estimated ? undefined : stats.margin_usd >= 0 ? "positive" : "negative"} about="Revenue less what the network was paid." />
+        <>
+          <LowFunding standing={standing} href={links.funding} Link={Link} />
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Figure label="Customers active" href={links.people} Link={Link} value={count(stats.active_users)} hint="in the last 7 days" />
+            {jobsToday}
+            <Stat label="Revenue today" value={usd(stats.revenue_usd)} hint={estimate} about={stats.revenue_estimated ? "Network cost at your default markup, until the payment provider reports what customers were charged." : undefined} />
+            <Figure label="Network cost today" href={links.usage} Link={Link} value={usd(stats.wholesale_usd)} hint={progress} />
+            {/* An estimated margin stays neutral: colour would claim a profit or loss the provider hasn’t confirmed. */}
+            <div className="max-lg:col-span-2 [&>*]:h-full">
+              <Stat label="Margin today" value={usd(stats.margin_usd)} hint={estimate} tone={stats.revenue_estimated ? undefined : stats.margin_usd >= 0 ? "positive" : "negative"} about="Revenue less what the network was paid." />
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+          <Figure
+            lead label="Left to spend" href={links.funding} Link={Link}
+            value={standing ? usd(standing.left_usd) : "—"}
+            hint={standing ? <><SpendHint standing={standing} />{spendNeeds(standing) ? <span className="whitespace-normal font-sans">{spendNeeds(standing)}</span> : null}</> : "couldn't be read"}
+          />
+          <Figure label="Spend today" href={links.usage} Link={Link} value={usd(stats.wholesale_usd)} hint={progress ?? "paid to the network"} />
+          {jobsToday}
+          <Figure wide label="People active" href={links.people} Link={Link} value={count(stats.active_users)} hint="in the last 7 days" />
         </div>
-      ) : null}
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_300px]">
         <Panel title="Last 14 days" className="mb-0 flex flex-col" actions={selling ? <Totals series={stats.series} /> : <p className="font-mono text-[11px] text-muted-foreground">{usd(spent)} spent</p>}>

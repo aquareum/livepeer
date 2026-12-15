@@ -6,6 +6,8 @@ export type SpendState = "active" | "at_risk" | "blocked";
 export interface SpendStanding {
   /** What has been funded and not spent, in dollars. */
   left_usd: number;
+  /** What has been put in altogether, in dollars. */
+  funded_usd: number;
   state: SpendState;
 }
 
@@ -14,7 +16,8 @@ export const LOW_BALANCE_USD = 25;
 
 /** Worked out from the grants until a provider reports a spend state of its own (Q47). */
 export function spendStanding(grants: ReadonlyArray<Pick<Grant, "funded" | "spent">>, lowUsd = LOW_BALANCE_USD): SpendStanding {
-  const left = grants.reduce((total, grant) => total + Number(grant.funded.amount) - Number(grant.spent.amount), 0);
-  const left_usd = Math.max(0, Math.round(left * 100) / 100);
-  return { left_usd, state: left_usd <= 0 ? "blocked" : left_usd < lowUsd ? "at_risk" : "active" };
+  const cents = (amount: number) => Math.max(0, Math.round(amount * 100) / 100);
+  const funded = grants.reduce((total, grant) => total + Number(grant.funded.amount), 0);
+  const left_usd = cents(grants.reduce((total, grant) => total - Number(grant.spent.amount), funded));
+  return { left_usd, funded_usd: cents(funded), state: left_usd <= 0 ? "blocked" : left_usd < lowUsd ? "at_risk" : "active" };
 }

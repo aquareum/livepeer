@@ -1,14 +1,23 @@
-import type { SpendState } from "@livepeer/api-client";
+import type { SpendStanding, SpendState } from "@livepeer/api-client";
 import { Badge } from "@livepeer/ui";
 
-const WORDS: Record<SpendState, { name: string; tone: "neutral" | "live" | "warn"; about: string }> = {
-  active: { name: "Active", tone: "live", about: "There is enough to keep running." },
-  at_risk: { name: "At risk", tone: "warn", about: "Little is left. Add funding before it runs out, or jobs will stop." },
-  blocked: { name: "Blocked", tone: "warn", about: "Nothing is left, so no job can run until funding is added." },
+import { usd } from "./format";
+
+/** Only a balance that needs something done about it has a name. Enough left is nothing to announce. */
+const NEEDS: Record<Exclude<SpendState, "active">, { name: string; about: string }> = {
+  at_risk: { name: "Running low", about: "Add funding before it runs out, or jobs will stop." },
+  blocked: { name: "Jobs stopped", about: "Nothing is left to pay the network with. Add funding and jobs can run again." },
 };
 
-export const spendStateAbout = (state: SpendState): string => WORDS[state].about;
+/** What to do about the balance, or null while there is enough. Before anything is put in nothing has stopped, and adding the first fund is asked for where it is done. */
+export const spendNeeds = (standing: SpendStanding): string | null => (standing.state === "active" || standing.funded_usd === 0 ? null : NEEDS[standing.state].about);
 
-export function SpendStateBadge({ state }: { state: SpendState }) {
-  return <Badge tone={WORDS[state].tone} className="whitespace-nowrap">{WORDS[state].name}</Badge>;
+/** Under what is left: how much was put in, and a badge in its place once the balance needs attention. */
+export function SpendHint({ standing }: { standing: SpendStanding }) {
+  if (standing.funded_usd === 0) return "nothing funded yet";
+  return standing.state === "active" ? `of ${usd(standing.funded_usd)} funded` : <SpendBadge state={standing.state} />;
+}
+
+export function SpendBadge({ state }: { state: Exclude<SpendState, "active"> }) {
+  return <Badge tone="warn" className="whitespace-nowrap">{NEEDS[state].name}</Badge>;
 }

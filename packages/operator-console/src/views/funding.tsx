@@ -8,7 +8,7 @@ import { useId, useState, type FormEvent } from "react";
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { usd } from "../components/format";
 import { ConsolePage, GapNote, Panel, Stat } from "../components/parts";
-import { SpendStateBadge, spendStateAbout } from "../components/spend-state";
+import { SpendHint, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
@@ -111,12 +111,12 @@ export function FundingView({ grants: initial, standing, unavailable, create, fu
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       {standing ? (
         <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Stat label="Left to spend" value={usd(standing.left_usd)} hint={<SpendStateBadge state={standing.state} />} />
-          <Stat label="Spent" value={usd(total("spent"))} hint={`of ${usd(total("funded"))} funded`} />
+          <Stat label="Left to spend" value={usd(standing.left_usd)} hint={<SpendHint standing={standing} />} />
+          <Stat label="Spent" value={usd(total("spent"))} />
           <Stat label="Set aside for people" value={usd(total("allocated"))} about="What has been given out as budgets, spent or not. The rest is free to give." />
         </div>
       ) : null}
-      {standing && standing.state !== "active" ? <p role="status" className="mb-6 rounded-card border border-hairline bg-muted px-4 py-2.5 text-[13px]">{spendStateAbout(standing.state)}</p> : null}
+      {standing && spendNeeds(standing) ? <p role="status" className="mb-6 rounded-card border border-hairline bg-muted px-4 py-2.5 text-[13px]">{spendNeeds(standing)}</p> : null}
       <Panel title="New people">
         {/* One row in a card, like the grants under it: what newcomers get, and the button that changes it beside it. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-hairline bg-card py-2.5 pl-4 pr-3">

@@ -24,11 +24,11 @@ describe("Home", () => {
   });
 
   it("says whether there is enough left to go on", () => {
-    expect(spendStanding([fund("100", "40")])).toEqual({ left_usd: 60, state: "active" });
-    expect(spendStanding([fund("100", "90")])).toEqual({ left_usd: 10, state: "at_risk" });
-    expect(spendStanding([fund("100", "90")], 5)).toEqual({ left_usd: 10, state: "active" });
-    expect(spendStanding([fund("100", "100")])).toEqual({ left_usd: 0, state: "blocked" });
-    expect(spendStanding([])).toEqual({ left_usd: 0, state: "blocked" });
+    expect(spendStanding([fund("100", "40")])).toEqual({ left_usd: 60, funded_usd: 100, state: "active" });
+    expect(spendStanding([fund("100", "90")])).toEqual({ left_usd: 10, funded_usd: 100, state: "at_risk" });
+    expect(spendStanding([fund("100", "90")], 5)).toEqual({ left_usd: 10, funded_usd: 100, state: "active" });
+    expect(spendStanding([fund("100", "100")])).toEqual({ left_usd: 0, funded_usd: 100, state: "blocked" });
+    expect(spendStanding([])).toEqual({ left_usd: 0, funded_usd: 0, state: "blocked" });
   });
 
   it("adds up a person's own day, leaving out what isn't final and what was yesterday", () => {
