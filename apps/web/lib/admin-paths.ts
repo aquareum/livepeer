@@ -10,7 +10,7 @@ export const ADMIN_PATHS: Record<AdminPage, string> = {
   pricing: "/admin/pricing",
   billing: "/admin/billing",
   costs: "/admin/costs",
-  grants: "/admin/grants",
+  funding: "/admin/funding",
   models: "/admin/models",
   compute: "/admin/compute",
   settings: "/admin/settings",
@@ -42,7 +42,7 @@ export function mayOpenAdmin(pathname: string, config: InstanceConfig, runsInsta
 export const apiViewInAdminOnly = adminOpenToAll;
 
 /** The operator console's pages whose names changed. The rest are where they were, under the admin's address. */
-const RENAMED: Readonly<Record<string, string>> = { users: "customers", capabilities: "models" };
+const RENAMED: Readonly<Record<string, string>> = { users: "customers", capabilities: "models", grants: "funding" };
 
 /** The developer pages that the admin has pages of its own for. The rest are tabs of its API page. */
 const DEVELOPER_PAGES: Readonly<Record<string, string>> = { keys: ADMIN_PATHS.keys, models: ADMIN_PATHS.models };

@@ -173,7 +173,7 @@ export interface InstanceConfig {
      */
     newAccounts?: {
       /**
-       * The grant new allowances are drawn from, as the admin's Billing page lists it.
+       * The fund (the engine calls it a grant) new allowances are drawn from, as the admin's Funding page lists it.
        */
       grantId: string;
       /**

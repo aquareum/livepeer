@@ -14,10 +14,10 @@ const groups = (preview: PreviewCase) => Object.fromEntries(grouped(adminNav(as(
 describe("the admin's pages", () => {
   it("lists every page under the same groups on every instance, and leaves out selling where nothing is sold", () => {
     const same = { Network: ["models", "compute"], Instance: ["settings", "team", "keys", "system"], Build: ["api"] };
-    expect(groups("owner")).toEqual({ ...same, Operate: ["home", "customers", "jobs"], Money: ["costs", "grants"] });
-    expect(groups("owner-app")).toEqual({ ...same, Operate: ["home", "customers", "jobs", "reports"], Money: ["costs", "grants"] });
-    expect(groups("merchant")).toEqual({ ...same, Operate: ["home", "customers", "jobs"], Money: ["pricing", "billing", "costs", "grants"] });
-    expect(groups("merchant-app")).toEqual({ ...same, Operate: ["home", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "grants"] });
+    expect(groups("owner")).toEqual({ ...same, Operate: ["home", "customers", "jobs"], Money: ["costs", "funding"] });
+    expect(groups("owner-app")).toEqual({ ...same, Operate: ["home", "customers", "jobs", "reports"], Money: ["costs", "funding"] });
+    expect(groups("merchant")).toEqual({ ...same, Operate: ["home", "customers", "jobs"], Money: ["pricing", "billing", "costs", "funding"] });
+    expect(groups("merchant-app")).toEqual({ ...same, Operate: ["home", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
   });
 
   it("gives someone with no role the pages about themselves, and a customer nothing", () => {
@@ -42,7 +42,8 @@ describe("the admin's pages", () => {
     expect(movedTo("/operator", as("owner"))).toBe("/admin");
     expect(movedTo("/operator/users/usr_1", as("merchant-app"))).toBe("/admin/customers/usr_1");
     expect(movedTo("/operator/capabilities", as("owner"))).toBe("/admin/models");
-    for (const page of ["billing", "costs", "grants", "team", "keys", "system", "compute"]) expect(movedTo(`/operator/${page}`, as("merchant"))).toBe(`/admin/${page}`);
+    expect(movedTo("/operator/grants", as("owner"))).toBe("/admin/funding");
+    for (const page of ["billing", "costs", "team", "keys", "system", "compute"]) expect(movedTo(`/operator/${page}`, as("merchant"))).toBe(`/admin/${page}`);
     expect(movedTo("/developers/keys", as("owner-app"))).toBe("/admin/keys");
     expect(movedTo("/developers/models/livepeer/x", as("owner-app"))).toBe("/admin/models/livepeer/x");
     expect(movedTo("/developers/playground", as("owner-app"))).toBe("/admin/api/playground");

@@ -16,7 +16,7 @@ export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs
 export { CostsView, type CostsViewProps } from "./views/costs";
 export { PricingView, type PricingViewProps } from "./views/pricing";
 export { BillingView, type BillingViewProps } from "./views/billing";
-export { GrantsView, type GrantsViewProps } from "./views/grants";
+export { FundingView, type FundingViewProps } from "./views/funding";
 export { ModelsView, type CapabilityRow, type ModelsViewProps } from "./views/models";
 export { ComputeView, type ComputeViewProps } from "./views/compute";
 export { SettingsView, type InstanceSettings, type SettingsViewProps } from "./views/settings";

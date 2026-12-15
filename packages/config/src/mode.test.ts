@@ -36,7 +36,7 @@ describe("the mode", () => {
 });
 
 describe("what a mode serves in the admin", () => {
-  const common = ["home", "customers", "jobs", "costs", "grants", "models", "compute", "settings", "team", "keys", "system", "api"];
+  const common = ["home", "customers", "jobs", "costs", "funding", "models", "compute", "settings", "team", "keys", "system", "api"];
   it.each([
     ["owner, app off", make(false, "closed", "owner"), []],
     ["owner, app on", make(true, "closed", "owner"), ["reports"]],

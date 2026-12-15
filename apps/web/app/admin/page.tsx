@@ -40,7 +40,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       steps={steps}
       selling={selling}
       links={{
-        billing: ADMIN_PATHS.grants,
+        billing: ADMIN_PATHS.funding,
         usage: `${ADMIN_PATHS.costs}?whose=everyone`,
         jobs: ADMIN_PATHS.jobs,
         failed: `${ADMIN_PATHS.jobs}?whose=everyone&status=failed`,

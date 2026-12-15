@@ -341,7 +341,7 @@
             "grantId": {
               "type": "string",
               "minLength": 1,
-              "description": "The grant new allowances are drawn from, as the admin's Billing page lists it."
+              "description": "The fund (the engine calls it a grant) new allowances are drawn from, as the admin's Funding page lists it."
             },
             "allowanceUsd": {
               "type": "string",

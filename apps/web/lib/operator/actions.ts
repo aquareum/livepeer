@@ -52,7 +52,7 @@ async function addMoney<T>(amountUsd: number, operationRef: string, add: (amount
   } catch (error) {
     if (error instanceof OutcomeUnknown) return { ok: false, error: UNCONFIRMED_ADDITION };
     // The one refusal of a top-up the engine gives no code for.
-    if (error instanceof EngineError && error.status === 409 && error.code === null) return { ok: false, error: "The grant doesn't have that much left to give out. Nothing was added." };
+    if (error instanceof EngineError && error.status === 409 && error.code === null) return { ok: false, error: "There isn't that much funding left to give out. Nothing was added." };
     if (error instanceof EngineError && error.status !== 401 && error.status !== 403) return { ok: false, error: `The engine refused this (${error.code ?? error.status}). Nothing was added.` };
     return { ok: false, error: explain(error) };
   }
@@ -169,7 +169,7 @@ export const refundPaymentAction = change("refundPayment", { doing: "Refunding t
   return (await (await operatorApi("adjust_account")).refundPayment(id)).data;
 });
 
-export const createGrantAction = change("createGrant", { doing: "Creating the grant", done: "Grant created." }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
+export const createGrantAction = change("createGrant", { doing: "Adding the fund", done: "Fund added." }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
   try {
     return await (await operatorApi("manage_grants")).provider.budgets.createGrant({ label: input.label, amount: usd(input.amountUsd) });
   } catch (error) {
@@ -195,10 +195,10 @@ export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving wh
   } catch (error) {
     throw new Error(explain(error));
   }
-  if (!grants.some((grant) => grant.id === input.grantId)) throw new Error("That grant isn't on the engine any more. Nothing was changed.");
+  if (!grants.some((grant) => grant.id === input.grantId)) throw new Error("That fund isn't on the engine any more. Nothing was changed.");
   const start: NewAccounts = { grantId: input.grantId, allowance: usd(input.allowanceUsd) };
   await settingsStore().saveNewAccounts(start);
-  revalidatePath("/admin/grants");
+  revalidatePath("/admin/funding");
   return start;
 });
 

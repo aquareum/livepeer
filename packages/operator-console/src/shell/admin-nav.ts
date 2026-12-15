@@ -1,4 +1,4 @@
-import { Activity, Blocks, Building2, Cpu, CreditCard, Flag, Gift, House, KeyRound, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { Activity, Blocks, Building2, Cpu, CreditCard, Flag, House, KeyRound, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
 /** The sidebar's groups, in order. */
 const GROUPS = ["Operate", "Money", "Network", "Instance", "Build"] as const;
@@ -13,7 +13,7 @@ const ENTRIES = {
   pricing: { label: "Pricing and plans", icon: Tags, group: "Money" },
   billing: { label: "Billing", icon: CreditCard, group: "Money" },
   costs: { label: "Costs", icon: ReceiptText, group: "Money" },
-  grants: { label: "Grants", icon: Gift, group: "Money" },
+  funding: { label: "Funding", icon: Wallet, group: "Money" },
   models: { label: "Models and services", icon: Blocks, group: "Network" },
   compute: { label: "Compute", icon: Cpu, group: "Network" },
   settings: { label: "Settings", icon: Settings2, group: "Instance" },

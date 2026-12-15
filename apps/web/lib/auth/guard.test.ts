@@ -67,7 +67,7 @@ describe("role guard", () => {
   });
 
   it("lets operators into both", () => {
-    expect(checkAccess("/admin/grants", operator)).toBe("allow");
+    expect(checkAccess("/admin/funding", operator)).toBe("allow");
     expect(checkAccess("/", operator)).toBe("allow");
   });
 

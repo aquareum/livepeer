@@ -87,10 +87,10 @@ describe("an instance with no user app, closed to new accounts", () => {
     const sam = await signIn(OPERATOR);
     expect(await open("/", sam)).toBe("/admin");
     expect(await open("/admin", sam)).toBe("ok");
-    expect(await open("/admin/grants", sam)).toBe("ok");
+    expect(await open("/admin/funding", sam)).toBe("ok");
     expect(await open("/developers", sam)).toBe("/admin/api");
     expect(await open("/developers/models/livepeer/text-to-video?tab=api", sam)).toBe("/admin/models/livepeer/text-to-video?tab=api");
-    expect(await open("/operator/grants", sam)).toBe("/admin/grants");
+    expect(await open("/operator/grants", sam)).toBe("/admin/funding");
     expect(await open("/settings/plan", sam)).toBe("ok");
     // Its owner pays, so nothing about selling is there, even to them.
     for (const page of ["/admin/pricing", "/admin/billing", "/admin/workspaces"]) expect(await open(page, sam)).toBe("404");
@@ -101,7 +101,7 @@ describe("an instance with no user app, closed to new accounts", () => {
     const adam = await signIn(ADAM);
     expect(await open("/", adam)).toBe("/admin");
     for (const page of ["/admin", "/admin/api", "/admin/keys", "/admin/models", "/admin/costs", "/admin/jobs"]) expect(await open(page, adam)).toBe("ok");
-    for (const page of ["/admin/customers", "/admin/settings", "/admin/team", "/admin/grants", "/admin/system", "/admin/compute", "/admin/pricing"]) expect(await open(page, adam)).toBe("404");
+    for (const page of ["/admin/customers", "/admin/settings", "/admin/team", "/admin/funding", "/admin/system", "/admin/compute", "/admin/pricing"]) expect(await open(page, adam)).toBe("404");
     expect(await signIn(OLA)).toBeNull();
   });
 });

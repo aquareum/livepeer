@@ -36,7 +36,7 @@ export function modeIssues(config: ModeInput): Array<{ path: string; message: st
 /** The admin's pages, by what they are and not by address. */
 export type AdminPage =
   | "home" | "customers" | "workspaces" | "jobs" | "reports"
-  | "pricing" | "billing" | "costs" | "grants"
+  | "pricing" | "billing" | "costs" | "funding"
   | "models" | "compute"
   | "settings" | "team" | "keys" | "system"
   | "api";
@@ -64,7 +64,7 @@ export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">):
     "jobs",
     ...(app && (config.content?.characters ?? true) ? (["reports"] as const) : []),
     ...(merchant ? (["pricing", "billing"] as const) : []),
-    "costs", "grants", "models", "compute", "settings", "team", "keys", "system",
+    "costs", "funding", "models", "compute", "settings", "team", "keys", "system",
     ...(api || mcp ? (["api"] as const) : []),
   ];
 }

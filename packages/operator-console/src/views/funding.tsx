@@ -13,7 +13,7 @@ import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
-export interface GrantsViewProps {
+export interface FundingViewProps {
   grants: Grant[];
   /** What is left to spend. Null when the funding couldn't be read. */
   standing: SpendStanding | null;
@@ -33,7 +33,7 @@ export interface GrantsViewProps {
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function GrantsView({ grants: initial, standing, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, sources }: GrantsViewProps) {
+export function FundingView({ grants: initial, standing, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, sources }: FundingViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
   const [start, setStart] = useState(newAccounts);
@@ -102,11 +102,11 @@ export function GrantsView({ grants: initial, standing, unavailable, create, fun
 
   return (
     <ConsolePage
-      title="Grants"
-      description={canCreate ? "A grant is money you have put in to pay the network. Budgets for people and customers are set aside from it." : "The grant is the money you have put in to pay the network. Budgets for people and customers are set aside from it."}
+      title="Funding"
+      description="The money you have put in to pay the network, and what is left of it. Budgets for people and customers are set aside from it."
       sources={sources}
       note={newAccountsLive ? undefined : "New accounts are given nothing yet: this instance is on sample data. The choice takes effect once it runs on the network with Clearinghouse Batteries."}
-      actions={can("manage_grants") && canCreate ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />New grant</Button> : null}
+      actions={can("manage_grants") && canCreate ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />Add a fund</Button> : null}
     >
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       {standing ? (
@@ -124,25 +124,25 @@ export function GrantsView({ grants: initial, standing, unavailable, create, fun
             {startGrant && start ? (
               <>Each new person starts with <span className="font-mono font-medium">{usd(start.allowance.amount)}</span> from {startGrant.label}.</>
             ) : start ? (
-              "The grant new people started from is no longer on the engine, so nobody new can run anything. Choose another."
+              "The fund new people started from is no longer on the engine, so nobody new can run anything. Choose another."
             ) : canCreate && grants.length === 0 ? (
-              "No grant is chosen, so nobody new can run anything. Create a grant first."
+              "No fund is chosen, so nobody new can run anything. Add a fund first."
             ) : (
-              "No grant is chosen, so nobody new can run anything."
+              "No fund is chosen, so nobody new can run anything."
             )}
           </p>
-          {can("manage_grants") && grants.length > 0 ? <Button size="sm" className="shrink-0" onClick={openStart}>{startGrant ? "Change" : "Choose a grant"}</Button> : null}
+          {can("manage_grants") && grants.length > 0 ? <Button size="sm" className="shrink-0" onClick={openStart}>{startGrant ? "Change" : "Choose a fund"}</Button> : null}
         </div>
       </Panel>
-      <Panel title={canCreate ? "All grants" : "Grant"}>
+      <Panel title={canCreate ? "Funds" : "Fund"}>
         {canFund || unavailable ? null : <GapNote>Funding is added on the host that runs the engine, which is also where the money itself is paid in. To add it from here, as an owner, set ENGINE_CLEARINGHOUSE_TOKEN to a clearinghouse admin key.</GapNote>}
         <Table
-          caption="Grants"
+          caption="Funds"
           rows={grants}
           rowKey={(grant) => grant.id}
-          empty={unavailable ? "Grants can't be listed until the reader token is fixed." : canCreate ? "No grants yet. Create one so jobs can run." : "The engine has no grant for this instance yet."}
+          empty={unavailable ? "Funds can't be listed until the reader token is fixed." : canCreate ? "No funds yet. Add one so jobs can run." : "The engine has no fund for this instance yet."}
           columns={[
-            { key: "label", header: "Grant", cell: (grant) => <span className="inline-flex items-center gap-2 font-medium">{grant.label}{start?.grantId === grant.id ? <Badge tone="live" className="shrink-0 whitespace-nowrap">New people</Badge> : null}</span> },
+            { key: "label", header: "Fund", cell: (grant) => <span className="inline-flex items-center gap-2 font-medium">{grant.label}{start?.grantId === grant.id ? <Badge tone="live" className="shrink-0 whitespace-nowrap">New people</Badge> : null}</span> },
             { key: "funded", header: "Funded", cell: (grant) => usd(grant.funded.amount), mono: true, align: "right" },
             { key: "allocated", header: "Set aside", cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right" },
             { key: "spent", header: "Spent", cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
@@ -156,20 +156,20 @@ export function GrantsView({ grants: initial, standing, unavailable, create, fun
       <Sheet
         open={sheet !== null}
         onOpenChange={(open) => !open && close()}
-        title={review ? "Review" : sheet?.mode === "fund" ? `Add funding to ${sheet.grant.label}` : sheet?.mode === "start" ? "What new people start with" : "New grant"}
-        description={sheet?.mode === "start" ? (review ? "From now on, each person who signs in for the first time takes this much from the grant." : "What each person gets the first time they sign in. People who already have an account keep what they have.") : review ? "Check this before it's recorded. Funding can't be taken back out." : undefined}
+        title={review ? "Review" : sheet?.mode === "fund" ? `Add funding to ${sheet.grant.label}` : sheet?.mode === "start" ? "What new people start with" : "New fund"}
+        description={sheet?.mode === "start" ? (review ? "From now on, each person who signs in for the first time takes this much from the fund." : "What each person gets the first time they sign in. People who already have an account keep what they have.") : review ? "Check this before it's recorded. Funding can't be taken back out." : undefined}
       >
         <form onSubmit={submit} className="flex flex-col gap-3">
           {review ? (
             <dl className="divide-y divide-hairline rounded-card border border-hairline text-[13px]">
-              <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">Grant</dt><dd>{sheet?.mode === "create" ? label : sheet?.mode === "fund" ? sheet.grant.label : chosen?.label}</dd></div>
+              <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">Fund</dt><dd>{sheet?.mode === "create" ? label : sheet?.mode === "fund" ? sheet.grant.label : chosen?.label}</dd></div>
               <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">{sheet?.mode === "fund" ? "Add" : sheet?.mode === "start" ? "Each new person" : "Fund with"}</dt><dd className="font-mono">{usd(amount)}</dd></div>
             </dl>
           ) : (
             <>
               {sheet?.mode === "start" ? (
                 <fieldset className="flex flex-col gap-1.5">
-                  <legend className="mb-1.5 text-caption text-muted-foreground">Grant</legend>
+                  <legend className="mb-1.5 text-caption text-muted-foreground">Fund</legend>
                   {grants.map((grant, index) => (
                     <label key={grant.id} className="flex h-10 cursor-pointer items-center gap-3 rounded-card border border-hairline px-3 text-[13px] has-[:checked]:border-foreground">
                       {/* Named for the grant and described by what it has free, so a screen reader reads more than "on". */}

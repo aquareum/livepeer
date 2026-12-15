@@ -1395,7 +1395,7 @@ function message(input: Record<string, unknown>) {
 }
 
 /**
- * What new accounts start with, in the sentence the web console's Grants page uses, without its "choose another":
+ * What new accounts start with, in the sentence the web console's Funding page uses, without its "choose another":
  * a phone reads this and changes nothing.
  */
 export function describeNewAccounts(start: NewAccounts | null, grants: ReadonlyArray<{ id: string; label: string }>, live: boolean): NewAccountsStart {

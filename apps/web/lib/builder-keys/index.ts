@@ -12,7 +12,7 @@ import { postgresBuilderKeyStore } from "./postgres";
 const store = storeOver(postgresBuilderKeyStore);
 
 /**
- * What a new person's builder account starts with: what the console's Grants page last set, or failing that
+ * What a new person's builder account starts with: what the console's Funding page last set, or failing that
  * what the config the instance was deployed with says. Null when neither does.
  */
 export async function newAccounts(): Promise<NewAccounts | null> {

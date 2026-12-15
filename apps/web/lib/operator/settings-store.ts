@@ -19,7 +19,7 @@ export interface SettingsStore {
   saveSettings(settings: unknown): Promise<void>;
   /** A capability's settings in full. Two operators changing different capabilities don't undo each other. */
   saveCapability(app: string, saved: SavedCapability): Promise<void>;
-  /** What a new person's builder account starts with, as the Grants page last set it. Null while the config's own applies. */
+  /** What a new person's builder account starts with, as the Funding page last set it. Null while the config's own applies. */
   readNewAccounts(): Promise<NewAccounts | null>;
   saveNewAccounts(start: NewAccounts): Promise<void>;
   /** Forgets what was saved for one section, so the config the instance was deployed with applies again. */
