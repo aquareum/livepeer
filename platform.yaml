@@ -1,0 +1,10 @@
+context: .
+dockerfile: Dockerfile
+app_dir: .
+port: 3000
+health: /api/health
+replicas: 2
+migrate:
+  - node
+  - migrate.cjs
+  - migrations
