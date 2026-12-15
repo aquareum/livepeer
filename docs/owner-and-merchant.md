@@ -146,9 +146,13 @@ code we could read.
 
 - **Two billing modes.** `owner_rollup`: the app's owner pays for all of the app's usage. `merchant`: end
   users pay, through the owner's Stripe Connect account.
-- **In both modes the users are made by the owner's backend.** In `merchant` each pays through a checkout
-  link and a hosted invoice page. PymtHouse has no sign-up page of its own for them unless the owner turns
-  on its white-label login.
+- **The docs define the two modes only by who pays**, in a line each. Users made by a backend are documented
+  without reference to the mode, so the two appear to be independent there too, but no page says so
+  outright (Q49). For `merchant` the docs list a checkout call and a hosted invoice page for a user; the
+  checkout call takes a dashboard session, not a backend's credentials. Sign-in by browser is an optional
+  extra client, and white-label login is claimed on the homepage and not documented.
+- The client-model page uses "billing mode" in a second sense: whether usage is attributed to each user or
+  only to the app. How that relates to `owner_rollup` and `merchant` is not stated.
 - **The owner's side.** A wallet with a top-up through a checkout page and a list of invoices, and a spend
   state that is one of `active`, `overage`, `at_risk` or `blocked`, with a reason and a next action.
 - **Users made by a backend.** An upsert under the owner's `externalUserId`, with an optional email and a
