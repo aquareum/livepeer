@@ -501,10 +501,10 @@ pages in H7, and the parts of H12, H26 and H27 that put Keys and Models and serv
 | Group | Every instance | Added on a `merchant` one |
 | --- | --- | --- |
 | Operate | Home, Customers, Jobs, Reports with the app on | Workspaces with the app on |
+| Build | API: quick start, playground, examples. Keys | |
 | Money | Costs, Funding | Pricing and plans, Billing |
 | Network | Models and services, Compute | |
-| Instance | Settings, Team, Keys, System | |
-| Build | API: quick start, playground, examples | |
+| Instance | Settings, Team, System | |
 
 Funding is the old console's Grants page. "Grant" is the engine's word, and reads as money given to you; the
 page is what you have put in to pay the network. The engine, the operations and the phone apps still say grant.

@@ -1,6 +1,6 @@
 "use client";
 
-import { ConsoleSection, ConsoleShell, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleLinkProps, type ConsoleSectionProps, type UsersViewProps } from "@livepeer/operator-console";
+import { ConsoleSection, ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleLinkProps, type ConsoleSectionProps, type JobsViewProps, type UsersViewProps } from "@livepeer/operator-console";
 import type { OperatorRole } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";
@@ -32,4 +32,12 @@ export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Li
   const [searching, start] = useTransition();
   const search = (query: string) => start(() => router.replace(query ? `/admin/customers?q=${encodeURIComponent(query)}` : "/admin/customers", { scroll: false }));
   return <UsersView {...props} invitations={{ ...invitations, create: createPersonInvitationAction, revoke: revokePersonInvitationAction }} Link={ConsoleLink} searching={searching} onSearch={search} />;
+}
+
+/** Everyone's jobs, searched the same way. */
+export function ConsoleJobs(props: Omit<JobsViewProps, "Link" | "onSearch" | "searching">) {
+  const router = useRouter();
+  const [searching, start] = useTransition();
+  const search = (query: string) => start(() => router.replace(`/admin/jobs?whose=everyone${query ? `&q=${encodeURIComponent(query)}` : ""}`, { scroll: false }));
+  return <JobsView {...props} Link={ConsoleLink} searching={searching} onSearch={search} />;
 }

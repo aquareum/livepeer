@@ -8,8 +8,8 @@ import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
 import { instance } from "@/lib/instance";
 import { operatorApi, pricing } from "@/lib/operator/client";
+import { spenders } from "@/lib/operator/spenders";
 import { adminViewer, scopeFor } from "@/lib/operator/standing";
-import { userRows } from "@/lib/operator/users";
 
 export const metadata: Metadata = { title: "Costs" };
 
@@ -28,20 +28,13 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
     );
   }
   const client = await operatorApi();
+  const config = await instance();
+  const [summary, { customers, people, keepsCustomers, sources }] = await Promise.all([client.getCostSummary(DAYS), spenders(client, config)]);
+  const read = [{ name: "getCostSummary", source: summary.source }, ...sources];
   // An instance that sells sets what jobs earned beside what they cost.
-  if (modeOf(await instance()) === "merchant") {
-    const summary = await client.getCostSummary(DAYS);
+  if (modeOf(config) === "merchant") {
     const { default: base, perApp } = await pricing();
-    return <CostsView summary={summary.data} days={DAYS} markup={{ default: base, perApp }} filter={filter} Link={ConsoleLink} sources={[{ name: "getCostSummary", source: summary.source }, { name: "retail (markup rule)", source: "mock" }]} />;
+    return <CostsView summary={summary.data} days={DAYS} markup={{ default: base, perApp }} customers={customers} people={people} filter={filter} Link={ConsoleLink} sources={[...read, { name: "retail (markup rule)", source: "mock" }]} />;
   }
-  const [summary, { people, unlinked, sources }] = await Promise.all([client.getCostSummary(DAYS), userRows(client)]);
-  return (
-    <UsageView
-      summary={summary.data}
-      days={DAYS}
-      people={[...people, ...unlinked].filter((row) => row.spent !== null).sort((a, b) => (b.spent ?? 0) - (a.spent ?? 0)).map(({ id, name, spent, remaining }) => ({ id, name, spent, remaining }))}
-      filter={filter}
-      sources={[{ name: "getCostSummary", source: summary.source }, ...sources]}
-    />
-  );
+  return <UsageView summary={summary.data} days={DAYS} customers={keepsCustomers ? customers : null} people={people ?? []} filter={filter} Link={ConsoleLink} sources={read} />;
 }

@@ -78,6 +78,8 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Operate | `/admin/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
 | Operate | `/admin/jobs`, `?id=` | Jobs, Mine or Everyone | always | live (jobs) + mock (sessions, retry) |
 | Operate | `/admin/reports` | Reports of characters | a role, app and characters on | instance |
+| Build | `/admin/api`, `/playground`, `/examples` | API: quick start, playground, examples | API or MCP on | live + mock |
+| Build | `/admin/keys` | Keys, Mine or Everyone, with engine keys under Everyone | always with a role, else API or MCP on | live + instance |
 | Money | `/admin/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
 | Money | `/admin/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
 | Money | `/admin/costs` | Costs, Mine or Everyone. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
@@ -86,9 +88,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Network | `/admin/compute` | Compute | a role | live (runners) + mock |
 | Instance | `/admin/settings` | Settings, including who pays | a role | config |
 | Instance | `/admin/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
-| Instance | `/admin/keys` | Keys, Mine or Everyone, with engine keys under Everyone | always with a role, else API or MCP on | live + instance |
 | Instance | `/admin/system` | System | a role | live |
-| Build | `/admin/api`, `/playground`, `/examples` | API: quick start, playground, examples | API or MCP on | live + mock |
 
 **Where we differ from builder-core-console, flagged:**
 - It is read-only pages plus a separate "Operator actions" area; we put actions on the page they belong to,

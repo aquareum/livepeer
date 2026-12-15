@@ -7,7 +7,7 @@ export { OperatorRoleProvider, useOperatorCan, useOperatorRole } from "./shell/r
 export { UNCONFIRMED_ADDITION, type AddMoneyResult } from "./components/add-money";
 export { HomeView, TeammateHomeView, type HomeProps, type SetupStep, type TeammateHomeProps } from "./views/home";
 export { OwnJobsView } from "./views/own-jobs";
-export { UsageView, type PersonSpend, type UsageViewProps } from "./views/usage";
+export { UsageView, type UsageViewProps } from "./views/usage";
 export { CustomerDetailView, CustomersView, type CustomerChanged, type CustomerDetailProps, type CustomersViewProps } from "./views/customers";
 export { UserDetailView, UsersView, type PeopleNames, type SignInConsole, type UserDetailProps, type UserRow, type UsersViewProps } from "./views/users";
 export { WorkspaceDetailView, WorkspacesView, type WorkspaceDetailProps, type WorkspacesViewProps } from "./views/workspaces";
@@ -31,4 +31,5 @@ export { SystemView, type SystemCheck, type SystemViewProps } from "./views/syst
 export { TeamView, type TeamPerson, type TeamViewProps } from "./views/team";
 export { JoinTeam, type JoinTeamInvitation, type JoinTeamProps } from "./views/join-team";
 export { ClaimInstance, type ClaimInstanceProps } from "./views/claim-instance";
+export { type Spender } from "./components/spent-by";
 export { ConsolePage } from "./components/parts";

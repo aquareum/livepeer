@@ -1,22 +1,19 @@
 import type { CostClass, CostSummary, DataSource } from "@livepeer/api-client";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import { count, label, usd } from "../components/format";
 import { ConsolePage, GapNote, Panel, Stat } from "../components/parts";
+import { SpentBy, type Spender } from "../components/spent-by";
 import { Table } from "../components/table";
-
-/** What one person, or one shared account, has spent. */
-export interface PersonSpend {
-  id: string;
-  name: string;
-  spent: number | null;
-  remaining: number | null;
-}
 
 export interface UsageViewProps {
   summary: CostSummary;
   days: number;
-  people: PersonSpend[];
+  /** The people on the team. */
+  people: Spender[];
+  /** Those the owner's own product serves. Null where the payment provider doesn't keep customers. */
+  customers: Spender[] | null;
+  Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   filter: ReactNode;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
@@ -28,7 +25,7 @@ const rows = (summary: Classes) => (["delivered", "failed_after_payment", "uncer
 const failed = (summary: Classes) => fee(summary, "failed_after_payment") + fee(summary, "uncertain");
 
 /** What the instance used and what the network was paid for it. An instance that sells shows `CostsView` instead, with what was earned. */
-export function UsageView({ summary, days, people, filter, sources }: UsageViewProps) {
+export function UsageView({ summary, days, people, customers, filter, Link, sources }: UsageViewProps) {
   const spent = fee(summary.by_class, "delivered") + failed(summary.by_class);
   const pending = fee(summary.by_class, "pending");
   const models = Object.entries(summary.by_app)
@@ -56,19 +53,8 @@ export function UsageView({ summary, days, people, filter, sources }: UsageViewP
           ]}
         />
       </Panel>
-      <Panel title="By person" description="Since each account was made.">
-        <Table
-          caption="Costs by person"
-          rows={people}
-          rowKey={(row) => row.id}
-          empty="Nobody has an account yet."
-          columns={[
-            { key: "name", header: "Person", cell: (row) => row.name },
-            { key: "spent", header: "Spent", cell: (row) => (row.spent === null ? "—" : usd(row.spent)), mono: true, align: "right" },
-            { key: "left", header: "Left", cell: (row) => (row.remaining === null ? "—" : usd(row.remaining)), mono: true, align: "right" },
-          ]}
-        />
-      </Panel>
+      {customers ? <SpentBy title="By customer" header="Customer" spenders={customers} empty="No customers yet." all={{ href: "/admin/customers", label: "All customers" }} Link={Link} /> : null}
+      <SpentBy title="By person" header="Person" spenders={people} empty="Nobody has an account yet." all={{ href: "/admin/team", label: "Team" }} Link={Link} />
     </ConsolePage>
   );
 }

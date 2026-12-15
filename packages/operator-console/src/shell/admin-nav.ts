@@ -1,7 +1,7 @@
 import { Activity, Blocks, Building2, Cpu, CreditCard, Flag, House, KeyRound, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
 /** The sidebar's groups, in order. */
-const GROUPS = ["Operate", "Money", "Network", "Instance", "Build"] as const;
+const GROUPS = ["Operate", "Build", "Money", "Network", "Instance"] as const;
 
 /** Every page of the admin: its name, its mark and the group it is listed in. */
 const ENTRIES = {
@@ -10,6 +10,8 @@ const ENTRIES = {
   workspaces: { label: "Workspaces", icon: Building2, group: "Operate" },
   jobs: { label: "Jobs", icon: Activity, group: "Operate" },
   reports: { label: "Reports", icon: Flag, group: "Operate" },
+  api: { label: "API", icon: Terminal, group: "Build" },
+  keys: { label: "Keys", icon: KeyRound, group: "Build" },
   pricing: { label: "Pricing and plans", icon: Tags, group: "Money" },
   billing: { label: "Billing", icon: CreditCard, group: "Money" },
   costs: { label: "Costs", icon: ReceiptText, group: "Money" },
@@ -18,9 +20,7 @@ const ENTRIES = {
   compute: { label: "Compute", icon: Cpu, group: "Network" },
   settings: { label: "Settings", icon: Settings2, group: "Instance" },
   team: { label: "Team", icon: UsersRound, group: "Instance" },
-  keys: { label: "Keys", icon: KeyRound, group: "Instance" },
   system: { label: "System", icon: ServerCog, group: "Instance" },
-  api: { label: "API", icon: Terminal, group: "Build" },
 } satisfies Record<string, { label: string; icon: LucideIcon; group: (typeof GROUPS)[number] }>;
 
 export type AdminEntry = keyof typeof ENTRIES;

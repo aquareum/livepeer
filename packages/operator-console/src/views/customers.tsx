@@ -188,7 +188,7 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
         />
       </Panel>
 
-      <Panel title="Usage">
+      <Panel title="Usage" actions={<Link href={`/admin/jobs?whose=everyone&q=${encodeURIComponent(customer.id)}`} className="text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Open in Jobs</Link>}>
         <Table
           caption="Usage"
           rows={usage}

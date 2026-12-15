@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createApiClient, createMockProvider } from "../index";
+import { createApiClient, createMockProvider, createOperatorClient } from "../index";
 import { mockCustomers } from "./mock-customers";
 
 const usd = (amount: string) => ({ amount, currency: "USD" });
@@ -31,6 +31,16 @@ describe("customers an owner's backend makes", () => {
       expect(usage).toHaveLength(customer.jobs);
       expect(usage.reduce((total, entry) => total + Number(entry.wholesale.amount), 0)).toBeCloseTo(Number(customer.spent.amount), 2);
     }
+  });
+
+  it("have the same jobs, at the same cost, in the engine's list as on their own page", async () => {
+    const operator = createOperatorClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 } });
+    const [customer] = await operator.provider.customers.list();
+    const own = await operator.provider.customers.listUsage(customer!.id, 5);
+    const listed = (await operator.listJobs(500)).data.filter((job) => job.actor_id === customer!.id).slice(0, 5);
+    expect(listed.map((job) => job.id)).toEqual(own.map((entry) => entry.id));
+    const costs = (await operator.listJobCosts(listed.map((job) => job.id))).data;
+    expect(listed.map((job) => costs[job.id]?.fees.fee_usd)).toEqual(own.map((entry) => entry.wholesale.amount));
   });
 
   it("show a key once, and keep it listed when it is revoked", async () => {

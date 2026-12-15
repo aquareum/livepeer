@@ -3,6 +3,7 @@ import type { ComponentType, ReactNode } from "react";
 
 import { count, label, usd } from "../components/format";
 import { ConsolePage, GapNote, Panel, Stat } from "../components/parts";
+import { SpentBy, type Spender } from "../components/spent-by";
 import { Table } from "../components/table";
 
 export interface CostsViewProps {
@@ -10,6 +11,9 @@ export interface CostsViewProps {
   days: number;
   /** Markup applied per app, and the default. */
   markup: { default: number; perApp: Record<string, number> };
+  customers: Spender[];
+  /** The team, where its members aren't customers. */
+  people: Spender[] | null;
   /** Whose costs, for someone who may ask for either. */
   filter: ReactNode;
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
@@ -26,7 +30,7 @@ const failedFee = (summary: Classes) => fee(summary, "failed_after_payment") + f
  * The page reads as revenue, less cost, is margin. Network cost is everything paid for jobs that have ended,
  * failed ones included, so the three figures add up with nothing left over; what failed is called out under it.
  */
-export function CostsView({ summary, days, markup, filter, Link, sources }: CostsViewProps) {
+export function CostsView({ summary, days, markup, customers, people, filter, Link, sources }: CostsViewProps) {
   const rows = Object.entries(summary.by_app)
     .map(([app, classes]) => {
       const delivered = fee(classes, "delivered");
@@ -86,6 +90,8 @@ export function CostsView({ summary, days, markup, filter, Link, sources }: Cost
           ]}
         />
       </Panel>
+      <SpentBy title="By customer" header="Customer" spenders={customers} empty="No customers yet." all={{ href: "/admin/customers", label: "All customers" }} Link={Link} />
+      {people ? <SpentBy title="By person" header="Person" spenders={people} empty="Nobody has an account yet." all={{ href: "/admin/team", label: "Team" }} Link={Link} /> : null}
     </ConsolePage>
   );
 }

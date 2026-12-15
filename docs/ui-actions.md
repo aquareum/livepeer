@@ -136,6 +136,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Billing | Connect a processor, tax setting | `getBillingSettings`, `updateBillingSettings` | Not on mobile |
 | Operator · Billing | See payments, invoices, failed payments; refund | `listPayments`, `refundPayment` | Not on mobile |
 | Operator · Costs | Revenue, network cost and margin, in total and per capability; open the failed jobs from the Network cost card (navigation to Jobs, filtered) | `getCostSummary`, then `listJobs` | iOS and Android stage 2, read only: More ▸ Network cost reads `operator_costs` for 30 days, by outcome and by capability. Retail against wholesale per capability stays on the web |
+| Operator · Costs | See what each customer and each person has spent, and open one (navigation) | `provider.customers.list`, `provider.budgets.getAllocation`, `listWorkspaces` | Not on mobile |
+| Operator · Jobs | Search the newest 500 jobs by person, customer, model or id; see what each cost; open who ran it (navigation) | `listJobs`, `listJobCosts`, `provider.customers.list` | Not on mobile |
 | Operator · Jobs | List, filter, inspect attempts and failures | `listJobs` | iOS and Android: list with All, Waiting, Failed and Running, older pages with `before`, one job's detail from the same answer (`operator_list_jobs`). Sharing a job's summary and copying an id use the system and call nothing. |
 | Operator · Jobs | Open a job: how it was run, how long it waited, whether its result is held, its cost and class, whether the fee was given back | `getJobDetail` (`readJobDetailAction`, any role) | iOS and Android show how long it waited. The rest is not on mobile |
 | Operator · Jobs | List jobs nobody can say the end of, with the fee; open the account to give one back (navigation) | `listUncertainJobs` | Not on mobile: they are in the list, marked Uncertain, with no fee |
@@ -182,6 +184,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Invitation (`/invite/<token>`) | Read an invitation, signed out | `personInvitations().read` (`packages/api-client/src/person-invitations.ts`) | Not on mobile |
 | Invitation (`/invite/<token>`) | Sign in to join | The sign-in flow, which asks `admitted` (`apps/web/lib/auth/sign-up.ts`) and through it `personInvitations().redeem` | Not on mobile |
 | Operator · Team | See the operators with their role and how they joined; as an owner, the invitations waiting | `operator_list_team` (`teamManagement().view`, `apps/web/lib/operators/manage.ts`) | Not on mobile: the team is managed on the web |
+| Operator · Team | Invite someone who only uses the instance, from the same Invite button with the role None. On an owner instance | `operator_create_person_invitation` (`createPersonInvitationAction`); owners and members | Not on mobile |
 | Operator · Team | Invite someone by link, with a role | `operator_create_invitation` (`teamManagement().invite`; on the web `inviteOperatorAction`); owners only (`manage_team`) | Not on mobile |
 | Operator · Team | Revoke an invitation | `operator_revoke_invitation` (`teamManagement().revokeInvitation`; `revokeInvitationAction`); owners only | Not on mobile |
 | Operator · Team | Change someone's role | `operator_set_operator_role` (`teamManagement().setRole`; `setOperatorRoleAction`); owners only, never the last owner or someone the identity provider made an operator | Not on mobile |

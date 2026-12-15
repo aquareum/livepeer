@@ -14,6 +14,7 @@ import type { NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
 import {
+  ALL_SAMPLE_JOBS,
   mockActors,
   mockCancelJob,
   mockJobDetail,
@@ -70,6 +71,7 @@ export const OPERATOR_DATA_SOURCES = {
   listOfferings: "live",
   listJobs: "live",
   getJobDetail: "live",
+  listJobCosts: "live",
   listUncertainJobs: "live",
   cancelJob: "live",
   getGenerationTally: "live",
@@ -109,6 +111,11 @@ export interface OperatorClient {
   listJobs(limit?: number): Promise<Sourced<EngineJob[]>>;
   /** What a job cost, and what the instance's record says became of it. Never what it was asked for or made. */
   getJobDetail(id: string): Promise<Sourced<OperatorJobDetail>>;
+  /**
+   * What each of these jobs cost, by id, up to `JOB_COSTS_MAX` of them. The engine's list has no costs, so each
+   * is a read of its own (R4). Null for one that couldn't be read.
+   */
+  listJobCosts(ids: ReadonlyArray<string>): Promise<Sourced<Record<string, EngineJobCost | null>>>;
   /** Jobs nobody can say the end of, newest first, with what each took: the operator's to decide about (G7). */
   listUncertainJobs(): Promise<Sourced<UncertainJob[]>>;
   /** Ends a job that is still waiting, which then costs nothing. One a runner has taken is left alone and handed back (G12). */
@@ -206,6 +213,8 @@ const UNCERTAIN_WINDOW = 500;
 /** How many uncertain jobs are listed, each a read of its cost, and how many are read at once. */
 const UNCERTAIN_LISTED = 40;
 const COSTS_AT_ONCE = 8;
+/** The most jobs whose costs are read in one go. */
+export const JOB_COSTS_MAX = 100;
 /** How long a lost generation is remembered: the instance forgets failures after this. */
 const LOST_FOR_MS = 30 * 24 * 3600_000;
 
@@ -241,6 +250,12 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
 
   /** What a job took. One that can't be read is said to be unknown, and never holds up the rest. */
   const costOf = (e: OperatorEngine, id: string): Promise<EngineJobCost | null> => read.jobCost(e, id).catch(() => null);
+
+  const costsOf = async (e: OperatorEngine, ids: ReadonlyArray<string>): Promise<Array<EngineJobCost | null>> => {
+    const costs: Array<EngineJobCost | null> = [];
+    for (let at = 0; at < ids.length; at += COSTS_AT_ONCE) costs.push(...(await Promise.all(ids.slice(at, at + COSTS_AT_ONCE).map((id) => costOf(e, id)))));
+    return costs;
+  };
 
   /** A workspace joined with its owner's name, plan and budget. */
   const describeWorkspace = async (workspace: Workspace): Promise<OperatorWorkspace & { plan_id: string | null }> => {
@@ -317,15 +332,17 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
         },
         () => mockJobDetail(id),
       ),
+    listJobCosts(ids) {
+      const asked = ids.slice(0, JOB_COSTS_MAX);
+      const byId = (costs: ReadonlyArray<EngineJobCost | null>) => Object.fromEntries(asked.map((id, index) => [id, costs[index] ?? null]));
+      return fromEngine(async (e) => byId(await costsOf(e, asked)), () => byId(asked.map((id) => mockJobDetail(id).cost)));
+    },
     listUncertainJobs: () =>
       fromEngine(
         async (e) => {
           const uncertain = (await read.jobs(e, UNCERTAIN_WINDOW)).filter((job) => job.state === "uncertain").slice(0, UNCERTAIN_LISTED);
-          const listed: UncertainJob[] = [];
-          for (let at = 0; at < uncertain.length; at += COSTS_AT_ONCE) {
-            listed.push(...(await Promise.all(uncertain.slice(at, at + COSTS_AT_ONCE).map(async (job) => ({ job, cost: await costOf(e, job.id) })))));
-          }
-          return listed;
+          const costs = await costsOf(e, uncertain.map((job) => job.id));
+          return uncertain.map((job, index): UncertainJob => ({ job, cost: costs[index] ?? null }));
         },
         () => mockJobs(UNCERTAIN_LISTED * 4).filter((job) => job.state === "uncertain").map((job) => ({ job, cost: mockJobDetail(job.id).cost })),
       ),
@@ -354,7 +371,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     },
     async retryJob(id) {
       await latency(300, 600);
-      const job = mockJobs(200).find((entry) => entry.id === id);
+      const job = mockJobs(ALL_SAMPLE_JOBS).find((entry) => entry.id === id);
       return mock(job ? { ...job, state: "queued", failure: null, completed_at: null } : null);
     },
     listActors: () => fromEngine(read.actors, mockActors),

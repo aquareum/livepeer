@@ -9,6 +9,7 @@ import { day, usd } from "../components/format";
 import { ConsolePage, Panel } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
+import { useOperatorCan } from "../shell/role";
 import { usePeopleInvitations, type PeopleInvitationsProps } from "./people-invitations";
 
 type Changed = { ok: true; team: OperatorTeam } | { ok: false; error: string };
@@ -66,12 +67,17 @@ export function joined(operator: Pick<TeamOperator, "via" | "added_by">): string
   return operator.via === "invitation" ? `Invited by ${by}` : `Added by ${by}`;
 }
 
-function RolePicker({ value, onChange }: { value: OperatorRole; onChange: (role: OperatorRole) => void }) {
+/** What someone invited may do: run the instance in a role, or only use it. */
+type Place = OperatorRole | "none";
+const NO_ROLE = { name: "None", can: "Uses the instance, and sees their own keys, usage and jobs." };
+const placeCopy = (place: Place) => (place === "none" ? NO_ROLE : OPERATOR_ROLE_COPY[place]);
+
+function RolePicker<T extends Place>({ value, options, onChange }: { value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (role: T) => void }) {
   return (
     <div>
       <span className="mb-1.5 block text-caption font-medium text-foreground">Role</span>
-      <Segmented label="Role" options={ROLE_OPTIONS} value={value} onValueChange={onChange} />
-      <p className="mt-2 text-caption text-muted-foreground">{OPERATOR_ROLE_COPY[value].can}</p>
+      <Segmented label="Role" options={options} value={value} onValueChange={onChange} />
+      <p className="mt-2 text-caption text-muted-foreground">{placeCopy(value).can}</p>
     </div>
   );
 }
@@ -81,12 +87,15 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
   const [team, setTeam] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [inviting, setInviting] = useState<{ role: OperatorRole; made: NewOperatorInvitation | null } | null>(null);
+  const [inviting, setInviting] = useState<{ role: Place; made: NewOperatorInvitation | null } | null>(null);
   const [copied, setCopied] = useState(false);
   const [managing, setManaging] = useState<{ operator: TeamOperator; role: OperatorRole; step: "role" | "remove" } | null>(null);
   const [revoking, setRevoking] = useState<OperatorInvitation | null>(null);
   const owner = team.role === "owner";
-  const letIn = usePeopleInvitations(people ? { ...people.invitations, Link: people.Link } : NO_INVITATIONS);
+  // Only an owner gives a role. Where the team also has people with none, whoever may invite people invites those.
+  const invitesPeople = useOperatorCan()("invite_people") && people !== undefined;
+  const places: Array<{ value: Place; label: string }> = [...(invitesPeople ? [{ value: "none" as const, label: NO_ROLE.name }] : []), ...(owner ? ROLE_OPTIONS : [])];
+  const letIn = usePeopleInvitations(people ? { ...people.invitations, Link: people.Link } : NO_INVITATIONS, "Invitations without a role");
   const rows: Row[] = [
     ...team.operators.map((operator) => ({ id: operator.user_id, name: operator.name, email: operator.email, operator, budget: people?.budgets[operator.user_id] ?? null })),
     ...(people?.rows ?? []).filter((person) => !team.operators.some((operator) => operator.user_id === person.id)).map((person) => ({ id: person.id, name: person.name, email: person.email, operator: null, budget: person })),
@@ -111,8 +120,14 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
     }
   };
 
+  const startInviting = () => {
+    const role = invitesPeople ? "none" : "member";
+    if (role === "none") letIn.form.start();
+    setInviting({ role, made: null });
+  };
+
   const createInvitation = async () => {
-    if (!inviting) return;
+    if (!inviting || inviting.role === "none") return;
     setBusy(true);
     setError(null);
     try {
@@ -135,6 +150,7 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
 
   const closeInvite = () => {
     setInviting(null);
+    letIn.form.close();
     setCopied(false);
     setError(null);
   };
@@ -150,10 +166,7 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
       title="Team"
       description={people ? "Everyone who belongs to this instance. Those with a role run it; everyone else uses it." : "The people who run this instance, and what each may do."}
       actions={
-        <>
-          {people ? letIn.action : null}
-          {owner ? <Button size="sm" variant={people ? "outline" : "primary"} onClick={() => setInviting({ role: "member", made: null })}><UserPlus />{people ? "Invite to run it" : "Invite"}</Button> : null}
-        </>
+        places.length > 0 ? <Button size="sm" variant="primary" onClick={startInviting}><UserPlus />Invite</Button> : null
       }
     >
       <Panel title={`${people ? "People" : "Members"} (${rows.length})`}>
@@ -200,8 +213,8 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
         />
       </Panel>
 
-      {owner ? (
-        <Panel title="Invitations waiting" description="Each link works once and lasts 72 hours. A link is shown when it's made and not again, so revoke one and make another if it goes astray.">
+      {owner && (team.invitations.length > 0 || !people) ? (
+        <Panel title={people ? "Invitations with a role" : "Invitations waiting"} description="Each link works once and lasts 72 hours. A link is shown when it's made and not again, so revoke one and make another if it goes astray.">
           <Table
             caption="Invitations waiting"
             rows={team.invitations}
@@ -218,7 +231,7 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
         </Panel>
       ) : null}
 
-      {people ? letIn.panel : null}
+      {people ? letIn.list : null}
 
       <Panel title="What each role can do">
         <dl className="divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px]">
@@ -230,18 +243,18 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
           ))}
           {people ? (
             <div className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
-              <dt className="w-[88px] shrink-0 font-medium">None</dt>
-              <dd className="text-muted-foreground">Uses the instance, and sees their own keys, usage and jobs.</dd>
+              <dt className="w-[88px] shrink-0 font-medium">{NO_ROLE.name}</dt>
+              <dd className="text-muted-foreground">{NO_ROLE.can}</dd>
             </div>
           ) : null}
         </dl>
       </Panel>
 
       <Sheet
-        open={inviting !== null}
+        open={inviting !== null && (inviting.role !== "none" || letIn.form.open)}
         onOpenChange={(open) => !open && closeInvite()}
-        title={inviting?.made ? "Copy the link now" : "Invite someone to the team"}
-        description={inviting?.made ? "It's shown once. Send it to the person you're inviting." : "You'll get a link to send them. They sign in, or make an account, and join."}
+        title={inviting?.made || letIn.form.made ? "Copy the link now" : "Invite to the team"}
+        description={inviting?.made || letIn.form.made ? "It's shown once. Send it to whoever you're inviting." : "You'll get a link to send. They sign in, or make an account, and join."}
       >
         {inviting?.made ? (
           <div className="flex flex-col gap-3">
@@ -256,9 +269,23 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
           </div>
         ) : inviting ? (
           <div className="flex flex-col gap-4">
-            <RolePicker value={inviting.role} onChange={(role) => setInviting({ role, made: null })} />
-            {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-            <Button variant="primary" disabled={busy} onClick={() => void createInvitation()}>{busy ? "Making the link…" : "Make the link"}</Button>
+            {letIn.form.made || places.length < 2 ? null : (
+              <RolePicker
+                value={inviting.role}
+                options={places}
+                onChange={(role) => {
+                  if (role === "none") letIn.form.start();
+                  setError(null);
+                  setInviting({ role, made: null });
+                }}
+              />
+            )}
+            {inviting.role === "none" ? letIn.form.body : (
+              <>
+                {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
+                <Button variant="primary" disabled={busy} onClick={() => void createInvitation()}>{busy ? "Making the link…" : "Make link"}</Button>
+              </>
+            )}
           </div>
         ) : null}
       </Sheet>
@@ -287,7 +314,7 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
           </div>
         ) : managing && managed ? (
           <div className="flex flex-col gap-4">
-            <RolePicker value={managing.role} onChange={(role) => setManaging({ ...managing, role })} />
+            <RolePicker value={managing.role} options={ROLE_OPTIONS} onChange={(role) => setManaging({ ...managing, role })} />
             {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
             <Button variant="primary" disabled={busy || managing.role === managed.role} onClick={() => void run(() => setRole(managed.user_id, managing.role), closeManage)}>
               {busy ? "Saving…" : "Save role"}

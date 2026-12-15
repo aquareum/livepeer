@@ -44,7 +44,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         usage: `${ADMIN_PATHS.costs}?whose=everyone`,
         jobs: ADMIN_PATHS.jobs,
         failed: `${ADMIN_PATHS.jobs}?whose=everyone&status=failed`,
-        people: selling ? ADMIN_PATHS.customers : ADMIN_PATHS.team,
+        // Costs lists both who is on the team and who the owner's product serves.
+        people: selling ? ADMIN_PATHS.customers : `${ADMIN_PATHS.costs}?whose=everyone`,
       }}
       Link={ConsoleLink}
       sources={[

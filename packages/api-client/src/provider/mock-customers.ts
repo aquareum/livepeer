@@ -1,3 +1,4 @@
+import { sampleCost } from "../mock/offerings";
 import type { Customer, CustomerKey, Money, PaymentProvider, UsageEntry } from "./types";
 
 const HOUR = 3600_000;
@@ -15,29 +16,37 @@ const SEED: ReadonlyArray<[external: string, name: string | null, email: string 
 ];
 const APPS = ["text-to-video", "text-to-image", "image-to-video", "video-understanding"];
 
+const idOf = (index: number) => `cus_${(7001 + index * 37).toString(36)}`;
+
+/** Every job the sample customers ran. The engine's sample list has the same jobs, so what a customer ran is the same wherever it is read. */
+export function mockCustomerRuns(): UsageEntry[] {
+  const now = Math.floor(Date.now() / HOUR) * HOUR;
+  return SEED.flatMap(([, , , status, , jobs], customer) =>
+    Array.from({ length: jobs }, (_, index): UsageEntry => {
+      const app = APPS[(index * 3 + customer) % APPS.length] as string;
+      const wholesale = sampleCost(app);
+      return {
+        id: `0194${(customer * 256 + index).toString(16).padStart(4, "0")}-7c2e-7a10-9f3b-${(0xb1b2c3d4e5 + index * 977).toString(16).padStart(12, "0")}`,
+        user_id: idOf(customer),
+        member_id: null,
+        key_id: null,
+        app,
+        wholesale: { amount: wholesale.toFixed(6), currency: "USD" },
+        credits: Math.ceil(wholesale * 100),
+        status: index % 11 === 8 ? "failed_after_payment" : "delivered",
+        created_at: new Date(now - ((status === "inactive" ? 240 : 1 + customer) + index * 7.5) * HOUR).toISOString(),
+      };
+    }),
+  );
+}
+
 /** The customers area of the mock provider: kept in memory, like the rest of it. */
 export function mockCustomers(): PaymentProvider["customers"] {
   const now = Math.floor(Date.now() / HOUR) * HOUR;
   const at = (hoursAgo: number) => new Date(now - hoursAgo * HOUR).toISOString();
-  const kept: Kept[] = SEED.map(([external_id, name, email, status, limit], index) => ({ id: `cus_${(7001 + index * 37).toString(36)}`, external_id, name, email, status, limit: limit === null ? null : usd(limit), created_at: at(24 * (41 - index * 8)) }));
+  const kept: Kept[] = SEED.map(([external_id, name, email, status, limit], index) => ({ id: idOf(index), external_id, name, email, status, limit: limit === null ? null : usd(limit), created_at: at(24 * (41 - index * 8)) }));
   const keys = new Map<string, CustomerKey[]>(kept.slice(0, 2).map((customer, index) => [customer.id, [{ id: `ckey_${index + 1}`, label: "Production", prefix: `cust_${index ? "9d1c" : "4fa8"}`, created_at: at(24 * (30 - index * 8)), revoked_at: null }]]));
-  const usage: UsageEntry[] = SEED.flatMap(([, , , status, , jobs], customer) =>
-    Array.from({ length: jobs }, (_, index): UsageEntry => {
-      const app = APPS[(index * 3 + customer) % APPS.length] as string;
-      const wholesale = app.includes("-video") ? 0.42 + (index % 3) * 0.08 : 0.01;
-      return {
-        id: `cuse_${customer}_${index}`,
-        user_id: (kept[customer] as Kept).id,
-        member_id: null,
-        key_id: null,
-        app,
-        wholesale: { amount: wholesale.toFixed(4), currency: "USD" },
-        credits: Math.ceil(wholesale * 100),
-        status: index % 11 === 8 ? "failed_after_payment" : "delivered",
-        created_at: at((status === "inactive" ? 240 : 1 + customer) + index * 7.5),
-      };
-    }),
-  );
+  const usage = mockCustomerRuns();
   let made = 0;
 
   const usageOf = (id: string) => usage.filter((entry) => entry.user_id === id);

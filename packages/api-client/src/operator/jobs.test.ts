@@ -113,6 +113,14 @@ describe("the operator's job functions on the engine", () => {
     expect((await client({ generations: memoryGenerations() }).getJobDetail("job_9")).data).toEqual({ cost: null, outcome: null });
   });
 
+  it("reads what each job in a list cost, and says so of one it couldn't read", async () => {
+    const asked = serve({ "GET /v1/jobs/job_1/cost": { body: cost() } });
+    const { data, source } = await client().listJobCosts(["job_1", "job_9"]);
+    expect([data, source]).toEqual([{ job_1: cost(), job_9: null }, "live"]);
+    expect(asked).toHaveLength(2);
+    expect(asked.every((line) => line.endsWith("Bearer reader-token"))).toBe(true);
+  });
+
   it("lists every uncertain job the engine still lists, each with its fee", async () => {
     const asked = serve({
       "GET /v1/jobs?limit=500": { body: [engineJob(), engineJob({ id: "job_2", state: "uncertain", result: null }), engineJob({ id: "job_3", state: "uncertain", result: null }), engineJob({ id: "job_4", state: "failed", result: null })] },

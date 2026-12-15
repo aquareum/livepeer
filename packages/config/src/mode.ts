@@ -36,10 +36,10 @@ export function modeIssues(config: ModeInput): Array<{ path: string; message: st
 /** The admin's pages, by what they are and not by address. */
 export type AdminPage =
   | "home" | "customers" | "workspaces" | "jobs" | "reports"
+  | "api" | "keys"
   | "pricing" | "billing" | "costs" | "funding"
   | "models" | "compute"
-  | "settings" | "team" | "keys" | "system"
-  | "api";
+  | "settings" | "team" | "system";
 
 /** The pages someone who signs in but doesn't run the instance may open, where the admin is theirs too. */
 const EVERYONE: ReadonlyArray<AdminPage> = ["home", "jobs", "costs"];
@@ -63,9 +63,10 @@ export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">):
     ...(merchant && app ? (["workspaces"] as const) : []),
     "jobs",
     ...(app && (config.content?.characters ?? true) ? (["reports"] as const) : []),
-    ...(merchant ? (["pricing", "billing"] as const) : []),
-    "costs", "funding", "models", "compute", "settings", "team", "keys", "system",
     ...(api || mcp ? (["api"] as const) : []),
+    "keys",
+    ...(merchant ? (["pricing", "billing"] as const) : []),
+    "costs", "funding", "models", "compute", "settings", "team", "system",
   ];
 }
 

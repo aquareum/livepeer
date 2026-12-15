@@ -1,13 +1,14 @@
 "use client";
 
-import { ranMs, wasCancelled, type DataSource, type EngineJob, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
+import { ranMs, wasCancelled, type DataSource, type EngineJob, type EngineJobCost, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
 import { Button, Chip, Sheet, cn } from "@livepeer/ui";
 import { ChevronRight, RotateCw } from "lucide-react";
-import { Fragment, useState, type ComponentType, type ReactNode } from "react";
+import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode } from "react";
 
-import { host, label, span, usd } from "../components/format";
+import { count, host, label, span, usd } from "../components/format";
 import { JobFacts, type DetailState } from "../components/job-detail";
 import { ConsolePage, GapNote, JobStatus, wasPaid } from "../components/parts";
+import { SearchField } from "../components/search-field";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
@@ -16,6 +17,16 @@ export type CancelJobResult = ({ ok: true } & JobCancellation) | { ok: false; er
 
 export interface JobsViewProps {
   jobs: EngineJob[];
+  /** Whether more jobs matched than are listed. */
+  more: boolean;
+  /** What each job that has ended cost, by id. Still being read when the page is first shown, so the list doesn't wait for it. */
+  costs: Promise<Record<string, EngineJobCost | null>>;
+  /** Whether the instance charges for what it runs, so that a job's cost is said to be the network's. */
+  selling: boolean;
+  /** What the list was searched for, or empty. */
+  search: string;
+  searching?: boolean;
+  onSearch?: (query: string) => void;
   /** Jobs nobody can say the end of, from further back than the list, with what each took. Null when they couldn't be read. */
   uncertain: UncertainJob[] | null;
   /** Where each account is looked after in the console, by actor id. */
@@ -50,17 +61,23 @@ function duration(job: EngineJob): string {
   return ran === null ? "—" : span(ran);
 }
 
-/** What a job nobody can say the end of took. Its cost can be unknown, or not final. */
-function fee(entry: UncertainJob): string {
-  if (!entry.cost) return "unknown";
-  if (entry.cost.status === "none") return "nothing";
-  if (entry.cost.status === "pending") return "not final yet";
-  return entry.cost.fees.fee_usd === null ? `${entry.cost.fees.fee_eth} ETH` : usd(entry.cost.fees.fee_usd, 4);
+/** What the network was paid for a job. It can be unknown, or not final. */
+function fee(cost: EngineJobCost | null | undefined): string {
+  if (!cost) return "unknown";
+  if (cost.status === "none") return usd(0);
+  if (cost.status === "pending") return "not final yet";
+  return cost.fees.fee_usd === null ? `${cost.fees.fee_eth} ETH` : usd(cost.fees.fee_usd, 3);
 }
 
-export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail, cancel, retry, status, filter: whose, Link, sources }: JobsViewProps) {
+function Fee({ id, costs }: { id: string; costs: JobsViewProps["costs"] }) {
+  return fee(use(costs)[id]);
+}
+
+export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, accounts, readDetail, cancel, retry, status, filter: whose, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
-  const [jobs, setJobs] = useState(initial);
+  /** Jobs changed from here since the list was read, by id. */
+  const [changed, setChanged] = useState<Record<string, EngineJob>>({});
+  const jobs = listed.map((job) => changed[job.id] ?? job);
   const [filter, setFilter] = useState<JobsFilter>(FILTERS.find((value) => value === status) ?? "all");
   const [open, setOpen] = useState<string | null>(null);
   const [retrying, setRetrying] = useState<string | null>(null);
@@ -69,12 +86,18 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
   const [cancelling, setCancelling] = useState(false);
   /** What came of the last cancel. Said above the list, since the job may no longer be in the filter it was cancelled from. */
   const [said, setSaid] = useState<{ ok: boolean; message: string } | null>(null);
-  const fees = new Map((uncertain ?? []).map((entry) => [entry.job.id, entry]));
+  const uncertainCosts = new Map((uncertain ?? []).map((entry) => [entry.job.id, entry.cost]));
   const shown =
     filter === "all" ? jobs
     : filter === "uncertain" ? (uncertain?.map((entry) => entry.job) ?? jobs.filter((job) => job.state === "uncertain"))
     : jobs.filter((job) => (filter === "failed" ? job.state === "failed" || job.state === "uncertain" : job.state === filter));
-  const priced = filter === "uncertain";
+  /** A job's cost, once it has ended. The search is in the key, so a new list shows at once and its costs follow. */
+  const costOf = (job: EngineJob): ReactNode => {
+    if (job.state === "queued" || job.state === "running") return "—";
+    if (job.attempts.length === 0) return usd(0);
+    if (uncertainCosts.has(job.id)) return fee(uncertainCosts.get(job.id));
+    return <Suspense key={search} fallback="…"><Fee id={job.id} costs={costs} /></Suspense>;
+  };
 
   const read = (id: string) => {
     setDetails((current) => ({ ...current, [id]: { state: "loading" } }));
@@ -101,7 +124,7 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
     setAsking(null);
     if (!result.ok) return setSaid({ ok: false, message: `${whose} wasn’t cancelled. ${result.error}` });
     const next = result.job;
-    if (next) setJobs((current) => current.map((job) => (job.id === id ? next : job)));
+    if (next) setChanged((current) => ({ ...current, [id]: next }));
     setSaid(result.cancelled ? { ok: true, message: `${whose} was cancelled. It cost nothing.` } : { ok: false, message: `${whose} wasn’t cancelled. It had stopped waiting by then.` });
     if (result.cancelled) read(id);
   };
@@ -109,12 +132,13 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
   const onRetry = async (id: string) => {
     setRetrying(id);
     const next = await retry(id).catch(() => null);
-    if (next) setJobs((current) => current.map((job) => (job.id === id ? next : job)));
+    if (next) setChanged((current) => ({ ...current, [id]: next }));
     setRetrying(null);
   };
 
   return (
     <ConsolePage title="Jobs" description="Every job, newest first, with the attempts the engine made and why a job failed." sources={sources} actions={whose} note="What was asked for and what was made are never shown here. Live sessions and retry are not served by the engine yet: sessions aren't listed, and Retry is simulated.">
+      <SearchField label="Search jobs" search={search} placeholder="Search by person, model or job id" searching={searching} onSearch={onSearch} />
       <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
         {FILTERS.map((value) => (
           <Chip key={value} selected={filter === value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
@@ -124,17 +148,17 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
         ))}
       </div>
       <p role="status" className={cn("text-[13px]", said && "mb-3", said && !said.ok ? "text-destructive" : "text-muted-foreground")}>{said?.message}</p>
-      {priced ? (
+      {filter === "uncertain" ? (
         <GapNote>
           {uncertain ? "The engine can’t say how these ended, so nothing is given back by itself. Each is yours to decide." : "What these cost couldn’t be read. Reload to try again."}
         </GapNote>
       ) : null}
       {shown.length === 0 ? (
         <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
-          {EMPTY[jobs.length === 0 ? "all" : filter]}
+          {search ? `No ${filter === "all" ? "" : `${FILTER_NAMES[filter].toLowerCase()} `}job matches “${search}”. The newest 500 were searched.` : EMPTY[jobs.length === 0 ? "all" : filter]}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-card border border-hairline bg-card">
+        <div aria-busy={searching} className={cn("overflow-x-auto rounded-card border border-hairline bg-card transition-opacity duration-200", searching && "opacity-60")}>
           <table className="w-full border-collapse text-[13px] leading-[18px]">
             <caption className="sr-only">Jobs</caption>
             <thead>
@@ -143,7 +167,8 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
                 <th scope="col" className="h-9 px-3 font-medium">Model or service</th>
                 <th scope="col" className="hidden h-9 px-3 font-medium md:table-cell">Who</th>
                 <th scope="col" className="h-9 px-3 font-medium max-md:text-right">Status</th>
-                <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">{priced ? "Fee" : "Ran"}</th>
+                <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">Ran</th>
+                <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">{selling ? "Network cost" : "Cost"}</th>
                 <th scope="col" className="hidden h-9 px-3 pr-4 text-right font-medium md:table-cell">Asked for</th>
               </tr>
             </thead>
@@ -163,14 +188,17 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
                         {/* On a phone's width the time sits under the name, so the table never scrolls sideways. */}
                         <span className="block whitespace-nowrap font-mono text-[11px] text-subtle-foreground md:hidden"><When at={job.created_at} /></span>
                       </td>
-                      <td className="hidden h-10 px-3 md:table-cell">{(names[job.actor_id] ?? job.actor_id)}</td>
-                      <td className="h-10 px-3 max-md:text-right"><JobStatus job={job} />{priced ? <span className="block whitespace-nowrap font-mono text-[11px] text-subtle-foreground md:hidden">{fee(fees.get(job.id) ?? { job, cost: null })}</span> : null}</td>
-                      <td className="hidden h-10 whitespace-nowrap px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{priced ? fee(fees.get(job.id) ?? { job, cost: null }) : duration(job)}</td>
+                      <td className="hidden h-10 px-3 md:table-cell">
+                        {accounts[job.actor_id] ? <Link href={accounts[job.actor_id] as string} className="underline-offset-2 hover:underline">{names[job.actor_id] ?? job.actor_id}</Link> : (names[job.actor_id] ?? job.actor_id)}
+                      </td>
+                      <td className="h-10 px-3 max-md:text-right"><JobStatus job={job} /><span className="block whitespace-nowrap font-mono text-[11px] text-subtle-foreground md:hidden">{costOf(job)}</span></td>
+                      <td className="hidden h-10 whitespace-nowrap px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{duration(job)}</td>
+                      <td className="hidden h-10 whitespace-nowrap px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{costOf(job)}</td>
                       <td className="hidden h-10 whitespace-nowrap px-3 pr-4 text-right font-mono text-[12px] text-muted-foreground md:table-cell"><When at={job.created_at} /></td>
                     </tr>
                     {expanded ? (
                       <tr className="bg-muted">
-                        <td colSpan={6} className="px-4 py-3">
+                        <td colSpan={7} className="px-4 py-3">
                           <p className="break-all font-mono text-[11px] text-subtle-foreground">{job.id} · {job.app}</p>
                           <JobFacts job={job} detail={details[job.id] ?? { state: "loading" }} again={() => read(job.id)} />
                           {job.state === "uncertain" ? (
@@ -214,6 +242,7 @@ export function JobsView({ jobs: initial, uncertain, names, accounts, readDetail
           </table>
         </div>
       )}
+      {more && filter === "all" ? <p className="mt-3 text-[12px] text-muted-foreground">These are the newest {count(jobs.length)}. Search to find an older one.</p> : null}
       <Sheet
         open={asking !== null}
         onOpenChange={(value) => !value && setAsking(null)}
