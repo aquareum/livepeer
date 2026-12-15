@@ -6744,6 +6744,10 @@
             "type": "boolean",
             "description": "Top-ups of an amount the user chooses."
           },
+          "payment_methods": {
+            "type": "boolean",
+            "description": "Cards kept for the person by the provider: listed, added on its hosted page, made the default, removed."
+          },
           "invoices": {
             "type": "boolean"
           },
@@ -6764,6 +6768,7 @@
           "allowances",
           "credit_packs",
           "custom_top_up",
+          "payment_methods",
           "invoices",
           "oidc",
           "workspaces"
