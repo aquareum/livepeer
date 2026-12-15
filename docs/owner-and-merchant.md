@@ -15,6 +15,10 @@ matter, which leaves room for an owner whose users sign up in their own app and 
 (H22). Tracking a customer's spend without giving them a budget (H23) and a label on a job (H24) came from
 asking what a product such as Daydream or Frameworks would need.
 
+On 15 December 2026 the owner retired one use case, a hosted developer portal for someone reselling API
+access (H25). After that the console is only ever for the people who run an instance, and customers sign
+in to the app or to the owner's own product.
+
 Section 3 lists the decisions that are the project owner's. Each has a recommendation. The rest of the plan
 assumes the recommendations.
 
@@ -47,16 +51,18 @@ So there are two modes, named as PymtHouse names them. The mode says who pays, a
 **Where accounts are held is a second question**, and it does not follow from the first. People can have
 accounts on the instance, or the owner's backend can make them as customers under its own id, as a business
 does with a payment processor. PymtHouse documents the second for this network in both of its modes (2.6).
-That gives four cases:
+That leaves four use cases, one of them for later:
 
-| | Accounts on the instance | Accounts in the owner's own app |
-| --- | --- | --- |
-| **`owner`** | One developer, or a team | The backend of a product that has its own sign-up and billing |
-| **`merchant`** | A studio people subscribe to, or an API business | An app with its own sign-up whose users the instance bills (H22, later) |
+| # | Who | Mode | App | Their customers sign in to |
+| --- | --- | --- | --- | --- |
+| 1 | A developer or a team using the API and MCP server themselves | `owner` | Off, or on for their own use | Nobody outside the team |
+| 2 | A product company with its own app, such as Daydream or Frameworks | `owner` | Off | Their own app |
+| 3 | Someone launching a studio under their own brand | `merchant` | On | The app |
+| 4 | A company with its own app that wants the instance to bill its users (H22, later) | `merchant` | Off | Their own app |
 
-Whether the app is on is a third matter. Someone selling API access to developers has no app and still has
-customers who need accounts, keys and a bill, on the developer console. So neither answer can be read from
-the surfaces.
+So customers sign in to one of two places, the app or the owner's own product, and never to the console.
+The console is for the people who run the instance. A fifth case was retired (H25): someone reselling API
+access with no site of their own, whose customers would sign in to a hosted developer console.
 
 | | Who holds the accounts | Where the owner sees them |
 | --- | --- | --- |
@@ -169,9 +175,9 @@ code we could read.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| H1 | How is the choice stored? | One config value, `payments.mode`, either `owner` or `merchant`, beside `payments.provider`. They are PymtHouse's two billing modes; its `owner_rollup` is shortened to `owner` here, and a provider maps the value to its own. It says who pays and nothing about where accounts are held, which `auth.signUp` and Customers (H17) already answer. A config without it is `merchant`, so every instance running today behaves as it does now. |
+| H1 | How is the choice stored? | One config value, `payments.mode`, either `owner` or `merchant`, beside `payments.provider`. They are PymtHouse's two billing modes; its `owner_rollup` is shortened to `owner` here, and a provider maps the value to its own. It says who pays and nothing about where accounts are held. A config without it is read from the app's switch: `merchant` with the app on, which is how such an instance behaves today, and `owner` with it off. That second half changes one thing for an instance running today without the app: its markup stops being applied, so its people's jobs cost what the network charges. |
 | H2 | Where is it chosen? | `./livepeer setup --mode owner` or `--mode merchant`. Run in a terminal without the flag, setup asks its one question (section 4). Run by a script, it takes the preset's answer and says so in a line: a new `headless` instance is `owner` and a new `full` one is `merchant`, which is what each preset's sign-up already implies. It can be changed later on the admin's Settings page, in a row above the surfaces. |
-| H3 | Who may sign up to an `owner` instance? | The owner and people they invite. `owner` with sign-up `open` is refused by the config check and by setup, because anyone who signed in would spend the owner's money. An instance open to the public is `merchant`, even at a markup of 1. |
+| H3 | Which combinations are refused? | Two. `owner` with sign-up `open`, because anyone who signed in would spend the owner's money; an `owner` instance is for the owner and people they invite. And, until H22 is built, `merchant` with the app off, because there would be nothing for a customer to sign in to and no way to bill one made by a backend. Setup refuses both for a new instance and says why. For an instance already running, see H25. |
 | H4 | What does `owner` do to prices? | Jobs cost what the network charges. `pricing.markup` stays in the config and is not applied, so switching to `merchant` brings it back. |
 | H5 | Which pages are not served on an `owner` instance? | Pricing and plans, Billing (H7) and Workspaces. Reports is left as it is: it is about what people make, not about selling. |
 | H6 | Which figures go? | Revenue and margin on the Overview and Costs, a person's plan on today's Users page, and the retail price on Capabilities. The pages stay. |
@@ -180,8 +186,8 @@ code we could read.
 | H9 | Credits or dollars on an `owner` instance? | Dollars. A credit is a retail unit and an instance run at cost has no use for the conversion. It touches every place a balance or a price is shown, so it is a slice of its own, late. Until then people see credits at a markup of 1. |
 | H10 | What does a person see in place of "Plan and credits"? | "Budget": what they have been given, what they have used, and who to ask for more. No plans and nothing to buy. |
 | H11 | Users, Team and Customers would be three lists of people. | Two pages on every instance, named for what the people are to the owner. **Team** is the people who belong to the instance: those who run it, and on an `owner` instance everyone invited to use it, with one role column that has "none" for someone who only uses it. **Customers** is the people the owner serves. On a `merchant` instance that is today's Users page under a new name, and it lists those who signed up on the instance and those the owner's backend made, in one list, with a column that says whether each can sign in. On an `owner` instance it lists only those the backend made, since nobody else is a customer there. A payment processor does the same: a customer is one thing however it was made. There is no Users page. |
-| H12 | Keys, Jobs, Costs and the Overview each exist twice, once as a person's own and once as the console's. | Wherever there is one console (H13), one page for each, with a "Mine / Everyone" filter shown to those who run the instance. For a solo owner the two are the same list. This needs an operation for a person's own jobs (section 6). On a `merchant` instance Costs stays a page of its own under Admin, because it sets revenue against network cost and is not a person's usage. A `merchant` instance with the app keeps both sets, from the same views. |
-| H13 | How many shells does an instance have, and where is the admin? | One console, unless customers have the app. **The console** holds the developer pages for everyone who signs in, Home, Keys, Models, Playground, Examples, Usage and Jobs, and the pages for running the instance as a section called "Admin", shown only to those who run it. A separate shell for five developer pages beside a separate shell for the admin is one too many when there is no app. This holds on an `owner` instance with or without the app, and on a `merchant` instance without it, where the customers of an API business sign in to the same console and never see Admin. **The app**, when it is on, is a shell of its own. On an `owner` instance it has Chat, Studio, Characters and Library and a link to the console. **On a `merchant` instance with the app, and only there, Developers is a section of the app**, as today, because that is where the customers are and they have one account and one balance; the console is then the admin alone. Admin on an `owner` instance is Team, Customers, Funding, Capabilities and Settings, and Reports where shared characters are on. On a `merchant` instance it also has Pricing and plans, Billing, Costs and Workspaces, which is too many for a row of tabs, so there Admin is a group in the sidebar. Settings is today's admin Settings page and keeps its name. Compute and System become sections inside it. Three earlier drafts are set aside: Admin inside the app's shell, a console apart from the app on every instance, and a `merchant` instance without the app left with two consoles. |
+| H12 | Keys, Jobs, Costs and the Overview each exist twice, once as a person's own and once as the console's. | On an `owner` instance, one page for each, with a "Mine / Everyone" filter shown to those who run the instance. For a solo owner the two are the same list. This needs an operation for a person's own jobs (section 6). A `merchant` instance keeps both sets, from the same views: a customer's own in the app, and everyone's in the admin. |
+| H13 | How many shells does an instance have, and where is the admin? | **The console is for the people who run the instance, and nobody else signs in to it.** On an `owner` instance it is the one console: Home, Keys, Models, Playground, Examples, Usage and Jobs, with the pages for running the instance as a section called "Admin", shown to those with a role: Team, Customers, Funding, Capabilities and Settings, and Reports where shared characters are on. If the app is on it is a second shell, Chat, Studio, Characters and Library, with a link to the console where Developers is today, so that Admin is never inside the product. **On a `merchant` instance nothing moves**: customers sign in to the app, which has Developers as a section because that is where they are and they have one account and one balance, and the admin is a console of its own. Settings is today's admin Settings page and keeps its name. Compute and System become sections inside it on an `owner` instance. Earlier drafts are set aside: Admin inside the app's shell, a console apart from the app on every instance, and a console that customers of a `merchant` instance without the app signed in to (H25). |
 | H14 | Is "operator" the right word? | No. The console is "the admin" on every instance: the badge, the navigation's label, page copy, the CLI's output and the docs. Three reasons. An operator runs a service for someone else, and a developer with a key does not think of themselves as one. On this network an operator is whoever runs GPUs, and the Privacy page already has to tell the two apart. And "admin" reads correctly for one person, a team of five and a merchant with customers. |
 | H15 | Does the address change with the name? | Yes. `/operator` becomes `/admin`, and the old address is sent to the new one. The address bar is the one place an owner would still read the old word. The `operator` role, `packages/operator-console` and the `operator_*` operations keep their names: they are not shown to anyone, and renaming operations would break the phone apps. |
 | H16 | A backend's key is a person's and dies with the person. | Add a key that belongs to the instance, as PymtHouse gives a backend its own machine client. Made on the Keys page by those who run the instance, with limits of its own, set when it is made. Removing or suspending whoever made it changes nothing. Only an instance key may make and manage customers (H17). |
@@ -190,9 +196,10 @@ code we could read.
 | H19 | Does the mode change guards or credentials? | No. A page that is not served answers not found, as a switched-off surface does. Nothing is deleted, and switching back restores every page with its data. Who may open the admin and which token each call uses are untouched. |
 | H20 | John has offered to help build PymtHouse's functionality in this project. What is built here? | The top half that the clearinghouse lacks, as an implementation of the provider interface in a package of its own in this repo, written with John and holding to PymtHouse's documented shapes: customers under the owner's id, their keys, the owner's wallet view, and later collecting money for `merchant`. Balances and metering are not part of it (H18), which keeps to the brief's rule against a separate ledger. Two things to settle with him first (Q49): which parts come over and in what order, and the licence, since PymtHouse's repository has none set and this repo is MIT, so nothing can be copied across until that is settled. |
 | H21 | An instance used by its own team and also sold to others. | It is `merchant`. It needs everything in that column, and the people who run it are users as well. |
-| H22 | An owner has their own app and sign-up and wants the instance to bill their users. | It is `merchant` with customers made by the backend, the fourth case in section 1, and it is what PymtHouse's `merchant` mode is. It needs a real way to collect money, which is still open (Q2), and a checkout link and invoices for each customer. So it is not built in this plan. The plan only avoids ruling it out: the mode does not decide where accounts are held, and Customers is offered in both modes. |
+| H22 | An owner has their own app and sign-up and wants the instance to bill their users. | It is `merchant` with customers made by the backend, use case 4 in section 1, and it is what PymtHouse's `merchant` mode is. It needs a real way to collect money, which is still open (Q2), and a checkout link and invoices for each customer. So it is not built in this plan, and until it is, `merchant` needs the app (H3). The plan only avoids ruling it out: the mode does not decide where accounts are held, and Customers is offered in both modes. |
 | H23 | Must every customer be given a budget? | No. An app with thousands of users will not fund each one before they do anything. By default a job run for a customer is paid from the instance key's own budget and recorded against the customer's id, so the owner sees what each one cost and nothing is set aside. A customer gets an allocation of their own only when the owner sets a limit for them. The instance keeps the customer's id beside the job in its own database until the engine records it (R10, open); that is a record of who a job was for, not a balance. |
 | H24 | A product's customers may have users of their own. | An optional `label` on any operation that runs a job: a short string of the caller's choosing, kept with the job, which Usage and Jobs can be filtered and summed by. A platform such as Frameworks can put its customer's id in the customer and that customer's own user in the label. No hierarchy is modelled. |
+| H25 | Someone reselling API access with no site of their own, whose customers sign in to a hosted developer console. | **Retired by the owner on 15 December 2026.** `docs/developer-only-instance.md` built it on 5 December, as an instance with the app off and sign-up open. No such customer could be named; anyone serious about reselling access has a site of their own, which is use case 2 or 4; and PymtHouse, whose business is people who build on this network, offers no hosted portal for it either. Retiring it is what lets the console be for the people who run the instance and no one else. An instance running that way today is not stopped: it carries on as it is, and `doctor` says the arrangement is retired and names the two ways on, turning the app on or closing sign-up. It is refused in a later release, once nobody is warned. Such a reseller can turn the app on, and their customers get Developers beside the studio. |
 
 ## 4. What setup asks
 
@@ -217,7 +224,7 @@ Choose 1 or 2:
   would otherwise choose the second.
 - The second says the instance does the pricing and collecting, which is what that owner does not want.
 - Choosing 1 sets sign-up to `invite` unless `--sign-up` says otherwise. Choosing 2 leaves sign-up as the
-  preset has it.
+  preset has it, and with the app off it is refused with a sentence that says the app is needed (H3).
 - Afterwards setup prints one line, for example "mode: owner. You pay for everything this instance runs.
   Change it in the admin under Settings."
 
@@ -233,18 +240,18 @@ Choose 1 or 2:
 | A person's money page | Budget | Plan and credits |
 | Sign-up | Closed or by invitation | Any |
 | The people pages | Team, and Customers once there is an instance key | Team and Customers |
-| Keys, Jobs, Overview | One page each, with a filter | The same with the app off; a person's own and the admin's with it on |
-| Costs | Folded into Usage, with the filter | A page under Admin |
+| Keys, Jobs, Costs, Overview | One page each, with a filter | A person's own, and the admin's |
 | Workspaces | Not served | Served |
-| Shells, app off | The console | The console |
-| Shells, app on | The console and the app | The app with Developers in it, and the admin |
-| The admin | A section of the console | A section of the console with the app off; a console of its own with it on |
+| The app | Optional, for the team's own use | Needed, until H22 |
+| Who signs in | The owner and people they invite | Customers to the app; those who run it to the admin |
+| Shells | The console, and the app if it is on | The app with Developers in it, and the admin |
+| The admin | A section of the console | A console of its own |
 | Instance keys | Yes | Yes |
 
-The console's sidebar is Home, Keys, Models, Playground, Examples, Usage and Jobs, and it ends with Admin
-for those who run the instance. On an `owner` instance with the app, the app's sidebar is Chat, Studio,
-Characters and Library, with a link to the console. On a `merchant` instance with the app, the app keeps
-Developers, as today, and the console is the admin alone.
+On an `owner` instance the console's sidebar is Home, Keys, Models, Playground, Examples, Usage and Jobs,
+and it ends with Admin for those who run the instance. With the app on, the app's sidebar there is Chat,
+Studio, Characters and Library, with a link to the console. On a `merchant` instance the app keeps
+Developers and the admin keeps its own sidebar, as today.
 
 ## 6. How it is built
 
@@ -275,14 +282,11 @@ API client behind it, called with the person's own builder key. If the engine's 
 builder key, the function is mocked in the engine's shape and the gap written up in
 `docs/engine-requests.md`.
 
-**The shells.** One function in `packages/config` answers, from the mode and the surfaces, where the
-developer pages and the admin are shown; the layouts ask it. The console's shell is the one an instance
-without the app already has (`docs/developer-only-instance.md`, slice 3). On an `owner` instance with the
-app, the app's navigation (`packages/user-app/src/shell/nav.ts`) loses Developers and gains a link to the
-console, and `/developers` is served in the console's shell and not the app's. On a `merchant` instance
-with the app nothing moves. A person's own Settings opens in the
-shell it was opened from. Wherever there is one console, the admin's layout mounts the console's shell, and shows the Admin
-section's pages as tabs on an `owner` instance and as a group in the sidebar on a `merchant` one. It keeps everything else it does: the role check, the new-phone notice
+**The shells.** A `merchant` instance keeps its shells as they are. On an `owner` instance the console's
+shell is the one an instance without the app already has (`docs/developer-only-instance.md`, slice 3).
+With the app on there, the app's navigation (`packages/user-app/src/shell/nav.ts`) loses Developers and
+gains a link to the console, and `/developers` is served in the console's shell and not the app's. The
+admin's layout mounts the console's shell and shows the Admin section's pages as tabs. It keeps everything else it does: the role check, the new-phone notice
 and a change waiting on a fresh sign-in. `packages/user-app` does not import `packages/operator-console`;
 the host tells the shell whether to show the entry.
 
@@ -325,10 +329,12 @@ Everything runs against mocks. Nothing here needs a paid job.
   everyone's data is refused for them by the API function, not only hidden.
 - A person's own jobs: only theirs are listed, with their own key.
 - `/operator` and anything under it is sent to the same page under `/admin`.
-- The shells, for each mode with the app on and off: where Developers is shown, where the admin is shown,
-  and that the Admin entry and the filters are given only to someone who runs the instance. A customer of
-  a `merchant` instance without the app is offered neither, and the admin's pages answer not found for
-  them.
+- The shells on an `owner` instance: the console's sidebar is the same with the app on and off; the app's
+  navigation has no Developers and has the link; the Admin entry is given only to someone who runs it. On a
+  `merchant` instance the app's navigation and the admin are as they are today.
+- The config: `merchant` with the app off is refused for a new instance; a config with no mode is `merchant`
+  with the app on and `owner` with it off; an instance with the app off and sign-up open still starts, and
+  `doctor` warns.
 - An instance key: it runs a job as its own account, it still works after the person who made it is
   suspended, and it is refused by the operations that need a person.
 - The provider interface's customers area, against the mock: making one twice under the same id makes one;
@@ -345,16 +351,16 @@ Everything runs against mocks. Nothing here needs a paid job.
 
 1. The name: "admin" in the interface, the CLI and the docs, and `/admin` with the old address sent to it
    (H14, H15). It stands alone and helps every instance.
-2. The config value, its rule, `setup` and its question, `doctor`, the Settings row and `get_instance`
-   (H1 to H3). Nothing else changes yet.
+2. The config value, its two refusals, `setup` and its question, `doctor` with the warning for a retired
+   arrangement, the Settings row and `get_instance` (H1 to H3, H25). Nothing else changes yet.
 3. Prices at cost: the markup, the pages not served, the figures dropped, and Budget (H4 to H6, H10).
 4. Funding in place of Grants, with the spend state (H7, H8).
 5. Team in place of Users and Team on an `owner` instance, and Users renamed Customers on a `merchant` one
    (H11).
 6. A person's own jobs, then the filter on Keys, Jobs, Usage and Home (H12).
-7. One console (H13): the Admin section in the console on an `owner` instance, and the console on its own
-   beside the app with the app's link to it. Then the same on a `merchant` instance without the app, with
-   Admin as a sidebar group. Phone width with each. A `merchant` instance with the app is not touched.
+7. On an `owner` instance: the Admin section in the console, and with the app on, the console on its own
+   beside the app with the app's link to it (H13). Phone width with both. A `merchant` instance's shells
+   are not touched.
 8. Instance keys (H16), once Q48 is answered.
 9. Customers in the provider interface, mocked in PymtHouse's shape, with the operations (H17, H18).
 10. The Customers page, running a job for a customer paid from the instance key's budget, and the label
@@ -374,6 +380,8 @@ built against the mock and do not wait for it.
 - It does not build the provider package of H20, or connect the hosted PymtHouse.
 - It keeps no balances outside the clearinghouse (H18).
 - It does not bill a customer made by a backend (H22). That waits on Q2.
+- It does not take the retired portal's code out (H25). It warns, and `docs/developer-only-instance.md`,
+  the README and the runbook are brought up to date in slice 2. Taking it out follows the later refusal.
 - It gives Customers only to those who run an instance. On a `merchant` instance that someone else hosts, a
   developer with an account there cannot yet keep customers of their own under it, as every account on a
   payment processor can. That is a later plan.
