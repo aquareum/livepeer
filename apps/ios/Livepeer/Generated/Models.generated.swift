@@ -1900,6 +1900,8 @@ struct ProviderFeatures: Codable, Sendable, Hashable {
     var creditPacks: Bool
     /// Top-ups of an amount the user chooses.
     var customTopUp: Bool
+    /// Cards kept for the person by the provider: listed, added on its hosted page, made the default, removed.
+    var paymentMethods: Bool
     var invoices: Bool
     var oidc: Bool
     /// Shared accounts with members and roles.
@@ -1914,6 +1916,7 @@ struct ProviderFeatures: Codable, Sendable, Hashable {
         case allowances
         case creditPacks = "credit_packs"
         case customTopUp = "custom_top_up"
+        case paymentMethods = "payment_methods"
         case invoices
         case oidc
         case workspaces

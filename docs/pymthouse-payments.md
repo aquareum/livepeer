@@ -7,11 +7,14 @@ replaces the earlier `feat/pymthouse-provider` branch, whose model PymtHouse no 
 
 PymtHouse fronts an M4 clearinghouse. Since PymtHouse #633 (docs/adr-owner-tenants.md in PymtHouse):
 
-- Each app owner has one M4 tenant per Stripe plane. Every person who signs in to the app is a PymtHouse end
-  user with an allocation in that tenant, under PymtHouse's own actor id (`eu_…`). PymtHouse allots it through
+- Each app owner has one M4 tenant per Stripe plane. Every user of the app is a PymtHouse end user with an
+  allocation in that tenant, under PymtHouse's own actor id (`eu_…`). PymtHouse allots it through
   the router (a builder-core work engine serving every owner's tenant) and registers it as the person's payment
   route.
-- An app's M2M client mints a **router token** for a person: `client_credentials` with
+- Signing in at PymtHouse doesn't make a person a user of the app. The app registers them with its M2M client:
+  `POST /api/v1/apps/{client_id}/users` with their id, which needs `users:write`. Registering someone again
+  changes nothing, and someone deactivated at PymtHouse stays deactivated.
+- An app's M2M client mints a **router token** for an active user of the app: `client_credentials` with
   `resource=<router audience>` and `external_user_id=<the person's id>`. It is an RFC 9068 access token of at
   most an hour, whose subject is the person's actor and whose `tenant_id` is the owner's tenant. The router
   takes it as the person's credential: jobs run with it are paid from their allocation, and `GET /v1/allowance`
@@ -49,8 +52,9 @@ interface EngineCredentials {
 - **Builder keys** (`batteries`): `prepare` makes the key (`builderKeyFor`), `tokenFor` reads the kept key
   (`keptBuilderKey`), `forget` revokes it. Development's `BUILDER_API_KEY` shortcut stays here.
 - **Router tokens** (`pymthouse`): `tokenFor` mints with the M2M client and keeps the token in memory until a
-  minute before it expires. `prepare` mints once, which also allots the person and registers their route at
-  PymtHouse. `forget` drops the cached token.
+  minute before it expires. `prepare` registers the person with PymtHouse, then mints once, which also allots
+  them and registers their route. If registering is refused it is logged and the token is still asked for, since
+  an earlier sign-in may have registered them. `forget` drops the cached token.
 - **None** (mock, or no engine): every answer is null.
 
 Callers stop carrying the key:
@@ -117,6 +121,11 @@ Configuration (`.env.example`):
 
 ## Limits
 
+- Only a sign-in registers a person, so someone holding a session from before this was built has to sign in
+  again before they can spend.
+- Each registered person takes a place under the app's user limit at PymtHouse. Where PymtHouse enforces the
+  limit, someone new who signs in once it is reached gets a session but no router token, so nothing paid runs
+  for them. The log says `this sign-in is not registered with PymtHouse` and why.
 - The app owner signing in to their own app is PymtHouse's owner, not an end user: their token spends the
   owner's allocation, and PymtHouse refuses them a merchant top-up. Test purchases with another account.
 - PymtHouse's displayed-balance conversion (markup and margin, its slice 5) isn't built, so the balance is the

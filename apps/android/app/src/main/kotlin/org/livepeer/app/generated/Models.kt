@@ -1640,6 +1640,8 @@ data class ProviderFeatures(
     @SerialName("credit_packs") val creditPacks: Boolean,
     /** Top-ups of an amount the user chooses. */
     @SerialName("custom_top_up") val customTopUp: Boolean,
+    /** Cards kept for the person by the provider: listed, added on its hosted page, made the default, removed. */
+    @SerialName("payment_methods") val paymentMethods: Boolean,
     @SerialName("invoices") val invoices: Boolean,
     @SerialName("oidc") val oidc: Boolean,
     /** Shared accounts with members and roles. */
