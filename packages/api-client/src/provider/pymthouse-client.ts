@@ -3,10 +3,11 @@
  * clearinghouse (`balance_authority=m4`) needs. Each authenticates as the app's machine-to-machine client
  * (HTTP Basic).
  *
+ * - **Registering** a person makes them a user of the app at PymtHouse, which signing in there does not.
  * - A **router token** is a person's credential at the router, the builder-core work engine that serves the
  *   app owner's M4 tenant: jobs sent with it are paid from the person's allocation there, and the router's
- *   allowance read answers that allocation. PymtHouse allots the person and registers their payment route the
- *   first time it mints one.
+ *   allowance read answers that allocation. PymtHouse mints one only for an active user of the app, and allots
+ *   them and registers their payment route the first time.
  * - A **top-up checkout** is a Stripe Checkout for a person's prepaid credit. Once it is paid, PymtHouse funds
  *   the owner's grant and the person's allocation, whether or not this app is running.
  *
@@ -61,6 +62,11 @@ export interface PymthousePaymentMethod {
 }
 
 export interface PymthouseClient {
+  /**
+   * Makes a person a user of the app, by their id at this app. Doing it again changes nothing: someone the app's
+   * owner deactivated at PymtHouse stays deactivated.
+   */
+  registerPerson(externalUserId: string): Promise<void>;
   /** A router token for one person, named by their id at this app (`external_user_id`). */
   mintRouterToken(externalUserId: string): Promise<RouterToken>;
   /** A Stripe Checkout for a person's top-up. `amountUsd` is dollars with at most two decimals. */
@@ -80,9 +86,10 @@ const TIMEOUT_MS = 10_000;
 
 /** PymtHouse's refusal, in words that hold no credential. A 404 from the Builder API also means a credential that isn't this app's. */
 async function refusal(response: Response, what: string): Promise<PymthouseError> {
-  const answer = (await response.json().catch(() => ({}))) as { error?: unknown; code?: unknown; error_description?: unknown };
+  const answer = (await response.json().catch(() => ({}))) as { error?: unknown; code?: unknown; error_description?: unknown; detail?: unknown };
   const code = typeof answer.code === "string" ? answer.code : typeof answer.error === "string" && typeof answer.error_description === "string" ? answer.error : null;
-  const said = typeof answer.error_description === "string" ? answer.error_description : typeof answer.error === "string" ? answer.error : `HTTP ${response.status}`;
+  // OAuth's shape, problem details (RFC 9457), or the Builder API's plain `error`.
+  const said = [answer.error_description, answer.detail, answer.error].find((words) => typeof words === "string") ?? `HTTP ${response.status}`;
   const detail = response.status === 404 ? "the app or its M2M credential was not recognised" : said;
   return new PymthouseError(response.status, code, `PymtHouse refused ${what}: ${detail}`);
 }
@@ -106,6 +113,10 @@ export function createPymthouseClient(config: PymthouseConfig): PymthouseClient 
   };
 
   return {
+    async registerPerson(externalUserId) {
+      await call("POST", `${app}/users`, "to register a person", { externalUserId });
+    },
+
     async mintRouterToken(externalUserId) {
       const form = new URLSearchParams({ grant_type: "client_credentials", resource: config.routerAudience, external_user_id: externalUserId });
       const response = await fetch(new URL("/api/v1/oidc/token", config.url), {
