@@ -1,20 +1,6 @@
-import { DevelopersLayout } from "@livepeer/user-app";
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { ApiModel, modelNameFrom } from "@/components/api-view";
-import { instance } from "@/lib/instance";
-
-type Props = { params: Promise<{ app: string[] }> };
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return { title: modelNameFrom((await params).app) };
-}
-
-export default async function ModelPage({ params }: Props) {
-  const { surfaces } = await instance();
-  return (
-    <DevelopersLayout current="/models" surfaces={surfaces}>
-      <ApiModel app={(await params).app} />
-    </DevelopersLayout>
-  );
+/** A model's own page is now the playground, opened on it. */
+export default async function ModelPage({ params }: { params: Promise<{ app: string[] }> }) {
+  redirect(`/developers/playground?model=${(await params).app.join("/")}`);
 }

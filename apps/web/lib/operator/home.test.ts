@@ -2,7 +2,7 @@ import type { InstanceConfig } from "@livepeer/config";
 import { spendStanding, type OwnJob } from "@livepeer/api-client";
 import { describe, expect, it, vi } from "vitest";
 
-import { currentTab, isCurrent } from "../../../../packages/operator-console/src/shell/admin-nav";
+import { isCurrent } from "../../../../packages/operator-console/src/shell/admin-nav";
 
 vi.mock("server-only", () => ({}));
 
@@ -43,11 +43,5 @@ describe("where the admin's navigation says you are", () => {
     expect(isCurrent("/admin/jobs", { page: "home", href: "/admin" })).toBe(false);
     expect(isCurrent("/admin", { page: "home", href: "/admin" })).toBe(true);
     expect(isCurrent("/admin/team/usr_1", { page: "team", href: "/admin/team" })).toBe(true);
-  });
-
-  it("is on the tab with the longest address that fits", () => {
-    const tabs = [{ href: "/admin/api", label: "Overview" }, { href: "/admin/api/playground", label: "Playground" }];
-    expect(currentTab("/admin/api/playground/x", tabs)).toBe("/admin/api/playground");
-    expect(currentTab("/admin/api", tabs)).toBe("/admin/api");
   });
 });

@@ -1,6 +1,6 @@
 import { ACCOUNT_COSTS_MAX, costFigures, costsByAccount, costsByApp, type CostsMarkup, type OperatorClient } from "@livepeer/api-client";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
-import { ConsolePage, CostsTable, CostsTableLoading, CostsView, ScopeFilter, label, scopeFrom, type CostsBy } from "@livepeer/operator-console";
+import { ConsolePage, CostsTable, CostsTableLoading, CostsView, label, type CostsBy } from "@livepeer/operator-console";
 import { UsageSettings } from "@livepeer/user-app";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -12,14 +12,14 @@ import { instance } from "@/lib/instance";
 import { operatorApi, pricing } from "@/lib/operator/client";
 import { costAccounts } from "@/lib/operator/cost-accounts";
 import { actorNames } from "@/lib/operator/names";
-import { adminViewer, scopeFor } from "@/lib/operator/standing";
+import { adminViewer } from "@/lib/operator/standing";
 import { namesOf } from "@/lib/operator/users";
 
 export const metadata: Metadata = { title: "Costs" };
 
 const DAYS = 30;
 
-const jobsOf = (id: string) => `${ADMIN_PATHS.jobs}?whose=everyone&q=${encodeURIComponent(id)}`;
+const jobsOf = (id: string) => `${ADMIN_PATHS.jobs}?q=${encodeURIComponent(id)}`;
 
 /** Costs by account. Each account is a read of its own, so the rest of the page doesn't wait for them. */
 async function AccountCosts({ client, by, teamOnly, markup }: { client: OperatorClient; by: "customer" | "team"; teamOnly: boolean; markup: CostsMarkup | null }) {
@@ -36,15 +36,13 @@ async function AccountCosts({ client, by, teamOnly, markup }: { client: Operator
   return <CostsTable by={by} rows={rows} selling={markup !== null} jobsOf={jobsOf} note={note || undefined} Link={ConsoleLink} />;
 }
 
-export default async function CostsPage({ searchParams }: { searchParams: Promise<{ whose?: string | string[]; by?: string | string[] }> }) {
-  const { whose, by: asked } = await searchParams;
-  const { role } = await adminViewer();
-  const scope = scopeFor(scopeFrom(whose), role);
-  const filter = role ? <ScopeFilter scope={scope} href={ADMIN_PATHS.costs} Link={ConsoleLink} /> : null;
-  if (scope === "mine") {
+export default async function CostsPage({ searchParams }: { searchParams: Promise<{ by?: string | string[] }> }) {
+  const { by: asked } = await searchParams;
+  // Someone who doesn't run the instance sees their own.
+  if (!(await adminViewer()).role) {
     const usage = await (await api()).getUsage();
     return (
-      <ConsolePage title="Costs" description="What you've run, and what it cost." actions={filter} sources={[{ name: "getUsage", source: usage.source }]}>
+      <ConsolePage title="Costs" description="What you've run, and what it cost." sources={[{ name: "getUsage", source: usage.source }]}>
         <UsageSettings summary={usage.data.summary} entries={usage.data.entries} workspace={null} byMember={null} />
       </ConsolePage>
     );
@@ -55,15 +53,13 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
   const offered: CostsBy[] = ["model", ...(!teamOnly || client.provider.features.customers ? ["customer" as const] : []), ...(teamOnly ? ["team" as const] : [])];
   const by = offered.find((view) => view === asked) ?? "model";
   const [summary, markup] = await Promise.all([client.getCostSummary(DAYS), modeOf(config) === "merchant" ? pricing() : null]);
-  const everyone = `${ADMIN_PATHS.costs}?whose=everyone`;
   return (
     <CostsView
       summary={summary.data}
       totals={costFigures(summary.data.by_app, markup)}
       days={DAYS}
       by={by}
-      views={offered.map((view) => ({ by: view, href: view === "model" ? everyone : `${everyone}&by=${view}` }))}
-      filter={filter}
+      views={offered.map((view) => ({ by: view, href: view === "model" ? ADMIN_PATHS.costs : `${ADMIN_PATHS.costs}?by=${view}` }))}
       Link={ConsoleLink}
       sources={[
         { name: "getCostSummary", source: summary.source },

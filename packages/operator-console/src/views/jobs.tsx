@@ -39,8 +39,6 @@ export interface JobsViewProps {
   retry: (id: string) => Promise<EngineJob | null>;
   /** The status to open on, when a link from another view asked for one. Anything that isn't a filter is ignored. */
   status?: string | undefined;
-  /** "Mine / Everyone", beside the title. */
-  filter?: ReactNode;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
@@ -73,7 +71,7 @@ function Fee({ id, costs }: { id: string; costs: JobsViewProps["costs"] }) {
   return fee(use(costs)[id]);
 }
 
-export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, accounts, readDetail, cancel, retry, status, filter: whose, Link, sources }: JobsViewProps) {
+export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, accounts, readDetail, cancel, retry, status, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
   /** Jobs changed from here since the list was read, by id. */
   const [changed, setChanged] = useState<Record<string, EngineJob>>({});
@@ -137,7 +135,7 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
   };
 
   return (
-    <ConsolePage title="Jobs" description="Every job, newest first, with the attempts the engine made and why a job failed." sources={sources} actions={whose} note="What was asked for and what was made are never shown here. Live sessions and retry are not served by the engine yet: sessions aren't listed, and Retry is simulated.">
+    <ConsolePage title="Jobs" description="Every job, newest first, with the attempts the engine made and why a job failed." sources={sources} note="What was asked for and what was made are never shown here. Live sessions and retry are not served by the engine yet: sessions aren't listed, and Retry is simulated.">
       <SearchField label="Search jobs" search={search} placeholder="Search by person, model or job id" searching={searching} onSearch={onSearch} />
       <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
         {FILTERS.map((value) => (

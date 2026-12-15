@@ -1,119 +1,195 @@
 "use client";
 
-import type { LiveSession, VideoAnalysis } from "@livepeer/api-client/types";
-import { Button, Card, Field, Input, Segmented } from "@livepeer/ui";
-import { Play, Square } from "lucide-react";
-import { useState } from "react";
+import type { CapabilityRun, Generation, Quote } from "@livepeer/api-client/types";
+import { Button, Card, EmptyState, Segmented, Textarea, VideoPlayer } from "@livepeer/ui";
+import { Blocks, Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
+import { MockArtwork } from "../media/mock-artwork";
+import { useLink } from "../shell/link";
+import { useMoney } from "../shell/money";
 import { CodeBlock } from "./code-block";
+import { callFor, priceWords, type PlaygroundModel } from "./playground-model";
+import { CallCode } from "./use-a-key";
 
 export interface PlaygroundProps {
+  models: PlaygroundModel[];
+  /** The one to open on, by its app. The first when it isn't one that can be run here. */
+  initial: string | null;
   origin: string;
-  analyse: (input: { source: string; question: string }) => Promise<VideoAnalysis>;
-  startSession: (prompt: string) => Promise<LiveSession>;
-  stopSession: (id: string) => Promise<LiveSession | null>;
+  /** Whether the instance serves its REST API. Without it there is no code to copy. */
+  api: boolean;
+  run: (app: string, request: Record<string, unknown>) => Promise<{ run: CapabilityRun } | { refused: string }>;
+  make: (app: string, kind: "image" | "video", request: Record<string, unknown>) => Promise<{ generation: Generation } | { refused: string }>;
+  /** What a picture or a video would cost as it is asked for. Null when nobody is saying. */
+  quote: (app: string, kind: "image" | "video", request: Record<string, unknown>) => Promise<Quote | null>;
+  getGeneration: (id: string) => Promise<Generation | null>;
+  /** Where the reader's jobs are listed. */
+  jobs: { href: string; label: string };
+  /** For a visitor, who signs in to run anything. */
+  signInHref: string | null;
 }
 
-type Mode = "understand" | "realtime";
-type Language = "curl" | "typescript" | "python";
+type Answer = { run: CapabilityRun } | { generation: Generation; ms: number };
 
-const LANGUAGES = [
-  { value: "curl", label: "cURL" },
-  { value: "typescript", label: "TypeScript" },
-  { value: "python", label: "Python" },
-] as const;
+const POLL_MS = 1500;
+/** How long typing has to stop before the price of what was typed is asked for. */
+const QUOTE_AFTER_MS = 400;
+const asText = (request: Record<string, unknown>) => JSON.stringify(request, null, 2);
 
-function code(language: Language, origin: string, path: string, body: unknown): string {
-  const json = JSON.stringify(body, null, 2);
-  if (language === "curl") {
-    return `curl ${origin}${path} \\\n  -H "Authorization: Bearer $API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(body)}'`;
+/** The request as written, or null when it isn't a JSON object. */
+function parse(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
   }
-  if (language === "typescript") {
-    return `const response = await fetch("${origin}${path}", {\n  method: "POST",\n  headers: {\n    Authorization: \`Bearer \${process.env.API_KEY}\`,\n    "Content-Type": "application/json",\n  },\n  body: JSON.stringify(${json.replace(/\n/g, "\n  ")}),\n});\nconst result = await response.json();`;
-  }
-  return `import os, requests\n\nresponse = requests.post(\n    "${origin}${path}",\n    headers={"Authorization": f"Bearer {os.environ['API_KEY']}"},\n    json=${json.replace(/\n/g, "\n    ")},\n)\nresult = response.json()`;
 }
 
-/** Try video understanding and real-time sessions, see the exact request and response, copy working code. */
-export function Playground({ origin, analyse, startSession, stopSession }: PlaygroundProps) {
-  const [mode, setMode] = useState<Mode>("understand");
-  const [language, setLanguage] = useState<Language>("curl");
-  const [source, setSource] = useState("https://example.com/harbour.mp4");
-  const [question, setQuestion] = useState("Summarise this video and list the key moments with timestamps.");
-  const [prompt, setPrompt] = useState("Hand-painted gouache, warm palette, visible brushwork");
-  const [response, setResponse] = useState<unknown>(null);
-  const [session, setSession] = useState<LiveSession | null>(null);
-  const [busy, setBusy] = useState(false);
+/**
+ * Run any model or service that answers a single request, for real, and copy the code that does the same. The
+ * network doesn't say what each one takes (engine request R1), so the request is JSON.
+ */
+export function Playground({ models, initial, origin, api, run, make, quote, getGeneration, jobs, signInHref }: PlaygroundProps) {
+  const Link = useLink();
+  const money = useMoney();
+  const [model, setModel] = useState(() => models.find(({ app }) => app === initial) ?? models[0]);
+  const [text, setText] = useState(() => (model ? asText(model.request) : ""));
+  const [pane, setPane] = useState<"result" | "code">("result");
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Leaving the page, or asking for something else, stops this page following what it asked for before.
+  const asked = useRef(0);
+  useEffect(() => () => void (asked.current += 1), []);
 
-  const understand = mode === "understand";
-  const path = understand ? "/api/v1/understand" : "/api/v1/sessions";
-  const body = understand ? { app: "video-understanding", source, question } : { app: "live-video-to-video", input: { prompt }, record: false };
+  // A picture or a video costs by what is asked for, such as its length, so its price follows the request.
+  const [quoted, setQuoted] = useState<{ for: string; quote: Quote | null } | null>(null);
+  const asking = model ? `${model.app}\n${text}` : "";
+  useEffect(() => {
+    const request = parse(text);
+    if (!model?.makes || !request) return;
+    const { app, makes } = model;
+    let stale = false;
+    const timer = setTimeout(() => {
+      quote(app, makes, request).catch(() => null).then((answer) => !stale && setQuoted({ for: asking, quote: answer }));
+    }, QUOTE_AFTER_MS);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [model, text, asking, quote]);
 
-  const run = async () => {
-    setBusy(true);
+  if (!model) return <EmptyState icon={Blocks} title="Nothing to run right now" body="No model or service that answers a single request is being offered. Try again later." />;
+  const request = parse(text);
+
+  const answered = quoted?.for === asking ? quoted.quote : null;
+  const price = model.makes === null || (quoted?.for === asking && !answered) ? priceWords(model.price, money) : answered ? `${answered.approximate ? "About " : ""}${money.amount(answered.credits)} a run` : null;
+
+  const choose = (app: string) => {
+    const next = models.find((entry) => entry.app === app);
+    if (!next) return;
+    asked.current += 1;
+    // What was asked for is carried over where both take a prompt.
+    const prompt = request?.prompt;
+    setModel(next);
+    setText(asText("prompt" in next.request && typeof prompt === "string" ? { ...next.request, prompt } : next.request));
+    setAnswer(null);
     setError(null);
+    setRunning(false);
+  };
+
+  const submit = async () => {
+    if (!request) return setError("The request has to be a JSON object.");
+    const turn = (asked.current += 1);
+    const current = () => asked.current === turn;
+    const started = Date.now();
+    setPane("result");
+    setAnswer(null);
+    setError(null);
+    setRunning(true);
     try {
-      if (understand) setResponse(await analyse({ source, question }));
-      else if (session) {
-        setResponse(await stopSession(session.id));
-        setSession(null);
+      if (model.makes === null) {
+        const outcome = await run(model.app, request);
+        if (!current()) return;
+        if ("refused" in outcome) setError(outcome.refused);
+        else setAnswer(outcome);
       } else {
-        const started = await startSession(prompt);
-        setSession(started);
-        setResponse(started);
+        const outcome = await make(model.app, model.makes, request);
+        if (!current()) return;
+        if ("refused" in outcome) return setError(outcome.refused);
+        let { generation } = outcome;
+        while (generation.state === "queued" || generation.state === "running") {
+          await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+          if (!current()) return;
+          generation = (await getGeneration(generation.id)) ?? generation;
+          if (!current()) return;
+        }
+        if (generation.state === "failed") setError(generation.failure?.message ?? "It wasn't made.");
+        else setAnswer({ generation, ms: Date.now() - started });
       }
     } catch {
-      setError("The request didn't complete. Nothing was charged.");
+      if (current()) setError("No answer came back. If it started, it's in your jobs with what it cost.");
     } finally {
-      setBusy(false);
+      if (current()) setRunning(false);
     }
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card className="flex flex-col gap-4 p-5">
-        <Segmented
-          label="Playground mode"
-          size="sm"
-          options={[{ value: "understand", label: "Understand a video" }, { value: "realtime", label: "Real-time session" }]}
-          value={mode}
-          onValueChange={(next) => { setMode(next); setResponse(null); setError(null); }}
-          className="self-start"
-        />
-        {understand ? (
-          <>
-            <Field label="Video" hint="A URL, or the id of something in your library.">
-              <Input value={source} onChange={(event) => setSource(event.target.value)} className="font-mono" />
-            </Field>
-            <Field label="Question">
-              <Input value={question} onChange={(event) => setQuestion(event.target.value)} />
-            </Field>
-          </>
-        ) : (
-          <Field label="Prompt" hint="A session stays open and is billed by the second until you close it.">
-            <Input value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={session !== null} />
-          </Field>
-        )}
+    <div className="grid items-start gap-6 lg:grid-cols-2">
+      <Card className="flex min-w-0 flex-col gap-4 p-5">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="playground-model" className="text-caption font-medium">Model or service</label>
+          <select id="playground-model" value={model.app} onChange={(event) => choose(event.target.value)} className="h-10 w-full rounded-field border border-input bg-transparent px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {models.map(({ app, name }) => <option key={app} value={app}>{name}</option>)}
+          </select>
+          <p className="truncate font-mono text-[11px] text-subtle-foreground">{model.app}</p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="playground-request" className="text-caption font-medium">Request</label>
+          <Textarea id="playground-request" rows={9} value={text} onChange={(event) => setText(event.target.value)} spellCheck={false} className="font-mono text-[12.5px] leading-5" />
+          {model.makes ? null : <p className="text-caption text-subtle-foreground">Sent as you write it. The network doesn’t say what each model takes, so this one may need other fields.</p>}
+        </div>
         {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-        <Button variant="primary" className="self-start" disabled={busy} onClick={run}>
-          {session && !understand ? <Square /> : <Play />}
-          {busy ? "Working…" : understand ? "Run analysis" : session ? "Close session" : "Open session"}
-        </Button>
-        <p className="text-caption text-subtle-foreground">
-          Responses here are simulated: the engine doesn't serve sessions or video understanding yet. The request shape is the one the API will accept.
-        </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {signInHref ? <Button asChild variant="primary"><a href={signInHref}>Sign in to run it</a></Button> : <Button variant="primary" disabled={running} onClick={() => void submit()}><Play />{running ? "Running…" : "Run"}</Button>}
+          <p className="text-caption text-muted-foreground">{price === null ? "Checking the price…" : `${price}${(answered ?? model.price) && !signInHref && money.ownerPays ? ", from your budget" : ""}`}</p>
+        </div>
       </Card>
 
-      <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <p className="text-caption font-medium">Request</p>
-          <Segmented label="Code language" size="sm" options={LANGUAGES} value={language} onValueChange={setLanguage} />
-        </div>
-        <CodeBlock code={code(language, origin, path, body)} />
-        <p className="text-caption font-medium">Response</p>
-        <CodeBlock code={response ? JSON.stringify(response, null, 2) : "// Run it to see the response"} />
+      <div className="min-w-0">
+        {api ? <Segmented label="Show" size="sm" options={[{ value: "result", label: "Result" }, { value: "code", label: "Code" }]} value={pane} onValueChange={setPane} className="mb-3" /> : null}
+        {api && pane === "code" ? (
+          request ? <CallCode call={callFor(model, request)} origin={origin} /> : <p className="text-body text-muted-foreground">Write the request as a JSON object to see the code for it.</p>
+        ) : answer ? (
+          <Result answer={answer} cost={money.amount} jobs={<Link href={jobs.href} className="text-foreground underline underline-offset-2">{jobs.label}</Link>} />
+        ) : (
+          <div role="status" className={`flex min-h-[240px] items-center justify-center rounded-media border border-hairline bg-muted px-6 text-center text-body text-muted-foreground ${running ? "animate-pulse" : ""}`}>{running ? (model.makes === "video" ? "Making it. A video can take a few minutes." : "Waiting for the answer…") : "What comes back appears here."}</div>
+        )}
       </div>
     </div>
   );
+}
+
+function Result({ answer, cost, jobs }: { answer: Answer; cost: (credits: number) => string; jobs: React.ReactNode }) {
+  const { credits_charged: credits, credits_final: final } = "run" in answer ? answer.run : answer.generation;
+  const ms = "run" in answer ? answer.run.elapsed_ms : answer.ms;
+  return (
+    <>
+      {"run" in answer ? <CodeBlock code={JSON.stringify(answer.run.response, null, 2)} /> : <Made generation={answer.generation} />}
+      <p className="mt-3 flex flex-wrap items-center justify-between gap-x-4 text-caption text-muted-foreground">
+        <span>{"run" in answer && answer.run.status >= 400 ? `Refused with status ${answer.run.status} · ` : ""}{(ms / 1000).toFixed(1)} s · {final ? cost(credits) : "cost not settled yet"}</span>
+        {jobs}
+      </p>
+    </>
+  );
+}
+
+function Made({ generation: { image, video, artwork, request } }: { generation: Generation }) {
+  const shape = request.aspect === "9:16" ? "mx-auto aspect-[9/16] max-h-[520px]" : request.aspect === "1:1" ? "aspect-square max-h-[520px]" : "aspect-video";
+  if (video) return <VideoPlayer src={video} className={`${shape} w-full overflow-hidden rounded-media`} />;
+  // eslint-disable-next-line @next/next/no-img-element -- the instance's own file, at the size it was made
+  if (image) return <img src={image} alt={request.prompt} className="max-h-[520px] w-full rounded-media object-contain" />;
+  return <div className={`relative overflow-hidden rounded-media ${shape}`}><MockArtwork artwork={artwork} className="absolute inset-0 size-full" /></div>;
 }

@@ -15,9 +15,9 @@ export const ADMIN_PATHS: Record<AdminPage, string> = {
   compute: "/admin/compute",
   settings: "/admin/settings",
   team: "/admin/team",
-  keys: "/admin/keys",
   system: "/admin/system",
   api: "/admin/api",
+  playground: "/admin/playground",
 };
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -42,10 +42,13 @@ export function mayOpenAdmin(pathname: string, config: InstanceConfig, runsInsta
 export const apiViewInAdminOnly = adminOpenToAll;
 
 /** The operator console's pages whose names changed. The rest are where they were, under the admin's address. */
-const RENAMED: Readonly<Record<string, string>> = { users: "customers", capabilities: "models", grants: "funding" };
+const RENAMED: Readonly<Record<string, string>> = { users: "customers", capabilities: "models", grants: "funding", keys: "api" };
 
-/** The developer pages that the admin has pages of its own for. The rest are tabs of its API page. */
-const DEVELOPER_PAGES: Readonly<Record<string, string>> = { keys: ADMIN_PATHS.keys, models: ADMIN_PATHS.models };
+/** The developer pages that the admin has pages of its own for. The rest are its API page, where keys are. */
+const DEVELOPER_PAGES: Readonly<Record<string, string>> = { models: ADMIN_PATHS.models, playground: ADMIN_PATHS.playground };
+
+/** Developer pages that are now part of the first one, which has the keys and how to use one. */
+const MERGED: ReadonlyArray<string> = ["/developers/keys", "/developers/examples"];
 
 /** Where a page that has moved is now, or null for one that hasn't. Any search after it is the caller's to keep. */
 export function movedTo(pathname: string, config: InstanceConfig): string | null {
@@ -53,14 +56,16 @@ export function movedTo(pathname: string, config: InstanceConfig): string | null
     const [, , page = "", ...rest] = pathname.split("/");
     return page ? ["/admin", RENAMED[page] ?? page, ...rest].join("/") : ADMIN_PATHS.home;
   }
-  if (!apiViewInAdminOnly(config)) return null;
   const { api, mcp } = config.surfaces;
+  // With nothing to call there is no API page, and the engine's keys are on System.
+  if (pathname === "/admin/keys" && config.surfaces.console) return api || mcp ? ADMIN_PATHS.api : ADMIN_PATHS.system;
+  if (!apiViewInAdminOnly(config)) return MERGED.includes(pathname) && (api || mcp) ? "/developers" : null;
   if (under(pathname, "/developers")) {
     if (!api && !mcp) return null;
     const [, , page = "", ...rest] = pathname.split("/");
-    return DEVELOPER_PAGES[page] ? [DEVELOPER_PAGES[page], ...rest].join("/") : `${ADMIN_PATHS.api}${pathname.slice("/developers".length)}`;
+    return DEVELOPER_PAGES[page] ? [DEVELOPER_PAGES[page], ...rest].join("/") : ADMIN_PATHS.api;
   }
-  // A person's own usage is the admin's Costs page, which opens on theirs.
+  // A person's own usage is the admin's Costs page, which shows them theirs.
   if (pathname === "/settings/usage" && (config.surfaces.app || api || mcp)) return ADMIN_PATHS.costs;
   return null;
 }

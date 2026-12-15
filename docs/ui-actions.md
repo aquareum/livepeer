@@ -56,7 +56,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Library | Delete | `deleteMedia` | Built (slice 4) |
 | Library | Open in studio | Navigation with the item's prompt | Built (slice 4) |
 | Library | Ask about it | `createConversation` with the item in `attachment_ids` | Built (slice 4) |
-| Library | Convert or export | Opens the capability's run screen → `runCapability` | Not on phones: it opens the API pages, which stay on the web |
+| Library | Convert or export | Opens the playground on it → `runCapability` | Not on phones: it opens the API pages, which stay on the web |
 | Characters | List mine and shared, search | `listCharacters` (shared ones open to guests; nothing for adults only, taken down or blocked) | Built (slice 5) |
 | Characters | Open one | `getCharacter` | Built (slice 5) |
 | Characters | Create | `createCharacter` | Built (slice 5); always private-or-shared, never for adults only, on phones |
@@ -68,7 +68,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Characters | Report a shared character, with a reason | `report_character` (instance-owned, `apps/web/lib/moderation`); on the web `reportCharacterAction` | Built (slice 5) |
 | Characters | Block a shared character and its author | `block_character` (instance-owned); on the web `blockCharacterAction` | Built (slice 5) |
 | Developers | List capabilities | `listOfferings` | Not on mobile |
-| Developers | Run a capability (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
+| API · Playground | Run any other model or service (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
 | Developers | List, create, revoke keys. A new key is shown once. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
 | Settings | Change a preference, confirm age, switch adult content | `updatePreferences` | Built (slice 6): shape, length and asking before spending. A setting that doesn't exist or a value one can't take is refused (`invalid_preference`, `docs/preferences.md`). Adult content is shown, never switched: the API refuses it from a device session (`web_only`) |
 | Settings | See plan, packs and balance | `getAccount`, `getCreditBalance` | Built (slice 6): balance and plan only; packs aren't shown, since nothing is bought on phones (plan §11, option A) |
@@ -112,10 +112,10 @@ in `apps/web/lib/public-api/operations.ts`.
 | Studio Live | Watch stream health | `getLiveHealth` | Planned, after live sessions |
 | Studio Live | End the stream | `stopLiveSession` (a recorded session is saved to the library) | Planned, after live sessions |
 | Characters | Call, end call | `startCall`, `endCall` | Planned, after live sessions |
-| Developers | Run a video analysis in the playground | `analyseVideo` | Not on mobile |
-| Developers | Open and close a session in the playground | `startLiveSession`, `stopLiveSession` | Not on mobile |
-| Developers | Browse example apps | `listExampleApps` | Not on mobile |
-| Developers | With no user app: see the credit balance on Overview, with a link to Usage | `getCreditBalance` | Not on mobile |
+| API · Playground | See what a picture or a video costs before it is run | `quoteGeneration` (`quoteInPlaygroundAction`) | Not on mobile |
+| API · Playground | Make a picture or a video, and follow it until it is made | `createGeneration`, `getGeneration` (`makeInPlaygroundAction`) | Not on mobile |
+| API | See your keys, or the team's with a role, and copy a call that works | `listApiKeys`, `listPeopleApiKeys`, `listOfferings` | Not on mobile |
+| Developers | With no user app: see the credit balance on the first page, with a link to Usage | `getCreditBalance` | Not on mobile |
 | Operator · Overview | See users, jobs, revenue, cost, margin, engine status | `getOverview`, `getEngineHealth`, `listJobs` | iOS and Android: Status reads `operator_status` (plan §18.8). iOS and Android stage 2: More ▸ Revenue and margin reads `operator_overview` (today, and a bar a day), and More ▸ System reads `operator_health`. |
 | Operator · Users | List users with email, budget, spent, remaining, plan | `provider.identity.listUsers`, `listActors`, `provider.budgets.getAllocation`, `provider.plans.getUserPlan` | iOS and Android: Users, searched on the instance by name or id (`operator_list_users` with `query`): name, standing, last seen, ids. Email, budget and plan aren't in that answer and aren't shown. |
 | Operator · Users | Search as you type by any part of a name or email, or by an id (`?q=`) | `peopleDirectory().list({ search })` and `.get(id)` where sign-in is Keycloak, else the list read above, matched by name, email and id | iOS and Android: the search field on Users (`operator_list_users` with `query`), which now matches names and emails from sign-in too |
@@ -172,9 +172,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Settings | Name, domain, logo and symbol (upload, replace, remove; previewed in both themes; checked and cleaned on save by `lib/operator/logo.ts`), colours, sign-up, privacy, surfaces (app, API, MCP, the user app on phones, the console on phones, reviewed before any is switched off; the console is shown on and disabled), content policy | Writes the instance config (`@livepeer/config` `validateConfig`) | Not on mobile |
 | Operator · Reports | List reports of shared characters, open first | `operator_list_reports` (`moderation().reports()`) | Not on mobile |
 | Operator · Reports | Keep a character up, or take it down for everyone | `operator_resolve_report` (`moderation().resolve()`) | Not on mobile |
-| Operator · Keys | List, issue, revoke engine keys | `listAccessKeys`, `issueAccessKey`, `revokeAccessKey` | Not on mobile |
-| Operator · Keys | See the API keys people made on the API page, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
-| Operator · Keys, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Operator · System | List, issue, revoke engine keys | `listAccessKeys`, `issueAccessKey`, `revokeAccessKey` | Not on mobile |
+| Admin · API | See the API keys people made, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
+| Admin · API, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Operator · System | Health, jobs waiting, generations waiting to be collected and lost, storage used, versions, doctor, data sources | `getEngineHealth`, `getGenerationTally`, doctor checks | iOS and Android stage 2: More ▸ System reads `operator_health` (ready, discovery, cost sync, version, jobs waiting). The doctor's checks and the data sources stay on the web: the checks name settings, and nothing a phone is sent may name one |
 | Shell (mobile) | Learn the instance's name, marks, theme, surfaces, sign-in methods and content settings | `get_instance` (the instance config; no engine call) | Built (iOS sample) |
 | Chat (mobile) | Name the capability behind each of the agent's steps | `list_capability_labels` (`listOfferings`, runner models, `capability-menu.ts`) | Built (iOS sample) |
@@ -208,7 +208,6 @@ in `apps/web/lib/public-api/operations.ts`.
 | Screen | Action | API function | Mobile |
 |--------|--------|--------------|--------|
 | Admin · Jobs, Home | See your own jobs | `listJobs` (`list_jobs`) | Operation generated, no screen yet |
-| Admin · Costs, Jobs, Keys | Switch between Mine and Everyone | none: a link; `scopeFor` (`apps/web/lib/operator/standing.ts`) refuses Everyone without a role | Not on mobile |
 | Admin · Customers | Add a customer under your own id | `createCustomer` → `provider.customers.upsert` | Not on mobile |
 | Admin · Customer | Make inactive or active again | `setCustomerStatus` → `provider.customers` | Not on mobile |
 | Admin · Customer | Set or remove a limit | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |

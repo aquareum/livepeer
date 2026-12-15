@@ -1,12 +1,6 @@
 import { cn } from "@livepeer/ui";
 import type { ComponentType, ReactNode } from "react";
 
-/** Whose a page shows. Only someone who runs the instance may ask for everyone's. */
-export type Scope = "mine" | "everyone";
-
-/** The search a page reads its scope from. Anything else is the page's own default. */
-export const scopeFrom = (value: string | string[] | undefined): Scope | null => (value === "mine" || value === "everyone" ? value : null);
-
 type SwitchLink = ComponentType<{ href: string; className?: string; children: ReactNode; "aria-current"?: "page" | undefined }>;
 
 /** A choice of views, as links, so each can be kept and come back to. */
@@ -24,20 +18,5 @@ export function LinkSwitch<T extends string>({ name, value, options, Link }: { n
         </Link>
       ))}
     </nav>
-  );
-}
-
-/** "Mine / Everyone". */
-export function ScopeFilter({ scope, href, Link }: { scope: Scope; href: string; Link: SwitchLink }) {
-  return (
-    <LinkSwitch
-      name="Whose"
-      value={scope}
-      options={[
-        { value: "mine", label: "Mine", href: `${href}?whose=mine` },
-        { value: "everyone", label: "Everyone", href: `${href}?whose=everyone` },
-      ]}
-      Link={Link}
-    />
   );
 }

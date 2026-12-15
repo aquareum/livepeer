@@ -9,6 +9,7 @@
     "./provider": "./src/provider/types.ts",
     "./workspaces": "./src/workspaces.ts",
     "./characters": "./src/characters.ts",
+    "./generation-request": "./src/generation/request.ts",
     "./preferences": "./src/preferences.ts",
     "./memory": "./src/memory.ts",
     "./person-invitations": "./src/person-invitations.ts",

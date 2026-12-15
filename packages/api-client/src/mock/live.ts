@@ -1,6 +1,5 @@
 import type {
   CharacterCall,
-  ExampleApp,
   LiveDestination,
   LiveDestinationInput,
   LiveLook,
@@ -145,77 +144,6 @@ export function analyseStoredVideo(subject: string, question: string): VideoAnal
     tags: ["slow movement", "single take", "natural light"],
   };
 }
-
-export const EXAMPLE_APPS: ExampleApp[] = [
-  {
-    id: "live-avatar",
-    name: "Live avatar",
-    description: "A character that listens and answers on video in real time. Opens a persistent session, sends microphone audio in and plays the returned video.",
-    app: "live-avatar",
-    language: "TypeScript",
-    artwork: { hues: [320, 280, 20], seed: 5 },
-    code: `import { createClient } from "@livepeer/api-client";
-
-const client = createClient({ baseUrl: process.env.INSTANCE_URL, apiKey: process.env.API_KEY });
-
-// A persistent session: it stays open until you close it and is billed by the second.
-const session = await client.sessions.open({
-  app: "live-avatar",
-  input: { character: "juno-live", voice: "warm" },
-});
-
-const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
-session.publish(mic);                       // your audio goes in
-video.srcObject = await session.subscribe(); // the avatar's video comes back
-
-window.addEventListener("beforeunload", () => session.close());`,
-  },
-  {
-    id: "interactive-world",
-    name: "Interactive world",
-    description: "A scene you steer as it renders. Keyboard input changes the prompt while the session is running, so the world responds without restarting.",
-    app: "live-video-to-video",
-    language: "TypeScript",
-    artwork: { hues: [150, 200, 90], seed: 17 },
-    code: `const session = await client.sessions.open({
-  app: "live-video-to-video",
-  input: { prompt: "A forest path at dusk, first person, walking forward" },
-});
-
-video.srcObject = await session.subscribe();
-
-const directions = { ArrowLeft: "turning left", ArrowRight: "turning right", ArrowUp: "walking faster" };
-window.addEventListener("keydown", (event) => {
-  const change = directions[event.key];
-  // Steering is a prompt update on the open session, not a new job.
-  if (change) session.update({ prompt: \`A forest path at dusk, first person, \${change}\` });
-});`,
-  },
-  {
-    id: "live-restyle",
-    name: "Restyle a camera",
-    description: "The loop behind Live mode: publish a camera, apply a look, switch looks on air and send the result to an RTMP destination.",
-    app: "live-video-to-video",
-    language: "TypeScript",
-    artwork: { hues: [38, 14, 60], seed: 29 },
-    code: `const camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-
-const session = await client.sessions.open({
-  app: "live-video-to-video",
-  input: { prompt: "Hand-painted gouache, warm palette" },
-  outputs: [{ rtmp: process.env.RTMP_URL, key: process.env.STREAM_KEY }],
-  record: true,
-});
-
-session.publish(camera);
-preview.srcObject = await session.subscribe();
-
-// Change the look without going off air.
-lookButtons.forEach((button) =>
-  button.addEventListener("click", () => session.update({ prompt: button.dataset.prompt })),
-);`,
-  },
-];
 
 /** A plausible reading for a running session: steady, with small drift and an occasional dip. */
 export function readStoredSessionHealth(sessionId: string): import("../types").LiveHealth | null {

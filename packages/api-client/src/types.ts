@@ -583,17 +583,6 @@ export interface CharacterCall {
   started_at: string;
 }
 
-/** An example app built on the real-time API. */
-export interface ExampleApp {
-  id: string;
-  name: string;
-  description: string;
-  app: string;
-  language: string;
-  code: string;
-  artwork: MockArtwork;
-}
-
 /** One reading of a live session's output stream. */
 export interface LiveHealth {
   at: string;

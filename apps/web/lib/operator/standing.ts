@@ -1,6 +1,5 @@
 import "server-only";
 
-import type { Scope } from "@livepeer/operator-console";
 import type { OperatorRole } from "@livepeer/api-client";
 import { redirect } from "next/navigation";
 
@@ -14,6 +13,3 @@ export async function adminViewer(): Promise<{ session: Session; role: OperatorR
   if (!session) redirect("/sign-in?next=/admin");
   return { session, role: await operatorRoleOf(session) };
 }
-
-/** Whose a page shows. Someone who doesn't run the instance sees their own, whatever the address asks for. */
-export const scopeFor = (asked: Scope | null, role: OperatorRole | null): Scope => (role === null ? "mine" : (asked ?? "everyone"));

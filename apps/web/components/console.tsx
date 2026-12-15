@@ -1,6 +1,6 @@
 "use client";
 
-import { ConsoleSection, ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleLinkProps, type ConsoleSectionProps, type JobsViewProps, type UsersViewProps } from "@livepeer/operator-console";
+import { ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/operator-console";
 import type { OperatorRole } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";
@@ -21,11 +21,6 @@ export function Console({ brand, nav, elsewhere, marks, role, account, children 
   );
 }
 
-/** An admin entry that holds several pages as tabs: the API view, or Settings. */
-export function Section(props: Omit<ConsoleSectionProps, "pathname" | "Link">) {
-  return <ConsoleSection {...props} pathname={usePathname()} Link={ConsoleLink} />;
-}
-
 /** The customers who sign up here, searched by changing the page's address, so a search can be kept, shared and come back to. */
 export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Link" | "onSearch" | "searching" | "invitations"> & { invitations: Pick<UsersViewProps["invitations"], "invitations" | "signUp" | "origin"> }) {
   const router = useRouter();
@@ -38,6 +33,6 @@ export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Li
 export function ConsoleJobs(props: Omit<JobsViewProps, "Link" | "onSearch" | "searching">) {
   const router = useRouter();
   const [searching, start] = useTransition();
-  const search = (query: string) => start(() => router.replace(`/admin/jobs?whose=everyone${query ? `&q=${encodeURIComponent(query)}` : ""}`, { scroll: false }));
+  const search = (query: string) => start(() => router.replace(query ? `/admin/jobs?q=${encodeURIComponent(query)}` : "/admin/jobs", { scroll: false }));
   return <JobsView {...props} Link={ConsoleLink} searching={searching} onSearch={search} />;
 }

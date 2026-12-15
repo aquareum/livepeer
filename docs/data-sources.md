@@ -47,7 +47,6 @@ This table covers what is built so far. The full client is specified in `docs/ar
 | `getLiveHealth` | mock | `GET /v1/events` for the session | builder key | The events feed returns 501. | Planned, after live sessions |
 | `listLiveLooks`, `saveLiveLook`, `listLiveDestinations`, `addLiveDestination`, `removeLiveDestination` | mock | Instance-owned store; stream keys sealed server-side | session | Needs the instance database. | Planned, after live sessions |
 | `startCall`, `endCall` | mock | `POST /v1/sessions` against a real-time character capability | builder key | Sessions return 501; no avatar capability on the network. | Planned, after live sessions |
-| `listExampleApps` | mock | Instance content | — | Instance-owned. | Not on mobile |
 
 ## Workspaces (23 November 2026)
 

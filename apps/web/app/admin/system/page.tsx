@@ -8,7 +8,7 @@ import { alerts } from "@/lib/alerts";
 import { env } from "@/lib/env";
 import { mobileConsoleEnabled, operatorAudit, operatorDevices } from "@/lib/operator-devices";
 import { getSession } from "@/lib/auth/session";
-import { revokeAllOperatorPhonesAction, revokeOperatorPhoneAction, seeNewPhonesAction } from "@/lib/operator/actions";
+import { issueKeyAction, revokeAllOperatorPhonesAction, revokeKeyAction, revokeOperatorPhoneAction, seeNewPhonesAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { runDoctor } from "@/lib/operator/doctor";
 import { pushSetup } from "@/lib/push";
@@ -38,6 +38,7 @@ export default async function SystemPage() {
     healthError = "The engine didn't answer.";
   }
   const tally: Sourced<GenerationTally> | null = await client.getGenerationTally().catch(() => null);
+  const keys = await client.listAccessKeys().catch(() => null);
   // The phones added in the last two days, as this operator stands with each: tagged in the list below.
   const session = await getSession();
   const recent = session ? await operatorDevices().newPhones(session.userId) : { announced: [], dismissed: [], marked: [] };
@@ -56,7 +57,8 @@ export default async function SystemPage() {
       versions={{ app: release.version, enginePinned: release.engine.ref.slice(0, 12), engineRunning: healthSource === "live" ? (health?.version ?? null) : mockOnly ? "mock-only mode" : null }}
       checks={await runDoctor()}
       dataSources={dataSources}
-      sources={[{ name: "getEngineHealth", source: healthSource }, ...(tally ? [{ name: "getGenerationTally", source: tally.source }] : [])]}
+      sources={[{ name: "getEngineHealth", source: healthSource }, ...(tally ? [{ name: "getGenerationTally", source: tally.source }] : []), ...(keys ? [{ name: "listAccessKeys", source: keys.source }] : [])]}
+      engineKeys={keys ? { keys: keys.data, issue: issueKeyAction, revoke: revokeKeyAction } : null}
       phones={{ phones: await operatorDevices().list(), added: [...recent.announced, ...recent.dismissed].map((phone) => phone.id), unseen: recent.marked.length, seen: seeNewPhonesAction, me: session?.userId ?? "", offered: await mobileConsoleEnabled(), revoke: revokeOperatorPhoneAction, revokeAll: revokeAllOperatorPhonesAction }}
       phoneActivity={await operatorAudit().list(200)}
       alerts={await mobileConsoleEnabled() ? await alertConnections() : null}

@@ -2,7 +2,7 @@ import { grouped } from "../../../packages/operator-console/src/shell/admin-nav"
 import type { InstanceConfig } from "@livepeer/config";
 import { describe, expect, it } from "vitest";
 
-import { adminNav, apiTabs } from "./admin-nav";
+import { adminNav } from "./admin-nav";
 import { adminPageAt, mayOpenAdmin, movedTo } from "./admin-paths";
 import { withPreview, type PreviewCase } from "./preview-cases";
 
@@ -13,7 +13,7 @@ const groups = (preview: PreviewCase) => Object.fromEntries(grouped(adminNav(as(
 
 describe("the admin's pages", () => {
   it("lists every page under the same groups on every instance, and leaves out selling where nothing is sold", () => {
-    const same = { Network: ["models", "compute"], Instance: ["settings", "team", "system"], Build: ["api", "keys"] };
+    const same = { Network: ["models", "compute"], Instance: ["settings", "team", "system"], Build: ["api", "playground"] };
     expect(groups("owner")).toEqual({ ...same, Operate: ["home", "customers", "jobs"], Money: ["costs", "funding"] });
     expect(groups("owner-app")).toEqual({ ...same, Operate: ["home", "customers", "jobs", "reports"], Money: ["costs", "funding"] });
     expect(groups("merchant")).toEqual({ ...same, Operate: ["home", "customers", "jobs"], Money: ["pricing", "billing", "costs", "funding"] });
@@ -21,13 +21,16 @@ describe("the admin's pages", () => {
   });
 
   it("gives someone with no role the pages about themselves, and a customer nothing", () => {
-    for (const preview of ["owner", "owner-app", "merchant"] as const) expect(nav(preview, false)).toEqual(["home", "jobs", "api", "keys", "costs", "models"]);
+    for (const preview of ["owner", "owner-app", "merchant"] as const) expect(nav(preview, false)).toEqual(["home", "jobs", "api", "playground", "costs", "models"]);
     expect(nav("merchant-app", false)).toEqual([]);
   });
 
-  it("leaves the pages that are API code out of the API view with the API off", () => {
-    expect(apiTabs(base).map(({ label }) => label)).toEqual(["Quick start", "Playground", "Examples"]);
-    expect(apiTabs({ ...base, surfaces: { ...base.surfaces, api: false } }).map(({ label }) => label)).toEqual(["Quick start"]);
+  it("keeps the playground where there is nothing to call from outside, and drops the API page", () => {
+    const config = withPreview({ ...base, surfaces: { ...base.surfaces, api: false, mcp: false } }, "owner-app");
+    const closed = { ...config, surfaces: { ...config.surfaces, api: false, mcp: false } };
+    expect(adminNav(closed, true).map(({ page }) => page)).toContain("playground");
+    expect(adminNav(closed, true).map(({ page }) => page)).not.toContain("api");
+    expect(movedTo("/admin/keys", closed)).toBe("/admin/system");
   });
 
   it("knows a page by its address and what is under it, and nothing that isn't one", () => {
@@ -43,11 +46,13 @@ describe("the admin's pages", () => {
     expect(movedTo("/operator/users/usr_1", as("merchant-app"))).toBe("/admin/customers/usr_1");
     expect(movedTo("/operator/capabilities", as("owner"))).toBe("/admin/models");
     expect(movedTo("/operator/grants", as("owner"))).toBe("/admin/funding");
-    for (const page of ["billing", "costs", "team", "keys", "system", "compute"]) expect(movedTo(`/operator/${page}`, as("merchant"))).toBe(`/admin/${page}`);
-    expect(movedTo("/developers/keys", as("owner-app"))).toBe("/admin/keys");
+    for (const page of ["billing", "costs", "team", "system", "compute"]) expect(movedTo(`/operator/${page}`, as("merchant"))).toBe(`/admin/${page}`);
+    expect(movedTo("/operator/keys", as("merchant"))).toBe("/admin/api");
+    for (const page of ["/developers/keys", "/developers/examples", "/developers", "/admin/keys"]) expect(movedTo(page, as("owner-app"))).toBe("/admin/api");
     expect(movedTo("/developers/models/livepeer/x", as("owner-app"))).toBe("/admin/models/livepeer/x");
-    expect(movedTo("/developers/playground", as("owner-app"))).toBe("/admin/api/playground");
+    expect(movedTo("/developers/playground", as("owner-app"))).toBe("/admin/playground");
     expect(movedTo("/settings/usage", as("owner-app"))).toBe("/admin/costs");
-    expect(movedTo("/developers/keys", as("merchant-app"))).toBeNull();
+    for (const page of ["/developers/keys", "/developers/examples"]) expect(movedTo(page, as("merchant-app"))).toBe("/developers");
+    expect(movedTo("/developers/playground", as("merchant-app"))).toBeNull();
   });
 });

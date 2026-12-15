@@ -238,7 +238,7 @@ describe("the API keys people made, for an operator", () => {
     const listed = await client.listPeopleApiKeys();
     expect(listed.source).toBe("mock");
     expect(listed.data.length).toBeGreaterThan(0);
-    expect(listed.data.every((key) => key.user_id === "usr_demo_adam")).toBe(true);
+    expect(new Set(listed.data.map((key) => key.user_id))).toEqual(new Set(["usr_demo_sam", "usr_demo_priya", "usr_demo_adam"]));
     // A workspace's key is nobody's own, so it isn't among them.
     expect(listed.data.map((key) => key.id)).not.toContain("key_northlight_render");
 

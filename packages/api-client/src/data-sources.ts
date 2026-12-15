@@ -82,7 +82,6 @@ export const DATA_SOURCES = {
   getLiveHealth: "mock",
   startCall: "mock",
   endCall: "mock",
-  listExampleApps: "mock",
 } as const satisfies Record<string, DataSource>;
 
 export type ApiFunctionName = keyof typeof DATA_SOURCES;

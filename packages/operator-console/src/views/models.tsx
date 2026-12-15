@@ -22,8 +22,10 @@ export interface ModelsViewProps {
   rows: CapabilityRow[];
   /** The markup one has unless it has its own. Null where nothing is sold, so there is no price but the network's. */
   defaultMarkup: number | null;
-  /** Where each one's own page is, before its name. */
-  base: string;
+  /** Where a model is run: the playground, opened on it. */
+  playground: string;
+  /** The apps the playground can run. The rest only open a session. */
+  playable: ReadonlySet<string>;
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   update: (app: string, patch: Partial<Omit<CapabilitySetting, "app">>) => Promise<CapabilitySetting>;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
@@ -47,7 +49,7 @@ function networkPrice(offering: Offering): string {
   return `$${amount < 0.01 ? amount.toPrecision(1) : amount.toFixed(2)}${perSecond ? "/hr" : ""}`;
 }
 
-export function ModelsView({ rows: initial, defaultMarkup, base, Link, update, sources, placing, overridden, ignored, reset }: ModelsViewProps) {
+export function ModelsView({ rows: initial, defaultMarkup, playground, playable, Link, update, sources, placing, overridden, ignored, reset }: ModelsViewProps) {
   const can = useOperatorCan();
   // Offering a capability is a member's to switch; what it costs and where it appears are an owner's.
   const prices = can("set_pricing");
@@ -119,7 +121,7 @@ export function ModelsView({ rows: initial, defaultMarkup, base, Link, update, s
                   <tr key={`${offering.app}:${offering.rate_low?.unit ?? ""}:${drawn}`} className="transition-colors duration-150 hover:bg-hover">
                     <td className="py-2 pl-4 pr-3">
                       <p className="flex flex-wrap items-center gap-1.5 font-medium">
-                        <Link href={`${base}/${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link>
+                        {playable.has(offering.app) ? <Link href={`${playground}?model=${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link> : label(offering.app)}
                         {offering.modes.includes("persistent") ? <Badge>Session</Badge> : null}
                         {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
                       </p>

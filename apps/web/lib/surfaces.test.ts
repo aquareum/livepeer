@@ -35,10 +35,8 @@ describe("surfaces", () => {
     ["/characters/mira", [true, true, false, false]],
     ["/library", [true, true, false, false]],
     ["/developers", [true, false, true, false]],
-    ["/developers/keys", [true, false, true, false]],
     ["/developers/models/livepeer/text-to-video", [true, false, true, false]],
     ["/developers/playground", [true, false, true, false]],
-    ["/developers/examples", [true, false, true, false]],
     ["/settings", [true, true, true, false]],
     ["/settings/usage", [true, true, true, false]],
     ["/settings/plan", [true, true, true, false]],
@@ -53,20 +51,17 @@ describe("surfaces", () => {
     expect(Object.values(columns).map((surfaces) => surfacePathServed(path, surfaces))).toEqual([...expected]);
   });
 
-  it("serves the playground and the examples only with the API on, app or no app", () => {
+  it("serves the developer pages with only the MCP server on, app or no app", () => {
     for (const app of [true, false]) {
       const mcpOnly = { app, console: true, api: false, mcp: true };
-      expect(surfacePathServed("/developers", mcpOnly)).toBe(true);
-      expect(surfacePathServed("/developers/keys", mcpOnly)).toBe(true);
-      expect(surfacePathServed("/developers/playground", mcpOnly)).toBe(false);
-      expect(surfacePathServed("/developers/examples", mcpOnly)).toBe(false);
+      for (const page of ["/developers", "/developers/playground", "/developers/models"]) expect(surfacePathServed(page, mcpOnly)).toBe(true);
     }
   });
 
   it("serves sign-in and the account's pages with no app and no console, while the API is on", () => {
     expect(surfacePathServed("/sign-in", apiOnly)).toBe(true);
     expect(surfacePathServed("/auth/callback", apiOnly)).toBe(true);
-    expect(surfacePathServed("/developers/keys", apiOnly)).toBe(true);
+    expect(surfacePathServed("/developers/playground", apiOnly)).toBe(true);
     expect(surfacePathServed("/settings/usage", apiOnly)).toBe(true);
     expect(surfacePathServed("/admin", apiOnly)).toBe(false);
     expect(surfacePathServed("/studio", apiOnly)).toBe(false);

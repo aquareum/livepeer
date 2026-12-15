@@ -1,34 +1,69 @@
-import { can } from "@livepeer/api-client";
-import { DataSourceBadge, DevelopersOverview, ExamplesScreen, KeysScreen, KeysUnavailable, ModelScreen, ModelsScreen, Playground } from "@livepeer/user-app";
-import { notFound } from "next/navigation";
+import { can, operatorCan } from "@livepeer/api-client";
+import { ApiScreen, DataSourceBadge, ModelsScreen, Playground, callFor, type KeyList } from "@livepeer/user-app";
+import { adminOpenToAll } from "@livepeer/config";
 
-import { analyseVideoAction, createApiKeyAction, revokeApiKeyAction, runCapabilityAction, startPlaygroundSessionAction, stopLiveSessionAction } from "@/lib/actions";
+import { createApiKeyAction, getGenerationAction, makeInPlaygroundAction, quoteInPlaygroundAction, revokeApiKeyAction, runCapabilityAction } from "@/lib/actions";
+import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api, currentAccount } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
 import { catalogue } from "@/lib/catalogue";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
+import { revokePersonApiKeyAction } from "@/lib/operator/actions";
+import { operatorApi, operatorRoleOf, pricing } from "@/lib/operator/client";
+import { teamKeys } from "@/lib/operator/team-keys";
+import { namesOf } from "@/lib/operator/users";
+import { operators } from "@/lib/operators";
 import { origin } from "@/lib/origin";
+import { playgroundModels } from "@/lib/playground";
+import { runPrice } from "@/lib/playground-models";
 
 /*
- * What is on each tab of the API view, which is in the admin for the people who run the instance and in the
+ * What is on each page of the API view, which is in the admin for the people who run the instance and in the
  * app for its customers. The frame around it, and where its links go, are the page's.
  */
 
-export async function ApiOverview() {
-  const { name, surfaces } = await instance();
-  return <DevelopersOverview origin={await origin()} instanceName={name} surfaces={surfaces} signedIn={(await getSession()) !== null} />;
+/** The keys the reader may see: the team's in the admin for those who run the instance, and otherwise their own. */
+async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sources: Parameters<typeof DataSourceBadge>[0]["sources"] }> {
+  const session = await getSession();
+  if (!session) return { list: null, sources: [] };
+  const [using, role, config] = await Promise.all([currentAccount(), everyone ? operatorRoleOf(session) : null, instance()]);
+  const current = using?.kind === "workspace" ? using : null;
+  const keptBy = current && !can(current.role, "manage_keys") ? current.name : null;
+  const account = current && role ? { name: current.name, href: `${ADMIN_PATHS.workspaces}/${encodeURIComponent(current.id)}` } : null;
+  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction };
+  // The keys of the account in use: the reader's own, or a workspace's, which are on no one person's list.
+  const own = (!role || current) && keptBy === null ? await (await api()).listApiKeys() : null;
+  if (!role) {
+    return { list: { ...actions, everyone: false, customersOwn: false, keys: own?.data.map((key) => ({ ...key, owner: null, own: true })) ?? [], revokeOthers: null }, sources: own ? [{ name: "listApiKeys", source: own.source }] : [] };
+  }
+  const client = await operatorApi();
+  const all = await client.listPeopleApiKeys();
+  const team = adminOpenToAll(config) ? null : [session.userId, ...(await operators().operators()).map((operator) => operator.user_id)];
+  const people = team === null ? ADMIN_PATHS.team : ADMIN_PATHS.customers;
+  const listed = teamKeys(all.data, team);
+  const names = await namesOf(client, listed.map((key) => key.user_id));
+  return {
+    list: {
+      ...actions,
+      everyone: true,
+      customersOwn: team !== null,
+      keys: [...(own?.data.map((key) => ({ ...key, owner: account, own: true })) ?? []), ...listed.map(({ user_id: id, ...key }) => ({ ...key, own: !current && id === session.userId, owner: id === session.userId ? null : { name: names.get(id) ?? id, href: `${people}/${encodeURIComponent(id)}` } }))],
+      revokeOthers: operatorCan(role, "manage_keys") ? revokePersonApiKeyAction : null,
+    },
+    sources: [{ name: "listPeopleApiKeys", source: all.source }],
+  };
 }
 
-/** The person's own keys. */
-export async function OwnKeys() {
-  const current = await currentAccount();
-  if (current && !can(current.role, "manage_keys")) return <KeysUnavailable workspace={current.name} />;
-  const keys = await (await api()).listApiKeys();
+/** Keys, and how to use one. */
+export async function ApiKeysAndCode({ everyone = false }: { everyone?: boolean }) {
+  const { name, surfaces } = await instance();
+  const offerings = await (await api()).listOfferings();
+  const [{ list, sources }, [first], from] = await Promise.all([keyList(everyone), playgroundModels(offerings.data), origin()]);
   return (
     <>
-      <KeysScreen initialKeys={keys.data} create={createApiKeyAction} revoke={revokeApiKeyAction} />
-      {isDev ? <DataSourceBadge sources={[{ name: "listApiKeys", source: keys.source }]} /> : null}
+      <ApiScreen list={list} signInHref="/sign-in?next=%2Fdevelopers" use={{ origin: from, instanceName: name, surfaces, call: first ? callFor(first, first.request) : null }} />
+      {isDev ? <DataSourceBadge sources={[...sources, { name: "listOfferings", source: offerings.source }]} /> : null}
     </>
   );
 }
@@ -36,48 +71,35 @@ export async function OwnKeys() {
 /** What can be run, with no controls for anyone. */
 export async function Catalogue() {
   const offerings = await (await api()).listOfferings();
+  const [entries, models, rule] = await Promise.all([catalogue(offerings.data), playgroundModels(offerings.data), pricing()]);
+  const playable = new Set(models.map(({ app }) => app));
   return (
     <>
-      <ModelsScreen entries={await catalogue(offerings.data)} />
+      <ModelsScreen entries={entries.map(({ offering, kind, placement }) => ({ offering, kind, placement, price: runPrice(offering, rule), playable: playable.has(offering.app) }))} />
       {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }]} /> : null}
     </>
   );
 }
 
-export const modelNameFrom = (app: string[]): string => app.map(decodeURIComponent).join("/");
-
-/** One model or service: its price, its parameters and a way to try it. */
-export async function ApiModel({ app }: { app: string[] }) {
-  const { surfaces } = await instance();
-  const offerings = await (await api()).listOfferings();
-  const entry = (await catalogue(offerings.data)).find((candidate) => candidate.offering.app === modelNameFrom(app));
-  if (!entry) notFound();
+/** Run a model or service and copy the code for it. `jobs` is where the reader's jobs are listed. */
+export async function ApiPlayground({ model, jobs }: { model: string | string[] | undefined; jobs: { href: string; label: string } }) {
+  const [{ surfaces }, session, client] = await Promise.all([instance(), getSession(), api()]);
+  const offerings = await client.listOfferings();
   return (
     <>
-      <ModelScreen entry={entry} origin={await origin()} run={runCapabilityAction} api={surfaces.api} />
-      {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }, { name: "runCapability", source: "mock" }]} /> : null}
-    </>
-  );
-}
-
-/** API code: served only with the API on. The proxy checks this too. */
-export async function ApiPlayground() {
-  if (!(await instance()).surfaces.api) notFound();
-  return (
-    <>
-      <Playground origin={await origin()} analyse={analyseVideoAction} startSession={startPlaygroundSessionAction} stopSession={stopLiveSessionAction} />
-      {isDev ? <DataSourceBadge sources={[{ name: "analyseVideo", source: "mock" }, { name: "startLiveSession", source: "mock" }]} /> : null}
-    </>
-  );
-}
-
-export async function ApiExamples() {
-  if (!(await instance()).surfaces.api) notFound();
-  const examples = await (await api()).listExampleApps();
-  return (
-    <>
-      <ExamplesScreen examples={examples.data} />
-      {isDev ? <DataSourceBadge sources={[{ name: "listExampleApps", source: examples.source }]} /> : null}
+      <Playground
+        models={await playgroundModels(offerings.data)}
+        initial={typeof model === "string" ? model : null}
+        origin={await origin()}
+        api={surfaces.api}
+        run={runCapabilityAction}
+        make={makeInPlaygroundAction}
+        quote={quoteInPlaygroundAction}
+        getGeneration={getGenerationAction}
+        jobs={jobs}
+        signInHref={session ? null : "/sign-in?next=%2Fdevelopers%2Fplayground"}
+      />
+      {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }, { name: "quoteGeneration", source: offerings.source }, { name: "createGeneration", source: offerings.source }, { name: "runCapability", source: offerings.source }]} /> : null}
     </>
   );
 }

@@ -11,6 +11,7 @@ import { capabilityRows } from "@/lib/operator/capability-rows";
 import { operatorApi, pricing } from "@/lib/operator/client";
 import { capabilityOverrides } from "@/lib/operator/settings";
 import { adminViewer } from "@/lib/operator/standing";
+import { playgroundModels } from "@/lib/playground";
 
 export const metadata: Metadata = { title: "Models and services" };
 
@@ -23,11 +24,13 @@ export default async function ModelsPage() {
   const phones = surfaces.mobile === true && Boolean(mobile?.ios?.bundleId || mobile?.android?.applicationId);
   const { rows, source } = await capabilityRows(client);
   const overrides = await capabilityOverrides();
+  const playable = new Set((await playgroundModels(rows.map(({ offering }) => offering))).map(({ app }) => app));
   return (
     <ModelsView
       rows={rows}
       defaultMarkup={modeOf(config) === "merchant" ? (await pricing()).default : null}
-      base={ADMIN_PATHS.models}
+      playground={ADMIN_PATHS.playground}
+      playable={playable}
       Link={ConsoleLink}
       update={updateCapabilityAction}
       placing={surfaces.app || phones}

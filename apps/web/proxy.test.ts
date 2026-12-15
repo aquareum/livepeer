@@ -100,7 +100,7 @@ describe("an instance with no user app, closed to new accounts", () => {
   it("gives someone with no role the pages about themselves and no others, and turns a stranger away", async () => {
     const adam = await signIn(ADAM);
     expect(await open("/", adam)).toBe("/admin");
-    for (const page of ["/admin", "/admin/api", "/admin/keys", "/admin/models", "/admin/costs", "/admin/jobs"]) expect(await open(page, adam)).toBe("ok");
+    for (const page of ["/admin", "/admin/api", "/admin/playground", "/admin/models", "/admin/costs", "/admin/jobs"]) expect(await open(page, adam)).toBe("ok");
     for (const page of ["/admin/customers", "/admin/settings", "/admin/team", "/admin/funding", "/admin/system", "/admin/compute", "/admin/pricing"]) expect(await open(page, adam)).toBe("404");
     expect(await signIn(OLA)).toBeNull();
   });
@@ -109,13 +109,12 @@ describe("an instance with no user app, closed to new accounts", () => {
 describe("an instance with no user app, open to anyone", () => {
   beforeEach(() => configure("open"));
 
-  it("lets a guest read the developer pages, and asks for a sign-in at keys and settings", async () => {
+  it("lets a guest read the developer pages, and asks for a sign-in at settings", async () => {
     expect(await open("/")).toBe("/developers");
     expect(await open("/developers")).toBe("ok");
     expect(await open("/developers/models/livepeer/text-to-video")).toBe("ok");
     expect(await open("/developers/playground")).toBe("ok");
-    expect(await open("/developers/examples")).toBe("ok");
-    expect(await open("/developers/keys")).toBe("/sign-in?next=%2Fdevelopers%2Fkeys");
+    for (const old of ["/developers/keys", "/developers/examples"]) expect(await open(old)).toBe("/developers");
     expect(await open("/settings")).toBe("/sign-in?next=%2Fsettings");
   });
 
@@ -123,7 +122,7 @@ describe("an instance with no user app, open to anyone", () => {
     const ola = await signIn(OLA);
     expect(ola).not.toBeNull();
     expect(await open("/", ola)).toBe("/developers");
-    expect(await open("/developers/keys", ola)).toBe("ok");
+    expect(await open("/developers/playground", ola)).toBe("ok");
     expect(await open("/settings/usage", ola)).toBe("ok");
     expect(await open("/settings/plan", ola)).toBe("ok");
     for (const page of ["/studio", "/library", "/characters", "/chat/cnv_1", "/admin"]) expect(await open(page, ola)).toBe("404");
@@ -133,7 +132,7 @@ describe("an instance with no user app, open to anyone", () => {
     configure("open", { console: false, api: false });
     expect(await open("/")).toBe("/developers");
     expect(await open("/developers")).toBe("ok");
-    expect(await open("/developers/playground")).toBe("404");
+    expect(await open("/developers/playground")).toBe("ok");
     expect(await open("/sign-in")).toBe("ok");
     expect(await open("/admin")).toBe("404");
   });
@@ -157,7 +156,7 @@ describe("the same pages on other instances", () => {
       expect(await open("/studio")).toBe("ok");
       expect(await open("/developers")).toBe("ok");
       expect(await open("/developers/playground")).toBe("ok");
-      expect(await open("/developers/keys")).toBe("/sign-in?next=%2Fdevelopers%2Fkeys");
+      expect(await open("/developers/keys")).toBe("/developers");
       expect(await open("/settings")).toBe("/sign-in?next=%2Fsettings");
     }
     const adam = await signIn(ADAM);

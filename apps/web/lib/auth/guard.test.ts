@@ -34,14 +34,14 @@ describe("role guard", () => {
   });
 
   it("lets guests look around the product", () => {
-    for (const path of ["/studio", "/studio/video", "/studio/live", "/characters", "/characters/mira", "/library", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/examples", "/developers/playground"]) {
+    for (const path of ["/studio", "/studio/video", "/studio/live", "/characters", "/characters/mira", "/library", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/playground"]) {
       expect(checkAccess(path, null)).toBe("allow");
     }
   });
 
   it("shows a guest nothing but the way in where guests may not look around", () => {
     const closed = { guests: false };
-    for (const path of ["/", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/playground", "/developers/examples", "/developers/keys", "/settings", "/studio", "/library"]) {
+    for (const path of ["/", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/playground", "/settings", "/studio", "/library"]) {
       expect(requiredRole(path, closed)).toBe("user");
       expect(checkAccess(path, null, closed)).toBe("sign-in");
       expect(checkAccess(path, user, closed)).toBe("allow");
@@ -55,7 +55,7 @@ describe("role guard", () => {
   });
 
   it("sends signed-out visitors to sign in for account pages", () => {
-    for (const path of ["/chat/cnv_1", "/settings", "/settings/plan", "/developers/keys", "/characters/new", "/characters/mira/edit", "/characters/mira/call", "/admin"]) {
+    for (const path of ["/chat/cnv_1", "/settings", "/settings/plan", "/characters/new", "/characters/mira/edit", "/characters/mira/call", "/admin"]) {
       expect(checkAccess(path, null)).toBe("sign-in");
     }
   });

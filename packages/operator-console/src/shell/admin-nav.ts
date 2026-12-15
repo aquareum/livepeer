@@ -1,4 +1,4 @@
-import { Activity, Blocks, Building2, Cpu, CreditCard, Flag, House, KeyRound, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Blocks, Building2, CirclePlay, Cpu, CreditCard, Flag, House, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
 /** The sidebar's groups, in order. */
 const GROUPS = ["Operate", "Build", "Money", "Network", "Instance"] as const;
@@ -11,7 +11,7 @@ const ENTRIES = {
   jobs: { label: "Jobs", icon: Activity, group: "Operate" },
   reports: { label: "Reports", icon: Flag, group: "Operate" },
   api: { label: "API", icon: Terminal, group: "Build" },
-  keys: { label: "Keys", icon: KeyRound, group: "Build" },
+  playground: { label: "Playground", icon: CirclePlay, group: "Build" },
   pricing: { label: "Pricing and plans", icon: Tags, group: "Money" },
   billing: { label: "Billing", icon: CreditCard, group: "Money" },
   costs: { label: "Costs", icon: ReceiptText, group: "Money" },
@@ -40,10 +40,4 @@ export const grouped = (nav: ReadonlyArray<AdminNavItem>): Array<{ group: string
 /** Whether the page on screen belongs to an entry. Home is the one whose address every other page starts with. */
 export function isCurrent(pathname: string, { page, href }: AdminNavItem): boolean {
   return pathname === href || (page !== "home" && pathname.startsWith(`${href}/`));
-}
-
-/** The tab a page belongs to: a page under a tab, such as one model's, is that tab's. */
-export function currentTab(pathname: string, tabs: ReadonlyArray<{ href: string }>): string {
-  const under = tabs.filter((tab) => pathname === tab.href || pathname.startsWith(`${tab.href}/`));
-  return under.sort((a, b) => b.href.length - a.href.length)[0]?.href ?? "";
 }

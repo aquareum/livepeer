@@ -1,27 +1,19 @@
 "use client";
 
-import type { AccessKey, DataSource, IssuableKeyKind, PersonApiKey } from "@livepeer/api-client";
+import type { AccessKey, IssuableKeyKind } from "@livepeer/api-client";
 import { Button, Chip, Field, Input, Sheet } from "@livepeer/ui";
 import { Plus } from "lucide-react";
-import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 
-import { ConsolePage, Panel, Status } from "../components/parts";
+import { Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
-import { PeopleKeys, type PersonKeyRow } from "./people-keys";
 
-export interface KeysViewProps {
+export interface EngineKeysProps {
   keys: AccessKey[];
   issue: (input: { actor_id: string; label: string; kind: IssuableKeyKind }) => Promise<{ key: AccessKey; token: string | null } | { error: string }>;
   revoke: (keyId: string) => Promise<AccessKey | null>;
-  /** The API keys people made on the Developers page, everyone's. */
-  peopleKeys: PersonKeyRow[];
-  revokePersonKey: (id: string) => Promise<PersonApiKey | null>;
-  Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
-  /** "Mine / Everyone", beside the title. */
-  filter?: ReactNode;
-  sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
 const KINDS: Array<{ value: IssuableKeyKind; label: string; hint: string }> = [
@@ -30,9 +22,18 @@ const KINDS: Array<{ value: IssuableKeyKind; label: string; hint: string }> = [
 ];
 const KIND_LABEL: Record<AccessKey["kind"], string> = { actor: "builder", auditor: "reader", tenant_admin: "admin", clearinghouse_admin: "clearinghouse admin", service: "service" };
 
-export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePersonKey, filter, Link, sources }: KeysViewProps) {
+/** How many keys are listed until the rest are asked for. There is one for every account. */
+const SHOWN = 8;
+
+/**
+ * The keys the engine checks: the instance's own, and one it makes for each account. Nobody calls the instance
+ * with these, so they are with the rest of its workings and not among the API keys people make. The instance's
+ * own come first, since revoking one of those stops more than one person.
+ */
+export function EngineKeysPanel({ keys: initial, issue, revoke }: EngineKeysProps) {
   const can = useOperatorCan();
   const [keys, setKeys] = useState(initial);
+  const [all, setAll] = useState(false);
   const [creating, setCreating] = useState(false);
   const [kind, setKind] = useState<IssuableKeyKind>("actor");
   const [actor, setActor] = useState("");
@@ -62,26 +63,18 @@ export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePerso
     setLabel("");
   };
 
-  return (
-    <ConsolePage
-      title="Keys"
-      description="The API keys people made, which this instance checks, and the engine's own keys, which the engine checks."
-      sources={sources}
-      actions={<>{filter}{can("manage_keys") ? <Button size="sm" variant="outline" onClick={() => setCreating(true)}><Plus />Issue engine key</Button> : null}</>}
-    >
-      <PeopleKeys
-        keys={peopleKeys}
-        revoke={revokePersonKey}
-        Link={Link}
-        title="API keys people made"
-        description="Each calls this instance as the person who made it, and spends their budget. A key is shown once to its owner and never kept, so it isn't here."
-        empty="Nobody has made a key yet."
-      />
+  const sorted = [...keys].sort((a, b) => Number(a.kind === "actor") - Number(b.kind === "actor"));
 
-      <Panel title="Engine keys" description="Builder keys act as one account, reader keys read across accounts, and admin keys can change anything.">
+  return (
+    <div id="engine-keys" className="scroll-mt-6">
+      <Panel
+        title="Engine keys"
+        description="Made and used by the instance itself: one for each account, and its own. Nothing needs doing here unless one has leaked."
+        actions={can("manage_keys") ? <Button size="sm" variant="outline" onClick={() => setCreating(true)}><Plus />Issue a key</Button> : null}
+      >
         <Table
-          caption="Access keys"
-          rows={keys}
+          caption="Engine keys"
+          rows={all ? sorted : sorted.slice(0, SHOWN)}
           rowKey={(key) => key.key_id}
           empty="No keys have been issued."
           columns={[
@@ -93,9 +86,10 @@ export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePerso
             ...(can("manage_keys") ? [{ key: "act", header: "", align: "right" as const, cell: (key: AccessKey) => (key.revoked_at ? null : <Button size="sm" variant="ghost" onClick={() => setRevoking(key)}>Revoke</Button>) }] : []),
           ]}
         />
+        {sorted.length > SHOWN ? <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sorted.length}`}</Button> : null}
       </Panel>
 
-      <Sheet open={creating} onOpenChange={(open) => !open && close()} title={token ? "Copy the key now" : "Issue a key"} description={token ? "It's shown once. Store it somewhere safe." : undefined}>
+      <Sheet open={creating} onOpenChange={(open) => !open && close()} title={token ? "Copy the key now" : "Issue an engine key"} description={token ? "It's shown once. Store it somewhere safe." : undefined}>
         {token ? (
           <div className="flex flex-col gap-3">
             <p className="break-all rounded-field bg-muted px-3 py-2.5 font-mono text-[12px]">{token}</p>
@@ -119,7 +113,7 @@ export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePerso
         )}
       </Sheet>
 
-      <Sheet open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)} title={`Revoke “${revoking?.label || revoking?.key_id || ""}”?`} description="Anything using this key stops working straight away. This can't be undone.">
+      <Sheet open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)} title={`Revoke “${revoking?.label || revoking?.key_id || ""}”?`} description={revoking?.kind === "actor" ? "Jobs for this account stop working straight away, in the app and with its API keys. This can't be undone." : "If the instance uses this key, it stops reading from the engine, or running it, for everyone, until it is given another. This can't be undone."}>
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setRevoking(null)}>Keep it</Button>
           <Button
@@ -134,6 +128,6 @@ export function KeysView({ keys: initial, issue, revoke, peopleKeys, revokePerso
           </Button>
         </div>
       </Sheet>
-    </ConsolePage>
+    </div>
   );
 }

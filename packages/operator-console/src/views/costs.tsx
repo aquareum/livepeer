@@ -3,7 +3,7 @@ import type { ComponentType, ReactNode } from "react";
 
 import { count, usd } from "../components/format";
 import { ConsolePage, GapNote, Stat } from "../components/parts";
-import { LinkSwitch } from "../components/scope";
+import { LinkSwitch } from "../components/link-switch";
 import { Table } from "../components/table";
 
 /** What each line of Costs is: a model or service, a customer, or someone on the team. */
@@ -27,20 +27,18 @@ export interface CostsViewProps {
   views: ReadonlyArray<{ by: CostsBy; href: string }>;
   /** The table of the chosen view, which may still be on its way. */
   children: ReactNode;
-  /** Whose costs, for someone who may ask for either. */
-  filter: ReactNode;
   Link: CostsLink;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-const FAILED_JOBS = "/admin/jobs?whose=everyone&status=failed";
+const FAILED_JOBS = "/admin/jobs?status=failed";
 
 /**
  * What the network was paid over a period, as three figures and one table that the switch above it regroups.
  * Network cost is everything paid for jobs that have ended, failed ones included, so revenue less cost is margin
  * with nothing left over.
  */
-export function CostsView({ summary, totals, days, by, views, children, filter, Link, sources }: CostsViewProps) {
+export function CostsView({ summary, totals, days, by, views, children, Link, sources }: CostsViewProps) {
   const { spent, failed, pending, revenue, margin } = totals;
   const onFailed = failed > 0 ? <Link href={FAILED_JOBS} className="text-destructive underline underline-offset-2">{usd(failed)} on failed jobs</Link> : undefined;
   const jobs = `${count(summary.jobs_with_cost)} ${summary.jobs_with_cost === 1 ? "job" : "jobs"}`;
@@ -50,7 +48,6 @@ export function CostsView({ summary, totals, days, by, views, children, filter, 
       title="Costs"
       description={selling ? `What jobs earned against what the network was paid for them, over the last ${days} days.` : `What everyone ran over the last ${days} days, and what the network was paid for it.`}
       sources={sources}
-      actions={filter}
       {...(selling ? { note: "Network cost is the engine's own record. Revenue is that cost at each one's markup; the engine doesn't know what customers were charged." } : {})}
     >
       <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">

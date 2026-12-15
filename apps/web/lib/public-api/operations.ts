@@ -1,5 +1,6 @@
 import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
+import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
@@ -624,23 +625,8 @@ export const OPERATIONS: Operation[] = [
       ["kind", "app", "prompt"],
     ),
     run: async ({ client }, input) => {
-      const references = Array.isArray(input.references) ? input.references.filter((entry): entry is string => typeof entry === "string" && entry.length > 0) : [];
       try {
-        return (
-          await client.createGeneration({
-            kind: input.kind as "video" | "image" | "audio",
-            app: str(input, "app"),
-            prompt: str(input, "prompt"),
-            aspect: (input.aspect as "16:9" | "9:16" | "1:1" | undefined) ?? "16:9",
-            duration_seconds: typeof input.duration_seconds === "number" ? input.duration_seconds : input.kind === "image" ? null : 5,
-            resolution: input.kind === "video" ? ((input.resolution as "720p" | "1080p" | undefined) ?? "720p") : null,
-            ...(input.negative_prompt ? { negative_prompt: str(input, "negative_prompt") } : {}),
-            ...(input.first_frame ? { first_frame: str(input, "first_frame") } : {}),
-            ...(input.last_frame ? { last_frame: str(input, "last_frame") } : {}),
-            ...(references.length > 0 ? { references } : {}),
-            ...(input.source ? { source: str(input, "source") } : {}),
-          })
-        ).data;
+        return (await client.createGeneration(generationRequestFrom(input.kind as "video" | "image" | "audio", str(input, "app"), input))).data;
       } catch (cause) {
         throw generationError(cause);
       }

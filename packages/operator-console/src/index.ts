@@ -1,6 +1,4 @@
-export { currentTab, isCurrent, type AdminEntry, type AdminNavItem } from "./shell/admin-nav";
-export { ConsoleBody, ConsoleSection, type ConsoleSectionProps } from "./components/section";
-export { ScopeFilter, scopeFrom, type Scope } from "./components/scope";
+export { isCurrent, type AdminEntry, type AdminNavItem } from "./shell/admin-nav";
 export { ConsoleShell, type ConsoleLinkProps } from "./shell/console-shell";
 export { ConsoleAccountMenu, type ConsoleAccount, type ConsoleAccountMenuProps } from "./shell/account-menu";
 export { OperatorRoleProvider, useOperatorCan, useOperatorRole } from "./shell/role";
@@ -19,7 +17,7 @@ export { FundingView, type FundingViewProps } from "./views/funding";
 export { ModelsView, type CapabilityRow, type ModelsViewProps } from "./views/models";
 export { ComputeView, type ComputeViewProps } from "./views/compute";
 export { SettingsView, type InstanceSettings, type SettingsViewProps } from "./views/settings";
-export { KeysView, type KeysViewProps } from "./views/keys";
+export { type EngineKeysProps } from "./views/engine-keys";
 export { joinedOf, usePeopleInvitations, type InvitationsChanged, type PeopleInvitationsProps, type PersonInvitationRow } from "./views/people-invitations";
 export { PeopleKeys, type PeopleKeysProps, type PersonKeyRow } from "./views/people-keys";
 export { ReportsView, type ReportsViewProps } from "./views/reports";

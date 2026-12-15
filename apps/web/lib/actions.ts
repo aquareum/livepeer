@@ -32,12 +32,12 @@ import type {
   SendMessageInput,
   UploadRequest,
   UploadTicket,
-  VideoAnalysis,
   WorkspaceInvitation,
   WorkspaceRole,
 } from "@livepeer/api-client";
 import { modeOf } from "@livepeer/config";
 import { ApiKeyRefused, CharacterRefused, EngineError, GenerationRefused, InputRefused, NotAllowed, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
+import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
@@ -293,6 +293,15 @@ export async function runCapabilityAction(app: string, request: unknown): Promis
   }
 }
 
+/** The same for a picture or a video, which is started here and followed until it is made. */
+export async function makeInPlaygroundAction(app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<GenerationOutcome> {
+  return createGenerationAction(generationRequestFrom(kind === "image" ? "image" : "video", app, request));
+}
+
+export async function quoteInPlaygroundAction(app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<Quote | null> {
+  return quoteGenerationAction(generationRequestFrom(kind === "image" ? "image" : "video", app, request));
+}
+
 export async function updatePreferencesAction(patch: Partial<Preferences>): Promise<Preferences> {
   return (await (await client()).updatePreferences(patch)).data;
 }
@@ -341,10 +350,6 @@ export async function listCastableCharactersAction(): Promise<Character[]> {
   return [...mine.data, ...shared.data.filter((entry) => !own.has(entry.slug))].filter(visible);
 }
 
-export async function analyseVideoAction(input: { source: string; question: string }): Promise<VideoAnalysis> {
-  return (await (await client()).analyseVideo(input)).data;
-}
-
 export async function saveLiveLookAction(input: { name: string; prompt: string }): Promise<LiveLook> {
   return (await (await client()).saveLiveLook(input)).data;
 }
@@ -371,10 +376,6 @@ export async function stopLiveSessionAction(id: string): Promise<LiveSession | n
 
 export async function getLiveHealthAction(id: string): Promise<LiveHealth | null> {
   return (await (await client()).getLiveHealth(id)).data;
-}
-
-export async function startPlaygroundSessionAction(prompt: string): Promise<LiveSession> {
-  return (await (await client()).startLiveSession({ app: "live-video-to-video", source: "camera", prompt, destination_ids: [], record: false })).data;
 }
 
 export async function startCallAction(slug: string, mode: CharacterCall["mode"]): Promise<CharacterCall> {

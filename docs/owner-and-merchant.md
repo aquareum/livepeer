@@ -501,10 +501,21 @@ pages in H7, and the parts of H12, H26 and H27 that put Keys and Models and serv
 | Group | Every instance | Added on a `merchant` one |
 | --- | --- | --- |
 | Operate | Home, Customers, Jobs, Reports with the app on | Workspaces with the app on |
-| Build | API: quick start, playground, examples. Keys | |
+| Build | API: keys, and how to use one. Playground | |
 | Money | Costs, Funding | Pricing and plans, Billing |
 | Network | Models and services, Compute | |
 | Instance | Settings, Team, System | |
+
+**API and Playground, 15 December 2026.** The owner asked for the Build pages to be designed again from the
+start. Build is two pages, API and Playground. API has the keys and, under them, how to use one; a new key
+is shown inside a call that is ready to run. Playground runs any model or service that answers a single
+request, and gives the code for it. The examples are gone, since each opened a live session and the engine
+has none; they can come back when it does. On a merchant instance Build is for the merchant's own work, the
+key their backend calls with and trying a model before offering it, so the list is the team's keys. A
+customer's are on that customer's page. The engine's keys are on System, since nobody calls the instance
+with them. The Mine and Everyone switch is gone from every page: someone who runs the instance sees
+everyone's, with whose each is, and anyone else sees their own. This replaces H12's filter and the tabs in
+H26. The app's API section has the same two pages and Models and services.
 
 Funding is the old console's Grants page. "Grant" is the engine's word, and reads as money given to you; the
 page is what you have put in to pay the network. The engine, the operations and the phone apps still say grant.

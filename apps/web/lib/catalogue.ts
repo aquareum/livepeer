@@ -2,7 +2,6 @@ import "server-only";
 
 import { hasLanguageModel, type AgentModel, type Offering, type Sourced } from "@livepeer/api-client";
 import { capabilitiesFor, filterCapabilities, placeCapability, type CapabilityKind, type Surface } from "@livepeer/config";
-import type { CatalogueEntry } from "@livepeer/user-app";
 
 import { mockMode } from "./auth/secret";
 import { instance } from "./instance";
@@ -22,6 +21,16 @@ const KIND_LABEL = {
 
 /** Kinds that only open a session: a single request to one is refused, or worse, half started. */
 const SESSION_KINDS: ReadonlySet<CapabilityKind> = new Set(["realtime-session", "stream-support", "realtime-character"]);
+
+/** A model or service on offer, and what the instance does with it. */
+export interface CatalogueEntry {
+  offering: Offering;
+  /** Where the instance presents it: "Chat, Studio", or "Catalogue, API and MCP only". */
+  placement: string;
+  kind: string;
+  /** It only opens a session, so it isn't run with a single request. */
+  session: boolean;
+}
 
 /** The capabilities this instance offers, each with where it is presented. */
 export async function catalogue(offerings: Offering[]): Promise<CatalogueEntry[]> {

@@ -29,11 +29,9 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
 | `/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in studio / chat). | d, e |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
-| `/developers/models/[...app]` | Capability detail + generic run screen | — (ours) | Form built from whatever input description discovery provides; today a JSON body editor (see engine request R1). | d |
-| `/developers` | Overview: quick start, base URL, usage | `/settings/api` | Adds MCP connection instructions. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off; playground and examples need the API (`lib/developers.ts`). It is the front door of an instance with no app. | d |
-| `/developers/keys` | API keys | ▸ Keys | — | d |
-| `/developers/playground` | Playground | ▸ Playground | Adds video understanding and real-time sessions, with request/response and copyable code. | d, e |
-| `/developers/examples` | Example apps on the real-time API | — (ours) | Live avatar, interactive world; description + starter code. | e |
+| `/developers/models/[...app]` | Opens the playground on that model | — (ours) | Kept for links to a model. | d |
+| `/developers` | API: your keys, and how to use one in cURL, TypeScript, Python or an agent (MCP) | `/settings/api` | A key that was just made is shown inside a call that is ready to run. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off (`lib/developers.ts`). A guest sees how to use a key, and signs in to make one. It is the front door of an instance with no app. `/developers/keys` and `/developers/examples` are sent here. | d |
+| `/developers/playground`, `?model=` | Playground: run any model or service that answers a single request, then copy the code that does the same | ▸ Playground | The request is JSON, since the network doesn't say what each model takes (engine request R1). The price is shown before a run, and the time and cost after it. | d |
 | `/settings/*` | Profile, General, Privacy, Plan and credits, Usage, Chat, Image, Video, Storage | Settings modal | Routes rather than a modal, so they are linkable; same groups. **Privacy** adds the "who can see what" table. Plan and balance come from the provider. Adult content is behind an age confirmation and off by default. | d |
 | (sheet) | Add credits; change plan | dialogs | Packs and plans come from the provider interface. | d |
 | `/settings/memory` | What the agent remembers across conversations: two switches, and the memories this browser keeps, to read, correct, add to and delete | — | A Settings tab only where the instance has the user app (`surfaces.app`), and not found otherwise. The memories are read from the browser, not the instance (`docs/memory.md`). | app |
@@ -76,15 +74,15 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Operate | `/admin` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
 | Operate | `/admin/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes | a role | live (accounts) + mock (customers) |
 | Operate | `/admin/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
-| Operate | `/admin/jobs`, `?id=` | Jobs, Mine or Everyone | always | live (jobs) + mock (sessions, retry) |
+| Operate | `/admin/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
 | Operate | `/admin/reports` | Reports of characters | a role, app and characters on | instance |
-| Build | `/admin/api`, `/playground`, `/examples` | API: quick start, playground, examples | API or MCP on | live + mock |
-| Build | `/admin/keys` | Keys, Mine or Everyone, with engine keys under Everyone | always with a role, else API or MCP on | live + instance |
+| Build | `/admin/api` | API: keys (the team's with a role, else the person's own), and how to use one | API or MCP on | live + instance |
+| Build | `/admin/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
 | Money | `/admin/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
 | Money | `/admin/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
-| Money | `/admin/costs`, `?by=` | Costs, Mine or Everyone. One table, by model or service, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
+| Money | `/admin/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model or service, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
 | Money | `/admin/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
-| Network | `/admin/models`, `/[...app]` | Models and services: what is offered, at what markup, where it appears. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
+| Network | `/admin/models` | Models and services: what is offered, at what markup, where it appears. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
 | Network | `/admin/compute` | Compute | a role | live (runners) + mock |
 | Instance | `/admin/settings` | Settings, including who pays | a role | config |
 | Instance | `/admin/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |

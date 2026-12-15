@@ -135,7 +135,7 @@ export function UsersView({ users, search, shownAtMost, names, signIn = null, se
         <GapNote className="mt-4">
           {unlinkedAccounts === 1 ? "1 engine account isn't" : `${unlinkedAccounts} engine accounts aren't`} linked to anyone who signs in: made on the engine directly, for a
           service, a test or another app. They're on{" "}
-          <Link href="/admin/keys?whose=everyone" className="text-foreground underline underline-offset-2">Keys</Link>, by account.
+          <Link href="/admin/system#engine-keys" className="text-foreground underline underline-offset-2">System</Link>, by account.
         </GapNote>
       ) : null}
       {invite.panel}

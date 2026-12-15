@@ -4,7 +4,6 @@ import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { count, wait } from "./format";
-import { PageTitle } from "./section";
 import { Waited } from "./when";
 
 /** A console page: dense header, optional actions, content. */
@@ -24,7 +23,7 @@ export function ConsolePage({ title, description, actions, sources, note, childr
       <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <PageTitle>{title}</PageTitle>
+            <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.01em]">{title}</h1>
             {sources && sources.length > 0 ? (
               <Tooltip
                 side="bottom"

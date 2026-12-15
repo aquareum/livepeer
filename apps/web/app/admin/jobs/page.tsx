@@ -1,8 +1,8 @@
 import { adminOpenToAll, modeOf } from "@livepeer/config";
-import { OwnJobsView, ScopeFilter, scopeFrom } from "@livepeer/operator-console";
+import { OwnJobsView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
 
-import { ConsoleJobs, ConsoleLink } from "@/components/console";
+import { ConsoleJobs } from "@/components/console";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
 import { instance } from "@/lib/instance";
@@ -10,7 +10,7 @@ import { cancelJobAction, readJobDetailAction, retryJobAction } from "@/lib/oper
 import { operatorApi } from "@/lib/operator/client";
 import { matchesJob } from "@/lib/operator/job-search";
 import { actorNames } from "@/lib/operator/names";
-import { adminViewer, scopeFor } from "@/lib/operator/standing";
+import { adminViewer } from "@/lib/operator/standing";
 
 export const metadata: Metadata = { title: "Jobs" };
 
@@ -19,14 +19,12 @@ const SHOWN = 100;
 /** The most the engine lists. */
 const WINDOW = 500;
 
-export default async function JobsPage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; whose?: string | string[]; q?: string | string[] }> }) {
-  const { status, whose, q } = await searchParams;
-  const { role } = await adminViewer();
-  const scope = scopeFor(scopeFrom(whose), role);
-  const filter = role ? <ScopeFilter scope={scope} href={ADMIN_PATHS.jobs} Link={ConsoleLink} /> : null;
-  if (scope === "mine") {
+export default async function JobsPage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; q?: string | string[] }> }) {
+  const { status, q } = await searchParams;
+  // Someone who doesn't run the instance sees their own.
+  if (!(await adminViewer()).role) {
     const own = await (await api()).listJobs(SHOWN);
-    return <OwnJobsView jobs={own.data} filter={filter} sources={[{ name: "listJobs", source: own.source }]} />;
+    return <OwnJobsView jobs={own.data} sources={[{ name: "listJobs", source: own.source }]} />;
   }
   const search = (Array.isArray(q) ? q[0] : q)?.trim().slice(0, 100) ?? "";
   const client = await operatorApi();
@@ -60,7 +58,6 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       cancel={cancelJobAction}
       retry={retryJobAction}
       status={typeof status === "string" ? status : undefined}
-      filter={filter}
       sources={[
         { name: "listJobs", source: jobs.source },
         { name: "listJobCosts", source: jobs.source },

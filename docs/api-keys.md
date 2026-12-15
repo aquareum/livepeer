@@ -387,3 +387,9 @@ Not checked on live.
   `operator/live.ts`; `apps/web/lib/public-api/auth.ts`, `operations.ts`; `apps/web/lib/builder-keys`;
   `apps/web/lib/devices/sessions.ts`; `apps/web/app/api/mcp/route.ts`;
   `packages/user-app/src/developers/keys.tsx`; `packages/operator-console/src/views/keys.tsx`.
+
+**One list on the API page, 15 December 2026.** The admin's Keys page is gone. The keys people made are on
+the API page, above how to use one. With a role the list is the team's, with whose each is, and a customer's
+keys are on that customer's page; without one it is
+the person's own. The engine's keys moved to System, since nobody calls the instance with them
+(`packages/user-app/src/developers/api-screen.tsx`, `packages/operator-console/src/views/engine-keys.tsx`).

@@ -1,6 +1,5 @@
 import type { DataSource, OwnJob } from "@livepeer/api-client";
 import { Badge } from "@livepeer/ui";
-import type { ReactNode } from "react";
 
 import { label, span, usd } from "../components/format";
 import { ConsolePage } from "../components/parts";
@@ -38,9 +37,9 @@ export function OwnJobsTable({ jobs }: { jobs: OwnJob[] }) {
   );
 }
 
-export function OwnJobsView({ jobs, filter, sources }: { jobs: OwnJob[]; filter?: ReactNode; sources: ReadonlyArray<{ name: string; source: DataSource }> }) {
+export function OwnJobsView({ jobs, sources }: { jobs: OwnJob[]; sources: ReadonlyArray<{ name: string; source: DataSource }> }) {
   return (
-    <ConsolePage title="Jobs" description="What you've run, newest first, and what each one cost." sources={sources} actions={filter}>
+    <ConsolePage title="Jobs" description="What you've run, newest first, and what each one cost." sources={sources}>
       <OwnJobsTable jobs={jobs} />
     </ConsolePage>
   );

@@ -25,7 +25,7 @@ const LOOK_AROUND = [
   /^\/characters\/(?!new$)[^/]+$/,
   /^\/library$/,
   /^\/developers$/,
-  /^\/developers\/(models|examples|playground)(\/.*)?$/,
+  /^\/developers\/(models|playground)(\/.*)?$/,
 ];
 
 export interface GuardOptions {

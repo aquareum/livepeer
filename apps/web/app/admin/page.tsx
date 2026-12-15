@@ -1,5 +1,5 @@
 import { spendStanding, type Grant } from "@livepeer/api-client";
-import { modeOf } from "@livepeer/config";
+import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { HomeView, TeammateHomeView } from "@livepeer/operator-console";
 
 import { ConsoleLink } from "@/components/console";
@@ -10,6 +10,8 @@ import { buildReaderClient, operatorApi } from "@/lib/operator/client";
 import { setupSteps, todayOf } from "@/lib/operator/home";
 import { actorNames } from "@/lib/operator/names";
 import { adminViewer } from "@/lib/operator/standing";
+import { teamKeys } from "@/lib/operator/team-keys";
+import { operators } from "@/lib/operators";
 import { previewAvailable } from "@/lib/preview";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ start?: string | string[] }> }) {
@@ -25,9 +27,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     client.listPeopleApiKeys(),
     client.provider.budgets.listGrants().catch((): Grant[] | null => null),
   ]);
+  // A customer's key is no sign that whoever runs the instance has made one.
+  const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
   // Sample data has always been in use, so a local server can be asked to show Home as a new instance has it.
   const asNew = previewAvailable() && (await searchParams).start === "1";
-  const steps = setupSteps({ config, health: health.data, grants: asNew ? [] : grants, keys: asNew ? [] : keys.data, ranAnything: !asNew && jobs.data.length > 0 });
+  const steps = setupSteps({ config, health: health.data, grants: asNew ? [] : grants, keys: asNew ? [] : teamKeys(keys.data, team), ranAnything: !asNew && jobs.data.length > 0 });
   const nothing = { active_users: 0, jobs_today: 0, jobs_failed_today: 0, revenue_usd: 0, wholesale_usd: 0, margin_usd: 0, pending_usd: 0 };
   const shown = asNew ? { ...stats.data, ...nothing, series: stats.data.series.map(({ day }) => ({ day, revenue_usd: 0, wholesale_usd: 0 })) } : stats.data;
   return (
@@ -41,11 +45,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       selling={selling}
       links={{
         funding: ADMIN_PATHS.funding,
-        usage: `${ADMIN_PATHS.costs}?whose=everyone`,
+        usage: ADMIN_PATHS.costs,
         jobs: ADMIN_PATHS.jobs,
-        failed: `${ADMIN_PATHS.jobs}?whose=everyone&status=failed`,
+        failed: `${ADMIN_PATHS.jobs}?status=failed`,
         // The count takes in both who is on the team and who the owner's product serves, each a view of Costs.
-        people: selling ? ADMIN_PATHS.customers : `${ADMIN_PATHS.costs}?whose=everyone&by=${client.provider.features.customers ? "customer" : "team"}`,
+        people: selling ? ADMIN_PATHS.customers : `${ADMIN_PATHS.costs}?by=${client.provider.features.customers ? "customer" : "team"}`,
       }}
       Link={ConsoleLink}
       sources={[
