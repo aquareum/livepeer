@@ -1,20 +1,26 @@
+import { modeOf } from "@livepeer/config";
 import { SettingsView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
 
 import { resetInstanceSettingsAction, saveInstanceSettingsAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { instance } from "@/lib/instance";
+import { settingsOf } from "@/lib/instance-overrides";
 import { currentSettings } from "@/lib/operator/settings";
+import { previewCase } from "@/lib/preview";
 
 export const metadata: Metadata = { title: "General settings" };
 
 export default async function SettingsPage() {
   await operatorApi();
   const { settings, source, saved, ignored } = await currentSettings();
-  const apps = (await instance()).mobile;
+  const config = await instance();
+  const apps = config.mobile;
   return (
     <SettingsView
-      initial={settings}
+      // Locally, the use case being previewed is shown as if it were how the instance is set up.
+      initial={(await previewCase()) ? settingsOf(config) : settings}
+      payer={modeOf(config)}
       phoneAppsNamed={Boolean(apps?.ios?.bundleId || apps?.android?.applicationId)}
       source={source}
       overridden={saved}

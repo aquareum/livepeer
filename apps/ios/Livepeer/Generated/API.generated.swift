@@ -281,6 +281,11 @@ struct API: Sendable {
         try await transport.send("GET", "/balance", query: [:], body: nil)
     }
 
+    /// The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100.
+    func listJobs(limit: JSONValue? = nil) async throws -> [OwnJob] {
+        try await transport.send("GET", "/jobs", query: ["limit": limit.map { $0 }], body: nil)
+    }
+
     /// What the user has spent, by capability, and recent jobs.
     func getUsage() async throws -> Usage {
         try await transport.send("GET", "/usage", query: [:], body: nil)

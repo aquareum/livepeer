@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isRetiredPortal } from "@livepeer/config";
 import type { SystemCheck } from "@livepeer/operator-console";
 
 import { roundStatus } from "../alerts/round";
@@ -41,6 +42,7 @@ export async function runDoctor(): Promise<SystemCheck[]> {
   try {
     const config = await instance();
     add("Instance config", true, `valid (${config.name})`);
+    if (isRetiredPortal(config)) add("Sign-up", false, "open, with the app off", "This arrangement is no longer offered: people sign in to an API page and nothing else. It still runs. Turn the app on, or make sign-up by invitation or closed, under Settings.");
   } catch (error) {
     add("Instance config", false, "invalid", error instanceof Error ? error.message : "Fix instance.config.json");
   }

@@ -120,7 +120,7 @@ the server's log (`[auth] no engine key`), on the console's System page and in `
 sign-ins"). Only Clearinghouse Batteries can open a budget today, so with any other provider people work on
 sample data.
 
-**An API key is the instance's own.** A key someone makes on the Developers page (`lpi_…`) is issued and checked
+**An API key is the instance's own.** A key someone makes on the API page (`lpi_…`) is issued and checked
 by the instance (`packages/api-client/src/api-keys.ts`, `apps/web/lib/api-keys`), which keeps its hash in
 `api_keys` and never the key. It is no engine credential and the engine never sees it. `authenticate` finds the
 person a key belongs to and builds their API client with the engine key kept for them in `builder_keys`, so
@@ -182,7 +182,7 @@ and the native apps, which work in the personal account only.
 OIDC-shaped interface (`getSession`, `signIn`, `signOut`, roles `user | operator`). The session is an
 AES-256-GCM sealed, httpOnly, SameSite=Lax cookie keyed by `SESSION_SECRET`, holding the user id, role and
 builder key. The key is the person's own, made for them the first time they sign in (below). `BUILDER_API_KEY` is a dev shortcut that a production build ignores. The mock provider and role switcher exist in dev only.
-`/operator/*` is guarded in `proxy.ts` and again in the layout.
+`/admin/*` is guarded in `proxy.ts` and again in the layout.
 
 **Who is an operator.** Either the sign-in token says so (an OIDC `roles` or `groups` claim; such a person
 is always an owner and the console can't change them), or the instance's own `operators` table has a row
@@ -243,7 +243,7 @@ holds it:
   (401 `proof_required`), and five refused proofs in a row revoke the session. A phone's change takes its
   input from the body and path only, never the query string. MCP refuses an `aqo_` token outright. The
   `operator(context)` guard inside each operator operation stays as the second line, and `checkAccess` (the
-  web role guard) is unchanged: an `aqo_` token never opens `/operator` pages and never becomes a cookie.
+  web role guard) is unchanged: an `aqo_` token never opens `/admin` pages and never becomes a cookie.
 - *Record.* Every sign-in, unlock, change, refusal and revocation is written to the audit log
   (`operator_audit`), shown with the enrolled phones on the web console's System page, where
   phones are revoked. For two days after a phone is enrolled every console page says so to each operator,

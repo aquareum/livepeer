@@ -63,6 +63,15 @@ export function PreviewSwitch({ preview, cases, role, customers }: PreviewSwitch
             <Option chosen={preview === null} disabled={pending} label="This instance's config" onClick={() => go(() => switchPreviewAction(null))} />
           </>
         ) : null}
+        {cases && role === "operator" ? (
+          <a href="/admin?start=1" className={ROW}>
+            <span aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-[13px] font-medium leading-[18px]">Admin, on its first day</span>
+              <span className="block text-[11px] leading-[15px] text-muted-foreground">Home before anything is funded or run.</span>
+            </span>
+          </a>
+        ) : null}
         {role ? (
           <>
             <p className="px-2 pb-1 pt-2 text-[11px] font-medium text-subtle-foreground">Signed in as</p>

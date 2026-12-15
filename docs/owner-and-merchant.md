@@ -1,6 +1,6 @@
 # Owner or merchant: who pays for what an instance runs
 
-A plan, not built. Written on 14 December 2026 from a conversation with the project owner, who asked three
+Built for the web on 15 December 2026 on sample data, except what section 10 lists. Written on 14 December 2026 from a conversation with the project owner, who asked three
 things: what a self-hoster wants when they only need the API and MCP server for their own team, which
 console pages stop mattering to them, and whether "operator" is the right word for that console.
 
@@ -471,3 +471,23 @@ built against the mock and do not wait for it. Real money for slice 13 arrives w
 - It does not change the native apps, beyond the fields they can read.
 - It keeps nothing like Workspaces on an `owner` instance. A team that wants production and staging apart
   uses separate keys. If that proves too little, it is a later piece of work.
+
+## 10. What was built, and where it differs
+
+Built for the web: slices 1 to 8 and 14, and the pages of 10 to 13 against the mock. In development the
+Preview control switches between the four cases and between someone with a role and someone without.
+
+Not built:
+
+- Instance keys (slice 9), which wait for Q48, and so everything a backend does for itself: the customer
+  operations in the public API, running a job for a customer, and the label on a job.
+- Checkout links and invoices for a customer (slice 13).
+- The phone apps. Their generated clients have `list_jobs` and `payments_mode`, and no screen uses them.
+- Screenshots in `docs/`.
+
+Where it differs from the sections above:
+
+- A config with no mode, the app off and sign-up open is read as `merchant`. Read as `owner`, strangers
+  would have spent the owner's money.
+- On a `merchant` instance with the app off and the phone apps on, people with no role can't open the admin,
+  because the people who sign in on phones are customers.

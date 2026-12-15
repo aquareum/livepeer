@@ -12,6 +12,8 @@ export interface InstanceSettings {
   name: string;
   domain: string;
   signUp: "open" | "invite" | "closed";
+  /** Who pays for what runs here. Null where the config doesn't say, and `SettingsViewProps.payer` is what that comes to. */
+  mode: "owner" | "merchant" | null;
   /** The surfaces an operator can switch here. The console isn’t one: switching it off from inside would lock everyone out. */
   surfaces: { app: boolean; api: boolean; mcp: boolean; mobile: boolean; mobileConsole: boolean };
   characters: boolean;
@@ -27,6 +29,8 @@ export interface InstanceSettings {
 
 export interface SettingsViewProps {
   initial: InstanceSettings;
+  /** Who pays as the instance runs now. */
+  payer: "owner" | "merchant";
   /** Whether the config names an iOS or Android app built for this instance; the phone switch means nothing without one. */
   phoneAppsNamed: boolean;
   /** What the instance was deployed with: a file's path, or words for an environment variable or the preset. A save never changes it. */
@@ -68,12 +72,12 @@ function turnedOff(saved: InstanceSettings, next: InstanceSettings) {
  * server is on and is the only place a key is made or revoked. Said once, on the row it follows from.
  */
 export function developerConsoleNote(key: keyof InstanceSettings["surfaces"], next: InstanceSettings["surfaces"], stopping: ReadonlyArray<keyof InstanceSettings["surfaces"]>): string | null {
-  if (key === "app") return next.api || next.mcp ? "The developer console stays while the API or the MCP server is on." : null;
+  if (key === "app") return next.api || next.mcp ? "The API page stays while the API or the MCP server is on." : null;
   if (key !== "api" && key !== "mcp") return null;
   if (next.api || next.mcp) return null;
   // Both going at once: say it on the second, so it is read after both.
   const last = stopping.includes("mcp") ? "mcp" : "api";
-  return key === last ? "The developer console goes with it, so nobody can make or revoke a key." : null;
+  return key === last ? "The API page goes with it, so nobody can make or revoke a key." : null;
 }
 
 function Line({ label, hint, children }: { label: string; hint?: string; children?: React.ReactNode }) {
@@ -101,7 +105,7 @@ function Section({ title, description, children }: { title: string; description:
   );
 }
 
-export function SettingsView({ initial, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
+export function SettingsView({ initial, payer, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
   const can = useOperatorCan();
   const [value, setValue] = useState(initial);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "reset" } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -118,6 +122,10 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
   const [reviewing, setReviewing] = useState(false);
   const dirty = JSON.stringify(value) !== JSON.stringify(saved);
   const stopping = turnedOff(saved, value);
+  const pays = value.mode ?? payer;
+  const paid = saved.mode ?? payer;
+  // Anyone may join only where they would pay for themselves and have somewhere to sign in to.
+  const openAllowed = pays === "merchant" && value.surfaces.app;
   const brand = { name: value.name || saved.name, symbol: value.logoSymbol || undefined, wordmark: value.logoWordmark || undefined, tint: value.logoTint };
 
   const commit = async () => {
@@ -148,7 +156,7 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
   // Switching a surface off takes it away from people straight away, so that save is reviewed first.
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (stopping.length > 0) setReviewing(true);
+    if (stopping.length > 0 || pays !== paid) setReviewing(true);
     else void commit();
   };
 
@@ -190,11 +198,20 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
             </div>
           </Section>
 
+          <Section title="Payments" description="Who pays for what runs here.">
+            <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
+              <Line label="Who pays" hint={pays === "owner" ? "You pay the network for everything, at its own price. Nothing is sold here." : "Your customers pay you, at the prices you set, and you pay the network."}>
+                <Chip selected={pays === "owner"} aria-pressed={pays === "owner"} onClick={() => set({ mode: "owner", ...(value.signUp === "open" ? { signUp: "invite" } : {}) })}>You</Chip>
+                <Chip selected={pays === "merchant"} aria-pressed={pays === "merchant"} onClick={() => set({ mode: "merchant" })}>Your customers</Chip>
+              </Line>
+            </div>
+          </Section>
+
           <Section title="Sign-up" description="Who can join.">
             <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
-              <Line label="Who can sign up">
+              <Line label="Who can sign up" {...(openAllowed ? {} : { hint: pays === "owner" ? "By invitation or closed, since whoever joins spends your money." : "By invitation or closed, since with the app off customers have nowhere to sign in." })}>
                 {SIGN_UP.map((option) => (
-                  <Chip key={option.value} selected={value.signUp === option.value} aria-pressed={value.signUp === option.value} onClick={() => set({ signUp: option.value })}>{option.label}</Chip>
+                  <Chip key={option.value} selected={value.signUp === option.value} aria-pressed={value.signUp === option.value} disabled={option.value === "open" && !openAllowed && saved.signUp !== "open"} onClick={() => set({ signUp: option.value })}>{option.label}</Chip>
                 ))}
               </Line>
             </div>
@@ -249,10 +266,16 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
       <Sheet
         open={reviewing}
         onOpenChange={setReviewing}
-        title={`Turn off ${list(stopping.map((surface) => surface.name))}?`}
-        description={`This applies as soon as you save. You can turn ${stopping.length > 1 ? "them" : "it"} back on here.`}
+        title={stopping.length > 0 ? `Turn off ${list(stopping.map((surface) => surface.name))}?` : pays === "owner" ? "Pay for everything yourself?" : "Start selling?"}
+        description={stopping.length > 0 ? `This applies as soon as you save. You can turn ${stopping.length > 1 ? "them" : "it"} back on here.` : "This applies as soon as you save, and you can change it back here."}
       >
         <ul className="mb-4 flex flex-col gap-2">
+          {pays !== paid ? (
+            <li className="text-[13px]">
+              <span className="font-medium">Who pays.</span>{" "}
+              <span className="text-muted-foreground">{pays === "owner" ? "Everyone here spends your money, up to the budget you give them. Plans, credits, prices and Finance are put away, and nothing is deleted. Money already paid is not refunded." : "Prices go up by your markup, and Pricing and plans, Finance and Payments appear. People keep the budgets they have, as credit."}</span>
+            </li>
+          ) : null}
           {stopping.map((surface) => (
             <li key={surface.key} className="text-[13px]">
               <span className="font-medium">{surface.label}.</span>{" "}
@@ -261,8 +284,8 @@ export function SettingsView({ initial, phoneAppsNamed, source, overridden, igno
           ))}
         </ul>
         <div className="flex gap-2">
-          <Button className="flex-1" onClick={() => setReviewing(false)}>{stopping.length > 1 ? "Keep them on" : "Keep it on"}</Button>
-          <Button variant="destructive" className="flex-1" onClick={() => void commit()}>Turn off and save</Button>
+          <Button className="flex-1" onClick={() => setReviewing(false)}>{stopping.length > 1 ? "Keep them on" : stopping.length === 1 ? "Keep it on" : "Go back"}</Button>
+          <Button variant={stopping.length > 0 ? "destructive" : "primary"} className="flex-1" onClick={() => void commit()}>{stopping.length > 0 ? "Turn off and save" : "Save"}</Button>
         </div>
       </Sheet>
 

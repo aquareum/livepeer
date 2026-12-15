@@ -626,6 +626,8 @@ export interface InstanceDescription {
   /** Overrides for colour tokens, per theme, keyed by token name ("primary"). Tokens not listed keep their default. */
   theme: { dark: Record<string, string>; light: Record<string, string> };
   surfaces: { app: boolean; console: boolean; api: boolean; mcp: boolean; mobile: boolean; mobile_console: boolean };
+  /** Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version. */
+  payments_mode?: "owner" | "merchant";
   /** The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in. */
   mobile: {
     ios: { bundle_id: string; minimum_version: string | null } | null;

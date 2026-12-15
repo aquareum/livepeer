@@ -56,7 +56,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Library | Delete | `deleteMedia` | Built (slice 4) |
 | Library | Open in studio | Navigation with the item's prompt | Built (slice 4) |
 | Library | Ask about it | `createConversation` with the item in `attachment_ids` | Built (slice 4) |
-| Library | Convert or export | Opens the capability's run screen → `runCapability` | Not on phones: it opens the Developers pages, which stay on the web |
+| Library | Convert or export | Opens the capability's run screen → `runCapability` | Not on phones: it opens the API pages, which stay on the web |
 | Characters | List mine and shared, search | `listCharacters` (shared ones open to guests; nothing for adults only, taken down or blocked) | Built (slice 5) |
 | Characters | Open one | `getCharacter` | Built (slice 5) |
 | Characters | Create | `createCharacter` | Built (slice 5); always private-or-shared, never for adults only, on phones |
@@ -166,12 +166,12 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console on a phone | Unlock with a face or fingerprint | `create_operator_challenge`, `unlock_operator_device_session` | iOS and Android |
 | Console on a phone | Confirm a change with a face or fingerprint | `create_operator_challenge` with the operation and its input hash, then the operation with `X-Operator-Proof` | iOS and Android: every change (resolve a report, suspend, resume) |
 | Console on a phone | Sign out of the console on this phone | `delete_operator_device_session` | iOS and Android: at the foot of Status, after asking |
-| Console on a phone | Open the web console for what a phone doesn't offer | none: the system browser opens the instance's `/operator` | iOS and Android stage 2: the line at the foot of More |
+| Console on a phone | Open the web console for what a phone doesn't offer | none: the system browser opens the instance's `/admin` | iOS and Android stage 2: the line at the foot of More |
 | Operator · Settings | Name, domain, logo and symbol (upload, replace, remove; previewed in both themes; checked and cleaned on save by `lib/operator/logo.ts`), colours, sign-up, privacy, surfaces (app, API, MCP, the user app on phones, the console on phones, reviewed before any is switched off; the console is shown on and disabled), content policy | Writes the instance config (`@livepeer/config` `validateConfig`) | Not on mobile |
 | Operator · Reports | List reports of shared characters, open first | `operator_list_reports` (`moderation().reports()`) | Not on mobile |
 | Operator · Reports | Keep a character up, or take it down for everyone | `operator_resolve_report` (`moderation().resolve()`) | Not on mobile |
 | Operator · Keys | List, issue, revoke engine keys | `listAccessKeys`, `issueAccessKey`, `revokeAccessKey` | Not on mobile |
-| Operator · Keys | See the API keys people made on the Developers page, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
+| Operator · Keys | See the API keys people made on the API page, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
 | Operator · Keys, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Operator · System | Health, jobs waiting, generations waiting to be collected and lost, storage used, versions, doctor, data sources | `getEngineHealth`, `getGenerationTally`, doctor checks | iOS and Android stage 2: More ▸ System reads `operator_health` (ready, discovery, cost sync, version, jobs waiting). The doctor's checks and the data sources stay on the web: the checks name settings, and nothing a phone is sent may name one |
 | Shell (mobile) | Learn the instance's name, marks, theme, surfaces, sign-in methods and content settings | `get_instance` (the instance config; no engine call) | Built (iOS sample) |
@@ -191,7 +191,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · every console page | Return from confirming. The change is carried out once, before the page is drawn, and a line at the foot says what was done. A new key or an invitation's link is shown once in a sheet | `finishPausedChangeAction` (`finishPausedChange`) | Not on mobile |
 | Operator · every console page | Refund, Reset or Revoke all in the sheet that asks once more after confirming, for a refund, a reset of settings or capabilities, and revoking every phone | `finishPausedChangeAction` | Not on mobile |
 | Operator · every console page | Not now in that sheet, and reading that a change wasn't made (not confirmed, or more than five minutes) | `dropPausedChangeAction` (`pausedChanges().drop`) | Not on mobile |
-| Operator · every console page | Sign out of the console | `POST /auth/sign-out`; lands on the app, or on `/sign-in?next=/operator` where the instance has no app | `delete_operator_device_session` |
+| Operator · every console page | Sign out of the console | `POST /auth/sign-out`; lands on the app, or on `/sign-in?next=/admin` where the instance has no app | `delete_operator_device_session` |
 | Operator · Team (API only) | Put someone who already has an account on the team | `operator_add_operator` (`teamManagement().add`); owners only. No screen offers it: the console invites by link | Not on mobile |
 | Set up this instance (`/setup`) | Become the owner of an instance nobody runs yet | `claimInstanceAction` (`operators().claim`), offered while `firstOwnerOpen` | Not on mobile |
 | Join the team (`/join/operator/<token>`) | Read an invitation, signed in or not | `operators().read` (`apps/web/lib/operators/team.ts`) | Not on mobile |
@@ -199,3 +199,17 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · User | See the person's operator role, if they are on the team | `operators().operators()` | Not on mobile |
 | Operator · every console page | See only what your role allows; a change your role can't make is refused | `operatorCan(role, action)` (`packages/api-client/src/operator/roles.ts`), checked by every server action (`requireOperator(action)`) and operator operation (`needs`) | iOS and Android: `operator_status` carries `role`; a viewer gets a line in place of Suspend, Resume and the report decisions |
 | Command line | Print an owner's invitation link when the console can't be reached | `./livepeer invite-operator` (signed with `SESSION_SECRET`, `packages/cli/lib/operator-link.mjs`); `./livepeer setup` prints one when it first makes the secret | — |
+
+## Owner and merchant (15 December 2026)
+
+| Screen | Action | API function | Mobile |
+|--------|--------|--------------|--------|
+| Admin · Jobs, Home | See your own jobs | `listJobs` (`list_jobs`) | Operation generated, no screen yet |
+| Admin · Usage, Jobs, Keys | Switch between Mine and Everyone | none: a link; `scopeFor` (`apps/web/lib/operator/standing.ts`) refuses Everyone without a role | Not on mobile |
+| Admin · Customers | Add a customer under your own id | `createCustomer` → `provider.customers.upsert` | Not on mobile |
+| Admin · Customer | Make inactive or active again | `setCustomerStatus` → `provider.customers` | Not on mobile |
+| Admin · Customer | Set or remove a limit | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |
+| Admin · Customer | Make or revoke a key | `createCustomerKey`, `revokeCustomerKey` → `provider.customers` | Not on mobile |
+| Admin · Settings | Change who pays | `saveInstanceSettingsAction` (`mode`) | Not on mobile |
+| Settings · Budget (owner) | See what you were given and have used | `getAccount`, `getUsage` | Not on mobile |
+| Settings · Plan and credits (merchant) | Buy credits or change plan. Refused on an owner instance | `buyCredits`, `buyCreditPack`, `changePlan` | Not on mobile |

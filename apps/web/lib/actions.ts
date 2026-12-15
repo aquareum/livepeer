@@ -36,6 +36,7 @@ import type {
   WorkspaceInvitation,
   WorkspaceRole,
 } from "@livepeer/api-client";
+import { modeOf } from "@livepeer/config";
 import { ApiKeyRefused, CharacterRefused, EngineError, GenerationRefused, InputRefused, NotAllowed, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
 import { MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 import type { Outcome } from "@livepeer/user-app";
@@ -43,6 +44,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { api } from "./api";
+import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
 import { browserSessions } from "./browser-sessions";
 import { adultContent, charactersEnabled } from "./content";
@@ -301,15 +303,23 @@ function checkedRef(value: unknown): string {
   return value;
 }
 
+/** Where the owner pays there is nothing to buy. The page isn't offered, and asking anyway is refused here. */
+async function selling(): Promise<void> {
+  if (modeOf(await instance()) !== "merchant") throw new Error("Nothing is sold on this instance. Whoever runs it sets what you can spend.");
+}
+
 export async function buyCreditPackAction(packId: string, operationRef: string): Promise<CreditBalance> {
+  await selling();
   return (await (await client()).buyCreditPack(packId, checkedRef(operationRef))).data;
 }
 
 export async function buyCreditsAction(amount: Money, operationRef: string): Promise<CreditBalance> {
+  await selling();
   return (await (await client()).buyCredits(amount, checkedRef(operationRef))).data;
 }
 
 export async function changePlanAction(planId: string | null): Promise<Plan | null> {
+  await selling();
   return (await (await client()).changePlan(planId)).data;
 }
 

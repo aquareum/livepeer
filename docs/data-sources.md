@@ -82,7 +82,7 @@ checked the same way, so on a phone every existing operation acts in the account
 
 | Function | Source | Endpoint (used or planned) | Token | Blocked by | Mobile |
 |----------|--------|----------------------------|-------|------------|--------|
-| `createBuilderAccess().keyFor` | live with Clearinghouse Batteries, off otherwise | `GET /v1/allowance?actor_id=` (reader), `POST /v1/clearinghouse/actors/{actor}/allocation` and `POST /v1/keys` (admin), `GET /v1/clearinghouse/grant` (reader) for the tenant a key must name, `GET /v1/jobs?limit=1` with the kept key | reader + admin, then the person's own key | Not a data-source entry: it is off, not mocked, in `MOCK_ONLY` and with any provider but Batteries, and the session then has no key. Needs a grant and a starting allowance for new accounts, chosen on the console's Grants page or in `payments.newAccounts`. Not yet run against a live engine, whose saved admin token is refused. Workspaces have no key of their own yet: what a member runs is paid from the member's own allocation until the provider has shared accounts (Q18 to Q24). | Built: the device session carries the sealed key |
+| `createBuilderAccess().keyFor` | live with Clearinghouse Batteries, off otherwise | `GET /v1/allowance?actor_id=` (reader), `POST /v1/clearinghouse/actors/{actor}/allocation` and `POST /v1/keys` (admin), `GET /v1/clearinghouse/grant` (reader) for the tenant a key must name, `GET /v1/jobs?limit=1` with the kept key | reader + admin, then the person's own key | Not a data-source entry: it is off, not mocked, in `MOCK_ONLY` and with any provider but Batteries, and the session then has no key. Needs a grant and a starting allowance for new accounts, chosen on the admin's Billing page or in `payments.newAccounts`. Not yet run against a live engine, whose saved admin token is refused. Workspaces have no key of their own yet: what a member runs is paid from the member's own allocation until the provider has shared accounts (Q18 to Q24). | Built: the device session carries the sealed key |
 | `createBuilderAccess().check` | as above | `GET /v1/clearinghouse/grant` (reader) | reader | Reads the instance's one grant with the reader token. Shown as "Keys for new sign-ins" on the console's System page; `livepeer doctor` makes the same check. | Not on mobile |
 
 ## Operator console (slice f)
@@ -242,3 +242,11 @@ A mock-only instance still accepts one documented key, `MOCK_ONLY_DEMO_KEY`, for
 
 Suspending a user (`setActorStatus` to paused, from the console or `operator_set_user_status`) also ends their
 device sessions and any operator device session they hold.
+
+## Owner and merchant (15 December 2026)
+
+| Function | Source | Endpoint (used or planned) | Token | Blocked by |
+|----------|--------|----------------------------|-------|------------|
+| `listJobs` in the user client (a person's own) | live, mock without a builder key or in a workspace | `GET /v1/jobs` | builder key | Not yet tried against a live engine |
+| `provider.customers.*` (`list`, `upsert`, `setLimit`, `listUsage`, `listKeys`, `createKey`, `revokeKey`) | mock | PymtHouse's customers, in its documented shape | — | The provider package (H20), instance keys (Q48). A customer made here can't run a job on the network. |
+| Payments received, processor, tax | mock | The payment provider | — | The provider package (H20) |

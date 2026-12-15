@@ -3044,6 +3044,60 @@
         }
       }
     },
+    "/jobs": {
+      "get": {
+        "operationId": "list_jobs",
+        "summary": "The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnJob"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/usage": {
       "get": {
         "operationId": "get_usage",
@@ -6026,6 +6080,14 @@
             ],
             "additionalProperties": false
           },
+          "payments_mode": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "merchant"
+            ],
+            "description": "Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version."
+          },
           "mobile": {
             "type": "object",
             "properties": {
@@ -7178,6 +7240,62 @@
         ],
         "additionalProperties": false
       },
+      "OwnJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "uncertain",
+              "cancelled"
+            ],
+            "description": "`cancelled` is one ended while it waited, which cost nothing. `uncertain` is one the engine can't say the end of."
+          },
+          "cost_usd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the network charged, in dollars. Null until it is final, or where it can't be read."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "app",
+          "state",
+          "cost_usd",
+          "created_at",
+          "started_at",
+          "completed_at"
+        ],
+        "additionalProperties": false,
+        "description": "One of a person's own jobs."
+      },
       "Plan": {
         "type": "object",
         "properties": {
@@ -7413,6 +7531,10 @@
           "workspaces": {
             "type": "boolean",
             "description": "Shared accounts with members and roles."
+          },
+          "customers": {
+            "type": "boolean",
+            "description": "Customers made by an owner's backend."
           }
         },
         "required": [
@@ -7426,7 +7548,8 @@
           "custom_top_up",
           "invoices",
           "oidc",
-          "workspaces"
+          "workspaces",
+          "customers"
         ],
         "additionalProperties": false,
         "description": "What the connected provider can do, so the UI can say so instead of failing."

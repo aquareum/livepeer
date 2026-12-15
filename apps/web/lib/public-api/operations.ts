@@ -901,6 +901,15 @@ export const OPERATIONS: Operation[] = [
   },
   { name: "get_privacy", description: "Who can see a job on this instance: the instance operator and the compute operator, for each way of running it.", method: "GET", path: "/privacy", output: "PrivacyDescription", public: true, input: object({}), run: async ({ privacy }) => privacy() },
   { name: "get_balance", description: "The user's credit balance and budget.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
+  {
+    name: "list_jobs",
+    description: "The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100.",
+    method: "GET",
+    path: "/jobs",
+    output: ["OwnJob"],
+    input: object({ limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } }),
+    run: async ({ client }, input) => (await client.listJobs(typeof input.limit === "number" ? input.limit : undefined)).data,
+  },
   { name: "get_usage", description: "What the user has spent, by capability, and recent jobs.", method: "GET", path: "/usage", output: "Usage", input: object({}), run: async ({ client }) => (await client.getUsage()).data },
   {
     name: "open_session",

@@ -79,7 +79,7 @@ The first time `./livepeer setup` runs it prints a link. Whoever opens it and si
 owner of the instance. Owners invite everyone else from **Team** in the admin: pick a role (owner,
 member or viewer), copy the link and send it. A link works once and lasts 72 hours. If nobody can reach the
 admin, `./livepeer invite-operator` prints a new owner link. On a host without the bundle (Vercel, Fly),
-the first person to sign in and open `/operator` sets the instance up and becomes its owner, as long as it
+the first person to sign in and open `/admin` sets the instance up and becomes its owner, as long as it
 holds no engine admin token yet ([deploy/README.md](deploy/README.md), "Your first owner"). The plan and its decisions are in
 [docs/operator-invitations.md](docs/operator-invitations.md).
 
@@ -97,8 +97,9 @@ corepack pnpm test           # runs every package's tests
 corepack pnpm typecheck
 ```
 
-In development a small badge on each screen says whether its data is live or mocked, and a role switch flips
-between the user and operator roles. Neither is ever shown to end users.
+In development a small badge on each screen says whether its data is live or mocked, and a Preview control at
+the bottom right switches the use case (owner or merchant, app on or off) and who is signed in, so each
+design can be looked at without changing the config. Neither is ever shown to end users.
 
 Workspaces (shared team accounts) run on mocked data until the payment provider has them. The development
 user belongs to one, "Northlight Studio", and switches to it from the account menu; `docs/workspaces.md` has
@@ -168,7 +169,7 @@ fails when the generated files are out of date.
 
 ## Instance config and presets
 
-What the admin's Settings and Capabilities pages change is kept by the instance itself, laid over this
+What the admin's Settings and Models and services pages change is kept by the instance itself, laid over this
 config; the config is never written by the app, and "Reset to deployed config" on either page goes back to
 it. On a host with no file to mount, give the config itself in `INSTANCE_CONFIG_JSON`.
 
@@ -185,12 +186,23 @@ Two presets ship in `packages/config/presets/`:
 | `full` | User app, admin, API and MCP |
 | `headless` | Admin, API and MCP, with a developer console for making keys: no customer-facing app, as with a headless CMS |
 
+Who pays for what runs is `payments.mode`, chosen with `--mode` at setup or on the admin's Settings page:
+
+| `payments.mode` | Who pays | What it adds |
+|-----------------|----------|--------------|
+| `owner` | You pay the network for everything, at its own price. Sign-up is by invitation or closed | Nothing is sold: people have a budget in dollars |
+| `merchant` | Your customers pay you, and you pay the network | Pricing and plans, Finance, Payments, and Workspaces with the app on |
+
+A config without it is `merchant` with the app on and `owner` with it off, unless sign-up is open.
+`payments.lowBalanceUsd` is the balance under which the admin warns that funding is running low. Collecting
+money from customers, and customers made by your own backend, run on mocked data for now.
+
 Who may sign in is a separate choice, made with `--sign-up` at setup or on the admin's Settings page.
 
 | `--sign-up` | Who can make an account | Use it for |
 |-------------|-------------------------|------------|
 | `closed` | Only your team. The `headless` preset starts here | An API your own app calls |
-| `invite` | Your team, and people who open a link made on the admin's Users page | Chosen customers, or a closed beta |
+| `invite` | Your team, and people who open a link made in the admin | Chosen customers, or a closed beta |
 | `open` | Anyone. The `full` preset starts here | An API or an app you offer to the public |
 
 ```bash

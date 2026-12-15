@@ -956,6 +956,22 @@ data class InstanceDescriptionSurfaces(
     @SerialName("mobile_console") val mobileConsole: Boolean,
 )
 
+/** Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version. */
+@Serializable(with = InstanceDescriptionPaymentsMode.Serializer::class)
+enum class InstanceDescriptionPaymentsMode(val value: String) {
+    Owner("owner"),
+    Merchant("merchant"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<InstanceDescriptionPaymentsMode> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("InstanceDescriptionPaymentsMode", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): InstanceDescriptionPaymentsMode = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: InstanceDescriptionPaymentsMode) = encoder.encodeString(value.value)
+    }
+}
+
 @Serializable
 data class InstanceDescriptionMobileIos(
     @SerialName("bundle_id") val bundleId: String,
@@ -1023,6 +1039,8 @@ data class InstanceDescription(
     /** Overrides for colour tokens, per theme, keyed by token name ("primary"). Tokens not listed keep their default. */
     @SerialName("theme") val theme: InstanceDescriptionTheme,
     @SerialName("surfaces") val surfaces: InstanceDescriptionSurfaces,
+    /** Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version. */
+    @SerialName("payments_mode") val paymentsMode: InstanceDescriptionPaymentsMode? = null,
     /** The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in. */
     @SerialName("mobile") val mobile: InstanceDescriptionMobile,
     @SerialName("sign_in") val signIn: InstanceDescriptionSignIn,
@@ -1536,6 +1554,40 @@ data class OverviewStats(
     @SerialName("series") val series: List<OverviewStatsSeries>,
 )
 
+/** `cancelled` is one ended while it waited, which cost nothing. `uncertain` is one the engine can't say the end of. */
+@Serializable(with = OwnJobState.Serializer::class)
+enum class OwnJobState(val value: String) {
+    Queued("queued"),
+    Running("running"),
+    Succeeded("succeeded"),
+    Failed("failed"),
+    Uncertain("uncertain"),
+    Cancelled("cancelled"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<OwnJobState> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("OwnJobState", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): OwnJobState = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: OwnJobState) = encoder.encodeString(value.value)
+    }
+}
+
+/** One of a person's own jobs. */
+@Serializable
+data class OwnJob(
+    @SerialName("id") val id: String,
+    @SerialName("app") val app: String,
+    /** `cancelled` is one ended while it waited, which cost nothing. `uncertain` is one the engine can't say the end of. */
+    @SerialName("state") val state: OwnJobState,
+    /** What the network charged, in dollars. Null until it is final, or where it can't be read. */
+    @SerialName("cost_usd") val costUsd: String? = null,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("completed_at") val completedAt: String? = null,
+)
+
 @Serializable(with = PlanInterval.Serializer::class)
 enum class PlanInterval(val value: String) {
     Month("month"),
@@ -1644,6 +1696,8 @@ data class ProviderFeatures(
     @SerialName("oidc") val oidc: Boolean,
     /** Shared accounts with members and roles. */
     @SerialName("workspaces") val workspaces: Boolean,
+    /** Customers made by an owner's backend. */
+    @SerialName("customers") val customers: Boolean,
 )
 
 @Serializable(with = PreferencesDefaultAspect.Serializer::class)

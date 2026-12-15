@@ -223,6 +223,10 @@ class Api(private val transport: ApiTransport) {
     suspend fun getBalance(): CreditBalance =
         transport.send(CreditBalance.serializer(), "GET", "/balance", query = emptyMap(), body = null)
 
+    /** The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100. */
+    suspend fun listJobs(limit: JsonElement? = null): List<OwnJob> =
+        transport.send(ListSerializer(OwnJob.serializer()), "GET", "/jobs", query = mapOf("limit" to limit?.let { it }), body = null)
+
     /** What the user has spent, by capability, and recent jobs. */
     suspend fun getUsage(): Usage =
         transport.send(Usage.serializer(), "GET", "/usage", query = emptyMap(), body = null)
