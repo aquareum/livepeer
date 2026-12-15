@@ -82,7 +82,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Build | `/admin/keys` | Keys, Mine or Everyone, with engine keys under Everyone | always with a role, else API or MCP on | live + instance |
 | Money | `/admin/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
 | Money | `/admin/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
-| Money | `/admin/costs` | Costs, Mine or Everyone. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
+| Money | `/admin/costs`, `?by=` | Costs, Mine or Everyone. One table, by model or service, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
 | Money | `/admin/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
 | Network | `/admin/models`, `/[...app]` | Models and services: what is offered, at what markup, where it appears. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
 | Network | `/admin/compute` | Compute | a role | live (runners) + mock |

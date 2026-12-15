@@ -269,8 +269,8 @@ export function mockTally(): GenerationTally {
   return { to_collect: 1, collect_by: new Date(anchor() + 6 * DAY).toISOString(), lost: 0, stored_files: 1284, stored_bytes: 5_613_000_000 };
 }
 
-export function mockCostSummary(start: string, end: string): CostSummary {
-  const jobs = mockJobs(ALL_SAMPLE_JOBS).filter((job) => job.created_at >= start && job.created_at < end && job.attempts.length > 0);
+export function mockCostSummary(start: string, end: string, actorId?: string): CostSummary {
+  const jobs = mockJobs(ALL_SAMPLE_JOBS).filter((job) => job.created_at >= start && job.created_at < end && job.attempts.length > 0 && (!actorId || job.actor_id === actorId));
   const empty = (): Record<CostClass, number> => ({ delivered: 0, failed_after_payment: 0, uncertain: 0, pending: 0 });
   // Each class keeps its total and how many cost rows made it up, as the engine's `row_count` does.
   const totals = { usd: empty(), rows: empty() };

@@ -39,8 +39,9 @@ export const read = {
   key: (engine: OperatorEngine, keyId: string) => request<AccessKey>(engine, engine.reader, "GET", `/v1/keys/${encodeURIComponent(keyId)}`),
   /** The tenant's one grant. The route names no tenant: the engine answers for the tenant of the credential. */
   grant: (engine: OperatorEngine) => request<TenantGrant>(engine, engine.reader, "GET", "/v1/clearinghouse/grant"),
-  costs: (engine: OperatorEngine, start: string, end: string) =>
-    request<CostSummary>(engine, engine.reader, "GET", `/v1/costs/summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`),
+  /** Everyone's costs, or one account's. */
+  costs: (engine: OperatorEngine, start: string, end: string, actorId?: string) =>
+    request<CostSummary>(engine, engine.reader, "GET", `/v1/costs/summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${actorId ? `&actor_id=${encodeURIComponent(actorId)}` : ""}`),
   runners: (engine: OperatorEngine, app: string) => request<Runner[]>(engine, engine.reader, "GET", `/v1/runners?app=${encodeURIComponent(app)}`),
 };
 

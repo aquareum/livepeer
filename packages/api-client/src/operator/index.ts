@@ -60,6 +60,7 @@ export * from "./jobs";
 export * from "./roles";
 export * from "./types";
 export * from "./spend";
+export * from "./costs";
 export type { OperatorEngine } from "./live";
 
 /**
@@ -78,6 +79,7 @@ export const OPERATOR_DATA_SOURCES = {
   listActors: "live",
   listAccessKeys: "live",
   getCostSummary: "live",
+  getAccountCosts: "live",
   listRunners: "live",
   issueAccessKey: "live",
   revokeAccessKey: "live",
@@ -143,6 +145,11 @@ export interface OperatorClient {
   /** Withdraws a link. False when there is no such link, or it was withdrawn before. */
   revokePersonInvitation(id: string): Promise<Sourced<boolean>>;
   getCostSummary(days: number): Promise<Sourced<CostSummary>>;
+  /**
+   * The same for each of these accounts, by id, up to `ACCOUNT_COSTS_MAX` of them. The engine doesn't group costs
+   * by account, so each is a read of its own (R4). Null for one that couldn't be read.
+   */
+  getAccountCosts(ids: ReadonlyArray<string>, days: number): Promise<Sourced<Record<string, CostSummary | null>>>;
   listRunners(app: string): Promise<Sourced<Runner[]>>;
   /** Today, and a series of that many days ending today. Each day is one read of the engine's costs. */
   getOverview(days?: number): Promise<Sourced<OverviewStats>>;
@@ -215,6 +222,8 @@ const UNCERTAIN_LISTED = 40;
 const COSTS_AT_ONCE = 8;
 /** The most jobs whose costs are read in one go. */
 export const JOB_COSTS_MAX = 100;
+/** The most accounts whose costs are read in one go. */
+export const ACCOUNT_COSTS_MAX = 100;
 /** How long a lost generation is remembered: the instance forgets failures after this. */
 const LOST_FOR_MS = 30 * 24 * 3600_000;
 
@@ -251,11 +260,13 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   /** What a job took. One that can't be read is said to be unknown, and never holds up the rest. */
   const costOf = (e: OperatorEngine, id: string): Promise<EngineJobCost | null> => read.jobCost(e, id).catch(() => null);
 
-  const costsOf = async (e: OperatorEngine, ids: ReadonlyArray<string>): Promise<Array<EngineJobCost | null>> => {
-    const costs: Array<EngineJobCost | null> = [];
-    for (let at = 0; at < ids.length; at += COSTS_AT_ONCE) costs.push(...(await Promise.all(ids.slice(at, at + COSTS_AT_ONCE).map((id) => costOf(e, id)))));
-    return costs;
+  /** One read for each id, a few at a time, in the order asked. */
+  const eachOf = async <T>(ids: ReadonlyArray<string>, readOne: (id: string) => Promise<T>): Promise<T[]> => {
+    const found: T[] = [];
+    for (let at = 0; at < ids.length; at += COSTS_AT_ONCE) found.push(...(await Promise.all(ids.slice(at, at + COSTS_AT_ONCE).map(readOne))));
+    return found;
   };
+  const costsOf = (e: OperatorEngine, ids: ReadonlyArray<string>) => eachOf(ids, (id) => costOf(e, id));
 
   /** A workspace joined with its owner's name, plan and budget. */
   const describeWorkspace = async (workspace: Workspace): Promise<OperatorWorkspace & { plan_id: string | null }> => {
@@ -425,6 +436,18 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     getCostSummary(days) {
       const end = new Date();
       return costsBetween(new Date(end.getTime() - days * 24 * 3600_000), end);
+    },
+    getAccountCosts(ids, days) {
+      const asked = ids.slice(0, ACCOUNT_COSTS_MAX);
+      const end = new Date();
+      const window = [new Date(end.getTime() - days * 24 * 3600_000).toISOString(), end.toISOString()] as const;
+      return fromEngine(
+        async (e) => {
+          const found = await eachOf(asked, (id) => read.costs(e, ...window, id).catch(() => null));
+          return Object.fromEntries(asked.map((id, index) => [id, found[index] ?? null]));
+        },
+        () => Object.fromEntries(asked.map((id) => [id, mockCostSummary(...window, id)])),
+      );
     },
     listRunners: (app) => fromEngine((e) => read.runners(e, app), () => mockRunners(app)),
 
