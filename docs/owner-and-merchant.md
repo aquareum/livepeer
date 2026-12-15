@@ -181,7 +181,7 @@ code we could read.
 | H10 | What does a person see in place of "Plan and credits"? | "Budget": what they have been given, what they have used, and who to ask for more. No plans and nothing to buy. |
 | H11 | Users, Team and Customers would be three lists of people. | Two pages on every instance, named for what the people are to the owner. **Team** is the people who belong to the instance: those who run it, and on an `owner` instance everyone invited to use it, with one role column that has "none" for someone who only uses it. **Customers** is the people the owner serves. On a `merchant` instance that is today's Users page under a new name, and it lists those who signed up on the instance and those the owner's backend made, in one list, with a column that says whether each can sign in. On an `owner` instance it lists only those the backend made, since nobody else is a customer there. A payment processor does the same: a customer is one thing however it was made. There is no Users page. |
 | H12 | Keys, Jobs, Costs and the Overview each exist twice, once as a person's own and once as the console's. | On an `owner` instance, one page for each, with a "Mine / Everyone" filter shown to those who run the instance. For a solo owner the two are the same list. This needs an operation for a person's own jobs (section 6). A `merchant` instance keeps both sets, from the same views. |
-| H13 | How many shells does an instance have, and where is the admin? | The app and the console are always two shells. **The console** is the platform's: Home, Keys, Models, Playground, Examples, Usage and Jobs for everyone who signs in, the same whether the app is on or off. **The app** is the optional product on top of it: Chat, Studio, Characters and Library, in a shell of its own, with a link to the console where Developers is today. Developers stops being a section of the app. On an `owner` instance the pages for running the instance are a section of the console called "Admin", shown to those who run it: Team, Customers, Funding, Capabilities and Settings, and Reports where shared characters are on. Settings is today's admin Settings page and keeps its name: under Admin it cannot be mistaken for a person's own Settings, and an earlier draft's "Instance" was this project's word and not one an owner would look for. Compute and System become sections inside it, since they are for diagnosis and not for every day. On a `merchant` instance the admin stays a console of its own, apart from the one customers use. An earlier draft put Admin inside the app's shell when the app was on, which mixed running the instance into the product and made the console differ with the app. |
+| H13 | How many shells does an instance have, and where is the admin? | It follows who the instance is for. **On a `merchant` instance nothing changes.** Customers get one shell: the app, with Developers as a section of it, or the developer console when the app is off. The admin is a console of its own, for those who run the instance. A customer has one account and one balance, and sending them to a second shell for a key would split one product in two. **On an `owner` instance the console is home**: Home, Keys, Models, Playground, Examples, Usage and Jobs for everyone who signs in, the same whether the app is on or off, with the pages for running the instance as a section of it called "Admin", shown to those who run it: Team, Customers, Funding, Capabilities and Settings, and Reports where shared characters are on. If the app is on it is a second shell, Chat, Studio, Characters and Library, with a link to the console where Developers is today, so that Admin is never inside the product. Settings is today's admin Settings page and keeps its name: under Admin it cannot be mistaken for a person's own Settings, and an earlier draft's "Instance" was this project's word and not one an owner would look for. Compute and System become sections inside it, since they are for diagnosis and not for every day. Two earlier drafts are set aside: Admin inside the app's shell on an `owner` instance, and a console apart from the app on every instance, which gave a `merchant` instance's customers two shells and its owner three. |
 | H14 | Is "operator" the right word? | No. The console is "the admin" on every instance: the badge, the navigation's label, page copy, the CLI's output and the docs. Three reasons. An operator runs a service for someone else, and a developer with a key does not think of themselves as one. On this network an operator is whoever runs GPUs, and the Privacy page already has to tell the two apart. And "admin" reads correctly for one person, a team of five and a merchant with customers. |
 | H15 | Does the address change with the name? | Yes. `/operator` becomes `/admin`, and the old address is sent to the new one. The address bar is the one place an owner would still read the old word. The `operator` role, `packages/operator-console` and the `operator_*` operations keep their names: they are not shown to anyone, and renaming operations would break the phone apps. |
 | H16 | A backend's key is a person's and dies with the person. | Add a key that belongs to the instance, as PymtHouse gives a backend its own machine client. Made on the Keys page by those who run the instance, with limits of its own, set when it is made. Removing or suspending whoever made it changes nothing. Only an instance key may make and manage customers (H17). |
@@ -235,13 +235,15 @@ Choose 1 or 2:
 | The people pages | Team, and Customers once there is an instance key | Team and Customers |
 | Keys, Jobs, Costs, Overview | One page each, with a filter | A person's own, and the admin's |
 | Workspaces | Not served | Served |
-| Shells | The console, and the app if it is on | The console, the admin, and the app if it is on |
+| Shells | The console, and the app if it is on | As today: the app or the developer console, and the admin |
+| Developers | The console | A section of the app, or the developer console with the app off |
 | The admin | A section of the console | A console of its own |
 | Instance keys | Yes | Yes |
 
-The console's sidebar is Home, Keys, Models, Playground, Examples, Usage and Jobs on every instance, with
-the app on or off. On an `owner` instance it ends with Admin, for those who run it. The app's sidebar is
-Chat, Studio, Characters and Library, with a link to the console.
+On an `owner` instance the console's sidebar is Home, Keys, Models, Playground, Examples, Usage and Jobs,
+with the app on or off, and it ends with Admin for those who run it. The app's sidebar there is Chat,
+Studio, Characters and Library, with a link to the console. On a `merchant` instance the app keeps
+Developers, as today.
 
 ## 6. How it is built
 
@@ -272,10 +274,11 @@ API client behind it, called with the person's own builder key. If the engine's 
 builder key, the function is mocked in the engine's shape and the gap written up in
 `docs/engine-requests.md`.
 
-**The shells.** The developer pages get a shell of their own on every instance, which is the one an
-instance without the app already has (`docs/developer-only-instance.md`, slice 3). With the app on, the
-app's navigation (`packages/user-app/src/shell/nav.ts`) loses Developers and gains a link to the console,
-and `/developers` is served in the console's shell and not the app's. A person's own Settings opens in the
+**The shells.** A `merchant` instance keeps its shells as they are. On an `owner` instance the developer
+pages always have a shell of their own, which is the one an instance without the app already has
+(`docs/developer-only-instance.md`, slice 3). With the app on there, the app's navigation
+(`packages/user-app/src/shell/nav.ts`) loses Developers and gains a link to the console, and `/developers`
+is served in the console's shell and not the app's. A person's own Settings opens in the
 shell it was opened from. On an `owner` instance the admin's layout mounts the console's shell and shows
 the Admin section's pages as tabs. It keeps everything else it does: the role check, the new-phone notice
 and a change waiting on a fresh sign-in. `packages/user-app` does not import `packages/operator-console`;
@@ -320,8 +323,9 @@ Everything runs against mocks. Nothing here needs a paid job.
   everyone's data is refused for them by the API function, not only hidden.
 - A person's own jobs: only theirs are listed, with their own key.
 - `/operator` and anything under it is sent to the same page under `/admin`.
-- The shells: the console's sidebar is the same with the app on and off; the app's navigation has no
-  Developers and has the link; the Admin entry is given only to someone who runs an `owner` instance.
+- The shells on an `owner` instance: the console's sidebar is the same with the app on and off; the app's
+  navigation has no Developers and has the link; the Admin entry is given only to someone who runs it. On a
+  `merchant` instance the app's navigation and the admin are as they are today.
 - An instance key: it runs a job as its own account, it still works after the person who made it is
   suspended, and it is refused by the operations that need a person.
 - The provider interface's customers area, against the mock: making one twice under the same id makes one;
@@ -345,8 +349,8 @@ Everything runs against mocks. Nothing here needs a paid job.
 5. Team in place of Users and Team on an `owner` instance, and Users renamed Customers on a `merchant` one
    (H11).
 6. A person's own jobs, then the filter on Keys, Jobs, Usage and Home (H12).
-7. Two shells: the console on its own with the app on, and the app's link to it. Then the Admin section in
-   the console on an `owner` instance (H13). Phone width with both.
+7. On an `owner` instance: the console on its own with the app on, the app's link to it, and the Admin
+   section in the console (H13). Phone width with both. A `merchant` instance's shells are not touched.
 8. Instance keys (H16), once Q48 is answered.
 9. Customers in the provider interface, mocked in PymtHouse's shape, with the operations (H17, H18).
 10. The Customers page, running a job for a customer paid from the instance key's budget, and the label
