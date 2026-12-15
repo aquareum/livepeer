@@ -7,7 +7,8 @@ console pages stop mattering to them, and whether "operator" is the right word f
 Reworked the same day around PymtHouse's two billing modes, `owner_rollup` and `merchant`, and its model of
 customers made by a backend under the owner's own id. The owner chose that language, and John, who builds
 PymtHouse, has offered to work with him on building that functionality in this project (H20). Earlier drafts
-called the choice `audience` with the values `team` and `customers`.
+called the choice `audience` with the values `team` and `customers`. The owner also decided that day that
+balances stay in the clearinghouse (H18).
 
 Section 3 lists the decisions that are the project owner's. Each has a recommendation. The rest of the plan
 assumes the recommendations.
@@ -170,9 +171,9 @@ code we could read.
 | H15 | Does the address change with the name? | Yes. `/operator` becomes `/admin`, and the old address is sent to the new one. The address bar is the one place an owner would still read the old word. The `operator` role, `packages/operator-console` and the `operator_*` operations keep their names: they are not shown to anyone, and renaming operations would break the phone apps. |
 | H16 | A backend's key is a person's and dies with the person. | Add a key that belongs to the instance, as PymtHouse gives a backend its own machine client. Made on the Keys page by those who run the instance, with limits of its own, set when it is made. Removing or suspending whoever made it changes nothing. Only an instance key may make and manage customers (H17). |
 | H17 | How does an owner behind their own product see and manage its users? | As customers, in PymtHouse's shape. The owner's backend makes a customer under its own id, with an optional email; gives it a key or runs jobs on its behalf; sets and tops up what it may spend; reads its usage; and sets it inactive. The admin gains a page, "Customers", with each customer's id, status, balance, spend and keys. A customer never signs in to the instance. The page appears once the instance has an instance key, so a team with no product never sees an empty list. |
-| H18 | Where do customers live? | In the provider, through the provider interface, which gains a customers area beside identity, budgets, plans and usage. It is mocked in PymtHouse's documented shape first. The instance keeps no balances of its own. On Clearinghouse Batteries, which has no users, a customer is an engine account with no sign-in and its own allocation, which is what a signed-in person already gets; whether the engine allows that is Q48. |
+| H18 | Where do customers and their balances live? | **Decided by the owner on 14 December 2026: balances stay in the clearinghouse.** It already holds the ledger and already decides, for each payment, whether a budget can cover it, so a second set of balances here would have to be kept in step with it. A customer is therefore an allocation out of the instance's grant, with a key, which is what a signed-in person already gets, and its balance, top-ups and spend are that allocation's. This app adds only what the clearinghouse lacks: the record that says whose customer an allocation is, under the owner's id, with its optional email and status. That record is reached through the provider interface, which gains a customers area beside identity, budgets, plans and usage, mocked in PymtHouse's documented shape first. Whether the engine lets the instance make such an account with no person behind it is Q48. |
 | H19 | Does the mode change guards or credentials? | No. A page that is not served answers not found, as a switched-off surface does. Nothing is deleted, and switching back restores every page with its data. Who may open the admin and which token each call uses are untouched. |
-| H20 | John has offered to help build PymtHouse's functionality in this project. What is built here? | An implementation of the provider interface, in a package of its own in this repo, written with John and holding to PymtHouse's documented shapes, so that it and the hosted PymtHouse can be swapped by one config value. Three things to settle with him first (Q49): which parts come over and in what order; where balances and metering are kept; and the licence, since PymtHouse's repository has none set and this repo is MIT, so nothing can be copied across until that is settled. This also needs the owner's word on the brief, which says not to build a separate ledger: the recommendation is that balances stay in the engine and the clearinghouse and the new package adds only what they lack. |
+| H20 | John has offered to help build PymtHouse's functionality in this project. What is built here? | The top half that the clearinghouse lacks, as an implementation of the provider interface in a package of its own in this repo, written with John and holding to PymtHouse's documented shapes: customers under the owner's id, their keys, the owner's wallet view, and later collecting money for `merchant`. Balances and metering are not part of it (H18), which keeps to the brief's rule against a separate ledger. Two things to settle with him first (Q49): which parts come over and in what order, and the licence, since PymtHouse's repository has none set and this repo is MIT, so nothing can be copied across until that is settled. |
 | H21 | An instance used by its own team and also sold to others. | It is `merchant`. It needs everything in that column, and the people who run it are users as well. |
 
 ## 4. What setup asks
@@ -268,8 +269,9 @@ account's engine key. Operations that need a signed-in person still refuse it.
 
 **Customers.** The provider interface in `packages/api-client` gains a customers area: make or update one
 by the owner's id, list them, read one, set its status, make and revoke its keys, read and top up its
-allowance, and read its usage. The mock answers in PymtHouse's documented shape. Each has an API function
-and an operation in `apps/web/lib/public-api/operations.ts`, open to an instance key and to those who run
+allowance, and read its usage. The mock answers in PymtHouse's documented shape. Against the clearinghouse,
+the allowance and usage calls are the existing budget and usage functions for that customer's allocation,
+and only the customer's record is new. Each has an API function and an operation in `apps/web/lib/public-api/operations.ts`, open to an instance key and to those who run
 the instance, so the owner's backend and the Customers page go through the same functions. An operation
 that runs a job takes an optional customer id when called with an instance key; a customer's own key needs
 none. A customer's id is the owner's own and the docs say to send nothing personal in it.
@@ -329,6 +331,7 @@ built against the mock and do not wait for it.
 ## 9. What this does not do
 
 - It does not build the provider package of H20, or connect the hosted PymtHouse.
+- It keeps no balances outside the clearinghouse (H18).
 - It does not connect a card processor or settle who collects from users (Q2). Billing stays simulated, and
   a `merchant` instance works as it does today.
 - It invents no invoice or payment record for the payable side beyond what the provider gives (Q47).
