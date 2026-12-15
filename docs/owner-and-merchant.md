@@ -200,7 +200,7 @@ code we could read.
 | H10 | What does a person see in place of "Plan and credits"? | "Budget": what they have been given, what they have used, and who to ask for more. No plans and nothing to buy. |
 | H11 | Users, Team and Customers would be three lists of people. | Two pages on every instance, named for what the people are to the owner. **Team** is the people who belong to the instance: those who run it, and on an `owner` instance everyone invited to use it, with one role column that has "none" for someone who only uses it. **Customers** is the people the owner serves. On a `merchant` instance that is today's Users page under a new name, and it lists those who signed up on the instance and those the owner's backend made, in one list, with a column that says whether each can sign in. On an `owner` instance it lists only those the backend made, since nobody else is a customer there. A payment processor does the same: a customer is one thing however it was made. There is no Users page. |
 | H12 | Keys, Jobs, Costs and the Overview each exist twice, once as a person's own and once as the admin's. | On an `owner` instance, one page for each, with a "Mine / Everyone" filter shown to those who run the instance, and Costs folded into Usage. For a solo owner the two are the same list. This needs an operation for a person's own jobs (section 6). A `merchant` instance keeps both sets, from the same views: a customer's own in the app, and everyone's in the admin, where Costs becomes part of Finance (H7). |
-| H13 | How many shells does an instance have, and how is the admin laid out? | **Decided by the owner on 15 December 2026: the number of shells follows who is in the product, not whether the app is on.** **An `owner` instance has one shell, and it is the admin.** Everyone who signs in is the owner or someone they invited, so there is no customer to keep anything from. With the app's channel on, its four pages are shown in the same shell, above the admin's own. **A `merchant` instance has two, as today**: the app, which customers sign in to and which has Developers as a section, and the admin, because there the channel has other people in it. Shopify keeps its store apart from its admin for the same reason. **The admin's sidebar follows Shopify's**, with what is used daily in the list and what is set up once under Settings at its foot. On an `owner` instance: Home, Keys, Models, Playground, Examples, Usage, Jobs and Customers, then Settings, which holds General, Team, Billing, Capabilities and System, with Compute inside System. On a `merchant` instance: Overview, Customers, Workspaces, Jobs, Reports, Pricing and plans, Finance, Capabilities and Compute, then Settings, which holds General, Team, Billing, Payments, Keys and System. With the app on, an `owner` instance's sidebar starts with Chat, Studio, Characters and Library, and the developer pages are tabs under Developers, as today. Customers and Settings are shown only to those with a role, and Reports is in the list where shared characters are on. A person's own profile and preferences stay in the account menu. Earlier drafts had these pages behind one entry called "Admin"; with the admin as the product, an entry of that name inside it says nothing. Considered and set aside: a second shell on an `owner` instance whenever the app is on, which the owner chose for a time that day and which is what Shopify's framing taken literally would give. It makes one person's tool into two places, and it is worth returning to if an owner's team comes to include people who should see only the studio. Also set aside: a console that customers of a `merchant` instance without the app signed in to (H25). |
+| H13 | How many shells does an instance have, and how is the admin laid out? | **Decided by the owner on 15 December 2026: as in Shopify, the app is always kept apart from the admin, even on an instance with no customers.** The admin is the product and is the same whether the app is on or off. The app, when its channel is on, is a shell of its own with a link to the admin. So the app's switch decides the number of shells: one with it off, two with it on, in either mode. **On an `owner` instance** the app has Chat, Studio, Characters and Library, and the link stands where Developers is today; the developer pages are in the admin. **On a `merchant` instance** the app keeps Developers as a section, because customers sign in to the app and never to the admin, and they have one account and one balance. **The admin's sidebar follows Shopify's**, with what is used daily in the list and what is set up once under Settings at its foot. On an `owner` instance: Home, Keys, Models, Playground, Examples, Usage, Jobs and Customers, then Settings, which holds General, Team, Billing, Capabilities and System, with Compute inside System. On a `merchant` instance: Overview, Customers, Workspaces, Jobs, Reports, Pricing and plans, Finance, Capabilities and Compute, then Settings, which holds General, Team, Billing, Payments, Keys and System. Customers and Settings are shown only to those with a role, and Reports is in the list where shared characters are on. A person's own profile and preferences stay in the account menu of whichever shell they are in. Earlier drafts had the admin's pages behind one entry called "Admin"; with the admin as the product, an entry of that name inside it says nothing. Set aside: one shell on an `owner` instance with the app on, which the owner chose for a time that day because nobody there is a customer. One rule for every instance, and a studio that is the same thing whoever it is for, were judged worth a second place to sign in to. Also set aside: a console that customers of a `merchant` instance without the app signed in to (H25). The app and the admin of an `owner` instance are built from one shell component today (`packages/user-app/src/shell`); that is an implementation detail and does not make them one place. |
 | H14 | Is "operator" the right word? | No. The console is "the admin" on every instance: the badge, the navigation's label, page copy, the CLI's output and the docs. Three reasons. An operator runs a service for someone else, and a developer with a key does not think of themselves as one. On this network an operator is whoever runs GPUs, and the Privacy page already has to tell the two apart. And "admin" reads correctly for one person, a team of five and a merchant with customers. |
 | H15 | Does the address change with the name? | Yes. `/operator` becomes `/admin`, and the old address is sent to the new one. The address bar is the one place an owner would still read the old word. The `operator` role, `packages/operator-console` and the `operator_*` operations keep their names: they are not shown to anyone, and renaming operations would break the phone apps. |
 | H16 | A backend's key is a person's and dies with the person. | Add a key that belongs to the instance, as PymtHouse gives a backend its own machine client. Made on the Keys page by those who run the instance, with limits of its own, set when it is made. Removing or suspending whoever made it changes nothing. Only an instance key may make and manage customers (H17). |
@@ -258,15 +258,15 @@ Choose 1 or 2:
 | Workspaces | Not served | Served |
 | The app | Optional, for the team's own use | Needed, until H22 |
 | Who signs in | The owner and people they invite | Customers to the app; those who run it to the admin |
-| Shells | One, the admin, with or without the app's four pages | The app, and the admin |
-| Developers | In the admin: the sidebar with the app off, tabs under Developers with it on | A section of the app |
+| Shells | The admin, and the app if its channel is on | The app, and the admin |
+| Developers | In the admin | A section of the app |
 | Set up once | Under Settings: General, Team, Billing, Capabilities, System | Under Settings: General, Team, Billing, Payments, Keys, System |
 | Instance keys | Yes | Yes |
 
-On an `owner` instance with the app off, the sidebar is Home, Keys, Models, Playground, Examples, Usage,
-Jobs and Customers, with Settings at its foot. With the app on it is Chat, Studio, Characters, Library,
-Developers and Customers, with Settings at its foot. Someone with no role sees neither Customers nor
-Settings. On a `merchant` instance the app keeps its sidebar, and the admin's is as H13 lists it.
+On an `owner` instance the admin's sidebar is Home, Keys, Models, Playground, Examples, Usage, Jobs and
+Customers, with Settings at its foot, whether the app is on or off. Someone with no role sees neither
+Customers nor Settings. With the app on, the app's sidebar is Chat, Studio, Characters and Library, with a
+link to the admin. On a `merchant` instance the app keeps its sidebar, and the admin's is as H13 lists it.
 
 ## 6. How it is built
 
@@ -301,11 +301,14 @@ API client behind it, called with the person's own builder key. If the engine's 
 builder key, the function is mocked in the engine's shape and the gap written up in
 `docs/engine-requests.md`.
 
-**The shell.** A `merchant` instance keeps its shells as they are. On an `owner` instance the admin's layout
-mounts the shell the app and the developer pages share. The navigation
+**The shells.** On an `owner` instance the admin is the shell an instance without the app already has
+(`docs/developer-only-instance.md`, slice 3), now shown beside the app as well. Its navigation
 (`packages/user-app/src/shell/nav.ts`) gains Customers and, at its foot, Settings, both given by the host
-to those who run the instance; Settings shows its pages as tabs. On a `merchant` instance the admin's own
-navigation (`packages/operator-console/src/shell/console-shell.tsx`) is regrouped as H13 lists it. It keeps everything else it does: the role check, the new-phone notice
+to those who run the instance; Settings shows its pages as tabs, and the admin's layout mounts this shell.
+With the app on, the app's navigation loses Developers and gains a link to the admin, and `/developers` is
+served with the admin's navigation and not the app's. On a `merchant` instance the app is not touched, and
+the admin's own navigation (`packages/operator-console/src/shell/console-shell.tsx`) is regrouped as H13
+lists it. It keeps everything else it does: the role check, the new-phone notice
 and a change waiting on a fresh sign-in. `packages/user-app` does not import `packages/operator-console`;
 the host tells the shell whether to show the entry.
 
@@ -348,9 +351,10 @@ Everything runs against mocks. Nothing here needs a paid job.
   everyone's data is refused for them by the API function, not only hidden.
 - A person's own jobs: only theirs are listed, with their own key.
 - `/operator` and anything under it is sent to the same page under `/admin`.
-- The shell on an `owner` instance: Customers and Settings are in the navigation with the app on and off,
-  and are given only to someone who runs the instance. On a `merchant` instance the app's navigation has
-  neither.
+- The shells on an `owner` instance: the admin's sidebar is the same with the app on and off, with Customers
+  and Settings given only to someone who runs the instance; with the app on, the app's navigation has no
+  Developers and has the link to the admin. On a `merchant` instance the app's navigation is as it is
+  today.
 - Billing is served in both modes; Payments and Finance only on a `merchant` instance; the old addresses
   for Grants, Billing and Costs are sent to the new pages.
 - The config: `merchant` with the app off is refused for a new instance; a config with no mode is `merchant`
@@ -380,9 +384,9 @@ Everything runs against mocks. Nothing here needs a paid job.
 5. Team in place of Users and Team on an `owner` instance, and Users renamed Customers on a `merchant` one
    (H11).
 6. A person's own jobs, then the filter on Keys, Jobs, Usage and Home (H12).
-7. The admin's sidebar as H13 lists it: on an `owner` instance, Customers and Settings in the shared shell
-   with the app on and off; on a `merchant` instance, the admin regrouped with Settings at its foot. Phone
-   width with each.
+7. The admin's sidebar as H13 lists it: on an `owner` instance, Customers and Settings, and with the app on,
+   the admin beside the app with the app's link to it; on a `merchant` instance, the admin regrouped with
+   Settings at its foot. Phone width with each.
 8. Instance keys (H16), once Q48 is answered.
 9. Customers in the provider interface, mocked in PymtHouse's shape, with the operations (H17, H18).
 10. The Customers page, running a job for a customer paid from the instance key's budget, and the label
