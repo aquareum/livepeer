@@ -47,7 +47,7 @@ has customers who need accounts, keys and a bill. So the choice cannot be read f
 | Payable | What you pay the network | Every instance |
 | Receivable | What you collect from your users | Only an instance that sells access |
 
-The console's Billing page today is the receivable side. The payable side is spread over Grants and Costs.
+The console's Billing page today is the receivable side. The payable side is Grants, with spend on Costs.
 For someone behind their own product the payable side matters more than for anyone: it is their cost of
 goods, and their product stops when it runs out.
 
@@ -118,15 +118,15 @@ So the instance can show what is left and what was spent. It cannot yet show a r
 | H2 | Where is it chosen? | `./livepeer setup` asks "Do people outside your team get accounts on this instance?", and takes `--audience team` or `--audience customers` to skip the question. A new `headless` instance starts as `team` and a new `full` one as `customers`, which is what each preset's sign-up already implies. It can be changed later on the console's Settings page, in a row above the surfaces. |
 | H3 | Who may sign up to a `team` instance? | The team and people they invite. `team` with sign-up `open` is refused by the config check and by setup, because anyone who signed in would spend the owner's money. An instance open to the public is `customers`, even at a markup of 1. |
 | H4 | What does `team` do to prices? | Jobs cost what the network charges. `pricing.markup` stays in the config and is not applied, so switching to `customers` brings it back. |
-| H5 | Which pages are not served on a `team` instance? | Pricing and plans, the page that collects from users (H7), and Workspaces. Reports is left as it is: it is about what people make, not about selling. |
+| H5 | Which pages are not served on a `team` instance? | Pricing and plans, Billing (H7) and Workspaces. Reports is left as it is: it is about what people make, not about selling. |
 | H6 | Which figures go? | Revenue and margin on the Overview and Costs, a person's plan on Users, and the retail price on Capabilities. The pages stay. |
-| H7 | "Billing" names the wrong side for someone who is not selling. | On every instance, "Billing" becomes the payable side: what the instance has left, adding funding, what each person or key may spend, spend over time, and a low-balance warning. It takes over from Grants, which is the engine's word. The page that collects from users becomes "Customer billing" and is served only on a `customers` instance. In most developer products Billing means what you pay, so that is where an owner will look. |
-| H8 | What can Billing show of money actually paid to the network? | Only what the provider gives. On Clearinghouse Batteries that is the escrow balance and settlements, if the engine passes them on (Q47). Until then the page shows balances and spend and says in one line where the money itself is paid in. No invoice is invented. |
+| H7 | What are the two money pages called? | "Funding" for the payable side, on every instance: what the instance has left, adding more, what each person or key may spend, and a low-balance warning. It takes over from Grants, which is the engine's word. "Billing" keeps its name and its content, collecting from users, and is served only on a `customers` instance. A `team` instance has no Billing page. An earlier draft called the two "Billing" and "Customer billing"; two pages sharing a word was worse than either name, and on the provider connected today nobody sends the owner a bill, so "Billing" would promise a statement the page cannot show. |
+| H8 | What can Funding show of money actually paid to the network? | Only what the provider gives. On Clearinghouse Batteries that is the escrow balance and settlements, if the engine passes them on (Q47). Until then the page shows balances and says in one line where the money itself is paid in. No invoice is invented. |
 | H9 | Credits or dollars on a `team` instance? | Dollars. A credit is a retail unit and an instance run at cost has no use for the conversion. It touches every place a balance or a price is shown, so it is a slice of its own, late. Until then people see credits at a markup of 1. |
 | H10 | What does a person see in place of "Plan and credits"? | "Budget": what they have been given, what they have used, and who to ask for more. No plans and nothing to buy. |
 | H11 | Users and Team are two lists of the same people. | On a `team` instance, one page, "Team", with one role column: the roles the Team page has today, and "none" for someone who uses the instance without helping to run it. A `customers` instance keeps Users for customers and Team for staff. |
 | H12 | Keys, Jobs, Costs and the Overview each exist twice, once as a person's own and once as the console's. | On a `team` instance, one page for each, with a "Mine / Everyone" filter shown to those who run the instance. For a solo owner the two are the same list. This needs an operation for a person's own jobs (section 5). A `customers` instance keeps both sets, from the same views. |
-| H13 | How many consoles does a `team` instance have? | One. The pages for running it are a section called "Admin" in the frame the instance already has, as Developers and Settings are sections: Team, Billing, Capabilities and Instance. Instance holds today's Settings, with Compute and System as sections inside it, since they are for diagnosis and not for every day. A separate console is for an instance with customers to manage. |
+| H13 | How many consoles does a `team` instance have? | One. The pages for running it are a section called "Admin" in the frame the instance already has, as Developers and Settings are sections: Team, Funding, Capabilities and Instance. Instance holds today's Settings, with Compute and System as sections inside it, since they are for diagnosis and not for every day. A separate console is for an instance with customers to manage. |
 | H14 | Is "operator" the right word? | No. The console is "the admin" on every instance: the badge, the navigation's label, page copy, the CLI's output and the docs. Three reasons. An operator runs a service for someone else, and a developer with a key does not think of themselves as one. On this network an operator is whoever runs GPUs, and the Privacy page already has to tell the two apart. And "admin" reads correctly for one person, a team of five and a company with customers. |
 | H15 | Does the address change with the name? | Yes. `/operator` becomes `/admin`, and the old address is sent to the new one. The address bar is the one place an owner would still read the old word. The `operator` role, `packages/operator-console` and the `operator_*` operations keep their names: they are not shown to anyone, and renaming operations would break the phone apps. |
 | H16 | A backend's key is a person's and dies with the person. | Add a key that belongs to the instance. Made on the Keys page by those who run the instance, with its own budget out of the grant and limits of its own, set when it is made. Removing or suspending whoever made it changes nothing. It needs an engine actor with no person behind it (Q48). |
@@ -140,8 +140,8 @@ So the instance can show what is left and what was spent. It cannot yet show a r
 | --- | --- | --- |
 | Markup | Not applied | Applied |
 | Pricing and plans | Not served | Served |
-| Customer billing | Not served | Served |
-| Billing (what you pay the network) | Served | Served |
+| Billing (collecting from users) | Not served | Served |
+| Funding (what you pay the network) | Served | Served |
 | Revenue, margin, plans, retail prices | Not shown | Shown |
 | A person's money page | Budget | Plan and credits |
 | Sign-up | Closed or by invitation | Any |
@@ -169,9 +169,9 @@ instance a markup of 1, so no module needs to know the audience. Slice 3 starts 
 markup is read, to confirm none takes it from the config another way. The views are told which figures to
 show. The API functions behind them do not change.
 
-**Billing.** One view over the functions Grants and Costs already use: the grant's balance, allocations,
-funding a grant, and cost by day and by capability. No new provider call until Q47 is answered. The
-low-balance warning is a threshold in the config, shown on Billing, on Home and by `./livepeer doctor`.
+**Funding.** The Grants view under its new name, over the functions it already uses: the grant's balance,
+allocations and funding a grant. Spend stays on Costs. No new provider call until Q47 is answered. The
+low-balance warning is a threshold in the config, shown on Funding, on Home and by `./livepeer doctor`.
 
 **One page, two scopes.** Each of Keys, Jobs, Usage and Home is one view told whose data to show. The filter
 calls the admin's existing API functions, which still check the role and still use the reader or admin
@@ -232,7 +232,7 @@ Everything runs against mocks. Nothing here needs a paid job.
 2. The config value, its rule, `setup`, `doctor`, the Settings row and `get_instance` (H1 to H3). Nothing
    else changes yet.
 3. Prices at cost: the markup, the pages not served, the figures dropped, and Budget (H4 to H6, H10).
-4. Billing in place of Grants, with the low-balance warning, and Customer billing (H7, H8).
+4. Funding in place of Grants, with the low-balance warning (H7, H8).
 5. Team, in place of Users and Team on a `team` instance (H11).
 6. A person's own jobs, then the filter on Keys, Jobs, Usage and Home (H12).
 7. One console on a `team` instance, with the Admin section (H13). Phone width with it.
@@ -248,7 +248,7 @@ Slices 1 and 2 come first. Slices 3 to 6, 8 and 9 each stand alone after them.
 
 - It sets no spending limit for an end user and adds no page that lists them. That follows slice 9, in a
   plan of its own.
-- It does not connect a card processor or settle who collects from users (Q2). Customer billing stays
+- It does not connect a card processor or settle who collects from users (Q2). Billing stays
   simulated.
 - It invents no invoice or payment record for the payable side beyond what the provider gives (Q47).
 - It does not rename the `operator` role, the packages or the `operator_*` operations.
