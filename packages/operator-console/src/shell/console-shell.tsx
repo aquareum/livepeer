@@ -53,9 +53,12 @@ const ROLE_LINE: Partial<Record<OperatorRole, string>> = {
 export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
   // On a phone the open page's entry may be past the end of the bar, as System is.
   const bar = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const current = bar.current?.querySelector<HTMLElement>('[aria-current="page"]');
     if (bar.current && current) bar.current.scrollLeft = current.offsetLeft - (bar.current.clientWidth - current.offsetWidth) / 2;
+    // In a short window the sidebar's list scrolls too. It moves only when the entry is out of sight.
+    list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [pathname]);
 
   const menu = { account, role, Link, elsewhere, signOutAction };
@@ -80,26 +83,29 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
   };
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <nav aria-label={`${brand.name} admin`} className="hidden w-[216px] shrink-0 flex-col overflow-y-auto px-3 py-4 md:flex">
+      <nav aria-label={`${brand.name} admin`} className="hidden w-[216px] shrink-0 flex-col px-3 py-4 md:flex">
         {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
-        <Link href="/admin" aria-label={`${brand.name} admin home`} className="mb-4 flex h-8 items-center gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring">
+        <Link href="/admin" aria-label={`${brand.name} admin home`} className="mb-2 flex h-8 shrink-0 items-center gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring">
           <BrandWordmark brand={brand} className="h-[12px] w-auto shrink-0" />
           <BrandBadge label="Admin" />
         </Link>
         {/* Said once, where it is always in view: why some controls aren't there. */}
-        {role && ROLE_LINE[role] ? <p className="mb-3 px-2 text-[11px] leading-4 text-subtle-foreground">{ROLE_LINE[role]}</p> : null}
-        {/* Someone with no role has too few pages to need headings. */}
-        {role ? (
-          grouped(nav).map(({ group, items }) => (
-            <div key={group} role="group" aria-label={group} className="mb-3">
-              <p aria-hidden className="px-2.5 pb-1 text-[11px] font-medium text-subtle-foreground">{group}</p>
-              <div className="flex flex-col gap-0.5">{items.map(entry)}</div>
-            </div>
-          ))
-        ) : (
-          <div className="flex flex-col gap-0.5">{nav.map(entry)}</div>
-        )}
-        <div className="mt-auto pt-2">
+        {role && ROLE_LINE[role] ? <p className="mb-1 shrink-0 px-2 text-[11px] leading-4 text-subtle-foreground">{ROLE_LINE[role]}</p> : null}
+        {/* Only the entries scroll: the name above and the account below stay put. Each end fades, so a cut-off list looks cut off. */}
+        <div ref={list} className="scrollbar-none -mx-3 min-h-0 flex-1 scroll-py-4 overflow-y-auto px-3 py-2 [mask-image:linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-20px),transparent)]">
+          {/* Someone with no role has too few pages to need headings. */}
+          {role ? (
+            grouped(nav).map(({ group, items }) => (
+              <div key={group} role="group" aria-label={group} className="mb-3">
+                <p aria-hidden className="px-2.5 pb-1 text-[11px] font-medium text-subtle-foreground">{group}</p>
+                <div className="flex flex-col gap-0.5">{items.map(entry)}</div>
+              </div>
+            ))
+          ) : (
+            <div className="flex flex-col gap-0.5">{nav.map(entry)}</div>
+          )}
+        </div>
+        <div className="shrink-0 pt-2">
           <ConsoleAccountMenu {...menu} expanded />
         </div>
       </nav>
