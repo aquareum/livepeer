@@ -204,7 +204,7 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
             <div className="rounded-card border border-hairline bg-card">
               {/* One that already sells can always stop. The sheet asks first, so the switch moves once it is confirmed. */}
               {selling || canCharge ? (
-                <Line label="Charge people for what they run" hint="Customers pay the prices you set, and you get pages for pricing and billing. When this is off, you pay for everything and people need an invitation to join.">
+                <Line label="Charge people for what they run" hint="When this is on, customers pay the prices you set, and you get pages for pricing and billing. When it's off, you pay for everything and people need an invitation to join.">
                   <Switch checked={selling} disabled={state.kind === "saving"} onCheckedChange={() => setSwitching(true)} aria-label="Charge people for what they run" />
                 </Line>
               ) : (
