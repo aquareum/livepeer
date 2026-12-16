@@ -12,7 +12,7 @@ import { previewCase } from "@/lib/preview";
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  await operatorApi();
+  const { features } = (await operatorApi()).provider;
   const { settings, source, saved, ignored } = await currentSettings();
   const config = await instance();
   const apps = config.mobile;
@@ -21,6 +21,7 @@ export default async function SettingsPage() {
       // Locally, the use case being previewed is shown as if it were how the instance is set up.
       initial={(await previewCase()) ? settingsOf(config) : settings}
       payer={modeOf(config)}
+      canCharge={features.plans || features.credit_packs}
       phoneAppsNamed={Boolean(apps?.ios?.bundleId || apps?.android?.applicationId)}
       source={source}
       overridden={saved}

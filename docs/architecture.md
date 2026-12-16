@@ -57,8 +57,9 @@ privacy { retainChats: boolean } (accepted, no longer read)
 
 Presets: `full` (all surfaces) and `headless` (console + api + mcp, no user app; the console can be switched off). Capability rules are
 independent of presets. With no user app the developer console (`/developers`, where people make keys) is
-still served while the API or MCP is on, and `auth.signUp` says who it is for. `full` ships with sign-up
-`open` and `headless` with `closed` (`docs/developer-only-instance.md`).
+still served while the API or MCP is on, and `auth.signUp` says who it is for. `headless` ships with
+sign-up `closed`. `full` ships `open` and selling, which is what an instance with no config file runs on, and
+`livepeer setup` starts a new one by invitation and not selling (`docs/owner-and-merchant.md`, section 12).
 
 ## Capability → surface mapping (`packages/config`)
 
@@ -372,7 +373,7 @@ change that breaks one needs a reason written down.
 `deploy/compose.yaml` references published images by `${REGISTRY}/${ORG}/...` tags read from
 `release.config.json`: app, engine (pinned ref), Clearinghouse Batteries, node remote signer, discovery. It
 also runs the instance's own Postgres and object storage (Garage), each prepared by a one-shot service.
-`livepeer setup --preset full|headless [--sign-up open|invite|closed] [--config file] [--json]` writes `.env`
+`livepeer setup --preset full|headless [--mode owner|merchant] [--sign-up open|invite|closed] [--config file] [--json]` writes `.env`
 (generated secrets), `instance.config.json` and starts the bundle; it is idempotent. `--sign-up` writes
 `auth.signUp` on a new or an existing config, and its JSON output says `sign_up`. `livepeer doctor` checks
 engine, provider, config and keys, with exit codes. It also says whether the developer console is served and

@@ -24,7 +24,8 @@ INSTANCE_DIR=$PWD docker compose -f deploy/compose.yaml --env-file .env up -d
 | `identity-db` | `identity` | Postgres' own image, run once on every `up`: makes Keycloak's database, then exits |
 
 Who may make an account is `auth.signUp` in the config, set by `./livepeer setup --sign-up open|invite|closed`
-or on the admin's Settings page. The `full` preset starts `open` and `headless` starts `closed`. Once the
+or on the admin's Settings page. Setup starts an instance with the app at `invite` and a
+`headless` one at `closed`; `open` needs selling on (`--mode merchant`). Once the
 Settings page has been saved its answer is the one in force, and `./livepeer doctor` says so in its
 "developer console" row.
 

@@ -12,13 +12,13 @@ const fresh = () => mkdtempSync(path.join(tmpdir(), "livepeer-sign-up-"));
 const config = (dir) => JSON.parse(readFileSync(path.join(dir, "instance.config.json"), "utf8"));
 const said = (result) => JSON.parse(result.stdout);
 
-test("a new config takes its preset's sign-up unless setup is told otherwise", () => {
+test("a new config is closed or by invitation unless setup is told otherwise", () => {
   const headless = fresh();
   assert.equal(said(run(headless, "--preset", "headless")).sign_up, "closed");
   assert.equal(config(headless).auth.signUp, "closed");
 
   const full = fresh();
-  assert.equal(said(run(full)).sign_up, "open");
+  assert.equal(said(run(full)).sign_up, "invite");
 
   const offered = fresh();
   const result = run(offered, "--preset", "headless", "--sign-up", "invite");

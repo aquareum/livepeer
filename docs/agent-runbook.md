@@ -77,22 +77,25 @@ Check: `docker compose version && node --version` (Node 22 or later).
 
 ### A4. Start it privately, in mock-only mode (Agent)
 
-Two questions for the person first.
+Three questions for the person first.
 
 Ask whether their users get an app to make things in. Yes is `--preset full`. No is `--preset headless`,
 which serves the API and a developer console where people make keys.
 
-For headless, ask who should be able to sign in. Only their own team is `--sign-up closed`, for an API
-their own app calls. People they invite is `--sign-up invite`. Anyone is `--sign-up open`, for an API they
-offer to developers. All of this can be changed later in the admin.
+Ask whether they will charge people to use it. No is the default and needs no flag: they pay for everything
+that runs. Yes adds `--mode merchant`. Tell them it is on sample data for now: with a live engine no payment
+provider can collect money yet.
+
+Ask who should be able to sign in. Only their own team is `--sign-up closed`, where headless starts. People
+they invite is `--sign-up invite`, where an instance with the app starts. Anyone is `--sign-up open`, which is
+refused unless it has the app and charges people. All of this can be changed later in the admin.
 
 ```bash
 ./livepeer setup --preset full --json
 ./livepeer doctor --json
 ```
 
-For headless the first line is `./livepeer setup --preset headless --sign-up <their answer> --json`. Its
-output says `sign_up`, and `doctor` has a row "developer console" that says who can reach it.
+Add the flags their answers call for to the first line. Its output says `sign_up`, and `doctor` has a row "developer console" that says who can reach it.
 
 On a headless instance tell the person that a key belongs to whoever makes it. A backend that uses one key
 spends that person's credits, shares their limits (four jobs at once, 120 requests a minute) and stops if
@@ -119,7 +122,7 @@ The bundle runs its own identity provider, Keycloak, so this step needs no accou
 2. `./livepeer setup --identity --json`. It starts the service, points `auth` in the config at
    `https://<domain>/identity`, generates its secrets into `.env`, and waits for it.
 3. If only the team should get in for now, run `./livepeer setup --sign-up closed --json`. A headless
-   instance is closed already unless A4 opened it. While sign-up is open, whatever New accounts gives on the
+   instance is closed already unless A4 changed it. While sign-up is open, whatever New accounts gives on the
    admin's Grants page (A9) goes to anyone who signs in, and `doctor` warns about it. If the admin's
    Settings page has been saved, it decides who may sign in and `doctor` says so. Change it there.
 

@@ -51,7 +51,8 @@ You need Docker with the Compose plugin and Node 22.
 ```
 
 That writes `.env` (with a generated session secret) and `instance.config.json`, builds and starts the app,
-and waits for its health check. With no engine keys it starts in **mock-only mode**, where every function
+and waits for its health check. It asks one question: whether you will charge people to use it. Enter is no,
+and you can change it later in the admin. With no engine keys it starts in **mock-only mode**, where every function
 returns realistic mocked data, so a first run needs nothing else. Open the URL it prints.
 
 To connect a real engine, set `ENGINE_URL`, `ENGINE_READER_TOKEN` and `ENGINE_ADMIN_TOKEN` in `.env` and run
@@ -98,7 +99,7 @@ corepack pnpm typecheck
 ```
 
 In development a small badge on each screen says whether its data is live or mocked, and a Preview control at
-the bottom right switches the use case (owner or merchant, app on or off) and who is signed in, so each
+the bottom right switches the use case (selling or not, app on or off) and who is signed in, so each
 design can be looked at without changing the config. Neither is ever shown to end users.
 
 Workspaces (shared team accounts) run on mocked data until the payment provider has them. The development
@@ -186,14 +187,17 @@ Two presets ship in `packages/config/presets/`:
 | `full` | User app, admin, API and MCP |
 | `headless` | Admin, API and MCP, with a developer console for making keys: no customer-facing app, as with a headless CMS |
 
-Who pays for what runs is `payments.mode`, chosen with `--mode` at setup or on the admin's Settings page:
+A new instance isn't selling: you pay for everything that runs on it, and people join by invitation. Say yes
+when setup asks, or use **Start selling** on the admin's Settings page, to charge people instead. In the config
+file this is `payments.mode`, and a script passes `--mode`:
 
-| `payments.mode` | Who pays | What it adds |
-|-----------------|----------|--------------|
-| `owner` | You pay the network for everything, at its own price. Sign-up is by invitation or closed | Nothing is sold: people have a budget in dollars |
-| `merchant` | Your customers pay you, and you pay the network | Pricing and plans, Billing, and Workspaces with the app on |
+| Selling | `payments.mode` | Who pays | What it adds |
+|---------|-----------------|----------|--------------|
+| Off | `owner` | You pay the network for everything, at its own price. Sign-up is by invitation or closed | People have a budget in dollars |
+| On | `merchant` | Your customers pay you, and you pay the network | Pricing and plans, Billing, and Workspaces with the app on |
 
-A config without it is `merchant` with the app on and `owner` with it off, unless sign-up is open.
+A config without it is selling with the app on and not with it off, unless sign-up is open. An instance with no
+config file runs on the `full` preset as it is, which sells and is open to anyone.
 `payments.lowBalanceUsd` is the balance under which the admin warns that funding is running low. Collecting
 money from customers, and customers made by your own backend, run on mocked data for now.
 
@@ -202,8 +206,8 @@ Who may sign in is a separate choice, made with `--sign-up` at setup or on the a
 | `--sign-up` | Who can make an account | Use it for |
 |-------------|-------------------------|------------|
 | `closed` | Only your team. The `headless` preset starts here | An API your own app calls |
-| `invite` | Your team, and people who open a link made in the admin | Chosen customers, or a closed beta |
-| `open` | Anyone. The `full` preset starts here | An API or an app you offer to the public |
+| `invite` | Your team, and people who open a link made in the admin. Setup starts an instance with the app here | Your team, chosen customers, or a closed beta |
+| `open` | Anyone. Needs the app and selling on (`--mode merchant`) | An app you offer to the public |
 
 ```bash
 ./livepeer setup --preset headless --sign-up invite

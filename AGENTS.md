@@ -30,6 +30,8 @@ and an existing `instance.config.json` are kept (`"config":"kept"`, `"env":[]`).
 | Flag | Effect |
 |------|--------|
 | `--preset full\|headless` | Preset to start from. `headless` serves the operator console, API and MCP, with no customer-facing app (as with a headless CMS). |
+| `--mode owner\|merchant` | Whether people are charged for what they run. `merchant` sells; `owner`, where a new instance starts, means whoever runs it pays. Setup asks this in a terminal and never with `--json`. |
+| `--sign-up open\|invite\|closed` | Who may make an account. A new instance starts at `invite`, or `closed` with `--preset headless`. `open` needs `--mode merchant`. |
 | `--config <file>` | Use this instance config instead of a preset. |
 | `--mock-only` | Run without engine keys. This is also the default when `ENGINE_URL` is empty. |
 | `--identity` | Also start the bundle's own sign-in (Keycloak) and point the config at it. The output gains `identity` (`url`, `issuer`, `admin_console`). Set the config's `domain` first on a server: the service reads the instance's address once. Later runs keep it on without the flag. |

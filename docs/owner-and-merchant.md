@@ -23,6 +23,9 @@ The same day the owner adopted two things from Shopify, checked against its help
 product and the app is a channel added to it (section 1, H13), and its names for money, Billing, Payments
 and Finance (H7).
 
+On 16 December 2026 the owner asked whether two modes are confusing. Section 12 proposes making selling
+something an instance turns on, in place of a choice between two modes. **It is a proposal: nothing in it is decided or built.**
+
 Section 3 lists the decisions that are the project owner's. Each has a recommendation. The rest of the plan
 assumes the recommendations.
 
@@ -218,6 +221,8 @@ code we could read.
 | H28 | What is on Home? | The state of the instance: whether it is working, whether there is money left, and what ran lately. It is today's admin Overview without the selling figures. **For those who run the instance:** a getting-started list, engine connected, funded, first key made and first call made, which goes once all four are done; four figures, what is left to spend, spend today, jobs today with how many failed, and people or customers active in seven days; spend for each of the last 14 days; the engine, ready or not, jobs running and waiting, the last cost sync and the version; and the latest jobs. What is left to spend comes first and is the largest, with Billing's state (H8) beside it, because it is the one number that stops everything at zero. Each figure opens the page where it is acted on: Billing, Usage, and Jobs filtered to those that failed. **For a teammate with no role** it is the same page about themselves: what is left of their budget, their spend today and their own latest jobs, with the engine shown only as working or not, and nothing about the instance's balance. How to connect is not here but in the API view's Overview (H26), which "first call made" links to. On a `merchant` instance Home also keeps today's revenue and margin, with the app on or off. |
 
 ## 4. What setup asks
+
+Replaced on 16 December 2026 by the question in 12.2.
 
 Only in a terminal, and only when `--mode` is not given:
 
@@ -522,3 +527,148 @@ page is what you have put in to pay the network. The engine, the operations and 
 
 What each mode hides, who may open the admin, the app being a shell of its own and the Mine or Everyone filter
 are as planned. In a customers' app the API view still has Keys and Models and services as tabs.
+
+## 12. Proposal: selling is something you turn on
+
+Written on 16 December 2026. The owner approved the wording and the setup question that day, and both are built
+(12.8). The rest is not decided. Where it differs from a section above, that section stands until the owner decides.
+
+### 12.1 Why
+
+Both use cases belong in one product: engine, keys, jobs, costs and the team are the same in each, and selling
+adds pricing, billing and margin. What confuses is how the difference is presented.
+
+- **It reads as a fork.** Setup today asks "Who pays for what this instance runs?" before anyone has run a job, and
+  offers two kinds of business as the answers.
+- **"Owner" is two things.** It is a mode, and a role on Team. A merchant instance has owners too.
+- **Most of it is already a switch.** Settings has "Who pays", with You and Your customers, and choosing the
+  second opens a sheet titled "Start selling?". The admin gains two or three pages and nothing moves.
+
+So: an instance runs for its owner unless they say otherwise, and selling is turned on at setup or whenever they
+are ready to charge.
+
+### 12.2 What someone sees
+
+1. **Setup asks one plain question, and Enter answers it:**
+
+   ```
+   Will you charge people to use this? (y/N)
+   You can change this later in the admin, under Settings.
+   ```
+
+   - *No*, or Enter: selling is off, and sign-up is by invitation unless `--sign-up` says otherwise.
+   - *Yes*: selling is on at the usual markup. Sign-up is still by invitation, so nobody can join and pay before
+     the prices are set. The first-run list on Home gains two steps, "Set your prices" and "Let people join".
+   - A script isn't asked. It passes `--mode`, or gets No.
+   - Where the payment provider can't charge customers yet (12.4), it isn't asked either, and setup says why.
+2. **With No, the admin is today's without the selling pages.** The first-run list on Home is unchanged: connect
+   the engine, fund it, make a key, make a call.
+3. **Settings ▸ Selling** has one line and one button:
+
+   > **Selling is off.** You pay the network for everything that runs here, at its own price.
+   > `Start selling`
+
+4. **Start selling** is one sheet, with everything filled in so that it can be accepted as it stands:
+   - *Your markup.* 1.3, with one real example beside it: "Text to video costs you $0.40. Customers pay $0.52."
+   - *Who can join.* By invitation, or anyone. "Anyone" needs the app on, as now.
+   - *The people already here.* See 12.3. Left out when there are none.
+   - The button says **Start selling**.
+5. **Afterwards** Pricing and plans and Billing are in the sidebar under Money, with Workspaces where the app
+   is on, and Home and Costs show revenue and margin. Settings ▸ Selling reads "Selling is on", with
+   **Stop selling** under it.
+
+Nothing in the interface says "mode", "merchant" or "owner mode". An owner is only ever a person on Team.
+
+### 12.3 The people already here
+
+This is the part the Settings page does not handle today, and it matters more if turning selling on is
+something people do later, with a team already using the instance.
+
+With the app on, anyone without a role is a customer once the instance sells. A teammate who was invited to use
+it would lose the admin pages they had, find their budget turned into credit, and be charged the markup. So the
+sheet lists the people with no role and asks, once, with everyone kept on the team to begin with:
+
+> **3 people use this instance without a role.** Keep them on your team, or make them customers.
+
+Keeping them gives each the viewer role, which already exists and already leaves what they run out of revenue.
+Giving it without an invitation is new (12.7).
+One thing to weigh: a viewer sees everyone's jobs and costs, which these people could not before. If that is
+too much, the alternative is a role that uses the instance and sees only its own, which is new work.
+
+**Stopping** is the harder direction. Sign-up goes to invitation, as it does today, and nothing is deleted. But
+today whoever was a customer would go on spending what they have left, now from the owner's money and at cost,
+and could open their own pages in the admin. The sheet should say how many customers have credit left and how much, and pause
+them unless the owner keeps them. Money already paid is not refunded by the switch.
+
+### 12.4 When it can't be offered
+
+The provider that works today, Clearinghouse Batteries, has no plans, credit packs or invoices
+(`packages/api-client/src/provider/batteries.ts`), and who collects the money is open question Q2. On a live
+instance, turning selling on would add a markup to prices and collect nothing. The button should
+be there only where the provider can take payment, and otherwise the line says:
+
+> **Selling isn't available yet.** It needs a payment provider that can charge customers.
+
+An instance that already runs as `merchant` carries on as it is.
+
+### 12.5 What stays the same
+
+- `payments.mode` and its two values, in the config file, `get_instance` and the code. They are PymtHouse's
+  words and a deployer may still set either.
+- `--mode` at setup, for scripts and for someone who knows on the first day that they will sell.
+- A config with no mode, and every instance running now. Nobody's instance changes by upgrading.
+- The four use cases of section 1, the app as a separate place, and everything each case gets in section 5.
+
+### 12.6 Decisions for the owner
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| H29 | Is selling a switch, in place of a choice of mode? | Yes, as above. |
+| H30 | What does a new instance with the app start as? | Not selling, with sign-up by invitation. Today the `full` preset is `merchant` with sign-up open. Someone launching a studio then has one more step, and nobody gives strangers an open door by accident. |
+| H31 | Does setup still ask? | Yes, as a yes or no with No as the default (12.2). The first draft said not to ask. The owner pointed out on 16 December 2026 that someone who arrives meaning to sell should not have to find a switch in Settings. It asks what they intend, not which kind of business they are, and costs everyone else one key. `--mode` stays. |
+| H32 | What happens to people with no role when selling is turned on? | Ask, with everyone kept on the team as viewers to begin with. |
+| H33 | What happens to customers when it is turned off? | Say what is owed, and pause them unless the owner keeps them. |
+| H34 | Is it offered where no provider can take payment? | No. Say why. |
+| H35 | Which of the two is the product led with? | Those running it for themselves: it is closest to finished, and a merchant starts there too. The case against is that merchants could bring the network more usage. If some are already waiting, that should decide it. |
+
+H35 is a judgement with no evidence behind it yet. Five conversations with likely users would test it: what they
+would run, who would pay for it, whether they would charge on the first day, what they would do about billing
+without this, and what would stop them.
+
+### 12.7 Slices
+
+1. **Words.** Settings ▸ Payments becomes Selling, with the line and the button. The CLI, `doctor` and README say whether
+   selling is on. The local preview's cases become "Not selling" and "Selling", with the app on or off.
+2. **Starting point.** Setup (H30, H31), with the docs that describe it.
+3. **The sheet.** Markup with its example, who can join, and the people already here (H32). Who can join is
+   saved with the settings, as now. The other two are new work: the default markup is set only in
+   `instance.config.json` today, and Pricing and plans just shows it, and someone joins the team only by accepting
+   an invitation, so there is no way yet to give a role to a person who already signs in.
+4. **Stopping** (H33) and **not offered** (H34). The second needs the provider interface to say whether it can
+   take payment, which `credit_packs` and `plans` say today only in part.
+
+Slice 1 stands alone and is most of the gain. Slices 3 and 4 can wait for the payment provider, since until
+then no live instance can sell.
+
+### 12.8 What is built
+
+Slices 1 and 2, on 16 December 2026, with four things worth knowing:
+
+- **The `full` preset still says `merchant` and open.** An instance with no config file runs on it as it is, so
+  changing it would change one that is running. Setup writes the new starting point instead.
+- **`--mode merchant` starts by invitation too**, as Yes does. `--sign-up open` beside it opens the door. On its own
+  it is refused, since nothing is sold by default and whoever joined would spend the owner's money.
+- **The two extra steps on Home** are worked out, not remembered. "Set your prices" is done when a model has its own
+  markup, or when anyone can join or already has. "Let people join" is done when sign-up is open or there is a
+  customer, so an instance already selling isn't given chores. With the app off the second is "Add your first customer".
+- **Settings doesn't offer Start selling where the provider has neither plans nor credit packs** (H34, for the
+  button only), so it agrees with setup. One that already sells can still stop.
+
+The sheet says what will happen to the people already here. It doesn't yet ask (H32), set the markup, or pause
+customers on stopping (H33).
+
+### 12.9 Tests
+
+An instance with no mode reads as it did; a new `full` instance is not selling and not open; turning
+selling on keeps a teammate a teammate; turning it off pauses a customer; and no page, message or CLI line says
+"merchant" to a person, apart from the config file's own documentation.

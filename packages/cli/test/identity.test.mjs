@@ -66,7 +66,7 @@ test("setup gives the sign-in pages the instance's mark and colours, and follows
   assert.equal(first.IDENTITY_BROWSE_URL, "http://localhost:3200/");
 
   // A config from before there were modes: no app, and open to anyone.
-  const changed = { ...config(dir), payments: { provider: "mock" }, surfaces: { ...config(dir).surfaces, app: false }, logo: { symbol: "https://cdn.example.test/mark.png", tint: false }, theme: { dark: { primary: "#40bf86" } } };
+  const changed = { ...config(dir), auth: { ...config(dir).auth, signUp: "open" }, payments: { provider: "mock" }, surfaces: { ...config(dir).surfaces, app: false }, logo: { symbol: "https://cdn.example.test/mark.png", tint: false }, theme: { dark: { primary: "#40bf86" } } };
   writeFileSync(path.join(dir, "instance.config.json"), JSON.stringify(changed));
   assert.equal(run(dir).status, 0);
   const second = env(dir);

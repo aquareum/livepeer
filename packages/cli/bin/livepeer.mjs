@@ -23,7 +23,7 @@ const EXIT = { ok: 0, problems: 1, usage: 2, config: 3, docker: 4, start: 5, hea
 const PRESETS = ["full", "headless"];
 /** Who may make an account: anyone, people an operator invites, or only the team. */
 const SIGN_UP = ["open", "invite", "closed"];
-/** Who pays for what the instance runs: its owner, or the people who use it. */
+/** Whether the instance charges people for what they run: "merchant" if it does, "owner" if whoever runs it pays. */
 const MODES = ["owner", "merchant"];
 /** Where the clearinghouse admin token is kept when the console is not to have it. Git-ignored, like .env. */
 const ADMIN_TOKEN_FILE = ".env.clearinghouse-admin";
@@ -41,8 +41,8 @@ Commands
 Options
   --preset <full|headless>   Preset to start from (setup; default: full)
   --config <file>            Use this instance config instead of a preset (setup)
-  --mode <owner|merchant>    Who pays for what the instance runs: you, or the people who use it (setup; asked in a terminal, else the preset's, or what the config says)
-  --sign-up <open|invite|closed>  Who may make an account: anyone, people you invite, or only your team (setup; default: the preset's, or what the config says)
+  --mode <owner|merchant>    Whether people are charged for what they run: merchant if they are, owner if you pay for everything (setup; asked in a terminal, else owner, or what the config says)
+  --sign-up <open|invite|closed>  Who may make an account: anyone, people you invite, or only your team (setup; default: invite, or closed with --preset headless, or what the config says). open needs --mode merchant
   --mock-only                Run without engine keys; every function is mocked (setup)
   --network                  Also start the engine, payment provider and signer (setup, upgrade)
   --identity                 Also start the bundle's own sign-in (Keycloak) and point the instance at it (setup; kept on afterwards)
@@ -265,25 +265,20 @@ const signUpOf = (config) => config?.auth?.signUp ?? "open";
 /** The mode an instance runs in, where a config that names none is read as packages/config/src/mode.ts reads it. */
 const modeOf = (config) => config?.payments?.mode ?? (config?.surfaces?.app || signUpOf(config) === "open" ? "merchant" : "owner");
 
-const MODE_QUESTION = `Who pays for what this instance runs?
+/** Why an instance that isn't selling can't start yet. */
+const CANT_SELL = "Charging people isn't available yet with a live engine: it needs a payment provider that can collect money";
 
-  1. You do (owner)
-     For yourself, your team, or as the backend of your own product,
-     where you charge your users yourself. Jobs cost what the network charges.
+const sells = (config) => modeOf(config) === "merchant";
 
-  2. The people who use it (merchant)
-     This instance sets prices and collects payment from them.
-
-`;
-
-async function askMode() {
+/** Whether the person setting up will charge people. Enter is no. */
+async function askSelling() {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    process.stdout.write(MODE_QUESTION);
+    process.stdout.write("You can change this later in the admin, under Settings.\n");
     for (;;) {
-      const answer = (await terminal.question("Choose 1 or 2: ")).trim();
-      if (answer === "1") return "owner";
-      if (answer === "2") return "merchant";
+      const answer = (await terminal.question("Will you charge people to use this? (y/N) ")).trim().toLowerCase();
+      if (["", "n", "no"].includes(answer)) return false;
+      if (["y", "yes"].includes(answer)) return true;
     }
   } finally {
     terminal.close();
@@ -385,16 +380,22 @@ async function setup(options) {
     config = { ...config, auth: { ...config.auth, provider: "oidc", oidc: { issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, clientId: IDENTITY_CLIENT, methodParam: "kc_idp_hint", signInPage: "provider" }, methods: ["email", "passkey"] } };
     if (configAction === "kept") configAction = "updated (sign-in)";
   }
-  // Who pays. Asked once, of a person starting a new instance; a script takes the preset's answer.
-  const asks = configAction === "written" && !options.config && !json && process.stdin.isTTY && process.stdout.isTTY;
-  const mode = options.mode ?? (asks ? await askMode() : undefined);
+  const haveEngine = Boolean(current.ENGINE_URL);
+  const mockOnly = options["mock-only"] || (!haveEngine && !options.network);
+  // Whether it sells. A new instance doesn't unless someone says so: a person is asked once, where money could be
+  // collected, and a script passes --mode. The preset isn't asked, because an instance with no config file runs
+  // on it as it is, and those must not change.
+  const isNew = configAction === "written" && !options.config;
+  const asks = isNew && options.mode === undefined && mockOnly && !json && process.stdin.isTTY && process.stdout.isTTY;
+  const mode = options.mode ?? (asks && (await askSelling()) ? "merchant" : isNew ? "owner" : undefined);
   if (mode !== undefined && (config.payments?.mode !== mode)) {
     config = { ...config, payments: { ...config.payments, mode } };
     if (configAction === "kept") configAction = "updated (mode)";
     else if (configAction.startsWith("updated")) configAction = configAction.replace(")", ", mode)");
   }
-  // An owner's instance is never open to anyone who finds it, so a config that was becomes by invitation.
-  if (mode === "owner" && signUp === undefined && signUpOf(config) === "open") config = { ...config, auth: { ...config.auth, signUp: "invite" } };
+  // Where the owner pays, nobody joins uninvited. Nor does anyone on a new instance that sells, until its prices
+  // have been looked at: Home lists that as a step.
+  if ((mode === "owner" || isNew) && signUp === undefined && signUpOf(config) === "open") config = { ...config, auth: { ...config.auth, signUp: "invite" } };
   // Who may make an account, when asked. Without the flag a new config has its preset's answer and an
   // existing one keeps its own.
   if (signUp !== undefined && config.auth?.signUp !== signUp) {
@@ -407,12 +408,10 @@ async function setup(options) {
   if (issues.length > 0) fail(EXIT.config, `instance config is invalid:\n  ${issues.join("\n  ")}`, json);
   if (configAction !== "kept") writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   say(`instance.config.json ${configAction}`);
-  say(`mode: ${modeOf(config)}. ${modeOf(config) === "owner" ? "You pay for everything this instance runs." : "The people who use this instance pay for what they run."} Change it in the admin under Settings.`);
+  say(sells(config) ? "selling: on. Customers pay for what they run, at your prices. Change it in the admin, under Settings." : `selling: off. You pay for everything that runs here. ${mockOnly ? "Turn it on in the admin, under Settings" : CANT_SELL}.`);
   say(`sign-up: ${signUpOf(config)}`);
 
   // 2. .env: generate what can be generated, never overwrite a value that is already set.
-  const haveEngine = Boolean(current.ENGINE_URL);
-  const mockOnly = options["mock-only"] || (!haveEngine && !options.network);
   const updates = {
     ...release(),
     SESSION_SECRET: randomBytes(32).toString("base64url"),
@@ -563,8 +562,7 @@ async function doctor(options) {
   }
 
   if (config?.surfaces) {
-    const mode = MODES.includes(config.payments?.mode) ? config.payments.mode : modeOf(config);
-    add("who pays", true, `${mode}: ${mode === "owner" ? "you pay for everything this instance runs" : "the people who use it pay, at your prices"}${config.payments?.mode ? "" : " (not set; taken from whether the app is on)"}`);
+    add("selling", true, `${sells(config) ? "on: customers pay for what they run, at your prices" : "off: you pay for everything that runs here"}${config.payments?.mode ? "" : " (payments.mode isn't set; taken from whether the app is on)"}`);
   }
 
   // The console on phones signs operators in through an app named in the config, and only works beside the web console that manages its phones.

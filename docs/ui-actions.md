@@ -220,6 +220,6 @@ in `apps/web/lib/public-api/operations.ts`.
 | Admin · Customer | Make inactive or active again | `setCustomerStatus` → `provider.customers` | Not on mobile |
 | Admin · Customer | Set or remove a limit | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |
 | Admin · Customer | Make or revoke a key | `createCustomerKey`, `revokeCustomerKey` → `provider.customers` | Not on mobile |
-| Admin · Settings | Change who pays | `saveInstanceSettingsAction` (`mode`) | Not on mobile |
+| Admin · Settings | Start or stop selling | `saveInstanceSettingsAction` (`mode`, `signUp`) | Not on mobile |
 | Settings · Budget (owner) | See what you were given and have used | `getAccount`, `getUsage` | Not on mobile |
 | Settings · Plan and credits (merchant) | Buy credits or change plan. Refused on an owner instance | `buyCredits`, `buyCreditPack`, `changePlan` | Not on mobile |

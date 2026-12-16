@@ -12,10 +12,43 @@ const fresh = () => mkdtempSync(path.join(tmpdir(), "livepeer-mode-"));
 const config = (dir) => JSON.parse(readFileSync(path.join(dir, "instance.config.json"), "utf8"));
 const said = (result) => JSON.parse(result.stdout);
 
-test("a script is asked nothing and takes the preset's mode", () => {
+test("a script is asked nothing, and a new instance isn't selling or open", () => {
   const [full, headless] = [fresh(), fresh()];
-  assert.equal(said(run(full)).payments_mode, "merchant");
+  const made = said(run(full));
+  assert.deepEqual([made.payments_mode, made.sign_up], ["owner", "invite"]);
   assert.equal(said(run(headless, "--preset", "headless")).payments_mode, "owner");
+});
+
+test("selling from the first day still lets nobody in uninvited, unless sign-up is named too", () => {
+  const made = said(run(fresh(), "--mode", "merchant"));
+  assert.deepEqual([made.payments_mode, made.sign_up], ["merchant", "invite"]);
+  const open = said(run(fresh(), "--mode", "merchant", "--sign-up", "open"));
+  assert.deepEqual([open.payments_mode, open.sign_up], ["merchant", "open"]);
+});
+
+test("a config that was already there, or is handed to setup, keeps its own answer", () => {
+  const dir = fresh();
+  assert.equal(run(dir, "--mode", "merchant", "--sign-up", "open").status, 0);
+  const again = said(run(dir));
+  assert.deepEqual([again.config, again.payments_mode, again.sign_up], ["kept", "merchant", "open"]);
+  const given = said(run(fresh(), "--config", path.join(dir, "instance.config.json")));
+  assert.deepEqual([given.payments_mode, given.sign_up], ["merchant", "open"]);
+});
+
+test("setup and doctor say whether it sells, and never which kind of business it is", () => {
+  const dir = fresh();
+  const spoken = (...args) => spawnSync(process.execPath, [bin, ...args, "--dir", dir], { encoding: "utf8" }).stdout;
+  assert.match(spoken("setup", "--no-start"), /selling: off\. You pay for everything that runs here\. Turn it on in the admin/);
+  assert.match(spoken("setup", "--no-start", "--mode", "merchant"), /selling: on\./);
+  const doctor = spoken("doctor");
+  assert.match(doctor, /selling.*on: customers pay/);
+  assert.doesNotMatch(doctor, /merchant/);
+});
+
+test("with a live engine it says charging isn't available yet", () => {
+  const result = spawnSync(process.execPath, [bin, "setup", "--no-start", "--network", "--dir", fresh()], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /selling: off\..*isn't available yet with a live engine/);
 });
 
 test("--mode owner closes open sign-up to invitations, unless sign-up is named too", () => {
@@ -40,7 +73,7 @@ test("open sign-up is refused for an owner, and for anyone with the app off", ()
 test("--mode changes an existing config and says so", () => {
   const dir = fresh();
   assert.equal(run(dir).status, 0);
-  assert.deepEqual([said(run(dir, "--mode", "owner")).config, config(dir).payments.mode], ["updated (mode)", "owner"]);
+  assert.deepEqual([said(run(dir, "--mode", "merchant")).config, config(dir).payments.mode], ["updated (mode)", "merchant"]);
   assert.equal(said(run(dir)).config, "kept");
 });
 

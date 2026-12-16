@@ -87,7 +87,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Money | `/admin/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
 | Network | `/admin/models` | Models and services: what is offered, at what markup, where it appears. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
 | Network | `/admin/compute` | Compute | a role | live (runners) + mock |
-| Instance | `/admin/settings` | Settings, including who pays | a role | config |
+| Instance | `/admin/settings` | Settings, including whether the instance sells | a role | config |
 | Instance | `/admin/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
 | Instance | `/admin/system` | System | a role | live |
 

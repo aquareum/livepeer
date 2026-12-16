@@ -1,16 +1,35 @@
 import "server-only";
 
-import { modeOf, type InstanceConfig } from "@livepeer/config";
+import { adminOpenToAll, modeOf, pricingOf, type InstanceConfig } from "@livepeer/config";
 import type { EngineHealth, Grant, OwnJob, PersonApiKey } from "@livepeer/api-client";
 import type { SetupStep } from "@livepeer/operator-console";
 
 import { ADMIN_PATHS } from "../admin-paths";
 
+/** The markup an instance starts with, in both presets. */
+const USUAL_MARKUP = 1.3;
+
+/**
+ * What is left before an instance that sells has anyone to sell to. Once someone can join, the prices they
+ * meet are the owner's choice, the usual markup included, so that step is done too.
+ */
+function sellingSteps(config: InstanceConfig, customers: boolean): SetupStep[] {
+  const signInHere = !adminOpenToAll(config);
+  const joined = customers || (signInHere && config.auth?.signUp === "open");
+  const { default: markup, perApp } = pricingOf(config);
+  return [
+    { done: joined || markup !== USUAL_MARKUP || Object.keys(perApp).length > 0, title: "Set your prices", about: `Customers pay the network's price times ${markup}, unless you change it.`, href: ADMIN_PATHS.models, action: "Open Models" },
+    signInHere
+      ? { done: joined, title: "Let people join", about: "Invite the first few, or let anyone sign up in Settings.", href: ADMIN_PATHS.customers, action: "Invite someone" }
+      : { done: joined, title: "Add your first customer", about: "Your app's backend can add them too.", href: ADMIN_PATHS.customers, action: "Open Customers" },
+  ];
+}
+
 /**
  * What a new instance still needs, worked out from what is already there and kept nowhere. A step that is
  * undone later, as when the only key is revoked, comes back.
  */
-export function setupSteps({ config, health, grants, keys, ranAnything }: { config: InstanceConfig; health: Pick<EngineHealth, "ready">; grants: ReadonlyArray<Pick<Grant, "funded">> | null; keys: ReadonlyArray<Pick<PersonApiKey, "status">>; ranAnything: boolean }): SetupStep[] {
+export function setupSteps({ config, health, grants, keys, ranAnything, customers }: { config: InstanceConfig; health: Pick<EngineHealth, "ready">; grants: ReadonlyArray<Pick<Grant, "funded">> | null; keys: ReadonlyArray<Pick<PersonApiKey, "status">>; ranAnything: boolean; /** Whether anyone is a customer yet. Null where the instance doesn't sell, or can't tell. */ customers: boolean | null }): SetupStep[] {
   const { api, mcp } = config.surfaces;
   // With only the MCP server on there is no code to write: what is left is to connect an agent.
   const last = api
@@ -25,6 +44,7 @@ export function setupSteps({ config, health, grants, keys, ranAnything }: { conf
       ? [{ done: ranAnything || keys.some((key) => key.status === "active"), title: "Make your first key", about: modeOf(config) === "merchant" ? "Your app's backend uses it to run jobs." : "Your code uses it to run jobs.", href: ADMIN_PATHS.api, action: "Make a key" }]
       : []),
     { done: ranAnything, ...last },
+    ...(customers === null ? [] : sellingSteps(config, customers)),
   ];
 }
 
