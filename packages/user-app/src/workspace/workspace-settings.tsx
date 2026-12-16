@@ -282,7 +282,7 @@ export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, se
             <div className="flex flex-col gap-2">
               {can(role, "transfer_ownership") ? <Button disabled={pending} onClick={() => setManaging({ userId: managed.user_id, step: "transfer" })}>Make owner…</Button> : null}
               {canRemoveMember(role, managed.role) ? (
-                <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={pending} onClick={() => setManaging({ userId: managed.user_id, step: "remove" })}>Remove from workspace…</Button>
+                <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={pending} onClick={() => setManaging({ userId: managed.user_id, step: "remove" })}>Remove from workspace</Button>
               ) : null}
             </div>
           </div>

@@ -46,7 +46,7 @@ export function ProfileSettings({ name, email, role, signOutAction, deleteAccoun
       </form>
 
       <Section title="Delete account" description="Removes your account, your characters and what you've made here, and signs out every device. What is left on its balance is lost." card={false}>
-        <Button variant="destructive" onClick={() => setDeleting(true)}>Delete account…</Button>
+        <Button variant="destructive" onClick={() => setDeleting(true)}>Delete account</Button>
       </Section>
 
       <Sheet open={deleting} onOpenChange={(open) => { setDeleting(open); if (!open) setError(null); }} title="Delete your account?" description="Your characters, conversations and library go, every device is signed out, and what is left on its balance is lost. This can't be undone.">

@@ -2,8 +2,6 @@ import { modeOf } from "@livepeer/config";
 import { SettingsView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
 
-import { ConsoleLink } from "@/components/console";
-import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { resetInstanceSettingsAction, saveInstanceSettingsAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { instance } from "@/lib/instance";
@@ -24,8 +22,6 @@ export default async function SettingsPage() {
       initial={(await previewCase()) ? settingsOf(config) : settings}
       payer={modeOf(config)}
       canCharge={features.plans || features.credit_packs}
-      pricingHref={ADMIN_PATHS.pricing}
-      Link={ConsoleLink}
       phoneAppsNamed={Boolean(apps?.ios?.bundleId || apps?.android?.applicationId)}
       source={source}
       overridden={saved}

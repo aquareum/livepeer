@@ -321,7 +321,7 @@ export function TeamView({ team: initial, people, Link, me, origin, invite, revo
             <Button variant="primary" disabled={busy || managing.role === managed.role} onClick={() => void run(() => setRole(managed.user_id, managing.role), closeManage)}>
               {busy ? "Saving…" : "Save role"}
             </Button>
-            <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setManaging({ ...managing, step: "remove" })}>Remove from the team…</Button>
+            <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setManaging({ ...managing, step: "remove" })}>Remove from the team</Button>
           </div>
         ) : null}
       </Sheet>

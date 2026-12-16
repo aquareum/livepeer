@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge, Button, Chip, Field, Input, Sheet, Switch, cn } from "@livepeer/ui";
-import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { BrandPreview, ColourInput, MarkRow } from "../components/appearance";
 import { ConsolePage } from "../components/parts";
@@ -33,9 +33,6 @@ export interface SettingsViewProps {
   payer: "owner" | "merchant";
   /** Whether the payment provider can charge customers. Without one, selling would raise prices and collect nothing. */
   canCharge: boolean;
-  /** Where prices are set, offered while the instance sells. */
-  pricingHref: string;
-  Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   /** Whether the config names an iOS or Android app built for this instance; the phone switches are shown only with one. */
   phoneAppsNamed: boolean;
   /** What the instance was deployed with: a file's path, or words for an environment variable or the preset. A save never changes it. */
@@ -126,7 +123,7 @@ function Section({ title, description, children }: { title: string; description:
   );
 }
 
-export function SettingsView({ initial, payer, canCharge, pricingHref, Link, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
+export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
   const can = useOperatorCan();
   const [value, setValue] = useState(initial);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "reset" } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -203,19 +200,15 @@ export function SettingsView({ initial, payer, canCharge, pricingHref, Link, pho
             </div>
           </Section>
 
-          <Section title="Selling" description="Charge people for what they run.">
+          <Section title="Selling" description="Who pays for what runs here.">
             <div className="rounded-card border border-hairline bg-card">
-              {selling ? (
-                <Line stack label="Customers pay your prices" hint="You pay the network for what they run.">
-                  <Button asChild size="sm"><Link href={pricingHref}>Pricing and plans</Link></Button>
-                  <Button variant="ghost" size="sm" className="sm:order-first" disabled={state.kind === "saving"} onClick={() => setSwitching(true)}>Stop selling…</Button>
-                </Line>
-              ) : canCharge ? (
-                <Line label="You pay for everything that runs here" hint="At the network's own price.">
-                  <Button size="sm" disabled={state.kind === "saving"} onClick={() => setSwitching(true)}>Start selling…</Button>
+              {/* One that already sells can always stop. The sheet asks first, so the switch moves once it is confirmed. */}
+              {selling || canCharge ? (
+                <Line label="Charge people for what they run">
+                  <Switch checked={selling} disabled={state.kind === "saving"} onCheckedChange={() => setSwitching(true)} aria-label="Charge people for what they run" />
                 </Line>
               ) : (
-                <Line label="You pay for everything that runs here" hint="Selling isn't available yet. It needs a payment provider that can charge customers." />
+                <Line label="Charge people for what they run" hint="Not available yet. It needs a payment provider that can charge customers." />
               )}
             </div>
           </Section>
