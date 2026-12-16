@@ -1,11 +1,11 @@
 "use client";
 
 import { ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/operator-console";
-import type { OperatorRole } from "@livepeer/api-client";
+import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useTransition, type ReactNode } from "react";
+import { useMemo, useTransition, type ReactNode } from "react";
 
 import { createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
@@ -13,9 +13,17 @@ export function ConsoleLink({ href, ...props }: ConsoleLinkProps) {
   return <NextLink href={href} {...props} />;
 }
 
-export function Console({ brand, nav, elsewhere, marks, role, account, children }: { brand: Brand; nav: AdminNavItem[]; elsewhere: { href: string; label: string } | null; marks: Readonly<Record<string, string>>; role: OperatorRole | null; account: ConsoleAccount; children: ReactNode }) {
+async function readBalance(address: string): Promise<SpendStanding> {
+  // Signed out in the meantime, this is sent to the sign-in page, which the next page opened will be too.
+  const response = await fetch(address, { redirect: "error" });
+  if (!response.ok) throw new Error(`What is left couldn't be read (${response.status})`);
+  return (await response.json()) as SpendStanding;
+}
+
+export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account, children }: { brand: Brand; nav: AdminNavItem[]; elsewhere: { href: string; label: string } | null; marks: Readonly<Record<string, string>>; /** Where what is left is read. Null for someone who can't open Funding. */ balanceAt: string | null; role: OperatorRole | null; account: ConsoleAccount; children: ReactNode }) {
+  const read = useMemo(() => (balanceAt ? () => readBalance(balanceAt) : null), [balanceAt]);
   return (
-    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} nav={nav} elsewhere={elsewhere} marks={marks} role={role} account={account} signOutAction="/auth/sign-out">
+    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} nav={nav} elsewhere={elsewhere} marks={marks} readBalance={read} role={role} account={account} signOutAction="/auth/sign-out">
       {children}
     </ConsoleShell>
   );

@@ -13,19 +13,21 @@ const NEEDS: Record<Exclude<SpendState, "active">, { name: string; about: string
 /** What to do about the balance, or null while there is enough. Before anything is put in nothing has stopped, and adding the first fund is asked for where it is done. */
 export const spendNeeds = (standing: SpendStanding): string | null => (standing.state === "active" || standing.funded_usd === 0 ? null : NEEDS[standing.state].about);
 
+export const spendName = (state: Exclude<SpendState, "active">): string => NEEDS[state].name;
+
 /** How long what is left will last. Where that isn't why it is low, what is: weeks at the average would contradict the warning. */
 export function spendLasts({ risk, days_left }: SpendStanding): string | null {
   if (risk === "busy_days") return `under ${LOW_BUSY_DAYS} busy days`;
   if (risk === "mark") return "under the amount you set";
-  return days_left === null ? null : lasting(days_left);
+  return days_left === null ? null : `${lasting(days_left)} left`;
 }
 
 /** Under what is left: how much was put in, or a badge in its place once the balance needs attention, and how long it lasts. */
 export function SpendHint({ standing }: { standing: SpendStanding }) {
   if (standing.funded_usd === 0) return "nothing funded yet";
   const lasts = spendLasts(standing);
-  if (standing.state === "active") return <span>of {usd(standing.funded_usd)} funded{lasts ? <>, <span className="whitespace-nowrap">{lasts} left</span></> : null}</span>;
-  return <><SpendBadge state={standing.state} />{lasts ? <span> {lasts}{standing.risk === "pace" ? " left" : ""}</span> : null}</>;
+  if (standing.state === "active") return <span>of {usd(standing.funded_usd)} funded{lasts ? <>, <span className="whitespace-nowrap">{lasts}</span></> : null}</span>;
+  return <><SpendBadge state={standing.state} />{lasts ? <span> {lasts}</span> : null}</>;
 }
 
 /** What is left of what was put in, coloured by whether it needs attention. */

@@ -1,10 +1,11 @@
 "use client";
 
 import { BrandBadge, BrandWordmark, SIDEBAR, cn, type Brand } from "@livepeer/ui";
-import type { OperatorRole } from "@livepeer/api-client";
+import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 
 import { entryOf, grouped, isCurrent, type AdminNavItem } from "./admin-nav";
+import { Balance, BalanceProvider, useBalance } from "./balance";
 import { ConsoleAccountMenu, type ConsoleAccount } from "./account-menu";
 import { OperatorRoleProvider } from "./role";
 
@@ -35,6 +36,8 @@ export interface ConsoleShellProps {
   elsewhere: { href: string; label: string } | null;
   /** Entries to mark with a dot, by address, each with what the dot means. */
   marks?: Readonly<Record<string, string>>;
+  /** Reads what the instance has left, which Funding's entry shows. Null for someone who can't open Funding. */
+  readBalance: (() => Promise<SpendStanding | null>) | null;
   /** What the signed-in person may do. Null for a teammate who uses the instance and doesn't run it. */
   role: OperatorRole | null;
   /** Who is signed in, for the account menu at the foot of the sidebar. */
@@ -50,7 +53,7 @@ const ROLE_LINE: Partial<Record<OperatorRole, string>> = {
 };
 
 /** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
-export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
+export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, readBalance, role, account, signOutAction, children }: ConsoleShellProps) {
   // On a phone the open page's entry may be past the end of the bar, as System is.
   const bar = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -60,6 +63,8 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
     // In a short window the sidebar's list scrolls too. It moves only when the entry is out of sight.
     list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [pathname]);
+
+  const balance = useBalance(pathname, readBalance);
 
   const menu = { account, role, Link, elsewhere, signOutAction };
   const entry = (item: AdminNavItem) => {
@@ -78,6 +83,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
       >
         <Icon className={SIDEBAR.icon} strokeWidth={1.75} />
         <span className="flex-1">{label}</span>
+        {item.page === "funding" ? <Balance standing={balance.standing} /> : null}
         {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
       </Link>
     );
@@ -119,6 +125,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
               return (
                 <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium", current ? "bg-active text-foreground" : "text-muted-foreground")}>
                   {entryOf(item.page).label}
+                  {item.page === "funding" ? <Balance standing={balance.standing} /> : null}
                   {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
                 </Link>
               );
@@ -129,7 +136,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
         {/* `relative`, so the hidden inputs behind switches and file pickers scroll with the page and don't make the document taller. */}
         <main className="relative min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:ring-1 md:ring-hairline">
           {/* Someone with no role may change nothing, which is what a viewer may. */}
-          <OperatorRoleProvider role={role ?? "viewer"}>{children}</OperatorRoleProvider>
+          <OperatorRoleProvider role={role ?? "viewer"}><BalanceProvider report={balance.report}>{children}</BalanceProvider></OperatorRoleProvider>
         </main>
       </div>
     </div>
