@@ -187,6 +187,10 @@ Two presets ship in `packages/config/presets/`:
 | `full` | User app, admin, API and MCP |
 | `headless` | Admin, API and MCP, with a developer console for making keys: no customer-facing app, as with a headless CMS |
 
+The app, the API and the MCP server are switched on the admin's Settings page, under What's on, and the phone
+apps too once the config names one. The admin can't switch itself off there: to run an instance without it, set
+`surfaces.console` to `false` in the config file.
+
 A new instance isn't selling: you pay for everything that runs on it, and people join by invitation. Say yes
 when setup asks, or use **Start selling** on the admin's Settings page, to charge people instead. In the config
 file this is `payments.mode`, and a script passes `--mode`:

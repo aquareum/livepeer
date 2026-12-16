@@ -179,7 +179,7 @@ CI check: `pnpm api:openapi && pnpm mobile:generate && git diff --exit-code`.
 ### 4.5 `surfaces.mobile`
 
 Add `mobile: boolean` to `surfaces` in the instance schema, both presets (`false` in `headless`; *Decision*
-on `full`, recommended `false` so mobile is opt-in) and the console's Surfaces switches. With it off the
+on `full`, recommended `false` so mobile is opt-in) and the admin's What's on switches, shown once the config names a phone app. With it off the
 instance issues no device sessions, refuses requests that carry one with 403 and code `mobile_off`, and
 `get_instance` says so, so an installed app shows "This service doesn't offer its app on phones right now."
 

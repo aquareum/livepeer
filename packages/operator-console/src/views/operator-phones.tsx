@@ -90,7 +90,7 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
           caption="Operator phones"
           rows={phones}
           rowKey={(phone) => phone.id}
-          empty={offered ? "No phones are enrolled. Someone who runs the instance adds one by opening the admin in the app and signing in." : "The admin on phones is off. Turn it on under Settings, in Surfaces."}
+          empty={offered ? "No phones are enrolled. Someone who runs the instance adds one by opening the admin in the app and signing in." : "The admin on phones is off. If this instance has a phone app, turn it on in Settings, under What's on."}
           columns={[
             {
               key: "phone",

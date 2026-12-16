@@ -52,11 +52,11 @@ const SIGN_UP: Array<{ value: InstanceSettings["signUp"]; label: string }> = [
   { value: "closed", label: "Closed" },
 ];
 const SURFACES: Array<{ key: keyof InstanceSettings["surfaces"]; label: string; name: string; hint: string; stops: string }> = [
-  { key: "app", label: "User app", name: "the user app", hint: "Chat, studio, characters and library.", stops: "Every user loses chat, studio, characters and library, including anything they have open." },
-  { key: "api", label: "API", name: "the API", hint: "The instance's REST API.", stops: "Apps and scripts built on the API stop working. Their keys stay valid, but every request is refused." },
-  { key: "mcp", label: "MCP server", name: "the MCP server", hint: "Tools for agents.", stops: "Agents connected over MCP lose their tools." },
-  { key: "mobile", label: "User app on phones", name: "the user app on phones", hint: "Chat, studio, characters and library in this instance's iOS and Android apps. Turn off to pause it, say while a bad release is fixed. Phones stay signed in.", stops: "The user app stops working on phones and says the service isn't offered there. Signed-in phones carry on when you turn it back on." },
-  { key: "mobileConsole", label: "Admin on phones", name: "the admin on phones", hint: "Lets people who run the instance open the admin in the phone app, behind Face ID or a fingerprint. They can check status, jobs, reports and users, decide a report and suspend a user. Keys, pricing, billing and settings stay here.", stops: "Operators' phones lose the admin at once and say it isn't offered. Their phones stay enrolled and carry on when you turn it back on." },
+  { key: "app", label: "App", name: "the app", hint: "Where people chat, create and keep their videos.", stops: "Every user loses chat, studio, characters and library, including anything they have open." },
+  { key: "api", label: "API", name: "the API", hint: "For code that makes videos.", stops: "Apps and scripts built on the API stop working. Their keys stay valid, but every request is refused." },
+  { key: "mcp", label: "MCP server", name: "the MCP server", hint: "For agents, such as Claude and Grok Build.", stops: "Agents connected over MCP lose their tools." },
+  { key: "mobile", label: "App on phones", name: "the app on phones", hint: "Turn it off to pause it, say while a bad release is fixed. Phones stay signed in.", stops: "The app stops working on phones and says the service isn't offered there. Signed-in phones carry on when you turn it back on." },
+  { key: "mobileConsole", label: "Admin on phones", name: "the admin on phones", hint: "For people with a role, behind Face ID or a fingerprint. Keys, pricing, billing and settings stay here.", stops: "Operators' phones lose the admin at once and say it isn't offered. Their phones stay enrolled and carry on when you turn it back on." },
 ];
 
 /** "the API", "the API and the MCP server", "the user app, the API and the MCP server". */
@@ -245,19 +245,14 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
             </div>
           </Section>
 
-          <Section title="Surfaces" description="Which parts of the product this instance serves.">
+          <Section title="What's on" description="Turn off anything you don't use.">
             <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
-              {SURFACES.map((surface) => ((surface.key === "mobile" || surface.key === "mobileConsole") && !phoneAppsNamed ? (
-                // With no app named, phones can't sign in whatever the switch says, so there is nothing to switch.
-                <Line key={surface.key} label={surface.label} hint={surface.key === "mobileConsole" ? "Needs an iOS or Android app named in the config file, as above." : "No iOS or Android app is set up for this instance. Name one under mobile in the config file (mobile.ios.bundleId, mobile.android.applicationId) to offer it."} />
-              ) : (
+              {/* Phones can't sign in until the config names an app built for them, so until then there is nothing to switch. */}
+              {SURFACES.filter(({ key }) => phoneAppsNamed || (key !== "mobile" && key !== "mobileConsole")).map((surface) => (
                 <Line key={surface.key} label={surface.label} hint={surface.hint}>
                   <Switch checked={value.surfaces[surface.key]} onCheckedChange={(checked) => set({ surfaces: { ...value.surfaces, [surface.key]: checked } })} aria-label={surface.label} />
                 </Line>
-              )))}
-              <Line label="Admin" hint="These pages. To run an instance without it, set surfaces.console to false in the config file.">
-                <Switch checked disabled aria-label="Admin, always on here" />
-              </Line>
+              ))}
             </div>
           </Section>
 
@@ -306,6 +301,11 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
           ))}
         </ul>
         <div className="flex gap-2">
+          <Button className="flex-1" onClick={() => setReviewing(false)}>{stopping.length > 1 ? "Keep them on" : "Keep it on"}</Button>
+          <Button variant="destructive" className="flex-1" onClick={() => void commit(value)}>Turn off and save</Button>
+        </div>
+      </Sheet>
+
       <Sheet open={switching} onOpenChange={setSwitching} title={selling ? "Stop selling?" : "Start selling?"} description={`It applies within 10 seconds, and you can change it back here.${dirty ? " Your other changes on this page are saved too." : ""}`}>
         <ul className="mb-4 flex flex-col gap-2">
           {(selling ? STOPPING : starting(value.surfaces.app)).map(({ what, then }) => (
@@ -319,11 +319,6 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
           <Button variant="primary" className="flex-1" onClick={() => void commit(switched)}>{selling ? "Stop selling" : "Start selling"}</Button>
         </div>
       </Sheet>
-          <Button className="flex-1" onClick={() => setReviewing(false)}>{stopping.length > 1 ? "Keep them on" : "Keep it on"}</Button>
-          <Button variant="destructive" className="flex-1" onClick={() => void commit(value)}>Turn off and save</Button>
-        </div>
-      </Sheet>
-
     </ConsolePage>
   );
 }
