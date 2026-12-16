@@ -204,7 +204,7 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
             <div className="rounded-card border border-hairline bg-card">
               {/* One that already sells can always stop. The sheet asks first, so the switch moves once it is confirmed. */}
               {selling || canCharge ? (
-                <Line label="Charge people for what they run">
+                <Line label="Charge people for what they run" hint="On, customers pay the prices you set, and the admin gains Pricing and plans, and Billing. Off, you pay for everything, and nobody joins without an invitation.">
                   <Switch checked={selling} disabled={state.kind === "saving"} onCheckedChange={() => setSwitching(true)} aria-label="Charge people for what they run" />
                 </Line>
               ) : (
@@ -266,7 +266,8 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
           </Section>
         </div>
 
-        <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline bg-panel px-4 py-3 md:-mx-6 md:px-6">
+        {/* Over the page's bottom padding, so the bar ends where the page does. */}
+        <div className="sticky bottom-0 -mx-4 -mb-12 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline bg-panel px-4 py-3 md:-mx-6 md:px-6">
           <Button type="submit" variant="primary" disabled={!dirty || state.kind === "saving"}>{state.kind === "saving" ? "Saving…" : "Save changes"}</Button>
           {/* On a narrow screen the two buttons share a row and what they did reads underneath. */}
           <p role="status" className={`order-last basis-full text-[13px] sm:order-none sm:min-w-0 sm:flex-1 sm:basis-0 ${state.kind === "error" ? "text-destructive" : "text-muted-foreground"}`}>
