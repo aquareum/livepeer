@@ -23,6 +23,7 @@ import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { capabilityRows } from "./capability-rows";
 import { change, finishPausedChange, type AskAgain } from "./change";
 import { operatorApi, requireOperator } from "./client";
+import { forgetStanding } from "./funding";
 import { pausedChanges } from "./paused-changes";
 import { personInvitationRows } from "./invitations";
 import { reportsForConsole } from "./reports";
@@ -173,9 +174,17 @@ export const refundPaymentAction = change("refundPayment", { doing: "Refunding t
   return (await (await operatorApi("adjust_account")).refundPayment(id)).data;
 });
 
+/** Funding's figures and the sidebar's are read again, and not only the list the action answers for. */
+function fundingChanged(): void {
+  forgetStanding();
+  revalidatePath("/admin/funding");
+}
+
 export const createGrantAction = change("createGrant", { doing: "Adding the fund", done: "Fund added." }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
   try {
-    return await (await operatorApi("manage_grants")).provider.budgets.createGrant({ label: input.label, amount: usd(input.amountUsd) });
+    const grant = await (await operatorApi("manage_grants")).provider.budgets.createGrant({ label: input.label, amount: usd(input.amountUsd) });
+    fundingChanged();
+    return grant;
   } catch (error) {
     throw new Error(explain(error));
   }
@@ -183,7 +192,9 @@ export const createGrantAction = change("createGrant", { doing: "Adding the fund
 
 export const fundGrantAction = change("fundGrant", { doing: "Adding funding", done: (_id, amountUsd) => `${dollars(amountUsd)} of funding added.` }, async (id: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult<Grant>> => {
   const { budgets } = (await operatorApi("manage_grants")).provider;
-  return addMoney(amountUsd, operationRef, (amount) => budgets.fundGrant(id, amount, operationRef));
+  const result = await addMoney(amountUsd, operationRef, (amount) => budgets.fundGrant(id, amount, operationRef));
+  if (result.ok) fundingChanged();
+  return result;
 });
 
 /**

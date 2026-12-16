@@ -11,6 +11,7 @@ import { ConsolePage, GapNote, Panel, Stat } from "../components/parts";
 import { SpendHint, SpendMeter, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
 import { When } from "../components/when";
+import { BalanceNow } from "../shell/balance";
 import { useOperatorCan } from "../shell/role";
 
 export interface FundingViewProps {
@@ -110,6 +111,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
       note={newAccountsLive ? undefined : "New accounts are given nothing yet: this instance is on sample data. The choice takes effect once it runs on the network with Clearinghouse Batteries."}
       actions={can("manage_grants") && canCreate ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />Add a fund</Button> : null}
     >
+      <BalanceNow standing={standing} />
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       {standing ? (
         <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">

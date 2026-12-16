@@ -44,11 +44,12 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
   if (marked.length > 0) marks[ADMIN_PATHS.system] = marked.length === 1 ? "a phone was added in the last two days" : `${marked.length} phones were added in the last two days`;
   const [credits, account] = await Promise.all([(await api()).getCreditBalance().then((result) => result.data.credits, () => 0), currentAccount()]);
   const elsewhere = surfaces.app ? { href: "/", label: "Back to the app" } : !adminOpenToAll(config) && developerConsole(surfaces) ? { href: "/developers", label: "What people see" } : null;
+  const nav = adminNav(config, role !== null);
   return (
     <CreditsProvider key={account?.id ?? session.userId} initial={credits}>
       <ApiViewProvider base="/admin">
       <AppScreens brand={brandOf(config)} account={account} app={surfaces.app} phones={surfaces.mobile === true} money={moneyShown(config)}>
-        <Console brand={brandOf(config)} nav={adminNav(config, role !== null)} elsewhere={elsewhere} marks={marks} role={role} account={{ name: session.name, email: session.email }}>
+        <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} account={{ name: session.name, email: session.email }}>
           {role ? (
             // Nothing here says how old the sign-in is. A change asked for with one too old is kept while whoever
             // asked confirms it is them, and finished here when they return (`lib/operator/change.ts`).
