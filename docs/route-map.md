@@ -28,9 +28,11 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/characters/new`, `/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
 | `/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
 | `/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in studio / chat). | d, e |
+| `/connect` | Connect: putting the instance in Claude Code, Claude, Cursor, Codex, ChatGPT, VS Code or another agent, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
+| `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent sends the browser. Signs the person in first. | built |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
 | `/developers/models/[...app]` | Opens the playground on that model | — (ours) | Kept for links to a model. | d |
-| `/developers` | API: your keys, and how to use one in cURL, TypeScript, Python or an agent (MCP) | `/settings/api` | A key that was just made is shown inside a call that is ready to run. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off (`lib/developers.ts`). A guest sees how to use a key, and signs in to make one. It is the front door of an instance with no app. `/developers/keys` and `/developers/examples` are sent here. | d |
+| `/developers` | API: your keys, and how to use one in cURL, TypeScript or Python | `/settings/api` | A key that was just made is shown inside a call that is ready to run. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off (`lib/developers.ts`). A guest sees how to use a key, and signs in to make one. It is the front door of an instance with no app. `/developers/keys` and `/developers/examples` are sent here. | d |
 | `/developers/playground`, `?model=` | Playground: run any model or service that answers a single request, then copy the code that does the same | ▸ Playground | The request is JSON, since the network doesn't say what each model takes (engine request R1). The price is shown before a run, and the time and cost after it. | d |
 | `/settings/*` | Profile, General, Privacy, Plan and credits, Usage, Chat, Image, Video, Storage | Settings modal | Routes rather than a modal, so they are linkable; same groups. **Privacy** adds the "who can see what" table. Plan and balance come from the provider. Adult content is behind an age confirmation and off by default. | d |
 | (sheet) | Add credits; change plan | dialogs | Packs and plans come from the provider interface. | d |
@@ -76,6 +78,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Operate | `/admin/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
 | Operate | `/admin/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
 | Operate | `/admin/reports` | Reports of characters | a role, app and characters on | instance |
+| Build | `/admin/connect` | Connect: the same page as the app's | MCP on | instance |
 | Build | `/admin/api` | API: keys (the team's with a role, else the person's own), and how to use one | API or MCP on | live + instance |
 | Build | `/admin/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
 | Money | `/admin/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
@@ -107,6 +110,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | `/api/cron/alerts` | Runs one round of the checks behind operators' alerts, for a scheduler on a host with no server between requests. 404 unless the request carries `Authorization: Bearer $CRON_SECRET` |
 | `/api/v1` | Index of every operation, readable without a key |
 | `/api/v1/*` | The instance's REST API: 85 operations (49 for users, 36 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. |
-| `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools |
+| `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools. Takes an API key, or the sign-in of an agent |
+| `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/api/oauth/*` | How an agent signs someone in (`docs/agents.md`) |
 
 The REST API and the MCP tools are generated from one list, `apps/web/lib/public-api/operations.ts`.

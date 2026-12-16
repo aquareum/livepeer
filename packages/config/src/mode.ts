@@ -36,7 +36,7 @@ export function modeIssues(config: ModeInput): Array<{ path: string; message: st
 /** The admin's pages, by what they are and not by address. */
 export type AdminPage =
   | "home" | "customers" | "workspaces" | "jobs" | "reports"
-  | "api" | "playground"
+  | "connect" | "api" | "playground"
   | "pricing" | "billing" | "costs" | "funding"
   | "models" | "compute"
   | "settings" | "team" | "system";
@@ -44,7 +44,7 @@ export type AdminPage =
 /** The pages someone who signs in but doesn't run the instance may open, where the admin is theirs too. */
 const EVERYONE: ReadonlyArray<AdminPage> = ["home", "jobs", "costs"];
 /** And those that are theirs while there is an API or an MCP server to call. */
-const CALLERS: ReadonlyArray<AdminPage> = ["models", "playground", "api"];
+const CALLERS: ReadonlyArray<AdminPage> = ["models", "playground", "connect", "api"];
 
 /**
  * Whether everyone who signs in may open the admin. Not where customers sign in, which is a merchant
@@ -63,6 +63,7 @@ export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">):
     ...(merchant && app ? (["workspaces"] as const) : []),
     "jobs",
     ...(app && (config.content?.characters ?? true) ? (["reports"] as const) : []),
+    ...(mcp ? (["connect"] as const) : []),
     ...(api || mcp ? (["api"] as const) : []),
     "playground",
     ...(merchant ? (["pricing", "billing"] as const) : []),

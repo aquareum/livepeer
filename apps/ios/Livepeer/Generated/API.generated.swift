@@ -79,6 +79,16 @@ struct API: Sendable {
         try await transport.send("DELETE", "/browsers/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
+    /// List the agents the person connected by signing in, most recently used first.
+    func listAgents() async throws -> [ConnectedAgent] {
+        try await transport.send("GET", "/agents", query: [:], body: nil)
+    }
+
+    /// Disconnect one of the person's agents. It stops on its next request, and has to be connected again.
+    func disconnectAgent(id: String) async throws -> Deleted {
+        try await transport.send("DELETE", "/agents/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
     /// List the starting points shown on Home, each with example requests.
     /// Open to guests.
     func listPromptStarters() async throws -> [PromptStarter] {

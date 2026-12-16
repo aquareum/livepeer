@@ -21,7 +21,7 @@ export interface AppShellProps {
   /** Routes that exist in this build; others are shown but not yet reachable. */
   availableRoutes: ReadonlyArray<string>;
   /** Sections the instance can switch off; switched off, they aren’t shown. With `app` off only the API view is left. */
-  features: { app: boolean; characters: boolean; developers: boolean; admin: boolean; phones: boolean };
+  features: { app: boolean; characters: boolean; connect: boolean; developers: boolean; admin: boolean; phones: boolean };
   /** Whether the instance shows credits or dollars, and whether a person has a plan or a budget. */
   money: MoneyShown;
   /** Recent conversations, listed when the sidebar is open. */

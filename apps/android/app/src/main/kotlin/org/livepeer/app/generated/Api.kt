@@ -71,6 +71,14 @@ class Api(private val transport: ApiTransport) {
     suspend fun revokeBrowserSession(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/browsers/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
+    /** List the agents the person connected by signing in, most recently used first. */
+    suspend fun listAgents(): List<ConnectedAgent> =
+        transport.send(ListSerializer(ConnectedAgent.serializer()), "GET", "/agents", query = emptyMap(), body = null)
+
+    /** Disconnect one of the person's agents. It stops on its next request, and has to be connected again. */
+    suspend fun disconnectAgent(id: String): Deleted =
+        transport.send(Deleted.serializer(), "DELETE", "/agents/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
+
     /** List the starting points shown on Home, each with example requests. Open to guests. */
     suspend fun listPromptStarters(): List<PromptStarter> =
         transport.send(ListSerializer(PromptStarter.serializer()), "GET", "/starters", query = emptyMap(), body = null)

@@ -22,6 +22,7 @@ export { CharacterOwnerMenu, type CharacterOwnerMenuProps } from "./characters/c
 export { ApiViewProvider, useApiViewBase, type ApiViewBase } from "./developers/api-view";
 export { DevelopersLayout, type ApiViewPage } from "./developers/developers-layout";
 export { describeService, type DeveloperSurfaces } from "./developers/describe";
+export { ConnectScreen, type ConnectScreenProps } from "./connect/connect-screen";
 export { ApiScreen, type ApiScreenProps, type KeyList, type KeyRow } from "./developers/api-screen";
 export { type SharedKeyRow } from "./developers/shared-keys";
 export { ModelsScreen, type ModelsEntry } from "./developers/models";

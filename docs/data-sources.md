@@ -135,6 +135,9 @@ allowance. A key manages nothing about the account: the operations that need a s
 `account_required`. A key whose person is suspended is refused with `account_suspended`, and one used more than
 120 times in a minute with `rate_limited`.
 
+An agent someone signed in to (`docs/agents.md`) is that person at `/api/mcp`, with what a personal key may do and no
+operator tools. Connections are live on every instance, in `agent_connections`, and are never mocked.
+
 ## Native apps
 
 The iOS and Android apps have no data-source map and no mock layer of their own. They call the instance's
@@ -180,6 +183,7 @@ deletion (`docs/web-sessions.md`).
 | `switch_account` | Works in another of the person's accounts: checks they belong (`listAccounts`), then writes the workspace's id on the device session record. Refused to anything but a device session (`device_only`) and left out of MCP | a device session | iOS and Android |
 | `get_me` | The signed-in person, their balance (`getCreditBalance`) and their `role`, so an app knows whether to offer the console; and `account`, the account they are working in | a device, operator device or browser session |
 | `list_devices`, `revoke_device` | The person's device sessions; sign one out | a device or browser session |
+| `list_agents`, `disconnect_agent` | The agents connected to the person's account; disconnect one | anyone signed in. Not a tool for agents |
 | `list_browser_sessions`, `revoke_browser_session`, `revoke_other_browser_sessions` | The browsers the person is signed in on; sign one out, or all but the one asking | a device or browser session |
 
 **Operator device sessions** (`aqo_…`) are what let an operator's phone open the console (`docs/mobile/plan.md`

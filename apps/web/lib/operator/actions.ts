@@ -10,6 +10,7 @@ import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
+import { agentConnections } from "../agents";
 import { holdApiKeys } from "../api-keys";
 import { browserSessions } from "../browser-sessions";
 import { holdCharacters } from "../characters";
@@ -98,6 +99,7 @@ export const setUserStatusAction = change("setUserStatus", { doing: "Updating th
   }
   // Their API keys stop while they are suspended, and work again once they are resumed.
   await holdApiKeys(actorId, status === "paused");
+  await agentConnections().hold(actorId, status === "paused");
   // What they shared is hidden from everyone else for as long.
   await holdCharacters(actorId, status === "paused");
   revalidatePath("/admin/customers", "layout");

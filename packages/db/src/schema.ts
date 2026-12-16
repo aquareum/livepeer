@@ -62,6 +62,43 @@ export const browserSessions = pgTable(
 );
 
 /**
+ * An agent someone connected over MCP by signing in (`docs/agents.md`). It begins as an approval with a code the
+ * agent has minutes to redeem, and from then on holds a refresh token. Codes and tokens are here as keyed hashes
+ * only, and an access token not at all: it names this row, so deleting the row ends it.
+ */
+export const agentConnections = pgTable(
+  "agent_connections",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    /** Which registration of the agent this is, as a hash of the id it was given. */
+    clientHash: text("client_hash").notNull(),
+    /** What the agent calls itself. Its own word, not checked. */
+    name: text("name").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    codeHash: text("code_hash"),
+    codeChallenge: text("code_challenge"),
+    codeExpiresAt: time("code_expires_at"),
+    /** Null until the code is redeemed, which is when the agent is connected. */
+    refreshHash: text("refresh_hash"),
+    /** The refresh token before this one, so that using it again can be noticed. */
+    previousHash: text("previous_hash"),
+    rotatedAt: time("rotated_at"),
+    createdAt: time("created_at").notNull(),
+    lastUsedAt: time("last_used_at").notNull(),
+    /** Set while the person is suspended. */
+    heldAt: time("held_at"),
+  },
+  (table) => [
+    uniqueIndex("agent_connections_code_hash").on(table.codeHash),
+    uniqueIndex("agent_connections_refresh_hash").on(table.refreshHash),
+    index("agent_connections_previous_hash").on(table.previousHash),
+    index("agent_connections_user_id").on(table.userId),
+    index("agent_connections_last_used_at").on(table.lastUsedAt),
+  ],
+);
+
+/**
  * A change an operator asked for in the console when their sign-in was too old for it, kept while they
  * confirm at the identity provider (`docs/sign-in-keycloak.md`, "Asking again at the moment of a change").
  * One per browser session, and gone within minutes whether or not it is carried out.

@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
 
 const RECENTS = 12;
-const AVAILABLE_ROUTES = ["/", "/studio", "/characters", "/library", "/developers", "/admin"];
+const AVAILABLE_ROUTES = ["/", "/studio", "/characters", "/library", "/connect", "/developers", "/admin"];
 
 function Link({ href, ...props }: LinkProps) {
   return <NextLink href={href} {...props} />;
@@ -26,6 +26,7 @@ export function Shell({
   account,
   accounts,
   consoleAvailable,
+  connect,
   developers,
   admin,
   money,
@@ -45,6 +46,8 @@ export function Shell({
   /** The accounts the person can work in; null for a guest or where the provider has no workspaces. */
   accounts: Accounts | null;
   consoleAvailable: boolean;
+  /** Whether agents can connect, which follows its MCP switch. */
+  connect: boolean;
   /** Whether it serves the API view, which follows its API and MCP switches. */
   developers: boolean;
   /** Whether the admin is for everyone who signs in, which puts it in the sidebar in place of the API view. */
@@ -71,7 +74,7 @@ export function Shell({
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}
-      features={{ app: appAvailable, characters, developers, admin: admin && account !== null, phones: phonesAvailable }}
+      features={{ app: appAvailable, characters, connect, developers, admin: admin && account !== null, phones: phonesAvailable }}
       money={money}
       account={account}
       switching={accounts ? { accounts, switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}

@@ -11,6 +11,7 @@ import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
 import { useApiViewBase } from "./api-view";
 import { CodeBlock } from "./code-block";
+import type { DeveloperSurfaces } from "./describe";
 import { BudgetField, SharedKeys, dollarsOf, type SharedKeysProps } from "./shared-keys";
 import { UseAKey, type UseAKeyProps } from "./use-a-key";
 
@@ -50,6 +51,7 @@ export interface ApiScreenProps {
   /** Null for a visitor, who signs in to make one. */
   list: KeyList | null;
   signInHref: string;
+  surfaces: DeveloperSurfaces;
   use: Omit<UseAKeyProps, "secret">;
 }
 
@@ -59,13 +61,12 @@ const date = (value: string | null) => (value ? new Intl.DateTimeFormat("en", { 
  * Everything it takes to call the instance: a key, and a call that works with it. A key that was just made is
  * shown in that call, since it is never shown again.
  */
-export function ApiScreen({ list, signInHref, use }: ApiScreenProps) {
+export function ApiScreen({ list, signInHref, surfaces, use }: ApiScreenProps) {
   const Link = useLink();
   const app = useAppAvailable();
   const base = useApiViewBase();
   const { credits } = useCredits();
   const { ownerPays, amount } = useMoney();
-  const calls = use.surfaces.api && use.call !== null;
   return (
     <div className="flex flex-col gap-8">
       {/* With no app this is the front door, so a signed-in person also sees what they have to spend. */}
@@ -75,21 +76,26 @@ export function ApiScreen({ list, signInHref, use }: ApiScreenProps) {
           <Link href="/settings/usage" className="text-body text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground">See what you’ve used</Link>
         </Card>
       ) : null}
-      {list ? <Keys list={list} use={use} /> : <EmptyState icon={KeyRound} title="Sign in to make a key" body="A key lets your own code or an agent call this instance as you." action={<Button asChild variant="primary"><a href={signInHref}>Sign in</a></Button>} />}
-      <section>
+      {list ? <Keys list={list} use={surfaces.api ? use : null} /> : <EmptyState icon={KeyRound} title="Sign in to make a key" body="A key lets your own code or an agent call this instance as you." action={<Button asChild variant="primary"><a href={signInHref}>Sign in</a></Button>} />}
+      {surfaces.mcp ? (
+        <p className={cn("text-caption text-muted-foreground", surfaces.api && "order-last")}>
+          Using Claude, Cursor or another agent? <Link href={base === "/admin" ? "/admin/connect" : "/connect"} className="text-foreground underline underline-offset-2">Connect it</Link> without a key.
+        </p>
+      ) : null}
+      {surfaces.api ? <section>
         <h2 className="mb-3 text-body font-semibold">Use a key</h2>
         <UseAKey {...use} />
-        {calls ? (
+        {use.call ? (
           <p className="mt-3 text-caption text-muted-foreground">
             Try other models and services in the <Link href={`${base}/playground`} className="text-foreground underline underline-offset-2">Playground</Link>, and copy the code from there.
           </p>
         ) : null}
-      </section>
+      </section> : null}
     </div>
   );
 }
 
-function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> }) {
+function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> | null }) {
   const Link = useLink();
   const app = useAppAvailable();
   const { ownerPays } = useMoney();
@@ -222,10 +228,12 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
         {created ? (
           <div className="flex min-w-0 flex-col gap-4">
             <CodeBlock code={created.secret} />
-            <div className="min-w-0">
-              <p className="mb-2 text-caption font-medium">Or copy it in a call that’s ready to run</p>
-              <UseAKey {...use} secret={created.secret} />
-            </div>
+            {use ? (
+              <div className="min-w-0">
+                <p className="mb-2 text-caption font-medium">Or copy it in a call that’s ready to run</p>
+                <UseAKey {...use} secret={created.secret} />
+              </div>
+            ) : null}
             <Button variant="primary" onClick={close}>Done</Button>
           </div>
         ) : (

@@ -7,6 +7,8 @@ const OPEN = [
   /^\/sign-in$/,
   /^\/auth\//,
   /^\/api\/health$/,
+  // How an agent finds out where to sign someone in.
+  /^\/\.well-known\/oauth-/,
   // An invitation to the team can be read signed out; joining asks for a sign-in.
   /^\/join\/operator\/[^/]+$/,
   // So can a link for new people: using it is signing in.
@@ -24,6 +26,7 @@ const LOOK_AROUND = [
   /^\/characters$/,
   /^\/characters\/(?!new$)[^/]+$/,
   /^\/library$/,
+  /^\/connect$/,
   /^\/developers$/,
   /^\/developers\/(models|playground)(\/.*)?$/,
 ];

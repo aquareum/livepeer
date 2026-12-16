@@ -335,6 +335,16 @@ data class ComputeOperator(
     @SerialName("status") val status: ComputeOperatorStatus,
 )
 
+/** An agent someone connected by signing in, which makes things as them until they disconnect it. */
+@Serializable
+data class ConnectedAgent(
+    @SerialName("id") val id: String,
+    /** What the agent calls itself ("Claude Code"). */
+    @SerialName("name") val name: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("last_used_at") val lastUsedAt: String,
+)
+
 @Serializable
 data class Conversation(
     @SerialName("id") val id: String,

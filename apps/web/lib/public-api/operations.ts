@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -25,7 +25,7 @@ export interface Account {
 }
 
 /** How a caller proved who they are. */
-export type Via = "guest" | "operator_token" | "browser" | "api_key" | "device" | "operator_device";
+export type Via = "guest" | "operator_token" | "browser" | "api_key" | "agent" | "device" | "operator_device";
 
 /** The instance's device sessions, as the operations use them. */
 export interface DeviceAccess {
@@ -45,6 +45,16 @@ export interface BrowserAccess {
   /** Ends every browser session a person has but the one named. */
   revokeOthers(userId: string, currentId: string | null): Promise<number>;
   /** Ends every browser session a person has. */
+  endAll(userId: string): Promise<number>;
+}
+
+/** The agents people connected by signing in, as the operations use them. */
+export interface AgentAccess {
+  list(userId: string): Promise<ConnectedAgent[]>;
+  revoke(userId: string, id: string): Promise<boolean>;
+  /** Stops a suspended person's agents (`held`), or lets them work again. */
+  hold(userId: string, held: boolean): Promise<void>;
+  /** Disconnects every agent a person has. */
   endAll(userId: string): Promise<number>;
 }
 
@@ -87,6 +97,7 @@ export interface Context {
   /** A browser whose sign-in is too old for an operator's change (`mayChange`). Reads are served as ever. */
   signInStale?: boolean;
   browsers: BrowserAccess;
+  agents: AgentAccess;
   devices: DeviceAccess;
   /** The operator device session making the request, when it comes from the console on a phone. */
   operatorDevice: OperatorDeviceRecord | null;
@@ -524,6 +535,20 @@ export const OPERATIONS: Operation[] = [
       return { deleted: (await context.browsers.revokeOthers(user.id, browserId ?? null)) > 0 };
     },
   },
+  { name: "list_agents", description: "List the agents the person connected by signing in, most recently used first.", method: "GET", path: "/agents", output: ["ConnectedAgent"], mcp: false, input: object({}), run: async (context) => context.agents.list(signedIn(context).user.id) },
+  {
+    name: "disconnect_agent",
+    description: "Disconnect one of the person's agents. It stops on its next request, and has to be connected again.",
+    method: "DELETE",
+    path: "/agents/{id}",
+    output: "Deleted",
+    mcp: false,
+    input: object({ id: text("Agent id, from list_agents") }, ["id"]),
+    run: async (context, input) => {
+      if (!await context.agents.revoke(signedIn(context).user.id, str(input, "id"))) throw new ApiError(404, "Agent not found");
+      return { deleted: true };
+    },
+  },
   {
     name: "create_operator_device_session",
     description: "Native apps: collect a finished operator sign-in with its one-time code and PKCE verifier, and enrol the phone's public key. Answers with an operator device session token, shown once.",
@@ -881,6 +906,7 @@ export const OPERATIONS: Operation[] = [
       await context.moderation.forget(user.id);
       await context.forgetBuilderKey(user.id);
       await context.forgetApiKeys(user.id);
+      await context.agents.endAll(user.id);
       await context.forgetInvitation(user.id);
       return { deleted: true };
     },
@@ -965,8 +991,11 @@ export const OPERATIONS: Operation[] = [
         await context.browsers.endAll(str(input, "id"));
         await context.operatorDevices.revokeUser(str(input, "id"), "suspended");
       }
-      // Their API keys stop while they are suspended, and work again once they are resumed.
-      if (ok) await context.holdApiKeys(str(input, "id"), paused);
+      // Their API keys and agents stop while they are suspended, and work again once they are resumed.
+      if (ok) {
+        await context.holdApiKeys(str(input, "id"), paused);
+        await context.agents.hold(str(input, "id"), paused);
+      }
       // What they shared is hidden from everyone else for as long.
       if (ok) await context.holdCharacters(str(input, "id"), paused);
       return { ok };

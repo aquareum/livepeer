@@ -16,7 +16,7 @@ type Props = { searchParams: Promise<{ with?: string | string[] }> };
 export default async function HomePage({ searchParams }: Props) {
   const client = await api();
   const session = await getSession();
-  const { home } = await instance();
+  const { home, surfaces } = await instance();
   const characters = await charactersEnabled();
   // `?with=<slug>` arrives from a character's page and puts them in the composer.
   const slug = (await searchParams).with;
@@ -32,7 +32,7 @@ export default async function HomePage({ searchParams }: Props) {
   const cast = found && (!found.mature || (await adultContent(client)).shown) && (await moderation().visible(session?.userId ?? null))(found) ? { slug: found.slug, name: found.name, image: found.image } : null;
   return (
     <>
-      <Home starters={starters.data} offerings={offered} agentModels={agentModels.data} chatUnavailable={chatUnavailable(agentModels, offerings.data)} signedIn={session !== null} characters={characters} cast={cast} defaults={defaults} deviceAccount={session ? await deviceAccount() : null} memory={await personalMemory()} backdrop={{ video: home?.backgroundVideo ?? null, poster: home?.backgroundPoster ?? null, image: home?.backgroundImage ?? null, aurora: home?.aurora ?? false }} />
+      <Home starters={starters.data} offerings={offered} agentModels={agentModels.data} chatUnavailable={chatUnavailable(agentModels, offerings.data)} signedIn={session !== null} connect={surfaces.mcp} characters={characters} cast={cast} defaults={defaults} deviceAccount={session ? await deviceAccount() : null} memory={await personalMemory()} backdrop={{ video: home?.backgroundVideo ?? null, poster: home?.backgroundPoster ?? null, image: home?.backgroundImage ?? null, aurora: home?.aurora ?? false }} />
       {isDev ? (
         <DataSourceBadge
           sources={[

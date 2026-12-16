@@ -46,6 +46,7 @@ import { redirect } from "next/navigation";
 import { api } from "./api";
 import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
+import { agentConnections } from "./agents";
 import { browserSessions } from "./browser-sessions";
 import { adultContent, charactersEnabled } from "./content";
 import { forgetApiKeys } from "./api-keys";
@@ -239,6 +240,7 @@ export async function deleteAccountAction(): Promise<void> {
   await moderation().forget(session.userId);
   await forgetBuilderKey(session.userId);
   await forgetApiKeys(session.userId);
+  await agentConnections().endAll(session.userId);
   await personInvitations().forget(session.userId);
   await clearSession();
   redirect("/");
@@ -249,6 +251,13 @@ export async function revokeDeviceAction(id: string): Promise<boolean> {
   const session = await getSession();
   if (!session) redirect("/sign-in");
   return devices().revoke(session.userId, id);
+}
+
+/** Disconnects one of the person's agents (`disconnect_agent`). */
+export async function disconnectAgentAction(id: string): Promise<boolean> {
+  const session = await getSession();
+  if (!session) redirect("/sign-in?next=%2Fconnect");
+  return agentConnections().revoke(session.userId, id);
 }
 
 /** Signs one of the person's other browsers out (`revoke_browser_session`). */

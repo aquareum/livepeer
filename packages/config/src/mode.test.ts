@@ -36,7 +36,7 @@ describe("the mode", () => {
 });
 
 describe("what a mode serves in the admin", () => {
-  const common = ["home", "customers", "jobs", "costs", "funding", "models", "compute", "settings", "team", "playground", "system", "api"];
+  const common = ["home", "customers", "jobs", "costs", "funding", "models", "compute", "settings", "team", "playground", "system", "connect", "api"];
   it.each([
     ["owner, app off", make(false, "closed", "owner"), []],
     ["owner, app on", make(true, "closed", "owner"), ["reports"]],
@@ -49,7 +49,7 @@ describe("what a mode serves in the admin", () => {
   it("gives someone with no role the pages about themselves and what they can call, and a customer nothing", () => {
     const theirs = (config: InstanceConfig) => adminPages(config).filter((page) => mayOpenAdminPage(page, config, false));
     for (const config of [make(false, "closed", "owner"), make(true, "closed", "owner"), make(false, "closed", "merchant")]) {
-      expect(theirs(config)).toEqual(["home", "jobs", "api", "playground", "costs", "models"]);
+      expect(theirs(config)).toEqual(["home", "jobs", "connect", "api", "playground", "costs", "models"]);
     }
     expect(adminOpenToAll(make(true, "open", "merchant"))).toBe(false);
     expect(theirs(make(true, "open", "merchant"))).toEqual([]);

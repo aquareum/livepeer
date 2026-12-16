@@ -1,4 +1,4 @@
-import { Activity, Blocks, Building2, CirclePlay, Cpu, CreditCard, Flag, House, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Blocks, Building2, CirclePlay, Cpu, CreditCard, Flag, House, Plug, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
 /** The sidebar's groups, in order. */
 const GROUPS = ["Operate", "Build", "Money", "Network", "Instance"] as const;
@@ -10,6 +10,7 @@ const ENTRIES = {
   workspaces: { label: "Workspaces", icon: Building2, group: "Operate" },
   jobs: { label: "Jobs", icon: Activity, group: "Operate" },
   reports: { label: "Reports", icon: Flag, group: "Operate" },
+  connect: { label: "Connect", icon: Plug, group: "Build" },
   api: { label: "API", icon: Terminal, group: "Build" },
   playground: { label: "Playground", icon: CirclePlay, group: "Build" },
   pricing: { label: "Pricing and plans", icon: Tags, group: "Money" },

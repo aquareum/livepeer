@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Composer, type ComposerValue } from "./composer";
 import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "./composer-defaults";
 import { HomeBackdrop } from "./home-backdrop";
+import { useLink } from "../shell/link";
 
 export interface HomeScreenProps {
   starters: ReadonlyArray<PromptStarter>;
@@ -30,6 +31,8 @@ export interface HomeScreenProps {
   guest?: { signIn: () => void; characters: boolean };
   /** A character already put on screen, arriving from their page. */
   cast?: CharacterCast | null;
+  /** Whether agents can connect, which puts a line under the starting points saying so. */
+  connect?: boolean;
   /** The shape and length the composer starts at, and what Enter does. The person's own, when they have any. */
   defaults?: ComposerDefaults;
 }
@@ -41,7 +44,8 @@ const STARTER_ICONS: Record<string, LucideIcon> = {
   "restyle-live": Radio,
 };
 
-export function HomeScreen({ starters, offerings, agentModels, chatUnavailable = false, onSubmit, loadLibrary, loadCharacters, upload, guest, cast = null, backdrop, defaults = COMPOSER_DEFAULTS }: HomeScreenProps) {
+export function HomeScreen({ starters, offerings, agentModels, chatUnavailable = false, onSubmit, loadLibrary, loadCharacters, upload, guest, cast = null, backdrop, connect = false, defaults = COMPOSER_DEFAULTS }: HomeScreenProps) {
+  const Link = useLink();
   const [empty] = useState(() => emptyComposer(defaults));
   const [value, setValue] = useState<ComposerValue>(() =>
     cast ? { ...empty, cast, app: offerings.some((offering) => offering.app === "image-to-video") ? "image-to-video" : null } : empty,
@@ -106,6 +110,11 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
             );
           })}
         </div>
+        {connect ? (
+          <p className="mt-6 text-center text-caption text-muted-foreground">
+            Or create from <Link href="/connect" className="text-foreground/85 underline underline-offset-2 transition-colors hover:text-foreground">Claude, Cursor and other agents</Link>
+          </p>
+        ) : null}
       </section>
     </div>
   );

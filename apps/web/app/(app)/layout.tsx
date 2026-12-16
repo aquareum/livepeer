@@ -48,6 +48,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         // Shared accounts are something customers buy into. Where the owner pays there are none.
         accounts={list?.workspaces_supported && modeOf(config) === "merchant" ? list : null}
         consoleAvailable={surfaces.console}
+        connect={surfaces.mcp}
         developers={developerConsole(surfaces)}
         admin={adminOpenToAll(config)}
         money={moneyShown(config)}

@@ -6,16 +6,16 @@ const labels = (features: Parameters<typeof navItems>[0]) => navItems(features).
 
 describe("the app's sidebar", () => {
   it("ends with the API view where customers sign in, and with the admin where the owner pays", () => {
-    expect(labels({ app: true, characters: true, developers: true, admin: false })).toEqual(["Chat", "Studio", "Characters", "Library", "API"]);
-    expect(labels({ app: true, characters: true, developers: true, admin: true })).toEqual(["Chat", "Studio", "Characters", "Library", "Admin"]);
+    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: false })).toEqual(["Chat", "Studio", "Characters", "Library", "Connect", "API"]);
+    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: true })).toEqual(["Chat", "Studio", "Characters", "Library", "Connect", "Admin"]);
   });
 
   it("leaves out what the instance has switched off", () => {
-    expect(labels({ app: true, characters: false, developers: false, admin: false })).toEqual(["Chat", "Studio", "Library"]);
+    expect(labels({ app: true, characters: false, connect: false, developers: false, admin: false })).toEqual(["Chat", "Studio", "Library"]);
   });
 
   it("is the API view and Usage where there is no app and the admin isn't theirs", () => {
-    expect(labels({ app: false, characters: true, developers: true, admin: false })).toEqual(["API", "Usage"]);
+    expect(labels({ app: false, characters: true, connect: true, developers: true, admin: false })).toEqual(["Connect", "API", "Usage"]);
   });
 });
 

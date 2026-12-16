@@ -21,6 +21,11 @@ export function isAuthPath(pathname: string): boolean {
   return pathname === "/sign-in" || pathname === "/auth" || pathname.startsWith("/auth/");
 }
 
+/** Where an agent finds out how to sign someone in, and does. `docs/agents.md` has the order it asks in. */
+export function isAgentSignInPath(pathname: string): boolean {
+  return pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/connect/approve";
+}
+
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
 /**
@@ -45,7 +50,7 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   if (under(pathname, "/admin")) return surfaces.console;
   // The native apps are clients of the API. With the API off they still reach it, as device sessions only.
   if (pathname.startsWith("/api/v1")) return surfaces.api || phones;
-  if (pathname.startsWith("/api/mcp")) return surfaces.mcp;
+  if (pathname.startsWith("/api/mcp") || isAgentSignInPath(pathname)) return surfaces.mcp;
   if (pathname.startsWith("/api/")) return true;
   if (pathname === "/auth/start" || pathname === "/auth/callback") return people || surfaces.console || phones;
   if (isAuthPath(pathname)) return people || surfaces.console;
@@ -56,6 +61,7 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   // Where the first owner claims an instance nobody runs yet.
   if (pathname === SETUP_PATH) return surfaces.console;
   if (under(pathname, "/developers")) return developerPathServed(pathname, surfaces);
+  if (pathname === "/connect") return surfaces.mcp;
   // The account's own pages, and a workspace's invitation, which is answered from them.
   if (under(pathname, "/settings") || under(pathname, "/join")) return people;
   return surfaces.app;

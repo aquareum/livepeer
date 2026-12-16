@@ -1,0 +1,227 @@
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+const jar = vi.hoisted(() => ({ session: undefined as string | undefined }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (jar.session ? { value: jar.session } : undefined) }) }));
+
+import { POST as mcp } from "../../app/api/mcp/route";
+import { POST as approve } from "../../app/api/oauth/approve/route";
+import { POST as register } from "../../app/api/oauth/register/route";
+import { POST as revoke } from "../../app/api/oauth/revoke/route";
+import { POST as token } from "../../app/api/oauth/token/route";
+import { GET as serverMetadata } from "../../app/.well-known/oauth-authorization-server/[[...path]]/route";
+import { GET as resourceMetadata } from "../../app/.well-known/oauth-protected-resource/[[...path]]/route";
+import { startSession } from "../auth/session";
+import { emptyDatabase, useTestDatabase } from "../data/testing";
+import { authenticate } from "../public-api/auth";
+import { agentConnections } from "./index";
+import { readRequest, requestIn, ticketFor } from "./request";
+
+/** An agent connecting by having its person sign in, through the routes themselves. */
+const ORIGIN = "http://localhost:3100";
+const SECRET = "a-session-secret-for-the-agent-sign-in-tests";
+const CALLBACK = "http://localhost:4100/callback";
+const dir = mkdtempSync(path.join(tmpdir(), "livepeer-agents-"));
+const config = path.join(dir, "instance.config.json");
+
+useTestDatabase();
+beforeAll(() => {
+  writeFileSync(config, JSON.stringify({ name: "Test", surfaces: { app: true, console: true, api: true, mcp: true }, auth: { provider: "mock", signUp: "open" } }));
+  vi.stubEnv("INSTANCE_CONFIG", config);
+  vi.stubEnv("MOCK_ONLY", "1");
+  vi.stubEnv("SESSION_SECRET", SECRET);
+});
+beforeEach(async () => {
+  await emptyDatabase();
+  jar.session = (await startSession({ userId: "usr_ines", name: "Inés", email: "ines@example.test", role: "user" }, { builderKey: null })).token;
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const post = (at: string, body: string, headers: Record<string, string> = {}) => new NextRequest(`${ORIGIN}${at}`, { method: "POST", body, headers: { host: "localhost:3100", ...headers } });
+const form = (at: string, fields: Record<string, string>, headers: Record<string, string> = {}) => post(at, new URLSearchParams(fields).toString(), { "content-type": "application/x-www-form-urlencoded", ...headers });
+const call = (accessToken: string | null, method = "tools/list", params: object = {}) => mcp(post("/api/mcp", JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), accessToken ? { authorization: `Bearer ${accessToken}` } : {}));
+
+async function registered(uris: unknown = [CALLBACK], name = "Claude Code") {
+  const response = await register(post("/api/oauth/register", JSON.stringify({ client_name: name, redirect_uris: uris })));
+  return { status: response.status, body: (await response.json()) as { client_id: string; client_name: string; error?: string } };
+}
+
+const pkce = () => {
+  const verifier = randomBytes(32).toString("base64url");
+  return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
+};
+
+const asking = (clientId: string, challenge: string, more: Record<string, string> = {}) =>
+  new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: CALLBACK, state: "s1", code_challenge: challenge, code_challenge_method: "S256", resource: `${ORIGIN}/api/mcp`, ...more });
+
+/** The page reads the request and gives its form a ticket; pressing the button posts it. */
+async function answered(params: URLSearchParams, decision: "approve" | "deny" = "approve", from = ORIGIN) {
+  const read = readRequest(params, ORIGIN, SECRET);
+  if (!("request" in read)) throw new Error("The request wasn't shown.");
+  return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, "usr_ines", SECRET), decision }, { origin: from }));
+}
+
+async function connected() {
+  const { body } = await registered();
+  const { verifier, challenge } = pkce();
+  const location = new URL((await answered(asking(body.client_id, challenge))).headers.get("location")!);
+  const fields = { grant_type: "authorization_code", code: location.searchParams.get("code")!, code_verifier: verifier, client_id: body.client_id, redirect_uri: CALLBACK };
+  const response = await token(form("/api/oauth/token", fields));
+  return { location, fields, clientId: body.client_id, status: response.status, tokens: (await response.json()) as { access_token: string; refresh_token: string; expires_in: number } };
+}
+const refreshed = (refreshToken: string, clientId: string) => token(form("/api/oauth/token", { grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId }));
+
+describe("connecting an agent by signing in", () => {
+  it("tells an agent with no token where to start, and that leads all the way here", async () => {
+    const refused = await call(null);
+    expect(refused.status).toBe(401);
+    const at = /resource_metadata="([^"]+)"/.exec(refused.headers.get("www-authenticate")!)![1]!;
+    expect(at).toBe(`${ORIGIN}/.well-known/oauth-protected-resource/api/mcp`);
+    const get = (url: string) => new NextRequest(url, { headers: { host: "localhost:3100" } });
+    const resource = await (await resourceMetadata(get(at))).json();
+    expect(resource).toMatchObject({ resource: `${ORIGIN}/api/mcp`, authorization_servers: [ORIGIN] });
+    expect(await (await serverMetadata(get(`${ORIGIN}/.well-known/oauth-authorization-server`))).json()).toMatchObject({ issuer: ORIGIN, code_challenge_methods_supported: ["S256"], registration_endpoint: `${ORIGIN}/api/oauth/register` });
+  });
+
+  it("gives an approved agent the tools, as its person and without the console's", async () => {
+    const { location, status, tokens } = await connected();
+    expect(`${location.origin}${location.pathname}`).toBe(CALLBACK);
+    expect(location.searchParams.get("state")).toBe("s1");
+    expect(location.searchParams.get("iss")).toBe(ORIGIN);
+    expect(status).toBe(200);
+    const tools = ((await (await call(tokens.access_token)).json()) as { result: { tools: Array<{ name: string }> } }).result.tools.map(({ name }) => name);
+    expect(tools).toContain("create_generation");
+    expect(tools.filter((name) => name.startsWith("operator_") || name === "disconnect_agent")).toEqual([]);
+    expect(await agentConnections().list("usr_ines")).toMatchObject([{ name: "Claude Code" }]);
+  });
+
+  it("takes a code once, and only from the agent it was made for", async () => {
+    const { fields } = await connected();
+    expect((await token(form("/api/oauth/token", fields))).status).toBe(400);
+    const { body } = await registered();
+    const { verifier, challenge } = pkce();
+    const code = new URL((await answered(asking(body.client_id, challenge))).headers.get("location")!).searchParams.get("code")!;
+    const right = { grant_type: "authorization_code", code, code_verifier: verifier, client_id: body.client_id, redirect_uri: CALLBACK };
+    for (const wrong of [{ code_verifier: pkce().verifier }, { client_id: (await registered()).body.client_id }, { redirect_uri: "http://localhost:4101/callback" }, { resource: "https://elsewhere.example/mcp" }]) {
+      expect((await token(form("/api/oauth/token", { ...right, ...wrong }))).status).toBe(400);
+    }
+    expect((await token(form("/api/oauth/token", right))).status).toBe(200);
+  });
+
+  it("is a token for the MCP server and opens nothing else", async () => {
+    const { tokens } = await connected();
+    const request = new NextRequest(`${ORIGIN}/api/v1/me`, { headers: { authorization: `Bearer ${tokens.access_token}` } });
+    expect(await authenticate(request)).toBeNull();
+    expect(await authenticate(request, { agents: true })).toMatchObject({ via: "agent", account: null, operator: null });
+  });
+
+  it("stops at once when its person disconnects it, or it signs itself out", async () => {
+    const first = await connected();
+    const [agent] = await agentConnections().list("usr_ines");
+    expect(await agentConnections().revoke("usr_sam", agent!.id)).toBe(false);
+    expect(await agentConnections().revoke("usr_ines", agent!.id)).toBe(true);
+    expect((await call(first.tokens.access_token)).status).toBe(401);
+    expect((await refreshed(first.tokens.refresh_token, first.clientId)).status).toBe(400);
+    const second = await connected();
+    await revoke(form("/api/oauth/revoke", { token: second.tokens.refresh_token }));
+    expect((await call(second.tokens.access_token)).status).toBe(401);
+  });
+
+  it("is refused while its person is suspended, and works again after", async () => {
+    const { tokens } = await connected();
+    await agentConnections().hold("usr_ines", true);
+    expect((await call(tokens.access_token)).status).toBe(403);
+    await agentConnections().hold("usr_ines", false);
+    expect((await call(tokens.access_token)).status).toBe(200);
+  });
+
+  it("replaces a refresh token each time, and ends the connection when an old one comes back", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { tokens, clientId } = await connected();
+      const next = (await (await refreshed(tokens.refresh_token, clientId)).json()) as { access_token: string; refresh_token: string };
+      expect(next.refresh_token).not.toBe(tokens.refresh_token);
+      // The answer may have been lost on its way, so the old one still works for a moment.
+      const again = (await (await refreshed(tokens.refresh_token, clientId)).json()) as { access_token: string; refresh_token: string };
+      expect((await call(again.access_token)).status).toBe(200);
+      vi.advanceTimersByTime(2 * 60_000);
+      expect((await refreshed(next.refresh_token, clientId)).status).toBe(400);
+      expect((await call(again.access_token)).status).toBe(401);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ends access after an hour, and a connection nobody used for three months", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { tokens, clientId } = await connected();
+      vi.advanceTimersByTime(tokens.expires_in * 1000);
+      expect((await call(tokens.access_token)).status).toBe(401);
+      const next = (await (await refreshed(tokens.refresh_token, clientId)).json()) as { refresh_token: string };
+      vi.advanceTimersByTime(90 * 86_400_000);
+      expect((await refreshed(next.refresh_token, clientId)).status).toBe(400);
+      expect(await agentConnections().list("usr_ines")).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the approval", () => {
+  it("is taken only from this instance's page, for the person it was shown to", async () => {
+    const { body } = await registered();
+    const params = asking(body.client_id, pkce().challenge);
+    expect((await answered(params, "approve", "https://elsewhere.example")).status).toBe(403);
+    const read = readRequest(params, ORIGIN, SECRET);
+    if (!("request" in read)) throw new Error("unreachable");
+    expect(requestIn(ticketFor(read.request, "usr_sam", SECRET), "usr_ines", SECRET)).toBeNull();
+    expect(requestIn(ticketFor(read.request, "usr_ines", SECRET, Date.now() - 11 * 60_000), "usr_ines", SECRET)).toBeNull();
+    jar.session = undefined;
+    expect((await answered(params)).headers.get("location")).toBe(`${ORIGIN}/connect/approve?expired=1`);
+  });
+
+  it("tells the agent when its person says no, and connects nothing", async () => {
+    const { body } = await registered();
+    const location = new URL((await answered(asking(body.client_id, pkce().challenge), "deny")).headers.get("location")!);
+    expect(location.searchParams.get("error")).toBe("access_denied");
+    expect(location.searchParams.has("code")).toBe(false);
+    expect(await agentConnections().list("usr_ines")).toEqual([]);
+  });
+
+  it("never sends an answer to an address the agent didn't register", async () => {
+    const { body } = await registered();
+    const read = (more: Record<string, string>) => readRequest(asking(body.client_id, pkce().challenge, more), ORIGIN, SECRET);
+    expect(read({ redirect_uri: "https://elsewhere.example/callback" })).toEqual({ refused: true });
+    expect(read({ redirect_uri: "http://localhost:4100/other" })).toEqual({ refused: true });
+    expect(read({ client_id: "aqa_made-up" })).toEqual({ refused: true });
+    // A program on the computer takes whichever port is free.
+    expect(read({ redirect_uri: "http://localhost:5999/callback" })).toHaveProperty("request");
+    expect(read({ code_challenge_method: "plain" })).toHaveProperty("answer");
+    expect(read({ resource: "https://elsewhere.example/api/mcp" })).toHaveProperty("answer");
+  });
+});
+
+describe("registering", () => {
+  it("takes addresses on the web, on this computer and an editor's own, and nothing else", async () => {
+    for (const uri of ["https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:33418/", "cursor://anysphere.cursor-mcp/oauth/callback"]) expect((await registered([uri])).status).toBe(201);
+    for (const uris of [["http://elsewhere.example/cb"], ["javascript:alert(1)"], ["data:text/html,x"], ["https://a@b.example/cb"], ["https://b.example/cb#x"], [], "no", [1]]) expect((await registered(uris)).status).toBe(400);
+    expect((await registered([`https://b.example/${"x".repeat(1000)}`])).status).toBe(400);
+  });
+
+  it("keeps a name to what can be read", async () => {
+    expect((await registered([CALLBACK], "Claude‮ Code\n")).body.client_name).toBe("Claude Code");
+    expect((await registered([CALLBACK], "Claude Code (livepeer)")).body.client_name).toBe("Claude Code");
+    expect((await registered([CALLBACK], " ")).body.client_name).toBe("An agent");
+    expect((await registered([CALLBACK], "x".repeat(200))).body.client_name).toHaveLength(60);
+  });
+});

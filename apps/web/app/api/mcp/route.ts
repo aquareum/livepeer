@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { instance } from "@/lib/instance";
 import { authenticate, requestContext, type Caller } from "@/lib/public-api/auth";
 import { runOperation } from "@/lib/public-api/dispatch";
+import { publicOrigin } from "@/lib/public-api/instance";
+import { withOpenableMedia } from "@/lib/agents/media";
 import { ApiError, OPERATIONS } from "@/lib/public-api/operations";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +31,7 @@ const failure = (id: RpcRequest["id"], code: number, message: string) => ({ json
 export async function POST(request: NextRequest) {
   let caller: Caller | null;
   try {
-    caller = await authenticate(request);
+    caller = await authenticate(request, { agents: true });
   } catch (cause) {
     if (!(cause instanceof ApiError)) throw cause;
     // A key that is known and refused (its person is suspended, or it is used too fast) is told why.
@@ -38,7 +40,10 @@ export async function POST(request: NextRequest) {
   }
   // The console on a phone speaks the REST API only: its session is never an agent's.
   if (!caller || caller.via === "operator_device") {
-    return NextResponse.json(failure(null, -32001, "Send an API key as a bearer token."), { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
+    // The header is how an agent learns that its person can sign in, and where to start (`docs/agents.md`).
+    const known = request.headers.has("authorization") ? 'error="invalid_token", ' : "";
+    const metadata = `${await publicOrigin(request)}/.well-known/oauth-protected-resource/api/mcp`;
+    return NextResponse.json(failure(null, -32001, "Sign in, or send an API key as a bearer token."), { status: 401, headers: { "WWW-Authenticate": `Bearer ${known}resource_metadata="${metadata}"` } });
   }
 
   let rpc: RpcRequest;
@@ -58,7 +63,7 @@ export async function POST(request: NextRequest) {
           protocolVersion: typeof rpc.params?.protocolVersion === "string" ? rpc.params.protocolVersion : PROTOCOL,
           capabilities: { tools: {} },
           serverInfo: { name: (await instance()).name, version: "0.1.0" },
-          instructions: "Generate, edit and understand video on this instance. Start with list_capabilities; generation is asynchronous, so poll get_generation.",
+          instructions: "Generate, edit and understand video on this instance. Start with list_capabilities; generation is asynchronous, so poll get_generation. When it is done, give the person its video or image link.",
         }),
       );
     case "ping":
@@ -73,7 +78,8 @@ export async function POST(request: NextRequest) {
       const operation = TOOLS.find((entry) => entry.name === rpc.params?.name);
       if (!operation) return NextResponse.json(failure(rpc.id, -32602, `Unknown tool: ${String(rpc.params?.name)}`));
       try {
-        const value = await runOperation(operation, await requestContext(request, caller), (rpc.params?.arguments as Record<string, unknown> | undefined) ?? {}, null);
+        const answer = await runOperation(operation, await requestContext(request, caller), (rpc.params?.arguments as Record<string, unknown> | undefined) ?? {}, null);
+        const value = withOpenableMedia(answer, await publicOrigin(request));
         return NextResponse.json(result(rpc.id, { content: [{ type: "text", text: JSON.stringify(value, null, 2) }], structuredContent: Array.isArray(value) ? { items: value } : value }));
       } catch (cause) {
         return NextResponse.json(result(rpc.id, { isError: true, content: [{ type: "text", text: cause instanceof Error ? cause.message : "The tool failed." }] }));

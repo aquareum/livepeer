@@ -62,12 +62,12 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
 
 /** Keys, and how to use one. */
 export async function ApiKeysAndCode({ everyone = false }: { everyone?: boolean }) {
-  const { name, surfaces } = await instance();
+  const { surfaces } = await instance();
   const offerings = await (await api()).listOfferings();
   const [{ list, sources }, [first], from] = await Promise.all([keyList(everyone), playgroundModels(offerings.data), origin()]);
   return (
     <>
-      <ApiScreen list={list} signInHref="/sign-in?next=%2Fdevelopers" use={{ origin: from, instanceName: name, surfaces, call: first ? callFor(first, first.request) : null }} />
+      <ApiScreen list={list} signInHref="/sign-in?next=%2Fdevelopers" surfaces={surfaces} use={{ origin: from, call: first ? callFor(first, first.request) : null }} />
       {isDev ? <DataSourceBadge sources={[...sources, { name: "listOfferings", source: offerings.source }]} /> : null}
     </>
   );

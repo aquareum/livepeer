@@ -16,6 +16,7 @@ export const ADMIN_PATHS: Record<AdminPage, string> = {
   settings: "/admin/settings",
   team: "/admin/team",
   system: "/admin/system",
+  connect: "/admin/connect",
   api: "/admin/api",
   playground: "/admin/playground",
 };
@@ -59,6 +60,8 @@ export function movedTo(pathname: string, config: InstanceConfig): string | null
   const { api, mcp } = config.surfaces;
   // With nothing to call there is no API page, and the engine's keys are on System.
   if (pathname === "/admin/keys" && config.surfaces.console) return api || mcp ? ADMIN_PATHS.api : ADMIN_PATHS.system;
+  // Connecting an agent is in the app for whoever has one, and in the admin for a team that doesn't.
+  if (pathname === "/connect" && mcp && !config.surfaces.app && apiViewInAdminOnly(config)) return ADMIN_PATHS.connect;
   if (!apiViewInAdminOnly(config)) return MERGED.includes(pathname) && (api || mcp) ? "/developers" : null;
   if (under(pathname, "/developers")) {
     if (!api && !mcp) return null;

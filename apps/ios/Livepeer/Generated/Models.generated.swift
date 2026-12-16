@@ -348,6 +348,22 @@ struct ComputeOperator: Codable, Sendable, Hashable {
     }
 }
 
+/// An agent someone connected by signing in, which makes things as them until they disconnect it.
+struct ConnectedAgent: Codable, Sendable, Hashable {
+    var id: String
+    /// What the agent calls itself ("Claude Code").
+    var name: String
+    var createdAt: String
+    var lastUsedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case createdAt = "created_at"
+        case lastUsedAt = "last_used_at"
+    }
+}
+
 struct Conversation: Codable, Sendable, Hashable {
     var id: String
     var title: String

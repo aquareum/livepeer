@@ -715,6 +715,15 @@ export interface BrowserSession {
   current: boolean;
 }
 
+/** An agent someone connected by signing in, which makes things as them until they disconnect it. */
+export interface ConnectedAgent {
+  id: string;
+  /** What the agent calls itself ("Claude Code"). */
+  name: string;
+  created_at: string;
+  last_used_at: string;
+}
+
 /** A new device session. The token is shown once; the instance keeps only a keyed hash of it. */
 export interface DeviceToken {
   token: string;
