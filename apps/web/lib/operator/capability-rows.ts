@@ -6,7 +6,7 @@ import type { CapabilityRow } from "@livepeer/operator-console";
 
 import { instance } from "../instance";
 
-/** The Capabilities page's rows: everything discovery returns, with how this instance places, prices and offers each. */
+/** The Capabilities page's rows: everything discovery returns, with how this instance prices and offers each. */
 export async function capabilityRows(client: OperatorClient): Promise<{ rows: CapabilityRow[]; source: "live" | "mock" }> {
   const { capabilities } = await instance();
   const offerings = await client.listOfferings();
@@ -16,7 +16,6 @@ export async function capabilityRows(client: OperatorClient): Promise<{ rows: Ca
       return {
         offering,
         kind: placement.kind.replace(/-/g, " "),
-        surfaces: placement.surfaces,
         // Blocked by a rule in the deployed config; the console's own switch is the exact entry, read as the setting.
         allowed: isCapabilityEnabled(offering.app, { ...capabilities, block: (capabilities?.block ?? []).filter((rule) => rule !== offering.app) }),
         setting: (await client.getCapabilitySetting(offering.app)).data,

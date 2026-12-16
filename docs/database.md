@@ -208,7 +208,7 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
 | `instance_settings` | One row: `settings` jsonb, `version` int, `updated_at` | PK a constant |
-| `capability_settings` | `app`, `enabled`, `markup` null, `surfaces` text[] null, `updated_at` | PK `app` |
+| `capability_settings` | `app`, `enabled`, `markup` null, `surfaces` text[] null (unused since 15 December 2026, to be dropped in the release after), `updated_at` | PK `app` |
 | `preferences` | `user_id`, `settings` (jsonb, only what the person changed, never a name or an address), `updated_at` | PK `user_id`. A person's preferences (`docs/preferences.md`, migration `0018_preferences`). Read whole, written by merging (`settings || excluded.settings`), never searched by field. Deleted with the account |
 
 `instance_settings.settings` and `push_outbox.payload` are the two JSON columns, and both are deliberate.
@@ -572,7 +572,7 @@ A deleted account's reports keep no sender, and two such reports of one characte
 `0003_settings`); `INSTANCE_CONFIG_JSON`; `instance()` asynchronous. Differences from sections 2 and 5:
 
 - `instance_settings` has no `version` column: nothing needed one.
-- A `capability_settings` row is that capability's settings in full (offered, markup, where it appears), in
+- A `capability_settings` row is that capability's settings in full (offered, markup), in
   place of what the deployed config says of it, so its columns need no "not set" state.
 - There is no `React.cache()`. The per-process cache already answers every call after the first in a request
   from memory, and it works the same in the proxy and in route handlers, where `cache()` does nothing.

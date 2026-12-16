@@ -206,7 +206,7 @@ export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving wh
   return start;
 });
 
-/** Switching a capability on or off is a member's to do; its markup and where it appears are pricing, an owner's. */
+/** Switching a capability on or off is a member's to do; its markup is pricing, an owner's. */
 export const updateCapabilityAction = change("updateCapability", { doing: "Saving it", done: "Saved." }, async (app: string, patch: Partial<Omit<CapabilitySetting, "app">>): Promise<CapabilitySetting> => {
   const onlySwitches = Object.keys(patch).every((key) => key === "enabled");
   return (await (await operatorApi(onlySwitches ? "switch_capability" : "set_pricing")).updateCapabilitySetting(app, patch)).data;

@@ -391,7 +391,7 @@ export const capabilitySettings = pgTable("capability_settings", {
   enabled: boolean("enabled").notNull(),
   /** Null for no markup of its own: the instance's default applies. */
   markup: doublePrecision("markup"),
-  /** Null to appear wherever it does by default. */
+  /** Where it appeared. Neither read nor written since 15 December 2026; to be dropped in the release after. */
   surfaces: text("surfaces").array(),
   updatedAt: time("updated_at").notNull().defaultNow(),
 });

@@ -99,7 +99,7 @@ way.
 | Retry a job | yes | yes | no |
 | Keep up or take down a reported character | yes | yes | no |
 | Switch a capability on or off, block a compute operator | yes | yes | no |
-| Set markup and which surfaces a capability appears in; plans, credit packs, the top-up range, billing settings | yes | no | no |
+| Set markup; plans, credit packs, the top-up range, billing settings | yes | no | no |
 | Create and fund grants | yes | no | no |
 | Issue and revoke API and access keys | yes | no | no |
 | Instance settings, surfaces, appearance, sign-up, and resetting them | yes | no | no |

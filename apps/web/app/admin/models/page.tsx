@@ -20,8 +20,6 @@ export default async function ModelsPage() {
   if (!(await adminViewer()).role) return <ConsolePage title="Models and services" description="What you can run here."><Catalogue /></ConsolePage>;
   const client = await operatorApi();
   const config = await instance();
-  const { surfaces, mobile } = config;
-  const phones = surfaces.mobile === true && Boolean(mobile?.ios?.bundleId || mobile?.android?.applicationId);
   const { rows, source } = await capabilityRows(client);
   const overrides = await capabilityOverrides();
   const playable = new Set((await playgroundModels(rows.map(({ offering }) => offering))).map(({ app }) => app));
@@ -33,7 +31,6 @@ export default async function ModelsPage() {
       playable={playable}
       Link={ConsoleLink}
       update={updateCapabilityAction}
-      placing={surfaces.app || phones}
       overridden={overrides.saved}
       ignored={overrides.ignored}
       reset={resetCapabilitiesAction}

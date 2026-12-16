@@ -59,8 +59,8 @@ describe("the two layers over the deployed config", () => {
 
   it("lays each capability's saved settings over the config's, keeping its patterns and labels", () => {
     const start = { ...base, capabilities: { block: ["*-experimental", "music"], overrides: { music: { label: "Score", surfaces: ["studio" as const] } } }, pricing: { markup: { default: 1.3, perApp: { chat: 2 } } } };
-    const changed = withCapabilities(start, { music: { enabled: true, markup: 1.5, surfaces: null }, "text-to-video": { enabled: false, markup: null, surfaces: ["chat", "not-a-surface"] }, chat: { enabled: true, markup: null, surfaces: null } });
-    expect(changed.capabilities).toEqual({ block: ["*-experimental", "text-to-video"], overrides: { music: { label: "Score" }, "text-to-video": { surfaces: ["chat"] } } });
+    const changed = withCapabilities(start, { music: { enabled: true, markup: 1.5 }, "text-to-video": { enabled: false, markup: null }, chat: { enabled: true, markup: null } });
+    expect(changed.capabilities).toEqual({ block: ["*-experimental", "text-to-video"], overrides: { music: { label: "Score", surfaces: ["studio"] } } });
     expect(changed.pricing).toEqual({ markup: { default: 1.3, perApp: { music: 1.5 } } });
     expect(withCapabilities(start, {})).toBe(start);
   });
@@ -132,16 +132,16 @@ describe("the settings store", () => {
 
     await store.saveSettings({ name: "Harbour", surfaces: { api: false } });
     await store.saveSettings({ name: "Harbour Films", surfaces: { api: false } });
-    await store.saveCapability("music", { enabled: false, markup: 1.5, surfaces: ["chat", "studio"] });
-    await store.saveCapability("chat", { enabled: true, markup: null, surfaces: null });
-    await store.saveCapability("music", { enabled: true, markup: 1.25, surfaces: null });
-    expect(await store.read()).toEqual({ settings: { name: "Harbour Films", surfaces: { api: false } }, capabilities: { music: { enabled: true, markup: 1.25, surfaces: null }, chat: { enabled: true, markup: null, surfaces: null } } });
+    await store.saveCapability("music", { enabled: false, markup: 1.5 });
+    await store.saveCapability("chat", { enabled: true, markup: null });
+    await store.saveCapability("music", { enabled: true, markup: 1.25 });
+    expect(await store.read()).toEqual({ settings: { name: "Harbour Films", surfaces: { api: false } }, capabilities: { music: { enabled: true, markup: 1.25 }, chat: { enabled: true, markup: null } } });
 
     await store.reset("capabilities");
     expect(await store.read()).toEqual({ settings: { name: "Harbour Films", surfaces: { api: false } }, capabilities: {} });
-    await store.saveCapability("music", { enabled: false, markup: null, surfaces: null });
+    await store.saveCapability("music", { enabled: false, markup: null });
     await store.reset("settings");
-    expect(await store.read()).toEqual({ settings: null, capabilities: { music: { enabled: false, markup: null, surfaces: null } } });
+    expect(await store.read()).toEqual({ settings: null, capabilities: { music: { enabled: false, markup: null } } });
     await store.reset("capabilities");
   });
 

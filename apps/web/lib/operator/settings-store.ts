@@ -44,14 +44,14 @@ export function postgresSettingsStore(db: Database): SettingsStore {
   return {
     async read() {
       const [[saved], capabilities] = await Promise.all([db.select().from(instanceSettings).where(eq(instanceSettings.id, ONLY)), db.select().from(capabilitySettings)]);
-      return { settings: saved?.settings ?? null, capabilities: Object.fromEntries(capabilities.map((row) => [row.app, { enabled: row.enabled, markup: row.markup, surfaces: row.surfaces }])) };
+      return { settings: saved?.settings ?? null, capabilities: Object.fromEntries(capabilities.map((row) => [row.app, { enabled: row.enabled, markup: row.markup }])) };
     },
     async saveSettings(settings) {
       const values = { settings, updatedAt: new Date() };
       await db.insert(instanceSettings).values({ id: ONLY, ...values }).onConflictDoUpdate({ target: instanceSettings.id, set: values });
     },
     async saveCapability(app, saved) {
-      const values = { enabled: saved.enabled, markup: saved.markup, surfaces: saved.surfaces, updatedAt: new Date() };
+      const values = { enabled: saved.enabled, markup: saved.markup, updatedAt: new Date() };
       await db.insert(capabilitySettings).values({ app, ...values }).onConflictDoUpdate({ target: capabilitySettings.app, set: values });
     },
     async readNewAccounts() {

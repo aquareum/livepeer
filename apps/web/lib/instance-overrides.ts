@@ -1,4 +1,4 @@
-import type { InstanceConfig, Surface } from "@livepeer/config";
+import type { InstanceConfig } from "@livepeer/config";
 import type { InstanceSettings } from "@livepeer/operator-console";
 
 /**
@@ -14,8 +14,6 @@ export interface SavedCapability {
   enabled: boolean;
   /** Null for no markup of its own. */
   markup: number | null;
-  /** Null to appear wherever it does by default. */
-  surfaces: string[] | null;
 }
 
 /** The Settings page's view of a config. */
@@ -89,43 +87,33 @@ export function withSettings(base: InstanceConfig, settings: InstanceSettings): 
   return next;
 }
 
-const SURFACES: ReadonlyArray<Surface> = ["chat", "studio", "characters", "library", "live"];
-const isSurface = (value: string): value is Surface => (SURFACES as ReadonlyArray<string>).includes(value);
-
 /** A capability's settings as a config has them: where users are served and charged from. */
 export function capabilityOf(config: InstanceConfig, app: string): SavedCapability {
   return {
     enabled: !(config.capabilities?.block ?? []).includes(app),
     markup: config.pricing?.markup?.perApp?.[app] ?? null,
-    surfaces: config.capabilities?.overrides?.[app]?.surfaces ?? null,
   };
 }
 
 /**
  * A config with capabilities' saved settings laid over it: switched off is an exact entry in
- * `capabilities.block`, where it appears is `capabilities.overrides[app].surfaces`, and its markup is
- * `pricing.markup.perApp[app]`. The config's own patterns and labels are kept.
+ * `capabilities.block`, and its markup is `pricing.markup.perApp[app]`. The config's own patterns and overrides
+ * are kept.
  */
 export function withCapabilities(base: InstanceConfig, saved: Record<string, SavedCapability>): InstanceConfig {
   const apps = Object.keys(saved);
   if (apps.length === 0) return base;
   const block = (base.capabilities?.block ?? []).filter((rule) => !apps.includes(rule));
-  const overrides = { ...base.capabilities?.overrides };
   const perApp = { ...base.pricing?.markup?.perApp };
   for (const [app, settings] of Object.entries(saved)) {
     if (!settings.enabled) block.push(app);
-    const { surfaces: _previous, ...rest } = overrides[app] ?? {};
-    const surfaces = settings.surfaces?.filter(isSurface);
-    const entry = surfaces ? { ...rest, surfaces } : rest;
-    if (Object.keys(entry).length > 0) overrides[app] = entry;
-    else delete overrides[app];
     if (settings.markup === null) delete perApp[app];
     else perApp[app] = settings.markup;
   }
   const { perApp: _markups, ...markup } = base.pricing?.markup ?? {};
   return {
     ...base,
-    capabilities: { ...base.capabilities, block, overrides },
+    capabilities: { ...base.capabilities, block },
     pricing: { ...base.pricing, markup: { ...markup, ...(Object.keys(perApp).length > 0 ? { perApp } : {}) } },
   };
 }

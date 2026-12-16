@@ -194,7 +194,7 @@ export interface OperatorClient {
 }
 
 /**
- * Where a capability's settings live: whether it's offered, where it appears and its markup. The app keeps
+ * Where a capability's settings live: whether it's offered and its markup. The app keeps
  * them over the instance config it was deployed with, which is what users are served and charged from, so a
  * change made in the console is what users get.
  */
@@ -214,7 +214,7 @@ export function memoryCapabilityStore(initial: Record<string, Partial<Omit<Capab
       settings.clear();
       for (const [app, setting] of Object.entries(initial)) settings.set(app, setting);
     },
-    read: (app) => ({ enabled: true, markup: null, surfaces: null, ...settings.get(app) }),
+    read: (app) => ({ enabled: true, markup: null, ...settings.get(app) }),
     async write(app, patch) {
       if (patch.markup != null && !(patch.markup >= 1)) throw new Error("A markup can't be less than 1.");
       settings.set(app, { ...settings.get(app), ...patch });
