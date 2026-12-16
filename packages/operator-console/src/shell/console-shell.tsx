@@ -49,7 +49,10 @@ const ROLE_LINE: Partial<Record<OperatorRole, string>> = {
   member: "You're a member here: pricing, keys, settings and the team are an owner's.",
 };
 
-/** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
+/**
+ * The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer.
+ * The frame is dark in both themes, which tells the admin from the app; the panel follows the theme.
+ */
 export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
   // On a phone the open page's entry may be past the end of the bar, as System is.
   const bar = useRef<HTMLElement>(null);
@@ -82,8 +85,10 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
     );
   };
   return (
-    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <nav aria-label={`${brand.name} admin`} className="hidden w-[216px] shrink-0 flex-col px-3 py-4 md:flex">
+    <div className="relative isolate flex h-dvh overflow-hidden text-foreground">
+      {/* Behind the panel and not around it, so the pages in it keep the theme's own colours. */}
+      <div aria-hidden className="dark-frame absolute inset-0 -z-10 bg-background" />
+      <nav aria-label={`${brand.name} admin`} className="dark-frame hidden w-[216px] shrink-0 text-foreground flex-col px-3 py-4 md:flex">
         {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
         <Link href="/admin" aria-label={`${brand.name} admin home`} className="mb-2 flex h-8 shrink-0 items-center gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring">
           <BrandWordmark brand={brand} className="h-[12px] w-auto shrink-0" />
@@ -111,7 +116,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
       </nav>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         {/* On a phone the entries scroll sideways and the account menu stays put at the end of the bar. */}
-        <div className="flex h-12 shrink-0 items-center gap-1 pr-2 md:hidden">
+        <div className="dark-frame flex h-12 shrink-0 items-center gap-1 pr-2 text-foreground md:hidden">
           <nav ref={bar} aria-label={`${brand.name} admin`} className="scrollbar-none relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
             {nav.map((item) => {
               const current = isCurrent(pathname, item);

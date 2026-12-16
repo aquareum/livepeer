@@ -33,7 +33,9 @@
   }
 }
 
-/* ── Dark theme (default) ──────────────────────────────────────────────── */
+/* ── Dark theme (default) ────────────────────────────────────────────────
+   `.dark-frame` is dark in either theme: the admin's frame. Set a text colour on it too, as `color` inherits. */
+.dark-frame,
 :root {
   --background: oklch(0.13 0 0);
   --foreground: oklch(0.985 0 0);
@@ -457,7 +459,7 @@ textarea {
   }
 }
 
-html[data-theme="light"] .brand-badge {
+html[data-theme="light"] .brand-badge:not(.dark-frame *) {
   --bb-b: color-mix(in oklab, var(--brand) 55%, #0b3d26);
   box-shadow: 0 0 8px -3px color-mix(in srgb, var(--brand) 40%, transparent);
 }

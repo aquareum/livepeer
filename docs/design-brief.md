@@ -10,7 +10,8 @@ design follow Benji Taylor's work. Sources: `docs/research/design-references.md`
   destructive, border, input, ring` plus Explorer's layer `panel, surface, hairline, hover, active,
   subtle-foreground, overlay`. Dark is charcoal in three even steps (page `oklch(0.13)`, panel `0.17`, card
   `0.21`, popover `0.235`); light is a soft grey page with white cards. Theme switches on
-  `html[data-theme]`, with Explorer's no-flash init script.
+  `html[data-theme]`, with Explorer's no-flash init script. The admin's frame (sidebar, the edge
+  around the page, a phone's top bar) is dark in both; the page in it follows the theme.
 - **Primary is ink and paper**: the highest-contrast neutral (`--primary`), never a colour. This is our
   "one confident accent": one ink pill per view.
 - **Livepeer green** (`--green-bright #40bf86` dark / `#1e9960` light, `--green-fill`) is non-interactive
