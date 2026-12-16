@@ -58,11 +58,13 @@ The steps are in `packages/user-app/src/connect/setups.ts`. Read on 15 December 
 |-------|--------|-------|
 | Claude Code | [Docs](https://code.claude.com/docs/en/mcp) | Yes, version 2.1.347: added, signed in and connected |
 | Claude | [Docs](https://claude.com/docs/connectors/custom/remote-mcp) | No: needs a public https address |
-| Cursor | [Docs](https://cursor.com/docs/mcp/install-links), read through search results, as the page itself wouldn't open | No |
+| Grok Build (was Cursor) | Docs for the [desktop app](https://docs.grok.com/build/agents-window/mcp/install-links) and the [terminal](https://docs.grok.com/build/features/mcp-servers) | No |
 | Codex | [Docs](https://learn.chatgpt.com/docs/extend/mcp) | No |
 | ChatGPT | [Docs](https://developers.openai.com/api/docs/guides/developer-mode.md) | No: needs a public https address |
 | VS Code | [Docs](https://code.visualstudio.com/api/extension-guides/ai/mcp) | No |
 
 Claude and ChatGPT connect from their own servers. On an address they can't reach, the page says so.
+
+Cursor was renamed Grok Build. Its install links still start with `cursor://`, and its files are still under `.cursor`.
 
 An agent with no browser, as on a server, sends an API key as a bearer token instead.

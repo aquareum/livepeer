@@ -31,7 +31,8 @@ export function onTheInternet(origin: string): boolean {
  */
 export function agentSetups({ server, instanceName }: { server: string; instanceName: string }): AgentSetup[] {
   const name = serverName(instanceName);
-  const cursor = new URLSearchParams({ name, config: btoa(JSON.stringify({ url: server })) });
+  // Grok Build was called Cursor, and its install links still are.
+  const grok = new URLSearchParams({ name, config: btoa(JSON.stringify({ url: server })) });
   const code = encodeURIComponent(JSON.stringify({ name, type: "http", url: server }));
   return [
     {
@@ -53,9 +54,13 @@ export function agentSetups({ server, instanceName }: { server: string; instance
       ],
     },
     {
-      id: "cursor",
-      name: "Cursor",
-      steps: [{ text: "Add it to Cursor.", link: { label: "Add to Cursor", href: `cursor://anysphere.cursor-deeplink/mcp/install?${cursor}` } }, { text: "Choose Install, and sign in when Cursor asks." }],
+      id: "grok-build",
+      name: "Grok Build",
+      eitherWay: true,
+      steps: [
+        { text: "In the desktop app, install it and sign in when asked.", link: { label: "Add to Grok Build", href: `cursor://anysphere.cursor-deeplink/mcp/install?${grok}` } },
+        { text: "In the terminal, run this. Your browser opens to sign in when Grok Build first uses it.", code: `grok mcp add --transport http ${name} ${server}` },
+      ],
     },
     {
       id: "codex",

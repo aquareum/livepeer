@@ -25,7 +25,7 @@ const MAX_NAME = 60;
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 /** Editors that take the answer at an address of their own. Any other scheme could be claimed by any program. */
-const EDITORS: Readonly<Record<string, string>> = { "cursor:": "Cursor", "vscode:": "VS Code", "vscode-insiders:": "VS Code Insiders", "windsurf:": "Windsurf" };
+const EDITORS: Readonly<Record<string, string>> = { "cursor:": "Grok Build", "vscode:": "VS Code", "vscode-insiders:": "VS Code Insiders", "windsurf:": "Windsurf" };
 
 export class RegistrationRefused extends Error {
   readonly code: "invalid_redirect_uri" | "invalid_client_metadata";

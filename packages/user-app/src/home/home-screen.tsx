@@ -112,7 +112,7 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
         </div>
         {connect ? (
           <p className="mt-6 text-center text-caption text-muted-foreground">
-            Or create from <Link href="/connect" className="text-foreground/85 underline underline-offset-2 transition-colors hover:text-foreground">Claude, Cursor and other agents</Link>
+            Or create from <Link href="/connect" className="text-foreground/85 underline underline-offset-2 transition-colors hover:text-foreground">Claude, Grok Build and other agents</Link>
           </p>
         ) : null}
       </section>

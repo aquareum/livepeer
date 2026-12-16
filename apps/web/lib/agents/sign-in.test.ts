@@ -213,7 +213,7 @@ describe("the approval", () => {
 
 describe("registering", () => {
   it("takes addresses on the web, on this computer and an editor's own, and nothing else", async () => {
-    for (const uri of ["https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:33418/", "cursor://anysphere.cursor-mcp/oauth/callback"]) expect((await registered([uri])).status).toBe(201);
+    for (const uri of ["https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:33418/", "cursor://anysphere.cursor-mcp/oauth/callback", "https://www.cursor.com/agents/mcp/oauth/callback", "http://localhost:8787/callback"]) expect((await registered([uri])).status).toBe(201);
     for (const uris of [["http://elsewhere.example/cb"], ["javascript:alert(1)"], ["data:text/html,x"], ["https://a@b.example/cb"], ["https://b.example/cb#x"], [], "no", [1]]) expect((await registered(uris)).status).toBe(400);
     expect((await registered([`https://b.example/${"x".repeat(1000)}`])).status).toBe(400);
   });

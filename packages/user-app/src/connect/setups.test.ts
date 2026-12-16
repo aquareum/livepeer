@@ -13,9 +13,9 @@ describe("connecting an agent", () => {
   });
 
   it("puts the address and the name in the links that install it", () => {
-    const cursor = new URL(href("cursor")).searchParams;
-    expect(cursor.get("name")).toBe("harbour-films");
-    expect(JSON.parse(atob(cursor.get("config")!))).toEqual({ url: server });
+    const grok = new URL(href("grok-build")).searchParams;
+    expect(grok.get("name")).toBe("harbour-films");
+    expect(JSON.parse(atob(grok.get("config")!))).toEqual({ url: server });
     expect(JSON.parse(decodeURIComponent(href("vs-code").split("?")[1]!))).toEqual({ name: "harbour-films", type: "http", url: server });
   });
 
