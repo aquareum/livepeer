@@ -1,5 +1,5 @@
 import { spendStanding, type Grant } from "@livepeer/api-client";
-import { adminOpenToAll, modeOf } from "@livepeer/config";
+import { adminOpenToAll } from "@livepeer/config";
 import { HomeView, TeammateHomeView } from "@livepeer/operator-console";
 
 import { ConsoleLink } from "@/components/console";
@@ -9,6 +9,7 @@ import { instance } from "@/lib/instance";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
 import { setupSteps, todayOf } from "@/lib/operator/home";
 import { actorNames } from "@/lib/operator/names";
+import { knowsSales } from "@/lib/operator/sales";
 import { adminViewer } from "@/lib/operator/standing";
 import { teamKeys } from "@/lib/operator/team-keys";
 import { operators } from "@/lib/operators";
@@ -18,7 +19,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (!(await adminViewer()).role) return <TeammateHome />;
   const client = await operatorApi();
   const config = await instance();
-  const selling = modeOf(config) === "merchant";
+  const selling = knowsSales(config, client.provider);
   const [stats, health, jobs, actors, keys, shared, grants] = await Promise.all([
     client.getOverview(),
     client.getEngineHealth(),

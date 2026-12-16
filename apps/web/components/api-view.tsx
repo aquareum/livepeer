@@ -42,14 +42,13 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
   const [all, shared] = await Promise.all([client.listPeopleApiKeys(), client.listSharedApiKeys()]);
   const mayChange = operatorCan(role, "manage_keys");
   const team = adminOpenToAll(config) ? null : [session.userId, ...(await operators().operators()).map((operator) => operator.user_id)];
-  const people = team === null ? ADMIN_PATHS.team : ADMIN_PATHS.customers;
   const listed = teamKeys(all.data, team);
   const names = await namesOf(client, listed.map((key) => key.user_id));
   return {
     list: {
       ...actions,
       everyone: true,
-      keys: [...(own?.data.map((key) => ({ ...key, owner: account, own: true })) ?? []), ...listed.map(({ user_id: id, ...key }) => ({ ...key, own: !current && id === session.userId, owner: id === session.userId ? null : { name: names.get(id) ?? id, href: `${people}/${encodeURIComponent(id)}` } }))],
+      keys: [...(own?.data.map((key) => ({ ...key, owner: account, own: true })) ?? []), ...listed.map(({ user_id: id, ...key }) => ({ ...key, own: !current && id === session.userId, owner: id === session.userId ? null : { name: names.get(id) ?? id, href: `${ADMIN_PATHS.team}/${encodeURIComponent(id)}` } }))],
       revokeOthers: mayChange ? revokePersonApiKeyAction : null,
       shared: shared.data && {
         instance: config.name,

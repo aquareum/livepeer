@@ -30,7 +30,9 @@ export interface TeamViewProps {
    * Everyone else who belongs, where the owner pays and nobody is a customer, and how more are let in. Left
    * out on an instance that sells, whose other people are on Customers.
    */
-  people?: { rows: TeamPerson[]; budgets: Readonly<Record<string, TeamPerson>>; invitations: Omit<PeopleInvitationsProps, "Link">; Link: PeopleInvitationsProps["Link"] };
+  people?: { rows: TeamPerson[]; budgets: Readonly<Record<string, TeamPerson>>; invitations: Omit<PeopleInvitationsProps, "Link"> };
+  /** Each name opens that person's page, with their budget and what they used. */
+  Link: PeopleInvitationsProps["Link"];
   /** The signed-in operator's id. */
   me: string;
   /** The instance's public address, which an invitation's link starts with. Blank to use the address the console is open at. */
@@ -83,7 +85,7 @@ function RolePicker<T extends Place>({ value, options, onChange }: { value: T; o
 }
 
 /** The people who run this instance. Owners invite, change roles and remove; everyone else sees who is here and can leave. */
-export function TeamView({ team: initial, people, me, origin, invite, revokeInvitation, setRole, remove, onLeft }: TeamViewProps) {
+export function TeamView({ team: initial, people, Link, me, origin, invite, revokeInvitation, setRole, remove, onLeft }: TeamViewProps) {
   const [team, setTeam] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +97,7 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
   // Only an owner gives a role. Where the team also has people with none, whoever may invite people invites those.
   const invitesPeople = useOperatorCan()("invite_people") && people !== undefined;
   const places: Array<{ value: Place; label: string }> = [...(invitesPeople ? [{ value: "none" as const, label: NO_ROLE.name }] : []), ...(owner ? ROLE_OPTIONS : [])];
-  const letIn = usePeopleInvitations(people ? { ...people.invitations, Link: people.Link } : NO_INVITATIONS, "Invitations without a role");
+  const letIn = usePeopleInvitations(people ? { ...people.invitations, Link } : NO_INVITATIONS, "Invitations without a role");
   const rows: Row[] = [
     ...team.operators.map((operator) => ({ id: operator.user_id, name: operator.name, email: operator.email, operator, budget: people?.budgets[operator.user_id] ?? null })),
     ...(people?.rows ?? []).filter((person) => !team.operators.some((operator) => operator.user_id === person.id)).map((person) => ({ id: person.id, name: person.name, email: person.email, operator: null, budget: person })),
@@ -181,7 +183,7 @@ export function TeamView({ team: initial, people, me, origin, invite, revokeInvi
               header: "Person",
               cell: (row) => (
                 <span className="flex items-center gap-2 whitespace-nowrap font-medium">
-                  {people ? <people.Link href={`/admin/team/${encodeURIComponent(row.id)}`} className="text-foreground underline-offset-2 hover:underline">{row.name}</people.Link> : row.name}
+                  <Link href={`/admin/team/${encodeURIComponent(row.id)}`} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>
                   {row.id === me ? <Badge>You</Badge> : null}
                 </span>
               ),

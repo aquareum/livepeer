@@ -12,6 +12,7 @@ import { operatorApi } from "@/lib/operator/client";
 import { matchesJob } from "@/lib/operator/job-search";
 import { actorNames } from "@/lib/operator/names";
 import { adminViewer } from "@/lib/operator/standing";
+import { operators } from "@/lib/operators";
 
 export const metadata: Metadata = { title: "Jobs" };
 
@@ -43,7 +44,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   // Not waited for: each is a read of its own, and the list is worth having first.
   const costs = client.listJobCosts(listed.filter((job) => job.attempts.length > 0 && job.state !== "queued" && job.state !== "running").map((job) => job.id)).then(({ data }) => data, () => ({}));
   const shared = new Set(workspaces.map((workspace) => workspace.id));
-  const people = adminOpenToAll(config) ? ADMIN_PATHS.team : ADMIN_PATHS.customers;
+  const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
+  const personAt = (id: string) => (team === null || team.includes(id) ? ADMIN_PATHS.team : ADMIN_PATHS.customers);
   const pageOf = (id: string, page: string) => [id, `${page}/${encodeURIComponent(id)}`] as const;
   return (
     <ConsoleJobs
@@ -54,7 +56,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       search={search}
       uncertain={uncertain?.data.filter(({ job }) => matchesJob(job, search, names[job.actor_id])) ?? null}
       names={names}
-      accounts={Object.fromEntries([...actors.data.map(({ actor_id: id }) => isSharedAccount(id) ? ([id, ADMIN_PATHS.api] as const) : pageOf(id, shared.has(id) ? ADMIN_PATHS.workspaces : people)), ...customers.map(({ id }) => pageOf(id, ADMIN_PATHS.customers))])}
+      accounts={Object.fromEntries([...actors.data.map(({ actor_id: id }) => isSharedAccount(id) ? ([id, ADMIN_PATHS.api] as const) : pageOf(id, shared.has(id) ? ADMIN_PATHS.workspaces : personAt(id))), ...customers.map(({ id }) => pageOf(id, ADMIN_PATHS.customers))])}
       readDetail={readJobDetailAction}
       cancel={cancelJobAction}
       retry={retryJobAction}

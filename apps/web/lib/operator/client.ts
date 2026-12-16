@@ -1,6 +1,6 @@
 import "server-only";
 
-import { pricingOf } from "@livepeer/config";
+import { adminOpenToAll, pricingOf } from "@livepeer/config";
 import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, mockProvider, operatorCan, type OperatorAction, type OperatorClient, type OperatorRole, type PaymentProvider } from "@livepeer/api-client";
 
 import { apiKeys } from "../api-keys";
@@ -15,6 +15,7 @@ import { personInvitations } from "../invitations";
 import { instanceMedia } from "../media";
 import { operators } from "../operators";
 import { noteSignInTooOld } from "./change";
+import { customersOf, knowsSales } from "./sales";
 import { configCapabilityStore } from "./settings";
 
 export async function pricing() {
@@ -96,9 +97,11 @@ async function build(readOnly: boolean): Promise<OperatorClient> {
   const reader = env("ENGINE_READER_TOKEN");
   const admin = readOnly ? undefined : env("ENGINE_ADMIN_TOKEN");
   const mockOnly = env("MOCK_ONLY");
+  const provider = await paymentProvider(readOnly);
+  const signInHere = !adminOpenToAll(config);
   return createOperatorClient({
     ...(url ? { engine: { url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}) } } : {}),
-    provider: await paymentProvider(readOnly),
+    provider,
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     pricing: await pricing(),
     capabilities: configCapabilityStore(config),
@@ -107,5 +110,8 @@ async function build(readOnly: boolean): Promise<OperatorClient> {
     apiKeys: apiKeys() ?? undefined,
     builderKeys: builderKeyStore() ?? undefined,
     invitations: personInvitations(),
+    ...(knowsSales(config, provider)
+      ? { customers: async () => customersOf(signInHere, signInHere ? (await operators().operators()).map((operator) => operator.user_id) : [], signInHere ? [] : await provider.customers.list()) }
+      : {}),
   });
 }

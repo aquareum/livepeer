@@ -16,7 +16,8 @@ export function TeamPanel({ team, people, me, origin, leftTo }: { team: Operator
   return (
     <TeamView
       team={team}
-      {...(people ? { people: { rows: people.rows, budgets: people.budgets, Link: ConsoleLink, invitations: { invitations: people.invitations, signUp: people.signUp, origin, create: createPersonInvitationAction, revoke: revokePersonInvitationAction } } } : {})}
+      {...(people ? { people: { rows: people.rows, budgets: people.budgets, invitations: { invitations: people.invitations, signUp: people.signUp, origin, create: createPersonInvitationAction, revoke: revokePersonInvitationAction } } } : {})}
+      Link={ConsoleLink}
       me={me}
       origin={origin}
       invite={inviteOperatorAction}

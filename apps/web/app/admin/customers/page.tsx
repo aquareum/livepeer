@@ -10,6 +10,7 @@ import { operatorApi } from "@/lib/operator/client";
 import { personInvitationRows } from "@/lib/operator/invitations";
 import { customerRow } from "@/lib/operator/user-rows";
 import { USERS_SHOWN, userRows } from "@/lib/operator/users";
+import { operators } from "@/lib/operators";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -25,12 +26,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   }
   const { q } = await searchParams;
   const search = (Array.isArray(q) ? q[0] : q)?.trim().slice(0, 100) ?? "";
-  const [{ people, unlinked, sources, from, complete }, invitations] = await Promise.all([userRows(client, { search }), personInvitationRows(client)]);
+  const [{ people, unlinked, sources, from, complete }, invitations, team] = await Promise.all([userRows(client, { search }), personInvitationRows(client), operators().operators()]);
+  // Those who run the instance sign in here too, and it doesn't sell to them.
+  const customers = people.filter((person) => !team.some((operator) => operator.user_id === person.id));
   const needle = search.toLowerCase();
   const found = made.filter((customer) => !needle || [customer.id, customer.external_id, customer.name, customer.email].some((value) => value?.toLowerCase().includes(needle)));
   return (
     <ConsoleUsers
-      users={[...people, ...found.map(customerRow)]}
+      users={[...customers, ...found.map(customerRow)]}
       search={search}
       shownAtMost={USERS_SHOWN}
       names={from}

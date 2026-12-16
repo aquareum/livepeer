@@ -11,7 +11,7 @@ const HOUR = 3600_000;
  */
 const SEED = [
   { name: "website", label: "Website backend", prefix: "lpi_Bk5r", createdAt: "2026-11-04T10:15:00Z", madeBy: "usr_demo_sam", apps: ["text-to-image", "image-edit", "text-to-image", "chat"], jobs: 40, hoursAgo: (index: number) => 0.6 + index * 2.9 },
-  { name: "nightly", label: "Nightly renders", prefix: "lpi_n8Vd", createdAt: "2026-11-21T15:40:00Z", madeBy: "usr_demo_priya", apps: ["image-to-video", "text-to-video"], jobs: 15, hoursAgo: (index: number) => 9 + Math.floor(index / 3) * 24 + (index % 3) * 0.4 },
+  { name: "nightly", label: "Nightly renders", prefix: "lpi_n8Vd", createdAt: "2026-11-21T15:40:00Z", madeBy: "usr_demo_sam", apps: ["image-to-video", "text-to-video"], jobs: 15, hoursAgo: (index: number) => 9 + Math.floor(index / 3) * 24 + (index % 3) * 0.4 },
 ] as const;
 const accountOf = (name: string) => `shared-key-${name}`;
 

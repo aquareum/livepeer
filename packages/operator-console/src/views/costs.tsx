@@ -12,15 +12,17 @@ export type CostsBy = "model" | "customer" | "team";
 const VIEWS: Record<CostsBy, { label: string; header: string; empty: string }> = {
   model: { label: "Model or service", header: "Model or service", empty: "Nothing was run in this period." },
   customer: { label: "Customer", header: "Customer", empty: "No customer ran anything in this period." },
-  team: { label: "Team", header: "Person", empty: "Nobody on the team ran anything in this period." },
+  team: { label: "Team", header: "Person or shared key", empty: "Nobody on the team ran anything in this period." },
 };
 
 type CostsLink = ComponentType<{ href: string; className?: string; children: ReactNode; "aria-current"?: "page" | undefined }>;
 
 export interface CostsViewProps {
   summary: Pick<CostSummary, "jobs_with_cost" | "jobs_pending">;
-  /** The whole instance's. With revenue, the page is about what jobs earned as well as what they cost. */
+  /** The whole instance's, or its customers' where it sells, with the revenue. */
   totals: CostFigures;
+  /** Where jobs are sold, what the instance ran for itself, which is in none of the figures above. */
+  own: { spent: number; href: string; /** Accounts of its own that couldn't be read, so are counted as customers'. */ unread: number } | null;
   days: number;
   by: CostsBy;
   /** The views there are, in order, each with its address. */
@@ -38,7 +40,7 @@ const FAILED_JOBS = "/admin/jobs?status=failed";
  * Network cost is everything paid for jobs that have ended, failed ones included, so revenue less cost is margin
  * with nothing left over.
  */
-export function CostsView({ summary, totals, days, by, views, children, Link, sources }: CostsViewProps) {
+export function CostsView({ summary, totals, own, days, by, views, children, Link, sources }: CostsViewProps) {
   const { spent, failed, pending, revenue, margin } = totals;
   const onFailed = failed > 0 ? <Link href={FAILED_JOBS} className="text-destructive underline underline-offset-2">{usd(failed)} on failed jobs</Link> : undefined;
   const jobs = `${count(summary.jobs_with_cost)} ${summary.jobs_with_cost === 1 ? "job" : "jobs"}`;
@@ -46,15 +48,15 @@ export function CostsView({ summary, totals, days, by, views, children, Link, so
   return (
     <ConsolePage
       title="Costs"
-      description={selling ? `What jobs earned against what the network was paid for them, over the last ${days} days.` : `What everyone ran over the last ${days} days, and what the network was paid for it.`}
+      description={selling ? `What customers ran over the last ${days} days, what it earned and what it cost.` : `What everyone ran over the last ${days} days, and what the network was paid for it.`}
       sources={sources}
       {...(selling ? { note: "Network cost is the engine's own record. Revenue is that cost at each one's markup; the engine doesn't know what customers were charged." } : {})}
     >
       <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {selling ? (
           <>
-            <Stat label="Revenue" value={usd(revenue)} hint="estimated from markup" about="What delivered jobs earned: the network's price for each job, times that model or service's markup. Failed jobs earn nothing." />
-            <Stat label="Network cost" value={usd(spent)} hint={onFailed ?? jobs} about="What the network was paid for every job that has ended. It is paid when a job starts, so a job that fails still costs money." />
+            <Stat label="Revenue" value={usd(revenue)} hint="estimated from markup" about="What customers' delivered jobs earned: the network's price for each job, times that model or service's markup. Failed jobs earn nothing." />
+            <Stat label="Network cost" value={usd(spent)} hint={onFailed ?? jobs} about="What the network was paid for every customer's job that has ended. It is paid when a job starts, so a job that fails still costs money." />
             <Stat label="Margin" value={usd(margin)} hint={revenue > 0 ? `${Math.round((margin / revenue) * 100)}% of revenue` : undefined} tone={margin >= 0 ? "positive" : "negative"} about="Revenue less network cost." />
           </>
         ) : (
@@ -65,6 +67,12 @@ export function CostsView({ summary, totals, days, by, views, children, Link, so
           </>
         )}
       </div>
+      {own && own.spent > 0 && by !== "team" ? (
+        <GapNote>
+          Your team and shared keys cost {usd(own.spent)} more, which earns nothing. <Link href={own.href} className="underline underline-offset-2">See it by person</Link>.
+        </GapNote>
+      ) : null}
+      {own && own.unread > 0 ? <GapNote>Some accounts couldn’t be read ({own.unread}), so these figures may be off.</GapNote> : null}
       {pending > 0 ? (
         <GapNote>
           {usd(pending)} more is paid for {count(summary.jobs_pending)} {summary.jobs_pending === 1 ? "job" : "jobs"} in progress. It's counted when {summary.jobs_pending === 1 ? "the job ends" : "they end"}.

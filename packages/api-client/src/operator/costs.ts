@@ -1,5 +1,5 @@
 import type { MarkupRule } from "../provider/types";
-import type { CostClass, CostSummary } from "./types";
+import type { CostClass, CostSummary, Fees } from "./types";
 
 /** What is charged over the network's price. An owner's instance sells nothing and has none. */
 export type CostsMarkup = Pick<MarkupRule, "default" | "perApp">;
@@ -27,6 +27,43 @@ export interface CostRow extends CostFigures {
 type Apps = CostSummary["by_app"];
 
 const ENDED: ReadonlyArray<CostClass> = ["delivered", "failed_after_payment", "uncertain"];
+const CLASSES: ReadonlyArray<CostClass> = [...ENDED, "pending"];
+
+/** Which accounts are customers: everyone but these, or only these. Anyone else is the instance's own: its team and its shared keys. */
+export type Customers = { except: ReadonlyArray<string> } | { only: ReadonlyArray<string> };
+
+/** One summary with others added to it, or taken from it. Never less than nothing: the parts of a whole can be read a moment apart. */
+function combine(whole: CostSummary, parts: ReadonlyArray<CostSummary>, sign: 1 | -1): CostSummary {
+  const join = (a: number, b: number) => Math.max(0, a + sign * b);
+  const fees = (a: Fees | undefined, b: Fees | undefined): Fees => ({
+    fee_eth: String(join(Number(a?.fee_eth ?? 0), Number(b?.fee_eth ?? 0))),
+    // Adding decimals as numbers leaves a trace far below anything that is charged.
+    fee_usd: join(Number(a?.fee_usd ?? 0), Number(b?.fee_usd ?? 0)).toFixed(9),
+    row_count: join(a?.row_count ?? 0, b?.row_count ?? 0),
+  });
+  const classes = (a: Partial<Record<CostClass, Fees>>, b: Partial<Record<CostClass, Fees>>) => Object.fromEntries(CLASSES.map((cls) => [cls, fees(a[cls], b[cls])])) as Record<CostClass, Fees>;
+  return parts.reduce(
+    (total, part) => ({
+      ...total,
+      by_class: classes(total.by_class, part.by_class),
+      jobs_with_cost: join(total.jobs_with_cost, part.jobs_with_cost),
+      jobs_pending: join(total.jobs_pending, part.jobs_pending),
+      by_app: Object.fromEntries(
+        [...new Set([...Object.keys(total.by_app), ...Object.keys(part.by_app)])]
+          .map((app) => [app, classes(total.by_app[app] ?? {}, part.by_app[app] ?? {})] as const)
+          .filter(([, sums]) => CLASSES.some((cls) => sums[cls].row_count > 0 || Number(sums[cls].fee_usd) > 0)),
+      ),
+    }),
+    whole,
+  );
+}
+
+/** What everyone's jobs cost, told apart: what customers ran, and what the instance ran for itself. `read` is the costs of the accounts named in `customers`. */
+export function tellApart(whole: CostSummary, customers: Customers, read: ReadonlyArray<CostSummary>): { sold: CostSummary; own: CostSummary } {
+  const rest = combine(whole, read, -1);
+  const named = combine(combine(whole, [whole], -1), read, 1);
+  return "only" in customers ? { sold: named, own: rest } : { sold: rest, own: named };
+}
 
 /** The same sums for a whole instance, one app or one account, so that the views of Costs add up alike. */
 export function costFigures(apps: Apps, markup: CostsMarkup | null): CostFigures {
