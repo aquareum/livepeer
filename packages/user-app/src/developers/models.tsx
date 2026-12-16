@@ -67,7 +67,7 @@ export function ModelsScreen({ entries }: { entries: ModelsEntry[] }) {
                         </p>
                         <p className="mt-0.5 truncate font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind}{app ? ` · ${placement}` : ""}</p>
                       </div>
-                      <div className="text-right font-mono text-[11px] text-muted-foreground">
+                      <div className="flex basis-full flex-wrap justify-between gap-x-3 pl-12 font-mono text-[11px] text-muted-foreground sm:block sm:basis-auto sm:pl-0 sm:text-right">
                         <p>{priceWords(price, money)}</p>
                         <p className="text-subtle-foreground">{offering.ready_count}/{offering.runner_count} runners ready</p>
                       </div>

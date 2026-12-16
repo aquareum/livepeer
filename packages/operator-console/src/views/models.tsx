@@ -101,11 +101,11 @@ export function ModelsView({ rows: initial, defaultMarkup, playground, playable,
             <caption className="sr-only">Models</caption>
             <thead>
               <tr className="border-b border-hairline text-left text-[11px] font-medium uppercase tracking-[0.04em] text-subtle-foreground">
-                <th scope="col" className="h-9 pl-4 pr-3 font-medium">Model</th>
+                <th scope="col" className="h-9 pl-4 pr-1 font-medium sm:pr-3">Model</th>
                 <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">Runners</th>
-                <th scope="col" className="h-9 px-3 text-right font-medium">{defaultMarkup === null ? "Price" : "Network price"}</th>
-                {defaultMarkup === null ? null : <th scope="col" className="h-9 px-3 text-right font-medium">Markup</th>}
-                <th scope="col" className="h-9 pl-3 pr-4 text-right font-medium">Offered</th>
+                <th scope="col" className="hidden h-9 px-3 text-right font-medium sm:table-cell">{defaultMarkup === null ? "Price" : "Network price"}</th>
+                {defaultMarkup === null ? null : <th scope="col" className="h-9 px-1 text-right font-medium sm:px-3">Markup</th>}
+                <th scope="col" className="h-9 pl-1 pr-4 text-right font-medium sm:pl-3">Offered</th>
               </tr>
             </thead>
             {byModelGroup(rows, ({ offering }) => offering.app).map(({ group, items }) => (
@@ -114,21 +114,27 @@ export function ModelsView({ rows: initial, defaultMarkup, playground, playable,
                   <th scope="rowgroup" colSpan={defaultMarkup === null ? 4 : 5} className="px-4 pb-2 pt-4 text-left text-[13px] font-semibold">{group}</th>
                 </tr>
                 {items.map(({ offering, kind, allowed, setting }) => {
+                  const session = offering.modes.includes("persistent") ? <Badge>Session</Badge> : null;
                   return (
                     <tr key={`${offering.app}:${offering.rate_low?.unit ?? ""}:${drawn}`} className="transition-colors duration-150 hover:bg-hover">
-                      <td className="py-2 pl-4 pr-3">
+                      <td className="py-2 pl-4 pr-1 sm:pr-3">
                         <ModelName app={offering.app}>
                           <span className="flex flex-wrap items-center gap-1.5 font-medium">
                             {playable.has(offering.app) ? <Link href={`${playground}?model=${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link> : label(offering.app)}
-                            {offering.modes.includes("persistent") ? <Badge>Session</Badge> : null}
+                            {session ? <span className="hidden sm:inline-flex">{session}</span> : null}
                             {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
                           </span>
-                          <span className="block font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind}</span>
+                          {/* A phone has no room for the price's own column, nor for the name the API calls it by. */}
+                          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[12px] text-muted-foreground sm:hidden">
+                            <span><span className="sr-only">{defaultMarkup === null ? "Price" : "Network price"} </span>{networkPrice(offering)}</span>
+                            {session}
+                          </span>
+                          <span className="hidden font-mono text-[11px] text-subtle-foreground sm:block">{offering.app} · {kind}</span>
                         </ModelName>
                       </td>
                       <td className="hidden px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{offering.ready_count}/{offering.runner_count}</td>
-                      <td className="px-3 text-right font-mono text-[12px] text-muted-foreground">{networkPrice(offering)}</td>
-                      {defaultMarkup === null ? null : <td className="px-3 text-right">
+                      <td className="hidden px-3 text-right font-mono text-[12px] text-muted-foreground sm:table-cell">{networkPrice(offering)}</td>
+                      {defaultMarkup === null ? null : <td className="px-1 text-right sm:px-3">
                         <Input
                           type="number"
                           min="1"
@@ -141,10 +147,10 @@ export function ModelsView({ rows: initial, defaultMarkup, playground, playable,
                             const value = event.target.value ? Math.max(1, Number(event.target.value)) : null;
                             if (value !== setting.markup) void save(offering.app, { markup: value });
                           }}
-                          className="ml-auto h-8 w-[76px] rounded-full px-3 text-right font-mono text-[12px]"
+                          className="ml-auto h-8 w-[60px] rounded-full px-3 sm:w-[76px] text-right font-mono text-[12px]"
                         />
                       </td>}
-                      <td className="pl-3 pr-4 text-right">
+                      <td className="pl-1 pr-4 text-right sm:pl-3">
                         <Switch checked={allowed && setting.enabled} disabled={!allowed || !can("switch_capability")} onCheckedChange={(enabled) => save(offering.app, { enabled })} aria-label={`Offer ${offering.app}`} />
                       </td>
                     </tr>
