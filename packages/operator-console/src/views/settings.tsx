@@ -1,7 +1,7 @@
 "use client";
 
-import { Badge, Button, Chip, Field, Input, Sheet, Switch } from "@livepeer/ui";
-import { useState, type FormEvent } from "react";
+import { Badge, Button, Chip, Field, Input, Sheet, Switch, cn } from "@livepeer/ui";
+import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 
 import { BrandPreview, ColourInput, MarkRow } from "../components/appearance";
 import { ConsolePage } from "../components/parts";
@@ -33,6 +33,9 @@ export interface SettingsViewProps {
   payer: "owner" | "merchant";
   /** Whether the payment provider can charge customers. Without one, selling would raise prices and collect nothing. */
   canCharge: boolean;
+  /** Where prices are set, offered while the instance sells. */
+  pricingHref: string;
+  Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   /** Whether the config names an iOS or Android app built for this instance; the phone switches are shown only with one. */
   phoneAppsNamed: boolean;
   /** What the instance was deployed with: a file's path, or words for an environment variable or the preset. A save never changes it. */
@@ -97,20 +100,21 @@ const STOPPING: ReadonlyArray<{ what: string; then: string }> = [
   { what: "Plans, prices and Billing", then: "They are put away and nothing is deleted. Money already paid is not refunded." },
 ];
 
-function Line({ label, hint, children }: { label: string; hint?: string; children?: React.ReactNode }) {
+/** One setting. `stack` puts wide controls under the words on a narrow screen. */
+function Line({ label, hint, stack = false, children }: { label: string; hint?: string; stack?: boolean; children?: ReactNode }) {
   return (
-    <div className="flex min-h-[48px] items-center justify-between gap-4 px-4 py-2">
+    <div className={cn("flex min-h-[48px] justify-between px-4", stack ? "flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4 sm:py-2" : "items-center gap-4 py-2")}>
       <div>
         <p className="text-[13px] font-medium">{label}</p>
         {hint ? <p className="text-[12px] text-muted-foreground">{hint}</p> : null}
       </div>
-      {children ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">{children}</div> : null}
+      {children ? <div className={cn("flex shrink-0 flex-wrap items-center gap-1.5", stack ? "sm:justify-end" : "justify-end")}>{children}</div> : null}
     </div>
   );
 }
 
 /** One group of settings: its name and what it covers on the left, the controls on the right; stacked on narrow screens. */
-function Section({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
     <section className="grid gap-3 py-8 first:pt-2 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10">
       <div>
@@ -122,7 +126,7 @@ function Section({ title, description, children }: { title: string; description:
   );
 }
 
-export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
+export function SettingsView({ initial, payer, canCharge, pricingHref, Link, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
   const can = useOperatorCan();
   const [value, setValue] = useState(initial);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "reset" } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -199,45 +203,26 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
             </div>
           </Section>
 
-          <Section title="Appearance" description="How the app and the admin look, in both themes.">
-            <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
-              <div className="p-3">
-                <BrandPreview brand={brand} primary={{ dark: value.primaryDark, light: value.primaryLight }} />
-              </div>
-              <MarkRow kind="wordmark" label="Logo" fallback="shows the name" value={value.logoWordmark} brand={brand} onChange={(logoWordmark) => set({ logoWordmark })} />
-              <MarkRow kind="symbol" label="Symbol" fallback="shows the first letter" value={value.logoSymbol} brand={brand} onChange={(logoSymbol) => set({ logoSymbol })} />
-              <Line label="Match text colour" hint="White in the dark theme, black in the light. Off for a logo in colour.">
-                <Switch checked={value.logoTint} onCheckedChange={(logoTint) => set({ logoTint })} aria-label="Match text colour" />
-              </Line>
-              <div className="flex flex-col gap-3 p-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Primary, dark theme"><ColourInput label="Primary, dark theme" value={value.primaryDark} placeholder="oklch(0.922 0 0)" onChange={(primaryDark) => set({ primaryDark })} /></Field>
-                  <Field label="Primary, light theme"><ColourInput label="Primary, light theme" value={value.primaryLight} placeholder="oklch(0.205 0.006 286)" onChange={(primaryLight) => set({ primaryLight })} /></Field>
-                </div>
-                <p className="text-caption text-subtle-foreground">Any CSS colour. Blank keeps the default.</p>
-              </div>
-            </div>
-          </Section>
-
-          <Section title="Selling" description="Whether you charge people for what they run.">
+          <Section title="Selling" description="Charge people for what they run.">
             <div className="rounded-card border border-hairline bg-card">
               {selling ? (
-                <Line label="Selling is on" hint="Customers pay you, at the prices you set, and you pay the network.">
-                  <Button type="button" disabled={state.kind === "saving"} onClick={() => setSwitching(true)}>Stop selling</Button>
+                <Line stack label="Customers pay your prices" hint="You pay the network for what they run.">
+                  <Button asChild size="sm"><Link href={pricingHref}>Pricing and plans</Link></Button>
+                  <Button variant="ghost" size="sm" className="sm:order-first" disabled={state.kind === "saving"} onClick={() => setSwitching(true)}>Stop selling…</Button>
                 </Line>
               ) : canCharge ? (
-                <Line label="Selling is off" hint="You pay the network for everything that runs here, at its own price.">
-                  <Button type="button" disabled={state.kind === "saving"} onClick={() => setSwitching(true)}>Start selling</Button>
+                <Line label="You pay for everything that runs here" hint="At the network's own price.">
+                  <Button size="sm" disabled={state.kind === "saving"} onClick={() => setSwitching(true)}>Start selling…</Button>
                 </Line>
               ) : (
-                <Line label="Selling isn't available yet" hint="It needs a payment provider that can charge customers. Until then you pay for everything that runs here." />
+                <Line label="You pay for everything that runs here" hint="Selling isn't available yet. It needs a payment provider that can charge customers." />
               )}
             </div>
           </Section>
 
           <Section title="Sign-up" description="Who can join.">
             <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
-              <Line label="Who can sign up" {...(openAllowed ? {} : { hint: !selling ? "By invitation or closed, since whoever joins spends your money." : "By invitation or closed, since with the app off customers have nowhere to sign in." })}>
+              <Line stack label="Who can sign up" {...(openAllowed ? {} : { hint: !selling ? "By invitation or closed, since whoever joins spends your money." : "By invitation or closed, since with the app off customers have nowhere to sign in." })}>
                 {SIGN_UP.map((option) => (
                   <Chip key={option.value} selected={value.signUp === option.value} aria-pressed={value.signUp === option.value} disabled={option.value === "open" && !openAllowed && saved.signUp !== "open"} onClick={() => set({ signUp: option.value })}>{option.label}</Chip>
                 ))}
@@ -264,6 +249,26 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
               <Line label="Adult content" hint="Lets users switch it on for themselves, after confirming their age. Off by default for every user.">
                 <Switch checked={value.adultContent} onCheckedChange={(adultContent) => set({ adultContent })} aria-label="Adult content" />
               </Line>
+            </div>
+          </Section>
+
+          <Section title="Appearance" description="How the app and the admin look, in both themes.">
+            <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
+              <div className="p-3">
+                <BrandPreview brand={brand} primary={{ dark: value.primaryDark, light: value.primaryLight }} />
+              </div>
+              <MarkRow kind="wordmark" label="Logo" fallback="shows the name" value={value.logoWordmark} brand={brand} onChange={(logoWordmark) => set({ logoWordmark })} />
+              <MarkRow kind="symbol" label="Symbol" fallback="shows the first letter" value={value.logoSymbol} brand={brand} onChange={(logoSymbol) => set({ logoSymbol })} />
+              <Line label="Match text colour" hint="White in the dark theme, black in the light. Off for a logo in colour.">
+                <Switch checked={value.logoTint} onCheckedChange={(logoTint) => set({ logoTint })} aria-label="Match text colour" />
+              </Line>
+              <div className="flex flex-col gap-3 p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Primary, dark theme"><ColourInput label="Primary, dark theme" value={value.primaryDark} placeholder="oklch(0.922 0 0)" onChange={(primaryDark) => set({ primaryDark })} /></Field>
+                  <Field label="Primary, light theme"><ColourInput label="Primary, light theme" value={value.primaryLight} placeholder="oklch(0.205 0.006 286)" onChange={(primaryLight) => set({ primaryLight })} /></Field>
+                </div>
+                <p className="text-caption text-subtle-foreground">Any CSS colour. Blank keeps the default.</p>
+              </div>
             </div>
           </Section>
         </div>

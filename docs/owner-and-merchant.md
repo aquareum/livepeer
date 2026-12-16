@@ -661,6 +661,8 @@ Slices 1 and 2, on 16 December 2026, with four things worth knowing:
 - **The two extra steps on Home** are worked out, not remembered. "Set your prices" is done when a model has its own
   markup, or when anyone can join or already has. "Let people join" is done when sign-up is open or there is a
   customer, so an instance already selling isn't given chores. With the app off the second is "Add your first customer".
+- **The row in Settings was reworked later that day** (decision 252): "You pay for everything that runs here" with
+  Start selling…, or "Customers pay your prices" with Pricing and plans first and Stop selling… quieter.
 - **Settings doesn't offer Start selling where the provider has neither plans nor credit packs** (H34, for the
   button only), so it agrees with setup. One that already sells can still stop.
 
