@@ -1,7 +1,7 @@
 "use client";
 
 import { OPERATOR_ROLE_COPY, type OperatorRole } from "@livepeer/api-client";
-import { Popover, PopoverClose, PopoverContent, PopoverTrigger, cn, useTheme } from "@livepeer/ui";
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger, SIDEBAR, cn, useTheme } from "@livepeer/ui";
 import { ArrowLeft, LogOut, Moon, Sun, UserRound, type LucideIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
@@ -40,7 +40,7 @@ export function initials(name: string): string {
 
 function Mark({ name, className }: { name: string; className?: string }) {
   return (
-    <span aria-hidden className={cn("inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground ring-1 ring-hairline", className)}>
+    <span aria-hidden className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-secondary font-semibold text-secondary-foreground ring-1 ring-hairline", SIDEBAR.mark, className)}>
       {initials(name)}
     </span>
   );
@@ -88,8 +88,8 @@ export function ConsoleAccountMenu({ account, role, Link, elsewhere, signOutActi
           <Mark name={account.name} />
           {expanded ? (
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium leading-4 text-foreground">{account.name}</span>
-              <span className="block truncate text-[11px] leading-[15px] text-subtle-foreground">{roleName}</span>
+              <span className={SIDEBAR.name}>{account.name}</span>
+              <span className={cn("block truncate", SIDEBAR.under)}>{roleName}</span>
             </span>
           ) : null}
         </button>

@@ -18,3 +18,4 @@ export { BrandBadge } from "./components/brand-badge";
 export { Badge, Card, EmptyState, Field, Input, Page, Row, Section, TabNav, Textarea, type TabLink } from "./components/layout";
 export { ClaudeCodeMark, ClaudeMark, CodexMark, GrokMark, OpenAiMark, VsCodeMark } from "./components/agent-marks";
 export { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } from "./components/provider-marks";
+export { SIDEBAR } from "./lib/sidebar";

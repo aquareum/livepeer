@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandSymbol, BrandWordmark, cn, type Brand } from "@livepeer/ui";
+import { BrandSymbol, BrandWordmark, SIDEBAR, cn, type Brand } from "@livepeer/ui";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
@@ -48,12 +48,12 @@ function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () => void
       aria-label={open ? "Close sidebar" : "Open sidebar"}
       aria-expanded={open}
       className={cn(
-        "group relative inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.92]",
-        open ? "text-muted-foreground hover:text-foreground" : "mx-auto text-foreground",
+        "group relative inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.92]",
+        open ? "size-8 text-muted-foreground hover:text-foreground" : "mx-auto size-10 text-foreground",
       )}
     >
       {open ? (
-        <PanelLeftClose className="size-[18px]" strokeWidth={1.75} />
+        <PanelLeftClose className="size-4" strokeWidth={1.75} />
       ) : (
         <>
           {/* The fade sits on a wrapper: a tinted mark puts its class on an invisible sizing image. */}
@@ -99,13 +99,13 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, mon
       <nav
         aria-label="Primary"
         data-open={open || undefined}
-        className="sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col gap-1 overflow-hidden px-3 py-4 transition-[width] duration-300 ease-out-expo data-[open]:w-[232px] md:flex"
+        className={cn("sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-out-expo data-[open]:w-[216px] md:flex", "gap-1", SIDEBAR.inset)}
       >
-        <div className="mb-3 flex h-10 items-center justify-between">
+        <div className={open ? cn(SIDEBAR.header, "justify-between") : "mb-3 flex h-10 items-center"}>
           {open ? (
             <>
-              <Link href={home} aria-label={`${brand.name} home`} className="inline-flex h-10 items-center px-2 text-foreground">
-                <BrandWordmark className="h-[14px] w-auto shrink-0" />
+              <Link href={home} aria-label={`${brand.name} home`} className="inline-flex h-8 items-center px-2 text-foreground">
+                <BrandWordmark className={SIDEBAR.wordmark.app} />
               </Link>
               <SidebarToggle open onToggle={toggle} />
             </>
@@ -121,23 +121,20 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, mon
                 <motion.span
                   layoutId="rail-active"
                   transition={{ type: "spring", stiffness: 420, damping: 36 }}
-                  className="absolute inset-0 rounded-full bg-active"
+                  className={cn("absolute inset-0 rounded-full", SIDEBAR.selected)}
                 />
               ) : null}
-              <item.icon className="relative size-[18px] shrink-0" strokeWidth={1.75} />
+              <item.icon className={cn("relative", open ? SIDEBAR.icon : "size-[18px] shrink-0")} strokeWidth={1.75} />
               <span
-                className={cn(
-                  "relative whitespace-nowrap font-medium",
-                  open ? "text-body" : "text-[10.5px] leading-3",
-                )}
+                className={cn("relative whitespace-nowrap font-medium", open ? "" : "text-[10.5px] leading-3")}
               >
                 {item.label}
               </span>
             </>
           );
           const className = cn(
-            "relative flex shrink-0 items-center transition-colors duration-200",
-            open ? "h-10 gap-3 rounded-full px-3.5" : "h-[52px] flex-col justify-center gap-1 rounded-field",
+            "relative transition-colors duration-200",
+            open ? SIDEBAR.entry.app : "flex h-[52px] shrink-0 flex-col items-center justify-center gap-1 rounded-field",
             active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           );
           return reachable(item.href) ? (
@@ -152,7 +149,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, mon
         })}
         {open && recents.length > 0 ? (
           <div className="mt-4 flex min-h-0 flex-1 flex-col">
-            <p className="px-3.5 pb-1.5 text-caption font-medium text-subtle-foreground">Recent</p>
+            <p className={SIDEBAR.heading}>Recent</p>
             <ul className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
               {recents.map((recent) => (
                 <li key={recent.href}>
@@ -160,7 +157,7 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, mon
                     href={recent.href}
                     aria-current={pathname === recent.href ? "page" : undefined}
                     className={cn(
-                      "block truncate rounded-full px-3.5 py-2 text-body transition-colors duration-150 hover:bg-hover hover:text-foreground",
+                      "block h-9 truncate rounded-full px-2.5 text-body leading-9 transition-colors duration-150 hover:bg-hover hover:text-foreground",
                       pathname === recent.href ? "bg-hover text-foreground" : "text-muted-foreground",
                     )}
                   >

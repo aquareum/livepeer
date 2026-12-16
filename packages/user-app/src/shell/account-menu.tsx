@@ -2,7 +2,7 @@
 
 import type { Accounts } from "@livepeer/api-client";
 import { can } from "@livepeer/api-client/workspaces";
-import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, cn, useTheme } from "@livepeer/ui";
+import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, SIDEBAR, cn, useTheme } from "@livepeer/ui";
 import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, ShieldCheck, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
@@ -137,11 +137,11 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             expanded ? "w-full p-1.5 pr-3" : "p-1",
           )}
         >
-          <Avatar account={account} />
+          <Avatar account={account} {...(expanded ? { className: SIDEBAR.mark } : {})} />
           {expanded ? (
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-body font-medium text-foreground">{name}</span>
-              <span className="flex items-center gap-1 font-mono text-[11px] text-subtle-foreground">
+              <span className={SIDEBAR.name}>{name}</span>
+              <span className={cn("flex items-center gap-1 font-mono", SIDEBAR.under)}>
                 {account ? (
                   <>
                     {workspace ? <span className="min-w-0 truncate font-sans text-[12px]">{workspace.name} ·</span> : null}
