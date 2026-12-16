@@ -5,9 +5,10 @@ import type { ComponentType, ReactNode } from "react";
 
 import { ago, count, usd } from "../components/format";
 import { ConsolePage, GapNote, JobStatus, Meter, ModelName, Panel, Queue, Stat, Status } from "../components/parts";
-import { SpendBadge, SpendHint, SpendMeter, spendLasts, spendNeeds } from "../components/spend-state";
+import { SpendBadge, SpendHint, SpendMeter, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
 import { When } from "../components/when";
+import { BalanceNow } from "../shell/balance";
 import { OwnJobsTable } from "./own-jobs";
 
 type LinkType = ComponentType<{ href: string; className?: string; children: ReactNode }>;
@@ -181,16 +182,12 @@ function GettingStarted({ steps, Link }: { steps: ReadonlyArray<SetupStep>; Link
   );
 }
 
-/** What a seller has left to pay the network with, beside the page's title: plain until it runs low. At nothing the notice under it says so instead. */
-function LeftToPay({ standing, href, Link }: { standing: SpendStanding; href: string; Link: LinkType }) {
-  if (standing.state === "blocked") return null;
-  const low = standing.state === "at_risk";
-  const lasts = spendLasts(standing);
+/** Under the title on a phone, where the sidebar's figure is out of sight, once little is left. */
+function RunningLow({ standing, href, Link }: { standing: SpendStanding; href: string; Link: LinkType }) {
   return (
-    <Link href={href} className={cn("group inline-flex min-h-7 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring", low ? "bg-caution/15 font-medium text-caution hover:bg-caution/20" : "-mx-2.5 text-muted-foreground hover:bg-hover hover:text-foreground")}>
-      {low ? <><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-caution" /><span className="sr-only">Running low: </span></> : null}
-      <span className="tabular-nums">{usd(standing.left_usd)} left to pay the network{lasts ? ` · ${lasts}` : null}</span>
-      <ArrowRight aria-hidden className="size-3.5 shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
+    <Link href={href} className="inline-flex items-center gap-1.5 rounded-[4px] text-[13px] text-caution outline-none focus-visible:ring-1 focus-visible:ring-ring md:hidden">
+      <span><span className="sr-only">Running low: </span>{usd(standing.left_usd)} left to pay the network</span>
+      <ArrowRight aria-hidden className="size-3.5 shrink-0" />
     </Link>
   );
 }
@@ -231,7 +228,8 @@ export function HomeView({ stats, health, recent, names, standing, steps, sellin
   const progress = stats.pending_usd > 0 ? `${usd(stats.pending_usd)} in progress` : undefined;
   const jobsToday = <Figure label="Jobs today" href={stats.jobs_failed_today > 0 ? links.failed : links.jobs} Link={Link} value={count(stats.jobs_today)} hint={<span className={cn(stats.jobs_failed_today > 0 && "text-destructive")}>{count(stats.jobs_failed_today)} failed</span>} />;
   return (
-    <ConsolePage title="Home" sources={sources} actions={selling && standing ? <LeftToPay standing={standing} href={links.funding} Link={Link} /> : null}>
+    <ConsolePage title="Home" sources={sources} actions={selling && standing?.state === "at_risk" ? <RunningLow standing={standing} href={links.funding} Link={Link} /> : null}>
+      <BalanceNow standing={standing} />
       {started ? null : <GettingStarted steps={steps} Link={Link} />}
       {selling ? (
         <>
