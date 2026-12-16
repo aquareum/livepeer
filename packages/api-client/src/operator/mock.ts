@@ -109,14 +109,25 @@ function jobsOf(runs: ReadonlyArray<UsageEntry>): EngineJob[] {
   });
 }
 
+/** How far apart the sample jobs are, in hours: the most the engine lists then reach across the fourteen days Home draws. */
+const APART = 0.84;
+/** Days ago, and on how many of every three jobs the network was paid and nothing came back: a day that lost money. */
+const OUTAGES: Readonly<Record<number, number>> = { 4: 1, 9: 2 };
+
+/** How many calendar days before today a moment was, where this runs. */
+function daysAgo(at: number): number {
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
+  return Math.round((midnight(Date.now()) - midnight(at)) / DAY);
+}
+
 function mockRun(limit: number): EngineJob[] {
   const now = anchor();
   return Array.from({ length: limit }, (_, index) => {
     const app = APPS[(index * 7) % APPS.length] as string;
-    const created = now - index * 0.37 * HOUR - (index % 5) * 240_000;
+    const created = now - index * APART * HOUR - (index % 5) * 240_000;
     // Paid, then no answer: the engine can't say how it ended.
     const uncertain = index % 13 === 6 && index % 2 === 0;
-    const failed = index % 13 === 6 && !uncertain;
+    const failed = !uncertain && (index % 13 === 6 || index % ORCHESTRATORS.length < (OUTAGES[daysAgo(created)] ?? 0));
     const running = index === 0;
     const duration = /video/.test(app) ? 9200 + (index % 4) * 1800 : 900 + (index % 6) * 260;
     const async = QUEUED_APPS.includes(app);
