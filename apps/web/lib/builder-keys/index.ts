@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createBatteriesProvider, createBuilderAccess, type BuilderAccess, type NewAccounts } from "@livepeer/api-client";
+import { createBatteriesProvider, createBuilderAccess, isSharedAccount, type BuilderAccess, type BuilderKeyStore, type NewAccounts } from "@livepeer/api-client";
 
 import { mockMode, sessionSecret } from "../auth/secret";
 import { storeOver } from "../data/database";
@@ -10,6 +10,9 @@ import { settingsStore } from "../operator/settings-store";
 import { postgresBuilderKeyStore } from "./postgres";
 
 const store = storeOver(postgresBuilderKeyStore);
+
+/** Where engine keys are kept, sealed. Null in mock-only mode, which has none. */
+export const builderKeyStore = (): BuilderKeyStore | null => (mockMode() ? null : store(sessionSecret()));
 
 /**
  * What a new person's builder account starts with: what the console's Funding page last set, or failing that
@@ -50,10 +53,11 @@ export async function forgetBuilderKey(userId: string): Promise<void> {
 
 /**
  * The key already kept for someone, for following the jobs they started while they are away. Never makes
- * one. In development the one fixed builder's stands in for everyone's, as it does at sign-in.
+ * one. In development the one fixed builder's stands in for everyone's, as it does at sign-in, and not for a
+ * shared key's: that was given a budget and a key of its own when it was made.
  */
 export async function keptBuilderKey(userId: string): Promise<string | null> {
-  const shortcut = isDev ? env("BUILDER_API_KEY") : undefined;
+  const shortcut = isDev && !isSharedAccount(userId) ? env("BUILDER_API_KEY") : undefined;
   return shortcut ?? (await store(sessionSecret()).get(userId))?.token ?? null;
 }
 

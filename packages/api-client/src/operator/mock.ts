@@ -1,5 +1,7 @@
 import { MOCK_OFFERINGS, sampleCost } from "../mock/offerings";
+import { mockSharedKeyRuns, mockSharedKeySpending } from "../mock/shared-keys";
 import { mockCustomerRuns } from "../provider/mock-customers";
+import type { UsageEntry } from "../provider/types";
 import type { AccessKey, BillingSettings, CostClass, CostSummary, EngineHealth, EngineJob, EngineJobCost, Fees, GenerationTally, JobCancellation, JobOutcome, OperatorJobDetail, IssuableKeyKind, KnownActor, Payment, Runner } from "./types";
 
 const USERS = ["usr_demo_adam", "usr_demo_sam", "usr_demo_ines", "usr_demo_tomas", "usr_demo_priya"];
@@ -62,12 +64,12 @@ export const ALL_SAMPLE_JOBS = 500;
 
 export function mockJobs(limit = 60): EngineJob[] {
   const waiting = mockWaiting(Date.now());
-  return [...waiting, ...mockRun(limit), ...mockCustomerJobs()].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
+  return [...waiting, ...mockRun(limit), ...jobsOf(mockCustomerRuns()), ...jobsOf(mockSharedKeyRuns())].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
 }
 
-/** What the sample customers ran, as the engine lists it: each under the customer's own account. */
-function mockCustomerJobs(): EngineJob[] {
-  return mockCustomerRuns().map((run, index) => {
+/** What the sample customers or shared keys ran, as the engine lists it: each under the account it ran in. */
+function jobsOf(runs: ReadonlyArray<UsageEntry>): EngineJob[] {
+  return runs.map((run, index) => {
     const started = Date.parse(run.created_at);
     const failed = run.status === "failed_after_payment";
     const duration = /video/.test(run.app) ? 9600 + (index % 5) * 1400 : 1100 + (index % 6) * 240;
@@ -171,7 +173,7 @@ export function setMockActorStatus(actorId: string, status: "active" | "paused")
 
 export function mockActors(): KnownActor[] {
   const now = anchor();
-  return USERS.map((actor, index) => ({
+  const people = USERS.map((actor, index): KnownActor => ({
     tenant_id: "default",
     actor_id: actor,
     label: NAMES[actor] ?? actor,
@@ -189,6 +191,13 @@ export function mockActors(): KnownActor[] {
     last_seen_at: new Date(now - index * 3.4 * HOUR).toISOString(),
     allotted: true,
   }));
+  const runs = mockSharedKeyRuns();
+  // The engine knows a shared key's account by its id and nothing else.
+  const keys = [...mockSharedKeySpending().keys()].map((actor): KnownActor => {
+    const own = runs.filter((run) => run.user_id === actor);
+    return { tenant_id: "default", actor_id: actor, label: "", name: null, allocation: null, first_seen_at: own.at(-1)?.created_at ?? null, last_seen_at: own[0]?.created_at ?? null, allotted: true };
+  });
+  return [...people, ...keys];
 }
 
 const keys: AccessKey[] = [

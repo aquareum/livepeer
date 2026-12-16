@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApiKey, CreatedApiKey } from "@livepeer/api-client/types";
-import { Badge, Button, Card, EmptyState, Field, Input, RollingNumber, Sheet } from "@livepeer/ui";
+import { Badge, Button, Card, EmptyState, Field, Input, RollingNumber, Sheet, cn } from "@livepeer/ui";
 import { KeyRound, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -11,6 +11,7 @@ import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
 import { useApiViewBase } from "./api-view";
 import { CodeBlock } from "./code-block";
+import { BudgetField, SharedKeys, dollarsOf, type SharedKeysProps } from "./shared-keys";
 import { UseAKey, type UseAKeyProps } from "./use-a-key";
 
 /** A key on the list, and whose it is. */
@@ -43,6 +44,8 @@ export interface KeyList {
   revoke: (id: string) => Promise<ApiKey | null>;
   /** Someone else's. Null for a reader who may not. */
   revokeOthers: ((id: string) => Promise<ApiKey | null>) | null;
+  /** The instance's own keys, for those who run it. Null for anyone else, and where the instance can't have any. */
+  shared: SharedKeysProps | null;
 }
 
 export interface ApiScreenProps {
@@ -92,12 +95,16 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const Link = useLink();
   const app = useAppAvailable();
   const { ownerPays } = useMoney();
-  const { everyone, customersOwn, account, keptBy, create, revoke, revokeOthers } = list;
+  const { everyone, customersOwn, account, keptBy, create, revoke, revokeOthers, shared } = list;
   const [keys, setKeys] = useState(list.keys);
+  const [sharedKeys, setSharedKeys] = useState(shared?.keys ?? []);
+  const mayShare = shared?.change ?? null;
+  const [kind, setKind] = useState<"shared" | "own">(mayShare ? "shared" : "own");
+  const [budget, setBudget] = useState("");
   const [creating, setCreating] = useState(false);
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<CreatedApiKey | null>(null);
+  const [created, setCreated] = useState<Pick<CreatedApiKey, "secret"> | null>(null);
   const [revoking, setRevoking] = useState<KeyRow | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,6 +113,16 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
     setBusy(true);
     setError(null);
     try {
+      const budgetUsd = dollarsOf(budget);
+      if (kind === "shared" && mayShare && budgetUsd !== null) {
+        const outcome = await mayShare.create(label.trim(), budgetUsd);
+        if ("refused" in outcome) return setError(outcome.refused);
+        setSharedKeys((current) => [outcome.row, ...current]);
+        setCreated({ secret: outcome.secret });
+        setLabel("");
+        setBudget("");
+        return;
+      }
       const outcome = await create(label.trim());
       if ("refused" in outcome) return setError(outcome.refused);
       const { secret: _secret, ...listed } = outcome.key;
@@ -135,14 +152,16 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
     close();
   };
 
-  const newKey = keptBy === null ? <Button variant="primary" size="sm" onClick={() => setCreating(true)}><Plus />New key</Button> : null;
+  const newKey = keptBy === null || mayShare ? <Button variant="primary" size="sm" onClick={() => setCreating(true)}><Plus />New key</Button> : null;
   return (
     <section>
       <div className="mb-3 flex items-end justify-between gap-4">
         <div>
           <h2 className="text-body font-semibold">Keys</h2>
           <p className="mt-0.5 text-caption text-muted-foreground">
-            {everyone
+            {shared
+              ? "What your own code or an agent signs in with."
+              : everyone
               ? `Your team's. A key acts as the person it belongs to, and spends their ${ownerPays ? "budget" : "credits"}.${customersOwn ? " A customer's keys are on their own page." : ""}`
               : `A key acts as you: it spends your ${ownerPays ? "budget" : "credits"}${app ? " and sees your library" : ""}.`}
           </p>
@@ -154,8 +173,21 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
           Your account is suspended, so your keys don’t work for now. They work again when it is resumed.
         </p>
       ) : null}
+      {shared ? (
+        <div className="mb-6 mt-5">
+          <SharedKeys {...shared} keys={sharedKeys} onChange={(row) => setSharedKeys((current) => current.map((key) => (key.id === row.id ? row : key)))} />
+        </div>
+      ) : null}
+      {shared ? (
+        <>
+          <h3 className="text-caption font-medium">Personal</h3>
+          <p className="mb-2 mt-0.5 text-caption text-muted-foreground">Each belongs to one of your team, spends their {ownerPays ? "budget" : "credits"}, and stops if they are suspended.{customersOwn ? " A customer’s keys are on their own page." : ""}</p>
+        </>
+      ) : null}
       {keptBy !== null && !everyone ? (
         <EmptyState icon={KeyRound} title="Keys are made by owners and admins" body={`An API key spends ${keptBy}'s credit, so only its owner and admins can make or see them. Ask one of them for a key, or switch to your personal account to make your own.`} />
+      ) : keys.length === 0 && shared ? (
+        <Card className="px-4 py-3 text-caption text-muted-foreground">No personal keys yet.</Card>
       ) : keys.length === 0 ? (
         <EmptyState icon={KeyRound} title="No keys yet" body="Make one to call this instance from your own code or an agent." />
       ) : (
@@ -210,9 +242,17 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
           </div>
         ) : (
           <form onSubmit={submit} className="flex flex-col gap-4">
-            <Field label="Name"><Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Render agent" maxLength={60} autoFocus required /></Field>
+            {mayShare && shared && keptBy === null ? (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-caption font-medium">What’s it for?</legend>
+                <Purpose checked={kind === "shared"} onChoose={() => setKind("shared")} title="An app or backend" body={`Belongs to ${shared.instance}, with a budget of its own. It keeps working if whoever made it leaves.`} />
+                <Purpose checked={kind === "own"} onChoose={() => setKind("own")} title={account ? account.name : "Just me"} body={account ? `Spends ${account.name}’s ${ownerPays ? "budget" : "credits"}.` : `Spends your own ${ownerPays ? "budget" : "credits"}, and stops if your account does.`} />
+              </fieldset>
+            ) : null}
+            <Field label="Name"><Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder={kind === "shared" ? "Website backend" : "My laptop"} maxLength={60} autoFocus required /></Field>
+            {kind === "shared" ? <BudgetField label="Budget in dollars" hint="The key stops once this is spent. It comes out of your funding, and you can add more later." value={budget} onChange={setBudget} /> : null}
             {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-            <Button type="submit" variant="primary" disabled={busy || label.trim() === ""}>{busy ? "Creating…" : "Create key"}</Button>
+            <Button type="submit" variant="primary" disabled={busy || label.trim() === "" || (kind === "shared" && dollarsOf(budget) === null)}>{busy ? "Creating…" : "Create key"}</Button>
           </form>
         )}
       </Sheet>
@@ -230,5 +270,18 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
         </div>
       </Sheet>
     </section>
+  );
+}
+
+/** One answer to what a key is for, with what choosing it means. */
+function Purpose({ checked, onChoose, title, body }: { checked: boolean; onChoose: () => void; title: string; body: string }) {
+  return (
+    <label className={cn("flex cursor-pointer gap-3 rounded-md border px-3 py-2.5 transition-colors", checked ? "border-foreground" : "border-hairline hover:border-muted-foreground")}>
+      <input type="radio" name="key-purpose" className="mt-0.5 accent-foreground" checked={checked} onChange={onChoose} />
+      <span>
+        <span className="block text-[13px] font-medium">{title}</span>
+        <span className="mt-0.5 block text-caption text-muted-foreground">{body}</span>
+      </span>
+    </label>
   );
 }

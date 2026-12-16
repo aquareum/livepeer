@@ -175,6 +175,10 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · System | List, issue, revoke engine keys | `listAccessKeys`, `issueAccessKey`, `revokeAccessKey` | Not on mobile |
 | Admin · API | See the API keys people made, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
 | Admin · API, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Admin · API | See the instance's shared keys, who made each, what it spent of its budget, and open its jobs | `listSharedApiKeys`, `provider.budgets.getAllocation`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
+| Admin · API | Make a shared key with a budget, after answering what it is for | `createSharedApiKey` (`createSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Admin · API | Add to a shared key's budget | `provider.budgets.topUpAllocation` (`addToSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Admin · API | Revoke a shared key, confirmed in a sheet | `revokeSharedApiKey` (`revokeSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Operator · System | Health, jobs waiting, generations waiting to be collected and lost, storage used, versions, doctor, data sources | `getEngineHealth`, `getGenerationTally`, doctor checks | iOS and Android stage 2: More ▸ System reads `operator_health` (ready, discovery, cost sync, version, jobs waiting). The doctor's checks and the data sources stay on the web: the checks name settings, and nothing a phone is sent may name one |
 | Shell (mobile) | Learn the instance's name, marks, theme, surfaces, sign-in methods and content settings | `get_instance` (the instance config; no engine call) | Built (iOS sample) |
 | Chat (mobile) | Name the capability behind each of the agent's steps | `list_capability_labels` (`listOfferings`, runner models, `capability-menu.ts`) | Built (iOS sample) |

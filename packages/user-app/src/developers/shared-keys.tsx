@@ -1,0 +1,154 @@
+"use client";
+
+import type { ApiKey } from "@livepeer/api-client/types";
+import { Badge, Button, Card, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
+import { useState, type FormEvent } from "react";
+
+import { useLink } from "../shell/link";
+
+/** A key that belongs to the instance, with what it has spent of a budget of its own. */
+export interface SharedKeyRow extends ApiKey {
+  /** In dollars. Null when the budget couldn't be read. */
+  budget: { spent: number; granted: number } | null;
+  /** Where its jobs are listed. */
+  jobs: string;
+}
+
+type Change = { row: SharedKeyRow } | { refused: string };
+
+export interface SharedKeysProps {
+  /** Whose they are: the instance's name. */
+  instance: string;
+  keys: SharedKeyRow[];
+  /** Null for a reader who may only look. */
+  change: {
+    create: (label: string, budgetUsd: number) => Promise<{ row: SharedKeyRow; secret: string } | { refused: string }>;
+    revoke: (id: string) => Promise<Change>;
+    /** `operationRef` names this one addition, so trying it again adds nothing more. */
+    addBudget: (id: string, amountUsd: number, operationRef: string) => Promise<Change>;
+  } | null;
+}
+
+const dollars = (value: number) => new Intl.NumberFormat("en", { style: "currency", currency: "USD" }).format(value);
+const day = (value: string) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value));
+const FAILED = "That didn’t go through. Reload the page to see how the key stands before trying again.";
+
+/** An amount of dollars as it is typed. Null until it is one. */
+export function dollarsOf(typed: string): number | null {
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(typed.trim())) return null;
+  const amount = Number(typed);
+  return amount > 0 ? amount : null;
+}
+
+export function BudgetField({ label, hint, value, onChange }: { label: string; hint: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <Field label={label} hint={hint}>
+      <Input value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" placeholder="50" required />
+    </Field>
+  );
+}
+
+/** The instance's own keys: what each has spent, and what can be done with it. */
+export function SharedKeys({ instance, keys, change, onChange }: SharedKeysProps & { onChange: (row: SharedKeyRow) => void }) {
+  const Link = useLink();
+  const refs = useOperationRefs();
+  const [asked, setAsked] = useState<{ about: SharedKeyRow; what: "revoke" | "add" } | null>(null);
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const ask = (about: SharedKeyRow, what: "revoke" | "add") => {
+    setError(null);
+    setAmount("");
+    setAsked({ about, what });
+  };
+  const carryOut = async (act: () => Promise<Change>): Promise<boolean> => {
+    setBusy(true);
+    setError(null);
+    const result = await act().catch((): Change => ({ refused: FAILED }));
+    setBusy(false);
+    if ("refused" in result) {
+      setError(result.refused);
+      return false;
+    }
+    onChange(result.row);
+    setAsked(null);
+    return true;
+  };
+  const add = async (event: FormEvent) => {
+    event.preventDefault();
+    const usd = dollarsOf(amount);
+    if (!asked || !change || usd === null) return;
+    const addition = `${asked.about.id} ${usd}`;
+    if (await carryOut(() => change.addBudget(asked.about.id, usd, refs.of(addition)))) refs.done(addition);
+  };
+
+  return (
+    <div>
+      <h3 className="text-caption font-medium">Shared</h3>
+      <p className="mb-2 mt-0.5 text-caption text-muted-foreground">For an app or a backend. Each belongs to {instance}, not to a person, and has a budget of its own.</p>
+      {keys.length === 0 ? (
+        <Card className="px-4 py-3 text-caption text-muted-foreground">No shared keys yet.</Card>
+      ) : (
+        <Card className="overflow-hidden">
+          <table className="w-full table-fixed border-collapse text-left text-[13px]">
+            <caption className="sr-only">Shared keys</caption>
+            <thead>
+              <tr className="border-b border-hairline text-[11px] uppercase tracking-[0.04em] text-subtle-foreground">
+                <th scope="col" className="h-9 px-4 font-medium">Key</th>
+                <th scope="col" className="hidden h-9 px-4 font-medium sm:table-cell">Spent</th>
+                <th scope="col" className="hidden h-9 w-[140px] px-4 font-medium md:table-cell">Last used</th>
+                <th scope="col" className="h-9 w-[104px] px-4 sm:w-[200px]"><span className="sr-only">Change</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-hairline">
+              {keys.map((key) => {
+                const spent = key.budget ? `${dollars(key.budget.spent)}${key.status === "revoked" ? "" : ` of ${dollars(key.budget.granted)}`}` : "See its jobs";
+                const jobs = <Link href={key.jobs} className="underline-offset-2 hover:underline" aria-label={`${spent}. See the jobs ${key.label} ran`}>{spent}</Link>;
+                const used = key.last_used_at ? day(key.last_used_at) : "Never";
+                return (
+                  <tr key={key.id}>
+                    <td className="px-4 py-2.5">
+                      <span className="flex flex-wrap items-center gap-x-2 font-medium">
+                        <span className="truncate">{key.label}</span>
+                        {key.status === "revoked" ? <Badge tone="warn">Revoked</Badge> : null}
+                      </span>
+                      <span className="block truncate font-mono text-[11px] text-subtle-foreground">{key.prefix}…{key.created_by ? ` · made by ${key.created_by}` : ""}</span>
+                      <span className="block truncate text-caption text-muted-foreground sm:hidden">{jobs}</span>
+                    </td>
+                    <td className="hidden truncate px-4 tabular-nums sm:table-cell">{jobs}</td>
+                    <td className="hidden px-4 text-muted-foreground md:table-cell">{used}</td>
+                    <td className="px-2 py-1 text-right">
+                      {change && key.status !== "revoked" ? (
+                        <span className="inline-flex flex-col items-end sm:flex-row">
+                          <Button variant="ghost" size="sm" onClick={() => ask(key, "add")}>Add budget</Button>
+                          <Button variant="ghost" size="sm" onClick={() => ask(key, "revoke")}>Revoke</Button>
+                        </span>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      <Sheet open={asked?.what === "add"} onOpenChange={(open) => !open && setAsked(null)} title={`Add to ${asked?.about.label ?? ""}’s budget`} description="It comes out of your funding and can be spent straight away.">
+        <form onSubmit={add} className="flex flex-col gap-4">
+          <BudgetField label="Amount in dollars" hint={asked?.about.budget ? `${dollars(Math.max(0, asked.about.budget.granted - asked.about.budget.spent))} is left now.` : ""} value={amount} onChange={setAmount} />
+          {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
+          <Button type="submit" variant="primary" disabled={busy || dollarsOf(amount) === null}>{busy ? "Adding…" : "Add budget"}</Button>
+        </form>
+      </Sheet>
+
+      <Sheet open={asked?.what === "revoke"} onOpenChange={(open) => !open && setAsked(null)} title={`Revoke “${asked?.about.label ?? ""}”?`} description="Anything using this key stops working straight away, and what’s left of its budget goes back to your funding. This can’t be undone.">
+        {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
+        <div className="flex gap-2">
+          <Button className="flex-1" onClick={() => setAsked(null)}>Keep it</Button>
+          <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => void (asked && change && carryOut(() => change.revoke(asked.about.id)))}>{busy ? "Revoking…" : "Revoke key"}</Button>
+        </div>
+      </Sheet>
+    </div>
+  );
+}

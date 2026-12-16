@@ -9,8 +9,9 @@ import { getSession } from "@/lib/auth/session";
 import { catalogue } from "@/lib/catalogue";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
-import { revokePersonApiKeyAction } from "@/lib/operator/actions";
+import { addToSharedApiKeyAction, createSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction } from "@/lib/operator/actions";
 import { operatorApi, operatorRoleOf, pricing } from "@/lib/operator/client";
+import { sharedKeyRows } from "@/lib/operator/shared-keys";
 import { teamKeys } from "@/lib/operator/team-keys";
 import { namesOf } from "@/lib/operator/users";
 import { operators } from "@/lib/operators";
@@ -35,10 +36,11 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
   // The keys of the account in use: the reader's own, or a workspace's, which are on no one person's list.
   const own = (!role || current) && keptBy === null ? await (await api()).listApiKeys() : null;
   if (!role) {
-    return { list: { ...actions, everyone: false, customersOwn: false, keys: own?.data.map((key) => ({ ...key, owner: null, own: true })) ?? [], revokeOthers: null }, sources: own ? [{ name: "listApiKeys", source: own.source }] : [] };
+    return { list: { ...actions, everyone: false, customersOwn: false, keys: own?.data.map((key) => ({ ...key, owner: null, own: true })) ?? [], revokeOthers: null, shared: null }, sources: own ? [{ name: "listApiKeys", source: own.source }] : [] };
   }
   const client = await operatorApi();
-  const all = await client.listPeopleApiKeys();
+  const [all, shared] = await Promise.all([client.listPeopleApiKeys(), client.listSharedApiKeys()]);
+  const mayChange = operatorCan(role, "manage_keys");
   const team = adminOpenToAll(config) ? null : [session.userId, ...(await operators().operators()).map((operator) => operator.user_id)];
   const people = team === null ? ADMIN_PATHS.team : ADMIN_PATHS.customers;
   const listed = teamKeys(all.data, team);
@@ -49,9 +51,14 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
       everyone: true,
       customersOwn: team !== null,
       keys: [...(own?.data.map((key) => ({ ...key, owner: account, own: true })) ?? []), ...listed.map(({ user_id: id, ...key }) => ({ ...key, own: !current && id === session.userId, owner: id === session.userId ? null : { name: names.get(id) ?? id, href: `${people}/${encodeURIComponent(id)}` } }))],
-      revokeOthers: operatorCan(role, "manage_keys") ? revokePersonApiKeyAction : null,
+      revokeOthers: mayChange ? revokePersonApiKeyAction : null,
+      shared: shared.data && {
+        instance: config.name,
+        keys: await sharedKeyRows(client, shared.data),
+        change: mayChange ? { create: createSharedApiKeyAction, revoke: revokeSharedApiKeyAction, addBudget: addToSharedApiKeyAction } : null,
+      },
     },
-    sources: [{ name: "listPeopleApiKeys", source: all.source }],
+    sources: [{ name: "listPeopleApiKeys", source: all.source }, { name: "listSharedApiKeys", source: shared.source }, { name: "budgets.getAllocation", source: shared.source }],
   };
 }
 

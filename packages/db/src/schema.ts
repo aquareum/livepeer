@@ -453,6 +453,8 @@ export const apiKeys = pgTable(
     revokedBy: text("revoked_by", { enum: ["owner", "operator"] }),
     /** Set while the person is suspended. A held key is refused and comes back when they are resumed. */
     heldAt: time("held_at"),
+    /** Who made a shared key, whose `user_id` is an account of its own. Null for a person's own key. */
+    madeBy: text("made_by"),
   },
   (table) => [uniqueIndex("api_keys_token_hash").on(table.tokenHash), index("api_keys_user_created").on(table.userId, table.createdAt), index("api_keys_created").on(table.createdAt)],
 );

@@ -276,6 +276,33 @@ the owner's go-ahead before it is opened and again before it is merged.
 - Anything for the engine maintainer. Nothing in this plan waits on the engine, so
   `docs/engine-requests.md` is unchanged.
 
+## 12. Shared keys
+
+Added on 15 December 2026 (H16 of `docs/owner-and-merchant.md`). A key above belongs to a person. A shared key
+belongs to the instance, for an app or a backend.
+
+- **It has an account of its own on the engine**, named `shared-key-` and a random id. The engine doesn't
+  interpret an `actor_id`, so this needs nothing new of it (Q48). The account gets a budget out of the funding
+  and an engine key through the same code as a person signing in (`builder-access.ts`), and that engine key is
+  kept sealed in `builder_keys` under the account's id.
+- **It is a row in `api_keys`** whose `user_id` is that account and whose `made_by` is whoever made it
+  (migration `0023_shared_keys`). `isSharedAccount` is how everything tells the two apart.
+- **It outlives whoever made it.** Suspending them doesn't hold it. Deleting their account clears `made_by`.
+- **Only an Owner makes, funds or revokes one** (`manage_keys`). Everyone with a role sees them.
+- **Revoking is for good.** The engine key is revoked, and the allocation too, which returns what is unspent to
+  the grant. If the engine doesn't answer then, the key is still refused here, and the server's log names the
+  account whose budget wasn't given back.
+- **If the engine refuses half way**, the account is closed again and no key is made.
+- It is refused by the operations that need a person, as a person's own key is.
+- In development, `BUILDER_API_KEY` doesn't stand in for a shared key's own engine key.
+
+It is offered where budgets come from Clearinghouse Batteries, and on sample data. Elsewhere only personal
+keys are. It says which key ran a job, and not which of the owner's users it was for: that needs R10. It is
+held to the same 120 requests a minute as any key.
+
+Tested against a stand-in for the engine's routes. **Not run against a live engine**, where making one moves
+real funding.
+
 ## Built so far
 
 **Slice 1, 4 December 2026.** The `api_keys` table (migration `0014_api_keys`), the key service and its

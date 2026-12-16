@@ -4,6 +4,7 @@ import { pricingOf } from "@livepeer/config";
 import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, mockProvider, operatorCan, type OperatorAction, type OperatorClient, type OperatorRole, type PaymentProvider } from "@livepeer/api-client";
 
 import { apiKeys } from "../api-keys";
+import { builderKeyStore } from "../builder-keys";
 import { SIGN_IN_AGAIN, mayChange } from "../auth/fresh";
 import { getSession } from "../auth/session";
 import type { Session } from "../auth/types";
@@ -104,6 +105,7 @@ async function build(readOnly: boolean): Promise<OperatorClient> {
     generations: generationStore() ?? undefined,
     media: instanceMedia,
     apiKeys: apiKeys() ?? undefined,
+    builderKeys: builderKeyStore() ?? undefined,
     invitations: personInvitations(),
   });
 }

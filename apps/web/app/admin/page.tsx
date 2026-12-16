@@ -19,19 +19,20 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const client = await operatorApi();
   const config = await instance();
   const selling = modeOf(config) === "merchant";
-  const [stats, health, jobs, actors, keys, grants] = await Promise.all([
+  const [stats, health, jobs, actors, keys, shared, grants] = await Promise.all([
     client.getOverview(),
     client.getEngineHealth(),
     client.listJobs(8),
     client.listActors(),
     client.listPeopleApiKeys(),
+    client.listSharedApiKeys(),
     client.provider.budgets.listGrants().catch((): Grant[] | null => null),
   ]);
   // A customer's key is no sign that whoever runs the instance has made one.
   const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
   // Sample data has always been in use, so a local server can be asked to show Home as a new instance has it.
   const asNew = previewAvailable() && (await searchParams).start === "1";
-  const steps = setupSteps({ config, health: health.data, grants: asNew ? [] : grants, keys: asNew ? [] : teamKeys(keys.data, team), ranAnything: !asNew && jobs.data.length > 0 });
+  const steps = setupSteps({ config, health: health.data, grants: asNew ? [] : grants, keys: asNew ? [] : [...teamKeys(keys.data, team), ...(shared.data ?? [])], ranAnything: !asNew && jobs.data.length > 0 });
   const nothing = { active_users: 0, jobs_today: 0, jobs_failed_today: 0, revenue_usd: 0, wholesale_usd: 0, margin_usd: 0, pending_usd: 0 };
   const shown = asNew ? { ...stats.data, ...nothing, series: stats.data.series.map(({ day }) => ({ day, revenue_usd: 0, wholesale_usd: 0 })) } : stats.data;
   return (

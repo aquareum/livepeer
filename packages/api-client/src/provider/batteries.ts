@@ -142,6 +142,9 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
       async topUpAllocation(userId, amount, operationRef) {
         return addOnce(`${allocationPath(userId)}/top-up`, engine.admin, amount, operationRef, async () => (await readAllocation(userId)) as Allocation);
       },
+      async closeAllocation(userId) {
+        await call("POST", `${allocationPath(userId)}/revoke`, engine.admin);
+      },
     },
 
     plans: {

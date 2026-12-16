@@ -252,6 +252,8 @@ export interface PaymentProvider {
     provisionAllocation(input: { userId: string; grantId: string; amount: Money }): Promise<Allocation>;
     /** A one-off addition to an account's allocation, added once per `operationRef` as above. A credit pack is this. */
     topUpAllocation(accountId: string, amount: Money, operationRef: string): Promise<Allocation>;
+    /** Ends an account's allocation for good. What it hadn't spent goes back to the grant. */
+    closeAllocation(accountId: string): Promise<void>;
   };
 
   plans: {

@@ -3,7 +3,8 @@
 import { OPERATOR_ROLES } from "@livepeer/api-client";
 import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
-import { EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
+import type { SharedKeyRow } from "@livepeer/user-app";
+import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
 import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type PersonInvitationRow } from "@livepeer/operator-console";
 import { revalidatePath } from "next/cache";
 
@@ -26,6 +27,7 @@ import { personInvitationRows } from "./invitations";
 import { reportsForConsole } from "./reports";
 import { currentSettings, resetSettings, saveSettings } from "./settings";
 import { settingsStore } from "./settings-store";
+import { sharedKeyRows } from "./shared-keys";
 
 const usd = (amount: number) => ({ amount: amount.toFixed(2), currency: "USD" });
 /** An amount as an operator reads it. */
@@ -252,6 +254,46 @@ export const revokePersonApiKeyAction = change("revokePersonApiKey", { doing: "R
   const revoked = (await (await operatorApi("manage_keys")).revokePersonApiKey(id)).data;
   revalidatePath("/admin/customers", "layout");
   return revoked;
+});
+
+/**
+ * Makes a key that belongs to the instance, with a budget of its own out of the funding (`docs/api-keys.md`).
+ * The full key is in the answer and nowhere else afterwards.
+ */
+export const createSharedApiKeyAction = change("createSharedApiKey", { doing: "Making the key", done: "Key made.", shown: (result) => ("secret" in result ? { title: "Copy the key now", description: "It's shown once. Store it somewhere safe.", value: result.secret, kind: "secret" } : null) }, async (label: string, budgetUsd: number): Promise<{ row: SharedKeyRow; secret: string } | { refused: string }> => {
+  const { session } = await requireOperator("manage_keys");
+  if (typeof label !== "string" || !Number.isFinite(budgetUsd)) return { refused: "Give the key a name and a budget." };
+  const client = await operatorApi("manage_keys");
+  try {
+    const { secret, ...key } = (await client.createSharedApiKey({ label, budget: usd(budgetUsd), madeBy: session.userId })).data;
+    revalidatePath("/admin", "layout");
+    const [row] = await sharedKeyRows(client, [key]);
+    return { row: row as SharedKeyRow, secret };
+  } catch (error) {
+    if (error instanceof ApiKeyRefused) return { refused: error.message };
+    throw error;
+  }
+});
+
+/** Revokes a shared key and gives what is left of its budget back to the funding. */
+export const revokeSharedApiKeyAction = change("revokeSharedApiKey", { doing: "Revoking the key", done: "Key revoked." }, async (id: string): Promise<{ row: SharedKeyRow } | { refused: string }> => {
+  const client = await operatorApi("manage_keys");
+  const key = (await client.revokeSharedApiKey(id)).data;
+  if (!key) return { refused: "That key isn't here any more." };
+  revalidatePath("/admin", "layout");
+  const [row] = await sharedKeyRows(client, [key]);
+  return { row: row as SharedKeyRow };
+});
+
+export const addToSharedApiKeyAction = change("addToSharedApiKey", { doing: "Adding budget", done: (_id, amountUsd) => `${dollars(amountUsd)} of budget added.` }, async (id: string, amountUsd: number, operationRef: string): Promise<{ row: SharedKeyRow } | { refused: string }> => {
+  const client = await operatorApi("manage_keys");
+  const key = (await client.listSharedApiKeys()).data?.find((entry) => entry.id === id && entry.status === "active");
+  if (!key) return { refused: "That key isn't here any more." };
+  const result = await addMoney(amountUsd, operationRef, (amount) => client.provider.budgets.topUpAllocation(key.account_id, amount, operationRef));
+  revalidatePath("/admin", "layout");
+  if (!result.ok) return { refused: result.error };
+  const [row] = await sharedKeyRows(client, [key]);
+  return { row: row as SharedKeyRow };
 });
 
 /** What a change to the links for new people answers with: the links as they now are, or why nothing changed. */

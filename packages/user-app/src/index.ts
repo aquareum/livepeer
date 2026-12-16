@@ -23,6 +23,7 @@ export { ApiViewProvider, useApiViewBase, type ApiViewBase } from "./developers/
 export { DevelopersLayout, type ApiViewPage } from "./developers/developers-layout";
 export { describeService, type DeveloperSurfaces } from "./developers/describe";
 export { ApiScreen, type ApiScreenProps, type KeyList, type KeyRow } from "./developers/api-screen";
+export { type SharedKeyRow } from "./developers/shared-keys";
 export { ModelsScreen, type ModelsEntry } from "./developers/models";
 export { CodeBlock } from "./developers/code-block";
 export { offeringLabel } from "./lib/offering";

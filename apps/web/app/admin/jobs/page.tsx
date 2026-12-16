@@ -1,3 +1,4 @@
+import { isSharedAccount } from "@livepeer/api-client";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { OwnJobsView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
@@ -53,7 +54,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       search={search}
       uncertain={uncertain?.data.filter(({ job }) => matchesJob(job, search, names[job.actor_id])) ?? null}
       names={names}
-      accounts={Object.fromEntries([...actors.data.map(({ actor_id: id }) => pageOf(id, shared.has(id) ? ADMIN_PATHS.workspaces : people)), ...customers.map(({ id }) => pageOf(id, ADMIN_PATHS.customers))])}
+      accounts={Object.fromEntries([...actors.data.map(({ actor_id: id }) => isSharedAccount(id) ? ([id, ADMIN_PATHS.api] as const) : pageOf(id, shared.has(id) ? ADMIN_PATHS.workspaces : people)), ...customers.map(({ id }) => pageOf(id, ADMIN_PATHS.customers))])}
       readDetail={readJobDetailAction}
       cancel={cancelJobAction}
       retry={retryJobAction}

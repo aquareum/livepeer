@@ -35,15 +35,27 @@ export interface ApiKeyRecord {
   revokedBy: "owner" | "operator" | null;
   /** Set while the person is suspended. */
   heldAt: string | null;
+  /** The person who made a shared key, whose `userId` is an account of its own. Null for anyone's own key, and once that person is gone. */
+  madeBy: string | null;
 }
+
+/**
+ * What the account of a shared key is called, where a person's is their id at sign-in. The engine takes any id.
+ * Everything that has to tell the two apart asks `isSharedAccount`.
+ */
+export const SHARED_ACCOUNT_PREFIX = "shared-key-";
+export const isSharedAccount = (accountId: string): boolean => accountId.startsWith(SHARED_ACCOUNT_PREFIX);
+export const sharedAccountId = (): string => `${SHARED_ACCOUNT_PREFIX}${crypto.randomUUID().replaceAll("-", "")}`;
 
 export interface ApiKeyStore {
   insert(record: ApiKeyRecord): Promise<void>;
   findByHash(tokenHash: string): Promise<ApiKeyRecord | null>;
   /** A person's own keys, newest first. */
   listForUser(userId: string): Promise<ApiKeyRecord[]>;
-  /** Everyone's keys, newest first. */
+  /** Everyone's own keys, newest first. A shared key is nobody's, and is on `listShared`. */
   listAll(limit: number): Promise<ApiKeyRecord[]>;
+  /** The instance's shared keys, newest first. */
+  listShared(limit: number): Promise<ApiKeyRecord[]>;
   /** How many of a person's keys are not revoked. */
   countActive(userId: string): Promise<number>;
   /** Writes when a key was used, unless it already says a time after `unlessSince`. */
@@ -55,6 +67,7 @@ export interface ApiKeyStore {
   revoke(id: string, input: { at: string; by: "owner" | "operator"; userId?: string }): Promise<ApiKeyRecord | null>;
   /** Holds every key of a person that isn't revoked (`at`), or releases them (null). Answers with how many. */
   setHeld(userId: string, at: string | null): Promise<number>;
+  /** Forgets a person: their own keys go, and the shared ones they made stay and no longer say who made them. */
   deleteUser(userId: string): Promise<number>;
 }
 
@@ -63,7 +76,13 @@ export interface PersonApiKey extends ApiKey {
   user_id: string;
 }
 
-export type ApiKeyRefusal = "too_many" | "label";
+/** A key that belongs to the instance: the account it runs in, and the id of whoever made it, if they are still here. */
+export interface SharedApiKey extends ApiKey {
+  account_id: string;
+  made_by: string | null;
+}
+
+export type ApiKeyRefusal = "too_many" | "label" | "budget" | "account";
 
 export class ApiKeyRefused extends Error {
   readonly code: ApiKeyRefusal;
@@ -90,6 +109,11 @@ export interface ApiKeys {
   listAll(): Promise<PersonApiKey[]>;
   /** An operator revokes anyone's key. */
   revokeAsOperator(id: string): Promise<PersonApiKey | null>;
+  /** Makes a key for an account that is no person's (`shared-keys.ts`). */
+  createShared(input: { accountId: string; label: string; madeBy: string }): Promise<SharedApiKey & { secret: string }>;
+  listShared(): Promise<SharedApiKey[]>;
+  /** Revokes a shared key. `now` is whether this is what revoked it, and not something before. */
+  revokeShared(id: string): Promise<{ key: SharedApiKey | null; now: boolean }>;
   /** A person was suspended: their keys stop until `release`. */
   hold(userId: string): Promise<number>;
   release(userId: string): Promise<number>;
@@ -137,35 +161,61 @@ const listed = (record: ApiKeyRecord): ApiKey => ({
   created_by: null,
 });
 
+const ofInstance = (record: ApiKeyRecord): SharedApiKey => ({ ...listed(record), account_id: record.userId, made_by: record.madeBy });
 const ofPerson = (record: ApiKeyRecord): PersonApiKey => ({ ...listed(record), user_id: record.userId });
 
 export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): ApiKeys {
   const iso = (ms: number) => new Date(ms).toISOString();
+  const nameOf = (label: string): string => {
+    const name = label.trim();
+    if (name === "" || name.length > MAX_API_KEY_LABEL) throw new ApiKeyRefused("label", `Give the key a name of up to ${MAX_API_KEY_LABEL} characters.`);
+    return name;
+  };
+  /** Makes a key and keeps what it is found by. The key itself is in the answer and nowhere else. */
+  const keep = async (of: Pick<ApiKeyRecord, "userId" | "label" | "madeBy">, held: boolean): Promise<{ record: ApiKeyRecord; secret: string }> => {
+    const secret = `${API_KEY_PREFIX}${randomToken()}`;
+    const at = iso(now());
+    const record: ApiKeyRecord = {
+      ...of,
+      id: `key_${crypto.randomUUID().replaceAll("-", "")}`,
+      workspaceId: null,
+      prefix: secret.slice(0, SHOWN),
+      tokenHash: await hash(secret),
+      createdAt: at,
+      lastUsedAt: null,
+      revokedAt: null,
+      revokedBy: null,
+      heldAt: held ? at : null,
+    };
+    await store.insert(record);
+    return { record, secret };
+  };
 
   return {
     async create({ userId, label, held = false }) {
-      const name = label.trim();
-      if (name === "" || name.length > MAX_API_KEY_LABEL) throw new ApiKeyRefused("label", `Give the key a name of up to ${MAX_API_KEY_LABEL} characters.`);
+      const name = nameOf(label);
       if ((await store.countActive(userId)) >= MAX_ACTIVE_API_KEYS) {
         throw new ApiKeyRefused("too_many", `You have ${MAX_ACTIVE_API_KEYS} keys, which is the most an account can have. Revoke one you no longer use to make another.`);
       }
-      const secret = `${API_KEY_PREFIX}${randomToken()}`;
-      const at = iso(now());
-      const record: ApiKeyRecord = {
-        id: `key_${crypto.randomUUID().replaceAll("-", "")}`,
-        userId,
-        workspaceId: null,
-        label: name,
-        prefix: secret.slice(0, SHOWN),
-        tokenHash: await hash(secret),
-        createdAt: at,
-        lastUsedAt: null,
-        revokedAt: null,
-        revokedBy: null,
-        heldAt: held ? at : null,
-      };
-      await store.insert(record);
+      const { record, secret } = await keep({ userId, label: name, madeBy: null }, held);
       return { ...listed(record), secret };
+    },
+
+    async createShared({ accountId, label, madeBy }) {
+      if (!isSharedAccount(accountId)) throw new Error("A shared key needs an account of its own.");
+      const { record, secret } = await keep({ userId: accountId, label: nameOf(label), madeBy }, false);
+      return { ...ofInstance(record), secret };
+    },
+
+    async listShared() {
+      return (await store.listShared(500)).map(ofInstance);
+    },
+
+    async revokeShared(id) {
+      const found = (await store.listShared(500)).find((record) => record.id === id);
+      if (!found || found.revokedAt) return { key: found ? ofInstance(found) : null, now: false };
+      const record = await store.revoke(id, { at: iso(now()), by: "operator", userId: found.userId });
+      return { key: record ? ofInstance(record) : null, now: record !== null };
     },
 
     async verify(token) {
@@ -207,9 +257,9 @@ export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): 
   };
 }
 
-/** Keeps keys in memory: tests, and nothing else. An instance keeps them in its database. */
-export function memoryApiKeyStore(): ApiKeyStore {
-  const rows = new Map<string, ApiKeyRecord>();
+/** Keeps keys in memory, starting from `kept`: tests and sample data. An instance keeps them in its database. */
+export function memoryApiKeyStore(kept: ReadonlyArray<ApiKeyRecord> = []): ApiKeyStore {
+  const rows = new Map<string, ApiKeyRecord>(kept.map((record) => [record.id, { ...record }]));
   const newestFirst = (a: ApiKeyRecord, b: ApiKeyRecord) => b.createdAt.localeCompare(a.createdAt);
   return {
     async insert(record) {
@@ -223,7 +273,10 @@ export function memoryApiKeyStore(): ApiKeyStore {
       return [...rows.values()].filter((row) => row.userId === userId && row.workspaceId === null).sort(newestFirst).map((row) => ({ ...row }));
     },
     async listAll(limit) {
-      return [...rows.values()].sort(newestFirst).slice(0, limit).map((row) => ({ ...row }));
+      return [...rows.values()].filter((row) => !isSharedAccount(row.userId)).sort(newestFirst).slice(0, limit).map((row) => ({ ...row }));
+    },
+    async listShared(limit) {
+      return [...rows.values()].filter((row) => isSharedAccount(row.userId)).sort(newestFirst).slice(0, limit).map((row) => ({ ...row }));
     },
     async countActive(userId) {
       return [...rows.values()].filter((row) => row.userId === userId && !row.revokedAt).length;
@@ -244,6 +297,7 @@ export function memoryApiKeyStore(): ApiKeyStore {
       return mine.length;
     },
     async deleteUser(userId) {
+      for (const row of rows.values()) if (row.madeBy === userId) row.madeBy = null;
       const mine = [...rows.values()].filter((row) => row.userId === userId);
       for (const row of mine) rows.delete(row.id);
       return mine.length;

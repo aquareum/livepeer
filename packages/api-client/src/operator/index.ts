@@ -1,16 +1,19 @@
 import { isMockOnly } from "../data-sources";
 import { listOfferingsLive } from "../live/engine";
-import type { ApiKeys, PersonApiKey } from "../api-keys";
+import { ApiKeyRefused, type ApiKeys, type PersonApiKey, type SharedApiKey } from "../api-keys";
+import { createBuilderAccess, type BuilderKeyStore } from "../builder-access";
+import { createSharedKeys, type SharedKeys } from "../shared-keys";
 import type { NewPersonInvitationInput, PersonInvitations } from "../person-invitations";
 import { listPeopleStoredKeys, revokePersonStoredKey } from "../mock/account";
+import { mockSharedKeys } from "../mock/shared-keys";
 import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
 import type { Sourced } from "../index";
 import { EngineError } from "../live/engine";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
-import type { PaymentProvider, Workspace } from "../provider/types";
-import type { NewPersonInvitation, Offering, PersonInvitation } from "../types";
+import type { Money, PaymentProvider, Workspace } from "../provider/types";
+import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
 import {
@@ -85,6 +88,9 @@ export const OPERATOR_DATA_SOURCES = {
   revokeAccessKey: "live",
   listPeopleApiKeys: "live",
   revokePersonApiKey: "live",
+  listSharedApiKeys: "live",
+  createSharedApiKey: "live",
+  revokeSharedApiKey: "live",
   listPersonInvitations: "live",
   createPersonInvitation: "live",
   revokePersonInvitation: "live",
@@ -138,6 +144,15 @@ export interface OperatorClient {
   listPeopleApiKeys(): Promise<Sourced<PersonApiKey[]>>;
   /** Revokes a key someone made. Null when there is no such key. */
   revokePersonApiKey(id: string): Promise<Sourced<PersonApiKey | null>>;
+  /**
+   * The keys that belong to the instance and to no person, newest first, each with an account and a budget of
+   * its own. Null where it can't make any: it has no engine account to give one, or no provider to give a budget.
+   */
+  listSharedApiKeys(): Promise<Sourced<SharedApiKey[] | null>>;
+  /** Makes one, with a budget out of the funding. `madeBy` is who is making it. The full key is in the answer and nowhere else afterwards. Refuses with `ApiKeyRefused`. */
+  createSharedApiKey(input: { label: string; budget: Money; madeBy: string }): Promise<Sourced<SharedApiKey & { secret: string }>>;
+  /** Revokes one and gives what is left of its budget back to the funding. Null when there is no such key. */
+  revokeSharedApiKey(id: string): Promise<Sourced<SharedApiKey | null>>;
   /** The links that let new people make an account, each with who came through it. Empty on an instance that keeps none. */
   listPersonInvitations(): Promise<Sourced<PersonInvitation[]>>;
   /** Makes a link that admits up to `maxUses` new people. Its path is in the answer and nowhere else afterwards. */
@@ -210,7 +225,9 @@ export interface OperatorClientOptions {
   generations?: Pick<GenerationStore, "outcomeOf" | "tally"> | undefined;
   media?: Pick<MediaStore, "stored"> | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
-  apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator"> | undefined;
+  apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
+  /** Where the instance keeps the engine keys it gives out. A shared key has one, as a person does. */
+  builderKeys?: BuilderKeyStore | undefined;
   /** Where the instance keeps the links that let new people in. They are its own state, in mock-only mode too. */
   invitations?: Pick<PersonInvitations, "list" | "create" | "revoke"> | undefined;
 }
@@ -247,6 +264,41 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
   /** The instance's own keys. Null in mock-only mode, whatever it was given. */
   const peopleKeys = isMockOnly(options.env ?? process.env) ? null : (options.apiKeys ?? null);
+  const { budgets } = provider;
+  /** The grant a budget can come out of: the first with room for it. */
+  const grantWith = async (amount: Money): Promise<string | null> => (await budgets.listGrants()).find((grant) => Number(grant.funded.amount) - Number(grant.allocated.amount) >= Number(amount.amount))?.id ?? null;
+  const tooMuch = { ok: false, problem: "grant_refused", detail: "No grant has that much left." } as const;
+  const sharedKeysOn = (accounts: BuilderKeyStore, instanceKeys: NonNullable<typeof peopleKeys>, at: OperatorEngine): SharedKeys => {
+    const access = (allowance: Money, grantId: string) => createBuilderAccess({ engine: at, budgets, store: accounts, newAccounts: { grantId, allowance }, label: "Shared key" });
+    return createSharedKeys({
+      keys: instanceKeys,
+      budgets,
+      access: {
+        async open(id, budget) {
+          const grantId = await grantWith(budget).catch(() => undefined);
+          if (grantId === undefined) return { ok: false, problem: "unavailable", detail: "The funding couldn't be read." };
+          return grantId === null ? tooMuch : access(budget, grantId).keyFor({ id });
+        },
+        forget: (id) => access({ amount: "0", currency: "USD" }, "").forget({ id }),
+      },
+    });
+  };
+  const sampleSharedKeys = (): SharedKeys =>
+    createSharedKeys({
+      keys: mockSharedKeys(),
+      budgets,
+      access: {
+        async open(userId, amount) {
+          const grantId = await grantWith(amount);
+          if (grantId === null) return tooMuch;
+          await budgets.provisionAllocation({ userId, grantId, amount });
+          return { ok: true };
+        },
+        forget: async () => undefined,
+      },
+    });
+  const sharedKeys = peopleKeys === null ? sampleSharedKeys() : live && engine && options.builderKeys && provider.id !== "mock" ? sharedKeysOn(options.builderKeys, peopleKeys, engine) : null;
+  const sharedKeysFrom: DataSource = peopleKeys === null ? "mock" : "live";
   const fromEngine = async <T>(call: (engine: OperatorEngine) => Promise<T>, fallback: () => T): Promise<Sourced<T>> => {
     if (live && engine) return { data: await call(engine), source: "live" };
     await latency(120, 260);
@@ -422,6 +474,16 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       if (peopleKeys) return { data: await peopleKeys.revokeAsOperator(id), source: "live" };
       await latency(200, 350);
       return mock(revokePersonStoredKey(id));
+    },
+    async listSharedApiKeys() {
+      return { data: (await sharedKeys?.list()) ?? null, source: sharedKeysFrom };
+    },
+    async createSharedApiKey(input) {
+      if (!sharedKeys) throw new ApiKeyRefused("account", "This instance can't give a key a budget of its own.");
+      return { data: await sharedKeys.create(input), source: sharedKeysFrom };
+    },
+    async revokeSharedApiKey(id) {
+      return { data: (await sharedKeys?.revoke(id)) ?? null, source: sharedKeysFrom };
     },
     async listPersonInvitations() {
       return { data: (await options.invitations?.list()) ?? [], source: "live" };

@@ -7,6 +7,7 @@ import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { listOwnJobs, ownJob } from "./live/own-jobs";
 import { runCapabilityLive } from "./live/run-capability";
 import { mockJobDetail, mockJobs } from "./operator/mock";
+import { mockSharedKeys } from "./mock/shared-keys";
 import { createStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
@@ -146,7 +147,7 @@ export {
   type PersonInvitationsOptions,
   type Redeemed,
 } from "./person-invitations";
-export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey } from "./api-keys";
+export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, SHARED_ACCOUNT_PREFIX, isSharedAccount, type SharedApiKey } from "./api-keys";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
@@ -1219,7 +1220,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         const key = await keys.verify(secret);
         return { data: key ? { ...key, workspace_id: null } : null, source: "live" };
       }
-      return mock(verifyStoredKey(secret));
+      const shared = await mockSharedKeys().verify(secret);
+      return mock(verifyStoredKey(secret) ?? (shared && { ...shared, workspace_id: null, user_id: null }));
     },
 
     async deleteAccount() {

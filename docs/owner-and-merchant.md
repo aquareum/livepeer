@@ -430,7 +430,7 @@ Everything runs against mocks. Nothing here needs a paid job.
 8. One admin shell for every instance, with its sidebar as H13 lists it and Settings at its foot, in place
    of the operator console's own, and who may open it. With the app on, the app's link to the admin or its
    API entry. Phone width with each.
-9. Instance keys (H16), once Q48 is answered.
+9. Instance keys (H16). Built as shared keys, `docs/api-keys.md` §12.
 10. Customers in the provider interface, mocked in PymtHouse's shape, with the operations (H17, H18).
 11. The Customers page, running a job for a customer paid from the instance key's budget, and the label
     (H23, H24).
@@ -474,12 +474,12 @@ built against the mock and do not wait for it. Real money for slice 13 arrives w
 
 ## 10. What was built, and where it differs
 
-Built for the web: slices 1 to 8 and 14, and the pages of 10 to 13 against the mock. In development the
+Built for the web: slices 1 to 9 and 14, and the pages of 10 to 13 against the mock. In development the
 Preview control switches between the four cases and between someone with a role and someone without.
 
 Not built:
 
-- Instance keys (slice 9), which wait for Q48, and so everything a backend does for itself: the customer
+- What a backend does for itself with an instance key (slice 9 is built, as shared keys): the customer
   operations in the public API, running a job for a customer, and the label on a job.
 - Checkout links and invoices for a customer (slice 13).
 - The phone apps. Their generated clients have `list_jobs` and `payments_mode`, and no screen uses them.
