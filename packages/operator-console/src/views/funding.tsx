@@ -17,6 +17,8 @@ export interface FundingViewProps {
   grants: Grant[];
   /** What is left to spend. Null when the funding couldn't be read. */
   standing: SpendStanding | null;
+  /** Whether customers pay the instance, which is money apart from this. */
+  selling: boolean;
   /** Set when the grants couldn't be read, with the reason to show. */
   unavailable: string | null;
   create: (input: { label: string; amountUsd: number }) => Promise<Grant>;
@@ -33,7 +35,7 @@ export interface FundingViewProps {
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function FundingView({ grants: initial, standing, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, sources }: FundingViewProps) {
+export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, sources }: FundingViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
   const [start, setStart] = useState(newAccounts);
@@ -103,7 +105,7 @@ export function FundingView({ grants: initial, standing, unavailable, create, fu
   return (
     <ConsolePage
       title="Funding"
-      description="The money you have put in to pay the network, and what is left of it. Budgets for people and customers are set aside from it."
+      description={selling ? "The money you have put in to pay the network, and what is left of it. Customers pay you, and what they pay doesn't refill it. Their credit is set aside from it." : "The money you have put in to pay the network, and what is left of it. Budgets for people and customers are set aside from it."}
       sources={sources}
       note={newAccountsLive ? undefined : "New accounts are given nothing yet: this instance is on sample data. The choice takes effect once it runs on the network with Clearinghouse Batteries."}
       actions={can("manage_grants") && canCreate ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />Add a fund</Button> : null}
@@ -111,7 +113,7 @@ export function FundingView({ grants: initial, standing, unavailable, create, fu
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       {standing ? (
         <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Stat label="Left to spend" value={usd(standing.left_usd)} hint={<SpendHint standing={standing} />} meter={<SpendMeter standing={standing} />} />
+          <Stat label={selling ? "Left to pay the network" : "Left to spend"} value={usd(standing.left_usd)} hint={<SpendHint standing={standing} />} meter={<SpendMeter standing={standing} />} />
           <Stat label="Spent" value={usd(total("spent"))} />
           <Stat label="Set aside for people" value={usd(total("allocated"))} about="What has been given out as budgets, spent or not. The rest is free to give." />
         </div>

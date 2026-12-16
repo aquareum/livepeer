@@ -202,8 +202,9 @@ file this is `payments.mode`, and a script passes `--mode`:
 
 A config without it is selling with the app on and not with it off, unless sign-up is open. An instance with no
 config file runs on the `full` preset as it is, which sells and is open to anyone.
-`payments.lowBalanceUsd` is the balance under which the admin warns that funding is running low. Collecting
-money from customers, and customers made by your own backend, run on mocked data for now.
+The admin warns that funding is running low when less than a week is left at the last 14 days' average, or not
+enough for three days like the busiest of them. `payments.lowBalanceUsd` adds an amount under which it always
+warns. Collecting money from customers, and customers made by your own backend, run on mocked data for now.
 
 Who may sign in is a separate choice, made with `--sign-up` at setup or on the admin's Settings page.
 

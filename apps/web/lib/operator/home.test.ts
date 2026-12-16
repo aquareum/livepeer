@@ -1,8 +1,9 @@
 import type { InstanceConfig } from "@livepeer/config";
-import { spendStanding, type OwnJob } from "@livepeer/api-client";
+import type { OwnJob } from "@livepeer/api-client";
 import { describe, expect, it, vi } from "vitest";
 
 import { isCurrent } from "../../../../packages/operator-console/src/shell/admin-nav";
+import { lasting } from "../../../../packages/operator-console/src/components/format";
 
 vi.mock("server-only", () => ({}));
 
@@ -34,12 +35,8 @@ describe("Home", () => {
     expect(selling(sells("invite", false), false)[1]).toEqual(["Add your first customer", false]);
   });
 
-  it("says whether there is enough left to go on", () => {
-    expect(spendStanding([fund("100", "40")])).toEqual({ left_usd: 60, funded_usd: 100, state: "active" });
-    expect(spendStanding([fund("100", "90")])).toEqual({ left_usd: 10, funded_usd: 100, state: "at_risk" });
-    expect(spendStanding([fund("100", "90")], 5)).toEqual({ left_usd: 10, funded_usd: 100, state: "active" });
-    expect(spendStanding([fund("100", "100")])).toEqual({ left_usd: 0, funded_usd: 100, state: "blocked" });
-    expect(spendStanding([])).toEqual({ left_usd: 0, funded_usd: 0, state: "blocked" });
+  it("says how long the funding lasts in words, never longer than it would", () => {
+    expect([0.4, 1.2, 6.9, 13.9, 14, 52.7, 61, 364, 365].map(lasting)).toEqual(["less than a day", "about 1 day", "about 6 days", "about 13 days", "about 2 weeks", "about 7 weeks", "about 2 months", "about 11 months", "over a year"]);
   });
 
   it("adds up a person's own day, leaving out what isn't final and what was yesterday", () => {
