@@ -6,7 +6,7 @@ import { instance } from "@/lib/instance";
 
 /** "Acme admin": the admin is named after the instance it runs. */
 export async function generateMetadata(): Promise<Metadata> {
-  const title = `${(await instance()).name} admin`;
+  const title = `${(await instance()).name} Admin`;
   return { title: { absolute: title, template: `%s · ${title}` } };
 }
 export const dynamic = "force-dynamic";
