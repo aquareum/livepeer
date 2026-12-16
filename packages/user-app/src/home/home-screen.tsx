@@ -75,7 +75,7 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
   return (
     <div className="relative flex flex-1 flex-col overflow-y-auto">
       <HomeBackdrop video={backdrop?.video ?? null} poster={backdrop?.poster ?? null} image={backdrop?.image ?? null} aurora={backdrop?.aurora ?? false} />
-      <section className="relative mx-auto flex w-full max-w-[720px] flex-1 flex-col items-center justify-center px-4 pb-[14vh] pt-10 md:px-6">
+      <section className="relative mx-auto flex w-full max-w-[800px] flex-1 flex-col items-center justify-center px-4 pb-[14vh] pt-10 md:px-6">
         <h1 className="text-balance text-center text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground md:text-display">
           Direct anything.
         </h1>
@@ -100,7 +100,8 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
           />
         </div>
 
-        <div className="mt-4 flex w-full flex-wrap justify-center gap-2">
+        {/* One row, inside the composer's width; on a phone it swipes, running to the screen's edges. */}
+        <div className="scrollbar-none -mx-4 mt-3 flex w-[calc(100%+2rem)] justify-center-safe gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:w-full md:px-0">
           {starters.map((entry) => {
             const Icon = STARTER_ICONS[entry.id] ?? Film;
             return (
