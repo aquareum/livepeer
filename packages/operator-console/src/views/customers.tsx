@@ -25,15 +25,13 @@ export interface CustomersViewProps {
   customers: Customer[];
   /** Whether the connected provider keeps customers at all. */
   supported: boolean;
-  /** Whether customers pay the instance, or its owner pays for what they run. */
-  selling: boolean;
   create: (input: { external_id: string; name: string | null; email: string | null }) => Promise<CustomerChanged>;
   Link: LinkType;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-/** The people an owner's own product serves, made by its backend. None of them signs in here. */
-export function CustomersView({ customers: initial, supported, selling, create, Link, sources }: CustomersViewProps) {
+/** The people an owner's own product serves, made by its backend, where they pay the instance. None of them signs in here. */
+export function CustomersView({ customers: initial, supported, create, Link, sources }: CustomersViewProps) {
   const can = useOperatorCan();
   const [customers, setCustomers] = useState(initial);
   const [adding, setAdding] = useState(false);
@@ -56,7 +54,7 @@ export function CustomersView({ customers: initial, supported, selling, create, 
   return (
     <ConsolePage
       title="Customers"
-      description={selling ? "The people your own product serves. Your backend makes them, and each pays for what they run from a balance of their own." : "The people your own product serves. Your backend makes them, and you pay for what they run."}
+      description="The people your own product serves. Your backend makes them, and each pays for what they run from a balance of their own."
       sources={sources}
       {...(supported ? { note: NOTE } : {})}
       actions={supported && can("adjust_account") ? <Button size="sm" variant="primary" onClick={() => setAdding(true)}><Plus />Add customer</Button> : null}
@@ -103,6 +101,25 @@ export function CustomersView({ customers: initial, supported, selling, create, 
   );
 }
 
+/**
+ * What a customer's limit is called. It is one amount, never reset. Where they pay the instance it is what they
+ * have paid for, and where its owner pays it is how much of the owner's money their jobs may use.
+ */
+const LIMIT = {
+  balance: {
+    label: "Balance", set: "Set a balance", change: "Change the balance", field: "Total, in dollars", save: "Save balance", remove: "Remove the balance",
+    about: "What is left of what they have paid for. A job past it is refused.",
+    description: "Everything this customer has paid for, what they have already used included. It is set aside from your funding, and a job past it is refused.",
+    none: "Set a balance for what they have paid for. Until then, what they run is paid from your own budget.",
+  },
+  limit: {
+    label: "Spending limit", set: "Set a spending limit", change: "Change the spending limit", field: "Spending limit, in dollars", save: "Save limit", remove: "Remove the limit",
+    about: "The most of your money this customer's jobs can use, in total. It doesn't start again each month. A job past it is refused.",
+    description: "The most of your money this customer's jobs can use, in total. It doesn't start again each month, and a job past it is refused.",
+    none: "With no spending limit, what they run is paid from your own budget and only counted here.",
+  },
+} as const;
+
 export interface CustomerDetailProps {
   customer: Customer;
   usage: UsageEntry[];
@@ -129,6 +146,8 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
   const [error, setError] = useState<string | null>(null);
   const active = customer.status === "active";
   const manages = can("adjust_account");
+  const words = selling ? LIMIT.balance : LIMIT.limit;
+  const left = customer.limit ? usd(Number(customer.limit.amount) - Number(customer.spent.amount)) : null;
 
   const close = () => {
     setSheet(null);
@@ -157,21 +176,21 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
       actions={
         manages ? (
           <>
-            <Button size="sm" onClick={() => { setLimitText(customer.limit?.amount ?? ""); setSheet("limit"); }}>{customer.limit ? "Change limit" : "Set a limit"}</Button>
+            <Button size="sm" onClick={() => { setLimitText(customer.limit?.amount ?? ""); setSheet("limit"); }}>{customer.limit ? words.change : words.set}</Button>
             <Button size="sm" variant={active ? "outline" : "primary"} disabled={busy} onClick={() => (active ? setSheet("inactive") : void run(() => setStatus("active"), changed))}>{active ? "Make inactive" : "Make active"}</Button>
           </>
         ) : null
       }
     >
-      <Link href="/admin/customers" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />Customers</Link>
+      <Link href={selling ? "/admin/customers" : "/admin/costs?by=customer"} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />{selling ? "Customers" : "Costs"}</Link>
       {error && sheet === null ? <p role="alert" className="mb-4 text-[13px] text-destructive">{error}</p> : null}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Spent" value={usd(customer.spent.amount)} hint={`${count(customer.jobs)} ${customer.jobs === 1 ? "job" : "jobs"}`} />
-        <Stat label="Limit" value={customer.limit ? usd(customer.limit.amount) : "None"} hint={customer.limit ? `${usd(Number(customer.limit.amount) - Number(customer.spent.amount))} left` : undefined} about="The most they may spend. A job past it is refused. With no limit, what they run is paid from your own budget." />
+        <Stat label={words.label} value={customer.limit ? (selling ? left : usd(customer.limit.amount)) : "None"} hint={customer.limit ? (selling ? `of ${usd(customer.limit.amount)} paid for` : `${left} left`) : undefined} about={words.about} />
         <Stat label="Status" value={<Badge tone={active ? "live" : "neutral"}>{customer.status}</Badge>} hint={`last job ${ago(customer.last_used_at)}`} />
         <Stat label="Your id" value={<span className="block truncate font-mono text-[15px]">{customer.external_id}</span>} />
       </div>
-      {customer.limit ? null : <GapNote>{selling ? "A customer who pays you needs a balance, so set a limit for what they have paid for." : "With no limit, what they run is paid from your own budget and only counted here."}</GapNote>}
+      {customer.limit ? null : <GapNote>{words.none}</GapNote>}
 
       <Panel title="Keys" description="For a customer whose own code calls this instance. Your backend needs none: it uses your key and their id." actions={manages && active ? <Button size="sm" onClick={() => setSheet("key")}><Plus />Make a key</Button> : null}>
         <Table
@@ -203,12 +222,12 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
         />
       </Panel>
 
-      <Sheet open={sheet === "limit"} onOpenChange={(open) => !open && close()} title={customer.limit ? "Change the limit" : "Set a limit"} description="The most this customer may spend. It is set aside from your funding, and a job past it is refused.">
+      <Sheet open={sheet === "limit"} onOpenChange={(open) => !open && close()} title={customer.limit ? words.change : words.set} description={words.description}>
         <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void run(() => setLimit(Number(limit)), changed); }}>
-          <Field label="Limit, in dollars"><Input type="number" min="0.01" step="0.01" value={limit} onChange={(event) => setLimitText(event.target.value)} required className="font-mono" /></Field>
+          <Field label={words.field}><Input type="number" min="0.01" step="0.01" value={limit} onChange={(event) => setLimitText(event.target.value)} required className="font-mono" /></Field>
           {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-          <Button type="submit" variant="primary" disabled={busy || !(Number(limit) > 0)}>{busy ? "Saving…" : "Save limit"}</Button>
-          {customer.limit ? <Button variant="ghost" disabled={busy} onClick={() => void run(() => setLimit(null), changed)}>Remove the limit</Button> : null}
+          <Button type="submit" variant="primary" disabled={busy || !(Number(limit) > 0)}>{busy ? "Saving…" : words.save}</Button>
+          {customer.limit ? <Button variant="ghost" disabled={busy} onClick={() => void run(() => setLimit(null), changed)}>{words.remove}</Button> : null}
         </form>
       </Sheet>
 

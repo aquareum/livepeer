@@ -274,9 +274,9 @@ const sells = (config) => modeOf(config) === "merchant";
 async function askSelling() {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    process.stdout.write("You can change this later in the admin, under Settings.\n");
+    process.stdout.write("You can change this later in the admin, under Settings. Say no if you bill people in your own product.\n");
     for (;;) {
-      const answer = (await terminal.question("Will you charge people to use this? (y/N) ")).trim().toLowerCase();
+      const answer = (await terminal.question("Will you charge people through this instance? (y/N) ")).trim().toLowerCase();
       if (["", "n", "no"].includes(answer)) return false;
       if (["y", "yes"].includes(answer)) return true;
     }

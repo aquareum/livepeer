@@ -216,9 +216,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Screen | Action | API function | Mobile |
 |--------|--------|--------------|--------|
 | Admin · Jobs, Home | See your own jobs | `listJobs` (`list_jobs`) | Operation generated, no screen yet |
-| Admin · Customers | Add a customer under your own id | `createCustomer` → `provider.customers.upsert` | Not on mobile |
+| Admin · Customers (selling) | Add a customer under your own id | `createCustomer` → `provider.customers.upsert` | Not on mobile |
 | Admin · Customer | Make inactive or active again | `setCustomerStatus` → `provider.customers` | Not on mobile |
-| Admin · Customer | Set or remove a limit | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |
+| Admin · Customer | Set or remove a spending limit, or a balance where the instance sells | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |
 | Admin · Customer | Make or revoke a key | `createCustomerKey`, `revokeCustomerKey` → `provider.customers` | Not on mobile |
 | Admin · Settings | Start or stop selling | `saveInstanceSettingsAction` (`mode`, `signUp`) | Not on mobile |
 | Settings · Budget (owner) | See what you were given and have used | `getAccount`, `getUsage` | Not on mobile |

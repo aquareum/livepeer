@@ -3,7 +3,7 @@ import { adminOpenToAll } from "@livepeer/config";
 import { HomeView, TeammateHomeView } from "@livepeer/operator-console";
 
 import { ConsoleLink } from "@/components/console";
-import { ADMIN_PATHS } from "@/lib/admin-paths";
+import { ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
 import { instance } from "@/lib/instance";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
@@ -32,7 +32,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // A customer's key is no sign that whoever runs the instance has made one.
   const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
   // Where customers sign in they are whoever isn't on the team, shared keys aside; elsewhere, those a backend made.
-  const sold = !selling ? null : team ? actors.data.some((actor) => !team.includes(actor.actor_id) && !isSharedAccount(actor.actor_id)) : (await client.provider.customers.list()).length > 0;
+  const made = client.provider.features.customers ? await client.provider.customers.list() : [];
+  const sold = !selling ? null : team ? actors.data.some((actor) => !team.includes(actor.actor_id) && !isSharedAccount(actor.actor_id)) : made.length > 0;
   // Sample data has always been in use, so a local server can be asked to show Home as a new instance has it.
   const asNew = previewAvailable() && (await searchParams).start === "1";
   const steps = setupSteps({ config: asNew && config.auth ? { ...config, auth: { ...config.auth, signUp: "invite" } } : config, health: health.data, grants: asNew ? [] : grants, keys: asNew ? [] : [...teamKeys(keys.data, team), ...(shared.data ?? [])], ranAnything: !asNew && jobs.data.length > 0, customers: sold && !asNew });
@@ -53,7 +54,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         jobs: ADMIN_PATHS.jobs,
         failed: `${ADMIN_PATHS.jobs}?status=failed`,
         // The count takes in both who is on the team and who the owner's product serves, each a view of Costs.
-        people: selling ? ADMIN_PATHS.customers : `${ADMIN_PATHS.costs}?by=${client.provider.features.customers ? "customer" : "team"}`,
+        people: selling ? ADMIN_PATHS.customers : made.length > 0 ? COSTS_BY_CUSTOMER : `${ADMIN_PATHS.costs}?by=team`,
       }}
       Link={ConsoleLink}
       sources={[

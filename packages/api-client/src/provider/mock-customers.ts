@@ -88,8 +88,8 @@ export function mockCustomers(): PaymentProvider["customers"] {
     },
     async setLimit(id, limit) {
       const customer = find(id);
-      if (limit && !(Number(limit.amount) > 0)) throw new Error("A limit has to be more than zero.");
-      if (limit && Number(limit.amount) < Number(describe(customer).spent.amount)) throw new Error(`They have already spent $${describe(customer).spent.amount}. A limit can't be less than that.`);
+      if (limit && !(Number(limit.amount) > 0)) throw new Error("The amount has to be more than zero.");
+      if (limit && Number(limit.amount) < Number(describe(customer).spent.amount)) throw new Error(`They have already spent $${describe(customer).spent.amount}. It can't be less than that.`);
       customer.limit = limit;
       return describe(customer);
     },

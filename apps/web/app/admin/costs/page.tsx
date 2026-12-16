@@ -1,5 +1,5 @@
 import { ACCOUNT_COSTS_MAX, costFigures, costsByAccount, costsByApp, type CostsMarkup, type OperatorClient } from "@livepeer/api-client";
-import { adminOpenToAll } from "@livepeer/config";
+import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { ConsolePage, CostsTable, CostsTableLoading, CostsView, label, type CostsBy } from "@livepeer/operator-console";
 import { UsageSettings } from "@livepeer/user-app";
 import type { Metadata } from "next";
@@ -21,6 +21,7 @@ export const metadata: Metadata = { title: "Costs" };
 
 const DAYS = 30;
 
+const customerAt = (id: string) => `${ADMIN_PATHS.customers}/${encodeURIComponent(id)}`;
 const jobsOf = (id: string) => `${ADMIN_PATHS.jobs}?q=${encodeURIComponent(id)}`;
 
 /** Costs by account. Each account is a read of its own, so the rest of the page doesn't wait for them. */
@@ -35,7 +36,7 @@ async function AccountCosts({ client, by, team, markup }: { client: OperatorClie
     unread > 0 ? `The costs of ${unread} ${unread === 1 ? "account" : "accounts"} couldn't be read.` : "",
   ].filter(Boolean).join(" ");
   const rows = costsByAccount(read.map((id) => ({ id, name: signedIn.get(id) ?? known[id] ?? id })), costs.data, markup);
-  return <CostsTable by={by} rows={rows} selling={markup !== null} jobsOf={jobsOf} note={note || undefined} Link={ConsoleLink} />;
+  return <CostsTable by={by} rows={rows} selling={markup !== null} hrefOf={by === "customer" ? customerAt : jobsOf} note={note || undefined} Link={ConsoleLink} />;
 }
 
 export default async function CostsPage({ searchParams }: { searchParams: Promise<{ by?: string | string[] }> }) {
@@ -53,7 +54,10 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
   // Without sign-up here, whoever has an account is on the team, and a backend makes the customers.
   const teamOnly = adminOpenToAll(config);
   const team = teamOnly ? null : (await operators().operators()).map((operator) => operator.user_id);
-  const offered: CostsBy[] = ["model", ...(!teamOnly || client.provider.features.customers ? ["customer" as const] : []), "team"];
+  const kept = client.provider.features.customers;
+  // An owner who sells nothing may have a product that runs jobs for people, and is shown them once it does.
+  const customers = modeOf(config) === "merchant" ? !teamOnly || kept : kept && (await client.provider.customers.list()).length > 0;
+  const offered: CostsBy[] = ["model", ...(customers ? ["customer" as const] : []), "team"];
   const by = offered.find((view) => view === asked) ?? "model";
   const [sales, markup] = await Promise.all([client.getSales(DAYS), knowsSales(config, client.provider) ? pricing() : null]);
   const { all, sold, own, unread } = sales.data;
@@ -76,7 +80,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
       ]}
     >
       {by === "model" ? (
-        <CostsTable by={by} rows={costsByApp(all, markup, sold).map((row) => ({ ...row, name: label(row.id) }))} selling={markup !== null} jobsOf={jobsOf} Link={ConsoleLink} />
+        <CostsTable by={by} rows={costsByApp(all, markup, sold).map((row) => ({ ...row, name: label(row.id) }))} selling={markup !== null} hrefOf={jobsOf} Link={ConsoleLink} />
       ) : (
         <Suspense key={by} fallback={<CostsTableLoading by={by} />}>
           <AccountCosts client={client} by={by} team={team} markup={rowsMarkup} />

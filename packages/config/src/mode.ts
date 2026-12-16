@@ -54,7 +54,7 @@ export function adminOpenToAll(config: ModeInput): boolean {
   return config.surfaces.console && !strangersSignUp(config) && (modeOf(config) === "owner" || !(config.surfaces.app || config.surfaces.mobile === true));
 }
 
-/** Every admin page an instance serves, in the sidebar's order. The sidebar and the guard are both built from this. */
+/** Every admin page an instance serves, in the sidebar's order. The guard is built from this, and the sidebar from all but what it folds away. */
 export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">): AdminPage[] {
   const merchant = modeOf(config) === "merchant";
   const { app, api, mcp } = config.surfaces;

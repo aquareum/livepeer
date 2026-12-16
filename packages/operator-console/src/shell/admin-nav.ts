@@ -30,6 +30,8 @@ export type AdminEntry = keyof typeof ENTRIES;
 export interface AdminNavItem {
   page: AdminEntry;
   href: string;
+  /** The address of a page opened from this one, with no entry of its own. */
+  within?: string;
 }
 
 export const entryOf = (page: AdminEntry): { label: string; icon: LucideIcon } => ENTRIES[page];
@@ -39,6 +41,6 @@ export const grouped = (nav: ReadonlyArray<AdminNavItem>): Array<{ group: string
   GROUPS.map((group) => ({ group, items: nav.filter((item) => ENTRIES[item.page].group === group) })).filter(({ items }) => items.length > 0);
 
 /** Whether the page on screen belongs to an entry. Home is the one whose address every other page starts with. */
-export function isCurrent(pathname: string, { page, href }: AdminNavItem): boolean {
-  return pathname === href || (page !== "home" && pathname.startsWith(`${href}/`));
+export function isCurrent(pathname: string, { page, href, within }: AdminNavItem): boolean {
+  return pathname === href || (page !== "home" && pathname.startsWith(`${href}/`)) || (within !== undefined && pathname.startsWith(`${within}/`));
 }

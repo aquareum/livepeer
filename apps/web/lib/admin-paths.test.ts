@@ -1,4 +1,4 @@
-import { grouped } from "../../../packages/operator-console/src/shell/admin-nav";
+import { grouped, isCurrent } from "../../../packages/operator-console/src/shell/admin-nav";
 import type { InstanceConfig } from "@livepeer/config";
 import { describe, expect, it } from "vitest";
 
@@ -14,10 +14,17 @@ const groups = (preview: PreviewCase) => Object.fromEntries(grouped(adminNav(as(
 describe("the admin's pages", () => {
   it("lists every page under the same groups on every instance, and leaves out selling where nothing is sold", () => {
     const same = { Network: ["models", "compute"], Instance: ["settings", "team", "system"], Build: ["connect", "api", "playground"] };
-    expect(groups("owner")).toEqual({ ...same, Operate: ["home", "customers", "jobs"], Money: ["costs", "funding"] });
-    expect(groups("owner-app")).toEqual({ ...same, Operate: ["home", "customers", "jobs", "reports"], Money: ["costs", "funding"] });
+    expect(groups("owner")).toEqual({ ...same, Operate: ["home", "jobs"], Money: ["costs", "funding"] });
+    expect(groups("owner-app")).toEqual({ ...same, Operate: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
     expect(groups("merchant")).toEqual({ ...same, Operate: ["home", "customers", "jobs"], Money: ["pricing", "billing", "costs", "funding"] });
     expect(groups("merchant-app")).toEqual({ ...same, Operate: ["home", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+  });
+
+  it("keeps a customer's page under Costs where nothing is sold, and under Customers where it is", () => {
+    const lit = (preview: PreviewCase) => adminNav(as(preview), true).filter((item) => isCurrent("/admin/customers/cus_1", item)).map(({ page }) => page);
+    expect(["owner", "owner-app", "merchant", "merchant-app"].map((preview) => lit(preview as PreviewCase))).toEqual([["costs"], ["costs"], ["customers"], ["customers"]]);
+    expect(mayOpenAdmin("/admin/customers/cus_1", as("owner"), true)).toBe(true);
+    expect(mayOpenAdmin("/admin/customers/cus_1", as("owner"), false)).toBe(false);
   });
 
   it("gives someone with no role the pages about themselves, and a customer nothing", () => {

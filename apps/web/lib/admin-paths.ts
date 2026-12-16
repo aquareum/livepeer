@@ -21,6 +21,9 @@ export const ADMIN_PATHS: Record<AdminPage, string> = {
   playground: "/admin/playground",
 };
 
+/** Costs, customer by customer: where they are listed on an instance that sells nothing. */
+export const COSTS_BY_CUSTOMER = `${ADMIN_PATHS.costs}?by=customer`;
+
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
 /** The admin page an address belongs to, or null when it is none. */

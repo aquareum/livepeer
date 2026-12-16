@@ -87,14 +87,14 @@ const starting = (app: boolean): ReadonlyArray<{ what: string; then: string }> =
   { what: "Prices", then: "Customers pay the network's price plus your markup, which you set for each model." },
   // Where customers sign in, whoever has no role is one of them.
   ...(app ? [{ what: "People already here", then: "Anyone without a role becomes a customer, and what is left of their budget becomes credit. To keep someone on your team, invite them on Team first." }] : []),
-  { what: "New pages", then: "Pricing and plans, and Billing, appear under Money." },
+  { what: "New pages", then: "Customers, Pricing and plans, and Billing are added to the sidebar." },
 ];
 
 /** And what stopping does. */
 const STOPPING: ReadonlyArray<{ what: string; then: string }> = [
   { what: "Your money", then: "Everyone here spends it from now on, customers included, up to what they have left." },
   { what: "Sign-up", then: "Nobody new can join without an invitation." },
-  { what: "Plans, prices and Billing", then: "They are put away and nothing is deleted. Money already paid is not refunded." },
+  { what: "Customers, plans and Billing", then: "They leave the sidebar and nothing is deleted. Money already paid is not refunded." },
 ];
 
 /** One setting. `stack` puts wide controls under the words on a narrow screen. */
@@ -204,11 +204,11 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
             <div className="rounded-card border border-hairline bg-card">
               {/* One that already sells can always stop. The sheet asks first, so the switch moves once it is confirmed. */}
               {selling || canCharge ? (
-                <Line label="Charge people for what they run" hint="When this is on, customers pay the prices you set, and you get pages for pricing and billing. When it's off, you pay for everything and people need an invitation to join.">
-                  <Switch checked={selling} disabled={state.kind === "saving"} onCheckedChange={() => setSwitching(true)} aria-label="Charge people for what they run" />
+                <Line label="Charge people through this instance" hint="When this is on, customers pay the prices you set, and you get pages for pricing and billing. When it's off, you pay for everything and people need an invitation to join. Leave it off if you bill people in your own product.">
+                  <Switch checked={selling} disabled={state.kind === "saving"} onCheckedChange={() => setSwitching(true)} aria-label="Charge people through this instance" />
                 </Line>
               ) : (
-                <Line label="Charge people for what they run" hint="Not available yet. It needs a payment provider that can charge customers." />
+                <Line label="Charge people through this instance" hint="Not available yet. It needs a payment provider that can charge customers." />
               )}
             </div>
           </Section>

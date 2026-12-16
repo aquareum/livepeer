@@ -459,9 +459,9 @@ export const setCustomerStatusAction = change("setCustomerStatus", { doing: "Upd
   return customerChange(() => provider.customers.setStatus(id, status === "active" ? "active" : "inactive"));
 });
 
-export const setCustomerLimitAction = change("setCustomerLimit", { doing: "Changing the limit", done: "Limit saved." }, async (id: string, limitUsd: number | null): Promise<CustomerChanged> => {
+export const setCustomerLimitAction = change("setCustomerLimit", { doing: "Saving the amount", done: "Saved." }, async (id: string, limitUsd: number | null): Promise<CustomerChanged> => {
   const { provider } = await operatorApi("adjust_account");
-  if (limitUsd !== null && (!Number.isFinite(limitUsd) || limitUsd <= 0)) return { ok: false, error: "The limit has to be more than nothing." };
+  if (limitUsd !== null && (!Number.isFinite(limitUsd) || limitUsd <= 0)) return { ok: false, error: "The amount has to be more than zero." };
   return customerChange(() => provider.customers.setLimit(id, limitUsd === null ? null : usd(limitUsd)));
 });
 

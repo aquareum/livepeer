@@ -413,7 +413,8 @@ Everything runs against mocks. Nothing here needs a paid job.
 - A customer with no limit: a job run for them is paid from the instance key's budget and counted in their
   usage. Setting a limit gives them an allocation, and a job past it is refused.
 - A label is kept with the job, and usage is summed by it.
-- Customers is served in both modes.
+- A customer's page is served in both modes. The list is in the sidebar on a `merchant` instance, and is the
+  Customer view of Costs on an `owner` one (12.8).
 - The customer operations are refused for a person's key and for a customer's own key.
 - The public API: the refused operations, and `get_instance`.
 - `setup --mode`, the question in a terminal, the preset's answer without one, and the refusal.
@@ -505,7 +506,7 @@ pages in H7, and the parts of H12, H26 and H27 that put Keys and Models and serv
 
 | Group | Every instance | Added on a `merchant` one |
 | --- | --- | --- |
-| Operate | Home, Customers, Jobs, Reports with the app on | Workspaces with the app on |
+| Operate | Home, Jobs, Reports with the app on | Customers, and Workspaces with the app on |
 | Build | API: keys, and how to use one. Playground | |
 | Money | Costs, Funding | Pricing and plans, Billing |
 | Network | Models and services, Compute | |
@@ -552,8 +553,8 @@ are ready to charge.
 1. **Setup asks one plain question, and Enter answers it:**
 
    ```
-   Will you charge people to use this? (y/N)
-   You can change this later in the admin, under Settings.
+   You can change this later in the admin, under Settings. Say no if you bill people in your own product.
+   Will you charge people through this instance? (y/N)
    ```
 
    - *No*, or Enter: selling is off, and sign-up is by invitation unless `--sign-up` says otherwise.
@@ -665,6 +666,15 @@ Slices 1 and 2, on 16 December 2026, with four things worth knowing:
   for what they run", with a switch that opens the sheet.
 - **Settings doesn't offer Start selling where the provider has neither plans nor credit packs** (H34, for the
   button only), so it agrees with setup. One that already sells can still stop.
+
+- **Customers leaves the sidebar where nothing is sold** (decision 254, replacing that part of H11). There a customer
+  is someone the owner's own product runs jobs for, so they are a line of what it costs: Costs has a Customer view
+  once there is one, each opening the customer's page. `/admin/customers` goes there.
+- **The switch is about who collects the money**, not who runs a business. An owner who bills people in their own
+  product leaves it off, or those people would be charged twice. Its label and setup's question say "through this
+  instance".
+- **A customer's limit is "Spending limit" or "Balance"**, by whose money it is. It is one amount and never starts again
+  each month, which an owner billing by subscription will want (Q50).
 
 The sheet says what will happen to the people already here. It doesn't yet ask (H32), set the markup, or pause
 customers on stopping (H33).

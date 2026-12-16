@@ -93,15 +93,15 @@ export interface CostsTableProps {
   /** Most spent first. */
   rows: ReadonlyArray<CostRow>;
   selling: boolean;
-  /** The jobs behind a line, by its id. */
-  jobsOf: (id: string) => string;
+  /** What a line opens, by its id: a customer's own page, or the jobs behind it. */
+  hrefOf: (id: string) => string;
   /** What the table leaves out, if anything. */
   note?: string | undefined;
   Link: CostsLink;
 }
 
 /** Costs by one thing or another, in the same columns each time, so that a switch regroups the same money. */
-export function CostsTable({ by, rows, selling, jobsOf, note, Link }: CostsTableProps) {
+export function CostsTable({ by, rows, selling, hrefOf, note, Link }: CostsTableProps) {
   const { label, header, empty } = VIEWS[by];
   return (
     <>
@@ -112,7 +112,7 @@ export function CostsTable({ by, rows, selling, jobsOf, note, Link }: CostsTable
         empty={empty}
         columns={[
           { key: "name", header, cell: (row) => {
-            const link = <Link href={jobsOf(row.id)} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>;
+            const link = <Link href={hrefOf(row.id)} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>;
             return by === "model" ? <ModelName app={row.id}>{link}</ModelName> : link;
           } },
           { key: "jobs", header: "Jobs", cell: (row) => count(row.jobs), mono: true, align: "right", wide: selling },

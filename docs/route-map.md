@@ -74,7 +74,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Group | Route | View | Served | Data |
 |-------|-------|------|--------|------|
 | Operate | `/admin` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
-| Operate | `/admin/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes | a role | live (accounts) + mock (customers) |
+| Operate | `/admin/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
 | Operate | `/admin/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
 | Operate | `/admin/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
 | Operate | `/admin/reports` | Reports of characters | a role, app and characters on | instance |
