@@ -182,7 +182,7 @@ export interface InstanceConfig {
       allowanceUsd: string;
     };
     /**
-     * Dollars left to spend, under which the admin's Home and Billing say the instance is at risk. Omitted, it is 25.
+     * Dollars left to spend, under which the admin's Home and Funding say it is running low, however long it would last. Omitted, only the time it would last decides.
      */
     lowBalanceUsd?: number;
     /**

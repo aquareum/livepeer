@@ -3,21 +3,47 @@ import type { Grant } from "../provider/types";
 /** Whether the instance can go on paying the network: `at_risk` is little left, and `blocked` is nothing. */
 export type SpendState = "active" | "at_risk" | "blocked";
 
+/** Why little is left: at the recent pace, for a few days like the busiest one, or under the amount its config names. */
+export type SpendRisk = "pace" | "busy_days" | "mark";
+
 export interface SpendStanding {
   /** What has been funded and not spent, in dollars. */
   left_usd: number;
   /** What has been put in altogether, in dollars. */
   funded_usd: number;
   state: SpendState;
+  /** Set while the state is `at_risk`. */
+  risk: SpendRisk | null;
+  /** How long what is left lasts at the recent average. Null when nothing was spent lately, or it isn't known. */
+  days_left: number | null;
 }
 
-/** What is left to spend, under which an instance is said to be at risk unless its config says otherwise. */
-export const LOW_BALANCE_USD = 25;
+export interface SpendPace {
+  /** What the network was paid on each recent day, the quiet ones included. */
+  perDay?: ReadonlyArray<number> | undefined;
+  /** An amount under which the instance is at risk whatever its pace. */
+  lowUsd?: number | undefined;
+}
 
-/** Worked out from the grants until a provider reports a spend state of its own (Q47). */
-export function spendStanding(grants: ReadonlyArray<Pick<Grant, "funded" | "spent">>, lowUsd = LOW_BALANCE_USD): SpendStanding {
+/** Under this many days left at the recent average, there is little left. */
+export const LOW_DAYS = 7;
+/** Spending comes in bursts an average hides, so there must also be enough for this many days like the busiest. */
+export const LOW_BUSY_DAYS = 3;
+
+/** Worked out from the grants and what was spent lately, until a provider reports a spend state of its own (Q47). */
+export function spendStanding(grants: ReadonlyArray<Pick<Grant, "funded" | "spent">>, { perDay = [], lowUsd }: SpendPace = {}): SpendStanding {
   const cents = (amount: number) => Math.max(0, Math.round(amount * 100) / 100);
   const funded = grants.reduce((total, grant) => total + Number(grant.funded.amount), 0);
   const left_usd = cents(grants.reduce((total, grant) => total - Number(grant.spent.amount), funded));
-  return { left_usd, funded_usd: cents(funded), state: left_usd <= 0 ? "blocked" : left_usd < lowUsd ? "at_risk" : "active" };
+  const standing = { left_usd, funded_usd: cents(funded) };
+  if (left_usd <= 0) return { ...standing, state: "blocked", risk: null, days_left: null };
+
+  const spent = perDay.reduce((total, day) => total + day, 0);
+  const days_left = spent > 0 ? left_usd / (spent / perDay.length) : null;
+  const risk: SpendRisk | null =
+    days_left !== null && days_left < LOW_DAYS ? "pace"
+    : left_usd < Math.max(0, ...perDay) * LOW_BUSY_DAYS ? "busy_days"
+    : lowUsd !== undefined && left_usd < lowUsd ? "mark"
+    : null;
+  return { ...standing, state: risk ? "at_risk" : "active", risk, days_left };
 }

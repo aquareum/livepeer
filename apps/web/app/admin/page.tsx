@@ -49,7 +49,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       health={health.data}
       recent={asNew ? [] : jobs.data}
       names={await actorNames(client, actors.data)}
-      standing={asNew ? spendStanding([]) : grants && spendStanding(grants, config.payments?.lowBalanceUsd)}
+      standing={asNew ? spendStanding([]) : grants && spendStanding(grants, { perDay: stats.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd })}
       steps={steps}
       selling={selling}
       links={{

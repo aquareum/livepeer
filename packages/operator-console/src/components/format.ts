@@ -29,6 +29,15 @@ export function span(ms: number): string {
   return minutes % 60 === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+/** How long something will last, in days: "about 4 days", "about 7 weeks". Rounded down, since running out early is the worse surprise. */
+export function lasting(days: number): string {
+  if (days < 1) return "less than a day";
+  if (days >= 365) return "over a year";
+  const [amount, unit] = days < 14 ? [days, "day"] : days < 61 ? [days / 7, "week"] : [days / 30.5, "month"];
+  const whole = Math.floor(amount);
+  return `about ${whole} ${unit}${whole === 1 ? "" : "s"}`;
+}
+
 /** How long something has waited, to the second until it has been a minute: it is read while it counts. */
 export const wait = (ms: number): string => (ms < 60_000 ? `${Math.floor(ms / 1000)} s` : span(ms));
 
