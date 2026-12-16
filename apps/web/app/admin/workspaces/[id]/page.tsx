@@ -5,10 +5,13 @@ import { notFound } from "next/navigation";
 import { ConsoleLink } from "@/components/console";
 import { assignWorkspacePlanAction, setWorkspaceStatusAction, topUpWorkspaceAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
+import { workspaceTitle } from "@/lib/operator/page-titles";
 
-export const metadata: Metadata = { title: "Workspace" };
+type Props = { params: Promise<{ id: string }> };
 
-export default async function WorkspacePage({ params }: { params: Promise<{ id: string }> }) {
+export const generateMetadata = async ({ params }: Props): Promise<Metadata> => ({ title: await workspaceTitle(decodeURIComponent((await params).id)) });
+
+export default async function WorkspacePage({ params }: Props) {
   const id = decodeURIComponent((await params).id);
   const client = await operatorApi();
   const { provider } = client;

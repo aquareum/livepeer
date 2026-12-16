@@ -9,11 +9,14 @@ import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { instance } from "@/lib/instance";
 import { createCustomerKeyAction, revokeCustomerKeyAction, setCustomerLimitAction, setCustomerStatusAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
+import { customerTitle } from "@/lib/operator/page-titles";
 import { operators } from "@/lib/operators";
 
-export const metadata: Metadata = { title: "Customer" };
+type Props = { params: Promise<{ id: string }> };
 
-export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+export const generateMetadata = async ({ params }: Props): Promise<Metadata> => ({ title: await customerTitle(decodeURIComponent((await params).id)) });
+
+export default async function CustomerPage({ params }: Props) {
   const id = decodeURIComponent((await params).id);
   const config = await instance();
   const { provider } = await operatorApi();

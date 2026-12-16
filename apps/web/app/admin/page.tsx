@@ -1,6 +1,7 @@
 import { isSharedAccount, spendStanding, type Grant } from "@livepeer/api-client";
 import { adminOpenToAll } from "@livepeer/config";
 import { HomeView, TeammateHomeView } from "@livepeer/operator-console";
+import type { Metadata } from "next";
 
 import { ConsoleLink } from "@/components/console";
 import { ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
@@ -14,6 +15,9 @@ import { adminViewer } from "@/lib/operator/standing";
 import { teamKeys } from "@/lib/operator/team-keys";
 import { operators } from "@/lib/operators";
 import { previewAvailable } from "@/lib/preview";
+
+// Home is the admin's own page, so the admin's title template, which is for the pages under it, doesn't reach it.
+export const generateMetadata = async (): Promise<Metadata> => ({ title: { absolute: `Home · ${(await instance()).name} admin` } });
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ start?: string | string[] }> }) {
   if (!(await adminViewer()).role) return <TeammateHome />;
