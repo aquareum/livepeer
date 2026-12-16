@@ -126,7 +126,8 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
           </nav>
           <ConsoleAccountMenu {...menu} side="bottom" align="end" />
         </div>
-        <main className="min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:ring-1 md:ring-hairline">
+        {/* `relative`, so the hidden inputs behind switches and file pickers scroll with the page and don't make the document taller. */}
+        <main className="relative min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:ring-1 md:ring-hairline">
           {/* Someone with no role may change nothing, which is what a viewer may. */}
           <OperatorRoleProvider role={role ?? "viewer"}>{children}</OperatorRoleProvider>
         </main>
