@@ -36,7 +36,7 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
   // The keys of the account in use: the reader's own, or a workspace's, which are on no one person's list.
   const own = (!role || current) && keptBy === null ? await (await api()).listApiKeys() : null;
   if (!role) {
-    return { list: { ...actions, everyone: false, customersOwn: false, keys: own?.data.map((key) => ({ ...key, owner: null, own: true })) ?? [], revokeOthers: null, shared: null }, sources: own ? [{ name: "listApiKeys", source: own.source }] : [] };
+    return { list: { ...actions, everyone: false, keys: own?.data.map((key) => ({ ...key, owner: null, own: true })) ?? [], revokeOthers: null, shared: null }, sources: own ? [{ name: "listApiKeys", source: own.source }] : [] };
   }
   const client = await operatorApi();
   const [all, shared] = await Promise.all([client.listPeopleApiKeys(), client.listSharedApiKeys()]);
@@ -49,7 +49,6 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
     list: {
       ...actions,
       everyone: true,
-      customersOwn: team !== null,
       keys: [...(own?.data.map((key) => ({ ...key, owner: account, own: true })) ?? []), ...listed.map(({ user_id: id, ...key }) => ({ ...key, own: !current && id === session.userId, owner: id === session.userId ? null : { name: names.get(id) ?? id, href: `${people}/${encodeURIComponent(id)}` } }))],
       revokeOthers: mayChange ? revokePersonApiKeyAction : null,
       shared: shared.data && {

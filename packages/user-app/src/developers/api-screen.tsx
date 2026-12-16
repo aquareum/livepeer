@@ -32,8 +32,6 @@ export interface KeyList {
   keys: KeyRow[];
   /** The team's, for someone who runs the instance. Each then says whose it is. */
   everyone: boolean;
-  /** Customers make keys of their own here, which aren't on this list. */
-  customersOwn: boolean;
   /** Whose a new key is: the workspace the reader is using, or null for themself. */
   account: KeyOwner | null;
   /** In a workspace, the name of it for a member who may not make its keys. Null for anyone who may. */
@@ -95,7 +93,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const Link = useLink();
   const app = useAppAvailable();
   const { ownerPays } = useMoney();
-  const { everyone, customersOwn, account, keptBy, create, revoke, revokeOthers, shared } = list;
+  const { everyone, account, keptBy, create, revoke, revokeOthers, shared } = list;
   const [keys, setKeys] = useState(list.keys);
   const [sharedKeys, setSharedKeys] = useState(shared?.keys ?? []);
   const mayShare = shared?.change ?? null;
@@ -155,35 +153,25 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const newKey = keptBy === null || mayShare ? <Button variant="primary" size="sm" onClick={() => setCreating(true)}><Plus />New key</Button> : null;
   return (
     <section>
-      <div className="mb-3 flex items-end justify-between gap-4">
-        <div>
-          <h2 className="text-body font-semibold">Keys</h2>
-          <p className="mt-0.5 text-caption text-muted-foreground">
-            {shared
-              ? "What your own code or an agent signs in with."
-              : everyone
-              ? `Your team's. A key acts as the person it belongs to, and spends their ${ownerPays ? "budget" : "credits"}.${customersOwn ? " A customer's keys are on their own page." : ""}`
-              : `A key acts as you: it spends your ${ownerPays ? "budget" : "credits"}${app ? " and sees your library" : ""}.`}
-          </p>
-        </div>
-        {newKey}
-      </div>
       {keys.some((key) => key.own && key.status === "suspended") ? (
         <p role="status" className="mb-4 rounded-md border border-hairline px-4 py-3 text-caption text-subtle-foreground">
           Your account is suspended, so your keys don’t work for now. They work again when it is resumed.
         </p>
       ) : null}
       {shared ? (
-        <div className="mb-6 mt-5">
-          <SharedKeys {...shared} keys={sharedKeys} onChange={(row) => setSharedKeys((current) => current.map((key) => (key.id === row.id ? row : key)))} />
+        <div className="mb-8">
+          <SharedKeys keys={sharedKeys} change={shared.change} newKey={newKey} onChange={(row) => setSharedKeys((current) => current.map((key) => (key.id === row.id ? row : key)))} />
         </div>
       ) : null}
-      {shared ? (
-        <>
-          <h3 className="text-caption font-medium">Personal</h3>
-          <p className="mb-2 mt-0.5 text-caption text-muted-foreground">Each belongs to one of your team, spends their {ownerPays ? "budget" : "credits"}, and stops if they are suspended.{customersOwn ? " A customer’s keys are on their own page." : ""}</p>
-        </>
-      ) : null}
+      <div className="mb-3 flex items-end justify-between gap-4">
+        <div>
+          <h2 className="text-body font-semibold">{shared ? "Personal keys" : "Keys"}</h2>
+          <p className="mt-0.5 text-caption text-muted-foreground">
+            {everyone ? `Each spends its owner’s ${ownerPays ? "budget" : "credits"}.` : `A key acts as you: it spends your ${ownerPays ? "budget" : "credits"}${app ? " and sees your library" : ""}.`}
+          </p>
+        </div>
+        {shared ? null : newKey}
+      </div>
       {keptBy !== null && !everyone ? (
         <EmptyState icon={KeyRound} title="Keys are made by owners and admins" body={`An API key spends ${keptBy}'s credit, so only its owner and admins can make or see them. Ask one of them for a key, or switch to your personal account to make your own.`} />
       ) : keys.length === 0 && shared ? (

@@ -2,7 +2,7 @@
 
 import type { ApiKey } from "@livepeer/api-client/types";
 import { Badge, Button, Card, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { useLink } from "../shell/link";
 
@@ -49,7 +49,7 @@ export function BudgetField({ label, hint, value, onChange }: { label: string; h
 }
 
 /** The instance's own keys: what each has spent, and what can be done with it. */
-export function SharedKeys({ instance, keys, change, onChange }: SharedKeysProps & { onChange: (row: SharedKeyRow) => void }) {
+export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysProps, "instance"> & { onChange: (row: SharedKeyRow) => void; newKey: ReactNode }) {
   const Link = useLink();
   const refs = useOperationRefs();
   const [asked, setAsked] = useState<{ about: SharedKeyRow; what: "revoke" | "add" } | null>(null);
@@ -85,8 +85,13 @@ export function SharedKeys({ instance, keys, change, onChange }: SharedKeysProps
 
   return (
     <div>
-      <h3 className="text-caption font-medium">Shared</h3>
-      <p className="mb-2 mt-0.5 text-caption text-muted-foreground">For an app or a backend. Each belongs to {instance}, not to a person, and has a budget of its own.</p>
+      <div className="mb-3 flex items-end justify-between gap-4">
+        <div>
+          <h2 className="text-body font-semibold">Shared keys</h2>
+          <p className="mt-0.5 text-caption text-muted-foreground">For apps and backends, each with its own budget.</p>
+        </div>
+        {newKey}
+      </div>
       {keys.length === 0 ? (
         <Card className="px-4 py-3 text-caption text-muted-foreground">No shared keys yet.</Card>
       ) : (
