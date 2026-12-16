@@ -103,7 +103,7 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
               >
                 <span className="flex w-full max-w-[28px] flex-col justify-end" style={{ height: `${above}%` }}>
                   {day.margin > 0 ? <span className="w-full rounded-t-[3px] bg-margin" style={{ height: pct(day.margin, up) }} /> : null}
-                  {day.covered > 0 ? <span className={cn("w-full bg-cost/75", day.margin > 0 ? "mt-0.5" : "rounded-t-[3px]")} style={{ height: pct(day.covered, up) }} /> : null}
+                  {day.covered > 0 ? <span className={cn("w-full bg-cost", day.margin > 0 ? "mt-0.5" : "rounded-t-[3px]")} style={{ height: pct(day.covered, up) }} /> : null}
                 </span>
                 <span className="flex w-full max-w-[28px] flex-col" style={{ height: `${100 - above}%` }}>
                   {day.loss > 0 ? <span className={cn("w-full rounded-b-[3px]", lossTone)} style={{ height: pct(day.loss, down) }} /> : null}
@@ -116,7 +116,7 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
       <div className="mt-2 flex items-center justify-between text-[11px] text-subtle-foreground">
         <span>{series[0] ? shortDate(series[0].day) : null}</span>
         <span className="flex items-center gap-3">
-          <Swatch className="bg-cost/75">Network cost</Swatch>
+          <Swatch className="bg-cost">Network cost</Swatch>
           <Swatch className="bg-margin">Margin</Swatch>
           {down > 0 ? <Swatch className={lossTone}>Loss</Swatch> : null}
         </span>
@@ -137,7 +137,7 @@ function SpendBars({ series }: { series: OverviewStats["series"] }) {
           return (
             <Tooltip key={day.day} content={<span className="font-mono text-[11px]">{name} · {usd(day.wholesale_usd)}</span>}>
               <button type="button" aria-label={`${name}: ${usd(day.wholesale_usd)}`} className="flex h-full flex-1 flex-col items-center justify-end rounded-[4px] outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-ring">
-                <span className="w-full max-w-[28px] rounded-t-[3px] bg-cost/75" style={{ height: most > 0 ? `${(day.wholesale_usd / most) * 100}%` : "0%" }} />
+                <span className="w-full max-w-[28px] rounded-t-[3px] bg-cost" style={{ height: most > 0 ? `${(day.wholesale_usd / most) * 100}%` : "0%" }} />
               </button>
             </Tooltip>
           );

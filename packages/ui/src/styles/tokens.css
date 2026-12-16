@@ -63,7 +63,7 @@
   --brand-fill: #40bf86;
 
   /* Colour that says something, for the admin: what money is, what a model makes, and what needs attention soon. */
-  --cost: #338ced;
+  --cost: #66666c;
   --margin: #00a888;
   --makes-video: #9887ef;
   --makes-image: #e24d8b;
@@ -124,7 +124,7 @@ html[data-theme="light"] {
   --brand-fill: #38b47e;
 
   /* Colour that says something, for the admin: what money is, what a model makes, and what needs attention soon. */
-  --cost: #257de0;
+  --cost: #b4b4bb;
   --margin: #00a584;
   --makes-video: #6a4ce2;
   --makes-image: #d63d7c;
