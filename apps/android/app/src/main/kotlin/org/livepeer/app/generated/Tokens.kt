@@ -164,7 +164,7 @@ data class Palette(
             ring = Color(0xFF9E9EA5),
             brand = Color(0xFF1E9960),
             brandFill = Color(0xFF38B47E),
-            cost = Color(0xFFB4B4BB),
+            cost = Color(0xFFD0D0D4),
             margin = Color(0xFF00A584),
             makesVideo = Color(0xFF6A4CE2),
             makesImage = Color(0xFFD63D7C),

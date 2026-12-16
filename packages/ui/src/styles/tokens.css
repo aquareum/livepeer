@@ -122,7 +122,7 @@ html[data-theme="light"] {
   --brand-fill: #38b47e;
 
   /* Colour that says something, for the admin: what money is, what a model makes, and what needs attention soon. */
-  --cost: #b4b4bb;
+  --cost: #d0d0d4;
   --margin: #00a584;
   --makes-video: #6a4ce2;
   --makes-image: #d63d7c;

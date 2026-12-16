@@ -113,7 +113,7 @@ struct Palette: Equatable, Sendable {
         ring: Color(rgba: 0x9E9EA5FF),
         brand: Color(rgba: 0x1E9960FF),
         brandFill: Color(rgba: 0x38B47EFF),
-        cost: Color(rgba: 0xB4B4BBFF),
+        cost: Color(rgba: 0xD0D0D4FF),
         margin: Color(rgba: 0x00A584FF),
         makesVideo: Color(rgba: 0x6A4CE2FF),
         makesImage: Color(rgba: 0xD63D7CFF),

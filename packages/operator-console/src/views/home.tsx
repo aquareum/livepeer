@@ -70,7 +70,9 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
   const down = Math.max(0, ...days.map((day) => day.loss));
   const above = up + down > 0 ? (up / (up + down)) * 100 : 100;
   // A loss is only red once revenue is real; an estimate doesn't get to claim one.
-  const lossTone = estimated ? "hatch bg-foreground/[0.06] text-foreground/50" : "bg-destructive/70";
+  const lossTone = estimated ? "hatch bg-foreground/[0.04] text-foreground/30" : "bg-destructive/70";
+  // Too thin to show stripes, which would come out as crumbs: a plain line in their tone.
+  const thin = (loss: number) => estimated && loss < (up + down) * 0.05;
   const pct = (value: number, of: number) => (of > 0 ? `${(value / of) * 100}%` : "0%");
 
   return (
@@ -102,11 +104,11 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
                 className="group flex h-full flex-1 flex-col items-center rounded-[4px] outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <span className="flex w-full max-w-[28px] flex-col justify-end" style={{ height: `${above}%` }}>
-                  {day.margin > 0 ? <span className="w-full rounded-t-[3px] bg-margin" style={{ height: pct(day.margin, up) }} /> : null}
-                  {day.covered > 0 ? <span className={cn("w-full bg-cost", day.margin > 0 ? "mt-0.5" : "rounded-t-[3px]")} style={{ height: pct(day.covered, up) }} /> : null}
+                  {day.margin > 0 ? <span className="w-full rounded-t-[4px] bg-margin" style={{ height: pct(day.margin, up) }} /> : null}
+                  {day.covered > 0 ? <span className={cn("w-full bg-cost", day.margin > 0 ? "mt-px" : "rounded-t-[4px]")} style={{ height: pct(day.covered, up) }} /> : null}
                 </span>
                 <span className="flex w-full max-w-[28px] flex-col" style={{ height: `${100 - above}%` }}>
-                  {day.loss > 0 ? <span className={cn("w-full rounded-b-[3px]", lossTone)} style={{ height: pct(day.loss, down) }} /> : null}
+                  {day.loss > 0 ? <span className={cn("mt-px min-h-[3px] w-full rounded-b-[4px]", thin(day.loss) ? "bg-foreground/15" : lossTone)} style={{ height: pct(day.loss, down) }} /> : null}
                 </span>
               </button>
             </Tooltip>
@@ -137,7 +139,7 @@ function SpendBars({ series }: { series: OverviewStats["series"] }) {
           return (
             <Tooltip key={day.day} content={<span className="font-mono text-[11px]">{name} · {usd(day.wholesale_usd)}</span>}>
               <button type="button" aria-label={`${name}: ${usd(day.wholesale_usd)}`} className="flex h-full flex-1 flex-col items-center justify-end rounded-[4px] outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-ring">
-                <span className="w-full max-w-[28px] rounded-t-[3px] bg-cost" style={{ height: most > 0 ? `${(day.wholesale_usd / most) * 100}%` : "0%" }} />
+                <span className="w-full max-w-[28px] rounded-t-[4px] bg-cost" style={{ height: most > 0 ? `${(day.wholesale_usd / most) * 100}%` : "0%" }} />
               </button>
             </Tooltip>
           );
