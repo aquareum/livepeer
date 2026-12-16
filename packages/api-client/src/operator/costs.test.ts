@@ -4,6 +4,8 @@ import { createMockProvider, createOperatorClient } from "../index";
 import { costFigures, costsByAccount, costsByApp } from "./costs";
 
 const fees = (usd: string, rows = 1) => ({ fee_eth: "0", fee_usd: usd, row_count: rows });
+/** Each sum in the sample data is rounded to a millionth of a dollar, so the parts of a total can be a few of those out. */
+const PLACES = 4;
 const markup = { default: 1.5, perApp: { "livepeer/chat": 2 } };
 
 describe("what Costs adds up", () => {
@@ -20,7 +22,7 @@ describe("what Costs adds up", () => {
     expect(costFigures(apps, null)).toMatchObject({ spent: 3.75, revenue: null, margin: null });
   });
 
-  it("comes to the same total by model or service as by account", async () => {
+  it("comes to the same total by model as by account", async () => {
     const client = createOperatorClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 } });
     const accounts = [...new Set((await client.listJobs(500)).data.map((job) => job.actor_id))].map((id) => ({ id, name: id }));
     const summary = (await client.getCostSummary(30)).data;
@@ -28,8 +30,8 @@ describe("what Costs adds up", () => {
     const sum = (rows: ReadonlyArray<{ spent: number; revenue: number | null }>, key: "spent" | "revenue") => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
     const whole = costFigures(summary.by_app, markup);
     for (const rows of [costsByApp(summary, markup), byAccount]) {
-      expect(sum(rows, "spent")).toBeCloseTo(whole.spent, 6);
-      expect(sum(rows, "revenue")).toBeCloseTo(whole.revenue ?? 0, 6);
+      expect(sum(rows, "spent")).toBeCloseTo(whole.spent, PLACES);
+      expect(sum(rows, "revenue")).toBeCloseTo(whole.revenue ?? 0, PLACES);
     }
   });
 
@@ -37,7 +39,7 @@ describe("what Costs adds up", () => {
     const pricing = { creditsPerUsd: 100, default: 1.3 };
     const all = createOperatorClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), pricing });
     const whole = costFigures((await all.getCostSummary(30)).data.by_app, markup);
-    expect(costFigures((await all.getSales(30)).data.sold.by_app, markup).spent).toBeCloseTo(whole.spent, 6);
+    expect(costFigures((await all.getSales(30)).data.sold.by_app, markup).spent).toBeCloseTo(whole.spent, PLACES);
 
     const client = createOperatorClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), pricing, customers: async () => ({ except: ["usr_demo_sam", "usr_demo_priya"] }) });
     const { sold, own } = (await client.getSales(30)).data;
@@ -46,29 +48,29 @@ describe("what Costs adds up", () => {
     const costs = (await client.getAccountCosts(ids, 30)).data;
     const theirs = ids.reduce((total, id) => total + costFigures(costs[id]?.by_app ?? {}, null).spent, 0);
     expect(theirs).toBeGreaterThan(0);
-    expect(costFigures(own.by_app, null).spent).toBeCloseTo(theirs, 6);
-    expect(costFigures(sold.by_app, null).spent).toBeCloseTo(whole.spent - theirs, 6);
+    expect(costFigures(own.by_app, null).spent).toBeCloseTo(theirs, PLACES);
+    expect(costFigures(sold.by_app, null).spent).toBeCloseTo(whole.spent - theirs, PLACES);
     expect(sold.jobs_with_cost + own.jobs_with_cost).toBe((await client.getCostSummary(30)).data.jobs_with_cost);
 
     // The team's jobs are a cost like any other, and earn nothing.
     const all30 = (await client.getSales(30)).data.all;
     const figures = costFigures(all30.by_app, markup, sold.by_app);
-    expect(figures.spent).toBeCloseTo(whole.spent, 6);
-    expect(figures.revenue).toBeCloseTo(costFigures(sold.by_app, markup).revenue ?? 0, 6);
-    expect(costsByApp(all30, markup, sold).reduce((total, row) => total + (row.margin ?? 0), 0)).toBeCloseTo(figures.margin ?? 0, 6);
+    expect(figures.spent).toBeCloseTo(whole.spent, PLACES);
+    expect(figures.revenue).toBeCloseTo(costFigures(sold.by_app, markup).revenue ?? 0, PLACES);
+    expect(costsByApp(all30, markup, sold).reduce((total, row) => total + (row.margin ?? 0), 0)).toBeCloseTo(figures.margin ?? 0, PLACES);
 
     // Home's revenue and the people it counts are customers', and its cost is everyone's.
     const [mine, everyone] = [(await client.getOverview()).data, (await all.getOverview()).data];
     const sum = (stats: typeof mine) => stats.series.reduce((total, day) => total + day.revenue_usd, 0);
     expect(sum(mine)).toBeLessThan(sum(everyone));
-    expect(mine.wholesale_usd).toBeCloseTo(everyone.wholesale_usd, 6);
+    expect(mine.wholesale_usd).toBeCloseTo(everyone.wholesale_usd, PLACES);
     expect(mine.active_users).toBeLessThan(everyone.active_users);
   });
 
   it("counts only a backend's own customers where nobody signs in to buy", async () => {
     const client = createOperatorClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 }, customers: async () => ({ only: ["usr_demo_ines"] }) });
     const ines = (await client.getAccountCosts(["usr_demo_ines"], 30)).data.usr_demo_ines;
-    expect(costFigures((await client.getSales(30)).data.sold.by_app, null).spent).toBeCloseTo(costFigures(ines?.by_app ?? {}, null).spent, 6);
+    expect(costFigures((await client.getSales(30)).data.sold.by_app, null).spent).toBeCloseTo(costFigures(ines?.by_app ?? {}, null).spent, PLACES);
   });
 
   it("leaves out an account that ran nothing, and puts the most spent first", () => {

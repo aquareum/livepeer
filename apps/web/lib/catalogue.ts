@@ -22,7 +22,7 @@ const KIND_LABEL = {
 /** Kinds that only open a session: a single request to one is refused, or worse, half started. */
 const SESSION_KINDS: ReadonlySet<CapabilityKind> = new Set(["realtime-session", "stream-support", "realtime-character"]);
 
-/** A model or service on offer, and what the instance does with it. */
+/** A model on offer, and what the instance does with it. */
 export interface CatalogueEntry {
   offering: Offering;
   /** Where the instance presents it: "Chat, Studio", or "Catalogue, API and MCP only". */

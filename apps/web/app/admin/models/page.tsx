@@ -13,11 +13,11 @@ import { capabilityOverrides } from "@/lib/operator/settings";
 import { adminViewer } from "@/lib/operator/standing";
 import { playgroundModels } from "@/lib/playground";
 
-export const metadata: Metadata = { title: "Models and services" };
+export const metadata: Metadata = { title: "Models" };
 
 export default async function ModelsPage() {
   // The list is the same for everyone. Those who run the instance also choose what is on it.
-  if (!(await adminViewer()).role) return <ConsolePage title="Models and services" description="What you can run here."><Catalogue /></ConsolePage>;
+  if (!(await adminViewer()).role) return <ConsolePage title="Models" description="What you can run here."><Catalogue /></ConsolePage>;
   const client = await operatorApi();
   const config = await instance();
   const { rows, source } = await capabilityRows(client);

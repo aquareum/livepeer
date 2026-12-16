@@ -18,7 +18,7 @@ export interface CostFigures {
   margin: number | null;
 }
 
-/** One line of Costs: a model or service, or an account. */
+/** One line of Costs: a model, or an account. */
 export interface CostRow extends CostFigures {
   id: string;
   name: string;
@@ -85,7 +85,7 @@ export function costFigures(apps: Apps, markup: CostsMarkup | null, sold: Apps =
 
 const bySpend = (a: CostRow, b: CostRow) => b.spent - a.spent || b.jobs - a.jobs;
 
-/** Costs by model or service, most spent first. Named by the app, which the page puts into words. */
+/** Costs by model, most spent first. Named by the app, which the page puts into words. */
 export const costsByApp = (summary: CostSummary, markup: CostsMarkup | null, sold: CostSummary = summary): CostRow[] =>
   Object.entries(summary.by_app).map(([app, classes]) => ({ id: app, name: app, ...costFigures({ [app]: classes }, markup, sold.by_app) })).sort(bySpend);
 

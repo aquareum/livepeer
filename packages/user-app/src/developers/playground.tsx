@@ -1,5 +1,6 @@
 "use client";
 
+import { byModelGroup } from "@livepeer/api-client/makes";
 import type { CapabilityRun, Generation, Quote } from "@livepeer/api-client/types";
 import { Button, Card, EmptyState, Segmented, Textarea, VideoPlayer } from "@livepeer/ui";
 import { Blocks, Play } from "lucide-react";
@@ -48,7 +49,7 @@ function parse(text: string): Record<string, unknown> | null {
 }
 
 /**
- * Run any model or service that answers a single request, for real, and copy the code that does the same. The
+ * Run any model that answers a single request, for real, and copy the code that does the same. The
  * network doesn't say what each one takes (engine request R1), so the request is JSON.
  */
 export function Playground({ models, initial, origin, api, run, make, quote, getGeneration, jobs, signInHref }: PlaygroundProps) {
@@ -81,7 +82,7 @@ export function Playground({ models, initial, origin, api, run, make, quote, get
     };
   }, [model, text, asking, quote]);
 
-  if (!model) return <EmptyState icon={Blocks} title="Nothing to run right now" body="No model or service that answers a single request is being offered. Try again later." />;
+  if (!model) return <EmptyState icon={Blocks} title="Nothing to run right now" body="No model that answers a single request is being offered. Try again later." />;
   const request = parse(text);
 
   const answered = quoted?.for === asking ? quoted.quote : null;
@@ -140,9 +141,13 @@ export function Playground({ models, initial, origin, api, run, make, quote, get
     <div className="grid items-start gap-6 lg:grid-cols-2">
       <Card className="flex min-w-0 flex-col gap-4 p-5">
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="playground-model" className="text-caption font-medium">Model or service</label>
+          <label htmlFor="playground-model" className="text-caption font-medium">Model</label>
           <select id="playground-model" value={model.app} onChange={(event) => choose(event.target.value)} className="h-10 w-full rounded-field border border-input bg-transparent px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {models.map(({ app, name }) => <option key={app} value={app}>{name}</option>)}
+            {byModelGroup(models, ({ app }) => app).map(({ group, items }) => (
+              <optgroup key={group} label={group}>
+                {items.map(({ app, name }) => <option key={app} value={app}>{name}</option>)}
+              </optgroup>
+            ))}
           </select>
           <p className="truncate font-mono text-[11px] text-subtle-foreground">{model.app}</p>
         </div>

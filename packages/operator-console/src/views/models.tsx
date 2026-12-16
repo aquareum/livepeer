@@ -1,6 +1,7 @@
 "use client";
 
 import type { CapabilitySetting, DataSource, Offering } from "@livepeer/api-client";
+import { byModelGroup } from "@livepeer/api-client/makes";
 import { Badge, Button, Input, Sheet, Switch } from "@livepeer/ui";
 import { useState, type ComponentType, type ReactNode } from "react";
 
@@ -82,7 +83,7 @@ export function ModelsView({ rows: initial, defaultMarkup, playground, playable,
   };
 
   return (
-    <ConsolePage title="Models and services" description={`Everything the network offers right now. Choose what this instance offers${defaultMarkup === null ? "" : " and what it charges"}.`} sources={sources} actions={kept.saved && prices ? <Button variant="ghost" onClick={() => setResetting(true)}>Reset to deployed config</Button> : null} note="Discovery is live. What you set here is kept by this instance over the config it was deployed with, and is what people are served from; a change applies everywhere within 10 seconds. Allow and block rules come from the deployed config. Routing preferences need the engine to accept a routing constraint.">
+    <ConsolePage title="Models" description={`Everything the network offers right now. Choose what this instance offers${defaultMarkup === null ? "" : " and what it charges"}.`} sources={sources} actions={kept.saved && prices ? <Button variant="ghost" onClick={() => setResetting(true)}>Reset to deployed config</Button> : null} note="Discovery is live. What you set here is kept by this instance over the config it was deployed with, and is what people are served from; a change applies everywhere within 10 seconds. Allow and block rules come from the deployed config. Routing preferences need the engine to accept a routing constraint.">
       {failed ? <p role="alert" className="mb-3 text-[13px] text-destructive">The change to {failed} didn't save.</p> : null}
       {kept.ignored ? (
         <div role="status" className="mb-3 flex items-start gap-3 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]">
@@ -97,59 +98,64 @@ export function ModelsView({ rows: initial, defaultMarkup, playground, playable,
       ) : (
         <div className="overflow-x-auto rounded-card border border-hairline bg-card">
           <table className="w-full border-collapse text-[13px] leading-[18px]">
-            <caption className="sr-only">Models and services</caption>
+            <caption className="sr-only">Models</caption>
             <thead>
               <tr className="border-b border-hairline text-left text-[11px] font-medium uppercase tracking-[0.04em] text-subtle-foreground">
-                <th scope="col" className="h-9 pl-4 pr-3 font-medium">Model or service</th>
+                <th scope="col" className="h-9 pl-4 pr-3 font-medium">Model</th>
                 <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">Runners</th>
                 <th scope="col" className="h-9 px-3 text-right font-medium">{defaultMarkup === null ? "Price" : "Network price"}</th>
                 {defaultMarkup === null ? null : <th scope="col" className="h-9 px-3 text-right font-medium">Markup</th>}
                 <th scope="col" className="h-9 pl-3 pr-4 text-right font-medium">Offered</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-hairline">
-              {rows.map(({ offering, kind, allowed, setting }) => {
-                return (
-                  <tr key={`${offering.app}:${offering.rate_low?.unit ?? ""}:${drawn}`} className="transition-colors duration-150 hover:bg-hover">
-                    <td className="py-2 pl-4 pr-3">
-                      <ModelName app={offering.app}>
-                        <span className="flex flex-wrap items-center gap-1.5 font-medium">
-                          {playable.has(offering.app) ? <Link href={`${playground}?model=${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link> : label(offering.app)}
-                          {offering.modes.includes("persistent") ? <Badge>Session</Badge> : null}
-                          {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
-                        </span>
-                        <span className="block font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind}</span>
-                      </ModelName>
-                    </td>
-                    <td className="hidden px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{offering.ready_count}/{offering.runner_count}</td>
-                    <td className="px-3 text-right font-mono text-[12px] text-muted-foreground">{networkPrice(offering)}</td>
-                    {defaultMarkup === null ? null : <td className="px-3 text-right">
-                      <Input
-                        type="number"
-                        min="1"
-                        step="0.05"
-                        aria-label={`Markup for ${offering.app}`}
-                        placeholder={defaultMarkup.toFixed(2)}
-                        defaultValue={setting.markup ?? ""}
-                        disabled={!prices}
-                        onBlur={(event) => {
-                          const value = event.target.value ? Math.max(1, Number(event.target.value)) : null;
-                          if (value !== setting.markup) void save(offering.app, { markup: value });
-                        }}
-                        className="ml-auto h-8 w-[76px] rounded-full px-3 text-right font-mono text-[12px]"
-                      />
-                    </td>}
-                    <td className="pl-3 pr-4 text-right">
-                      <Switch checked={allowed && setting.enabled} disabled={!allowed || !can("switch_capability")} onCheckedChange={(enabled) => save(offering.app, { enabled })} aria-label={`Offer ${offering.app}`} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+            {byModelGroup(rows, ({ offering }) => offering.app).map(({ group, items }) => (
+              <tbody key={group} className="divide-y divide-hairline border-b border-hairline last:border-b-0">
+                <tr>
+                  <th scope="rowgroup" colSpan={defaultMarkup === null ? 4 : 5} className="px-4 pb-2 pt-4 text-left text-[13px] font-semibold">{group}</th>
+                </tr>
+                {items.map(({ offering, kind, allowed, setting }) => {
+                  return (
+                    <tr key={`${offering.app}:${offering.rate_low?.unit ?? ""}:${drawn}`} className="transition-colors duration-150 hover:bg-hover">
+                      <td className="py-2 pl-4 pr-3">
+                        <ModelName app={offering.app}>
+                          <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                            {playable.has(offering.app) ? <Link href={`${playground}?model=${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link> : label(offering.app)}
+                            {offering.modes.includes("persistent") ? <Badge>Session</Badge> : null}
+                            {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
+                          </span>
+                          <span className="block font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind}</span>
+                        </ModelName>
+                      </td>
+                      <td className="hidden px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{offering.ready_count}/{offering.runner_count}</td>
+                      <td className="px-3 text-right font-mono text-[12px] text-muted-foreground">{networkPrice(offering)}</td>
+                      {defaultMarkup === null ? null : <td className="px-3 text-right">
+                        <Input
+                          type="number"
+                          min="1"
+                          step="0.05"
+                          aria-label={`Markup for ${offering.app}`}
+                          placeholder={defaultMarkup.toFixed(2)}
+                          defaultValue={setting.markup ?? ""}
+                          disabled={!prices}
+                          onBlur={(event) => {
+                            const value = event.target.value ? Math.max(1, Number(event.target.value)) : null;
+                            if (value !== setting.markup) void save(offering.app, { markup: value });
+                          }}
+                          className="ml-auto h-8 w-[76px] rounded-full px-3 text-right font-mono text-[12px]"
+                        />
+                      </td>}
+                      <td className="pl-3 pr-4 text-right">
+                        <Switch checked={allowed && setting.enabled} disabled={!allowed || !can("switch_capability")} onCheckedChange={(enabled) => save(offering.app, { enabled })} aria-label={`Offer ${offering.app}`} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            ))}
           </table>
         </div>
       )}
-      <Sheet open={resetting} onOpenChange={setResetting} title="Reset models and services to the deployed config?" description="Each one goes back to how the instance was deployed with it, within 10 seconds: what you switched off is offered again, and your markups are forgotten. That changes what people can use and what they are charged.">
+      <Sheet open={resetting} onOpenChange={setResetting} title="Reset models to the deployed config?" description="Each one goes back to how the instance was deployed with it, within 10 seconds: what you switched off is offered again, and your markups are forgotten. That changes what people can use and what they are charged.">
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setResetting(false)}>Keep what's set</Button>
           <Button variant="destructive" className="flex-1" onClick={() => void forget()}>Reset</Button>

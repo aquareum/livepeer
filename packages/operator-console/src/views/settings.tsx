@@ -278,7 +278,7 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
       </form>
       </OwnersOnly>
 
-      <Sheet open={resetting} onOpenChange={setResetting} title="Reset settings to the deployed config?" description={`Everything saved on this page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off. Models and services keep their own settings.`}>
+      <Sheet open={resetting} onOpenChange={setResetting} title="Reset settings to the deployed config?" description={`Everything saved on this page is forgotten, and the instance goes back to the config it was deployed with within 10 seconds. That can switch a surface on or off. Models keep their own settings.`}>
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setResetting(false)}>Keep what's saved</Button>
           <Button variant="destructive" className="flex-1" onClick={() => void forget()}>Reset</Button>

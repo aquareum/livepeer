@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 
-/** The address Keys and Models and services are under: the API view in the app, or the admin, where each is a page. */
+/** The address Keys and Models are under: the API view in the app, or the admin, where each is a page. */
 export type ApiViewBase = "/developers" | "/admin";
 
 const ApiViewContext = createContext<ApiViewBase>("/developers");

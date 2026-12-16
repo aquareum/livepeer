@@ -214,7 +214,7 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
           rowKey={(entry) => entry.id}
           empty="They haven't run anything yet."
           columns={[
-            { key: "app", header: "Model or service", cell: (entry) => <ModelName app={entry.app} /> },
+            { key: "app", header: "Model", cell: (entry) => <ModelName app={entry.app} /> },
             { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} /> },
             { key: "cost", header: selling ? "Network cost" : "Cost", cell: (entry) => usd(entry.wholesale.amount, 3), mono: true, align: "right" },
             { key: "when", header: "When", cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right", wide: true },

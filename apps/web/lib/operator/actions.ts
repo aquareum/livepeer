@@ -232,7 +232,7 @@ export const resetInstanceSettingsAction = change("resetInstanceSettings", { doi
 });
 
 /** Puts every capability back as the instance was deployed with it, and answers with the page's rows as they then are. */
-export const resetCapabilitiesAction = change("resetCapabilities", { doing: "Resetting models and services", done: "Models and services reset to the deployed config.", again: () => ({ title: "Reset models and services to the deployed config?", body: "Each one goes back to how the instance was deployed with it, within 10 seconds. That changes what people can use and what they are charged.", confirm: "Reset" }) }, async (): Promise<CapabilityRow[]> => {
+export const resetCapabilitiesAction = change("resetCapabilities", { doing: "Resetting models", done: "Models reset to the deployed config.", again: () => ({ title: "Reset models to the deployed config?", body: "Each one goes back to how the instance was deployed with it, within 10 seconds. That changes what people can use and what they are charged.", confirm: "Reset" }) }, async (): Promise<CapabilityRow[]> => {
   await (await operatorApi("set_pricing")).resetCapabilitySettings();
   revalidatePath("/", "layout");
   // A new client: it reads the config as it is now, where the one that reset still holds what it started with.

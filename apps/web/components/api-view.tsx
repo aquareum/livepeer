@@ -86,7 +86,7 @@ export async function Catalogue() {
   );
 }
 
-/** Run a model or service and copy the code for it. `jobs` is where the reader's jobs are listed. */
+/** Run a model and copy the code for it. `jobs` is where the reader's jobs are listed. */
 export async function ApiPlayground({ model, jobs }: { model: string | string[] | undefined; jobs: { href: string; label: string } }) {
   const [{ surfaces }, session, client] = await Promise.all([instance(), getSession(), api()]);
   const offerings = await client.listOfferings();

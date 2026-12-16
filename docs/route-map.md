@@ -33,7 +33,7 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
 | `/developers/models/[...app]` | Opens the playground on that model | — (ours) | Kept for links to a model. | d |
 | `/developers` | API: your keys, and how to use one in cURL, TypeScript or Python | `/settings/api` | A key that was just made is shown inside a call that is ready to run. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off (`lib/developers.ts`). A guest sees how to use a key, and signs in to make one. It is the front door of an instance with no app. `/developers/keys` and `/developers/examples` are sent here. | d |
-| `/developers/playground`, `?model=` | Playground: run any model or service that answers a single request, then copy the code that does the same | ▸ Playground | The request is JSON, since the network doesn't say what each model takes (engine request R1). The price is shown before a run, and the time and cost after it. | d |
+| `/developers/playground`, `?model=` | Playground: run any model that answers a single request, then copy the code that does the same | ▸ Playground | The request is JSON, since the network doesn't say what each model takes (engine request R1). The price is shown before a run, and the time and cost after it. | d |
 | `/settings/*` | Profile, General, Privacy, Plan and credits, Usage, Chat, Image, Video, Storage | Settings modal | Routes rather than a modal, so they are linkable; same groups. **Privacy** adds the "who can see what" table. Plan and balance come from the provider. Adult content is behind an age confirmation and off by default. | d |
 | (sheet) | Add credits; change plan | dialogs | Packs and plans come from the provider interface. | d |
 | `/settings/memory` | What the agent remembers across conversations: two switches, and the memories this browser keeps, to read, correct, add to and delete | — | A Settings tab only where the instance has the user app (`surfaces.app`), and not found otherwise. The memories are read from the browser, not the instance (`docs/memory.md`). | app |
@@ -68,7 +68,7 @@ Called the operator console until 14 December 2026 (design decision 222), and at
 `operator` role, the `operator_*` operations and the package keep their names.
 
 What is served depends on who pays (`payments.mode`) and whether the app is on; `docs/owner-and-merchant.md`
-has the reasons. Someone with no role reaches Home, Jobs, Costs, Models and services, Keys and API, about themselves, where the people
+has the reasons. Someone with no role reaches Home, Jobs, Costs, Models, Keys and API, about themselves, where the people
 signed in belong to the instance. On a merchant instance with the app, a customer finds nothing under `/admin`.
 
 | Group | Route | View | Served | Data |
@@ -83,9 +83,9 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Build | `/admin/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
 | Money | `/admin/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
 | Money | `/admin/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
-| Money | `/admin/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model or service, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
+| Money | `/admin/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
 | Money | `/admin/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
-| Network | `/admin/models` | Models and services: what is offered, at what markup, where it appears. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
+| Network | `/admin/models` | Models: what is offered and at what markup, grouped by type. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
 | Network | `/admin/compute` | Compute | a role | live (runners) + mock |
 | Instance | `/admin/settings` | Settings, including whether the instance sells | a role | config |
 | Instance | `/admin/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |

@@ -6,11 +6,11 @@ import { ConsolePage, GapNote, ModelName, Stat } from "../components/parts";
 import { LinkSwitch } from "../components/link-switch";
 import { Table } from "../components/table";
 
-/** What each line of Costs is: a model or service, a customer, or someone on the team. */
+/** What each line of Costs is: a model, a customer, or someone on the team. */
 export type CostsBy = "model" | "customer" | "team";
 
 const VIEWS: Record<CostsBy, { label: string; header: string; empty: string }> = {
-  model: { label: "Model or service", header: "Model or service", empty: "Nothing was run in this period." },
+  model: { label: "Model", header: "Model", empty: "Nothing was run in this period." },
   customer: { label: "Customer", header: "Customer", empty: "No customer ran anything in this period." },
   team: { label: "Team", header: "Person or shared key", empty: "Nobody on the team ran anything in this period." },
 };
@@ -55,7 +55,7 @@ export function CostsView({ summary, totals, own, days, by, views, children, Lin
       <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {selling ? (
           <>
-            <Stat label="Revenue" value={usd(revenue)} hint="estimated from markup" about="What customers' delivered jobs earned: the network's price for each job, times that model or service's markup. Failed jobs earn nothing." />
+            <Stat label="Revenue" value={usd(revenue)} hint="estimated from markup" about="What customers' delivered jobs earned: the network's price for each job, times that model's markup. Failed jobs earn nothing." />
             <Stat label="Network cost" value={usd(spent)} hint={onFailed ?? jobs} about="What the network was paid for every job that has ended, your team's included. It is paid when a job starts, so a job that fails still costs money." />
             <Stat label="Margin" value={usd(margin)} hint={revenue > 0 ? `${Math.round((margin / revenue) * 100)}% of revenue` : undefined} tone={margin >= 0 ? "positive" : "negative"} about="Revenue less network cost, your team's included." />
           </>

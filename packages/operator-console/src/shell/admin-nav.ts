@@ -17,7 +17,7 @@ const ENTRIES = {
   billing: { label: "Billing", icon: CreditCard, group: "Money" },
   costs: { label: "Costs", icon: ReceiptText, group: "Money" },
   funding: { label: "Funding", icon: Wallet, group: "Money" },
-  models: { label: "Models and services", icon: Blocks, group: "Network" },
+  models: { label: "Models", icon: Blocks, group: "Network" },
   compute: { label: "Compute", icon: Cpu, group: "Network" },
   settings: { label: "Settings", icon: Settings2, group: "Instance" },
   team: { label: "Team", icon: UsersRound, group: "Instance" },

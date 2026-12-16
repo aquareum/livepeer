@@ -170,7 +170,7 @@ fails when the generated files are out of date.
 
 ## Instance config and presets
 
-What the admin's Settings and Models and services pages change is kept by the instance itself, laid over this
+What the admin's Settings and Models pages change is kept by the instance itself, laid over this
 config; the config is never written by the app, and "Reset to deployed config" on either page goes back to
 it. On a host with no file to mount, give the config itself in `INSTANCE_CONFIG_JSON`.
 

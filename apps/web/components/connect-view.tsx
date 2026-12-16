@@ -8,7 +8,7 @@ import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
 import { origin } from "@/lib/origin";
 
-/** Something to ask an agent for, by the model or service it takes. */
+/** Something to ask an agent for, by the model it takes. */
 const PROMPTS = [
   ["text-to-video", "Make a 5-second clip of a harbour at first light, boats still at anchor."],
   ["text-to-image", "Make three stills of a lighthouse in a storm, then tell me which would work best as an opening shot."],

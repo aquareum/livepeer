@@ -308,7 +308,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
           rowKey={(entry) => entry.id}
           empty="No usage yet."
           columns={[
-            { key: "app", header: "Model or service", cell: (entry) => <ModelName app={entry.app} /> },
+            { key: "app", header: "Model", cell: (entry) => <ModelName app={entry.app} /> },
             { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} /> },
             { key: "cost", header: selling ? "Network cost" : "Cost", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: selling },
             ...(selling ? [{ key: "credits", header: "Credits", cell: (entry: UsageEntry) => count(entry.credits), mono: true, align: "right" as const }] : []),

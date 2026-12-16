@@ -132,7 +132,7 @@ export function Status({ value }: { value: string }) {
 
 export const DoneDot = () => <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-brand" />;
 
-/** A model or service in a list: what it makes, then its name, which the caller may have made a link. */
+/** A model in a list: what it makes, then its name, which the caller may have made a link. */
 export function ModelName({ app, children }: { app: string; children?: ReactNode }) {
   return <span className="flex items-center gap-2.5"><MakesIcon makes={makes(app)} /><span className="min-w-0">{children ?? label(app)}</span></span>;
 }

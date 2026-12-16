@@ -1,6 +1,6 @@
 "use client";
 
-import { makes } from "@livepeer/api-client/makes";
+import { byModelGroup, makes, modelGroup } from "@livepeer/api-client/makes";
 import type { Offering } from "@livepeer/api-client/types";
 import { Badge, Card, EmptyState, Input, MakesIcon } from "@livepeer/ui";
 import { Blocks, Search } from "lucide-react";
@@ -33,47 +33,54 @@ export function ModelsScreen({ entries }: { entries: ModelsEntry[] }) {
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return needle ? entries.filter((entry) => `${entry.offering.app} ${entry.kind} ${entry.placement}`.toLowerCase().includes(needle)) : entries;
+    return needle ? entries.filter((entry) => `${entry.offering.app} ${modelGroup(entry.offering.app)} ${entry.kind} ${entry.placement}`.toLowerCase().includes(needle)) : entries;
   }, [entries, query]);
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-body text-muted-foreground">
-          <span className="font-mono text-foreground">{entries.length}</span> models and services on the network right now, registered by compute operators.
+          <span className="font-mono text-foreground">{entries.length}</span> models on the network right now, registered by compute operators.
         </p>
         <div className="relative w-full sm:w-[260px]">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" aria-hidden />
-          <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search models and services" aria-label="Search models and services" className="rounded-full pl-10" />
+          <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search models" aria-label="Search models" className="rounded-full pl-10" />
         </div>
       </div>
       {shown.length === 0 ? (
-        <EmptyState icon={Blocks} title={entries.length === 0 ? "Nothing discovered yet" : "Nothing matches"} body={entries.length === 0 ? "The engine hasn't reported any models or services. Check the engine connection in the admin." : "Try part of a name, like “video” or “transcode”."} />
+        <EmptyState icon={Blocks} title={entries.length === 0 ? "Nothing discovered yet" : "Nothing matches"} body={entries.length === 0 ? "The engine hasn't reported any models. Check the engine connection in the admin." : "Try part of a name, like “video” or “transcode”."} />
       ) : (
-        <Card className="divide-y divide-hairline">
-          {shown.map(({ offering, placement, kind, price, playable }) => {
-            const line = (
-              <>
-                <MakesIcon makes={makes(offering.app)} className="size-8 rounded-[9px] [&_svg]:size-4" />
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 text-body font-medium">
-                    {offeringLabel(offering.app)}
-                    {offering.modes.includes("persistent") && !playable ? <Badge>Session</Badge> : null}
-                    {offering.stale ? <Badge tone="warn">Stale</Badge> : null}
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind}{app ? ` · ${placement}` : ""}</p>
-                </div>
-                <div className="text-right font-mono text-[11px] text-muted-foreground">
-                  <p>{priceWords(price, money)}</p>
-                  <p className="text-subtle-foreground">{offering.ready_count}/{offering.runner_count} runners ready</p>
-                </div>
-              </>
-            );
-            const key = `${offering.app}:${offering.rate_low?.unit ?? ""}`;
-            const row = "flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3";
-            return playable ? <Link key={key} href={`${base}/playground?model=${offering.app}`} className={`${row} transition-colors hover:bg-hover`}>{line}</Link> : <div key={key} className={row}>{line}</div>;
-          })}
-        </Card>
+        <div className="space-y-6">
+          {byModelGroup(shown, ({ offering }) => offering.app).map(({ group, items }) => (
+            <section key={group}>
+              <h2 className="mb-3 text-body font-semibold">{group}</h2>
+              <Card className="divide-y divide-hairline">
+                {items.map(({ offering, placement, kind, price, playable }) => {
+                  const line = (
+                    <>
+                      <MakesIcon makes={makes(offering.app)} className="size-8 rounded-[9px] [&_svg]:size-4" />
+                      <div className="min-w-0 flex-1">
+                        <p className="flex flex-wrap items-center gap-2 text-body font-medium">
+                          {offeringLabel(offering.app)}
+                          {offering.modes.includes("persistent") && !playable ? <Badge>Session</Badge> : null}
+                          {offering.stale ? <Badge tone="warn">Stale</Badge> : null}
+                        </p>
+                        <p className="mt-0.5 truncate font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind}{app ? ` · ${placement}` : ""}</p>
+                      </div>
+                      <div className="text-right font-mono text-[11px] text-muted-foreground">
+                        <p>{priceWords(price, money)}</p>
+                        <p className="text-subtle-foreground">{offering.ready_count}/{offering.runner_count} runners ready</p>
+                      </div>
+                    </>
+                  );
+                  const key = `${offering.app}:${offering.rate_low?.unit ?? ""}`;
+                  const row = "flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3";
+                  return playable ? <Link key={key} href={`${base}/playground?model=${offering.app}`} className={`${row} transition-colors hover:bg-hover`}>{line}</Link> : <div key={key} className={row}>{line}</div>;
+                })}
+              </Card>
+            </section>
+          ))}
+        </div>
       )}
     </>
   );

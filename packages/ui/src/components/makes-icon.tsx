@@ -10,7 +10,7 @@ const KINDS: Readonly<Record<"video" | "image" | "audio" | "text" | "other", { i
   other: { icon: Box, tone: "bg-foreground/[0.06] text-muted-foreground" },
 };
 
-/** What a model or service gives back, beside its name: a shape to scan a list by, and a colour for the three media. */
+/** What a model gives back, beside its name: a shape to scan a list by, and a colour for the three media. */
 export function MakesIcon({ makes, className }: { makes: keyof typeof KINDS; className?: string }) {
   const { icon: Icon, tone } = KINDS[makes];
   return <span aria-hidden className={cn("inline-flex size-6 shrink-0 items-center justify-center rounded-[7px]", tone, className)}><Icon className="size-3.5" strokeWidth={2} /></span>;

@@ -162,7 +162,7 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
             <thead>
               <tr className="border-b border-hairline text-left text-[11px] font-medium uppercase tracking-[0.04em] text-subtle-foreground">
                 <th scope="col" className="h-9 w-8 pl-3" />
-                <th scope="col" className="h-9 px-3 font-medium">Model or service</th>
+                <th scope="col" className="h-9 px-3 font-medium">Model</th>
                 <th scope="col" className="hidden h-9 px-3 font-medium md:table-cell">Who</th>
                 <th scope="col" className="h-9 px-3 font-medium max-md:text-right">Status</th>
                 <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">Ran</th>

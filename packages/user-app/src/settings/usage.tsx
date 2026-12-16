@@ -95,7 +95,7 @@ export function UsageSettings({ summary, entries, workspace = null, byMember = n
         </>
       ) : null}
 
-      <h2 className="mb-3 text-body font-semibold">By model or service</h2>
+      <h2 className="mb-3 text-body font-semibold">By model</h2>
       <Card className="mb-8 divide-y divide-hairline">
         {summary.by_app.map((row) => (
           <div key={row.app} className="px-4 py-3">

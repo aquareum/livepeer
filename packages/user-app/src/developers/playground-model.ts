@@ -9,7 +9,7 @@ export interface RunPrice {
   per: "run" | "hour";
 }
 
-/** A model or service that answers a single request. */
+/** A model that answers a single request. */
 export interface PlaygroundModel {
   app: string;
   name: string;

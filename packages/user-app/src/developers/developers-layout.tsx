@@ -11,7 +11,7 @@ import { describeService, type DeveloperSurfaces } from "./describe";
 const TABS = [
   { page: "", label: "Keys" },
   { page: "/playground", label: "Playground" },
-  { page: "/models", label: "Models and services" },
+  { page: "/models", label: "Models" },
 ] as const;
 
 export type ApiViewPage = (typeof TABS)[number]["page"];

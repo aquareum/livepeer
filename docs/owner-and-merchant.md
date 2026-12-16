@@ -217,7 +217,7 @@ code we could read.
 | H24 | A product's customers may have users of their own. | An optional `label` on any operation that runs a job: a short string of the caller's choosing, kept with the job, which Usage and Jobs can be filtered and summed by. A platform such as Frameworks can put its customer's id in the customer and that customer's own user in the label. No hierarchy is modelled. |
 | H25 | Someone reselling API access with no site of their own, whose customers sign in to a hosted developer console. | **Retired by the owner on 15 December 2026.** `docs/developer-only-instance.md` built it on 5 December, as an instance with the app off and sign-up open. No such customer could be named; anyone serious about reselling access has a site of their own, which is use case 2 or 4; and PymtHouse, whose business is people who build on this network, offers no hosted portal for it either. Retiring it is what lets the console be for the people who run the instance and no one else. An instance running that way today is not stopped: it carries on as it is, and `doctor` says the arrangement is retired and names the two ways on, turning the app on or closing sign-up. It is refused in a later release, once nobody is warned. Such a reseller can turn the app on, and their customers get Developers beside the studio. |
 | H26 | The developer pages are spread across the sidebar on an instance without the app, and are tabs under one entry with it. | **Decided by the owner on 15 December 2026: one view, called "API", everywhere**, as Venice has it and as the app's Developers section already is. One sidebar entry opens Overview, Keys, Models and services, Playground and Examples as tabs. It is in the admin on every instance, for the people who run it, and on a `merchant` instance with the app it is in the app as well, for customers, where it takes the place of Developers. What is made once or read once goes behind the one entry, and the sidebar keeps what is returned to: Usage, Jobs and Customers. Home stays apart from the view's Overview: Home is the state of the instance, with what is left, spend today, recent jobs and the first-run list, and Overview is how to connect, with the API's and the MCP server's addresses, a first request and the docs. The entry is "API" and not "Developers", which says nothing where everyone is one. The app's view keeps the addresses under `/developers`, and the admin's is under `/admin/api`. Where customers have no app, `/developers` is sent to the admin's. Folding Examples into the Playground, as code for the request being made, is left for later. **Changed the same day by the owner:** connecting an agent has a page of its own, Connect, in the app and under Build in the admin (`docs/agents.md`), and the API page is for code. |
-| H27 | The same things are "Models" to a developer and "Capabilities" to the admin. | **Decided by the owner on 15 December 2026: "Models and services"**, wherever a person reads it: the tab in the API view and the page's title. "Models" alone is wrong for transcoding, live delivery and the media tools, and "capabilities" is the engine's word, which a newcomer does not read as what can be called. It is written with "and", as "Pricing and plans" is. "Model" stays in the pickers in chat and the studio, where every choice is one. "Capability" stays in the API, the config file and the code, and the developer docs say once that the API calls each of these a capability. In the admin the two pages become one on every instance: the tab lists what the instance can run, and those with a role also get the switch, the defaults and the routing on each, as Keys, Jobs and Usage are treated (H12). So there is no Capabilities page. The same tab in a customers' app is the catalogue alone, and has no controls for anyone, staff included. |
+| H27 | The same things are "Models" to a developer and "Capabilities" to the admin. | **Decided by the owner on 15 December 2026: "Models and services"**, wherever a person reads it: the tab in the API view and the page's title. "Models" alone is wrong for transcoding, live delivery and the media tools, and "capabilities" is the engine's word, which a newcomer does not read as what can be called. It is written with "and", as "Pricing and plans" is. "Model" stays in the pickers in chat and the studio, where every choice is one. "Capability" stays in the API, the config file and the code, and the developer docs say once that the API calls each of these a capability. In the admin the two pages become one on every instance: the tab lists what the instance can run, and those with a role also get the switch, the defaults and the routing on each, as Keys, Jobs and Usage are treated (H12). So there is no Capabilities page. The same tab in a customers' app is the catalogue alone, and has no controls for anyone, staff included. **Changed by the owner on 16 December 2026: the name is "Models"**, everywhere a person reads it. It is the word people arrive looking for and the only one that also works for a single item. The list is grouped by type, with transcoding, live delivery and the media tools under Processing, and a sentence about one of those uses its own name (decision 255). |
 | H28 | What is on Home? | The state of the instance: whether it is working, whether there is money left, and what ran lately. It is today's admin Overview without the selling figures. **For those who run the instance:** a getting-started list, engine connected, funded, first key made and first call made, which goes once all four are done; four figures, what is left to spend, spend today, jobs today with how many failed, and people or customers active in seven days; spend for each of the last 14 days; the engine, ready or not, jobs running and waiting, the last cost sync and the version; and the latest jobs. What is left to spend comes first and is the largest, with Billing's state (H8) beside it, because it is the one number that stops everything at zero. Each figure opens the page where it is acted on: Billing, Usage, and Jobs filtered to those that failed. **For a teammate with no role** it is the same page about themselves: what is left of their budget, their spend today and their own latest jobs, with the engine shown only as working or not, and nothing about the instance's balance. How to connect is not here but in the API view's Overview (H26), which "first call made" links to. On a `merchant` instance Home also keeps today's revenue and margin, with the app on or off. |
 
 ## 4. What setup asks
@@ -268,7 +268,7 @@ Choose 1 or 2:
 | Who signs in | The owner and people they invite | With the app, customers to the app and those who run it to the admin; without it, only those who run it |
 | Shells | The admin, and the app if its channel is on | The admin, and the app if its channel is on |
 | The API view | In the admin | In the admin, and in the app for customers |
-| Models and services | One page, with the switches for those who run it | The same in the admin; the catalogue alone in the app |
+| Models | One page, with the switches for those who run it | The same in the admin; the catalogue alone in the app |
 | Set up once | Under Settings: General, Team, Billing, System | The same, and Payments |
 | Instance keys | Yes | Yes |
 
@@ -306,7 +306,7 @@ new ones.
 **The API view.** `DEVELOPER_NAV_ITEMS` in `nav.ts`, which lists the developer pages one by one for an
 instance without the app, gives way to one entry, and the tabs in
 `packages/user-app/src/developers/developers-layout.tsx` are used in the admin on every instance and in the app on a `merchant` one. Usage and Jobs are entries of
-their own beside it. The tab and the page are titled "Models and services". The admin's view is served
+their own beside it. The tab and the page are titled "Models". The admin's view is served
 under `/admin/api` and the app's under `/developers`, which is sent to the admin's where customers have no
 app. In the admin the view is told whether the person may change what is on and how it is routed, and
 those controls call the admin's existing functions for capabilities, which still check the role. In the
@@ -509,25 +509,25 @@ pages in H7, and the parts of H12, H26 and H27 that put Keys and Models and serv
 | Operate | Home, Jobs, Reports with the app on | Customers, and Workspaces with the app on |
 | Build | API: keys, and how to use one. Playground | |
 | Money | Costs, Funding | Pricing and plans, Billing |
-| Network | Models and services, Compute | |
+| Network | Models, Compute | |
 | Instance | Settings, Team, System | |
 
 **API and Playground, 15 December 2026.** The owner asked for the Build pages to be designed again from the
 start. Build is two pages, API and Playground. API has the keys and, under them, how to use one; a new key
-is shown inside a call that is ready to run. Playground runs any model or service that answers a single
+is shown inside a call that is ready to run. Playground runs any model that answers a single
 request, and gives the code for it. The examples are gone, since each opened a live session and the engine
 has none; they can come back when it does. On a merchant instance Build is for the merchant's own work, the
 key their backend calls with and trying a model before offering it, so the list is the team's keys. A
 customer's are on that customer's page. The engine's keys are on System, since nobody calls the instance
 with them. The Mine and Everyone switch is gone from every page: someone who runs the instance sees
 everyone's, with whose each is, and anyone else sees their own. This replaces H12's filter and the tabs in
-H26. The app's API section has the same two pages and Models and services.
+H26. The app's API section has the same two pages and Models.
 
 Funding is the old console's Grants page. "Grant" is the engine's word, and reads as money given to you; the
 page is what you have put in to pay the network. The engine, the operations and the phone apps still say grant.
 
 What each mode hides, who may open the admin, the app being a shell of its own and the Mine or Everyone filter
-are as planned. In a customers' app the API view still has Keys and Models and services as tabs.
+are as planned. In a customers' app the API view still has Keys and Models as tabs.
 
 ## 12. Proposal: selling is something you turn on
 

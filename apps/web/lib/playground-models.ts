@@ -23,7 +23,7 @@ export function runPrice(offering: Pick<Offering, "app" | "rate_low" | "rate_hig
 }
 
 /**
- * How the playground runs a model or service, or null for one that doesn't answer a single request. `known` says
+ * How the playground runs a model, or null for one that doesn't answer a single request. `known` says
  * this instance knows how its runners are asked for a picture or a video. Those go through the generation call,
  * which waits and keeps what was made; the rest are sent the request as it is written.
  */

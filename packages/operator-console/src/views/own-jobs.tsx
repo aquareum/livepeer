@@ -27,7 +27,7 @@ export function OwnJobsTable({ jobs }: { jobs: OwnJob[] }) {
       rowKey={(job) => job.id}
       empty="You haven't run anything yet. Jobs run with your keys appear here."
       columns={[
-        { key: "app", header: "Model or service", cell: (job) => <ModelName app={job.app} /> },
+        { key: "app", header: "Model", cell: (job) => <ModelName app={job.app} /> },
         { key: "state", header: "Status", cell: (job) => <Badge tone={STATE[job.state].tone} className="whitespace-nowrap">{job.state === "succeeded" ? <DoneDot /> : null}{STATE[job.state].name}</Badge> },
         { key: "ran", header: "Ran", cell: (job) => ran(job), mono: true, align: "right", wide: true },
         { key: "cost", header: "Cost", cell: (job) => cost(job), mono: true, align: "right" },

@@ -278,7 +278,7 @@ export function HomeView({ stats, health, recent, names, standing, steps, sellin
           rowKey={(job) => job.id}
           empty="No jobs yet. They appear here as they run."
           columns={[
-            { key: "app", header: "Model or service", cell: (job) => <ModelName app={job.app} /> },
+            { key: "app", header: "Model", cell: (job) => <ModelName app={job.app} /> },
             { key: "user", header: "Who", cell: (job) => (names[job.actor_id] ?? job.actor_id), wide: true },
             { key: "state", header: "Status", cell: (job) => <JobStatus job={job} /> },
             { key: "when", header: "Started", cell: (job) => <When at={job.created_at} />, mono: true, align: "right" },

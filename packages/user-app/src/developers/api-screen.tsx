@@ -87,7 +87,7 @@ export function ApiScreen({ list, signInHref, surfaces, use }: ApiScreenProps) {
         <UseAKey {...use} />
         {use.call ? (
           <p className="mt-3 text-caption text-muted-foreground">
-            Try other models and services in the <Link href={`${base}/playground`} className="text-foreground underline underline-offset-2">Playground</Link>, and copy the code from there.
+            Try other models in the <Link href={`${base}/playground`} className="text-foreground underline underline-offset-2">Playground</Link>, and copy the code from there.
           </p>
         ) : null}
       </section> : null}
