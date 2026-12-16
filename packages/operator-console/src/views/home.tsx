@@ -5,7 +5,7 @@ import type { ComponentType, ReactNode } from "react";
 
 import { ago, count, usd } from "../components/format";
 import { ConsolePage, GapNote, JobStatus, Meter, ModelName, Panel, Queue, Stat, Status } from "../components/parts";
-import { SpendBadge, SpendHint, SpendMeter, spendNeeds } from "../components/spend-state";
+import { SpendBadge, SpendHint, SpendMeter, spendLasts, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { OwnJobsTable } from "./own-jobs";
@@ -181,15 +181,28 @@ function GettingStarted({ steps, Link }: { steps: ReadonlyArray<SetupStep>; Link
   );
 }
 
-/** Where a merchant is told the balance needs attention. The rest of the time it is on Funding, and Home is about what was sold. */
-function LowFunding({ standing, href, Link }: { standing: SpendStanding | null; href: string; Link: LinkType }) {
+/** What a seller has left to pay the network with, beside the page's title: plain until it runs low. At nothing the notice under it says so instead. */
+function LeftToPay({ standing, href, Link }: { standing: SpendStanding; href: string; Link: LinkType }) {
+  if (standing.state === "blocked") return null;
+  const low = standing.state === "at_risk";
+  const lasts = spendLasts(standing);
+  return (
+    <Link href={href} className={cn("group inline-flex min-h-7 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring", low ? "bg-caution/15 font-medium text-caution hover:bg-caution/20" : "-mx-2.5 text-muted-foreground hover:bg-hover hover:text-foreground")}>
+      {low ? <><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-caution" /><span className="sr-only">Running low: </span></> : null}
+      <span className="tabular-nums">{usd(standing.left_usd)} left to pay the network{lasts ? ` · ${lasts}` : null}</span>
+      <ArrowRight aria-hidden className="size-3.5 shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
+    </Link>
+  );
+}
+
+/** Where a seller is told that jobs have stopped for want of funding, or that nobody can say whether they will. */
+function NoFunding({ standing, href, Link }: { standing: SpendStanding | null; href: string; Link: LinkType }) {
   if (!standing) return <GapNote>What is left to pay the network with couldn&rsquo;t be read. <Link href={href} className="underline underline-offset-2">Open Funding</Link> to see why.</GapNote>;
-  const needs = spendNeeds(standing);
-  if (standing.state === "active" || !needs) return null;
+  if (standing.state !== "blocked" || standing.funded_usd === 0) return null;
   return (
     <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]">
-      <SpendBadge state={standing.state} />
-      <p className="min-w-0 flex-1 basis-[240px]">{standing.left_usd > 0 ? <><span className="font-medium">{usd(standing.left_usd)} left to pay the network.</span> </> : null}{needs}</p>
+      <SpendBadge state="blocked" />
+      <p className="min-w-0 flex-1 basis-[240px]">{spendNeeds(standing)}</p>
       <Link href={href} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-3 font-medium text-background transition-opacity hover:opacity-90">Open Funding<ArrowRight aria-hidden className="size-3.5" /></Link>
     </div>
   );
@@ -218,11 +231,11 @@ export function HomeView({ stats, health, recent, names, standing, steps, sellin
   const progress = stats.pending_usd > 0 ? `${usd(stats.pending_usd)} in progress` : undefined;
   const jobsToday = <Figure label="Jobs today" href={stats.jobs_failed_today > 0 ? links.failed : links.jobs} Link={Link} value={count(stats.jobs_today)} hint={<span className={cn(stats.jobs_failed_today > 0 && "text-destructive")}>{count(stats.jobs_failed_today)} failed</span>} />;
   return (
-    <ConsolePage title="Home" sources={sources}>
+    <ConsolePage title="Home" sources={sources} actions={selling && standing ? <LeftToPay standing={standing} href={links.funding} Link={Link} /> : null}>
       {started ? null : <GettingStarted steps={steps} Link={Link} />}
       {selling ? (
         <>
-          <LowFunding standing={standing} href={links.funding} Link={Link} />
+          <NoFunding standing={standing} href={links.funding} Link={Link} />
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <Figure label="Customers active" href={links.people} Link={Link} value={count(stats.active_users)} hint="in the last 7 days" />
             {jobsToday}
