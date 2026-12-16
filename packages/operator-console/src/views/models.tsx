@@ -5,7 +5,7 @@ import { Badge, Button, Input, Sheet, Switch } from "@livepeer/ui";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { label } from "../components/format";
-import { ConsolePage } from "../components/parts";
+import { ConsolePage, ModelName } from "../components/parts";
 import { useOperatorCan } from "../shell/role";
 
 export interface CapabilityRow {
@@ -120,12 +120,14 @@ export function ModelsView({ rows: initial, defaultMarkup, playground, playable,
                 return (
                   <tr key={`${offering.app}:${offering.rate_low?.unit ?? ""}:${drawn}`} className="transition-colors duration-150 hover:bg-hover">
                     <td className="py-2 pl-4 pr-3">
-                      <p className="flex flex-wrap items-center gap-1.5 font-medium">
-                        {playable.has(offering.app) ? <Link href={`${playground}?model=${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link> : label(offering.app)}
-                        {offering.modes.includes("persistent") ? <Badge>Session</Badge> : null}
-                        {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
-                      </p>
-                      <p className="font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind}</p>
+                      <ModelName app={offering.app}>
+                        <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                          {playable.has(offering.app) ? <Link href={`${playground}?model=${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link> : label(offering.app)}
+                          {offering.modes.includes("persistent") ? <Badge>Session</Badge> : null}
+                          {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
+                        </span>
+                        <span className="block font-mono text-[11px] text-subtle-foreground">{offering.app} · {kind}</span>
+                      </ModelName>
                     </td>
                     {placing ? <td className="hidden px-3 lg:table-cell">
                       <div className="flex flex-wrap gap-1" role="group" aria-label={`Surfaces for ${offering.app}`}>

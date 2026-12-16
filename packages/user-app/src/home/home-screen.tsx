@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Composer, type ComposerValue } from "./composer";
 import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "./composer-defaults";
+import { AgentMark } from "../connect/agent-mark";
 import { HomeBackdrop } from "./home-backdrop";
 import { useLink } from "../shell/link";
 
@@ -111,8 +112,10 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
           })}
         </div>
         {connect ? (
-          <p className="mt-6 text-center text-caption text-muted-foreground">
-            Or create from <Link href="/connect" className="text-foreground/85 underline underline-offset-2 transition-colors hover:text-foreground">Claude, Grok Build and other agents</Link>
+          <p className="mt-6 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
+            Or create from
+            <span aria-hidden className="inline-flex items-center gap-1.5 px-0.5">{["Claude", "Grok Build", "ChatGPT"].map((name) => <AgentMark key={name} name={name} className="size-3.5" />)}</span>
+            <Link href="/connect" className="text-foreground/85 underline underline-offset-2 transition-colors hover:text-foreground">Claude, Grok Build and other agents</Link>
           </p>
         ) : null}
       </section>

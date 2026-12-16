@@ -1,7 +1,8 @@
 "use client";
 
+import { makes } from "@livepeer/api-client/makes";
 import type { Offering } from "@livepeer/api-client/types";
-import { Badge, Card, EmptyState, Input } from "@livepeer/ui";
+import { Badge, Card, EmptyState, Input, MakesIcon } from "@livepeer/ui";
 import { Blocks, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -53,6 +54,7 @@ export function ModelsScreen({ entries }: { entries: ModelsEntry[] }) {
           {shown.map(({ offering, placement, kind, price, playable }) => {
             const line = (
               <>
+                <MakesIcon makes={makes(offering.app)} className="size-8 rounded-[9px] [&_svg]:size-4" />
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-body font-medium">
                     {offeringLabel(offering.app)}

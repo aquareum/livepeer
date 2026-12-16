@@ -6,6 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 
 import { CodeBlock } from "../developers/code-block";
+import { AgentMark } from "./agent-mark";
 import { agentSetups, onTheInternet } from "./setups";
 
 export interface ConnectScreenProps {
@@ -29,7 +30,7 @@ export function ConnectScreen({ origin, instanceName, prompts, agents, disconnec
   return (
     <div className="flex flex-col gap-8">
       <section aria-label="Set up">
-        <Segmented label="Your agent" size="sm" options={setups.map(({ id, name }) => ({ value: id, label: name }))} value={chosen} onValueChange={setChosen} className="mb-4 max-w-full overflow-x-auto [scrollbar-width:none]" />
+        <Segmented label="Your agent" size="sm" options={setups.map(({ id, name }) => ({ value: id, label: name, icon: <AgentMark name={name} /> }))} value={chosen} onValueChange={setChosen} className="mb-4 max-w-full overflow-x-auto [scrollbar-width:none]" />
         {setup?.fromTheInternet && !onTheInternet(origin) ? (
           <p role="status" className="mb-4 rounded-md border border-hairline px-4 py-3 text-caption text-muted-foreground">
             {setup.name} connects over the internet, so it can’t reach {origin}. It can once {instanceName} has a public https address.
@@ -92,6 +93,7 @@ function Connected({ agents: initial, disconnect, instanceName }: { agents: Conn
         <Card className="divide-y divide-hairline">
           {agents.map((agent) => (
             <div key={agent.id} className="flex items-center gap-4 px-4 py-3">
+              <AgentMark name={agent.name} className="size-5 shrink-0" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-body font-medium">{agent.name}</p>
                 <p className="text-caption text-muted-foreground">Connected {date(agent.created_at)} · last used {date(agent.last_used_at)}</p>

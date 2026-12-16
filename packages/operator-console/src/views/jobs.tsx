@@ -7,7 +7,7 @@ import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode }
 
 import { count, host, label, span, usd } from "../components/format";
 import { JobFacts, type DetailState } from "../components/job-detail";
-import { ConsolePage, GapNote, JobStatus, wasPaid } from "../components/parts";
+import { ConsolePage, GapNote, JobStatus, ModelName, wasPaid } from "../components/parts";
 import { SearchField } from "../components/search-field";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
@@ -182,9 +182,11 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                         </button>
                       </td>
                       <td className="h-10 px-3 max-md:py-2">
-                        {label(job.app)}
-                        {/* On a phone's width the time sits under the name, so the table never scrolls sideways. */}
-                        <span className="block whitespace-nowrap font-mono text-[11px] text-subtle-foreground md:hidden"><When at={job.created_at} /></span>
+                        <ModelName app={job.app}>
+                          {label(job.app)}
+                          {/* On a phone's width the time sits under the name, so the table never scrolls sideways. */}
+                          <span className="block whitespace-nowrap font-mono text-[11px] text-subtle-foreground md:hidden"><When at={job.created_at} /></span>
+                        </ModelName>
                       </td>
                       <td className="hidden h-10 px-3 md:table-cell">
                         {accounts[job.actor_id] ? <Link href={accounts[job.actor_id] as string} className="underline-offset-2 hover:underline">{names[job.actor_id] ?? job.actor_id}</Link> : (names[job.actor_id] ?? job.actor_id)}

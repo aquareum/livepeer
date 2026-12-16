@@ -2,7 +2,7 @@ import type { CostFigures, CostRow, CostSummary, DataSource } from "@livepeer/ap
 import type { ComponentType, ReactNode } from "react";
 
 import { count, usd } from "../components/format";
-import { ConsolePage, GapNote, Stat } from "../components/parts";
+import { ConsolePage, GapNote, ModelName, Stat } from "../components/parts";
 import { LinkSwitch } from "../components/link-switch";
 import { Table } from "../components/table";
 
@@ -111,7 +111,10 @@ export function CostsTable({ by, rows, selling, jobsOf, note, Link }: CostsTable
         rowKey={(row) => row.id}
         empty={empty}
         columns={[
-          { key: "name", header, cell: (row) => <Link href={jobsOf(row.id)} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link> },
+          { key: "name", header, cell: (row) => {
+            const link = <Link href={jobsOf(row.id)} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>;
+            return by === "model" ? <ModelName app={row.id}>{link}</ModelName> : link;
+          } },
           { key: "jobs", header: "Jobs", cell: (row) => count(row.jobs), mono: true, align: "right", wide: selling },
           ...(selling ? [{ key: "revenue", header: "Revenue", cell: (row: CostRow) => usd(row.revenue), mono: true, align: "right" as const, wide: true }] : []),
           { key: "spent", header: selling ? "Network cost" : "Spent", cell: (row) => usd(row.spent), mono: true, align: "right" },

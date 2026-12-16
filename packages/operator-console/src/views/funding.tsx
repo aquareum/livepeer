@@ -8,7 +8,7 @@ import { useId, useState, type FormEvent } from "react";
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { usd } from "../components/format";
 import { ConsolePage, GapNote, Panel, Stat } from "../components/parts";
-import { SpendHint, spendNeeds } from "../components/spend-state";
+import { SpendHint, SpendMeter, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
@@ -111,7 +111,7 @@ export function FundingView({ grants: initial, standing, unavailable, create, fu
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       {standing ? (
         <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Stat label="Left to spend" value={usd(standing.left_usd)} hint={<SpendHint standing={standing} />} />
+          <Stat label="Left to spend" value={usd(standing.left_usd)} hint={<SpendHint standing={standing} />} meter={<SpendMeter standing={standing} />} />
           <Stat label="Spent" value={usd(total("spent"))} />
           <Stat label="Set aside for people" value={usd(total("allocated"))} about="What has been given out as budgets, spent or not. The rest is free to give." />
         </div>

@@ -2,6 +2,7 @@ import type { SpendStanding, SpendState } from "@livepeer/api-client";
 import { Badge } from "@livepeer/ui";
 
 import { usd } from "./format";
+import { Meter } from "./parts";
 
 /** Only a balance that needs something done about it has a name. Enough left is nothing to announce. */
 const NEEDS: Record<Exclude<SpendState, "active">, { name: string; about: string }> = {
@@ -18,6 +19,12 @@ export function SpendHint({ standing }: { standing: SpendStanding }) {
   return standing.state === "active" ? `of ${usd(standing.funded_usd)} funded` : <SpendBadge state={standing.state} />;
 }
 
+/** What is left of what was put in, coloured by whether it needs attention. */
+export function SpendMeter({ standing }: { standing: SpendStanding }) {
+  if (standing.funded_usd === 0) return null;
+  return <Meter left={standing.left_usd} of={standing.funded_usd} tone={standing.state === "active" ? "good" : standing.state === "at_risk" ? "caution" : "bad"} />;
+}
+
 export function SpendBadge({ state }: { state: Exclude<SpendState, "active"> }) {
-  return <Badge tone="warn" className="whitespace-nowrap">{NEEDS[state].name}</Badge>;
+  return <Badge tone={state === "at_risk" ? "caution" : "warn"} className="whitespace-nowrap">{NEEDS[state].name}</Badge>;
 }

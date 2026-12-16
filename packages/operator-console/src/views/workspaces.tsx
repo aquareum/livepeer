@@ -6,9 +6,9 @@ import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
-import { ago, count, day, label, usd } from "../components/format";
+import { ago, count, day, usd } from "../components/format";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
-import { ConsolePage, GapNote, Panel, Stat, Status } from "../components/parts";
+import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
@@ -221,7 +221,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
           rowKey={(entry) => entry.id}
           empty="Nothing has been made in this workspace yet."
           columns={[
-            { key: "app", header: "Capability", cell: (entry) => label(entry.app) },
+            { key: "app", header: "Capability", cell: (entry) => <ModelName app={entry.app} /> },
             { key: "by", header: "Run by", cell: (entry) => <span className="whitespace-nowrap text-muted-foreground">{ranBy(entry)}</span> },
             { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} />, wide: true },
             { key: "cost", header: "Network cost", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: true },

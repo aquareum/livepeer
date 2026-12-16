@@ -6,9 +6,9 @@ import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
-import { ago, count, day, label, usd } from "../components/format";
+import { ago, count, day, usd } from "../components/format";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
-import { ConsolePage, GapNote, Panel, Stat, Status } from "../components/parts";
+import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { SearchField } from "../components/search-field";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -308,7 +308,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
           rowKey={(entry) => entry.id}
           empty="No usage yet."
           columns={[
-            { key: "app", header: "Model or service", cell: (entry) => label(entry.app) },
+            { key: "app", header: "Model or service", cell: (entry) => <ModelName app={entry.app} /> },
             { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} /> },
             { key: "cost", header: selling ? "Network cost" : "Cost", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: selling },
             ...(selling ? [{ key: "credits", header: "Credits", cell: (entry: UsageEntry) => count(entry.credits), mono: true, align: "right" as const }] : []),

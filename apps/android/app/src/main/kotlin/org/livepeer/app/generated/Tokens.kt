@@ -30,6 +30,12 @@ data class Palette(
     val ring: Color,
     val brand: Color,
     val brandFill: Color,
+    val cost: Color,
+    val margin: Color,
+    val makesVideo: Color,
+    val makesImage: Color,
+    val makesAudio: Color,
+    val caution: Color,
     val auroraTeal: Color,
     val auroraViolet: Color,
     val surfaceLifted: Color,
@@ -68,6 +74,12 @@ data class Palette(
         "ring" -> copy(ring = colour)
         "brand" -> copy(brand = colour)
         "brand-fill" -> copy(brandFill = colour)
+        "cost" -> copy(cost = colour)
+        "margin" -> copy(margin = colour)
+        "makes-video" -> copy(makesVideo = colour)
+        "makes-image" -> copy(makesImage = colour)
+        "makes-audio" -> copy(makesAudio = colour)
+        "caution" -> copy(caution = colour)
         "aurora-teal" -> copy(auroraTeal = colour)
         "aurora-violet" -> copy(auroraViolet = colour)
         "surface-lifted" -> copy(surfaceLifted = colour)
@@ -108,6 +120,12 @@ data class Palette(
             ring = Color(0xFF737373),
             brand = Color(0xFF40BF86),
             brandFill = Color(0xFF40BF86),
+            cost = Color(0xFF338CED),
+            margin = Color(0xFF00A888),
+            makesVideo = Color(0xFF9887EF),
+            makesImage = Color(0xFFE24D8B),
+            makesAudio = Color(0xFFD28E05),
+            caution = Color(0xFFE3AB3B),
             auroraTeal = Color(0xFF44D0C1),
             auroraViolet = Color(0xFF8968F4),
             surfaceLifted = Color(0xFF1F1F1F),
@@ -146,6 +164,12 @@ data class Palette(
             ring = Color(0xFF9E9EA5),
             brand = Color(0xFF1E9960),
             brandFill = Color(0xFF38B47E),
+            cost = Color(0xFF257DE0),
+            margin = Color(0xFF00A584),
+            makesVideo = Color(0xFF6A4CE2),
+            makesImage = Color(0xFFD63D7C),
+            makesAudio = Color(0xFFB87500),
+            caution = Color(0xFF946200),
             auroraTeal = Color(0xFF009B95),
             auroraViolet = Color(0xFF7552DB),
             surfaceLifted = Color(0xFFFFFFFF),

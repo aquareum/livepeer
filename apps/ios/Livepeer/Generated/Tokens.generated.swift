@@ -26,6 +26,12 @@ struct Palette: Equatable, Sendable {
     var ring: Color
     var brand: Color
     var brandFill: Color
+    var cost: Color
+    var margin: Color
+    var makesVideo: Color
+    var makesImage: Color
+    var makesAudio: Color
+    var caution: Color
     var auroraTeal: Color
     var auroraViolet: Color
     var surfaceLifted: Color
@@ -63,6 +69,12 @@ struct Palette: Equatable, Sendable {
         ring: Color(rgba: 0x737373FF),
         brand: Color(rgba: 0x40BF86FF),
         brandFill: Color(rgba: 0x40BF86FF),
+        cost: Color(rgba: 0x338CEDFF),
+        margin: Color(rgba: 0x00A888FF),
+        makesVideo: Color(rgba: 0x9887EFFF),
+        makesImage: Color(rgba: 0xE24D8BFF),
+        makesAudio: Color(rgba: 0xD28E05FF),
+        caution: Color(rgba: 0xE3AB3BFF),
         auroraTeal: Color(rgba: 0x44D0C1FF),
         auroraViolet: Color(rgba: 0x8968F4FF),
         surfaceLifted: Color(rgba: 0x1F1F1FFF),
@@ -101,6 +113,12 @@ struct Palette: Equatable, Sendable {
         ring: Color(rgba: 0x9E9EA5FF),
         brand: Color(rgba: 0x1E9960FF),
         brandFill: Color(rgba: 0x38B47EFF),
+        cost: Color(rgba: 0x257DE0FF),
+        margin: Color(rgba: 0x00A584FF),
+        makesVideo: Color(rgba: 0x6A4CE2FF),
+        makesImage: Color(rgba: 0xD63D7CFF),
+        makesAudio: Color(rgba: 0xB87500FF),
+        caution: Color(rgba: 0x946200FF),
         auroraTeal: Color(rgba: 0x009B95FF),
         auroraViolet: Color(rgba: 0x7552DBFF),
         surfaceLifted: Color(rgba: 0xFFFFFFFF),
@@ -141,6 +159,12 @@ struct Palette: Equatable, Sendable {
         case "ring": ring = colour
         case "brand": brand = colour
         case "brand-fill": brandFill = colour
+        case "cost": cost = colour
+        case "margin": margin = colour
+        case "makes-video": makesVideo = colour
+        case "makes-image": makesImage = colour
+        case "makes-audio": makesAudio = colour
+        case "caution": caution = colour
         case "aurora-teal": auroraTeal = colour
         case "aurora-violet": auroraViolet = colour
         case "surface-lifted": surfaceLifted = colour

@@ -67,4 +67,8 @@ Claude and ChatGPT connect from their own servers. On an address they can't reac
 
 Cursor was renamed Grok Build. Its install links still start with `cursor://`, and its files are still under `.cursor`.
 
+The logos are from [Lobe Icons](https://github.com/lobehub/lobe-icons) 1.107.0 and [Devicon](https://github.com/devicons/devicon), both MIT.
+They are their owners' trademarks and only name the agent. The approval page shows none, since an agent's name is
+its own word.
+
 An agent with no browser, as on a server, sends an API key as a bearer token instead.

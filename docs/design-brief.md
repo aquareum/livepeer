@@ -15,6 +15,11 @@ design follow Benji Taylor's work. Sources: `docs/research/design-references.md`
   "one confident accent": one ink pill per view.
 - **Livepeer green** (`--green-bright #40bf86` dark / `#1e9960` light, `--green-fill`) is non-interactive
   only: live dot, "finished" pulse, positive deltas, selection, caret. Never on a button or link.
+- **Colour has to say something**, and is never on a button, link or plain figure. Beyond green there are four uses:
+  money in charts (`--cost` blue, `--margin` teal), what a model makes (`--makes-video` violet, `--makes-image`
+  pink, `--makes-audio` amber; text and the rest stay grey), what needs attention soon (`--caution` amber, with red
+  kept for what has failed or stopped), and other companies' own marks. A shape or a word always says the same thing.
+  The chart pair and the three media pass the colour-blindness checks in both themes; check again before adding one.
 - **Type**: Inter Variable (`cv11`, `ss01`) for interface text; Geist Mono for code, ids, prices and
   technical labels. Sizes 12/16 caption, 14/20 body, 26/32 page title.
 - **Logo**: the instance's own marks from `logo` in the instance config, drawn by `BrandSymbol` / `BrandWordmark`; with `tint` on (the default) in `currentColor` (black or white). The flagship's are Livepeer's, in `apps/web/public/brand/`. With no logo, the name is set in type.

@@ -3,9 +3,9 @@ import { Badge, cn, Tooltip } from "@livepeer/ui";
 import { ArrowRight, Check } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
-import { ago, count, label, usd } from "../components/format";
-import { ConsolePage, GapNote, JobStatus, Panel, Queue, Stat, Status } from "../components/parts";
-import { SpendBadge, SpendHint, spendNeeds } from "../components/spend-state";
+import { ago, count, usd } from "../components/format";
+import { ConsolePage, GapNote, JobStatus, Meter, ModelName, Panel, Queue, Stat, Status } from "../components/parts";
+import { SpendBadge, SpendHint, SpendMeter, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { OwnJobsTable } from "./own-jobs";
@@ -102,8 +102,8 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
                 className="group flex h-full flex-1 flex-col items-center rounded-[4px] outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <span className="flex w-full max-w-[28px] flex-col justify-end" style={{ height: `${above}%` }}>
-                  {day.margin > 0 ? <span className="w-full rounded-t-[3px] bg-foreground/80" style={{ height: pct(day.margin, up) }} /> : null}
-                  {day.covered > 0 ? <span className={cn("w-full bg-foreground/20", day.margin > 0 ? "" : "rounded-t-[3px]")} style={{ height: pct(day.covered, up) }} /> : null}
+                  {day.margin > 0 ? <span className="w-full rounded-t-[3px] bg-margin" style={{ height: pct(day.margin, up) }} /> : null}
+                  {day.covered > 0 ? <span className={cn("w-full bg-cost/75", day.margin > 0 ? "mt-0.5" : "rounded-t-[3px]")} style={{ height: pct(day.covered, up) }} /> : null}
                 </span>
                 <span className="flex w-full max-w-[28px] flex-col" style={{ height: `${100 - above}%` }}>
                   {day.loss > 0 ? <span className={cn("w-full rounded-b-[3px]", lossTone)} style={{ height: pct(day.loss, down) }} /> : null}
@@ -116,8 +116,8 @@ function Bars({ series, estimated }: { series: OverviewStats["series"]; estimate
       <div className="mt-2 flex items-center justify-between text-[11px] text-subtle-foreground">
         <span>{series[0] ? shortDate(series[0].day) : null}</span>
         <span className="flex items-center gap-3">
-          <Swatch className="bg-foreground/20">Network cost</Swatch>
-          <Swatch className="bg-foreground/80">Margin</Swatch>
+          <Swatch className="bg-cost/75">Network cost</Swatch>
+          <Swatch className="bg-margin">Margin</Swatch>
           {down > 0 ? <Swatch className={lossTone}>Loss</Swatch> : null}
         </span>
         <span>Today</span>
@@ -137,7 +137,7 @@ function SpendBars({ series }: { series: OverviewStats["series"] }) {
           return (
             <Tooltip key={day.day} content={<span className="font-mono text-[11px]">{name} · {usd(day.wholesale_usd)}</span>}>
               <button type="button" aria-label={`${name}: ${usd(day.wholesale_usd)}`} className="flex h-full flex-1 flex-col items-center justify-end rounded-[4px] outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-ring">
-                <span className="w-full max-w-[28px] rounded-t-[3px] bg-foreground/70" style={{ height: most > 0 ? `${(day.wholesale_usd / most) * 100}%` : "0%" }} />
+                <span className="w-full max-w-[28px] rounded-t-[3px] bg-cost/75" style={{ height: most > 0 ? `${(day.wholesale_usd / most) * 100}%` : "0%" }} />
               </button>
             </Tooltip>
           );
@@ -160,7 +160,7 @@ function GettingStarted({ steps, Link }: { steps: ReadonlyArray<SetupStep>; Link
       <ol className="divide-y divide-hairline rounded-card border border-hairline bg-card">
         {steps.map((step) => (
           <li key={step.title} className="flex items-center gap-3 px-4 py-3">
-            <span aria-hidden className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-full border", step.done ? "border-transparent bg-foreground text-background" : "border-input")}>
+            <span aria-hidden className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-full border", step.done ? "border-transparent bg-brand-fill text-background" : "border-input")}>
               {step.done ? <Check className="size-3" strokeWidth={2.5} /> : null}
             </span>
             <div className="min-w-0 flex-1">
@@ -194,7 +194,7 @@ function LowFunding({ standing, href, Link }: { standing: SpendStanding | null; 
 }
 
 /** A figure that opens the page where it is acted on. `wide` fills a row of two that would be left with a gap. */
-function Figure({ label: name, value, hint, href, Link, wide = false }: { label: string; value: string; hint?: ReactNode; href: string; Link: LinkType; wide?: boolean }) {
+function Figure({ label: name, value, hint, meter, href, Link, wide = false }: { label: string; value: string; hint?: ReactNode; meter?: ReactNode; href: string; Link: LinkType; wide?: boolean }) {
   return (
     <Link href={href} className={cn("group flex flex-col rounded-card border border-hairline bg-card px-4 py-3 outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring", wide && "max-lg:col-span-2")}>
       <span className="flex items-center justify-between gap-2 text-[12px] text-subtle-foreground">
@@ -203,6 +203,7 @@ function Figure({ label: name, value, hint, href, Link, wide = false }: { label:
       </span>
       <span className="mt-1 text-[22px] font-semibold leading-7 tabular-nums tracking-[-0.01em]">{value}</span>
       {hint ? <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-subtle-foreground">{hint}</span> : null}
+      {meter ? <span className="mt-auto block pt-2">{meter}</span> : null}
     </Link>
   );
 }
@@ -236,6 +237,7 @@ export function HomeView({ stats, health, recent, names, standing, steps, sellin
           <Figure
             label="Left to spend" href={links.funding} Link={Link}
             value={standing ? usd(standing.left_usd) : "—"}
+            meter={standing ? <SpendMeter standing={standing} /> : null}
             hint={standing ? <><SpendHint standing={standing} />{spendNeeds(standing) ? <span className="whitespace-normal font-sans">{spendNeeds(standing)}</span> : null}</> : "couldn't be read"}
           />
           <Figure label="Spend today" href={links.usage} Link={Link} value={usd(stats.wholesale_usd)} hint={progress ?? "paid to the network"} />
@@ -274,7 +276,7 @@ export function HomeView({ stats, health, recent, names, standing, steps, sellin
           rowKey={(job) => job.id}
           empty="No jobs yet. They appear here as they run."
           columns={[
-            { key: "app", header: "Model or service", cell: (job) => label(job.app) },
+            { key: "app", header: "Model or service", cell: (job) => <ModelName app={job.app} /> },
             { key: "user", header: "Who", cell: (job) => (names[job.actor_id] ?? job.actor_id), wide: true },
             { key: "state", header: "Status", cell: (job) => <JobStatus job={job} /> },
             { key: "when", header: "Started", cell: (job) => <When at={job.created_at} />, mono: true, align: "right" },
@@ -305,7 +307,7 @@ export function TeammateHomeView({ left, granted, spentToday, jobsToday, failedT
   return (
     <ConsolePage title="Home" sources={sources} actions={<Badge tone={working ? "live" : "warn"}>{working ? "Working" : "Not working"}</Badge>}>
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Figure wide label="Left of your budget" href={links.budget} Link={Link} value={usd(left)} hint={`of ${usd(granted)}`} />
+        <Figure wide label="Left of your budget" href={links.budget} Link={Link} value={usd(left)} hint={`of ${usd(granted)}`} meter={Number(granted) > 0 ? <Meter left={Number(left)} of={Number(granted)} tone={Number(left) <= 0 ? "bad" : "good"} /> : null} />
         <Figure label="Your spend today" href={links.usage} Link={Link} value={usd(spentToday)} />
         <Figure label="Your jobs today" href={links.jobs} Link={Link} value={count(jobsToday)} hint={<span className={cn(failedToday > 0 && "text-destructive")}>{count(failedToday)} failed</span>} />
       </div>
