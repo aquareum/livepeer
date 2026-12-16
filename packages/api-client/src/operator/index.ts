@@ -163,11 +163,11 @@ export interface OperatorClient {
   revokePersonInvitation(id: string): Promise<Sourced<boolean>>;
   getCostSummary(days: number): Promise<Sourced<CostSummary>>;
   /**
-   * The same costs told apart: `sold` is what customers ran, and `own` what the instance ran for itself, its team
+   * The same costs (`all`) told apart: `sold` is what customers ran, and `own` what the instance ran for itself, its team
    * and its shared keys, which earns nothing. All of it is `sold` on an instance that says nothing of who its
    * customers are. `unread` is how many accounts couldn't be read, whose costs are then on the wrong side.
    */
-  getSales(days: number): Promise<Sourced<{ sold: CostSummary; own: CostSummary; unread: number }>>;
+  getSales(days: number): Promise<Sourced<{ all: CostSummary; sold: CostSummary; own: CostSummary; unread: number }>>;
   /**
    * The same for each of these accounts, by id, up to `ACCOUNT_COSTS_MAX` of them. The engine doesn't group costs
    * by account, so each is a read of its own (R4). Null for one that couldn't be read.
@@ -322,7 +322,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   const salesIn = async (windows: ReadonlyArray<readonly [start: Date, end: Date]>) => {
     const [all, named] = await Promise.all([Promise.all(windows.map(([start, end]) => costsBetween(start, end))), options.customers?.() ?? null]);
     const source = all[0]?.source ?? "mock";
-    if (!named) return { apart: all.map(({ data }) => tellApart(data, { except: [] }, [])), unread: 0, source, isCustomer: () => true };
+    if (!named) return { apart: all.map(({ data }) => ({ all: data, ...tellApart(data, { except: [] }, []) })), unread: 0, source, isCustomer: () => true };
     const sharedAccounts = ((await sharedKeys?.list()) ?? []).map((key) => key.account_id);
     const customers: Customers = "only" in named ? named : { except: [...new Set([...named.except, ...sharedAccounts])] };
     const ids = ("only" in customers ? customers.only : customers.except).slice(0, ACCOUNT_COSTS_MAX);
@@ -334,7 +334,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     const each = windows.length === 1 ? [whole] : await Promise.all(windows.map(([start, end]) => costsOfAccounts(ran, start, end)));
     const isNamed = new Set(ids);
     return {
-      apart: all.map(({ data }, index) => tellApart(data, customers, (each[index] ?? []).filter((summary) => summary !== null))),
+      apart: all.map(({ data }, index) => ({ all: data, ...tellApart(data, customers, (each[index] ?? []).filter((summary) => summary !== null)) })),
       unread: whole.filter((summary) => summary === null).length,
       source,
       isCustomer: (id: string) => isNamed.has(id) === "only" in customers,
@@ -558,14 +558,14 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       // start and leaves out its end, and goes by when a job was made, so every job is in exactly one day.
       const starts = Array.from({ length: days }, (_, index) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - index)));
       // The engine has no figures per day, so each day is asked for.
-      // What the instance ran for itself earns nothing and is no customer's cost, so it is in none of the money.
+      // What the instance ran for itself is paid for like anything else, and earns nothing.
       const [list, { apart, isCustomer }] = await Promise.all([jobs(200), salesIn(starts.map((start, index) => [start, starts[index + 1] ?? now]))]);
       // Retail revenue isn't known to the engine: it comes from the provider's usage. Until a provider
       // reports it, revenue is delivered work's cost at the instance's default markup.
-      const totals = apart.map(({ sold: data }) => {
+      const totals = apart.map(({ all: data, sold }) => {
         const usd = (cls: keyof CostSummary["by_class"]) => Number(data.by_class[cls]?.fee_usd ?? 0);
         // The network was paid for work nobody could confirm, as it was for work that failed.
-        return { revenue_usd: usd("delivered") * pricing.default, wholesale_usd: usd("delivered") + usd("failed_after_payment") + usd("uncertain"), pending_usd: usd("pending") };
+        return { revenue_usd: Number(sold.by_class.delivered?.fee_usd ?? 0) * pricing.default, wholesale_usd: usd("delivered") + usd("failed_after_payment") + usd("uncertain"), pending_usd: usd("pending") };
       });
       const dayStart = starts.at(-1) as Date;
       const latest = totals.at(-1) as (typeof totals)[number];

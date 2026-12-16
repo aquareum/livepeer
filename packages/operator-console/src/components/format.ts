@@ -1,6 +1,6 @@
 export const usd = (value: number | string | null | undefined, digits = 2): string => {
   const amount = Number(value ?? 0);
-  if (amount !== 0 && Math.abs(amount) < 0.01) return `$${amount.toPrecision(2)}`;
+  if (amount !== 0 && Math.abs(amount) < 0.01) return `${amount < 0 ? "-" : ""}$${Math.abs(amount).toPrecision(2)}`;
   return new Intl.NumberFormat("en", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount);
 };
 

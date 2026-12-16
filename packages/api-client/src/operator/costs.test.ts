@@ -50,10 +50,18 @@ describe("what Costs adds up", () => {
     expect(costFigures(sold.by_app, null).spent).toBeCloseTo(whole.spent - theirs, 6);
     expect(sold.jobs_with_cost + own.jobs_with_cost).toBe((await client.getCostSummary(30)).data.jobs_with_cost);
 
-    // Home's money is customers' too, and so are the people it counts.
+    // The team's jobs are a cost like any other, and earn nothing.
+    const all30 = (await client.getSales(30)).data.all;
+    const figures = costFigures(all30.by_app, markup, sold.by_app);
+    expect(figures.spent).toBeCloseTo(whole.spent, 6);
+    expect(figures.revenue).toBeCloseTo(costFigures(sold.by_app, markup).revenue ?? 0, 6);
+    expect(costsByApp(all30, markup, sold).reduce((total, row) => total + (row.margin ?? 0), 0)).toBeCloseTo(figures.margin ?? 0, 6);
+
+    // Home's revenue and the people it counts are customers', and its cost is everyone's.
     const [mine, everyone] = [(await client.getOverview()).data, (await all.getOverview()).data];
     const sum = (stats: typeof mine) => stats.series.reduce((total, day) => total + day.revenue_usd, 0);
     expect(sum(mine)).toBeLessThan(sum(everyone));
+    expect(mine.wholesale_usd).toBeCloseTo(everyone.wholesale_usd, 6);
     expect(mine.active_users).toBeLessThan(everyone.active_users);
   });
 

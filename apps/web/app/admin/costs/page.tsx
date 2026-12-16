@@ -56,14 +56,14 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
   const offered: CostsBy[] = ["model", ...(!teamOnly || client.provider.features.customers ? ["customer" as const] : []), "team"];
   const by = offered.find((view) => view === asked) ?? "model";
   const [sales, markup] = await Promise.all([client.getSales(DAYS), knowsSales(config, client.provider) ? pricing() : null]);
-  const { sold, own, unread } = sales.data;
+  const { all, sold, own, unread } = sales.data;
   // What the team runs is paid for and sold to nobody, so it has a cost and no revenue.
   const rowsMarkup = by === "team" ? null : markup;
   const teamHref = `${ADMIN_PATHS.costs}?by=team`;
   return (
     <CostsView
-      summary={sold}
-      totals={costFigures(sold.by_app, markup)}
+      summary={all}
+      totals={costFigures(all.by_app, markup, sold.by_app)}
       own={markup ? { spent: costFigures(own.by_app, null).spent, href: teamHref, unread } : null}
       days={DAYS}
       by={by}
@@ -76,7 +76,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
       ]}
     >
       {by === "model" ? (
-        <CostsTable by={by} rows={costsByApp(sold, markup).map((row) => ({ ...row, name: label(row.id) }))} selling={markup !== null} jobsOf={jobsOf} Link={ConsoleLink} />
+        <CostsTable by={by} rows={costsByApp(all, markup, sold).map((row) => ({ ...row, name: label(row.id) }))} selling={markup !== null} jobsOf={jobsOf} Link={ConsoleLink} />
       ) : (
         <Suspense key={by} fallback={<CostsTableLoading by={by} />}>
           <AccountCosts client={client} by={by} team={team} markup={rowsMarkup} />

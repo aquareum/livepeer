@@ -224,10 +224,10 @@ export function HomeView({ stats, health, recent, names, standing, steps, sellin
             <Figure label="Customers active" href={links.people} Link={Link} value={count(stats.active_users)} hint="in the last 7 days" />
             {jobsToday}
             <Stat label="Revenue today" value={usd(stats.revenue_usd)} hint={estimate} about={stats.revenue_estimated ? "Network cost at your default markup, until the payment provider reports what customers were charged." : undefined} />
-            <Figure label="Network cost today" href={links.usage} Link={Link} value={usd(stats.wholesale_usd)} hint={progress ?? "customers' jobs"} />
+            <Figure label="Network cost today" href={links.usage} Link={Link} value={usd(stats.wholesale_usd)} hint={progress} />
             {/* An estimated margin stays neutral: colour would claim a profit or loss the provider hasn’t confirmed. */}
             <div className="max-lg:col-span-2 [&>*]:h-full">
-              <Stat label="Margin today" value={usd(stats.margin_usd)} hint={estimate} tone={stats.revenue_estimated ? undefined : stats.margin_usd >= 0 ? "positive" : "negative"} about="Revenue less what the network was paid for customers' jobs." />
+              <Stat label="Margin today" value={usd(stats.margin_usd)} hint={estimate} tone={stats.revenue_estimated ? undefined : stats.margin_usd >= 0 ? "positive" : "negative"} about="Revenue less what the network was paid, your team's jobs included." />
             </div>
           </div>
         </>

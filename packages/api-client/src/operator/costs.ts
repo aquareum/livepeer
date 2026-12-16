@@ -13,7 +13,7 @@ export interface CostFigures {
   failed: number;
   /** Paid for work that hasn't ended, which is in none of the others. */
   pending: number;
-  /** Delivered work at its markup. Failed work earns nothing. Null where nothing is sold. */
+  /** Delivered work at its markup, where it was a customer's. Failed work earns nothing. Null where nothing is sold. */
   revenue: number | null;
   margin: number | null;
 }
@@ -65,8 +65,11 @@ export function tellApart(whole: CostSummary, customers: Customers, read: Readon
   return "only" in customers ? { sold: named, own: rest } : { sold: rest, own: named };
 }
 
-/** The same sums for a whole instance, one app or one account, so that the views of Costs add up alike. */
-export function costFigures(apps: Apps, markup: CostsMarkup | null): CostFigures {
+/**
+ * The same sums for a whole instance, one app or one account, so that the views of Costs add up alike. Everything
+ * run is a cost. Only what is in `sold` earned anything, which is all of it unless said otherwise.
+ */
+export function costFigures(apps: Apps, markup: CostsMarkup | null, sold: Apps = apps): CostFigures {
   const total = { jobs: 0, spent: 0, failed: 0, pending: 0, revenue: 0 };
   for (const [app, classes] of Object.entries(apps)) {
     const fee = (cls: CostClass) => Number(classes[cls]?.fee_usd ?? 0);
@@ -75,7 +78,7 @@ export function costFigures(apps: Apps, markup: CostsMarkup | null): CostFigures
     total.spent += fee("delivered") + failed;
     total.failed += failed;
     total.pending += fee("pending");
-    total.revenue += fee("delivered") * (markup?.perApp?.[app] ?? markup?.default ?? 0);
+    total.revenue += Number(sold[app]?.delivered?.fee_usd ?? 0) * (markup?.perApp?.[app] ?? markup?.default ?? 0);
   }
   return { ...total, revenue: markup ? total.revenue : null, margin: markup ? total.revenue - total.spent : null };
 }
@@ -83,8 +86,8 @@ export function costFigures(apps: Apps, markup: CostsMarkup | null): CostFigures
 const bySpend = (a: CostRow, b: CostRow) => b.spent - a.spent || b.jobs - a.jobs;
 
 /** Costs by model or service, most spent first. Named by the app, which the page puts into words. */
-export const costsByApp = (summary: CostSummary, markup: CostsMarkup | null): CostRow[] =>
-  Object.entries(summary.by_app).map(([app, classes]) => ({ id: app, name: app, ...costFigures({ [app]: classes }, markup) })).sort(bySpend);
+export const costsByApp = (summary: CostSummary, markup: CostsMarkup | null, sold: CostSummary = summary): CostRow[] =>
+  Object.entries(summary.by_app).map(([app, classes]) => ({ id: app, name: app, ...costFigures({ [app]: classes }, markup, sold.by_app) })).sort(bySpend);
 
 /** Costs by account, most spent first. An account that ran nothing in the period is left out. */
 export const costsByAccount = (accounts: ReadonlyArray<{ id: string; name: string }>, summaries: Readonly<Record<string, CostSummary | null>>, markup: CostsMarkup | null): CostRow[] =>

@@ -19,9 +19,9 @@ type CostsLink = ComponentType<{ href: string; className?: string; children: Rea
 
 export interface CostsViewProps {
   summary: Pick<CostSummary, "jobs_with_cost" | "jobs_pending">;
-  /** The whole instance's, or its customers' where it sells, with the revenue. */
+  /** The whole instance's. Where it sells, revenue is its customers' and the cost is everyone's. */
   totals: CostFigures;
-  /** Where jobs are sold, what the instance ran for itself, which is in none of the figures above. */
+  /** Where jobs are sold, what the instance ran for itself: part of the cost, and none of the revenue. */
   own: { spent: number; href: string; /** Accounts of its own that couldn't be read, so are counted as customers'. */ unread: number } | null;
   days: number;
   by: CostsBy;
@@ -48,7 +48,7 @@ export function CostsView({ summary, totals, own, days, by, views, children, Lin
   return (
     <ConsolePage
       title="Costs"
-      description={selling ? `What customers ran over the last ${days} days, what it earned and what it cost.` : `What everyone ran over the last ${days} days, and what the network was paid for it.`}
+      description={selling ? `What customers earned you over the last ${days} days, and what everything run cost.` : `What everyone ran over the last ${days} days, and what the network was paid for it.`}
       sources={sources}
       {...(selling ? { note: "Network cost is the engine's own record. Revenue is that cost at each one's markup; the engine doesn't know what customers were charged." } : {})}
     >
@@ -56,8 +56,8 @@ export function CostsView({ summary, totals, own, days, by, views, children, Lin
         {selling ? (
           <>
             <Stat label="Revenue" value={usd(revenue)} hint="estimated from markup" about="What customers' delivered jobs earned: the network's price for each job, times that model or service's markup. Failed jobs earn nothing." />
-            <Stat label="Network cost" value={usd(spent)} hint={onFailed ?? jobs} about="What the network was paid for every customer's job that has ended. It is paid when a job starts, so a job that fails still costs money." />
-            <Stat label="Margin" value={usd(margin)} hint={revenue > 0 ? `${Math.round((margin / revenue) * 100)}% of revenue` : undefined} tone={margin >= 0 ? "positive" : "negative"} about="Revenue less network cost." />
+            <Stat label="Network cost" value={usd(spent)} hint={onFailed ?? jobs} about="What the network was paid for every job that has ended, your team's included. It is paid when a job starts, so a job that fails still costs money." />
+            <Stat label="Margin" value={usd(margin)} hint={revenue > 0 ? `${Math.round((margin / revenue) * 100)}% of revenue` : undefined} tone={margin >= 0 ? "positive" : "negative"} about="Revenue less network cost, your team's included." />
           </>
         ) : (
           <>
@@ -69,7 +69,7 @@ export function CostsView({ summary, totals, own, days, by, views, children, Lin
       </div>
       {own && own.spent > 0 && by !== "team" ? (
         <GapNote>
-          Your team and shared keys cost {usd(own.spent)} more, which earns nothing. <Link href={own.href} className="underline underline-offset-2">See it by person</Link>.
+          {usd(own.spent)} of the network cost is your team and shared keys, which earn nothing. <Link href={own.href} className="underline underline-offset-2">See it by person</Link>.
         </GapNote>
       ) : null}
       {own && own.unread > 0 ? <GapNote>Some accounts couldn’t be read ({own.unread}), so these figures may be off.</GapNote> : null}
