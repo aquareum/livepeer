@@ -2,6 +2,7 @@ import { Ajv, type ErrorObject } from "ajv";
 
 import schema from "../schema/instance.schema.json" with { type: "json" };
 import type { InstanceConfig } from "./generated";
+import { modeIssues } from "./mode";
 
 export interface ConfigIssue {
   /** JSON pointer to the offending value, "" for the root. */
@@ -34,5 +35,7 @@ export function validateConfig(input: unknown): InstanceConfig {
   if (!validator(candidate)) {
     throw new ConfigError((validator.errors ?? []).map(toIssue));
   }
+  const issues = modeIssues(candidate);
+  if (issues.length > 0) throw new ConfigError(issues);
   return candidate;
 }

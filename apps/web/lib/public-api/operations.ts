@@ -1,5 +1,6 @@
-import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
+import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
@@ -24,7 +25,7 @@ export interface Account {
 }
 
 /** How a caller proved who they are. */
-export type Via = "guest" | "operator_token" | "browser" | "api_key" | "device" | "operator_device";
+export type Via = "guest" | "operator_token" | "browser" | "api_key" | "agent" | "device" | "operator_device";
 
 /** The instance's device sessions, as the operations use them. */
 export interface DeviceAccess {
@@ -44,6 +45,16 @@ export interface BrowserAccess {
   /** Ends every browser session a person has but the one named. */
   revokeOthers(userId: string, currentId: string | null): Promise<number>;
   /** Ends every browser session a person has. */
+  endAll(userId: string): Promise<number>;
+}
+
+/** The agents people connected by signing in, as the operations use them. */
+export interface AgentAccess {
+  list(userId: string): Promise<ConnectedAgent[]>;
+  revoke(userId: string, id: string): Promise<boolean>;
+  /** Stops a suspended person's agents (`held`), or lets them work again. */
+  hold(userId: string, held: boolean): Promise<void>;
+  /** Disconnects every agent a person has. */
   endAll(userId: string): Promise<number>;
 }
 
@@ -86,6 +97,7 @@ export interface Context {
   /** A browser whose sign-in is too old for an operator's change (`mayChange`). Reads are served as ever. */
   signInStale?: boolean;
   browsers: BrowserAccess;
+  agents: AgentAccess;
   devices: DeviceAccess;
   /** The operator device session making the request, when it comes from the console on a phone. */
   operatorDevice: OperatorDeviceRecord | null;
@@ -523,6 +535,20 @@ export const OPERATIONS: Operation[] = [
       return { deleted: (await context.browsers.revokeOthers(user.id, browserId ?? null)) > 0 };
     },
   },
+  { name: "list_agents", description: "List the agents the person connected by signing in, most recently used first.", method: "GET", path: "/agents", output: ["ConnectedAgent"], mcp: false, input: object({}), run: async (context) => context.agents.list(signedIn(context).user.id) },
+  {
+    name: "disconnect_agent",
+    description: "Disconnect one of the person's agents. It stops on its next request, and has to be connected again.",
+    method: "DELETE",
+    path: "/agents/{id}",
+    output: "Deleted",
+    mcp: false,
+    input: object({ id: text("Agent id, from list_agents") }, ["id"]),
+    run: async (context, input) => {
+      if (!await context.agents.revoke(signedIn(context).user.id, str(input, "id"))) throw new ApiError(404, "Agent not found");
+      return { deleted: true };
+    },
+  },
   {
     name: "create_operator_device_session",
     description: "Native apps: collect a finished operator sign-in with its one-time code and PKCE verifier, and enrol the phone's public key. Answers with an operator device session token, shown once.",
@@ -624,23 +650,8 @@ export const OPERATIONS: Operation[] = [
       ["kind", "app", "prompt"],
     ),
     run: async ({ client }, input) => {
-      const references = Array.isArray(input.references) ? input.references.filter((entry): entry is string => typeof entry === "string" && entry.length > 0) : [];
       try {
-        return (
-          await client.createGeneration({
-            kind: input.kind as "video" | "image" | "audio",
-            app: str(input, "app"),
-            prompt: str(input, "prompt"),
-            aspect: (input.aspect as "16:9" | "9:16" | "1:1" | undefined) ?? "16:9",
-            duration_seconds: typeof input.duration_seconds === "number" ? input.duration_seconds : input.kind === "image" ? null : 5,
-            resolution: input.kind === "video" ? ((input.resolution as "720p" | "1080p" | undefined) ?? "720p") : null,
-            ...(input.negative_prompt ? { negative_prompt: str(input, "negative_prompt") } : {}),
-            ...(input.first_frame ? { first_frame: str(input, "first_frame") } : {}),
-            ...(input.last_frame ? { last_frame: str(input, "last_frame") } : {}),
-            ...(references.length > 0 ? { references } : {}),
-            ...(input.source ? { source: str(input, "source") } : {}),
-          })
-        ).data;
+        return (await client.createGeneration(generationRequestFrom(input.kind as "video" | "image" | "audio", str(input, "app"), input))).data;
       } catch (cause) {
         throw generationError(cause);
       }
@@ -895,12 +906,22 @@ export const OPERATIONS: Operation[] = [
       await context.moderation.forget(user.id);
       await context.forgetBuilderKey(user.id);
       await context.forgetApiKeys(user.id);
+      await context.agents.endAll(user.id);
       await context.forgetInvitation(user.id);
       return { deleted: true };
     },
   },
   { name: "get_privacy", description: "Who can see a job on this instance: the instance operator and the compute operator, for each way of running it.", method: "GET", path: "/privacy", output: "PrivacyDescription", public: true, input: object({}), run: async ({ privacy }) => privacy() },
   { name: "get_balance", description: "The user's credit balance and budget.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
+  {
+    name: "list_jobs",
+    description: "The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100.",
+    method: "GET",
+    path: "/jobs",
+    output: ["OwnJob"],
+    input: object({ limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } }),
+    run: async ({ client }, input) => (await client.listJobs(typeof input.limit === "number" ? input.limit : undefined)).data,
+  },
   { name: "get_usage", description: "What the user has spent, by capability, and recent jobs.", method: "GET", path: "/usage", output: "Usage", input: object({}), run: async ({ client }) => (await client.getUsage()).data },
   {
     name: "open_session",
@@ -970,8 +991,11 @@ export const OPERATIONS: Operation[] = [
         await context.browsers.endAll(str(input, "id"));
         await context.operatorDevices.revokeUser(str(input, "id"), "suspended");
       }
-      // Their API keys stop while they are suspended, and work again once they are resumed.
-      if (ok) await context.holdApiKeys(str(input, "id"), paused);
+      // Their API keys and agents stop while they are suspended, and work again once they are resumed.
+      if (ok) {
+        await context.holdApiKeys(str(input, "id"), paused);
+        await context.agents.hold(str(input, "id"), paused);
+      }
       // What they shared is hidden from everyone else for as long.
       if (ok) await context.holdCharacters(str(input, "id"), paused);
       return { ok };
@@ -1048,10 +1072,10 @@ export const OPERATIONS: Operation[] = [
   { name: "operator_create_grant", description: "Operator: create a grant with initial funding. Refused where the payment provider gives an instance one grant, as Clearinghouse Batteries does.", method: "POST", path: "/operator/grants", input: object({ label: text("Grant name"), amount_usd: { type: "number", exclusiveMinimum: 0 } }, ["label", "amount_usd"]), operator: true, needs: "manage_grants", run: async (context, input) => operator(context).provider.budgets.createGrant({ label: str(input, "label"), amount: { amount: Number(input.amount_usd).toFixed(2), currency: "USD" } }) },
   { name: "operator_list_plans", description: "Operator: the provider's plans and allowances.", method: "GET", path: "/operator/plans", output: ["Plan"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.plans.listPlans() },
   { name: "operator_list_keys", description: "Operator: engine access keys.", method: "GET", path: "/operator/keys", input: object({}), operator: true, run: async (context) => (await operator(context).listAccessKeys()).data },
-  { name: "operator_set_capability", description: "Operator: set a capability's markup or the surfaces it appears in, and whether it is offered. Owners only; a member switches one on or off with operator_set_capability_enabled.", method: "PATCH", path: "/operator/capabilities", input: object({ app: text("Capability name"), enabled: { type: "boolean" }, markup: { type: ["number", "null"] }, surfaces: { type: ["array", "null"], items: { type: "string" } } }, ["app"]), operator: true, needs: "set_pricing", run: async (context, input) => (await operator(context).updateCapabilitySetting(str(input, "app"), { ...(typeof input.enabled === "boolean" ? { enabled: input.enabled } : {}), ...(input.markup === null || typeof input.markup === "number" ? { markup: input.markup } : {}), ...(input.surfaces === null || Array.isArray(input.surfaces) ? { surfaces: input.surfaces === null ? null : input.surfaces.map(String) } : {}) })).data },
+  { name: "operator_set_capability", description: "Operator: set a capability's markup, and whether it is offered. Owners only; a member switches one on or off with operator_set_capability_enabled.", method: "PATCH", path: "/operator/capabilities", input: object({ app: text("Capability name"), enabled: { type: "boolean" }, markup: { type: ["number", "null"] } }, ["app"]), operator: true, needs: "set_pricing", run: async (context, input) => (await operator(context).updateCapabilitySetting(str(input, "app"), { ...(typeof input.enabled === "boolean" ? { enabled: input.enabled } : {}), ...(input.markup === null || typeof input.markup === "number" ? { markup: input.markup } : {}) })).data },
   {
     name: "operator_set_capability_enabled",
-    description: "Operator: switch a capability on or off for this instance. Its markup and the surfaces it appears in are set with operator_set_capability.",
+    description: "Operator: switch a capability on or off for this instance. Its markup is set with operator_set_capability.",
     method: "PATCH",
     path: "/operator/capabilities/enabled",
     input: object({ app: text("Capability name"), enabled: { type: "boolean" } }, ["app", "enabled"]),
@@ -1063,7 +1087,7 @@ export const OPERATIONS: Operation[] = [
       return (await client.updateCapabilitySetting(str(input, "app"), { enabled: input.enabled })).data;
     },
   },
-  { name: "operator_reset_capabilities", description: "Operator: put every capability back as this instance was deployed with it, forgetting what was enabled, disabled, priced or placed since.", method: "DELETE", path: "/operator/capabilities", output: "Deleted", input: object({}), operator: true, needs: "set_pricing", run: async (context) => ({ deleted: (await operator(context).resetCapabilitySettings()).data }) },
+  { name: "operator_reset_capabilities", description: "Operator: put every capability back as this instance was deployed with it, forgetting what was enabled, disabled or priced since.", method: "DELETE", path: "/operator/capabilities", output: "Deleted", input: object({}), operator: true, needs: "set_pricing", run: async (context) => ({ deleted: (await operator(context).resetCapabilitySettings()).data }) },
   { name: "operator_list_compute", description: "Operator: the compute operators that ran this instance's recent jobs, with their runners, failures and median response time.", method: "GET", path: "/operator/compute", output: ["ComputeOperator"], input: object({}), operator: true, mobile: "read", run: async (context) => (await operator(context).listComputeOperators()).data },
   {
     name: "operator_list_capabilities",
@@ -1386,7 +1410,7 @@ function message(input: Record<string, unknown>) {
 }
 
 /**
- * What new accounts start with, in the sentence the web console's Grants page uses, without its "choose another":
+ * What new accounts start with, in the sentence the web console's Funding page uses, without its "choose another":
  * a phone reads this and changes nothing.
  */
 export function describeNewAccounts(start: NewAccounts | null, grants: ReadonlyArray<{ id: string; label: string }>, live: boolean): NewAccountsStart {

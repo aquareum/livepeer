@@ -51,7 +51,7 @@ export function Segmented<T extends string>({
             title={iconOnly ? option.label : undefined}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "relative inline-flex select-none items-center justify-center gap-1.5 rounded-full font-medium transition-colors duration-200 [&_svg]:size-4",
+              "relative inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-colors duration-200 [&_svg]:size-4",
               size === "md" ? "h-9 px-3.5 text-body" : "h-7 px-3 text-caption",
               iconOnly && (size === "md" ? "w-10 px-0" : "w-8 px-0"),
               selected ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground",

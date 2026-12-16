@@ -1,19 +1,23 @@
 "use client";
 
 import type { OperatorTeam } from "@livepeer/api-client";
-import { TeamView } from "@livepeer/operator-console";
+import { TeamView, type PersonInvitationRow, type TeamPerson } from "@livepeer/operator-console";
 
-import { inviteOperatorAction, removeOperatorAction, revokeInvitationAction, setOperatorRoleAction } from "@/lib/operator/actions";
+import { createPersonInvitationAction, inviteOperatorAction, removeOperatorAction, revokeInvitationAction, revokePersonInvitationAction, setOperatorRoleAction } from "@/lib/operator/actions";
+
+import { ConsoleLink } from "./console";
 
 /**
  * The Team page, wired to its actions. Someone who leaves has no console to stay in: they go to the app if
  * the instance has one, to the developer console if that is what it has, or else to sign-in (leaving signed
  * them out), by a full page load so nothing of the console is left on screen.
  */
-export function TeamPanel({ team, me, origin, leftTo }: { team: OperatorTeam; me: string; origin: string; leftTo: string | null }) {
+export function TeamPanel({ team, people, me, origin, leftTo }: { team: OperatorTeam; people: { rows: TeamPerson[]; budgets: Record<string, TeamPerson>; invitations: PersonInvitationRow[]; signUp: "open" | "invite" | "closed" } | null; me: string; origin: string; leftTo: string | null }) {
   return (
     <TeamView
       team={team}
+      {...(people ? { people: { rows: people.rows, budgets: people.budgets, invitations: { invitations: people.invitations, signUp: people.signUp, origin, create: createPersonInvitationAction, revoke: revokePersonInvitationAction } } } : {})}
+      Link={ConsoleLink}
       me={me}
       origin={origin}
       invite={inviteOperatorAction}

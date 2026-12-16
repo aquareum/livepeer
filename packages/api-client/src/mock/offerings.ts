@@ -59,3 +59,10 @@ export const MOCK_OFFERINGS: Offering[] = [
   offering("storyboard/fal-ray-32-t2v", ["persistent"], "fixed", ["178776384147000", "0.3"], ["178776384147000", "0.3"], 21, 21),
   offering("storyboard/fal-wan-22-5b-t2v", ["persistent"], "fixed", ["89388192073500", "0.15"], ["89388192073500", "0.15"], 21, 21),
 ];
+
+/** What the network is paid for one sample job, in dollars. One priced by time runs for twelve seconds. */
+export function sampleCost(app: string): number {
+  const rate = MOCK_OFFERINGS.find((offering) => offering.app === app)?.rate_low;
+  const low = Number(rate?.price_usd ?? 0.01);
+  return rate?.unit === "seconds" ? low * 12 : low;
+}

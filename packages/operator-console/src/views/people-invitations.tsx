@@ -60,9 +60,15 @@ export const joinedOf = (invitation: Pick<PersonInvitation, "used" | "max_uses">
  * makes one, and the list of them. One link admits as many people as it was made for, so one link runs a
  * closed beta. A link is shown once, when it is made.
  *
- * Returned in two parts, because the button sits in the page's header and the list further down.
+ * Returned in parts, because the button sits in the page's header and the list further down, and because Team
+ * asks for a role first, in the same sheet as the form: it takes `list` and `form` and leaves `action` and `panel`.
  */
-export function usePeopleInvitations({ invitations: initial, signUp, origin, create, revoke, Link }: PeopleInvitationsProps): { action: ReactNode; panel: ReactNode } {
+export function usePeopleInvitations({ invitations: initial, signUp, origin, create, revoke, Link }: PeopleInvitationsProps, title = "Invitations"): {
+  action: ReactNode;
+  panel: ReactNode;
+  list: ReactNode;
+  form: { start: () => void; close: () => void; open: boolean; made: boolean; body: ReactNode };
+} {
   const can = useOperatorCan();
   const [invitations, setInvitations] = useState(initial);
   const [draft, setDraft] = useState<{ label: string; uses: string; until: string; made: NewPersonInvitation | null } | null>(null);
@@ -104,10 +110,56 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
 
   const action = can("invite_people") ? <Button size="sm" variant="primary" onClick={open}><UserPlus />Invite people</Button> : null;
 
-  const panel = (
+  const body = draft?.made ? (
+    <div className="flex flex-col gap-3">
+      <p className="break-all rounded-field bg-muted px-3 py-2.5 font-mono text-[12px]">{link}</p>
+      <p className="text-caption text-muted-foreground">
+        {draft.made.max_uses === 1 ? "One person" : `Up to ${count(draft.made.max_uses)} people`} can make an account with it until it runs out on {day(draft.made.expires_at)}.
+      </p>
+      <div className="flex gap-2">
+        <Button
+          className="flex-1"
+          onClick={async () => {
+            await navigator.clipboard.writeText(link);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          }}
+        >
+          {copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy link"}
+        </Button>
+        <Button variant="primary" className="flex-1" onClick={close}>Done</Button>
+      </div>
+    </div>
+  ) : draft ? (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!ready) return;
+        void run(() => create({ label: draft.label, maxUses: uses, expiresAt: endOf(draft.until) }), (result) => setDraft({ ...draft, made: result.made ?? null }), "The link wasn't made.");
+      }}
+    >
+      <Field label="Name" hint="Only you see this.">
+        <Input value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} placeholder="December beta" maxLength={MAX_INVITATION_LABEL} required autoFocus />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="How many people">
+          <Input type="number" inputMode="numeric" min={1} max={MAX_INVITATION_USES} step={1} value={draft.uses} onChange={(event) => setDraft({ ...draft, uses: event.target.value })} required className="font-mono" />
+        </Field>
+        <Field label="Runs out">
+          <Input type="date" min={dateValue(Date.now() + DAY_MS)} max={dateValue(Date.now() + (MAX_INVITATION_DAYS - 1) * DAY_MS)} value={draft.until} onChange={(event) => setDraft({ ...draft, until: event.target.value })} required className="font-mono" />
+        </Field>
+      </div>
+      {signUp === "open" ? <p className="text-caption text-muted-foreground">Sign-up is open, so anyone can already make an account. A link counts once sign-up is by invitation or closed, which is set in Settings.</p> : null}
+      {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
+      <Button type="submit" variant="primary" disabled={busy || !ready}>{busy ? "Making the link…" : "Make link"}</Button>
+    </form>
+  ) : null;
+
+  const list = (
     <>
       {invitations.length > 0 ? (
-        <Panel title="Invitations" description="Links that let new people make an account. A link is shown when it's made and not again, so withdraw one and make another if it goes astray." className="mt-8">
+        <Panel title={title} description="Links that let new people make an account. A link is shown when it's made and not again, so withdraw one and make another if it goes astray." className="mt-8">
           <Table
             caption="Invitations"
             rows={invitations}
@@ -145,64 +197,11 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
         </Panel>
       ) : null}
 
-      <Sheet
-        open={draft !== null}
-        onOpenChange={(next) => !next && close()}
-        title={draft?.made ? "Copy the link now" : "Invite people"}
-        description={draft?.made ? "It's shown once. Send it to the people you're inviting." : "You'll get a link to send. Whoever opens it signs in and gets an ordinary account, with no place on the team."}
-      >
-        {draft?.made ? (
-          <div className="flex flex-col gap-3">
-            <p className="break-all rounded-field bg-muted px-3 py-2.5 font-mono text-[12px]">{link}</p>
-            <p className="text-caption text-muted-foreground">
-              {draft.made.max_uses === 1 ? "One person" : `Up to ${count(draft.made.max_uses)} people`} can make an account with it until it runs out on {day(draft.made.expires_at)}.
-            </p>
-            <div className="flex gap-2">
-              <Button
-                className="flex-1"
-                onClick={async () => {
-                  await navigator.clipboard.writeText(link);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
-                }}
-              >
-                {copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy link"}
-              </Button>
-              <Button variant="primary" className="flex-1" onClick={close}>Done</Button>
-            </div>
-          </div>
-        ) : draft ? (
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!ready) return;
-              void run(() => create({ label: draft.label, maxUses: uses, expiresAt: endOf(draft.until) }), (result) => setDraft({ ...draft, made: result.made ?? null }), "The link wasn't made.");
-            }}
-          >
-            <Field label="Name" hint="Only you see this.">
-              <Input value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} placeholder="December beta" maxLength={MAX_INVITATION_LABEL} required autoFocus />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="How many people">
-                <Input type="number" inputMode="numeric" min={1} max={MAX_INVITATION_USES} step={1} value={draft.uses} onChange={(event) => setDraft({ ...draft, uses: event.target.value })} required className="font-mono" />
-              </Field>
-              <Field label="Runs out">
-                <Input type="date" min={dateValue(Date.now() + DAY_MS)} max={dateValue(Date.now() + (MAX_INVITATION_DAYS - 1) * DAY_MS)} value={draft.until} onChange={(event) => setDraft({ ...draft, until: event.target.value })} required className="font-mono" />
-              </Field>
-            </div>
-            {signUp === "open" ? <p className="text-caption text-muted-foreground">Sign-up is open, so anyone can already make an account. A link counts once sign-up is by invitation or closed, which is set in Settings.</p> : null}
-            {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-            <Button type="submit" variant="primary" disabled={busy || !ready}>{busy ? "Making the link…" : "Make link"}</Button>
-          </form>
-        ) : null}
-      </Sheet>
-
       <Sheet open={showing !== null} onOpenChange={(next) => !next && setShowing(null)} title={showing?.label ?? ""} description={showing ? `${joinedOf(showing)}. Runs out ${day(showing.expires_at)}.` : undefined}>
         <ul className="divide-y divide-hairline rounded-card border border-hairline text-[13px]">
           {(showing?.people ?? []).map((person) => (
             <li key={person.user_id} className="flex items-center justify-between gap-3 px-3 py-2">
-              <Link href={`/operator/users/${encodeURIComponent(person.user_id)}`} className="min-w-0 truncate text-foreground underline underline-offset-2">{person.name ?? person.user_id}</Link>
+              <Link href={`/admin/customers/${encodeURIComponent(person.user_id)}`} className="min-w-0 truncate text-foreground underline underline-offset-2">{person.name ?? person.user_id}</Link>
               <span className="shrink-0 font-mono text-caption text-muted-foreground"><When at={person.joined_at} /></span>
             </li>
           ))}
@@ -231,5 +230,19 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
     </>
   );
 
-  return { action, panel };
+  const panel = (
+    <>
+      {list}
+      <Sheet
+        open={draft !== null}
+        onOpenChange={(next) => !next && close()}
+        title={draft?.made ? "Copy the link now" : "Invite people"}
+        description={draft?.made ? "It's shown once. Send it to the people you're inviting." : "You'll get a link to send. Whoever opens it signs in and gets an ordinary account, with no place on the team."}
+      >
+        {body}
+      </Sheet>
+    </>
+  );
+
+  return { action, panel, list, form: { start: open, close, open: draft !== null, made: Boolean(draft?.made), body } };
 }

@@ -3,31 +3,36 @@ import { API_KEY_PREFIX, type PersonApiKey } from "../api-keys";
 import { createPreferences, memoryPreferenceStore } from "../preferences";
 import { shared, type Owner } from "./shared";
 
-/** A key and the workspace whose credit it spends; null is the personal account. */
+/** A key, whose it is, and the workspace whose credit it spends; null is the personal account. */
 interface StoredKey extends ApiKey {
+  person: string;
   scope: string | null;
 }
 
-const keys: StoredKey[] = [
-  { id: "key_studio_cli", label: "Studio CLI", prefix: "lpi_7Qm2", created_at: "2026-10-02T09:12:00Z", last_used_at: "2026-11-17T18:41:00Z", status: "active", revoked_by: null, created_by: null, scope: null },
-  { id: "key_render_agent", label: "Render agent", prefix: "lpi_c81F", created_at: "2026-10-20T14:30:00Z", last_used_at: "2026-11-16T07:05:00Z", status: "active", revoked_by: null, created_by: null, scope: null },
-  { id: "key_northlight_render", label: "Render queue", prefix: "lpi_Nq4x", created_at: "2026-10-21T10:05:00Z", last_used_at: "2026-11-22T12:54:00Z", status: "active", revoked_by: null, created_by: "Inés Castellanos", scope: "wsp_northlight" },
-];
-let sequence = 0;
+/** One list for the process, so a key made on a page is one the API takes. */
+const keys = shared("account.keys", (): StoredKey[] => [
+  { id: "key_studio_cli", label: "Studio CLI", prefix: "lpi_7Qm2", created_at: "2026-10-02T09:12:00Z", last_used_at: "2026-11-17T18:41:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_adam" },
+  { id: "key_edit_suite", label: "Edit suite", prefix: "lpi_Wd3k", created_at: "2026-11-30T08:20:00Z", last_used_at: "2026-12-14T16:22:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_sam" },
+  { id: "key_newsroom", label: "Newsroom captions", prefix: "lpi_hT9b", created_at: "2026-11-12T11:45:00Z", last_used_at: "2026-12-15T06:10:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_priya" },
+  { id: "key_render_agent", label: "Render agent", prefix: "lpi_c81F", created_at: "2026-10-20T14:30:00Z", last_used_at: "2026-11-16T07:05:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_adam" },
+  { id: "key_northlight_render", label: "Render queue", prefix: "lpi_Nq4x", created_at: "2026-10-21T10:05:00Z", last_used_at: "2026-11-22T12:54:00Z", status: "active", revoked_by: null, created_by: "Inés Castellanos", scope: "wsp_northlight", person: "usr_demo_ines" },
+]);
 /** Full keys issued in this process, so the instance API can accept them. A real store keeps only a hash. */
-const secrets = new Map<string, string>();
+const secrets = shared("account.key-secrets", () => new Map<string, string>());
 
-const listed = ({ scope: _scope, ...key }: StoredKey): ApiKey => ({ ...key });
+const listed = ({ scope: _scope, person: _person, ...key }: StoredKey): ApiKey => ({ ...key });
 
-/** The keys of one account: a workspace's (`scope`), or the personal ones. */
-export function listStoredKeys(scope: string | null = null): ApiKey[] {
-  return keys.filter((key) => key.scope === scope).map(listed);
+const newest = (some: StoredKey[]): StoredKey[] => [...some].sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+/** The keys of one account, newest first: a workspace's (`scope`), or one person's own. */
+export function listStoredKeys(scope: string | null, person: string): ApiKey[] {
+  return newest(keys.filter((key) => key.scope === scope && (scope !== null || key.person === person))).map(listed);
 }
 
-export function createStoredKey(label: string, owner: Owner | null = null): CreatedApiKey {
-  sequence += 1;
+export function createStoredKey(label: string, owner: Owner | null, person: string): CreatedApiKey {
+  const sequence = secrets.size + 1;
   const body = Array.from({ length: 32 }, (_, index) => "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[(index * 17 + sequence * 31 + label.length * 7) % 55]).join("");
-  const key: StoredKey = { id: `key_${Date.now().toString(36)}${sequence}`, label, prefix: `${API_KEY_PREFIX}${body.slice(0, 4)}`, created_at: new Date().toISOString(), last_used_at: null, status: "active", revoked_by: null, created_by: owner?.by ?? null, scope: owner?.scope ?? null };
+  const key: StoredKey = { id: `key_${Date.now().toString(36)}${sequence}`, label, prefix: `${API_KEY_PREFIX}${body.slice(0, 4)}`, created_at: new Date().toISOString(), last_used_at: null, status: "active", revoked_by: null, created_by: owner?.by ?? null, scope: owner?.scope ?? null, person };
   keys.unshift(key);
   secrets.set(`${API_KEY_PREFIX}${body}`, key.id);
   return { ...listed(key), secret: `${API_KEY_PREFIX}${body}` };
@@ -39,19 +44,16 @@ export function verifyStoredKey(secret: string): VerifiedApiKey | null {
   return key && key.status === "active" ? { ...listed(key), workspace_id: key.scope, user_id: null } : null;
 }
 
-export function revokeStoredKey(id: string, scope: string | null = null): ApiKey | null {
-  const key = keys.find((entry) => entry.id === id && entry.scope === scope);
+export function revokeStoredKey(id: string, scope: string | null, person: string): ApiKey | null {
+  const key = keys.find((entry) => entry.id === id && entry.scope === scope && (scope !== null || entry.person === person));
   if (!key) return null;
   if (key.status !== "revoked") Object.assign(key, { status: "revoked", revoked_by: "owner" });
   return listed(key);
 }
 
-/** Whose the mock's personal keys are, to an operator: the sample person's. A workspace's key is nobody's own. */
-const SAMPLE_PERSON = "usr_demo_adam";
-
 /** The personal keys as the operator's console lists them, newest first. */
 export function listPeopleStoredKeys(): PersonApiKey[] {
-  return keys.filter((key) => key.scope === null).map((key) => ({ ...listed(key), user_id: SAMPLE_PERSON }));
+  return newest(keys.filter((key) => key.scope === null)).map((key) => ({ ...listed(key), user_id: key.person }));
 }
 
 /** An operator revokes someone's personal key. */
@@ -59,7 +61,7 @@ export function revokePersonStoredKey(id: string): PersonApiKey | null {
   const key = keys.find((entry) => entry.id === id && entry.scope === null);
   if (!key) return null;
   if (key.status !== "revoked") Object.assign(key, { status: "revoked", revoked_by: "operator" });
-  return { ...listed(key), user_id: SAMPLE_PERSON };
+  return { ...listed(key), user_id: key.person };
 }
 
 /**
@@ -75,7 +77,9 @@ const SAMPLE_RESPONSES: Array<[RegExp, unknown]> = [
   [/transcode|ffmpeg/, { output: { url: "https://media.example.test/out/8f2c.mp4", width: 1280, height: 720, codec: "h264" } }],
 ];
 
-export function runStoredCapability(app: string, request: unknown): CapabilityRun {
+/** `price` says what a run that took so many seconds is charged, so that a sample costs what it said it would. */
+export function runStoredCapability(app: string, request: unknown, price: (seconds: number) => number): CapabilityRun {
+  const elapsed_ms = 640 + (app.length % 7) * 90;
   const sample = SAMPLE_RESPONSES.find(([pattern]) => pattern.test(app))?.[1] ?? { output: { url: "https://media.example.test/out/3a91.bin" } };
-  return { app, request, response: sample, status: 200, elapsed_ms: 640 + (app.length % 7) * 90, credits_charged: /video/.test(app) ? 55 : 2, credits_final: true };
+  return { app, request, response: sample, status: 200, elapsed_ms, credits_charged: price(elapsed_ms / 1000), credits_final: true };
 }

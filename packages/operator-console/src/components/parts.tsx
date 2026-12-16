@@ -1,9 +1,10 @@
 import { LONG_WAIT_S, wasCancelled, type DataSource, type EngineHealth, type EngineJob } from "@livepeer/api-client";
-import { Badge, cn, Tooltip } from "@livepeer/ui";
+import { makes } from "@livepeer/api-client/makes";
+import { Badge, cn, MakesIcon, Tooltip } from "@livepeer/ui";
 import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
-import { count, wait } from "./format";
+import { count, label, wait } from "./format";
 import { Waited } from "./when";
 
 /** A console page: dense header, optional actions, content. */
@@ -62,7 +63,7 @@ export function ConsolePage({ title, description, actions, sources, note, childr
 }
 
 /** A headline figure. `about` is a sentence or two on what the figure counts, shown from an info mark beside the label. */
-export function Stat({ label, value, hint, tone, about }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "positive" | "negative" | undefined; about?: string | undefined }) {
+export function Stat({ label, value, hint, meter, tone, about }: { label: string; value: ReactNode; hint?: ReactNode; meter?: ReactNode; tone?: "positive" | "negative" | undefined; about?: string | undefined }) {
   return (
     <div className="rounded-card border border-hairline bg-card px-4 py-3">
       <p className="flex items-center gap-1 text-[12px] text-subtle-foreground">
@@ -77,6 +78,7 @@ export function Stat({ label, value, hint, tone, about }: { label: string; value
       </p>
       <p className={cn("mt-1 text-[22px] font-semibold leading-7 tabular-nums tracking-[-0.01em]", tone === "positive" && "text-brand", tone === "negative" && "text-destructive")}>{value}</p>
       {hint ? <p className="mt-0.5 font-mono text-[11px] text-subtle-foreground">{hint}</p> : null}
+      {meter ? <div className="mt-2">{meter}</div> : null}
     </div>
   );
 }
@@ -96,7 +98,7 @@ export function Panel({ title, description, actions, children, className }: { ti
   );
 }
 
-const STATUS_TONE: Record<string, "neutral" | "live" | "warn"> = {
+const STATUS_TONE: Record<string, "neutral" | "live" | "caution" | "warn"> = {
   succeeded: "neutral",
   delivered: "neutral",
   active: "live",
@@ -107,7 +109,7 @@ const STATUS_TONE: Record<string, "neutral" | "live" | "warn"> = {
   allowed: "neutral",
   queued: "neutral",
   pending: "neutral",
-  paused: "warn",
+  paused: "caution",
   failed: "warn",
   uncertain: "warn",
   revoked: "warn",
@@ -115,13 +117,34 @@ const STATUS_TONE: Record<string, "neutral" | "live" | "warn"> = {
   suspended: "warn",
   exhausted: "warn",
   blocked: "warn",
+  refused: "warn",
   not_reaching: "warn",
   refunded: "neutral",
   failed_after_payment: "warn",
 };
 
+/** Ended well. A dot and not a tinted pill, since most of a list is these and the ones that aren't have to stand out. */
+const DONE = new Set(["succeeded", "delivered", "paid"]);
+
 export function Status({ value }: { value: string }) {
-  return <Badge tone={STATUS_TONE[value] ?? "neutral"}>{value.replace(/_/g, " ")}</Badge>;
+  return <Badge tone={STATUS_TONE[value] ?? "neutral"}>{DONE.has(value) ? <DoneDot /> : null}{value.replace(/_/g, " ")}</Badge>;
+}
+
+export const DoneDot = () => <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-brand" />;
+
+/** A model in a list: what it makes, then its name, which the caller may have made a link. */
+export function ModelName({ app, children }: { app: string; children?: ReactNode }) {
+  return <span className="flex items-center gap-2.5"><MakesIcon makes={makes(app)} /><span className="min-w-0">{children ?? label(app)}</span></span>;
+}
+
+/** How much of something is left. The figure beside it says the same, so it is only for show. */
+export function Meter({ left, of, tone = "good" }: { left: number; of: number; tone?: "good" | "caution" | "bad" }) {
+  const share = of > 0 ? Math.min(1, Math.max(0, left / of)) : 0;
+  return (
+    <span aria-hidden className="block h-1 w-full overflow-hidden rounded-full bg-foreground/10">
+      <span className={cn("block h-full rounded-full", tone === "good" && "bg-brand", tone === "caution" && "bg-caution", tone === "bad" && "bg-destructive")} style={{ width: `${share * 100}%` }} />
+    </span>
+  );
 }
 
 /**

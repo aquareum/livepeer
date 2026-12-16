@@ -2,12 +2,15 @@
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
 import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
-import { EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
-import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type InstanceSettings, type CancelJobResult, type PersonInvitationRow } from "@livepeer/operator-console";
+import type { Customer, CustomerKey } from "@livepeer/api-client";
+import type { SharedKeyRow } from "@livepeer/user-app";
+import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
+import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type PersonInvitationRow } from "@livepeer/operator-console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
+import { agentConnections } from "../agents";
 import { holdApiKeys } from "../api-keys";
 import { browserSessions } from "../browser-sessions";
 import { holdCharacters } from "../characters";
@@ -25,6 +28,7 @@ import { personInvitationRows } from "./invitations";
 import { reportsForConsole } from "./reports";
 import { currentSettings, resetSettings, saveSettings } from "./settings";
 import { settingsStore } from "./settings-store";
+import { sharedKeyRows } from "./shared-keys";
 
 const usd = (amount: number) => ({ amount: amount.toFixed(2), currency: "USD" });
 /** An amount as an operator reads it. */
@@ -51,7 +55,7 @@ async function addMoney<T>(amountUsd: number, operationRef: string, add: (amount
   } catch (error) {
     if (error instanceof OutcomeUnknown) return { ok: false, error: UNCONFIRMED_ADDITION };
     // The one refusal of a top-up the engine gives no code for.
-    if (error instanceof EngineError && error.status === 409 && error.code === null) return { ok: false, error: "The grant doesn't have that much left to give out. Nothing was added." };
+    if (error instanceof EngineError && error.status === 409 && error.code === null) return { ok: false, error: "There isn't that much funding left to give out. Nothing was added." };
     if (error instanceof EngineError && error.status !== 401 && error.status !== 403) return { ok: false, error: `The engine refused this (${error.code ?? error.status}). Nothing was added.` };
     return { ok: false, error: explain(error) };
   }
@@ -95,21 +99,22 @@ export const setUserStatusAction = change("setUserStatus", { doing: "Updating th
   }
   // Their API keys stop while they are suspended, and work again once they are resumed.
   await holdApiKeys(actorId, status === "paused");
+  await agentConnections().hold(actorId, status === "paused");
   // What they shared is hidden from everyone else for as long.
   await holdCharacters(actorId, status === "paused");
-  revalidatePath("/operator/users", "layout");
+  revalidatePath("/admin/customers", "layout");
 });
 
 export const assignPlanAction = change("assignPlan", { doing: "Changing the plan", done: "Plan changed." }, async (userId: string, planId: string | null): Promise<void> => {
   await (await operatorApi("adjust_account")).provider.plans.assignPlan(userId, planId);
-  revalidatePath("/operator/users", "layout");
+  revalidatePath("/admin/customers", "layout");
 });
 
 export const topUpUserAction = change("topUpUser", { doing: "Adding credit", done: (_id, amountUsd) => `${dollars(amountUsd)} of credit added.` }, async (userId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
   const { budgets } = (await operatorApi("adjust_account")).provider;
   const result = await addMoney(amountUsd, operationRef, (amount) => budgets.topUpAllocation(userId, amount, operationRef));
   // Also after a try whose outcome isn't known: the page then shows what the account really holds.
-  revalidatePath("/operator/users", "layout");
+  revalidatePath("/admin/customers", "layout");
   return result.ok ? { ok: true, value: undefined } : result;
 });
 
@@ -120,19 +125,19 @@ export const setWorkspaceStatusAction = change("setWorkspaceStatus", { doing: "U
   } catch (error) {
     throw new Error(explain(error));
   }
-  revalidatePath("/operator/workspaces", "layout");
+  revalidatePath("/admin/workspaces", "layout");
 });
 
 /** A workspace is an account like a person's: its plan is assigned the same way. */
 export const assignWorkspacePlanAction = change("assignWorkspacePlan", { doing: "Changing the plan", done: "Plan changed." }, async (workspaceId: string, planId: string | null): Promise<void> => {
   await (await operatorApi("adjust_account")).provider.plans.assignPlan(workspaceId, planId);
-  revalidatePath("/operator/workspaces", "layout");
+  revalidatePath("/admin/workspaces", "layout");
 });
 
 export const topUpWorkspaceAction = change("topUpWorkspace", { doing: "Adding credit", done: (_id, amountUsd) => `${dollars(amountUsd)} of credit added.` }, async (workspaceId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
   const { budgets } = (await operatorApi("adjust_account")).provider;
   const result = await addMoney(amountUsd, operationRef, (amount) => budgets.topUpAllocation(workspaceId, amount, operationRef));
-  revalidatePath("/operator/workspaces", "layout");
+  revalidatePath("/admin/workspaces", "layout");
   return result.ok ? { ok: true, value: undefined } : result;
 });
 
@@ -168,7 +173,7 @@ export const refundPaymentAction = change("refundPayment", { doing: "Refunding t
   return (await (await operatorApi("adjust_account")).refundPayment(id)).data;
 });
 
-export const createGrantAction = change("createGrant", { doing: "Creating the grant", done: "Grant created." }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
+export const createGrantAction = change("createGrant", { doing: "Adding the fund", done: "Fund added." }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
   try {
     return await (await operatorApi("manage_grants")).provider.budgets.createGrant({ label: input.label, amount: usd(input.amountUsd) });
   } catch (error) {
@@ -176,7 +181,7 @@ export const createGrantAction = change("createGrant", { doing: "Creating the gr
   }
 });
 
-export const fundGrantAction = change("fundGrant", { doing: "Adding to the grant", done: (_id, amountUsd) => `${dollars(amountUsd)} added to the grant.` }, async (id: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult<Grant>> => {
+export const fundGrantAction = change("fundGrant", { doing: "Adding funding", done: (_id, amountUsd) => `${dollars(amountUsd)} of funding added.` }, async (id: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult<Grant>> => {
   const { budgets } = (await operatorApi("manage_grants")).provider;
   return addMoney(amountUsd, operationRef, (amount) => budgets.fundGrant(id, amount, operationRef));
 });
@@ -185,7 +190,7 @@ export const fundGrantAction = change("fundGrant", { doing: "Adding to the grant
  * Chooses the grant new accounts start from and what each one gets. From then on a person who signs in for the
  * first time is given that allowance and an engine key of their own, with nobody making either by hand.
  */
-export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving what new accounts start with", done: "Saved. New accounts start from this grant." }, async (input: { grantId: string; allowanceUsd: number }): Promise<NewAccounts> => {
+export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving what new people start with", done: "Saved. New people start from this." }, async (input: { grantId: string; allowanceUsd: number }): Promise<NewAccounts> => {
   const { provider } = await operatorApi("manage_grants");
   if (!Number.isFinite(input.allowanceUsd) || input.allowanceUsd <= 0) throw new Error("The allowance has to be more than nothing.");
   let grants;
@@ -194,15 +199,15 @@ export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving wh
   } catch (error) {
     throw new Error(explain(error));
   }
-  if (!grants.some((grant) => grant.id === input.grantId)) throw new Error("That grant isn't on the engine any more. Nothing was changed.");
+  if (!grants.some((grant) => grant.id === input.grantId)) throw new Error("That fund isn't on the engine any more. Nothing was changed.");
   const start: NewAccounts = { grantId: input.grantId, allowance: usd(input.allowanceUsd) };
   await settingsStore().saveNewAccounts(start);
-  revalidatePath("/operator/grants");
+  revalidatePath("/admin/funding");
   return start;
 });
 
-/** Switching a capability on or off is a member's to do; its markup and where it appears are pricing, an owner's. */
-export const updateCapabilityAction = change("updateCapability", { doing: "Saving the capability", done: "Capability saved." }, async (app: string, patch: Partial<Omit<CapabilitySetting, "app">>): Promise<CapabilitySetting> => {
+/** Switching a capability on or off is a member's to do; its markup is pricing, an owner's. */
+export const updateCapabilityAction = change("updateCapability", { doing: "Saving it", done: "Saved." }, async (app: string, patch: Partial<Omit<CapabilitySetting, "app">>): Promise<CapabilitySetting> => {
   const onlySwitches = Object.keys(patch).every((key) => key === "enabled");
   return (await (await operatorApi(onlySwitches ? "switch_capability" : "set_pricing")).updateCapabilitySetting(app, patch)).data;
 });
@@ -227,7 +232,7 @@ export const resetInstanceSettingsAction = change("resetInstanceSettings", { doi
 });
 
 /** Puts every capability back as the instance was deployed with it, and answers with the page's rows as they then are. */
-export const resetCapabilitiesAction = change("resetCapabilities", { doing: "Resetting capabilities", done: "Capabilities reset to the deployed config.", again: () => ({ title: "Reset capabilities to the deployed config?", body: "Every capability goes back to how the instance was deployed with it, within 10 seconds. That changes what people can use and what they are charged.", confirm: "Reset" }) }, async (): Promise<CapabilityRow[]> => {
+export const resetCapabilitiesAction = change("resetCapabilities", { doing: "Resetting models", done: "Models reset to the deployed config.", again: () => ({ title: "Reset models to the deployed config?", body: "Each one goes back to how the instance was deployed with it, within 10 seconds. That changes what people can use and what they are charged.", confirm: "Reset" }) }, async (): Promise<CapabilityRow[]> => {
   await (await operatorApi("set_pricing")).resetCapabilitySettings();
   revalidatePath("/", "layout");
   // A new client: it reads the config as it is now, where the one that reset still holds what it started with.
@@ -249,8 +254,48 @@ export const revokeKeyAction = change("revokeKey", { doing: "Revoking the key", 
 /** Revokes an API key someone made on the Developers page. Null when there is no such key. */
 export const revokePersonApiKeyAction = change("revokePersonApiKey", { doing: "Revoking the key", done: "Key revoked." }, async (id: string): Promise<PersonApiKey | null> => {
   const revoked = (await (await operatorApi("manage_keys")).revokePersonApiKey(id)).data;
-  revalidatePath("/operator/users", "layout");
+  revalidatePath("/admin/customers", "layout");
   return revoked;
+});
+
+/**
+ * Makes a key that belongs to the instance, with a budget of its own out of the funding (`docs/api-keys.md`).
+ * The full key is in the answer and nowhere else afterwards.
+ */
+export const createSharedApiKeyAction = change("createSharedApiKey", { doing: "Making the key", done: "Key made.", shown: (result) => ("secret" in result ? { title: "Copy the key now", description: "It's shown once. Store it somewhere safe.", value: result.secret, kind: "secret" } : null) }, async (label: string, budgetUsd: number): Promise<{ row: SharedKeyRow; secret: string } | { refused: string }> => {
+  const { session } = await requireOperator("manage_keys");
+  if (typeof label !== "string" || !Number.isFinite(budgetUsd)) return { refused: "Give the key a name and a budget." };
+  const client = await operatorApi("manage_keys");
+  try {
+    const { secret, ...key } = (await client.createSharedApiKey({ label, budget: usd(budgetUsd), madeBy: session.userId })).data;
+    revalidatePath("/admin", "layout");
+    const [row] = await sharedKeyRows(client, [key]);
+    return { row: row as SharedKeyRow, secret };
+  } catch (error) {
+    if (error instanceof ApiKeyRefused) return { refused: error.message };
+    throw error;
+  }
+});
+
+/** Revokes a shared key and gives what is left of its budget back to the funding. */
+export const revokeSharedApiKeyAction = change("revokeSharedApiKey", { doing: "Revoking the key", done: "Key revoked." }, async (id: string): Promise<{ row: SharedKeyRow } | { refused: string }> => {
+  const client = await operatorApi("manage_keys");
+  const key = (await client.revokeSharedApiKey(id)).data;
+  if (!key) return { refused: "That key isn't here any more." };
+  revalidatePath("/admin", "layout");
+  const [row] = await sharedKeyRows(client, [key]);
+  return { row: row as SharedKeyRow };
+});
+
+export const addToSharedApiKeyAction = change("addToSharedApiKey", { doing: "Adding budget", done: (_id, amountUsd) => `${dollars(amountUsd)} of budget added.` }, async (id: string, amountUsd: number, operationRef: string): Promise<{ row: SharedKeyRow } | { refused: string }> => {
+  const client = await operatorApi("manage_keys");
+  const key = (await client.listSharedApiKeys()).data?.find((entry) => entry.id === id && entry.status === "active");
+  if (!key) return { refused: "That key isn't here any more." };
+  const result = await addMoney(amountUsd, operationRef, (amount) => client.provider.budgets.topUpAllocation(key.account_id, amount, operationRef));
+  revalidatePath("/admin", "layout");
+  if (!result.ok) return { refused: result.error };
+  const [row] = await sharedKeyRows(client, [key]);
+  return { row: row as SharedKeyRow };
 });
 
 /** What a change to the links for new people answers with: the links as they now are, or why nothing changed. */
@@ -266,7 +311,7 @@ export const createPersonInvitationAction = change("createPersonInvitation", { d
   try {
     const made = (await client.createPersonInvitation({ label: String(input.label ?? ""), maxUses: Number(input.maxUses), expiresAt: typeof input.expiresAt === "string" ? input.expiresAt : undefined, by: session.userId })).data;
     await operatorAudit().write("change", actorOf(session), { operation: "operator_create_person_invitation", target: made.id, detail: `${made.max_uses}` });
-    revalidatePath("/operator/users");
+    revalidatePath("/admin/customers");
     return { ok: true, invitations: await personInvitationRows(client), made };
   } catch (error) {
     if (error instanceof PersonInvitationRefused) return { ok: false, error: error.message };
@@ -279,7 +324,7 @@ export const revokePersonInvitationAction = change("revokePersonInvitation", { d
   const { session } = await requireOperator("invite_people");
   const client = await operatorApi("invite_people");
   if ((await client.revokePersonInvitation(String(id))).data) await operatorAudit().write("change", actorOf(session), { operation: "operator_revoke_person_invitation", target: String(id), detail: "revoked" });
-  revalidatePath("/operator/users");
+  revalidatePath("/admin/customers");
   return { ok: true, invitations: await personInvitationRows(client) };
 });
 
@@ -299,7 +344,7 @@ export const revokeOperatorPhoneAction = change("revokeOperatorPhone", { doing: 
   const phone = (await operatorDevices().list()).find((entry) => entry.id === id);
   if (phone && phone.user_id !== session.userId) await requireOperator("manage_team");
   await operatorDevices().revoke(id, actorOf(session));
-  revalidatePath("/operator", "layout");
+  revalidatePath("/admin", "layout");
   return operatorDevices().list();
 });
 
@@ -307,7 +352,7 @@ export const revokeOperatorPhoneAction = change("revokeOperatorPhone", { doing: 
 export const revokeAllOperatorPhonesAction = change("revokeAllOperatorPhones", { doing: "Revoking every phone", done: "Every operator phone revoked.", again: () => ({ title: "Revoke every operator phone?", body: "The console stops on every phone at its next request, and none is sent another alert. Each operator signs in again on their phone to get it back.", confirm: "Revoke all" }) }, async (): Promise<OperatorPhone[]> => {
   const { session } = await requireOperator("manage_team");
   await operatorDevices().revokeAll(actorOf(session));
-  revalidatePath("/operator", "layout");
+  revalidatePath("/admin", "layout");
   return operatorDevices().list();
 });
 
@@ -319,7 +364,7 @@ export const revokeAllOperatorPhonesAction = change("revokeAllOperatorPhones", {
 export async function seeNewPhonesAction(): Promise<void> {
   const { session } = await requireOperator();
   await operatorDevices().seeNewPhones(session.userId);
-  revalidatePath("/operator", "layout");
+  revalidatePath("/admin", "layout");
 }
 
 /** Closes the notice for the operator who asked. Their own, so any role. */
@@ -327,7 +372,7 @@ export async function dismissNewPhonesAction(phoneIds: string[]): Promise<void> 
   const { session } = await requireOperator();
   const ids = Array.isArray(phoneIds) ? phoneIds.filter((id): id is string => typeof id === "string").slice(0, 100) : [];
   await operatorDevices().dismissNewPhones(session.userId, ids);
-  revalidatePath("/operator", "layout");
+  revalidatePath("/admin", "layout");
 }
 
 /** What a change to the team answers with: the team as it now is, or why nothing changed. */
@@ -340,14 +385,14 @@ export const inviteOperatorAction = change("inviteOperator", { doing: "Making th
   const standing = await requireOperator("manage_team");
   if (!OPERATOR_ROLES.includes(role)) return { ok: false, error: "Choose a role for the invitation." };
   const invitation = await teamManagement().invite(actorOf(standing.session), role);
-  revalidatePath("/operator/team");
+  revalidatePath("/admin/team");
   return { ok: true, invitation, team: await teamManagement().view(standing.role) };
 });
 
 export const revokeInvitationAction = change("revokeInvitation", { doing: "Withdrawing the invitation", done: "Invitation withdrawn." }, async (id: string): Promise<TeamResult> => {
   const standing = await requireOperator("manage_team");
   await teamManagement().revokeInvitation(actorOf(standing.session), id);
-  revalidatePath("/operator/team");
+  revalidatePath("/admin/team");
   return teamNow(standing.role);
 });
 
@@ -356,7 +401,7 @@ export const setOperatorRoleAction = change("setOperatorRole", { doing: "Changin
   if (!OPERATOR_ROLES.includes(role)) return { ok: false, error: "Choose a role." };
   const change = await teamManagement().setRole(actorOf(standing.session), userId, role);
   if (change !== "done") return { ok: false, error: TEAM_REFUSALS[change] };
-  revalidatePath("/operator", "layout");
+  revalidatePath("/admin", "layout");
   // Their own role may be the one that changed.
   return teamNow((await requireOperator()).role);
 });
@@ -371,10 +416,10 @@ export const removeOperatorAction = change("removeOperator", { doing: "Updating 
   if (!leaving) await requireOperator("manage_team");
   const change = await teamManagement().remove(actorOf(standing.session), userId);
   if (change !== "done") return { ok: false, error: TEAM_REFUSALS[change] };
-  revalidatePath("/operator", "layout");
+  revalidatePath("/admin", "layout");
   if (!leaving) return teamNow(standing.role);
   // With no user app and no developer console there is nothing left for them to open, so leaving also signs them out.
-  if (afterLeavingTeam((await instance()).surfaces) === null) await clearSession();
+  if (afterLeavingTeam(await instance()) === null) await clearSession();
   return { ok: true, left: true };
 });
 
@@ -382,7 +427,7 @@ export const removeOperatorAction = change("removeOperator", { doing: "Updating 
 export async function finishPausedChangeAction(): Promise<ChangeOutcome | null> {
   await requireOperator();
   const outcome = await finishPausedChange();
-  revalidatePath("/operator", "layout");
+  revalidatePath("/admin", "layout");
   return outcome;
 }
 
@@ -390,5 +435,52 @@ export async function finishPausedChangeAction(): Promise<ChangeOutcome | null> 
 export async function dropPausedChangeAction(): Promise<void> {
   const { session } = await requireOperator();
   await pausedChanges().drop(session.id);
-  revalidatePath("/operator", "layout");
+  revalidatePath("/admin", "layout");
 }
+
+/** Makes a change to a customer, and says in words why one didn't go through. */
+async function customerChange(work: () => Promise<Customer>): Promise<CustomerChanged> {
+  try {
+    const customer = await work();
+    revalidatePath("/admin/customers");
+    return { ok: true, customer };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+}
+
+export const createCustomerAction = change("createCustomer", { doing: "Adding the customer", done: "Customer added." }, async (input: { external_id: string; name: string | null; email: string | null }): Promise<CustomerChanged> => {
+  const { provider } = await operatorApi("adjust_account");
+  return customerChange(() => provider.customers.upsert({ external_id: input.external_id, name: input.name, email: input.email }));
+});
+
+export const setCustomerStatusAction = change("setCustomerStatus", { doing: "Updating the customer", done: (_id, status) => (status === "active" ? "Customer made active." : "Customer made inactive.") }, async (id: string, status: Customer["status"]): Promise<CustomerChanged> => {
+  const { provider } = await operatorApi("adjust_account");
+  return customerChange(() => provider.customers.setStatus(id, status === "active" ? "active" : "inactive"));
+});
+
+export const setCustomerLimitAction = change("setCustomerLimit", { doing: "Saving the amount", done: "Saved." }, async (id: string, limitUsd: number | null): Promise<CustomerChanged> => {
+  const { provider } = await operatorApi("adjust_account");
+  if (limitUsd !== null && (!Number.isFinite(limitUsd) || limitUsd <= 0)) return { ok: false, error: "The amount has to be more than zero." };
+  return customerChange(() => provider.customers.setLimit(id, limitUsd === null ? null : usd(limitUsd)));
+});
+
+type CustomerKeyMade = { ok: true; key: CustomerKey; secret: string } | { ok: false; error: string };
+
+export const createCustomerKeyAction = change("createCustomerKey", { doing: "Making the key", done: "Key made.", shown: (result: CustomerKeyMade) => (result.ok ? { title: "Copy the key now", description: "It's shown once. Give it to the customer somewhere safe.", value: result.secret, kind: "secret" } : null) }, async (id: string, label: string): Promise<CustomerKeyMade> => {
+  const { provider } = await operatorApi("adjust_account");
+  try {
+    return { ok: true, ...(await provider.customers.createKey(id, label)) };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
+
+export const revokeCustomerKeyAction = change("revokeCustomerKey", { doing: "Revoking the key", done: "Key revoked." }, async (id: string, keyId: string): Promise<{ ok: true; key: CustomerKey } | { ok: false; error: string }> => {
+  const { provider } = await operatorApi("adjust_account");
+  try {
+    return { ok: true, key: await provider.customers.revokeKey(id, keyId) };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});

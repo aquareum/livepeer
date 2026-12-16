@@ -341,7 +341,7 @@
             "grantId": {
               "type": "string",
               "minLength": 1,
-              "description": "The grant new allowances are drawn from, as the operator console's Grants page lists it."
+              "description": "The fund (the engine calls it a grant) new allowances are drawn from, as the admin's Funding page lists it."
             },
             "allowanceUsd": {
               "type": "string",
@@ -349,6 +349,15 @@
               "description": "The allowance each new account starts with, in US dollars, as a decimal string such as \"2.00\"."
             }
           }
+        },
+        "lowBalanceUsd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Dollars left to spend, under which the admin's Home and Billing say the instance is at risk. Omitted, it is 25."
+        },
+        "mode": {
+          "enum": ["owner", "merchant"],
+          "description": "Who pays for what this instance runs: \"owner\" if you do, \"merchant\" if the people who use it do. Omitted, it is \"merchant\" with the app on and \"owner\" with it off."
         },
         "provider": {
           "enum": [

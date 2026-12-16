@@ -163,6 +163,34 @@ export interface MemberUsage {
   last_used_at: string | null;
 }
 
+/**
+ * Someone an owner's own product serves. Made by the owner's backend under its own id, in the shape PymtHouse
+ * documents; they never sign in to the instance (docs/owner-and-merchant.md, H17).
+ */
+export interface Customer {
+  id: string;
+  /** The owner's own id for them, which is how their backend names them. */
+  external_id: string;
+  name: string | null;
+  email: string | null;
+  status: "active" | "inactive";
+  /** The most they may spend. Null has none: what they run is paid from the instance's own budget. */
+  limit: Money | null;
+  spent: Money;
+  jobs: number;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+/** A key a customer's jobs can be run with. The key itself is shown once, when it is made. */
+export interface CustomerKey {
+  id: string;
+  label: string;
+  prefix: string;
+  created_at: string;
+  revoked_at: string | null;
+}
+
 /** What the connected provider can do, so the UI can say so instead of failing. */
 export interface ProviderFeatures {
   users: boolean;
@@ -180,6 +208,8 @@ export interface ProviderFeatures {
   oidc: boolean;
   /** Shared accounts with members and roles. */
   workspaces: boolean;
+  /** Customers made by an owner's backend. */
+  customers: boolean;
 }
 
 export class UnsupportedByProvider extends Error {
@@ -222,6 +252,8 @@ export interface PaymentProvider {
     provisionAllocation(input: { userId: string; grantId: string; amount: Money }): Promise<Allocation>;
     /** A one-off addition to an account's allocation, added once per `operationRef` as above. A credit pack is this. */
     topUpAllocation(accountId: string, amount: Money, operationRef: string): Promise<Allocation>;
+    /** Ends an account's allocation for good. What it hadn't spent goes back to the grant. */
+    closeAllocation(accountId: string): Promise<void>;
   };
 
   plans: {
@@ -245,6 +277,22 @@ export interface PaymentProvider {
     getUsageSummary(filter: { userId?: string; memberId?: string }): Promise<UsageSummary>;
     /** A workspace's usage by who caused it: one row per member and per API key, most used first. */
     getUsageByMember(accountId: string): Promise<MemberUsage[]>;
+  };
+
+  /** An owner's customers. `id` is the provider's, and `external_id` the owner's. Only their record is kept apart from budgets. */
+  customers: {
+    list(): Promise<Customer[]>;
+    get(id: string): Promise<Customer | null>;
+    /** Makes a customer, or changes the one that already has that id: asking twice makes one. */
+    upsert(input: { external_id: string; name?: string | null; email?: string | null }): Promise<Customer>;
+    /** An inactive customer runs nothing and their keys are refused. Nothing is deleted. */
+    setStatus(id: string, status: Customer["status"]): Promise<Customer>;
+    /** A limit can't be less than what they have already spent. Null takes it away. */
+    setLimit(id: string, limit: Money | null): Promise<Customer>;
+    listUsage(id: string, limit?: number): Promise<UsageEntry[]>;
+    listKeys(id: string): Promise<CustomerKey[]>;
+    createKey(id: string, label: string): Promise<{ key: CustomerKey; secret: string }>;
+    revokeKey(id: string, keyId: string): Promise<CustomerKey>;
   };
 
   /**

@@ -12,19 +12,19 @@ const fresh = () => mkdtempSync(path.join(tmpdir(), "livepeer-sign-up-"));
 const config = (dir) => JSON.parse(readFileSync(path.join(dir, "instance.config.json"), "utf8"));
 const said = (result) => JSON.parse(result.stdout);
 
-test("a new config takes its preset's sign-up unless setup is told otherwise", () => {
+test("a new config is closed or by invitation unless setup is told otherwise", () => {
   const headless = fresh();
   assert.equal(said(run(headless, "--preset", "headless")).sign_up, "closed");
   assert.equal(config(headless).auth.signUp, "closed");
 
   const full = fresh();
-  assert.equal(said(run(full)).sign_up, "open");
+  assert.equal(said(run(full)).sign_up, "invite");
 
   const offered = fresh();
-  const result = run(offered, "--preset", "headless", "--sign-up", "open");
+  const result = run(offered, "--preset", "headless", "--sign-up", "invite");
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual([said(result).sign_up, said(result).config], ["open", "written"]);
-  assert.equal(config(offered).auth.signUp, "open");
+  assert.deepEqual([said(result).sign_up, said(result).config], ["invite", "written"]);
+  assert.equal(config(offered).auth.signUp, "invite");
   // Nothing else of the preset changes.
   assert.equal(config(offered).surfaces.app, false);
   assert.equal(config(offered).auth.provider, "mock");
@@ -47,9 +47,9 @@ test("--sign-up changes an existing config, and a setup without it leaves the co
 test("--sign-up with the bundle's own sign-in says both changes", () => {
   const dir = fresh();
   assert.equal(run(dir, "--preset", "headless").status, 0);
-  assert.equal(said(run(dir, "--identity", "--sign-up", "open")).config, "updated (sign-in, sign-up)");
+  assert.equal(said(run(dir, "--identity", "--sign-up", "invite")).config, "updated (sign-in, sign-up)");
   assert.equal(config(dir).auth.provider, "oidc");
-  assert.equal(config(dir).auth.signUp, "open");
+  assert.equal(config(dir).auth.signUp, "invite");
 });
 
 test("a value that is not open, invite or closed is refused, and nothing is written", () => {

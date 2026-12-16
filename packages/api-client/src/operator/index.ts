@@ -1,19 +1,24 @@
 import { isMockOnly } from "../data-sources";
 import { listOfferingsLive } from "../live/engine";
-import type { ApiKeys, PersonApiKey } from "../api-keys";
+import { ApiKeyRefused, type ApiKeys, type PersonApiKey, type SharedApiKey } from "../api-keys";
+import { createBuilderAccess, type BuilderKeyStore } from "../builder-access";
+import { createSharedKeys, type SharedKeys } from "../shared-keys";
 import type { NewPersonInvitationInput, PersonInvitations } from "../person-invitations";
 import { listPeopleStoredKeys, revokePersonStoredKey } from "../mock/account";
+import { mockSharedKeys } from "../mock/shared-keys";
 import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
 import type { Sourced } from "../index";
 import { EngineError } from "../live/engine";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
-import type { PaymentProvider, Workspace } from "../provider/types";
-import type { NewPersonInvitation, Offering, PersonInvitation } from "../types";
+import type { Money, PaymentProvider, Workspace } from "../provider/types";
+import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from "../types";
+import { tellApart, type Customers } from "./costs";
 import { wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
 import {
+  ALL_SAMPLE_JOBS,
   mockActors,
   mockCancelJob,
   mockJobDetail,
@@ -58,6 +63,8 @@ import type {
 export * from "./jobs";
 export * from "./roles";
 export * from "./types";
+export * from "./spend";
+export * from "./costs";
 export type { OperatorEngine } from "./live";
 
 /**
@@ -69,17 +76,23 @@ export const OPERATOR_DATA_SOURCES = {
   listOfferings: "live",
   listJobs: "live",
   getJobDetail: "live",
+  listJobCosts: "live",
   listUncertainJobs: "live",
   cancelJob: "live",
   getGenerationTally: "live",
   listActors: "live",
   listAccessKeys: "live",
   getCostSummary: "live",
+  getSales: "live",
+  getAccountCosts: "live",
   listRunners: "live",
   issueAccessKey: "live",
   revokeAccessKey: "live",
   listPeopleApiKeys: "live",
   revokePersonApiKey: "live",
+  listSharedApiKeys: "live",
+  createSharedApiKey: "live",
+  revokeSharedApiKey: "live",
   listPersonInvitations: "live",
   createPersonInvitation: "live",
   revokePersonInvitation: "live",
@@ -108,6 +121,11 @@ export interface OperatorClient {
   listJobs(limit?: number): Promise<Sourced<EngineJob[]>>;
   /** What a job cost, and what the instance's record says became of it. Never what it was asked for or made. */
   getJobDetail(id: string): Promise<Sourced<OperatorJobDetail>>;
+  /**
+   * What each of these jobs cost, by id, up to `JOB_COSTS_MAX` of them. The engine's list has no costs, so each
+   * is a read of its own (R4). Null for one that couldn't be read.
+   */
+  listJobCosts(ids: ReadonlyArray<string>): Promise<Sourced<Record<string, EngineJobCost | null>>>;
   /** Jobs nobody can say the end of, newest first, with what each took: the operator's to decide about (G7). */
   listUncertainJobs(): Promise<Sourced<UncertainJob[]>>;
   /** Ends a job that is still waiting, which then costs nothing. One a runner has taken is left alone and handed back (G12). */
@@ -128,6 +146,15 @@ export interface OperatorClient {
   listPeopleApiKeys(): Promise<Sourced<PersonApiKey[]>>;
   /** Revokes a key someone made. Null when there is no such key. */
   revokePersonApiKey(id: string): Promise<Sourced<PersonApiKey | null>>;
+  /**
+   * The keys that belong to the instance and to no person, newest first, each with an account and a budget of
+   * its own. Null where it can't make any: it has no engine account to give one, or no provider to give a budget.
+   */
+  listSharedApiKeys(): Promise<Sourced<SharedApiKey[] | null>>;
+  /** Makes one, with a budget out of the funding. `madeBy` is who is making it. The full key is in the answer and nowhere else afterwards. Refuses with `ApiKeyRefused`. */
+  createSharedApiKey(input: { label: string; budget: Money; madeBy: string }): Promise<Sourced<SharedApiKey & { secret: string }>>;
+  /** Revokes one and gives what is left of its budget back to the funding. Null when there is no such key. */
+  revokeSharedApiKey(id: string): Promise<Sourced<SharedApiKey | null>>;
   /** The links that let new people make an account, each with who came through it. Empty on an instance that keeps none. */
   listPersonInvitations(): Promise<Sourced<PersonInvitation[]>>;
   /** Makes a link that admits up to `maxUses` new people. Its path is in the answer and nowhere else afterwards. */
@@ -135,6 +162,17 @@ export interface OperatorClient {
   /** Withdraws a link. False when there is no such link, or it was withdrawn before. */
   revokePersonInvitation(id: string): Promise<Sourced<boolean>>;
   getCostSummary(days: number): Promise<Sourced<CostSummary>>;
+  /**
+   * The same costs (`all`) told apart: `sold` is what customers ran, and `own` what the instance ran for itself, its team
+   * and its shared keys, which earns nothing. All of it is `sold` on an instance that says nothing of who its
+   * customers are. `unread` is how many accounts couldn't be read, whose costs are then on the wrong side.
+   */
+  getSales(days: number): Promise<Sourced<{ all: CostSummary; sold: CostSummary; own: CostSummary; unread: number }>>;
+  /**
+   * The same for each of these accounts, by id, up to `ACCOUNT_COSTS_MAX` of them. The engine doesn't group costs
+   * by account, so each is a read of its own (R4). Null for one that couldn't be read.
+   */
+  getAccountCosts(ids: ReadonlyArray<string>, days: number): Promise<Sourced<Record<string, CostSummary | null>>>;
   listRunners(app: string): Promise<Sourced<Runner[]>>;
   /** Today, and a series of that many days ending today. Each day is one read of the engine's costs. */
   getOverview(days?: number): Promise<Sourced<OverviewStats>>;
@@ -156,7 +194,7 @@ export interface OperatorClient {
 }
 
 /**
- * Where a capability's settings live: whether it's offered, where it appears and its markup. The app keeps
+ * Where a capability's settings live: whether it's offered and its markup. The app keeps
  * them over the instance config it was deployed with, which is what users are served and charged from, so a
  * change made in the console is what users get.
  */
@@ -176,7 +214,7 @@ export function memoryCapabilityStore(initial: Record<string, Partial<Omit<Capab
       settings.clear();
       for (const [app, setting] of Object.entries(initial)) settings.set(app, setting);
     },
-    read: (app) => ({ enabled: true, markup: null, surfaces: null, ...settings.get(app) }),
+    read: (app) => ({ enabled: true, markup: null, ...settings.get(app) }),
     async write(app, patch) {
       if (patch.markup != null && !(patch.markup >= 1)) throw new Error("A markup can't be less than 1.");
       settings.set(app, { ...settings.get(app), ...patch });
@@ -195,9 +233,13 @@ export interface OperatorClientOptions {
   generations?: Pick<GenerationStore, "outcomeOf" | "tally"> | undefined;
   media?: Pick<MediaStore, "stored"> | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
-  apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator"> | undefined;
+  apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
+  /** Where the instance keeps the engine keys it gives out. A shared key has one, as a person does. */
+  builderKeys?: BuilderKeyStore | undefined;
   /** Where the instance keeps the links that let new people in. They are its own state, in mock-only mode too. */
   invitations?: Pick<PersonInvitations, "list" | "create" | "revoke"> | undefined;
+  /** Who the instance sells to, asked each time since people join and leave. Shared keys needn't be named: they are never customers. */
+  customers?: (() => Promise<Customers | null>) | undefined;
 }
 
 /** How far back uncertain jobs are looked for: the most the engine lists. */
@@ -205,6 +247,10 @@ const UNCERTAIN_WINDOW = 500;
 /** How many uncertain jobs are listed, each a read of its cost, and how many are read at once. */
 const UNCERTAIN_LISTED = 40;
 const COSTS_AT_ONCE = 8;
+/** The most jobs whose costs are read in one go. */
+export const JOB_COSTS_MAX = 100;
+/** The most accounts whose costs are read in one go. */
+export const ACCOUNT_COSTS_MAX = 100;
 /** How long a lost generation is remembered: the instance forgets failures after this. */
 const LOST_FOR_MS = 30 * 24 * 3600_000;
 
@@ -228,6 +274,41 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
   /** The instance's own keys. Null in mock-only mode, whatever it was given. */
   const peopleKeys = isMockOnly(options.env ?? process.env) ? null : (options.apiKeys ?? null);
+  const { budgets } = provider;
+  /** The grant a budget can come out of: the first with room for it. */
+  const grantWith = async (amount: Money): Promise<string | null> => (await budgets.listGrants()).find((grant) => Number(grant.funded.amount) - Number(grant.allocated.amount) >= Number(amount.amount))?.id ?? null;
+  const tooMuch = { ok: false, problem: "grant_refused", detail: "No grant has that much left." } as const;
+  const sharedKeysOn = (accounts: BuilderKeyStore, instanceKeys: NonNullable<typeof peopleKeys>, at: OperatorEngine): SharedKeys => {
+    const access = (allowance: Money, grantId: string) => createBuilderAccess({ engine: at, budgets, store: accounts, newAccounts: { grantId, allowance }, label: "Shared key" });
+    return createSharedKeys({
+      keys: instanceKeys,
+      budgets,
+      access: {
+        async open(id, budget) {
+          const grantId = await grantWith(budget).catch(() => undefined);
+          if (grantId === undefined) return { ok: false, problem: "unavailable", detail: "The funding couldn't be read." };
+          return grantId === null ? tooMuch : access(budget, grantId).keyFor({ id });
+        },
+        forget: (id) => access({ amount: "0", currency: "USD" }, "").forget({ id }),
+      },
+    });
+  };
+  const sampleSharedKeys = (): SharedKeys =>
+    createSharedKeys({
+      keys: mockSharedKeys(),
+      budgets,
+      access: {
+        async open(userId, amount) {
+          const grantId = await grantWith(amount);
+          if (grantId === null) return tooMuch;
+          await budgets.provisionAllocation({ userId, grantId, amount });
+          return { ok: true };
+        },
+        forget: async () => undefined,
+      },
+    });
+  const sharedKeys = peopleKeys === null ? sampleSharedKeys() : live && engine && options.builderKeys && provider.id !== "mock" ? sharedKeysOn(options.builderKeys, peopleKeys, engine) : null;
+  const sharedKeysFrom: DataSource = peopleKeys === null ? "mock" : "live";
   const fromEngine = async <T>(call: (engine: OperatorEngine) => Promise<T>, fallback: () => T): Promise<Sourced<T>> => {
     if (live && engine) return { data: await call(engine), source: "live" };
     await latency(120, 260);
@@ -236,10 +317,41 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
 
   const costsBetween = (start: Date, end: Date) =>
     fromEngine((e) => read.costs(e, start.toISOString(), end.toISOString()), () => mockCostSummary(start.toISOString(), end.toISOString()));
+
+  /** What was sold and what wasn't, in each of some windows that follow one another. */
+  const salesIn = async (windows: ReadonlyArray<readonly [start: Date, end: Date]>) => {
+    const [all, named] = await Promise.all([Promise.all(windows.map(([start, end]) => costsBetween(start, end))), options.customers?.() ?? null]);
+    const source = all[0]?.source ?? "mock";
+    if (!named) return { apart: all.map(({ data }) => ({ all: data, ...tellApart(data, { except: [] }, []) })), unread: 0, source, isCustomer: () => true };
+    const sharedAccounts = ((await sharedKeys?.list()) ?? []).map((key) => key.account_id);
+    const customers: Customers = "only" in named ? named : { except: [...new Set([...named.except, ...sharedAccounts])] };
+    const ids = ("only" in customers ? customers.only : customers.except).slice(0, ACCOUNT_COSTS_MAX);
+    const costsOfAccounts = async (some: ReadonlyArray<string>, start: Date, end: Date): Promise<Array<CostSummary | null>> =>
+      (await fromEngine((e) => eachOf(some, (id) => read.costs(e, start.toISOString(), end.toISOString(), id).catch(() => null)), () => some.map((id): CostSummary | null => mockCostSummary(start.toISOString(), end.toISOString(), id)))).data;
+    const whole = await costsOfAccounts(ids, (windows[0] as (typeof windows)[number])[0], (windows.at(-1) as (typeof windows)[number])[1]);
+    // Most accounts ran nothing, so only those that did are read for each window.
+    const ran = ids.filter((_, index) => whole[index] && (whole[index].jobs_with_cost > 0 || whole[index].jobs_pending > 0));
+    const each = windows.length === 1 ? [whole] : await Promise.all(windows.map(([start, end]) => costsOfAccounts(ran, start, end)));
+    const isNamed = new Set(ids);
+    return {
+      apart: all.map(({ data }, index) => ({ all: data, ...tellApart(data, customers, (each[index] ?? []).filter((summary) => summary !== null)) })),
+      unread: whole.filter((summary) => summary === null).length,
+      source,
+      isCustomer: (id: string) => isNamed.has(id) === "only" in customers,
+    };
+  };
   const jobs = (limit: number) => fromEngine((e) => read.jobs(e, limit), () => mockJobs(limit));
 
   /** What a job took. One that can't be read is said to be unknown, and never holds up the rest. */
   const costOf = (e: OperatorEngine, id: string): Promise<EngineJobCost | null> => read.jobCost(e, id).catch(() => null);
+
+  /** One read for each id, a few at a time, in the order asked. */
+  const eachOf = async <T>(ids: ReadonlyArray<string>, readOne: (id: string) => Promise<T>): Promise<T[]> => {
+    const found: T[] = [];
+    for (let at = 0; at < ids.length; at += COSTS_AT_ONCE) found.push(...(await Promise.all(ids.slice(at, at + COSTS_AT_ONCE).map(readOne))));
+    return found;
+  };
+  const costsOf = (e: OperatorEngine, ids: ReadonlyArray<string>) => eachOf(ids, (id) => costOf(e, id));
 
   /** A workspace joined with its owner's name, plan and budget. */
   const describeWorkspace = async (workspace: Workspace): Promise<OperatorWorkspace & { plan_id: string | null }> => {
@@ -316,15 +428,17 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
         },
         () => mockJobDetail(id),
       ),
+    listJobCosts(ids) {
+      const asked = ids.slice(0, JOB_COSTS_MAX);
+      const byId = (costs: ReadonlyArray<EngineJobCost | null>) => Object.fromEntries(asked.map((id, index) => [id, costs[index] ?? null]));
+      return fromEngine(async (e) => byId(await costsOf(e, asked)), () => byId(asked.map((id) => mockJobDetail(id).cost)));
+    },
     listUncertainJobs: () =>
       fromEngine(
         async (e) => {
           const uncertain = (await read.jobs(e, UNCERTAIN_WINDOW)).filter((job) => job.state === "uncertain").slice(0, UNCERTAIN_LISTED);
-          const listed: UncertainJob[] = [];
-          for (let at = 0; at < uncertain.length; at += COSTS_AT_ONCE) {
-            listed.push(...(await Promise.all(uncertain.slice(at, at + COSTS_AT_ONCE).map(async (job) => ({ job, cost: await costOf(e, job.id) })))));
-          }
-          return listed;
+          const costs = await costsOf(e, uncertain.map((job) => job.id));
+          return uncertain.map((job, index): UncertainJob => ({ job, cost: costs[index] ?? null }));
         },
         () => mockJobs(UNCERTAIN_LISTED * 4).filter((job) => job.state === "uncertain").map((job) => ({ job, cost: mockJobDetail(job.id).cost })),
       ),
@@ -353,7 +467,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     },
     async retryJob(id) {
       await latency(300, 600);
-      const job = mockJobs(200).find((entry) => entry.id === id);
+      const job = mockJobs(ALL_SAMPLE_JOBS).find((entry) => entry.id === id);
       return mock(job ? { ...job, state: "queued", failure: null, completed_at: null } : null);
     },
     listActors: () => fromEngine(read.actors, mockActors),
@@ -394,6 +508,16 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       await latency(200, 350);
       return mock(revokePersonStoredKey(id));
     },
+    async listSharedApiKeys() {
+      return { data: (await sharedKeys?.list()) ?? null, source: sharedKeysFrom };
+    },
+    async createSharedApiKey(input) {
+      if (!sharedKeys) throw new ApiKeyRefused("account", "This instance can't give a key a budget of its own.");
+      return { data: await sharedKeys.create(input), source: sharedKeysFrom };
+    },
+    async revokeSharedApiKey(id) {
+      return { data: (await sharedKeys?.revoke(id)) ?? null, source: sharedKeysFrom };
+    },
     async listPersonInvitations() {
       return { data: (await options.invitations?.list()) ?? [], source: "live" };
     },
@@ -408,7 +532,25 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       const end = new Date();
       return costsBetween(new Date(end.getTime() - days * 24 * 3600_000), end);
     },
+    getAccountCosts(ids, days) {
+      const asked = ids.slice(0, ACCOUNT_COSTS_MAX);
+      const end = new Date();
+      const window = [new Date(end.getTime() - days * 24 * 3600_000).toISOString(), end.toISOString()] as const;
+      return fromEngine(
+        async (e) => {
+          const found = await eachOf(asked, (id) => read.costs(e, ...window, id).catch(() => null));
+          return Object.fromEntries(asked.map((id, index) => [id, found[index] ?? null]));
+        },
+        () => Object.fromEntries(asked.map((id) => [id, mockCostSummary(...window, id)])),
+      );
+    },
     listRunners: (app) => fromEngine((e) => read.runners(e, app), () => mockRunners(app)),
+
+    async getSales(days) {
+      const end = new Date();
+      const { apart, unread, source } = await salesIn([[new Date(end.getTime() - days * 24 * 3600_000), end]]);
+      return { data: { ...(apart[0] as (typeof apart)[number]), unread }, source };
+    },
 
     async getOverview(days = OVERVIEW_DAYS) {
       const now = new Date();
@@ -416,20 +558,21 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       // start and leaves out its end, and goes by when a job was made, so every job is in exactly one day.
       const starts = Array.from({ length: days }, (_, index) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - index)));
       // The engine has no figures per day, so each day is asked for.
-      const [list, summaries] = await Promise.all([jobs(200), Promise.all(starts.map((start, index) => costsBetween(start, starts[index + 1] ?? now)))]);
+      // What the instance ran for itself is paid for like anything else, and earns nothing.
+      const [list, { apart, isCustomer }] = await Promise.all([jobs(200), salesIn(starts.map((start, index) => [start, starts[index + 1] ?? now]))]);
       // Retail revenue isn't known to the engine: it comes from the provider's usage. Until a provider
       // reports it, revenue is delivered work's cost at the instance's default markup.
-      const totals = summaries.map(({ data }) => {
+      const totals = apart.map(({ all: data, sold }) => {
         const usd = (cls: keyof CostSummary["by_class"]) => Number(data.by_class[cls]?.fee_usd ?? 0);
         // The network was paid for work nobody could confirm, as it was for work that failed.
-        return { revenue_usd: usd("delivered") * pricing.default, wholesale_usd: usd("delivered") + usd("failed_after_payment") + usd("uncertain"), pending_usd: usd("pending") };
+        return { revenue_usd: Number(sold.by_class.delivered?.fee_usd ?? 0) * pricing.default, wholesale_usd: usd("delivered") + usd("failed_after_payment") + usd("uncertain"), pending_usd: usd("pending") };
       });
       const dayStart = starts.at(-1) as Date;
       const latest = totals.at(-1) as (typeof totals)[number];
       const today = list.data.filter((job) => Date.parse(job.created_at) >= dayStart.getTime());
       const week = now.getTime() - 7 * 24 * 3600_000;
       const stats: OverviewStats = {
-        active_users: new Set(list.data.filter((job) => Date.parse(job.created_at) >= week).map((job) => job.actor_id)).size,
+        active_users: new Set(list.data.filter((job) => Date.parse(job.created_at) >= week && isCustomer(job.actor_id)).map((job) => job.actor_id)).size,
         jobs_today: today.length,
         jobs_failed_today: today.filter((job) => (job.state === "failed" && !wasCancelled(job)) || job.state === "uncertain").length,
         revenue_usd: latest.revenue_usd,

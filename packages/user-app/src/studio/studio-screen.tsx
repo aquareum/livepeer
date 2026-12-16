@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
+import { useMoney } from "../shell/money";
 import { DraftCard, type Draft } from "./draft-card";
 import { GenerationTile } from "./generation-tile";
 import type { SlotSources } from "./media-slot";
@@ -60,6 +61,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   const guest = signInHref !== undefined;
   const spec = MEDIUMS[medium];
   const { credits, charge, add } = useCredits();
+  const money = useMoney();
   const modes = studioModes(medium, withdrawn);
   const firstMode = modes[0] as ModeSpec;
   const [draft, setDraft] = useState<Draft>(() => ({
@@ -239,17 +241,17 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
             {submitting ? "Starting…" : "Generate"}
             {cost === null ? null : (
               <span className="inline-flex items-center gap-1 font-mono text-body opacity-70">
-                <Coins className="size-4" aria-hidden />
+                {money.ownerPays ? null : <Coins className="size-4" aria-hidden />}
                 {quoted?.approximate ? <span>about</span> : null}
-                <RollingNumber value={cost} />
+                <RollingNumber value={cost} format={money.figure} />
               </span>
             )}
           </Button>
           {/* Said beside the price, so it reads as being about the next one and not the one being made. */}
           {short && cost !== null ? (
             <p id="generate-short" role="status" className="px-1 text-caption text-muted-foreground">
-              {shortfallWords(credits, cost)}{" "}
-              <Link href="/settings/plan" className="font-medium text-foreground underline underline-offset-2">Plan and credits</Link>
+              {shortfallWords(credits, cost, money)}{" "}
+              <Link href="/settings/plan" className="font-medium text-foreground underline underline-offset-2">{money.ownerPays ? "Budget" : "Plan and credits"}</Link>
             </p>
           ) : null}
           {available && !guest && (sending > 0 || missing.length > 0) ? (

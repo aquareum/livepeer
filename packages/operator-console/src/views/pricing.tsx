@@ -26,8 +26,8 @@ export interface PricingViewProps {
 }
 
 const FEATURE_LABELS: Array<[keyof ProviderFeatures, string]> = [
-  ["users", "Users"],
-  ["grants", "Grants"],
+  ["users", "People"],
+  ["grants", "Funding"],
   ["plans", "Plans"],
   ["allowances", "Allowances"],
   ["credit_packs", "Credit packs"],
@@ -83,9 +83,9 @@ function OtherAmounts({ initial, save }: { initial: TopUpRange; save: PricingVie
       <div className="flex min-h-[48px] items-center justify-between gap-4 px-4 py-2">
         <div>
           <p className="text-[13px] font-medium">Other amounts</p>
-          <p className="text-[12px] text-muted-foreground">Users can type their own top-up, priced at the rate of the largest pack it reaches.</p>
+          <p className="text-[12px] text-muted-foreground">Customers can type their own top-up, priced at the rate of the largest pack it reaches.</p>
         </div>
-        <Switch checked={value.enabled} onCheckedChange={(enabled) => setValue((current) => ({ ...current, enabled }))} aria-label="Let users choose their own amount" />
+        <Switch checked={value.enabled} onCheckedChange={(enabled) => setValue((current) => ({ ...current, enabled }))} aria-label="Let customers choose their own amount" />
       </div>
       {value.enabled ? (
         <div className="flex flex-wrap items-end gap-3 border-t border-hairline px-4 py-3">
@@ -130,7 +130,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
   const set = (patch: Partial<Omit<Plan, "id">>) => setEditing((current) => (current ? { ...current, value: { ...current.value, ...patch } } : current));
 
   return (
-    <ConsolePage title="Pricing and plans" description="How network cost becomes what your users pay." sources={sources}>
+    <ConsolePage title="Pricing and plans" description="How network cost becomes what your customers pay." sources={sources}>
       <OwnersOnly allowed={can("set_pricing")} what="pricing">
       <Panel title="Payment provider" description={`Connected: ${provider.name}`}>
         <div className="flex flex-wrap gap-1.5 rounded-card border border-hairline bg-card p-3">
@@ -147,7 +147,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
         <div className="grid overflow-hidden rounded-card border border-hairline bg-card max-sm:divide-y max-sm:divide-hairline sm:grid-cols-3 sm:divide-x sm:divide-hairline">
           <Stat label="Default markup" value={`${markup.default.toFixed(2)}×`} />
           <Stat label="Credits per dollar" value={count(markup.creditsPerUsd)} />
-          <Link href="/operator/capabilities" className="group block transition-colors duration-150 hover:bg-hover">
+          <Link href="/admin/models" className="group block transition-colors duration-150 hover:bg-hover">
             <Stat
               label="Markup overrides"
               icon={<ChevronRight className="size-3.5 text-subtle-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />}
@@ -159,7 +159,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
 
       <Panel
         title="Plans"
-        description="The provider's plans and their monthly allowances. Assign one from a user's page."
+        description="The provider's plans and their monthly allowances. Assign one from a customer's page."
         actions={provider.features.plans ? <Button size="sm" onClick={() => setEditing({ id: null, value: BLANK })}><Plus />New plan</Button> : null}
       >
         {provider.features.plans ? (
@@ -178,7 +178,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
             ]}
           />
         ) : (
-          <GapNote>{provider.name} doesn't support plans. Users pay for what they use from their allocation.</GapNote>
+          <GapNote>{provider.name} doesn't support plans. Customers pay for what they use from their balance.</GapNote>
         )}
       </Panel>
 
@@ -186,7 +186,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
         {provider.features.custom_top_up ? (
           <OtherAmounts initial={topUp} save={saveTopUp} />
         ) : (
-          <p className="mt-2 text-[12px] text-muted-foreground">{provider.name} doesn't take top-ups of an amount the user chooses.</p>
+          <p className="mt-2 text-[12px] text-muted-foreground">{provider.name} doesn't take top-ups of an amount the customer chooses.</p>
         )}
       </CreditPacks>
       </OwnersOnly>
@@ -211,8 +211,8 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
               </Field>
             </div>
             <label className="flex items-center justify-between py-1 text-body">
-              Offer this plan to users
-              <Switch checked={editing.value.active} onCheckedChange={(active) => set({ active })} aria-label="Offer this plan to users" />
+              Offer this plan to customers
+              <Switch checked={editing.value.active} onCheckedChange={(active) => set({ active })} aria-label="Offer this plan to customers" />
             </label>
             {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
             <Button type="submit" variant="primary" disabled={busy || editing.value.name.trim() === ""}>{busy ? "Saving…" : "Save plan"}</Button>

@@ -24,7 +24,7 @@ export function Library({ items, actions }: { items: MediaItem[]; actions: Offer
         });
         router.push(`/chat/${conversation.id}`);
       }}
-      onRunAction={(_item, app) => router.push(`/developers/models/${app}`)}
+      onRunAction={(_item, app) => router.push(`/developers/playground?model=${app}`)}
     />
   );
 }

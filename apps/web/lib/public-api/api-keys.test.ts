@@ -85,6 +85,17 @@ describe("a person's API key", () => {
     for (const pathname of ["me", "accounts", "devices"]) expect(await get(pathname, key.secret)).toMatchObject({ status: 403, code: "account_required" });
   });
 
+  it("acts as an account of its own when it is shared, whatever becomes of whoever made it", async () => {
+    const account = "shared-key-1";
+    await postgresBuilderKeyStore(testDatabase(), SECRET).put(account, { keyId: "key_engine_2", token: "lpk_kept_for_the_key" });
+    const key = await apiKeys()!.createShared({ accountId: account, label: "Website", madeBy: ADAM });
+    await holdApiKeys(ADAM, true);
+    await forgetApiKeys(ADAM);
+    expect((await get("generations", key.secret)).status).toBe(200);
+    expect(vi.mocked(apiFor).mock.calls.at(-1)).toEqual([{ id: account, name: "" }, "offered", null, false, "lpk_kept_for_the_key", key.id]);
+    for (const pathname of ["me", "accounts", "devices"]) expect(await get(pathname, key.secret)).toMatchObject({ status: 403, code: "account_required" });
+  });
+
   it("is refused once revoked, and when it never was a key", async () => {
     const key = await make();
     await apiKeys()!.revoke(ADAM, key.id);

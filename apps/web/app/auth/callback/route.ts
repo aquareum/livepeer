@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { mayOpenAdmin } from "@/lib/admin-paths";
 import { isFresh } from "@/lib/auth/fresh";
 import { seal, unseal } from "@/lib/auth/seal";
 import { admitted } from "@/lib/auth/sign-up";
@@ -10,6 +11,7 @@ import { browserSessions } from "@/lib/browser-sessions";
 import { builderKeyFor } from "@/lib/builder-keys";
 import { appCallback, devices, mobileEnabled } from "@/lib/devices";
 import { returnToApp, type NativeFailure, type NativeFlow } from "@/lib/devices/flow";
+import { instance } from "@/lib/instance";
 import { mobileConsoleEnabled, operatorDevices } from "@/lib/operator-devices";
 import { pausedChanges } from "@/lib/operator/paused-changes";
 import { operators } from "@/lib/operators";
@@ -113,7 +115,7 @@ export async function GET(request: NextRequest) {
   }
 
   // Someone who came through a link for new people has used it: they go to the front door, not back to the link.
-  const destination = flow.personInvitation ? "/" : identity.role === "operator" || !flow.next.startsWith("/operator") ? flow.next : "/";
+  const destination = flow.personInvitation ? "/" : identity.role === "operator" || !flow.next.startsWith("/admin") || mayOpenAdmin(flow.next.split(/[?#]/)[0] ?? "", await instance(), false) ? flow.next : "/";
   const response = NextResponse.redirect(new URL(destination, origin));
   // Their own engine key, made for them the first time: what they run is paid for from their own budget.
   const builderKey = await builderKeyFor(identity);

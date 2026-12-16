@@ -32,18 +32,21 @@ import type {
   SendMessageInput,
   UploadRequest,
   UploadTicket,
-  VideoAnalysis,
   WorkspaceInvitation,
   WorkspaceRole,
 } from "@livepeer/api-client";
+import { modeOf } from "@livepeer/config";
 import { ApiKeyRefused, CharacterRefused, EngineError, GenerationRefused, InputRefused, NotAllowed, NotAvailable, UploadRefused, isOperationRef } from "@livepeer/api-client";
+import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { api } from "./api";
+import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
+import { agentConnections } from "./agents";
 import { browserSessions } from "./browser-sessions";
 import { adultContent, charactersEnabled } from "./content";
 import { forgetApiKeys } from "./api-keys";
@@ -237,6 +240,7 @@ export async function deleteAccountAction(): Promise<void> {
   await moderation().forget(session.userId);
   await forgetBuilderKey(session.userId);
   await forgetApiKeys(session.userId);
+  await agentConnections().endAll(session.userId);
   await personInvitations().forget(session.userId);
   await clearSession();
   redirect("/");
@@ -247,6 +251,13 @@ export async function revokeDeviceAction(id: string): Promise<boolean> {
   const session = await getSession();
   if (!session) redirect("/sign-in");
   return devices().revoke(session.userId, id);
+}
+
+/** Disconnects one of the person's agents (`disconnect_agent`). */
+export async function disconnectAgentAction(id: string): Promise<boolean> {
+  const session = await getSession();
+  if (!session) redirect("/sign-in?next=%2Fconnect");
+  return agentConnections().revoke(session.userId, id);
 }
 
 /** Signs one of the person's other browsers out (`revoke_browser_session`). */
@@ -291,6 +302,15 @@ export async function runCapabilityAction(app: string, request: unknown): Promis
   }
 }
 
+/** The same for a picture or a video, which is started here and followed until it is made. */
+export async function makeInPlaygroundAction(app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<GenerationOutcome> {
+  return createGenerationAction(generationRequestFrom(kind === "image" ? "image" : "video", app, request));
+}
+
+export async function quoteInPlaygroundAction(app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<Quote | null> {
+  return quoteGenerationAction(generationRequestFrom(kind === "image" ? "image" : "video", app, request));
+}
+
 export async function updatePreferencesAction(patch: Partial<Preferences>): Promise<Preferences> {
   return (await (await client()).updatePreferences(patch)).data;
 }
@@ -301,15 +321,23 @@ function checkedRef(value: unknown): string {
   return value;
 }
 
+/** Where the owner pays there is nothing to buy. The page isn't offered, and asking anyway is refused here. */
+async function selling(): Promise<void> {
+  if (modeOf(await instance()) !== "merchant") throw new Error("Nothing is sold on this instance. Whoever runs it sets what you can spend.");
+}
+
 export async function buyCreditPackAction(packId: string, operationRef: string): Promise<CreditBalance> {
+  await selling();
   return (await (await client()).buyCreditPack(packId, checkedRef(operationRef))).data;
 }
 
 export async function buyCreditsAction(amount: Money, operationRef: string): Promise<CreditBalance> {
+  await selling();
   return (await (await client()).buyCredits(amount, checkedRef(operationRef))).data;
 }
 
 export async function changePlanAction(planId: string | null): Promise<Plan | null> {
+  await selling();
   return (await (await client()).changePlan(planId)).data;
 }
 
@@ -329,10 +357,6 @@ export async function listCastableCharactersAction(): Promise<Character[]> {
   const own = new Set(mine.data.map((entry) => entry.slug));
   const visible = await moderation().visible((await getSession())?.userId ?? null);
   return [...mine.data, ...shared.data.filter((entry) => !own.has(entry.slug))].filter(visible);
-}
-
-export async function analyseVideoAction(input: { source: string; question: string }): Promise<VideoAnalysis> {
-  return (await (await client()).analyseVideo(input)).data;
 }
 
 export async function saveLiveLookAction(input: { name: string; prompt: string }): Promise<LiveLook> {
@@ -361,10 +385,6 @@ export async function stopLiveSessionAction(id: string): Promise<LiveSession | n
 
 export async function getLiveHealthAction(id: string): Promise<LiveHealth | null> {
   return (await (await client()).getLiveHealth(id)).data;
-}
-
-export async function startPlaygroundSessionAction(prompt: string): Promise<LiveSession> {
-  return (await (await client()).startLiveSession({ app: "live-video-to-video", source: "camera", prompt, destination_ids: [], record: false })).data;
 }
 
 export async function startCallAction(slug: string, mode: CharacterCall["mode"]): Promise<CharacterCall> {

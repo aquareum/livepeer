@@ -9,6 +9,8 @@ import type { Brand } from "@livepeer/ui";
 import { env } from "./env";
 import { readSettings, settingsOf, withCapabilities, withSettings } from "./instance-overrides";
 import { settingsStore } from "./operator/settings-store";
+import { previewCase } from "./preview";
+import { withPreview } from "./preview-cases";
 
 /** How long one process trusts what it last read. A change saved elsewhere applies within this long. */
 export const TRUSTED_MS = 10_000;
@@ -91,9 +93,14 @@ export async function effectiveInstance(): Promise<EffectiveInstance> {
   return reading.work;
 }
 
-/** The instance config: what it was deployed with, and what the console has changed since. */
+/**
+ * The instance config: what it was deployed with, and what the admin has changed since. On a local server
+ * with sample data it is shown as the use case the browser is previewing.
+ */
 export async function instance(): Promise<InstanceConfig> {
-  return (await effectiveInstance()).config;
+  const { config } = await effectiveInstance();
+  const preview = await previewCase();
+  return preview ? withPreview(config, preview) : config;
 }
 
 /** Drops what this process holds, so its next read sees a change it has just saved. */

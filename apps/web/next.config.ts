@@ -20,7 +20,11 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   // The instance's marks are public, and the bundle's own sign-in pages draw them from another address
   // (packages/identity), which a browser allows only when the file says any page may.
-  headers: async () => [{ source: "/brand/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] }],
+  headers: async () => [
+    { source: "/brand/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
+    // No other site may show the page where an agent is let in inside its own, and have someone press its button unseen.
+    { source: "/connect/approve", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, { key: "X-Frame-Options", value: "DENY" }] },
+  ],
   // Lets Next.js hand security upgrades to a coding agent (`next upgrade --agent=security`).
   experimental: { agentUpgrade: "security" },
 };

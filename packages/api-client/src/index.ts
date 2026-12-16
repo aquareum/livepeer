@@ -4,7 +4,10 @@ import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model
 import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
+import { listOwnJobs, ownJob } from "./live/own-jobs";
 import { runCapabilityLive } from "./live/run-capability";
+import { mockJobDetail, mockJobs } from "./operator/mock";
+import { mockSharedKeys } from "./mock/shared-keys";
 import { createStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
@@ -22,7 +25,6 @@ import { resolveInputs } from "./generation-inputs";
 import { addGenerationToLibrary, addMediaToLibrary, deleteStoredMedia, listStoredMedia, matchesMedia, type MediaFilter } from "./mock/library";
 import { shared } from "./mock/shared";
 import {
-  EXAMPLE_APPS,
   addStoredDestination,
   analyseStoredVideo,
   endStoredCall,
@@ -52,6 +54,7 @@ import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
 import {
   balanceInCredits,
+  creditsFor,
   topUpCredits,
   UnsupportedByProvider,
   type CreditPack,
@@ -73,6 +76,7 @@ import type {
   AgentModel,
   ApiKey,
   AppModel,
+  OwnJob,
   CapabilityRun,
   Character,
   CharacterCall,
@@ -86,7 +90,6 @@ import type {
   Generation,
   GenerationFilter,
   Quote,
-  ExampleApp,
   GenerationRequest,
   LiveDestination,
   LiveDestinationInput,
@@ -144,7 +147,7 @@ export {
   type PersonInvitationsOptions,
   type Redeemed,
 } from "./person-invitations";
-export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey } from "./api-keys";
+export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, SHARED_ACCOUNT_PREFIX, isSharedAccount, type SharedApiKey } from "./api-keys";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
@@ -304,6 +307,8 @@ export interface ApiClient {
   buyCredits(amount: Money, operationRef: string): Promise<Sourced<CreditBalance>>;
   changePlan(planId: string | null): Promise<Sourced<Plan | null>>;
   getUsage(): Promise<Sourced<Usage>>;
+  /** The person's own jobs, newest first, with what each one cost. */
+  listJobs(limit?: number): Promise<Sourced<OwnJob[]>>;
 
   listApiKeys(): Promise<Sourced<ApiKey[]>>;
   createApiKey(label: string): Promise<Sourced<CreatedApiKey>>;
@@ -331,7 +336,6 @@ export interface ApiClient {
   startCall(characterSlug: string, mode: CharacterCall["mode"]): Promise<Sourced<CharacterCall>>;
   endCall(id: string): Promise<Sourced<CharacterCall | null>>;
 
-  listExampleApps(): Promise<Sourced<ExampleApp[]>>;
 }
 
 export interface ApiClientOptions {
@@ -450,6 +454,8 @@ export function processConversations(): ConversationStore {
 export const CONVERSATION_IDLE_MS = 60 * 60_000;
 
 const DEFAULT_PRICING: MarkupRule = { creditsPerUsd: 100, default: 1.3 };
+/** The most of their own jobs a person is listed at once: each one's cost is a read of its own. */
+const OWN_JOBS_MAX = 100;
 const DEMO_USER = { id: "usr_demo_adam", name: "Adam Soffer" };
 let sharedMockProvider: PaymentProvider | null = null;
 
@@ -874,7 +880,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await allow("view_all_usage");
       await latency(120, 240);
       const [rows, members, users] = await Promise.all([provider.usage.getUsageByMember(id), provider.workspaces.listMembers(id), provider.identity.listUsers()]);
-      const keys = listStoredKeys(id);
+      const keys = listStoredKeys(id, user.id);
       return mock(
         rows.map((row): MemberUsageRow => {
           const figures = { credits: row.credits, jobs: row.jobs, last_used_at: row.last_used_at };
@@ -912,7 +918,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         return { data: await runCapabilityLive({ url: engine.url, token: options.builderKey }, app, request as Record<string, unknown>, pricing), source: "live" };
       }
       await latency(500, 900);
-      return mock(runStoredCapability(app, request));
+      const rate = MOCK_OFFERINGS.find((offering) => offering.app === app)?.rate_low;
+      return mock(runStoredCapability(app, request, (seconds) => creditsFor(Number(rate?.price_usd ?? 0) * (rate?.unit === "seconds" ? seconds : 1), app, pricing)));
     },
     async listShowcase() {
       await latency();
@@ -1171,6 +1178,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const [summary, entries] = await Promise.all([provider.usage.getUsageSummary(filter), provider.usage.listUsage({ ...filter, limit: 25 })]);
       return mock({ summary, entries });
     },
+    async listJobs(limit = 50) {
+      const most = Math.min(Math.max(1, Math.floor(limit) || 1), OWN_JOBS_MAX);
+      if (resolveSource("listJobs", env) === "live" && !workspaceId && engine && options.builderKey) return { data: await listOwnJobs({ url: engine.url, token: options.builderKey }, most), source: "live" };
+      await latency(120, 260);
+      return mock(mockJobs(200).filter((job) => job.actor_id === accountId).slice(0, most).map((job) => ownJob(job, mockJobDetail(job.id).cost)));
+    },
 
     async listApiKeys() {
       await allow("manage_keys");
@@ -1179,7 +1192,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         return { data: workspaceId ? [] : await keys.list(keyOwner()), source: "live" };
       }
       await latency(100, 200);
-      return mock(listStoredKeys(workspaceId));
+      return mock(listStoredKeys(workspaceId, user.id));
     },
     async createApiKey(label) {
       await allow("manage_keys");
@@ -1188,13 +1201,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         return { data: await keys.create({ userId: keyOwner(), label, held: (await options.apiKeysHeld?.()) ?? false }), source: "live" };
       }
       await latency(250, 450);
-      return mock(createStoredKey(label, owner));
+      return mock(createStoredKey(label, owner, user.id));
     },
     async revokeApiKey(id) {
       await allow("manage_keys");
       if (keys) return { data: workspaceId ? null : await keys.revoke(keyOwner(), id), source: "live" };
       await latency(200, 350);
-      return mock(revokeStoredKey(id, workspaceId));
+      return mock(revokeStoredKey(id, workspaceId, user.id));
     },
 
     async verifyApiKey(secret) {
@@ -1207,7 +1220,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         const key = await keys.verify(secret);
         return { data: key ? { ...key, workspace_id: null } : null, source: "live" };
       }
-      return mock(verifyStoredKey(secret));
+      const shared = await mockSharedKeys().verify(secret);
+      return mock(verifyStoredKey(secret) ?? (shared && { ...shared, workspace_id: null, user_id: null }));
     },
 
     async deleteAccount() {
@@ -1289,9 +1303,5 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(endStoredCall(id));
     },
 
-    async listExampleApps() {
-      await latency(80, 160);
-      return mock(EXAMPLE_APPS);
-    },
   };
 }

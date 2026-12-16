@@ -37,19 +37,19 @@ export function ProfileSettings({ name, email, role, signOutAction, deleteAccoun
         <Row label="Email">
           <span className="text-body text-muted-foreground">{email ?? "Not provided"}</span>
         </Row>
-        <Row label="Role" hint="Operators can also open the operator console.">
-          <span className="font-mono text-caption text-muted-foreground">{role}</span>
+        <Row label="Role" hint="People on the team that runs this instance can also open the admin.">
+          <span className="font-mono text-caption text-muted-foreground">{role === "operator" ? "team" : role}</span>
         </Row>
       </Section>
       <form action={signOutAction} method="post" className="mb-10">
         <Button type="submit" variant="outline">Sign out</Button>
       </form>
 
-      <Section title="Delete account" description="Removes your account, your characters and what you've made here, and signs out every device. Credits left on it are lost." card={false}>
-        <Button variant="destructive" onClick={() => setDeleting(true)}>Delete account…</Button>
+      <Section title="Delete account" description="Removes your account, your characters and what you've made here, and signs out every device. What is left on its balance is lost." card={false}>
+        <Button variant="destructive" onClick={() => setDeleting(true)}>Delete account</Button>
       </Section>
 
-      <Sheet open={deleting} onOpenChange={(open) => { setDeleting(open); if (!open) setError(null); }} title="Delete your account?" description="Your characters, conversations and library go, every device is signed out, and credits left on the account are lost. This can't be undone.">
+      <Sheet open={deleting} onOpenChange={(open) => { setDeleting(open); if (!open) setError(null); }} title="Delete your account?" description="Your characters, conversations and library go, every device is signed out, and what is left on its balance is lost. This can't be undone.">
         {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setDeleting(false)}>Keep my account</Button>

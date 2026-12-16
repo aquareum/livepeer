@@ -56,7 +56,8 @@ const forgetApiKeys = vi.fn(async () => {});
 const forgetInvitation = vi.fn(async () => {});
 const holdCharacters = vi.fn(async () => {});
 const browsers = browserSessions(postgresBrowserSessionStore(testDatabase(), TEST_SECRET), TEST_SECRET);
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, browsers, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const agents = { list: vi.fn(async () => []), revoke: vi.fn(async () => false), hold: vi.fn(async () => {}), endAll: vi.fn(async () => 0) };
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -129,9 +130,11 @@ describe("public API operations", () => {
     expect(devices.revokeAll).toHaveBeenCalledWith("usr_demo_priya");
     // Their API keys stop with them, and come back when they are resumed.
     expect(holdApiKeys).toHaveBeenLastCalledWith("usr_demo_priya", true);
+    expect(agents.hold).toHaveBeenLastCalledWith("usr_demo_priya", true);
     expect(holdCharacters).toHaveBeenLastCalledWith("usr_demo_priya", true);
     await run("operator_set_user_status", { id: "usr_demo_priya", status: "active" });
     expect(holdApiKeys).toHaveBeenLastCalledWith("usr_demo_priya", false);
+    expect(agents.hold).toHaveBeenLastCalledWith("usr_demo_priya", false);
     await run("operator_set_user_status", { id: "usr_demo_priya", status: "paused" });
     const before = Number((await provider.budgets.getAllocation("usr_demo_priya"))?.available.amount);
     await run("operator_top_up_user", { id: "usr_demo_priya", amount_usd: 10 });
@@ -353,7 +356,7 @@ describe("public API operations", () => {
   });
 
   it("keeps the apps' sign-in plumbing, account switching and uploads from a device away from agents", async () => {
-    expect(OPERATIONS.filter((operation) => operation.mcp === false).map((operation) => operation.name).sort()).toEqual(["complete_upload", "create_device_session", "create_operator_challenge", "create_operator_device_session", "delete_account", "delete_character", "delete_operator_device_session", "end_device_session", "request_upload", "switch_account", "unlock_operator_device_session"]);
+    expect(OPERATIONS.filter((operation) => operation.mcp === false).map((operation) => operation.name).sort()).toEqual(["complete_upload", "create_device_session", "create_operator_challenge", "create_operator_device_session", "delete_account", "delete_character", "delete_operator_device_session", "disconnect_agent", "end_device_session", "list_agents", "request_upload", "switch_account", "unlock_operator_device_session"]);
   });
 
   it("says where to send a file, and refuses one it can't take with a reason a client can act on", async () => {
@@ -637,6 +640,7 @@ describe("public API operations", () => {
     expect(devices.revokeAll).toHaveBeenCalledWith(adam.user.id);
     // The keys they made go with the account.
     expect(forgetApiKeys).toHaveBeenCalledWith(adam.user.id);
+    expect(agents.endAll).toHaveBeenCalledWith(adam.user.id);
     expect(forgetInvitation).toHaveBeenCalledWith(adam.user.id);
     expect((await desk.visible(adam.user.id))({ slug: "juno-live", author: "relay-club", mine: false } as never)).toBe(true);
     expect(await provider.identity.getUser(adam.user.id)).toBeNull();

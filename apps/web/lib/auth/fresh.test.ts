@@ -34,6 +34,6 @@ describe("a sign-in recent enough for an operator's change", () => {
   });
 
   it("is asked for again at the page the person was on", () => {
-    expect(signInAgainPath("/operator/users?q=priya")).toBe("/auth/start?fresh=1&next=%2Foperator%2Fusers%3Fq%3Dpriya");
+    expect(signInAgainPath("/admin/customers?q=priya")).toBe("/auth/start?fresh=1&next=%2Fadmin%2Fcustomers%3Fq%3Dpriya");
   });
 });

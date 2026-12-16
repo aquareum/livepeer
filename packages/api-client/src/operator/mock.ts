@@ -1,4 +1,7 @@
-import { MOCK_OFFERINGS } from "../mock/offerings";
+import { MOCK_OFFERINGS, sampleCost } from "../mock/offerings";
+import { mockSharedKeyRuns, mockSharedKeySpending } from "../mock/shared-keys";
+import { mockCustomerRuns } from "../provider/mock-customers";
+import type { UsageEntry } from "../provider/types";
 import type { AccessKey, BillingSettings, CostClass, CostSummary, EngineHealth, EngineJob, EngineJobCost, Fees, GenerationTally, JobCancellation, JobOutcome, OperatorJobDetail, IssuableKeyKind, KnownActor, Payment, Runner } from "./types";
 
 const USERS = ["usr_demo_adam", "usr_demo_sam", "usr_demo_ines", "usr_demo_tomas", "usr_demo_priya"];
@@ -50,26 +53,81 @@ function mockWaiting(now: number): EngineJob[] {
 }
 
 export function mockCancelJob(id: string): JobCancellation {
-  const job = mockJobs(200).find((entry) => entry.id === id) ?? null;
+  const job = mockJobs(ALL_SAMPLE_JOBS).find((entry) => entry.id === id) ?? null;
   if (job?.state !== "queued") return { cancelled: false, job };
   cancelled.set(id, new Date().toISOString());
   return { cancelled: true, job: mockWaiting(Date.now()).find((entry) => entry.id === id) ?? null };
 }
 
+/** The most jobs the engine lists, which is as far back as the sample ones are looked through. */
+export const ALL_SAMPLE_JOBS = 500;
+
 export function mockJobs(limit = 60): EngineJob[] {
   const waiting = mockWaiting(Date.now());
-  const ran = mockRun(Math.max(0, limit - waiting.length));
-  return [...waiting, ...ran].slice(0, limit).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return [...waiting, ...mockRun(limit), ...jobsOf(mockCustomerRuns()), ...jobsOf(mockSharedKeyRuns())].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
+}
+
+/** What the sample customers or shared keys ran, as the engine lists it: each under the account it ran in. */
+function jobsOf(runs: ReadonlyArray<UsageEntry>): EngineJob[] {
+  return runs.map((run, index) => {
+    const started = Date.parse(run.created_at);
+    const failed = run.status === "failed_after_payment";
+    const duration = /video/.test(run.app) ? 9600 + (index % 5) * 1400 : 1100 + (index % 6) * 240;
+    const orchestrator = ORCHESTRATORS[index % ORCHESTRATORS.length] as string;
+    const ended = new Date(started + duration).toISOString();
+    return {
+      id: run.id,
+      actor_id: run.user_id,
+      tenant_id: "default",
+      operation_ref: null,
+      mode: "immediate",
+      app: run.app,
+      capability: null,
+      model: null,
+      state: failed ? "failed" : "succeeded",
+      attempts: [
+        {
+          job_id: run.id,
+          number: 1,
+          runner_url: `${orchestrator}/apps/${run.app}`,
+          orchestrator_url: orchestrator,
+          allocation_id: `alc_${run.user_id.slice(4)}`,
+          payment_sent: true,
+          outcome: failed ? "unreachable" : "succeeded",
+          status_code: failed ? 502 : 200,
+          started_at: new Date(started + 40).toISOString(),
+          ended_at: ended,
+          timings: { challenge_ms: 38 + (index % 9), signing_ms: 61 + (index % 14), response_ms: duration },
+        },
+      ],
+      failure: failed ? { kind: "unreachable", message: "The runner closed the connection before answering.", status_code: 502, body: null, payment_sent: true, reason: null } : null,
+      result: failed ? null : { storage: "inline", expires_at: null },
+      created_at: run.created_at,
+      started_at: null,
+      completed_at: ended,
+    };
+  });
+}
+
+/** How far apart the sample jobs are, in hours: the most the engine lists then reach across the fourteen days Home draws. */
+const APART = 0.84;
+/** Days ago, and on how many of every three jobs the network was paid and nothing came back: a day that lost money. */
+const OUTAGES: Readonly<Record<number, number>> = { 4: 1, 9: 2 };
+
+/** How many calendar days before today a moment was, where this runs. */
+function daysAgo(at: number): number {
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
+  return Math.round((midnight(Date.now()) - midnight(at)) / DAY);
 }
 
 function mockRun(limit: number): EngineJob[] {
   const now = anchor();
   return Array.from({ length: limit }, (_, index) => {
     const app = APPS[(index * 7) % APPS.length] as string;
-    const created = now - index * 0.37 * HOUR - (index % 5) * 240_000;
+    const created = now - index * APART * HOUR - (index % 5) * 240_000;
     // Paid, then no answer: the engine can't say how it ended.
     const uncertain = index % 13 === 6 && index % 2 === 0;
-    const failed = index % 13 === 6 && !uncertain;
+    const failed = !uncertain && (index % 13 === 6 || index % ORCHESTRATORS.length < (OUTAGES[daysAgo(created)] ?? 0));
     const running = index === 0;
     const duration = /video/.test(app) ? 9200 + (index % 4) * 1800 : 900 + (index % 6) * 260;
     const async = QUEUED_APPS.includes(app);
@@ -126,7 +184,7 @@ export function setMockActorStatus(actorId: string, status: "active" | "paused")
 
 export function mockActors(): KnownActor[] {
   const now = anchor();
-  return USERS.map((actor, index) => ({
+  const people = USERS.map((actor, index): KnownActor => ({
     tenant_id: "default",
     actor_id: actor,
     label: NAMES[actor] ?? actor,
@@ -144,6 +202,13 @@ export function mockActors(): KnownActor[] {
     last_seen_at: new Date(now - index * 3.4 * HOUR).toISOString(),
     allotted: true,
   }));
+  const runs = mockSharedKeyRuns();
+  // The engine knows a shared key's account by its id and nothing else.
+  const keys = [...mockSharedKeySpending().keys()].map((actor): KnownActor => {
+    const own = runs.filter((run) => run.user_id === actor);
+    return { tenant_id: "default", actor_id: actor, label: "", name: null, allocation: null, first_seen_at: own.at(-1)?.created_at ?? null, last_seen_at: own[0]?.created_at ?? null, allotted: true };
+  });
+  return [...people, ...keys];
 }
 
 const keys: AccessKey[] = [
@@ -190,20 +255,13 @@ export function mockRevokeKey(keyId: string): AccessKey | null {
   return { ...key };
 }
 
-/** Wholesale cost per job, in USD, as the engine would observe it. */
-function mockWholesale(job: EngineJob): number {
-  const offering = MOCK_OFFERINGS.find((entry) => entry.app === job.app);
-  const low = Number(offering?.rate_low?.price_usd ?? 0.01);
-  return offering?.rate_low?.unit === "seconds" ? low * 12 : low;
-}
-
 /** What one job cost, and what became of it, as the engine and the instance's own record would say. */
 export function mockJobDetail(id: string): OperatorJobDetail {
-  const job = mockJobs(200).find((entry) => entry.id === id);
+  const job = mockJobs(ALL_SAMPLE_JOBS).find((entry) => entry.id === id);
   if (!job) return { cost: null, outcome: null };
   const none = fees(0, 0);
   const paid = job.attempts.length > 0;
-  const total = paid ? fees(mockWholesale(job)) : none;
+  const total = paid ? fees(sampleCost(job.app)) : none;
   const cls: CostClass = job.state === "running" || job.state === "queued" ? "pending" : job.state === "failed" ? "failed_after_payment" : job.state === "uncertain" ? "uncertain" : "delivered";
   const pending = cls === "pending";
   const cost: EngineJobCost = {
@@ -231,15 +289,15 @@ export function mockTally(): GenerationTally {
   return { to_collect: 1, collect_by: new Date(anchor() + 6 * DAY).toISOString(), lost: 0, stored_files: 1284, stored_bytes: 5_613_000_000 };
 }
 
-export function mockCostSummary(start: string, end: string): CostSummary {
-  const jobs = mockJobs(200).filter((job) => job.created_at >= start && job.created_at < end && job.attempts.length > 0);
+export function mockCostSummary(start: string, end: string, actorId?: string): CostSummary {
+  const jobs = mockJobs(ALL_SAMPLE_JOBS).filter((job) => job.created_at >= start && job.created_at < end && job.attempts.length > 0 && (!actorId || job.actor_id === actorId));
   const empty = (): Record<CostClass, number> => ({ delivered: 0, failed_after_payment: 0, uncertain: 0, pending: 0 });
   // Each class keeps its total and how many cost rows made it up, as the engine's `row_count` does.
   const totals = { usd: empty(), rows: empty() };
   const byApp = new Map<string, typeof totals>();
   for (const job of jobs) {
     const cls: CostClass = job.state === "running" ? "pending" : job.state === "failed" ? "failed_after_payment" : job.state === "uncertain" ? "uncertain" : "delivered";
-    const usd = mockWholesale(job);
+    const usd = sampleCost(job.app);
     const row = byApp.get(job.app) ?? { usd: empty(), rows: empty() };
     for (const sum of [totals, row]) {
       sum.usd[cls] += usd;

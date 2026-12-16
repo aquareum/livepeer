@@ -129,7 +129,7 @@ whatever value Railway already has, and the value is put there once with `railwa
 | 4 | Real sign-in: the instance's own, below. Or another provider, as in the runbook's A5 | Agent. With another provider, Person then Agent |
 | 5 | The keystore, its password and the RPC address | Person |
 | 6 | Generate the remaining secrets, apply the network services, issue the engine's keys | Agent |
-| 7 | A grant and what new accounts start with, in the console | Person |
+| 7 | A grant and what new accounts start with, in the admin | Person |
 
 A `./livepeer deploy railway` command will wrap steps 2, 3 and 6 with `--json` output, so the runbook's
 Railway path is a handful of commands.
@@ -166,7 +166,7 @@ that issuer, and `/auth/start?method=email` on the app redirects there.
   list is expected.
 - **Wait for the app before step 2.** The apply redeploys the app, whose pre-deploy step makes the
   `keycloak` database. `/api/health` answering again says it has.
-- **Names and emails in the console.** A realm made by this release lets the console's Users page read who people
+- **Names and emails in the admin.** A realm made by this release lets the admin's Users page read who people
   are. One made before 4 December 2026 doesn't until it is granted, once, from the repository root:
   `railway run --service identity -- ./livepeer grant-names --identity-url https://<identity address>/identity`.
   It reads the admin's password from the service's own `KC_BOOTSTRAP_ADMIN_PASSWORD` and prints none of it. Where

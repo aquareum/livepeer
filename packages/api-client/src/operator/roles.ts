@@ -44,8 +44,8 @@ export function operatorCan(role: OperatorRole, action: OperatorAction): boolean
 
 /** A role's name and what it may do, in the words the console uses wherever a role is chosen or shown. */
 export const OPERATOR_ROLE_COPY: Record<OperatorRole, { name: string; can: string }> = {
-  owner: { name: "Owner", can: "Everything, including pricing, keys, settings and the team." },
-  member: { name: "Member", can: "Looks after people and jobs: invite people, suspend, top up, refund, retry or cancel a job, decide reports, switch a capability off." },
+  owner: { name: "Owner", can: "Everything, including money, keys, settings and the team." },
+  member: { name: "Member", can: "Looks after people and jobs: invite people, suspend, top up, refund, retry or cancel a job, decide reports, switch a model off." },
   viewer: { name: "Viewer", can: "Sees everything and changes nothing." },
 };
 

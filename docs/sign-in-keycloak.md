@@ -114,7 +114,7 @@ not tried, since it needs a Google client. Nothing ran behind a proxy, so the se
 
 Worth knowing. On an instance with no owner and no engine admin token, the first person to sign in and
 open `/operator` is offered ownership. That is how the first owner gets in on hosts without the bundle
-(`deploy/README.md`, "Your first operator"), and it is the same with any provider. With open registration
+(`deploy/README.md`, "Your first owner"), and it is the same with any provider. With open registration
 it means a public instance should have its owner before its address is shared.
 
 ### Slice 2, docs (30 November 2026)

@@ -562,3 +562,8 @@ This repo at `85d99c2`. `packages/config/schema/instance.schema.json`, `presets/
 `apps/ios/Livepeer/App/InstanceStore.swift`, `apps/android/.../LivepeerApplication.kt`;
 `docs/api-keys.md`, `docs/operator-invitations.md`, `docs/agent-runbook.md`, and `docs/usage.md` on
 `docs/usage-plan`.
+
+**15 December 2026.** The section is three pages: Keys (with how to use one), Playground, and Models and
+services. Overview is gone and its quick start is under the keys. The examples are gone until live sessions
+work. The playground is there with the MCP server alone, without its code. A guest reads `/developers` and is
+asked to sign in there to make a key.

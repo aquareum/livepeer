@@ -86,7 +86,7 @@ export function JoinTeam({ brand, instance, invitation, viewer, current, fresh, 
               <>
                 <p className="mt-6 text-body text-muted-foreground">You're already {a(current)} here, so this invitation wouldn't change anything.</p>
                 <Button asChild variant="primary" size="lg" className="mt-4 w-full">
-                  <a href="/operator">Open the console</a>
+                  <a href="/admin">Open the admin</a>
                 </Button>
               </>
             ) : (

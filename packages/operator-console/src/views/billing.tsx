@@ -1,30 +1,24 @@
 "use client";
 
-import type { BillingSettings, DataSource, Payment } from "@livepeer/api-client";
-import { Button, Sheet, Switch } from "@livepeer/ui";
+import type { BillingSettings, DataSource } from "@livepeer/api-client";
+import { Button, Switch } from "@livepeer/ui";
 import { useState } from "react";
 
-import { usd } from "../components/format";
-import { ConsolePage, Panel, Status } from "../components/parts";
-import { Table } from "../components/table";
-import { When } from "../components/when";
+import { ConsolePage, Panel } from "../components/parts";
 import { OwnersOnly, useOperatorCan } from "../shell/role";
+import { Received, type ReceivedProps } from "./received";
 
-export interface BillingViewProps {
+export interface BillingViewProps extends ReceivedProps {
   settings: BillingSettings;
-  payments: Payment[];
   update: (patch: Partial<BillingSettings>) => Promise<BillingSettings>;
-  refund: (id: string) => Promise<Payment | null>;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function BillingView({ settings: initial, payments: initialPayments, update, refund, sources }: BillingViewProps) {
+/** How the instance takes its customers' money, and what came in. */
+export function BillingView({ settings: initial, update, payments, refund, sources }: BillingViewProps) {
   const can = useOperatorCan();
   const [settings, setSettings] = useState(initial);
-  const [payments, setPayments] = useState(initialPayments);
-  const [refunding, setRefunding] = useState<Payment | null>(null);
   const [busy, setBusy] = useState(false);
-  const failed = payments.filter((payment) => payment.status === "failed");
 
   const save = async (patch: Partial<BillingSettings>) => {
     setBusy(true);
@@ -36,8 +30,7 @@ export function BillingView({ settings: initial, payments: initialPayments, upda
   };
 
   return (
-    <ConsolePage title="Billing" description="Collecting money from your users: the processor, payments, refunds and tax." sources={sources} note="Billing is simulated. Whether the payment provider or this app collects payment from end users is an open question for the engine's builders, so nothing here moves real money.">
-
+    <ConsolePage title="Billing" description="Collecting money from your customers: the processor, payments, refunds and tax." sources={sources} note="Billing is simulated. Whether the payment provider or this app collects from customers is an open question for the engine's builders, so nothing here moves real money.">
       <OwnersOnly allowed={can("set_pricing")} what="how payment is collected">
       <Panel title="Payment processor">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-hairline bg-card px-4 py-3">
@@ -64,62 +57,7 @@ export function BillingView({ settings: initial, payments: initialPayments, upda
         </div>
       </Panel>
       </OwnersOnly>
-
-      {failed.length > 0 ? (
-        <Panel title="Failed payments" description="These users' plans weren't renewed. Suspend them, or add credit while they sort it out.">
-          <Table
-            caption="Failed payments"
-            rows={failed}
-            rowKey={(payment) => payment.id}
-            empty=""
-            columns={[
-              { key: "user", header: "User", cell: (payment) => payment.user_name },
-              { key: "what", header: "For", cell: (payment) => payment.description },
-              { key: "amount", header: "Amount", cell: (payment) => usd(payment.amount.amount), mono: true, align: "right" },
-              { key: "when", header: "Attempted", cell: (payment) => <When at={payment.created_at} />, mono: true, align: "right" },
-            ]}
-          />
-        </Panel>
-      ) : null}
-
-      <Panel title="Payments and invoices">
-        <Table
-          caption="Payments"
-          rows={payments}
-          rowKey={(payment) => payment.id}
-          empty="No payments yet."
-          columns={[
-            { key: "user", header: "User", cell: (payment) => payment.user_name },
-            { key: "what", header: "For", cell: (payment) => payment.description, wide: true },
-            { key: "status", header: "Status", cell: (payment) => <Status value={payment.status} /> },
-            { key: "invoice", header: "Invoice", cell: (payment) => payment.invoice_id ?? "—", mono: true, wide: true },
-            { key: "amount", header: "Amount", cell: (payment) => usd(payment.amount.amount), mono: true, align: "right" },
-            { key: "when", header: "Date", cell: (payment) => <When at={payment.created_at} />, mono: true, align: "right", wide: true },
-            ...(can("adjust_account") ? [{ key: "act", header: "", align: "right" as const, cell: (payment: Payment) => (payment.status === "paid" ? <Button size="sm" variant="ghost" onClick={() => setRefunding(payment)}>Refund</Button> : null) }] : []),
-          ]}
-        />
-      </Panel>
-
-      <Sheet
-        open={refunding !== null}
-        onOpenChange={(open) => !open && setRefunding(null)}
-        title={`Refund ${refunding ? usd(refunding.amount.amount) : ""} to ${refunding?.user_name ?? ""}?`}
-        description="The full amount goes back to their card. This can't be undone."
-      >
-        <div className="flex gap-2">
-          <Button className="flex-1" onClick={() => setRefunding(null)}>Cancel</Button>
-          <Button
-            variant="destructive" className="flex-1"
-            onClick={async () => {
-              const result = refunding ? await refund(refunding.id) : null;
-              if (result) setPayments((current) => current.map((payment) => (payment.id === result.id ? result : payment)));
-              setRefunding(null);
-            }}
-          >
-            Refund
-          </Button>
-        </div>
-      </Sheet>
+      <Received payments={payments} refund={refund} />
     </ConsolePage>
   );
 }

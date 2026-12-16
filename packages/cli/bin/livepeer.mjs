@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { createPrivateKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +23,8 @@ const EXIT = { ok: 0, problems: 1, usage: 2, config: 3, docker: 4, start: 5, hea
 const PRESETS = ["full", "headless"];
 /** Who may make an account: anyone, people an operator invites, or only the team. */
 const SIGN_UP = ["open", "invite", "closed"];
+/** Whether the instance charges people for what they run: "merchant" if it does, "owner" if whoever runs it pays. */
+const MODES = ["owner", "merchant"];
 /** Where the clearinghouse admin token is kept when the console is not to have it. Git-ignored, like .env. */
 const ADMIN_TOKEN_FILE = ".env.clearinghouse-admin";
 
@@ -31,14 +34,15 @@ Commands
   setup             Write .env and instance.config.json, then start the bundle
   doctor            Check config, keys, engine and provider; say what to fix
   upgrade           Move the app and its pinned engine to this checkout's release, then restart
-  invite-operator   Print a link that makes whoever opens it an owner of the console, once
+  invite-operator   Print a link that makes whoever opens it an owner of the instance, once
   connect-engine    Give the instance its place on the engine: its grant, and the keys it reads and writes with
-  grant-names       Let the console read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
+  grant-names       Let the admin read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
 
 Options
   --preset <full|headless>   Preset to start from (setup; default: full)
   --config <file>            Use this instance config instead of a preset (setup)
-  --sign-up <open|invite|closed>  Who may make an account: anyone, people you invite, or only your team (setup; default: the preset's, or what the config says)
+  --mode <owner|merchant>    Whether people are charged for what they run: merchant if they are, owner if you pay for everything (setup; asked in a terminal, else owner, or what the config says)
+  --sign-up <open|invite|closed>  Who may make an account: anyone, people you invite, or only your team (setup; default: invite, or closed with --preset headless, or what the config says). open needs --mode merchant
   --mock-only                Run without engine keys; every function is mocked (setup)
   --network                  Also start the engine, payment provider and signer (setup, upgrade)
   --identity                 Also start the bundle's own sign-in (Keycloak) and point the instance at it (setup; kept on afterwards)
@@ -52,7 +56,7 @@ Options
   --name <name>              The grant's name (connect-engine; default: the instance's name)
   --engine-url <address>     Where this machine reaches the engine (connect-engine; default: the bundle's own)
   --admin-token-stdin        Read a clearinghouse admin token from stdin, instead of asking the bundle's engine for one (connect-engine)
-  --host-top-up              Keep the clearinghouse admin token in a file beside .env, where the app can't read it: the grant is then topped up on the host, not in the console (connect-engine)
+  --host-top-up              Keep the clearinghouse admin token in a file beside .env, where the app can't read it: the grant is then topped up on the host, not in the admin (connect-engine)
   --json                     Machine-readable output
   -h, --help                 Show this help`;
 
@@ -88,8 +92,17 @@ async function validate(config) {
   }
   const ajv = new Ajv({ allErrors: true, strict: false, formats: { uri: true } });
   const check = ajv.compile(schema);
-  if (check(config)) return [];
+  if (check(config)) return modeIssues(config);
   return (check.errors ?? []).map((error) => `${error.instancePath || "/"} ${error.message}`);
+}
+
+/** What is wrong with the mode a config names: the same rule as packages/config/src/mode.ts. */
+function modeIssues(config) {
+  const mode = config.payments?.mode;
+  if (!mode || signUpOf(config) !== "open") return [];
+  if (mode === "owner") return ['/auth/signUp can\'t be "open" while payments.mode is "owner": anyone could sign up and spend your money. Use "invite" or "closed"'];
+  if (!config.surfaces.app) return ['/auth/signUp can\'t be "open" with the app off: people would have nowhere to sign in to. Turn the app on, or use "invite" or "closed"'];
+  return [];
 }
 
 function parseEnv(text) {
@@ -249,6 +262,29 @@ function identityLook(config, appAddress) {
 /** Who may make an account, as a config says it. One that doesn't say is open. */
 const signUpOf = (config) => config?.auth?.signUp ?? "open";
 
+/** The mode an instance runs in, where a config that names none is read as packages/config/src/mode.ts reads it. */
+const modeOf = (config) => config?.payments?.mode ?? (config?.surfaces?.app || signUpOf(config) === "open" ? "merchant" : "owner");
+
+/** Why an instance that isn't selling can't start yet. */
+const CANT_SELL = "Charging people isn't available yet with a live engine: it needs a payment provider that can collect money";
+
+const sells = (config) => modeOf(config) === "merchant";
+
+/** Whether the person setting up will charge people. Enter is no. */
+async function askSelling() {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    process.stdout.write("You can change this later in the admin, under Settings. Say no if you bill people in your own product.\n");
+    for (;;) {
+      const answer = (await terminal.question("Will you charge people through this instance? (y/N) ")).trim().toLowerCase();
+      if (["", "n", "no"].includes(answer)) return false;
+      if (["y", "yes"].includes(answer)) return true;
+    }
+  } finally {
+    terminal.close();
+  }
+}
+
 /** The developer console, where people make keys, is served while the API or the MCP server is. */
 const developerConsole = (config) => config?.surfaces?.api === true || config?.surfaces?.mcp === true;
 
@@ -269,12 +305,12 @@ const identityHere = (port) => `http://127.0.0.1:${port}/identity`;
 async function ensureNames(env, say) {
   const granted = await grantNames({ base: identityHere(env.IDENTITY_PORT || 8180), realm: IDENTITY_REALM, clientId: IDENTITY_CLIENT, adminUser: "admin", adminPassword: env.IDENTITY_ADMIN_PASSWORD ?? "" });
   if (granted.ok) {
-    say(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})` : "the console can read names and emails from sign-in");
+    say(granted.changed.length > 0 ? `the admin can now read names and emails from sign-in (added: ${granted.changed.join(", ")})` : "the admin can read names and emails from sign-in");
     return { readable: true, changed: granted.changed };
   }
   say(
     granted.reason === "admin_refused"
-      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the console's Users page lists ids, it says how to fix it."
+      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the admin's Users page lists ids, it says how to fix it."
       : `names and emails: not set up (${granted.detail}). Run: livepeer doctor`,
   );
   return { readable: false, reason: granted.reason };
@@ -310,6 +346,10 @@ async function setup(options) {
     fail(EXIT.usage, `unknown --sign-up "${signUp}" (expected ${SIGN_UP.slice(0, -1).join(", ")} or ${SIGN_UP.at(-1)})`, json);
   }
 
+  if (options.mode !== undefined && !MODES.includes(options.mode)) {
+    fail(EXIT.usage, `unknown --mode "${options.mode}" (expected ${MODES.join(" or ")})`, json);
+  }
+
   // 1. Instance config: keep an existing file; otherwise write the preset or the given file.
   const configFile = path.join(dir, "instance.config.json");
   let configAction = "kept";
@@ -340,23 +380,38 @@ async function setup(options) {
     config = { ...config, auth: { ...config.auth, provider: "oidc", oidc: { issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, clientId: IDENTITY_CLIENT, methodParam: "kc_idp_hint", signInPage: "provider" }, methods: ["email", "passkey"] } };
     if (configAction === "kept") configAction = "updated (sign-in)";
   }
+  const haveEngine = Boolean(current.ENGINE_URL);
+  const mockOnly = options["mock-only"] || (!haveEngine && !options.network);
+  // Whether it sells. A new instance doesn't unless someone says so: a person is asked once, where money could be
+  // collected, and a script passes --mode. The preset isn't asked, because an instance with no config file runs
+  // on it as it is, and those must not change.
+  const isNew = configAction === "written" && !options.config;
+  const asks = isNew && options.mode === undefined && mockOnly && !json && process.stdin.isTTY && process.stdout.isTTY;
+  const mode = options.mode ?? (asks && (await askSelling()) ? "merchant" : isNew ? "owner" : undefined);
+  if (mode !== undefined && (config.payments?.mode !== mode)) {
+    config = { ...config, payments: { ...config.payments, mode } };
+    if (configAction === "kept") configAction = "updated (mode)";
+    else if (configAction.startsWith("updated")) configAction = configAction.replace(")", ", mode)");
+  }
+  // Where the owner pays, nobody joins uninvited. Nor does anyone on a new instance that sells, until its prices
+  // have been looked at: Home lists that as a step.
+  if ((mode === "owner" || isNew) && signUp === undefined && signUpOf(config) === "open") config = { ...config, auth: { ...config.auth, signUp: "invite" } };
   // Who may make an account, when asked. Without the flag a new config has its preset's answer and an
   // existing one keeps its own.
   if (signUp !== undefined && config.auth?.signUp !== signUp) {
     config = { ...config, auth: { ...config.auth, signUp } };
     if (configAction === "kept") configAction = "updated (sign-up)";
-    else if (configAction === "updated (sign-in)") configAction = "updated (sign-in, sign-up)";
+    else if (configAction.startsWith("updated")) configAction = configAction.replace(")", ", sign-up)");
   }
 
   const issues = await validate(config);
   if (issues.length > 0) fail(EXIT.config, `instance config is invalid:\n  ${issues.join("\n  ")}`, json);
   if (configAction !== "kept") writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   say(`instance.config.json ${configAction}`);
+  say(sells(config) ? "selling: on. Customers pay for what they run, at your prices. Change it in the admin, under Settings." : `selling: off. You pay for everything that runs here. ${mockOnly ? "Turn it on in the admin, under Settings" : CANT_SELL}.`);
   say(`sign-up: ${signUpOf(config)}`);
 
   // 2. .env: generate what can be generated, never overwrite a value that is already set.
-  const haveEngine = Boolean(current.ENGINE_URL);
-  const mockOnly = options["mock-only"] || (!haveEngine && !options.network);
   const updates = {
     ...release(),
     SESSION_SECRET: randomBytes(32).toString("base64url"),
@@ -385,10 +440,10 @@ async function setup(options) {
   const merged = mergeEnv(template, updates, { overwrite: [...pins, ...look, "MOCK_ONLY", ...(options.port ? ["APP_PORT"] : [])] });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
   say(`.env ${merged.changed.length > 0 ? `updated (${merged.changed.join(", ")})` : "unchanged"}`);
-  if (mockOnly) say("mode: mock-only (no engine keys needed; add ENGINE_URL and tokens to .env, then run setup again)");
+  if (mockOnly) say("data: mock-only (no engine keys needed; add ENGINE_URL and tokens to .env, then run setup again)");
 
   const port = parseEnv(merged.text).APP_PORT;
-  const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", sign_up: signUpOf(config), url: `http://localhost:${port}`, started: false };
+  const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", payments_mode: modeOf(config), sign_up: signUpOf(config), url: `http://localhost:${port}`, started: false };
 
   // 3. Start the bundle and wait for the health check.
   let names = null;
@@ -416,7 +471,7 @@ async function setup(options) {
   if (merged.changed.includes("SESSION_SECRET")) {
     const link = operatorLink({ secret: parseEnv(merged.text).SESSION_SECRET, origin: publicAddress(config, port) });
     result.owner_invitation = link;
-    say(`first owner: open this link, sign in, and the console is yours. It works once, for ${LINK_HOURS} hours.\n  ${link.url}\n  For another later: livepeer invite-operator`);
+    say(`first owner: open this link, sign in, and the admin is yours. It works once, for ${LINK_HOURS} hours.\n  ${link.url}\n  For another later: livepeer invite-operator`);
   }
   if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
 }
@@ -506,6 +561,10 @@ async function doctor(options) {
     }
   }
 
+  if (config?.surfaces) {
+    add("selling", true, `${sells(config) ? "on: customers pay for what they run, at your prices" : "off: you pay for everything that runs here"}${config.payments?.mode ? "" : " (payments.mode isn't set; taken from whether the app is on)"}`);
+  }
+
   // The console on phones signs operators in through an app named in the config, and only works beside the web console that manages its phones.
   if (config?.surfaces?.mobileConsole === true) {
     const named = Boolean(config.mobile?.ios?.bundleId || config.mobile?.android?.applicationId);
@@ -538,11 +597,11 @@ async function doctor(options) {
     }
     add("sign-in", ok, detail, ours ? "Start it: livepeer setup --identity. If it is running, IDENTITY_URL in .env and auth.oidc.issuer in the config must name the same address" : "Check auth.oidc.issuer in the config against the provider's own issuer address");
     if (ours || env.OIDC_CLIENT_SECRET) add("OIDC_CLIENT_SECRET", Boolean(env.OIDC_CLIENT_SECRET), env.OIDC_CLIENT_SECRET ? "set" : "missing", "Run: livepeer setup --identity (generates one)");
-    // The console's Users list reads names and emails from Keycloak, with the sign-in client.
+    // The admin's Users list reads names and emails from Keycloak, with the sign-in client.
     const keycloak = keycloakIssuer(issuer);
     if (ok && keycloak && env.OIDC_CLIENT_SECRET) {
       const readable = await namesReadable({ base: ours ? identityHere(env.IDENTITY_PORT || 8180) : keycloak.base, realm: keycloak.realm, clientId: config.auth.oidc.clientId, clientSecret: env.OIDC_CLIENT_SECRET });
-      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the console's Users page");
+      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the admin's Users page");
     }
   }
 
@@ -593,17 +652,20 @@ async function doctor(options) {
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
     const detail = { set: "a grant is chosen for new accounts", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no grant is chosen, so a new person's builder account has nothing to start from" }[state] ?? "could not be read";
-    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Grants page, choose the grant under New accounts and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the admin's Funding page, choose a fund under New people and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
   // The developer console, where people make keys: whether it is served and who can reach it. The running app
-  // is asked first, since the console's Settings page can change both; the config answers when it is down.
+  // is asked first, since the admin's Settings page can change both; the config answers when it is down.
   const surfaces = (answered && app.body.surfaces) || config?.surfaces;
   if (surfaces) {
     const running = answered && SIGN_UP.includes(app.body.sign_up) ? app.body.sign_up : null;
     const signUp = running ?? signUpOf(config);
-    const differs = running && config && running !== signUpOf(config) ? `. The console's Settings page set this; instance.config.json says ${signUpOf(config)}` : "";
-    add("developer console", true, `${developerConsoleLine(surfaces, signUp)}${differs}`);
+    const differs = running && config && running !== signUpOf(config) ? `. The admin's Settings page set this; instance.config.json says ${signUpOf(config)}` : "";
+    add("API pages", true, `${developerConsoleLine(surfaces, signUp)}${differs}`);
+    if (!surfaces.app && signUp === "open" && developerConsole({ surfaces })) {
+      warn("retired arrangement", "the app is off and sign-up is open, so people sign in only to make keys. A later release will refuse this. Turn the app on (surfaces.app), or set auth.signUp to invite or closed");
+    }
     if (signUp === "open" && answered && app.body.new_accounts === "set") {
       warn("new accounts", "sign-up is open and a new account is given credit, so anyone who signs in can spend it");
     }
@@ -622,8 +684,8 @@ async function doctor(options) {
       add("file storage", storage.status === "ok", storage.status !== "ok" ? (storage.kind === "s3" ? "object storage can't be used: the bucket is missing, unreachable, or the key was refused" : "the app has no disk it can write files to") : storage.kind === "s3" ? "object storage, reachable" : "the app's own disk, in DATA_DIR (set S3_BUCKET to use object storage)", storage.kind === "s3" ? (env.S3_ENDPOINT ? "Check S3_BUCKET, S3_ENDPOINT, S3_REGION and the access key in .env. The System page in the console says which it is" : "Check the bundle's storage: docker compose -f deploy/compose.yaml ps storage storage-init") : "Set S3_BUCKET and the other S3_* values in .env, or give the app a writable DATA_DIR");
     }
     // Who owns the console. None is where every instance starts, so it is said and never fails the checks.
-    if (app.body.owner === "set") add("console owner", true, "set");
-    else if (app.body.owner === "none") add("console owner", true, env.ENGINE_ADMIN_TOKEN ? "none yet. Open the first-owner link setup printed, or run: livepeer invite-operator" : "none yet. Whoever signs in and opens /operator first becomes the owner, until the engine admin token is set; or run: livepeer invite-operator");
+    if (app.body.owner === "set") add("instance owner", true, "set");
+    else if (app.body.owner === "none") add("instance owner", true, env.ENGINE_ADMIN_TOKEN ? "none yet. Open the first-owner link setup printed, or run: livepeer invite-operator" : "none yet. Whoever signs in and opens /admin first becomes the owner, until the engine admin token is set; or run: livepeer invite-operator");
     // Operators' alerts are sent by a round of checks each minute. With nothing running it, they are told nothing.
     if (app.body.alerts === "overdue") {
       add("alert checks", false, "nothing has run them in the last five minutes", env.CRON_SECRET ? "CRON_SECRET is set, so a scheduler has to call /api/cron/alerts every minute with it as a bearer token. Unset it on a host whose server stays running, and the server runs them itself" : "Check the app container's logs: its own timer should run them each minute");
@@ -668,7 +730,7 @@ async function inviteOperator(options) {
   if (!/^https?:\/\/[^\s/]+/.test(origin)) fail(EXIT.usage, `--url is the instance's address, such as https://video.example.com (got "${origin}")`, json);
   const link = operatorLink({ secret, origin });
   if (json) process.stdout.write(`${JSON.stringify({ ok: true, url: link.url, expires_at: link.expiresAt })}\n`);
-  else process.stdout.write(`Open this link and sign in to become an owner of the console. It works once, until ${link.expiresAt}.\n  ${link.url}\n`);
+  else process.stdout.write(`Open this link and sign in to become an owner of the instance. It works once, until ${link.expiresAt}.\n  ${link.url}\n`);
 }
 
 /** One call to the engine. Never prints a token: an error says the route and the engine's own words. */
@@ -788,7 +850,7 @@ async function connectEngine(options) {
   else {
     process.stdout.write(`connected: grant "${name}" with ${amount} USD; .env updated (${merged.changed.join(", ") || "nothing new"})\n`);
     process.stdout.write(`next: set "payments": { "provider": "batteries" } in instance.config.json, then run: livepeer setup\n`);
-    if (options["host-top-up"]) process.stdout.write(`the clearinghouse admin token is in ${ADMIN_TOKEN_FILE}, which the app does not read, so the grant can't be topped up in the console. Back that file up with .env\n`);
+    if (options["host-top-up"]) process.stdout.write(`the clearinghouse admin token is in ${ADMIN_TOKEN_FILE}, which the app does not read, so the grant can't be topped up in the admin. Back that file up with .env\n`);
   }
 }
 
@@ -811,9 +873,9 @@ async function grantNamesCommand(options) {
   const password = env.IDENTITY_ADMIN_PASSWORD || env.KC_BOOTSTRAP_ADMIN_PASSWORD;
   if (!password) fail(EXIT.usage, "set IDENTITY_ADMIN_PASSWORD to a Keycloak admin's password, in the environment or in .env", json);
   const granted = await grantNames({ base, realm: named?.realm ?? IDENTITY_REALM, clientId: oidc?.clientId ?? IDENTITY_CLIENT, adminUser: options["admin-user"] ?? "admin", adminPassword: password });
-  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the console's Users page." : ""}`, json);
+  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the admin's Users page." : ""}`, json);
   if (json) process.stdout.write(`${JSON.stringify({ ok: true, changed: granted.changed })}\n`);
-  else process.stdout.write(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the console can already read names and emails from sign-in\n");
+  else process.stdout.write(granted.changed.length > 0 ? `the admin can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the admin can already read names and emails from sign-in\n");
 }
 
 async function upgrade(options) {
@@ -845,6 +907,7 @@ try {
     allowPositionals: true,
     options: {
       preset: { type: "string" },
+      mode: { type: "string" },
       config: { type: "string" },
       "sign-up": { type: "string" },
       dir: { type: "string" },

@@ -46,14 +46,11 @@ describe("capability settings saved from the console", () => {
     expect((await instance()).capabilities?.block).toEqual(["*-experimental"]);
   });
 
-  it("places a capability with a surface override, keeping its label", async () => {
+  it("leaves the config's own label and placement of a capability as they are", async () => {
     const capabilities = await store();
-    await capabilities.write("music", { surfaces: ["chat"] });
-    expect((await instance()).capabilities?.overrides?.music).toEqual({ label: "Score", surfaces: ["chat"] });
-    expect(await studioOfferings([offering("music")])).toEqual([]);
-    await capabilities.write("music", { surfaces: null });
+    await capabilities.write("music", { markup: 1.5, enabled: false });
     expect((await instance()).capabilities?.overrides?.music).toEqual({ label: "Score" });
-    expect(capabilities.read("music").surfaces).toBeNull();
+    await capabilities.write("music", { markup: null, enabled: true });
   });
 
   it("keeps markups in pricing and refuses one below 1", async () => {

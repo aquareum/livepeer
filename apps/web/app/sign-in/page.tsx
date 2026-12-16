@@ -159,7 +159,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             <p className="mt-3 border-t border-hairline pt-3 text-caption">
               Development sign-in: every method signs you in as a test user.{" "}
               <a href={start("operator")} className="text-foreground underline underline-offset-2">
-                Sign in as the test operator
+                Sign in as the test owner
               </a>
               .
             </p>

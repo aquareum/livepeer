@@ -61,6 +61,7 @@ export const DATA_SOURCES = {
   buyCredits: "mock",
   changePlan: "mock",
   getUsage: "mock",
+  listJobs: "live",
   listApiKeys: "mock",
   createApiKey: "mock",
   revokeApiKey: "mock",
@@ -81,7 +82,6 @@ export const DATA_SOURCES = {
   getLiveHealth: "mock",
   startCall: "mock",
   endCall: "mock",
-  listExampleApps: "mock",
 } as const satisfies Record<string, DataSource>;
 
 export type ApiFunctionName = keyof typeof DATA_SOURCES;

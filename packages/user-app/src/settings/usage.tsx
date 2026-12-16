@@ -1,8 +1,11 @@
+"use client";
+
 import type { MemberUsageRow, UsageEntry, UsageSummary } from "@livepeer/api-client";
 import { Badge, Card, EmptyState } from "@livepeer/ui";
 import { KeyRound, ReceiptText } from "lucide-react";
 
 import { offeringLabel } from "../lib/offering";
+import { useMoney } from "../shell/money";
 import { PersonMark, ROLE_LABEL } from "../workspace/shared";
 
 const when = (value: string) => new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
@@ -30,6 +33,7 @@ const WHO: Record<MemberUsageRow["kind"], (row: MemberUsageRow) => string> = {
 };
 
 export function UsageSettings({ summary, entries, workspace = null, byMember = null }: UsageSettingsProps) {
+  const { ownerPays, figure, amount } = useMoney();
   const note = workspace ? (
     <p className="mb-4 text-caption text-muted-foreground">
       {workspace.scope === "everyone" ? `Everything made in ${workspace.name}, by everyone and every API key.` : `What you've used in ${workspace.name}. Its owner and admins see everyone's.`}
@@ -54,8 +58,8 @@ export function UsageSettings({ summary, entries, workspace = null, byMember = n
       {note}
       <div className="mb-6 grid grid-cols-2 gap-3">
         <Card className="p-4">
-          <p className="text-caption text-subtle-foreground">Credits used</p>
-          <p className="mt-1 text-title font-semibold tabular-nums">{count(summary.credits)}</p>
+          <p className="text-caption text-subtle-foreground">{ownerPays ? "Spent" : "Credits used"}</p>
+          <p className="mt-1 text-title font-semibold tabular-nums">{figure(summary.credits)}</p>
         </Card>
         <Card className="p-4">
           <p className="text-caption text-subtle-foreground">Jobs run</p>
@@ -79,7 +83,7 @@ export function UsageSettings({ summary, entries, workspace = null, byMember = n
                     <span className="min-w-0 truncate text-body font-medium">
                       {row.name} <span className="text-caption font-normal text-subtle-foreground">{WHO[row.kind](row)}</span>
                     </span>
-                    <span className="shrink-0 font-mono text-caption text-muted-foreground">{count(row.credits)} credits · {row.jobs} jobs</span>
+                    <span className="shrink-0 font-mono text-caption text-muted-foreground">{amount(row.credits)} · {count(row.jobs)} {row.jobs === 1 ? "job" : "jobs"}</span>
                   </div>
                   <div className="mt-2 h-1 overflow-hidden rounded-full bg-secondary">
                     <div className="h-full rounded-full bg-foreground/70" style={{ width: `${row.credits === 0 ? 0 : Math.max(2, (row.credits / topMember) * 100)}%` }} />
@@ -91,13 +95,13 @@ export function UsageSettings({ summary, entries, workspace = null, byMember = n
         </>
       ) : null}
 
-      <h2 className="mb-3 text-body font-semibold">By capability</h2>
+      <h2 className="mb-3 text-body font-semibold">By model</h2>
       <Card className="mb-8 divide-y divide-hairline">
         {summary.by_app.map((row) => (
           <div key={row.app} className="px-4 py-3">
             <div className="flex items-baseline justify-between gap-4">
               <span className="text-body font-medium">{offeringLabel(row.app)}</span>
-              <span className="font-mono text-caption text-muted-foreground">{count(row.credits)} credits · {row.jobs} jobs</span>
+              <span className="font-mono text-caption text-muted-foreground">{amount(row.credits)} · {count(row.jobs)} {row.jobs === 1 ? "job" : "jobs"}</span>
             </div>
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-secondary">
               <div className="h-full rounded-full bg-foreground/70" style={{ width: `${Math.max(2, (row.credits / top) * 100)}%` }} />
@@ -113,7 +117,7 @@ export function UsageSettings({ summary, entries, workspace = null, byMember = n
             <span className="min-w-0 flex-1 text-body">{offeringLabel(entry.app)}</span>
             {entry.status === "delivered" ? null : <Badge tone={STATUS[entry.status].tone}>{STATUS[entry.status].label}</Badge>}
             <span className="font-mono text-caption text-subtle-foreground">{when(entry.created_at)}</span>
-            <span className="w-16 text-right font-mono text-caption text-foreground">{entry.credits}</span>
+            <span className="w-16 text-right font-mono text-caption text-foreground">{figure(entry.credits)}</span>
           </div>
         ))}
       </Card>

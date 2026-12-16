@@ -19,7 +19,7 @@ export function mayChange(session: { authenticatedAt?: number | null; startedAt:
 }
 
 /** What someone whose sign-in is too old for a change is told. */
-export const SIGN_IN_AGAIN = `Sign in again to change this. The console asks for a sign-in from the last ${CHANGE_HOURS} hours before it changes anything.`;
+export const SIGN_IN_AGAIN = `Sign in again to change this. The admin asks for a sign-in from the last ${CHANGE_HOURS} hours before it changes anything.`;
 
 /** Where a signed-in person signs in again, to come back to the page they were on. */
 export const signInAgainPath = (next: string): string => `/auth/start?fresh=1&next=${encodeURIComponent(next)}`;

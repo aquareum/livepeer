@@ -258,7 +258,6 @@ export interface CapabilitySetting {
   enabled: boolean;
   /** Multiplier on wholesale cost; null uses the instance default. */
   markup: number | null;
-  surfaces: string[] | null;
 }
 
 /** A capability on the network as the operator sees it: what it's called, whether this instance offers it, and who can run it now. */

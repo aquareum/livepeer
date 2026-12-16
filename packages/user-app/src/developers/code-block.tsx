@@ -4,7 +4,8 @@ import { cn } from "@livepeer/ui";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
-export function CodeBlock({ code, label, className }: { code: string; label?: string; className?: string }) {
+/** Something to copy. `fold` shows a long line whole instead of scrolling it: words as words, or a command as code. */
+export function CodeBlock({ code, label, fold, className }: { code: string; label?: string; fold?: "words" | "code"; className?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard.writeText(code);
@@ -14,7 +15,7 @@ export function CodeBlock({ code, label, className }: { code: string; label?: st
   return (
     <div className={cn("relative overflow-hidden rounded-media border border-hairline bg-muted", className)}>
       {label ? <p className="border-b border-hairline px-4 py-2 font-mono text-[11px] text-subtle-foreground">{label}</p> : null}
-      <pre className="overflow-x-auto px-4 py-3.5 font-mono text-[12.5px] leading-5 text-foreground"><code>{code}</code></pre>
+      <pre className={cn("py-3.5 pl-4 pr-12 text-foreground", fold ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "overflow-x-auto", fold === "words" ? "font-sans text-body" : "font-mono text-[12.5px] leading-5")}><code className="font-[inherit]">{code}</code></pre>
       <button
         type="button"
         onClick={copy}

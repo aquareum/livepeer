@@ -171,7 +171,8 @@ from. Rows an hour past their end are deleted whenever a new one is written.
 | `instance_settings`, row `new-accounts` | The same table as the Settings page's row: `settings` holds `{ grantId, allowance }`, what a new person's builder account starts with, as the Grants page last set it. Resetting the Settings page leaves it. | PK `id` |
 | `conversations` | `id`, `user_id`, `workspace_id` null, `title`, `updated_at`, `record` (jsonb, the whole conversation as the API client shapes it: messages, the agent's turns and what each made) | PK `id`; (`user_id`, `workspace_id`, `updated_at`); `updated_at`. A row stays until the person deletes it. `privacy.retainChats` is no longer read (2026-12-06); switching storage off is a planned follow-up, see `docs/architecture.md`. A change locks the row (`SELECT … FOR UPDATE`) so a turn the model finishes and a new message never undo each other |
 | `builder_keys` | `user_id`, `key_id` (the engine's id for the key), `key_sealed` (the key, sealed with `SESSION_SECRET`), `issued_at` | PK `user_id` |
-| `api_keys` | `id`, `user_id`, `workspace_id` null, `label`, `prefix` (the key's first characters, to show), `token_hash`, `created_at`, `last_used_at` null, `revoked_at` null, `revoked_by` null (`owner`, `operator`), `held_at` null (set while the person is suspended) | PK `id`; unique `token_hash`; (`user_id`, `created_at`); `created_at`. An API key someone made on the Developers page (`docs/api-keys.md`, migration `0014_api_keys`). The key itself is never kept |
+| `api_keys` | `id`, `user_id`, `workspace_id` null, `label`, `prefix` (the key's first characters, to show), `token_hash`, `created_at`, `last_used_at` null, `revoked_at` null, `revoked_by` null (`owner`, `operator`), `held_at` null (set while the person is suspended), `made_by` null (who made a shared key, whose `user_id` is an account of its own; migration `0023_shared_keys`) | PK `id`; unique `token_hash`; (`user_id`, `created_at`); `created_at`. An API key someone made on the Developers page (`docs/api-keys.md`, migration `0014_api_keys`). The key itself is never kept |
+| `agent_connections` | `id`, `user_id`, `client_hash` (which registration of the agent), `name` (what it calls itself), `redirect_uri`, `code_hash` null, `code_challenge` null, `code_expires_at` null, `refresh_hash` null (until the code is redeemed), `previous_hash` null, `rotated_at` null, `created_at`, `last_used_at`, `held_at` null (set while the person is suspended) | PK `id`; unique `code_hash`; unique `refresh_hash`; `previous_hash`; `user_id`; `last_used_at`. An agent someone signed in to (`docs/agents.md`, migration `0024_agent_connections`). Codes and tokens are kept as hashes, and an access token not at all |
 | `operators` | `user_id`, `role` (`owner`, `member`, `viewer`), `source` (`grant`, `claim`), `identity_sealed`, `granted_by` null, `invitation_id` null, `created_at` | PK `user_id` |
 | `operator_invitations` | `id`, `role`, `token_hash` null (null for a link signed by the command line, recorded when used), `invited_by` null, `created_at`, `expires_at`, `revoked_at` null, `accepted_by` null, `accepted_at` null | PK `id`; unique `token_hash` |
 | `person_invitations` | `id`, `label` (the operator's own name for it), `token_hash`, `max_uses`, `used`, `invited_by` null, `created_at`, `expires_at`, `revoked_at` null | PK `id`; unique `token_hash`. Links for new people (`docs/developer-only-instance.md`, S10, migration `0019_person_invitations`) |
@@ -207,7 +208,7 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
 | `instance_settings` | One row: `settings` jsonb, `version` int, `updated_at` | PK a constant |
-| `capability_settings` | `app`, `enabled`, `markup` null, `surfaces` text[] null, `updated_at` | PK `app` |
+| `capability_settings` | `app`, `enabled`, `markup` null, `surfaces` text[] null (unused since 15 December 2026, to be dropped in the release after), `updated_at` | PK `app` |
 | `preferences` | `user_id`, `settings` (jsonb, only what the person changed, never a name or an address), `updated_at` | PK `user_id`. A person's preferences (`docs/preferences.md`, migration `0018_preferences`). Read whole, written by merging (`settings || excluded.settings`), never searched by field. Deleted with the account |
 
 `instance_settings.settings` and `push_outbox.payload` are the two JSON columns, and both are deliberate.
@@ -571,7 +572,7 @@ A deleted account's reports keep no sender, and two such reports of one characte
 `0003_settings`); `INSTANCE_CONFIG_JSON`; `instance()` asynchronous. Differences from sections 2 and 5:
 
 - `instance_settings` has no `version` column: nothing needed one.
-- A `capability_settings` row is that capability's settings in full (offered, markup, where it appears), in
+- A `capability_settings` row is that capability's settings in full (offered, markup), in
   place of what the deployed config says of it, so its columns need no "not set" state.
 - There is no `React.cache()`. The per-process cache already answers every call after the first in a request
   from memory, and it works the same in the proxy and in route handlers, where `cache()` does nothing.

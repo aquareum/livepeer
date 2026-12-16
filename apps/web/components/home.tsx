@@ -13,6 +13,8 @@ export interface HomeProps {
   agentModels: AgentModel[];
   chatUnavailable: boolean;
   signedIn: boolean;
+  /** Whether agents can connect to the instance. */
+  connect: boolean;
   /** Whether the instance has characters switched on. */
   characters: boolean;
   /** A character put on screen from their page. */

@@ -17,6 +17,10 @@ release.config.json         { org, repo, engine: { repo, ref } } — the one pla
                             (a repo named without an owner, like "engine", is the organisation's own)
 ```
 
+Naming: the interface calls the operator console "the admin" ("{name} Admin" in full, capitalized as a product's name is, from 16 December 2026) since 14 December 2026
+(`docs/design-proposals.md`, 222). Code, routes, environment variables and this document still say operator
+and console; they mean the same place.
+
 One host app, two screen packages. The user app and the operator console are separate packages that the host
 mounts by config (`surfaces.app`, `surfaces.console`); a disabled surface's routes answer 404 and its
 package is not loaded. The developer console and the account's settings are part of the user app's package
@@ -53,8 +57,9 @@ privacy { retainChats: boolean } (accepted, no longer read)
 
 Presets: `full` (all surfaces) and `headless` (console + api + mcp, no user app; the console can be switched off). Capability rules are
 independent of presets. With no user app the developer console (`/developers`, where people make keys) is
-still served while the API or MCP is on, and `auth.signUp` says who it is for. `full` ships with sign-up
-`open` and `headless` with `closed` (`docs/developer-only-instance.md`).
+still served while the API or MCP is on, and `auth.signUp` says who it is for. `headless` ships with
+sign-up `closed`. `full` ships `open` and selling, which is what an instance with no config file runs on, and
+`livepeer setup` starts a new one by invitation and not selling (`docs/owner-and-merchant.md`, section 12).
 
 ## Capability → surface mapping (`packages/config`)
 
@@ -116,7 +121,7 @@ the server's log (`[auth] no engine key`), on the console's System page and in `
 sign-ins"). Only Clearinghouse Batteries can open a budget today, so with any other provider people work on
 sample data.
 
-**An API key is the instance's own.** A key someone makes on the Developers page (`lpi_…`) is issued and checked
+**An API key is the instance's own.** A key someone makes on the API page (`lpi_…`) is issued and checked
 by the instance (`packages/api-client/src/api-keys.ts`, `apps/web/lib/api-keys`), which keeps its hash in
 `api_keys` and never the key. It is no engine credential and the engine never sees it. `authenticate` finds the
 person a key belongs to and builds their API client with the engine key kept for them in `builder_keys`, so
@@ -178,7 +183,7 @@ and the native apps, which work in the personal account only.
 OIDC-shaped interface (`getSession`, `signIn`, `signOut`, roles `user | operator`). The session is an
 AES-256-GCM sealed, httpOnly, SameSite=Lax cookie keyed by `SESSION_SECRET`, holding the user id, role and
 builder key. The key is the person's own, made for them the first time they sign in (below). `BUILDER_API_KEY` is a dev shortcut that a production build ignores. The mock provider and role switcher exist in dev only.
-`/operator/*` is guarded in `proxy.ts` and again in the layout.
+`/admin/*` is guarded in `proxy.ts` and again in the layout.
 
 **Who is an operator.** Either the sign-in token says so (an OIDC `roles` or `groups` claim; such a person
 is always an owner and the console can't change them), or the instance's own `operators` table has a row
@@ -239,7 +244,7 @@ holds it:
   (401 `proof_required`), and five refused proofs in a row revoke the session. A phone's change takes its
   input from the body and path only, never the query string. MCP refuses an `aqo_` token outright. The
   `operator(context)` guard inside each operator operation stays as the second line, and `checkAccess` (the
-  web role guard) is unchanged: an `aqo_` token never opens `/operator` pages and never becomes a cookie.
+  web role guard) is unchanged: an `aqo_` token never opens `/admin` pages and never becomes a cookie.
 - *Record.* Every sign-in, unlock, change, refusal and revocation is written to the audit log
   (`operator_audit`), shown with the enrolled phones on the web console's System page, where
   phones are revoked. For two days after a phone is enrolled every console page says so to each operator,
@@ -368,7 +373,7 @@ change that breaks one needs a reason written down.
 `deploy/compose.yaml` references published images by `${REGISTRY}/${ORG}/...` tags read from
 `release.config.json`: app, engine (pinned ref), Clearinghouse Batteries, node remote signer, discovery. It
 also runs the instance's own Postgres and object storage (Garage), each prepared by a one-shot service.
-`livepeer setup --preset full|headless [--sign-up open|invite|closed] [--config file] [--json]` writes `.env`
+`livepeer setup --preset full|headless [--mode owner|merchant] [--sign-up open|invite|closed] [--config file] [--json]` writes `.env`
 (generated secrets), `instance.config.json` and starts the bundle; it is idempotent. `--sign-up` writes
 `auth.signUp` on a new or an existing config, and its JSON output says `sign_up`. `livepeer doctor` checks
 engine, provider, config and keys, with exit codes. It also says whether the developer console is served and

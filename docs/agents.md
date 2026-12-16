@@ -1,0 +1,74 @@
+# Agents people connect
+
+Built on 15 December 2026, asked for by the owner: many people would rather make video from the agent they already
+work in, so connecting one has a page of its own, and needs no key.
+
+## What a person does
+
+They open Connect, pick their agent, and do its one to three steps. The agent opens their browser, they sign in if
+they haven't, and a page here asks "Connect Claude Code to Acme?". After that the agent works as them. Connect lists
+what is connected, when each was last used, and disconnects it.
+
+| Where | When |
+|-------|------|
+| `/connect` in the app's sidebar, and a line under the prompt box on Home | app and MCP server on, whoever pays. A guest sees the steps |
+| `/admin/connect` under Build | MCP server on. Open without a role where the admin is everyone's |
+
+With no app, `/connect` goes to `/admin/connect` where the admin is everyone's. With the MCP server off, neither
+page nor anything below is served.
+
+## What a connected agent may do
+
+The same as that person's personal API key (`docs/api-keys.md`): make and change things in their library, and spend
+their credits or budget. It never gets the admin's tools, whoever connected it, and can't make keys or touch the
+account. It works at `/api/mcp` and nowhere else. Suspending a person holds their agents, and deleting an account
+ends them.
+
+A file's address is sent to an agent whole (`https://…/api/media/…`), because the agent hands it to a person to open.
+
+## How signing in works
+
+The instance signs agents in itself, following the MCP authorization specification of 25 November 2025.
+
+1. The agent calls `/api/mcp` with no token. The 401 names `/.well-known/oauth-protected-resource/api/mcp`.
+2. That names this instance as the place to sign in, and `/.well-known/oauth-authorization-server` lists the addresses.
+3. The agent registers at `/api/oauth/register`. Nothing is stored: the id it gets is its own registration, sealed.
+4. It opens `/connect/approve` in the browser, with a PKCE challenge (S256 only).
+5. The answer is posted to `/api/oauth/approve`, which sends the browser back to the agent with a code.
+6. `/api/oauth/token` exchanges the code, once and within its time, and later renews. `/api/oauth/revoke` ends it.
+
+| | |
+|-|-|
+| Access token | one hour. Sealed, and checked against the connection on every call, so disconnecting works at once |
+| Refresh token | replaced on each use. Using an old one again ends the connection, after 60 seconds' grace for a lost answer |
+| Connection | ends after 90 days without use. Connecting the same agent again replaces it |
+| Kept | `agent_connections`: hashes, never a token (`docs/database.md`) |
+| Approval | asked every time. The page can't be shown inside another site, and its form is answered only from this one |
+
+The name on the approval page is what the agent calls itself, so the page also says where the answer goes.
+
+Not supported: Client ID Metadata Documents, the specification's other way to register. It would have the instance
+fetch an address a stranger gives it, and every agent on the page also registers the way above.
+
+## Each agent's steps
+
+The steps are in `packages/user-app/src/connect/setups.ts`. Read on 15 December 2026:
+
+| Agent | Source | Tried |
+|-------|--------|-------|
+| Claude Code | [Docs](https://code.claude.com/docs/en/mcp) | Yes, version 2.1.347: added, signed in and connected |
+| Claude | [Docs](https://claude.com/docs/connectors/custom/remote-mcp) | No: needs a public https address |
+| Grok Build (was Cursor) | Docs for the [desktop app](https://docs.grok.com/build/agents-window/mcp/install-links) and the [terminal](https://docs.grok.com/build/features/mcp-servers) | No |
+| Codex | [Docs](https://learn.chatgpt.com/docs/extend/mcp) | No |
+| ChatGPT | [Docs](https://developers.openai.com/api/docs/guides/developer-mode.md) | No: needs a public https address |
+| VS Code | [Docs](https://code.visualstudio.com/api/extension-guides/ai/mcp) | No |
+
+Claude and ChatGPT connect from their own servers. On an address they can't reach, the page says so.
+
+Cursor was renamed Grok Build. Its install links still start with `cursor://`, and its files are still under `.cursor`.
+
+The logos are from [Lobe Icons](https://github.com/lobehub/lobe-icons) 1.107.0 and [Devicon](https://github.com/devicons/devicon), both MIT.
+They are their owners' trademarks and only name the agent. The approval page shows none, since an agent's name is
+its own word.
+
+An agent with no browser, as on a server, sends an API key as a bearer token instead.

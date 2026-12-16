@@ -1,0 +1,27 @@
+import { adminOpenToAll } from "@livepeer/config";
+import type { Metadata } from "next";
+
+import { TeamPanel } from "@/components/team-panel";
+import { instance } from "@/lib/instance";
+import { operatorApi, requireOperator } from "@/lib/operator/client";
+import { personInvitationRows } from "@/lib/operator/invitations";
+import { userRows } from "@/lib/operator/users";
+import { teamManagement } from "@/lib/operators/manage";
+import { afterLeavingTeam } from "@/lib/surfaces";
+
+export const metadata: Metadata = { title: "Team" };
+
+export default async function TeamPage() {
+  const { session, role } = await requireOperator();
+  const config = await instance();
+  const { domain } = config;
+  return <TeamPanel people={adminOpenToAll(config) ? await everyoneElse(config.auth?.signUp ?? "invite") : null} team={await teamManagement().view(role)} me={session.userId} origin={domain ? `https://${domain}` : ""} leftTo={afterLeavingTeam(config)} />;
+}
+
+/** Those who belong and have no role, and everyone's budget. Where customers sign in, people are on Customers instead. */
+async function everyoneElse(signUp: "open" | "invite" | "closed") {
+  const client = await operatorApi();
+  const [{ people }, invitations] = await Promise.all([userRows(client), personInvitationRows(client)]);
+  const rows = people.map(({ id, name, email, status, spent, remaining }) => ({ id, name, email, status, spent, remaining }));
+  return { rows, budgets: Object.fromEntries(rows.map((row) => [row.id, row])), invitations, signUp };
+}

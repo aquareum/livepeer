@@ -113,6 +113,28 @@ describe("the operator's job functions on the engine", () => {
     expect((await client({ generations: memoryGenerations() }).getJobDetail("job_9")).data).toEqual({ cost: null, outcome: null });
   });
 
+  it("reads what each job in a list cost, and says so of one it couldn't read", async () => {
+    const asked = serve({ "GET /v1/jobs/job_1/cost": { body: cost() } });
+    const { data, source } = await client().listJobCosts(["job_1", "job_9"]);
+    expect([data, source]).toEqual([{ job_1: cost(), job_9: null }, "live"]);
+    expect(asked).toHaveLength(2);
+    expect(asked.every((line) => line.endsWith("Bearer reader-token"))).toBe(true);
+  });
+
+  it("reads each account's costs over the same days, and says so of one it couldn't read", async () => {
+    const summary = { start: "", end: "", by_class: {}, jobs_with_cost: 1, jobs_pending: 0, by_app: { "livepeer/chat": { delivered: fees("0.02") } } };
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const { pathname, searchParams } = new URL(String(url));
+      asked.push([pathname, searchParams.get("actor_id"), new Headers(init?.headers).get("authorization")].join(" "));
+      return searchParams.get("actor_id") === "usr_1" ? Response.json(summary) : Response.json({ error: { code: "internal" } }, { status: 500 });
+    }));
+    const { data, source } = await client().getAccountCosts(["usr_1", "usr_2"], 30);
+    expect([data, source]).toEqual([{ usr_1: summary, usr_2: null }, "live"]);
+    expect(asked).toContain("/v1/costs/summary usr_1 Bearer reader-token");
+    expect(asked.every((line) => line.endsWith("Bearer reader-token"))).toBe(true);
+  });
+
   it("lists every uncertain job the engine still lists, each with its fee", async () => {
     const asked = serve({
       "GET /v1/jobs?limit=500": { body: [engineJob(), engineJob({ id: "job_2", state: "uncertain", result: null }), engineJob({ id: "job_3", state: "uncertain", result: null }), engineJob({ id: "job_4", state: "failed", result: null })] },

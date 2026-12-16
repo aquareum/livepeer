@@ -6,6 +6,8 @@ import { timingSafeEqual } from "node:crypto";
 import { OPERATOR_ROLE_COPY, operatorCan, type ApiClient, type OperatorClient, type OperatorRole } from "@livepeer/api-client";
 import type { NextRequest } from "next/server";
 
+import { agentConnections } from "../agents";
+import { AGENT_TOKEN_PREFIX } from "../agents/connections";
 import { alerts } from "../alerts";
 import { allowApiKey, forgetApiKeys, holdApiKeys, nameBehindKey } from "../api-keys";
 import { apiFor, workspaceOf } from "../api";
@@ -67,8 +69,11 @@ export async function guest(): Promise<Caller> {
  *
  * An operator device session gets the operator client here, but nothing runs for it except through
  * `runOperation`, which holds it to the operations marked for phones, an unlock and a proof per change.
+ *
+ * An agent someone signed in to is let in only where `agents` says so, which is the MCP server: its token was
+ * given for that address and no other.
  */
-export async function authenticate(request: NextRequest): Promise<Caller | null> {
+export async function authenticate(request: NextRequest, { agents = false }: { agents?: boolean } = {}): Promise<Caller | null> {
   const header = request.headers.get("authorization") ?? "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
 
@@ -102,6 +107,15 @@ export async function authenticate(request: NextRequest): Promise<Caller | null>
       // The phone never holds the person's engine key: it is kept sealed with the session, and opened here.
       const builderKey = device.builderKey ? unseal<string>(device.builderKey, sessionSecret()) : null;
       return { via: "device", client: await apiFor(user, "offered", workspaceId, false, builderKey), operator: null, operatorRole: null, account: { user, role: device.role ?? "user", deviceId: device.id }, operatorDevice: null };
+    }
+    if (token.startsWith(AGENT_TOKEN_PREFIX)) {
+      const agent = agents ? await agentConnections().find(token) : null;
+      if (!agent) return null;
+      if (agent.held) throw new ApiError(403, "This account is suspended, so its agents are too for now. They work again when it is resumed.", "account_suspended");
+      if (!allowApiKey(agent.id)) throw new ApiError(429, "Too many requests from this agent. Wait a minute.", "rate_limited");
+      // As with a key: it acts as its person, in their own account, and manages nothing about the account.
+      const user = { id: agent.userId, name: await nameBehindKey(agent.userId) };
+      return { via: "agent", client: await apiFor(user, "offered", null, false, await keptBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
@@ -141,5 +155,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), forgetBuilderKey, browsers: browserSessions(), holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
+  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }

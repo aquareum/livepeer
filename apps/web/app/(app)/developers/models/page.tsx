@@ -1,21 +1,16 @@
-import { DataSourceBadge, DevelopersLayout, ModelsScreen } from "@livepeer/user-app";
+import { DevelopersLayout } from "@livepeer/user-app";
 import type { Metadata } from "next";
 
-import { api } from "@/lib/api";
-import { catalogue } from "@/lib/catalogue";
-import { developerTabs } from "@/lib/developers";
+import { Catalogue } from "@/components/api-view";
 import { instance } from "@/lib/instance";
-import { isDev } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Models" };
 
-export default async function ModelsPage() {
+export default async function Page() {
   const { surfaces } = await instance();
-  const offerings = await (await api()).listOfferings();
   return (
-    <DevelopersLayout current="/developers/models" available={developerTabs(surfaces)} surfaces={surfaces}>
-      <ModelsScreen entries={await catalogue(offerings.data)} />
-      {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }]} /> : null}
+    <DevelopersLayout current="/models" surfaces={surfaces}>
+      <Catalogue />
     </DevelopersLayout>
   );
 }

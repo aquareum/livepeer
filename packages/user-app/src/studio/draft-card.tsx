@@ -6,6 +6,7 @@ import { Coins, SlidersHorizontal, WandSparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { OfferingPicker } from "../home/offering-picker";
+import { useMoney } from "../shell/money";
 import { MediaSlot, type SlotSources } from "./media-slot";
 import { inputAppFor, offeringsFor, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
 
@@ -41,6 +42,7 @@ function next<T>(options: ReadonlyArray<T>, current: T): T {
 
 /** One draft. Changing mode reshapes this card; it never swaps to another panel. */
 export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, offerings, models, credits, sources, onGuest, onSending }: DraftCardProps) {
+  const { ownerPays, figure } = useMoney();
   const { request } = draft;
   const set = (patch: Partial<GenerationRequest>) => onChange({ ...draft, request: { ...request, ...patch } });
   const slots = slotsFor(mode, offerings);
@@ -163,9 +165,9 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
             </PopoverContent>
           </Popover>
         )}
-        <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-caption text-muted-foreground" title="Credits this draft will cost">
-          <Coins className="size-3.5" aria-hidden />
-          {credits === null ? "–" : <RollingNumber value={credits} />}
+        <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-caption text-muted-foreground" title="What this draft will cost">
+          {ownerPays ? null : <Coins className="size-3.5" aria-hidden />}
+          {credits === null ? "–" : <RollingNumber value={credits} format={figure} />}
         </span>
       </motion.div>
     </motion.div>

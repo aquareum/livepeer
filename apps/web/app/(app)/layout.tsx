@@ -1,18 +1,18 @@
+import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { CreditsProvider, SIDEBAR_COOKIE, sidebarOpenFrom } from "@livepeer/user-app";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { DevRoleSwitch } from "@/components/dev-role-switch";
+import { AdminFrame } from "@/components/admin-frame";
 import { Shell } from "@/components/shell";
 import { accounts, api } from "@/lib/api";
 import { checkAccess } from "@/lib/auth/guard";
 import { deviceAccount } from "@/lib/device-account";
 import { getSession } from "@/lib/auth/session";
-import { developerTabs } from "@/lib/developers";
-import { isDev } from "@/lib/env";
 import { brandOf, instance } from "@/lib/instance";
-import { guestsMayLook, surfacePathServed } from "@/lib/surfaces";
+import { moneyShown } from "@/lib/money";
+import { developerConsole, guestsMayLook, surfacePathServed } from "@/lib/surfaces";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const config = await instance();
@@ -23,6 +23,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!surfacePathServed(pathname, surfaces)) notFound();
   // Guests can look around where the instance lets them; account pages need a session (lib/auth/guard.ts).
   if (!session && checkAccess(pathname, null, { guests: guestsMayLook(surfaces, config.auth?.signUp) }) !== "allow") redirect("/sign-in");
+  // With no app, what is left of it is a person's own account, which the admin's shell holds where the admin is theirs.
+  if (session && !surfaces.app && adminOpenToAll(config)) return <AdminFrame>{children}</AdminFrame>;
   const client = await api();
   const [credits, recents, list] = session
     ? await Promise.all([
@@ -43,14 +45,17 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         recents={recents}
         deviceAccount={session ? await deviceAccount() : null}
         account={session ? { name: session.name, email: session.email, role: session.role } : null}
-        accounts={list?.workspaces_supported ? list : null}
+        // Shared accounts are something customers buy into. Where the owner pays there are none.
+        accounts={list?.workspaces_supported && modeOf(config) === "merchant" ? list : null}
         consoleAvailable={surfaces.console}
-        developerTabs={developerTabs(surfaces)}
+        connect={surfaces.mcp}
+        developers={developerConsole(surfaces)}
+        admin={adminOpenToAll(config)}
+        money={moneyShown(config)}
         sidebarOpen={sidebarOpenFrom((await cookies()).get(SIDEBAR_COOKIE)?.value)}
       >
         {children}
       </Shell>
-      {isDev && session ? <DevRoleSwitch role={session.role} /> : null}
     </CreditsProvider>
   );
 }

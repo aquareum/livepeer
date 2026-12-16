@@ -74,32 +74,34 @@ const OLA = { method: "email", email: "ola@new.example.test" };
 describe("an instance with no user app, closed to new accounts", () => {
   beforeEach(() => configure("closed"));
 
-  it("sends a guest to sign in, at the front door and at every developer page", async () => {
+  it("sends a guest to sign in, at the front door and at every page", async () => {
     expect(await open("/")).toBe("/sign-in");
-    expect(await open("/developers")).toBe("/sign-in?next=%2Fdevelopers");
-    expect(await open("/developers/models")).toBe("/sign-in?next=%2Fdevelopers%2Fmodels");
-    expect(await open("/developers/playground")).toBe("/sign-in?next=%2Fdevelopers%2Fplayground");
-    expect(await open("/developers/keys")).toBe("/sign-in?next=%2Fdevelopers%2Fkeys");
-    expect(await open("/settings/usage")).toBe("/sign-in?next=%2Fsettings%2Fusage");
+    expect(await open("/admin")).toBe("/sign-in?next=%2Fadmin");
+    expect(await open("/admin/models")).toBe("/sign-in?next=%2Fadmin%2Fmodels");
+    expect(await open("/settings/plan")).toBe("/sign-in?next=%2Fsettings%2Fplan");
     expect(await open("/sign-in")).toBe("ok");
     expect(await open("/studio")).toBe("404");
   });
 
-  it("lands an operator on the console, and lets them into the developer console to make a key", async () => {
+  it("lands whoever runs it on the admin, and opens the API view there from its old address", async () => {
     const sam = await signIn(OPERATOR);
-    expect(await open("/", sam)).toBe("/operator");
-    expect(await open("/operator", sam)).toBe("ok");
-    expect(await open("/developers", sam)).toBe("ok");
-    expect(await open("/developers/keys", sam)).toBe("ok");
+    expect(await open("/", sam)).toBe("/admin");
+    expect(await open("/admin", sam)).toBe("ok");
+    expect(await open("/admin/funding", sam)).toBe("ok");
+    expect(await open("/developers", sam)).toBe("/admin/api");
+    expect(await open("/developers/models/livepeer/text-to-video?tab=api", sam)).toBe("/admin/models/livepeer/text-to-video?tab=api");
+    expect(await open("/operator/grants", sam)).toBe("/admin/funding");
     expect(await open("/settings/plan", sam)).toBe("ok");
+    // Its owner pays, so nothing about selling is there, even to them.
+    for (const page of ["/admin/pricing", "/admin/billing", "/admin/workspaces"]) expect(await open(page, sam)).toBe("404");
     expect(await open("/library", sam)).toBe("404");
   });
 
-  it("lands someone who already has an account on the developer console, and turns a stranger away", async () => {
+  it("gives someone with no role the pages about themselves and no others, and turns a stranger away", async () => {
     const adam = await signIn(ADAM);
-    expect(await open("/", adam)).toBe("/developers");
-    expect(await open("/developers/keys", adam)).toBe("ok");
-    expect(await open("/operator", adam)).toBe("404");
+    expect(await open("/", adam)).toBe("/admin");
+    for (const page of ["/admin", "/admin/api", "/admin/playground", "/admin/models", "/admin/costs", "/admin/jobs"]) expect(await open(page, adam)).toBe("ok");
+    for (const page of ["/admin/customers", "/admin/settings", "/admin/team", "/admin/funding", "/admin/system", "/admin/compute", "/admin/pricing"]) expect(await open(page, adam)).toBe("404");
     expect(await signIn(OLA)).toBeNull();
   });
 });
@@ -107,13 +109,12 @@ describe("an instance with no user app, closed to new accounts", () => {
 describe("an instance with no user app, open to anyone", () => {
   beforeEach(() => configure("open"));
 
-  it("lets a guest read the developer pages, and asks for a sign-in at keys and settings", async () => {
+  it("lets a guest read the developer pages, and asks for a sign-in at settings", async () => {
     expect(await open("/")).toBe("/developers");
     expect(await open("/developers")).toBe("ok");
     expect(await open("/developers/models/livepeer/text-to-video")).toBe("ok");
     expect(await open("/developers/playground")).toBe("ok");
-    expect(await open("/developers/examples")).toBe("ok");
-    expect(await open("/developers/keys")).toBe("/sign-in?next=%2Fdevelopers%2Fkeys");
+    for (const old of ["/developers/keys", "/developers/examples"]) expect(await open(old)).toBe("/developers");
     expect(await open("/settings")).toBe("/sign-in?next=%2Fsettings");
   });
 
@@ -121,30 +122,30 @@ describe("an instance with no user app, open to anyone", () => {
     const ola = await signIn(OLA);
     expect(ola).not.toBeNull();
     expect(await open("/", ola)).toBe("/developers");
-    expect(await open("/developers/keys", ola)).toBe("ok");
+    expect(await open("/developers/playground", ola)).toBe("ok");
     expect(await open("/settings/usage", ola)).toBe("ok");
     expect(await open("/settings/plan", ola)).toBe("ok");
-    for (const page of ["/studio", "/library", "/characters", "/chat/cnv_1", "/operator"]) expect(await open(page, ola)).toBe("404");
+    for (const page of ["/studio", "/library", "/characters", "/chat/cnv_1", "/admin"]) expect(await open(page, ola)).toBe("404");
   });
 
   it("serves the developer console with no console to run the instance from, and only what its surfaces cover", async () => {
     configure("open", { console: false, api: false });
     expect(await open("/")).toBe("/developers");
     expect(await open("/developers")).toBe("ok");
-    expect(await open("/developers/playground")).toBe("404");
+    expect(await open("/developers/playground")).toBe("ok");
     expect(await open("/sign-in")).toBe("ok");
-    expect(await open("/operator")).toBe("404");
+    expect(await open("/admin")).toBe("404");
   });
 });
 
 describe("the same pages on other instances", () => {
   it("has no developer console and no account pages with no app, no API and no MCP server", async () => {
     configure("closed", { api: false, mcp: false });
-    expect(await open("/")).toBe("/operator");
+    expect(await open("/")).toBe("/admin");
     expect(await open("/developers")).toBe("404");
     expect(await open("/settings")).toBe("404");
     const sam = await signIn(OPERATOR);
-    expect(await open("/", sam)).toBe("/operator");
+    expect(await open("/", sam)).toBe("/admin");
     expect(await open("/developers", sam)).toBe("404");
   });
 
@@ -155,12 +156,12 @@ describe("the same pages on other instances", () => {
       expect(await open("/studio")).toBe("ok");
       expect(await open("/developers")).toBe("ok");
       expect(await open("/developers/playground")).toBe("ok");
-      expect(await open("/developers/keys")).toBe("/sign-in?next=%2Fdevelopers%2Fkeys");
+      expect(await open("/developers/keys")).toBe("/developers");
       expect(await open("/settings")).toBe("/sign-in?next=%2Fsettings");
     }
     const adam = await signIn(ADAM);
     expect(await open("/", adam)).toBe("ok");
-    expect(await open("/operator", adam)).toBe("404");
+    expect(await open("/admin", adam)).toBe("404");
   });
 });
 
@@ -200,33 +201,33 @@ describe("staying signed in", () => {
     expect(await browserSessions().endAll("usr_demo_adam")).toBe(2);
     expect(await open("/settings", laptop)).toBe("/sign-in?next=%2Fsettings&notice=signed_out");
     expect(await open("/settings", desktop)).toBe("/sign-in?next=%2Fsettings&notice=signed_out");
-    expect(await open("/operator", sam)).toBe("ok");
+    expect(await open("/admin", sam)).toBe("ok");
   });
 
   it("replaces the browser's session when its person signs in again, and keeps the request to", async () => {
     const before = await signIn(OPERATOR);
     // Signed out, with no method picked yet: the sign-in page is shown still asking for a new sign-in.
-    const asked = await start(new NextRequest("http://localhost/auth/start?fresh=1&next=%2Foperator%2Fusers"));
-    expect(new URL(asked.headers.get("location")!).search).toBe("?next=%2Foperator%2Fusers&fresh=1");
+    const asked = await start(new NextRequest("http://localhost/auth/start?fresh=1&next=%2Fadmin%2Fcustomers"));
+    expect(new URL(asked.headers.get("location")!).search).toBe("?next=%2Fadmin%2Fcustomers&fresh=1");
 
-    const begun = await start(new NextRequest("http://localhost/auth/start?method=operator&fresh=1&next=%2Foperator%2Fusers", { headers: { cookie: before! } }));
+    const begun = await start(new NextRequest("http://localhost/auth/start?method=operator&fresh=1&next=%2Fadmin%2Fcustomers", { headers: { cookie: before! } }));
     const done = await callback(new NextRequest(begun.headers.get("location")!, { headers: { cookie: `${before}; aq_auth_flow=${begun.cookies.get("aq_auth_flow")!.value}` } }));
-    expect(new URL(done.headers.get("location")!).pathname).toBe("/operator/users");
+    expect(new URL(done.headers.get("location")!).pathname).toBe("/admin/customers");
     const after = `aq_session=${done.cookies.get("aq_session")!.value}`;
     expect(after).not.toBe(before);
-    expect(await open("/operator", after)).toBe("ok");
-    expect(await open("/operator", before)).toBe("/sign-in?next=%2Foperator&notice=signed_out");
+    expect(await open("/admin", after)).toBe("ok");
+    expect(await open("/admin", before)).toBe("/sign-in?next=%2Fadmin&notice=signed_out");
     expect(await rowsOf("browser_sessions")).toHaveLength(1);
   });
 
   /** The id of the session a cookie opens. */
   const idOf = async (cookie: string) => (await browserSessions().find(cookie.slice("aq_session=".length)))!.id;
   /** A change the console paused for the session, as `change()` keeps one. */
-  const pause = async (cookie: string) => pausedChanges().pause({ sessionId: await idOf(cookie), userId: "usr_demo_sam", name: "topUpUser", args: ["usr_demo_priya", 50, "ref_1"], page: "/operator/users/usr_demo_priya" });
+  const pause = async (cookie: string) => pausedChanges().pause({ sessionId: await idOf(cookie), userId: "usr_demo_sam", name: "topUpUser", args: ["usr_demo_priya", 50, "ref_1"], page: "/admin/customers/usr_demo_priya" });
   /** Follows a sign-in begun with a session through to its end. */
   const finish = async (begun: Response & { cookies: { get(name: string): { value: string } | undefined } }, cookie: string, location = begun.headers.get("location")!) =>
     callback(new NextRequest(location, { headers: { cookie: `${cookie}; aq_auth_flow=${begun.cookies.get("aq_auth_flow")!.value}` } }));
-  const CONFIRM = "http://localhost/auth/start?fresh=1&next=%2Foperator%2Fusers%2Fusr_demo_priya";
+  const CONFIRM = "http://localhost/auth/start?fresh=1&next=%2Fadmin%2Fcustomers%2Fusr_demo_priya";
 
   it("confirms a signed-in operator as themselves with no method to pick, and carries their paused change to the new session", async () => {
     const before = (await signIn(OPERATOR))!;
@@ -236,7 +237,7 @@ describe("staying signed in", () => {
     expect(new URL(begun.headers.get("location")!).pathname).toBe("/auth/callback");
     expect(begun.headers.get("location")).not.toMatch(/priya|topUp|ref_1/);
     const done = await finish(begun, before);
-    expect(new URL(done.headers.get("location")!).pathname).toBe("/operator/users/usr_demo_priya");
+    expect(new URL(done.headers.get("location")!).pathname).toBe("/admin/customers/usr_demo_priya");
     const after = `aq_session=${done.cookies.get("aq_session")!.value}`;
     expect(await pausedChanges().peek(await idOf(after))).toMatchObject({ state: "confirmed", name: "topUpUser", args: ["usr_demo_priya", 50, "ref_1"] });
     expect(await rowsOf("paused_changes")).toHaveLength(1);
@@ -269,9 +270,9 @@ describe("staying signed in", () => {
     const begun = await start(new NextRequest(CONFIRM, { headers: { cookie: before } }));
     // The provider answers without a code, as it does when the person backs out.
     const done = await finish(begun, before, "http://localhost/auth/callback?error=access_denied&state=x");
-    expect(new URL(done.headers.get("location")!).pathname).toBe("/operator/users/usr_demo_priya");
+    expect(new URL(done.headers.get("location")!).pathname).toBe("/admin/customers/usr_demo_priya");
     expect(done.cookies.get("aq_session")).toBeUndefined();
-    expect(await open("/operator", before)).toBe("ok");
+    expect(await open("/admin", before)).toBe("ok");
     expect(await pausedChanges().peek(await idOf(before))).toMatchObject({ state: "cancelled" });
     expect(await pausedChanges().take(await idOf(before), "usr_demo_sam")).toBeNull();
   });

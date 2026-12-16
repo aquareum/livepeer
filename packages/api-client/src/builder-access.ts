@@ -44,6 +44,8 @@ export interface BuilderAccessOptions {
   budgets: Pick<PaymentProvider["budgets"], "getAllocation" | "provisionAllocation" | "listGrants">;
   store: BuilderKeyStore;
   newAccounts: NewAccounts | null;
+  /** What the engine lists the key as. */
+  label?: string;
 }
 
 export interface BuilderAccess {
@@ -95,7 +97,7 @@ async function accepted(engine: OperatorEngine, token: string): Promise<boolean 
  * make one by hand. The provider's allocation is the person's budget; this adds no ledger of its own.
  */
 export function createBuilderAccess(options: BuilderAccessOptions): BuilderAccess {
-  const { engine, budgets, store, newAccounts } = options;
+  const { engine, budgets, store, newAccounts, label = "Issued at sign-in" } = options;
 
   return {
     async keyFor({ id }) {
@@ -126,7 +128,7 @@ export function createBuilderAccess(options: BuilderAccessOptions): BuilderAcces
       }
 
       try {
-        const issued = await write.issueKey(engine, { actor_id: id, label: "Issued at sign-in", kind: "actor" });
+        const issued = await write.issueKey(engine, { actor_id: id, label, kind: "actor" });
         if (!issued.token) return refused("unavailable");
         await store.put(id, { keyId: issued.key.key_id, token: issued.token });
         return { ok: true, token: issued.token, issued: true };

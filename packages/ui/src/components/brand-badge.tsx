@@ -31,7 +31,7 @@ function Sparkle({ size }: { size: number }) {
 }
 
 /**
- * The product's name beside the Livepeer wordmark ("Operator"): a glowing pill that comes alive, with light
+ * The product's name beside the Livepeer wordmark ("Admin"): a glowing pill that comes alive, with light
  * running round its edge and a field of stars, while the link it sits in is hovered or focused. Brand
  * expression, not a control: it lives inside the wordmark's link. Styles are in tokens.css under `.brand-badge`.
  */

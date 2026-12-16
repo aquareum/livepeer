@@ -10,7 +10,7 @@ Which pages an instance serves follows three groups (`surfacePathServed` in `app
 `docs/developer-only-instance.md` section 4). The app's pages (`/`, `/chat`, `/studio`, `/characters`,
 `/library`) need `surfaces.app`. The developer console (`/developers/*`) needs the API or the MCP server,
 with or without the app. The account's pages (`/settings/*`, `/join/[token]`, sign-in) are served while
-either group is. With no app, `/` sends an operator to `/operator` and anyone else to `/developers`, and a
+either group is. With no app, `/` sends whoever may open the admin to `/admin` and anyone else to `/developers`, and a
 guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 
 | Route | Screen | Ref | Differs from the reference | Slice |
@@ -28,19 +28,19 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/characters/new`, `/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
 | `/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
 | `/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in studio / chat). | d, e |
+| `/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
+| `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent sends the browser. Signs the person in first. | built |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
-| `/developers/models/[...app]` | Capability detail + generic run screen | — (ours) | Form built from whatever input description discovery provides; today a JSON body editor (see engine request R1). | d |
-| `/developers` | Overview: quick start, base URL, usage | `/settings/api` | Adds MCP connection instructions. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off; playground and examples need the API (`lib/developers.ts`). It is the front door of an instance with no app. | d |
-| `/developers/keys` | API keys | ▸ Keys | — | d |
-| `/developers/playground` | Playground | ▸ Playground | Adds video understanding and real-time sessions, with request/response and copyable code. | d, e |
-| `/developers/examples` | Example apps on the real-time API | — (ours) | Live avatar, interactive world; description + starter code. | e |
+| `/developers/models/[...app]` | Opens the playground on that model | — (ours) | Kept for links to a model. | d |
+| `/developers` | API: your keys, and how to use one in cURL, TypeScript or Python | `/settings/api` | A key that was just made is shown inside a call that is ready to run. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off (`lib/developers.ts`). A guest sees how to use a key, and signs in to make one. It is the front door of an instance with no app. `/developers/keys` and `/developers/examples` are sent here. | d |
+| `/developers/playground`, `?model=` | Playground: run any model that answers a single request, then copy the code that does the same | ▸ Playground | The request is JSON, since the network doesn't say what each model takes (engine request R1). The price is shown before a run, and the time and cost after it. | d |
 | `/settings/*` | Profile, General, Privacy, Plan and credits, Usage, Chat, Image, Video, Storage | Settings modal | Routes rather than a modal, so they are linkable; same groups. **Privacy** adds the "who can see what" table. Plan and balance come from the provider. Adult content is behind an age confirmation and off by default. | d |
 | (sheet) | Add credits; change plan | dialogs | Packs and plans come from the provider interface. | d |
 | `/settings/memory` | What the agent remembers across conversations: two switches, and the memories this browser keeps, to read, correct, add to and delete | — | A Settings tab only where the instance has the user app (`surfaces.app`), and not found otherwise. The memories are read from the browser, not the instance (`docs/memory.md`). | app |
 | `/settings/devices` | The phones and tablets signed in to the account, each of which can be signed out | — | A Settings tab only where the instance serves the app on phones (`surfaces.mobile`), and not found otherwise. | mobile |
 | `/settings/workspace` | The workspace you are working in: name, members, roles, invitations, leaving | — | Shown as a Settings tab only in a workspace; a personal account is sent to `/settings`. `docs/workspaces.md`. | workspaces |
 | `/join/[token]` | An invitation: who invited you to which workspace, join or decline | — | Needs a session; a guest signs in and comes back. | workspaces |
-| `/setup` | Set up an instance nobody runs yet: become its owner | — | Needs a sign-in. Exists only while the team has no owner, the instance holds no engine admin token and sign-in is a real provider's (`firstOwnerOpen`); a 404 otherwise. `/operator` sends a signed-in person here while it does. | operator invitations §14 |
+| `/setup` | Set up an instance nobody runs yet: become its owner | — | Needs a sign-in. Exists only while the team has no owner, the instance holds no engine admin token and sign-in is a real provider's (`firstOwnerOpen`); a 404 otherwise. `/admin` sends a signed-in person here while it does. | operator invitations §14 |
 | `/join/operator/[token]` | An invitation to the team that runs the instance: who invited you and as what, then join | — | Public, so a signed-out visitor can read it; joining needs a sign-in from the last five minutes. Served whenever the console is on, even with no user app. | operator invitations |
 | `/invite/[token]` | An invitation to make an account, from a link an operator made on the console's Users page: who invited you, then sign in to join. Says so when the link is full, ran out or was withdrawn | — | Public, so a signed-out visitor can read it. Someone already signed in is sent to the front door. Served whenever the user app or the console is on. Signing in from it admits a new person while sign-up is by invitation or closed, as long as the link has room (`docs/developer-only-instance.md`, S10). | `personInvitations().read`, `redeem` |
 | (menu) | Account menu at the foot of the sidebar, signed in or as a guest | Account menu | Guests can look around, as on Venice: Home, the studio (composer works; Generate waits for sign-in), public characters, an empty library and the developer docs. Running anything asks them to sign in, because every job is charged to an allocation. Chats, settings, API keys and creating or calling a character need an account (`lib/auth/guard.ts`). | built |
@@ -61,26 +61,35 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 6. **Temporary chat** and **local-only chat storage**: kept as "don't save this chat"; where chats are
    stored is an instance decision and is stated on the Privacy page.
 
-## Operator console (`/operator/*`, operator role only)
+## The admin (`/admin/*`)
 
-Uses builder-core-console's names: actors, allocations, grants, offerings, orchestrators, runners.
+Called the operator console until 14 December 2026 (design decision 222), and at `/operator` until 15 December
+2026. An old address is sent to the page that took its place (`movedTo`, `apps/web/lib/admin-paths.ts`). The
+`operator` role, the `operator_*` operations and the package keep their names.
 
-| Route | View | From builder-core-console | Adds | Data |
-|-------|------|---------------------------|------|------|
-| `/operator` | Overview | Health (stack status, ticker) | Active users, jobs today, revenue, wholesale cost, margin | live + mock (revenue) |
-| `/operator/users`, `/[actor]` | Users | Users | Plan (changed through a confirmation sheet), API keys, usage history, suspend, and the person's operator role if they are on the team | live (actors, allowance, keys) + mock (plan) |
-| `/operator/pricing` | Pricing and plans | — | Plans and allowances, markup rules, credit packs, provider feature support | mock (PymtHouse shape) |
-| `/operator/billing` | Billing | — | Payment provider, payments, invoices, refunds, adjustments, tax, currency | mock |
-| `/operator/costs` | Costs | Money, Usage | Retail vs wholesale per job and capability, pending charges | live (costs) + mock (retail) |
-| `/operator/jobs`, `?id=` | Jobs | Jobs | Live sessions, failures, retry | live (jobs) + mock (sessions, retry) |
-| `/operator/capabilities` | Capabilities | Network (offerings) | Enable/disable, retail price, defaults, routing, surface override | live (discovery) + config |
-| `/operator/compute` | Compute | Network (orchestrators, runners) | Performance, allow/block lists, own GPUs | live (runners) + mock |
-| `/operator/grants` | Grants | Operator actions (grants) | Funding, allocations, spend per grant | live (needs a real admin key) |
-| `/operator/workspaces`, `/[id]` | Workspaces | — | Shared accounts: members with role and usage, invitations, plan, budget, keys, usage, suspend | mock (provider) |
-| `/operator/settings` | Instance settings | — | Name, logo, colours, domain, sign-up, privacy defaults, surfaces, content policy | config |
-| `/operator/team` | Team | — | The operators with their role (owner, member, viewer), invitations by link, changing a role, removing, leaving. Everyone on the team can open it; only owners change it. `docs/operator-invitations.md` | the instance's own (Postgres) |
-| `/operator/keys` | API and admin keys | Operator actions (keys) | — | live |
-| `/operator/system` | System | Health, Sources & gaps | Versions, `doctor` results, data-source table | live |
+What is served depends on who pays (`payments.mode`) and whether the app is on; `docs/owner-and-merchant.md`
+has the reasons. Someone with no role reaches Home, Jobs, Costs, Models, Keys and API, about themselves, where the people
+signed in belong to the instance. On a merchant instance with the app, a customer finds nothing under `/admin`.
+
+| Group | Route | View | Served | Data |
+|-------|-------|------|--------|------|
+| Operate | `/admin` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
+| Operate | `/admin/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
+| Operate | `/admin/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
+| Operate | `/admin/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
+| Operate | `/admin/reports` | Reports of characters | a role, app and characters on | instance |
+| Build | `/admin/connect` | Connect: the same page as the app's | MCP on | instance |
+| Build | `/admin/api` | API: keys (the team's with a role, else the person's own), and how to use one | API or MCP on | live + instance |
+| Build | `/admin/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
+| Money | `/admin/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
+| Money | `/admin/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
+| Money | `/admin/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
+| Money | `/admin/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
+| Network | `/admin/models` | Models: what is offered and at what markup, grouped by type. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
+| Network | `/admin/compute` | Compute | a role | live (runners) + mock |
+| Instance | `/admin/settings` | Settings, including whether the instance sells | a role | config |
+| Instance | `/admin/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
+| Instance | `/admin/system` | System | a role | live |
 
 **Where we differ from builder-core-console, flagged:**
 - It is read-only pages plus a separate "Operator actions" area; we put actions on the page they belong to,
@@ -101,6 +110,7 @@ Uses builder-core-console's names: actors, allocations, grants, offerings, orche
 | `/api/cron/alerts` | Runs one round of the checks behind operators' alerts, for a scheduler on a host with no server between requests. 404 unless the request carries `Authorization: Bearer $CRON_SECRET` |
 | `/api/v1` | Index of every operation, readable without a key |
 | `/api/v1/*` | The instance's REST API: 85 operations (49 for users, 36 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. |
-| `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools |
+| `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools. Takes an API key, or the sign-in of an agent |
+| `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/api/oauth/*` | How an agent signs someone in (`docs/agents.md`) |
 
 The REST API and the MCP tools are generated from one list, `apps/web/lib/public-api/operations.ts`.

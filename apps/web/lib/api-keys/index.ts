@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 
-import { createApiKeys, createBatteriesProvider, type ApiKeys } from "@livepeer/api-client";
+import { createApiKeys, createBatteriesProvider, isSharedAccount, type ApiKeys } from "@livepeer/api-client";
 
 import { mockMode, sessionSecret } from "../auth/secret";
 import { peopleDirectory } from "../auth/people";
@@ -81,9 +81,11 @@ const names = new Map<string, { name: string; until: number }>();
 
 /**
  * The name of the person behind a key, read from sign-in and held in memory for a few minutes. Never
- * written down. Empty when sign-in can't be asked: a key works without a name.
+ * written down. Empty when sign-in can't be asked, and for a shared key, which has nobody behind it: a key works
+ * without a name.
  */
 export async function nameBehindKey(userId: string, now: number = Date.now()): Promise<string> {
+  if (isSharedAccount(userId)) return "";
   const held = names.get(userId);
   if (held && held.until > now) return held.name;
   let name = "";

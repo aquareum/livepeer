@@ -1,6 +1,6 @@
 export const usd = (value: number | string | null | undefined, digits = 2): string => {
   const amount = Number(value ?? 0);
-  if (amount !== 0 && Math.abs(amount) < 0.01) return `$${amount.toPrecision(2)}`;
+  if (amount !== 0 && Math.abs(amount) < 0.01) return `${amount < 0 ? "-" : ""}$${Math.abs(amount).toPrecision(2)}`;
   return new Intl.NumberFormat("en", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount);
 };
 
@@ -13,7 +13,8 @@ export const dateTime = (value: string | null | undefined, timeZone?: string): s
 export function ago(value: string | null | undefined, now = Date.now()): string {
   if (!value) return "never";
   const seconds = Math.max(0, Math.round((now - Date.parse(value)) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
+  // Seconds would differ between the server's page and the browser's.
+  if (seconds < 60) return "just now";
   if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
   if (seconds < 86400) return `${Math.round(seconds / 3600)}h ago`;
   return `${Math.round(seconds / 86400)}d ago`;

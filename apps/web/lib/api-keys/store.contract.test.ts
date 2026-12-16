@@ -11,7 +11,7 @@ const T0 = Date.parse("2026-12-04T09:00:00Z");
 const at = (ms: number) => new Date(T0 + ms).toISOString();
 const HOUR = 60 * 60 * 1000;
 
-const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, ...extra });
+const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, madeBy: null, ...extra });
 
 /** Both implementations, opened the same way, so one set of tests holds them to one contract. */
 interface Opened {
@@ -66,6 +66,16 @@ describe.each(implementations)("the API key store over %s", (_name, open) => {
     expect((await opened.store.listForUser("usr_adam")).map((row) => row.id)).toEqual(["key_2", "key_1"]);
     expect((await opened.store.listAll(10)).map((row) => row.id)).toEqual(["key_4", "key_2", "key_3", "key_1"]);
     expect(await opened.store.listAll(2)).toHaveLength(2);
+  });
+
+  it("keeps a shared key apart from everyone's own, and forgets who made it and not the key", async () => {
+    await opened.store.insert(key());
+    const shared = key({ id: "key_2", tokenHash: "hash-2", userId: "shared-key-1", madeBy: "usr_adam" });
+    await opened.store.insert(shared);
+    expect((await opened.store.listAll(10)).map((row) => row.id)).toEqual(["key_1"]);
+    expect(await opened.store.listShared(10)).toEqual([shared]);
+    expect(await opened.store.deleteUser("usr_adam")).toBe(1);
+    expect(await opened.store.listShared(10)).toEqual([{ ...shared, madeBy: null }]);
   });
 
   it("writes a last-used time only when the one it has is old enough", async () => {

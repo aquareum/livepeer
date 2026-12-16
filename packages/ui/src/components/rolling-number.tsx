@@ -8,14 +8,18 @@ import { EASE_OUT_EXPO } from "../lib/motion";
 export interface RollingNumberProps {
   value: number;
   className?: string;
+  /** How the number is written. With thousands separators unless said otherwise. */
+  format?: (value: number) => string;
 }
+
+const plain = (value: number): string => new Intl.NumberFormat("en-US").format(value);
 
 /**
  * A number that changes by rolling only the digits that changed. Each character is keyed by its
  * place from the right, so "2,480" → "2,370" moves two digits and leaves the rest still.
  */
-export function RollingNumber({ value, className }: RollingNumberProps) {
-  const text = new Intl.NumberFormat("en-US").format(value);
+export function RollingNumber({ value, className, format = plain }: RollingNumberProps) {
+  const text = format(value);
   const chars = [...text];
   return (
     <span className={cn("inline-flex tabular-nums", className)} aria-label={text}>

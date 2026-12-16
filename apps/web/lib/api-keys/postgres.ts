@@ -1,7 +1,7 @@
 import "server-only";
 
-import type { ApiKeyRecord, ApiKeyStore } from "@livepeer/api-client";
-import { and, count, desc, eq, isNull, lte, or, schema, type Database } from "@livepeer/db";
+import { SHARED_ACCOUNT_PREFIX, type ApiKeyRecord, type ApiKeyStore } from "@livepeer/api-client";
+import { and, count, desc, eq, isNull, like, lte, notLike, or, schema, type Database } from "@livepeer/db";
 
 const { apiKeys } = schema;
 
@@ -17,7 +17,11 @@ const record = (row: typeof apiKeys.$inferSelect): ApiKeyRecord => ({
   revokedAt: row.revokedAt?.toISOString() ?? null,
   revokedBy: row.revokedBy,
   heldAt: row.heldAt?.toISOString() ?? null,
+  madeBy: row.madeBy,
 });
+
+/** The account of a shared key. The prefix holds no character that LIKE reads as anything but itself. */
+const SHARED = `${SHARED_ACCOUNT_PREFIX}%`;
 
 /**
  * People's API keys in Postgres, a row a key. A key is found by one indexed read of its hash; the key
@@ -38,6 +42,7 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
         revokedAt: key.revokedAt ? new Date(key.revokedAt) : null,
         revokedBy: key.revokedBy,
         heldAt: key.heldAt ? new Date(key.heldAt) : null,
+        madeBy: key.madeBy,
       });
     },
     async findByHash(tokenHash) {
@@ -48,7 +53,10 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
       return (await db.select().from(apiKeys).where(and(eq(apiKeys.userId, userId), isNull(apiKeys.workspaceId))).orderBy(desc(apiKeys.createdAt))).map(record);
     },
     async listAll(limit) {
-      return (await db.select().from(apiKeys).orderBy(desc(apiKeys.createdAt)).limit(limit)).map(record);
+      return (await db.select().from(apiKeys).where(notLike(apiKeys.userId, SHARED)).orderBy(desc(apiKeys.createdAt)).limit(limit)).map(record);
+    },
+    async listShared(limit) {
+      return (await db.select().from(apiKeys).where(like(apiKeys.userId, SHARED)).orderBy(desc(apiKeys.createdAt)).limit(limit)).map(record);
     },
     async countActive(userId) {
       const [row] = await db.select({ value: count() }).from(apiKeys).where(and(eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt)));
@@ -70,6 +78,7 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
       return rows.length;
     },
     async deleteUser(userId) {
+      await db.update(apiKeys).set({ madeBy: null }).where(eq(apiKeys.madeBy, userId));
       const rows = await db.delete(apiKeys).where(eq(apiKeys.userId, userId)).returning({ id: apiKeys.id });
       return rows.length;
     },

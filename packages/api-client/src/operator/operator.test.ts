@@ -163,7 +163,7 @@ describe("operator client, mock data", () => {
 
   it("stores a capability's enabled state, markup and surface override", async () => {
     const client = mockClient();
-    expect((await client.getCapabilitySetting("music")).data).toEqual({ app: "music", enabled: true, markup: null, surfaces: null });
+    expect((await client.getCapabilitySetting("music")).data).toEqual({ app: "music", enabled: true, markup: null });
     const updated = (await client.updateCapabilitySetting("music", { enabled: false, markup: 1.5 })).data;
     expect(updated).toMatchObject({ enabled: false, markup: 1.5 });
   });
@@ -172,14 +172,14 @@ describe("operator client, mock data", () => {
     const capabilities = memoryCapabilityStore({ chat: { markup: 2 } });
     const client = createOperatorClient({ provider: createMockProvider(), env: { MOCK_ONLY: "1" }, pricing, capabilities });
     expect((await client.getCapabilitySetting("chat")).data.markup).toBe(2);
-    await client.updateCapabilitySetting("text-to-video", { markup: 1.5, enabled: false, surfaces: ["chat"] });
-    expect(capabilities.read("text-to-video")).toEqual({ enabled: false, markup: 1.5, surfaces: ["chat"] });
+    await client.updateCapabilitySetting("text-to-video", { markup: 1.5, enabled: false });
+    expect(capabilities.read("text-to-video")).toEqual({ enabled: false, markup: 1.5 });
     await client.updateCapabilitySetting("chat", { markup: null });
     expect(capabilities.read("chat").markup).toBeNull();
     await expect(client.updateCapabilitySetting("chat", { markup: 0.5 })).rejects.toThrow();
     // Resetting forgets what was changed here, and nothing the store started with.
     expect((await client.resetCapabilitySettings()).data).toBe(true);
-    expect(capabilities.read("text-to-video")).toEqual({ enabled: true, markup: null, surfaces: null });
+    expect(capabilities.read("text-to-video")).toEqual({ enabled: true, markup: null });
     expect(capabilities.read("chat").markup).toBe(2);
   });
 
@@ -238,7 +238,7 @@ describe("the API keys people made, for an operator", () => {
     const listed = await client.listPeopleApiKeys();
     expect(listed.source).toBe("mock");
     expect(listed.data.length).toBeGreaterThan(0);
-    expect(listed.data.every((key) => key.user_id === "usr_demo_adam")).toBe(true);
+    expect(new Set(listed.data.map((key) => key.user_id))).toEqual(new Set(["usr_demo_sam", "usr_demo_priya", "usr_demo_adam"]));
     // A workspace's key is nobody's own, so it isn't among them.
     expect(listed.data.map((key) => key.id)).not.toContain("key_northlight_render");
 

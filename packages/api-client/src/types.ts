@@ -54,6 +54,19 @@ export interface EngineMoney {
   currency: string;
 }
 
+/** One of a person's own jobs. */
+export interface OwnJob {
+  id: string;
+  app: string;
+  /** `cancelled` is one ended while it waited, which cost nothing. `uncertain` is one the engine can't say the end of. */
+  state: "queued" | "running" | "succeeded" | "failed" | "uncertain" | "cancelled";
+  /** What the network charged, in dollars. Null until it is final, or where it can't be read. */
+  cost_usd: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
 /** `GET /v1/allowance`: an allocation's amounts as the provider reports them. */
 export interface Allowance {
   allocation_id: string;
@@ -570,17 +583,6 @@ export interface CharacterCall {
   started_at: string;
 }
 
-/** An example app built on the real-time API. */
-export interface ExampleApp {
-  id: string;
-  name: string;
-  description: string;
-  app: string;
-  language: string;
-  code: string;
-  artwork: MockArtwork;
-}
-
 /** One reading of a live session's output stream. */
 export interface LiveHealth {
   at: string;
@@ -613,6 +615,8 @@ export interface InstanceDescription {
   /** Overrides for colour tokens, per theme, keyed by token name ("primary"). Tokens not listed keep their default. */
   theme: { dark: Record<string, string>; light: Record<string, string> };
   surfaces: { app: boolean; console: boolean; api: boolean; mcp: boolean; mobile: boolean; mobile_console: boolean };
+  /** Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version. */
+  payments_mode?: "owner" | "merchant";
   /** The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in. */
   mobile: {
     ios: { bundle_id: string; minimum_version: string | null } | null;
@@ -709,6 +713,15 @@ export interface BrowserSession {
   last_used_at: string;
   /** The session making this request. */
   current: boolean;
+}
+
+/** An agent someone connected by signing in, which makes things as them until they disconnect it. */
+export interface ConnectedAgent {
+  id: string;
+  /** What the agent calls itself ("Claude Code"). */
+  name: string;
+  created_at: string;
+  last_used_at: string;
 }
 
 /** A new device session. The token is shown once; the instance keeps only a keyed hash of it. */

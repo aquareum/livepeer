@@ -49,7 +49,7 @@ export function noteSignInTooOld(): void {
 
 const NOT_DONE = "That didn't go through. Look at the page before trying again.";
 
-const inConsole = (pathname: string | null | undefined): pathname is string => pathname === "/operator" || pathname?.startsWith("/operator/") === true;
+const inConsole = (pathname: string | null | undefined): pathname is string => pathname === "/admin" || pathname?.startsWith("/admin/") === true;
 
 /** The console page a change was asked from, which is where its operator returns. */
 async function askedFrom(): Promise<string> {
@@ -61,7 +61,7 @@ async function askedFrom(): Promise<string> {
     // No page named: the one the request was made to will do.
   }
   const pathname = sent.get("x-pathname");
-  return inConsole(pathname) ? pathname : "/operator";
+  return inConsole(pathname) ? pathname : "/admin";
 }
 
 /**
@@ -71,7 +71,8 @@ async function askedFrom(): Promise<string> {
  * the address or is kept in the browser. `name` is the change's own and is never reused.
  */
 export function change<A extends unknown[], R>(name: string, words: ChangeWords<A, R>, run: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
-  if (changes.has(name)) throw new Error(`Two changes are named ${name}`);
+  // The development server runs a module again when something it uses is edited, and the newer one counts.
+  if (changes.has(name) && process.env.NODE_ENV !== "development") throw new Error(`Two changes are named ${name}`);
   changes.set(name, { words, run } as unknown as Change);
   return async (...args: A): Promise<R> => {
     const state = { signInTooOld: false };

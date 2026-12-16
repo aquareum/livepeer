@@ -5,12 +5,12 @@ export interface DeveloperSurfaces {
 }
 
 /**
- * The developer tabs this instance serves. Keys, the catalogue and the overview serve both the API
- * and the MCP server; the playground and the examples are API code. With both off there is no section.
+ * The developer tabs this instance serves: keys and how to use one, the playground, and what can be run.
+ * With the API and the MCP server both off there is nothing to call, and no section.
  */
 export function developerTabs({ api, mcp }: DeveloperSurfaces): string[] {
   if (!api && !mcp) return [];
-  return ["/developers", "/developers/keys", "/developers/models", ...(api ? ["/developers/playground", "/developers/examples"] : [])];
+  return ["/developers", "/developers/playground", "/developers/models"];
 }
 
 /** Whether a page is served: a section path is, if its tab is. Paths outside the section always are. */

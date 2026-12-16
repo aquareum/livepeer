@@ -1,4 +1,4 @@
-import type { Allocation, KnownActor, Plan, ProviderUser } from "@livepeer/api-client";
+import type { Allocation, Customer, KnownActor, Plan, ProviderUser } from "@livepeer/api-client";
 import type { UserRow } from "@livepeer/operator-console";
 
 export interface UserSources {
@@ -28,6 +28,13 @@ function row(id: string, user: ProviderUser | null, actor: KnownActor | null, so
     remaining: allocation ? Number(allocation.available.amount) : null,
     lastSeen: actor?.last_seen_at ?? null,
   };
+}
+
+/** A customer an owner's backend made, as a row among those who sign in. One with no limit has no budget of their own. */
+export function customerRow(customer: Customer): UserRow {
+  const spent = Number(customer.spent.amount);
+  const limit = customer.limit ? Number(customer.limit.amount) : null;
+  return { id: customer.id, name: customer.name ?? customer.external_id, email: customer.email, role: "user", status: customer.status, plan: null, budget: limit, spent, remaining: limit === null ? null : Math.max(0, limit - spent), lastSeen: customer.last_used_at, madeByBackend: true };
 }
 
 /** Whether a row answers a search: its name, email or id, ignoring case. */

@@ -71,6 +71,14 @@ class Api(private val transport: ApiTransport) {
     suspend fun revokeBrowserSession(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/browsers/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
+    /** List the agents the person connected by signing in, most recently used first. */
+    suspend fun listAgents(): List<ConnectedAgent> =
+        transport.send(ListSerializer(ConnectedAgent.serializer()), "GET", "/agents", query = emptyMap(), body = null)
+
+    /** Disconnect one of the person's agents. It stops on its next request, and has to be connected again. */
+    suspend fun disconnectAgent(id: String): Deleted =
+        transport.send(Deleted.serializer(), "DELETE", "/agents/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
+
     /** List the starting points shown on Home, each with example requests. Open to guests. */
     suspend fun listPromptStarters(): List<PromptStarter> =
         transport.send(ListSerializer(PromptStarter.serializer()), "GET", "/starters", query = emptyMap(), body = null)
@@ -222,6 +230,10 @@ class Api(private val transport: ApiTransport) {
     /** The user's credit balance and budget. */
     suspend fun getBalance(): CreditBalance =
         transport.send(CreditBalance.serializer(), "GET", "/balance", query = emptyMap(), body = null)
+
+    /** The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100. */
+    suspend fun listJobs(limit: JsonElement? = null): List<OwnJob> =
+        transport.send(ListSerializer(OwnJob.serializer()), "GET", "/jobs", query = mapOf("limit" to limit?.let { it }), body = null)
 
     /** What the user has spent, by capability, and recent jobs. */
     suspend fun getUsage(): Usage =

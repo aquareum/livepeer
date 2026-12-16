@@ -348,6 +348,22 @@ struct ComputeOperator: Codable, Sendable, Hashable {
     }
 }
 
+/// An agent someone connected by signing in, which makes things as them until they disconnect it.
+struct ConnectedAgent: Codable, Sendable, Hashable {
+    var id: String
+    /// What the agent calls itself ("Claude Code").
+    var name: String
+    var createdAt: String
+    var lastUsedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case createdAt = "created_at"
+        case lastUsedAt = "last_used_at"
+    }
+}
+
 struct Conversation: Codable, Sendable, Hashable {
     var id: String
     var title: String
@@ -1078,6 +1094,18 @@ struct InstanceDescriptionSurfaces: Codable, Sendable, Hashable {
     }
 }
 
+/// Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version.
+enum InstanceDescriptionPaymentsMode: String, Codable, Sendable, Hashable, CaseIterable {
+    case owner = "owner"
+    case merchant = "merchant"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
 struct InstanceDescriptionMobileIos: Codable, Sendable, Hashable {
     var bundleId: String
     var minimumVersion: String?
@@ -1162,6 +1190,8 @@ struct InstanceDescription: Codable, Sendable, Hashable {
     /// Overrides for colour tokens, per theme, keyed by token name ("primary"). Tokens not listed keep their default.
     var theme: InstanceDescriptionTheme
     var surfaces: InstanceDescriptionSurfaces
+    /// Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version.
+    var paymentsMode: InstanceDescriptionPaymentsMode?
     /// The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in.
     var mobile: InstanceDescriptionMobile
     var signIn: InstanceDescriptionSignIn
@@ -1174,6 +1204,7 @@ struct InstanceDescription: Codable, Sendable, Hashable {
         case logo
         case theme
         case surfaces
+        case paymentsMode = "payments_mode"
         case mobile
         case signIn = "sign_in"
         case content
@@ -1791,6 +1822,45 @@ struct OverviewStats: Codable, Sendable, Hashable {
     }
 }
 
+/// `cancelled` is one ended while it waited, which cost nothing. `uncertain` is one the engine can't say the end of.
+enum OwnJobState: String, Codable, Sendable, Hashable, CaseIterable {
+    case queued = "queued"
+    case running = "running"
+    case succeeded = "succeeded"
+    case failed = "failed"
+    case uncertain = "uncertain"
+    case cancelled = "cancelled"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// One of a person's own jobs.
+struct OwnJob: Codable, Sendable, Hashable {
+    var id: String
+    var app: String
+    /// `cancelled` is one ended while it waited, which cost nothing. `uncertain` is one the engine can't say the end of.
+    var state: OwnJobState
+    /// What the network charged, in dollars. Null until it is final, or where it can't be read.
+    var costUsd: String?
+    var createdAt: String
+    var startedAt: String?
+    var completedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case app
+        case state
+        case costUsd = "cost_usd"
+        case createdAt = "created_at"
+        case startedAt = "started_at"
+        case completedAt = "completed_at"
+    }
+}
+
 enum PlanInterval: String, Codable, Sendable, Hashable, CaseIterable {
     case month = "month"
     case year = "year"
@@ -1904,6 +1974,8 @@ struct ProviderFeatures: Codable, Sendable, Hashable {
     var oidc: Bool
     /// Shared accounts with members and roles.
     var workspaces: Bool
+    /// Customers made by an owner's backend.
+    var customers: Bool
 
     enum CodingKeys: String, CodingKey {
         case users
@@ -1917,6 +1989,7 @@ struct ProviderFeatures: Codable, Sendable, Hashable {
         case invoices
         case oidc
         case workspaces
+        case customers
     }
 }
 

@@ -1,10 +1,10 @@
 "use client";
 
-import { BrandBadge, BrandWordmark, cn, type Brand } from "@livepeer/ui";
-import { Activity, Blocks, Building2, Cpu, CreditCard, Flag, Gift, KeyRound, LayoutDashboard, ReceiptText, ServerCog, Settings2, Tags, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { BrandBadge, BrandWordmark, SIDEBAR, cn, type Brand } from "@livepeer/ui";
 import type { OperatorRole } from "@livepeer/api-client";
-import type { ComponentType, ReactNode } from "react";
+import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 
+import { entryOf, grouped, isCurrent, type AdminNavItem } from "./admin-nav";
 import { ConsoleAccountMenu, type ConsoleAccount } from "./account-menu";
 import { OperatorRoleProvider } from "./role";
 
@@ -14,46 +14,6 @@ export interface ConsoleLinkProps {
   children: ReactNode;
   "aria-current"?: "page" | undefined;
 }
-
-const GROUPS: Array<{ label: string; items: Array<{ href: string; label: string; icon: LucideIcon }> }> = [
-  {
-    label: "Operate",
-    items: [
-      { href: "/operator", label: "Overview", icon: LayoutDashboard },
-      { href: "/operator/users", label: "Users", icon: Users },
-      { href: "/operator/workspaces", label: "Workspaces", icon: Building2 },
-      { href: "/operator/jobs", label: "Jobs", icon: Activity },
-      { href: "/operator/reports", label: "Reports", icon: Flag },
-    ],
-  },
-  {
-    label: "Money",
-    items: [
-      { href: "/operator/pricing", label: "Pricing and plans", icon: Tags },
-      { href: "/operator/billing", label: "Billing", icon: CreditCard },
-      { href: "/operator/costs", label: "Costs", icon: ReceiptText },
-      { href: "/operator/grants", label: "Grants", icon: Gift },
-    ],
-  },
-  {
-    label: "Network",
-    items: [
-      { href: "/operator/capabilities", label: "Capabilities", icon: Blocks },
-      { href: "/operator/compute", label: "Compute", icon: Cpu },
-    ],
-  },
-  {
-    label: "Instance",
-    items: [
-      { href: "/operator/settings", label: "Settings", icon: Settings2 },
-      { href: "/operator/team", label: "Team", icon: UsersRound },
-      { href: "/operator/keys", label: "Keys", icon: KeyRound },
-      { href: "/operator/system", label: "System", icon: ServerCog },
-    ],
-  },
-];
-
-const active = (pathname: string, href: string) => (href === "/operator" ? pathname === href : pathname.startsWith(href));
 
 /** A quiet mark on a page's name in the navigation: something there is new, said in words to a screen reader. */
 function Mark({ says }: { says: string }) {
@@ -69,13 +29,14 @@ export interface ConsoleShellProps {
   brand: Brand;
   pathname: string;
   Link: ComponentType<ConsoleLinkProps>;
-  appAvailable: boolean;
-  /** Whether the instance has a developer console (`/developers`), with or without the app. */
-  developersAvailable: boolean;
-  /** Pages to mark with a dot in the navigation, by href, each with what the dot means. */
+  /** The entries whoever is signed in may open, in order. */
+  nav: ReadonlyArray<AdminNavItem>;
+  /** The way out of the admin: to the app, where there is one. */
+  elsewhere: { href: string; label: string } | null;
+  /** Entries to mark with a dot, by address, each with what the dot means. */
   marks?: Readonly<Record<string, string>>;
-  /** What the signed-in operator may do. Every view below hides what their role doesn't allow. */
-  role: OperatorRole;
+  /** What the signed-in person may do. Null for a teammate who uses the instance and doesn't run it. */
+  role: OperatorRole | null;
   /** Who is signed in, for the account menu at the foot of the sidebar. */
   account: ConsoleAccount;
   /** Where the account menu's sign-out form posts. */
@@ -83,65 +44,92 @@ export interface ConsoleShellProps {
   children: ReactNode;
 }
 
-/** The console's frame: the same sidebar-and-panel as the user app, tuned denser. */
-export function ConsoleShell({ brand, pathname, Link, appAvailable, developersAvailable, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
-  const menu = { account, role, Link, appAvailable, developersAvailable, signOutAction };
-  const items = GROUPS.flatMap((group) => group.items);
+const ROLE_LINE: Partial<Record<OperatorRole, string>> = {
+  viewer: "You're a viewer here: you can look, not change.",
+  member: "You're a member here: pricing, keys, settings and the team are an owner's.",
+};
+
+/** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
+export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, role, account, signOutAction, children }: ConsoleShellProps) {
+  // On a phone the open page's entry may be past the end of the bar, as System is.
+  const bar = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const current = bar.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (bar.current && current) bar.current.scrollLeft = current.offsetLeft - (bar.current.clientWidth - current.offsetWidth) / 2;
+    // In a short window the sidebar's list scrolls too. It moves only when the entry is out of sight.
+    list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [pathname]);
+
+  const menu = { account, role, Link, elsewhere, signOutAction };
+  const entry = (item: AdminNavItem) => {
+    const { label, icon: Icon } = entryOf(item.page);
+    const current = isCurrent(pathname, item);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={current ? "page" : undefined}
+        className={cn(
+          SIDEBAR.entry.admin,
+          "transition-colors duration-150",
+          current ? cn(SIDEBAR.selected, "text-foreground") : "text-muted-foreground hover:bg-hover hover:text-foreground",
+        )}
+      >
+        <Icon className={SIDEBAR.icon} strokeWidth={1.75} />
+        <span className="flex-1">{label}</span>
+        {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
+      </Link>
+    );
+  };
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <nav aria-label="Operator console" className="hidden w-[216px] shrink-0 flex-col overflow-y-auto px-3 py-4 md:flex">
-        {/* The wordmark and the console's name, one link home; the badge sparkles while it's hovered or focused. */}
-        <Link href="/operator" aria-label="Operator console overview" className="mb-4 flex h-8 items-center gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring">
-          <BrandWordmark brand={brand} className="h-[12px] w-auto shrink-0" />
-          <BrandBadge label="Operator" />
+      <nav aria-label={`${brand.name} Admin`} className={cn("hidden w-[216px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
+        {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
+        <Link href="/admin" aria-label={`${brand.name} Admin home`} className={cn(SIDEBAR.header, "gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
+          <BrandWordmark brand={brand} className={SIDEBAR.wordmark.admin} />
+          <BrandBadge label="Admin" />
         </Link>
         {/* Said once, where it is always in view: why some controls aren't there. */}
-        {role === "owner" ? null : <p className="mb-3 px-2 text-[11px] leading-4 text-subtle-foreground">{role === "viewer" ? "You're a viewer here: you can look, not change." : "You're a member here: pricing, keys, settings and the team are an owner's."}</p>}
-        {GROUPS.map((group) => (
-          <div key={group.label} className="mb-3">
-            <p className="px-2 pb-1 text-[11px] font-medium text-subtle-foreground">{group.label}</p>
-            {group.items.map((item) => {
-              const current = active(pathname, item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={current ? "page" : undefined}
-                  className={cn(
-                    "flex h-8 items-center gap-2.5 rounded-full px-2.5 text-[13px] font-medium transition-colors duration-150",
-                    current ? "bg-active text-foreground" : "text-muted-foreground hover:bg-hover hover:text-foreground",
-                  )}
-                >
-                  <item.icon className="size-4 shrink-0" strokeWidth={1.75} />
-                  <span className="flex-1">{item.label}</span>
-                  {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
-        <div className="mt-auto pt-2">
+        {role && ROLE_LINE[role] ? <p className="mb-1 shrink-0 px-2 text-[11px] leading-4 text-subtle-foreground">{ROLE_LINE[role]}</p> : null}
+        {/* Only the entries scroll: the name above and the account below stay put. Each end fades, so a cut-off list looks cut off. */}
+        <div ref={list} className="scrollbar-none -mx-3 min-h-0 flex-1 scroll-py-4 overflow-y-auto px-3 py-2 [mask-image:linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-20px),transparent)]">
+          {/* Someone with no role has too few pages to need headings. */}
+          {role ? (
+            grouped(nav).map(({ group, items }) => (
+              <div key={group} role="group" aria-label={group} className="mb-3">
+                <p aria-hidden className={SIDEBAR.heading}>{group}</p>
+                <div className="flex flex-col gap-0.5">{items.map(entry)}</div>
+              </div>
+            ))
+          ) : (
+            <div className="flex flex-col gap-0.5">{nav.map(entry)}</div>
+          )}
+        </div>
+        <div className="shrink-0 pt-2">
           <ConsoleAccountMenu {...menu} expanded />
         </div>
       </nav>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
-        {/* On a phone the pages scroll sideways and the account menu stays put at the end of the bar. */}
+        {/* On a phone the entries scroll sideways and the account menu stays put at the end of the bar. */}
         <div className="flex h-12 shrink-0 items-center gap-1 pr-2 md:hidden">
-          <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
-            {items.map((item) => {
-              const current = active(pathname, item.href);
+          <nav ref={bar} aria-label={`${brand.name} Admin`} className="scrollbar-none relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
+            {nav.map((item) => {
+              const current = isCurrent(pathname, item);
               return (
                 <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium", current ? "bg-active text-foreground" : "text-muted-foreground")}>
-                  {item.label}
+                  {entryOf(item.page).label}
                   {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
                 </Link>
               );
             })}
-          </div>
+          </nav>
           <ConsoleAccountMenu {...menu} side="bottom" align="end" />
         </div>
-        <main className="min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:ring-1 md:ring-hairline">
-          <OperatorRoleProvider role={role}>{children}</OperatorRoleProvider>
+        {/* `relative`, so the hidden inputs behind switches and file pickers scroll with the page and don't make the document taller. */}
+        <main className="relative min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:ring-1 md:ring-hairline">
+          {/* Someone with no role may change nothing, which is what a viewer may. */}
+          <OperatorRoleProvider role={role ?? "viewer"}>{children}</OperatorRoleProvider>
         </main>
       </div>
     </div>

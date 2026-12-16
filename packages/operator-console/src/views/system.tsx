@@ -4,6 +4,7 @@ import { ago, count, size } from "../components/format";
 import { ConsolePage, Panel, Queue, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
+import { EngineKeysPanel, type EngineKeysProps } from "./engine-keys";
 import { OperatorPhonesPanel, type OperatorPhonesProps } from "./operator-phones";
 import { PhoneActivityPanel } from "./phone-activity";
 
@@ -26,13 +27,15 @@ export interface SystemViewProps {
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
   /** The phones enrolled for the console, and how to revoke them. */
   phones: OperatorPhonesProps;
+  /** The engine's keys. Null when they couldn't be read. */
+  engineKeys: EngineKeysProps | null;
   /** What those phones did and were refused, newest first. */
   phoneActivity: OperatorAuditEntry[];
   /** Whether the instance can send alerts to each kind of phone. Null while the console isn't offered on phones. */
   alerts: Array<{ to: string; detail: string }> | null;
 }
 
-export function SystemView({ health, healthError, tally, provider, versions, checks, dataSources, sources, phones, phoneActivity, alerts }: SystemViewProps) {
+export function SystemView({ health, healthError, tally, provider, versions, checks, dataSources, sources, phones, phoneActivity, engineKeys, alerts }: SystemViewProps) {
   const passing = checks.filter((check) => check.ok).length;
   return (
     <ConsolePage title="System" description="Whether the instance, the engine and the payment provider are connected and healthy." sources={sources}>
@@ -110,7 +113,9 @@ export function SystemView({ health, healthError, tally, provider, versions, che
       <OperatorPhonesPanel {...phones} />
       <PhoneActivityPanel entries={phoneActivity} />
 
-      <Panel title="Sources and gaps" description="Every function this console calls, and whether it reads the live engine or a mock. Detail and blockers are in docs/data-sources.md.">
+      {engineKeys ? <EngineKeysPanel {...engineKeys} /> : null}
+
+      <Panel title="Sources and gaps" description="Every function the admin calls, and whether it reads the live engine or a mock. Detail and blockers are in docs/data-sources.md.">
         <Table
           caption="Data sources"
           rows={dataSources}

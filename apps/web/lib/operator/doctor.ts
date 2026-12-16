@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isRetiredPortal } from "@livepeer/config";
 import type { SystemCheck } from "@livepeer/operator-console";
 
 import { roundStatus } from "../alerts/round";
@@ -41,6 +42,7 @@ export async function runDoctor(): Promise<SystemCheck[]> {
   try {
     const config = await instance();
     add("Instance config", true, `valid (${config.name})`);
+    if (isRetiredPortal(config)) add("Sign-up", false, "open, with the app off", "This arrangement is no longer offered: people sign in to an API page and nothing else. It still runs. Turn the app on, or make sign-up by invitation or closed, under Settings.");
   } catch (error) {
     add("Instance config", false, "invalid", error instanceof Error ? error.message : "Fix instance.config.json");
   }
@@ -110,7 +112,7 @@ export async function runDoctor(): Promise<SystemCheck[]> {
     add("Keys for new sign-ins", true, 'not given: payments.provider isn\'t "batteries", so people who sign in work on sample data');
   } else {
     const able = await access.check();
-    add("Keys for new sign-ins", able.ok, able.detail, able.ok || able.problem === "admin_refused" ? undefined : "On the console's Grants page, choose the grant under New accounts and set what each new person starts with");
+    add("Keys for new sign-ins", able.ok, able.detail, able.ok || able.problem === "admin_refused" ? undefined : "On the admin's Funding page, choose a fund under New people and set what each new person starts with");
   }
   return checks;
 }

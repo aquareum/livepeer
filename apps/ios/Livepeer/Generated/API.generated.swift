@@ -79,6 +79,16 @@ struct API: Sendable {
         try await transport.send("DELETE", "/browsers/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
+    /// List the agents the person connected by signing in, most recently used first.
+    func listAgents() async throws -> [ConnectedAgent] {
+        try await transport.send("GET", "/agents", query: [:], body: nil)
+    }
+
+    /// Disconnect one of the person's agents. It stops on its next request, and has to be connected again.
+    func disconnectAgent(id: String) async throws -> Deleted {
+        try await transport.send("DELETE", "/agents/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
     /// List the starting points shown on Home, each with example requests.
     /// Open to guests.
     func listPromptStarters() async throws -> [PromptStarter] {
@@ -279,6 +289,11 @@ struct API: Sendable {
     /// The user's credit balance and budget.
     func getBalance() async throws -> CreditBalance {
         try await transport.send("GET", "/balance", query: [:], body: nil)
+    }
+
+    /// The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100.
+    func listJobs(limit: JSONValue? = nil) async throws -> [OwnJob] {
+        try await transport.send("GET", "/jobs", query: ["limit": limit.map { $0 }], body: nil)
     }
 
     /// What the user has spent, by capability, and recent jobs.

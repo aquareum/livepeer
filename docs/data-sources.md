@@ -47,7 +47,6 @@ This table covers what is built so far. The full client is specified in `docs/ar
 | `getLiveHealth` | mock | `GET /v1/events` for the session | builder key | The events feed returns 501. | Planned, after live sessions |
 | `listLiveLooks`, `saveLiveLook`, `listLiveDestinations`, `addLiveDestination`, `removeLiveDestination` | mock | Instance-owned store; stream keys sealed server-side | session | Needs the instance database. | Planned, after live sessions |
 | `startCall`, `endCall` | mock | `POST /v1/sessions` against a real-time character capability | builder key | Sessions return 501; no avatar capability on the network. | Planned, after live sessions |
-| `listExampleApps` | mock | Instance content | — | Instance-owned. | Not on mobile |
 
 ## Workspaces (23 November 2026)
 
@@ -82,7 +81,7 @@ checked the same way, so on a phone every existing operation acts in the account
 
 | Function | Source | Endpoint (used or planned) | Token | Blocked by | Mobile |
 |----------|--------|----------------------------|-------|------------|--------|
-| `createBuilderAccess().keyFor` | live with Clearinghouse Batteries, off otherwise | `GET /v1/allowance?actor_id=` (reader), `POST /v1/clearinghouse/actors/{actor}/allocation` and `POST /v1/keys` (admin), `GET /v1/clearinghouse/grant` (reader) for the tenant a key must name, `GET /v1/jobs?limit=1` with the kept key | reader + admin, then the person's own key | Not a data-source entry: it is off, not mocked, in `MOCK_ONLY` and with any provider but Batteries, and the session then has no key. Needs a grant and a starting allowance for new accounts, chosen on the console's Grants page or in `payments.newAccounts`. Not yet run against a live engine, whose saved admin token is refused. Workspaces have no key of their own yet: what a member runs is paid from the member's own allocation until the provider has shared accounts (Q18 to Q24). | Built: the device session carries the sealed key |
+| `createBuilderAccess().keyFor` | live with Clearinghouse Batteries, off otherwise | `GET /v1/allowance?actor_id=` (reader), `POST /v1/clearinghouse/actors/{actor}/allocation` and `POST /v1/keys` (admin), `GET /v1/clearinghouse/grant` (reader) for the tenant a key must name, `GET /v1/jobs?limit=1` with the kept key | reader + admin, then the person's own key | Not a data-source entry: it is off, not mocked, in `MOCK_ONLY` and with any provider but Batteries, and the session then has no key. Needs a grant and a starting allowance for new accounts, chosen on the admin's Funding page or in `payments.newAccounts`. Not yet run against a live engine, whose saved admin token is refused. Workspaces have no key of their own yet: what a member runs is paid from the member's own allocation until the provider has shared accounts (Q18 to Q24). | Built: the device session carries the sealed key |
 | `createBuilderAccess().check` | as above | `GET /v1/clearinghouse/grant` (reader) | reader | Reads the instance's one grant with the reader token. Shown as "Keys for new sign-ins" on the console's System page; `livepeer doctor` makes the same check. | Not on mobile |
 
 ## Operator console (slice f)
@@ -97,21 +96,25 @@ Reads use `ENGINE_READER_TOKEN`; writes use `ENGINE_ADMIN_TOKEN`.
 | `listJobs` | live | `GET /v1/jobs?limit=` | reader | Verified. No filter by state, app or actor (engine request R4). Of an answer it keeps only `storage` and `expires_at`: its type, size, hash and address are dropped. |
 | `getJobDetail` | live | `GET /v1/jobs/{id}/cost`, and the instance's `generations` row with that `job_id` | reader | What a job cost and what became of it. Only the row's state, failure code and times are read, never the request, the owner or the library item. Verified unpaid against the engine's code at the pin. |
 | `listUncertainJobs` | live | `GET /v1/jobs?limit=500`, then `GET /v1/jobs/{id}/cost` for up to 40 of them | reader | One cost read per job, since projections stop at 25 (R4). A cost that can't be read is null. Verified unpaid against the engine's code at the pin. |
+| `listJobCosts` | live | `GET /v1/jobs/{id}/cost` for each job, 8 at a time and at most 100 | reader | The Cost column on Jobs. Sent after the list, which doesn't wait for it. A cost that can't be read is null (R4). Covered by tests against a stand-in engine; not yet run against a live one. |
 | `cancelJob` | live | `POST /v1/jobs/{id}/cancel`; on 409 `job_not_queued`, `GET /v1/jobs/{id}` | admin, and reader for the read back | Owner and Member (`cancel_job`). Verified unpaid against the engine's code at the pin. |
 | `getGenerationTally` | live (the instance's own state) | `generations` and `media_files`, counted | none | Waiting to be collected, lost in 30 days, files and bytes in every library. A finished job counts as waiting when the engine gave it a date to drop it. |
 | `listActors` | live | `GET /v1/clearinghouse/actors` | reader | Verified against the engine at `4b900e4` on 29 November 2026. |
 | `listAccessKeys` | live | `GET /v1/keys` | reader | Verified against the engine at `4b900e4` on 29 November 2026. |
 | `getCostSummary` | live | `GET /v1/costs/summary?start=&end=` | reader | Verified. |
+| `getSales` | live | `getCostSummary`, less (or only) the costs of the accounts that aren't (or are) customers, each `GET /v1/costs/summary?…&actor_id=` | reader | What customers ran, apart from what the team and the shared keys ran. Who is a customer comes from the instance (`apps/web/lib/operator/sales.ts`). At most 100 accounts are told apart. Checked on sample data only. |
+| `getAccountCosts` | live | `GET /v1/costs/summary?start=&end=&actor_id=` for each account, 8 at a time and at most 100 | reader | Costs by customer and by team, read when that view is opened. The accounts used most recently come first. One that can't be read is null, and the page says so (R4). Covered by tests against a stand-in engine; not yet run against a live one. |
 | `listRunners` | live | `GET /v1/runners?app=` | reader | Names the model behind each app (`apps/web/lib/models.ts`, cached 5 minutes; media tools skipped): language models in the agent picker, the others in the studio picker and the agent's steps: `runnerModel` reads both live description shapes (`model.name` / `limits.context_tokens`, and `model_id` / `max_context`). The one user-facing read made with the reader token; it stays on the server and only model names and context sizes reach the page. Goes away when R1 lands. |
 | `issueAccessKey`, `revokeAccessKey` | live | `POST /v1/keys` for a builder's key, `POST /v1/clearinghouse/keys` for a read-only one, `POST /v1/keys/{id}/revoke` then `GET /v1/keys/{id}` | admin, and reader for the read back | Verified against a local engine at `4b900e4` on 29 November 2026. An admin key is not issued from the console: a tenant admin cannot issue one. |
 | `listPeopleApiKeys`, `revokePersonApiKey` | live | No engine endpoint. The instance's own `api_keys` table, through the key service (`docs/api-keys.md`). The list is the newest 500 keys | none | In mock-only mode, the mock's keys as the demo person's. Checked by hand against a stand-in engine on 4 December 2026. |
+| `listSharedApiKeys`, `createSharedApiKey`, `revokeSharedApiKey` | live | The instance's own `api_keys` table, with an engine account for each: `POST /v1/clearinghouse/actors/{id}/allocation`, `POST /v1/keys`, and to revoke `POST /v1/keys/{id}/revoke` and `POST …/allocation/revoke` (`provider.budgets.closeAllocation`). What each spent is `provider.budgets.getAllocation`, and more is added with `topUpAllocation` | none where the provider is Clearinghouse Batteries. With any other the list is null and the page offers personal keys only | `docs/api-keys.md` §12. Tested against a stand-in; not yet run against a live engine. |
 | `setActorStatus` | live | `POST …/allocation/status` | admin | Not verified, same reason. |
-| `getOverview` | mock (derived) | jobs + cost summary | reader | Counts and network cost are live, one cost summary per day of the chart (the engine has no figures per day). Today starts at midnight where the server runs. Revenue is delivered work's cost at the default markup until a provider reports charges. |
+| `getOverview` | mock (derived) | jobs + cost summary | reader | Counts and network cost are live, one cost summary per day of the chart (the engine has no figures per day). Where the instance sells, revenue and the people counted are its customers', and the cost is everyone's (`getSales`), which adds a read a day for each account of its own that ran something. Today starts at midnight where the server runs. Revenue is delivered work's cost at the default markup until a provider reports charges. |
 | `listComputeOperators` | derived from `listJobs` | — | reader | Live when jobs are live. |
 | `setComputeOperatorBlocked` | mock | — | — | The engine has no allow or block list for routing. |
 | `retryJob` | mock | — | — | No retry route. |
 | `listPayments`, `refundPayment`, `getBillingSettings`, `updateBillingSettings` | mock | provider or card processor | — | Who collects payment is open question Q2. |
-| `getCapabilitySetting`, `updateCapabilitySetting`, `resetCapabilitySettings` | live (the instance's own state) | What the console saved, laid over the config the instance was deployed with (`capability_settings`), through the `CapabilityStore`; reset forgets it. In the effective config: switched off is an exact entry in `capabilities.block`, where it appears is `capabilities.overrides[app].surfaces`, markup is `pricing.markup.perApp[app]` | — | Users are served and priced from the same file, so a change applies on their next request. |
+| `getCapabilitySetting`, `updateCapabilitySetting`, `resetCapabilitySettings` | live (the instance's own state) | What the console saved, laid over the config the instance was deployed with (`capability_settings`), through the `CapabilityStore`; reset forgets it. In the effective config: switched off is an exact entry in `capabilities.block`, markup is `pricing.markup.perApp[app]` | — | Users are served and priced from the same file, so a change applies on their next request. |
 | Provider: grants, allocations, plans, credit packs (list, create, edit), usage, users | per `payments.provider` | see the provider interface | reader / admin | `mock` by default; `batteries` reads allocations and grants through the engine. |
 | `listWorkspaces`, `getWorkspace`, `setWorkspaceStatus` | mock | `provider.workspaces.list`, `get`, `listMembers`, `listInvitations`, `setStatus`, with `budgets.getAllocation`, `plans.getUserPlan` and `usage.getUsageByMember` for each | reader / admin | Blocked by Q18 to Q24. A workspace's plan and top-up use the same provider functions as a user's, given the workspace's id. Invitation links are never sent to the console. |
 | Instance settings | real | writes `instance.config.json`, validated | — | Read-only when the file is mounted read-only (the Compose bundle). |
@@ -131,6 +134,9 @@ account, with the engine key the instance keeps for them, so a job a key starts 
 allowance. A key manages nothing about the account: the operations that need a signed-in person refuse it with
 `account_required`. A key whose person is suspended is refused with `account_suspended`, and one used more than
 120 times in a minute with `rate_limited`.
+
+An agent someone signed in to (`docs/agents.md`) is that person at `/api/mcp`, with what a personal key may do and no
+operator tools. Connections are live on every instance, in `agent_connections`, and are never mocked.
 
 ## Native apps
 
@@ -177,6 +183,7 @@ deletion (`docs/web-sessions.md`).
 | `switch_account` | Works in another of the person's accounts: checks they belong (`listAccounts`), then writes the workspace's id on the device session record. Refused to anything but a device session (`device_only`) and left out of MCP | a device session | iOS and Android |
 | `get_me` | The signed-in person, their balance (`getCreditBalance`) and their `role`, so an app knows whether to offer the console; and `account`, the account they are working in | a device, operator device or browser session |
 | `list_devices`, `revoke_device` | The person's device sessions; sign one out | a device or browser session |
+| `list_agents`, `disconnect_agent` | The agents connected to the person's account; disconnect one | anyone signed in. Not a tool for agents |
 | `list_browser_sessions`, `revoke_browser_session`, `revoke_other_browser_sessions` | The browsers the person is signed in on; sign one out, or all but the one asking | a device or browser session |
 
 **Operator device sessions** (`aqo_…`) are what let an operator's phone open the console (`docs/mobile/plan.md`
@@ -203,7 +210,7 @@ console. A phone sends its `aqo_` token and, for a change, an `X-Operator-Proof`
 | `operator_status` | Health (`getEngineHealth`), today's figures (`getOverview`), failures in the last hour (`listJobs`, without cancelled ones), how long the oldest job has waited and open reports, with the list of what needs attention | the operator role; on a phone, unlocked | iOS and Android: the Status screen |
 | `operator_overview`, `operator_health`, `operator_list_jobs`, `operator_list_users`, `operator_list_reports` | The console's reads a phone may make. Jobs take `status` (`queued` for those waiting) and `before`; users take `query` | the operator role; on a phone, unlocked | iOS and Android use `operator_list_jobs` (Jobs and a job's page), `operator_list_users` (Users, a user's page) and `operator_list_reports` (Reports, a report's page). Stage 2 also uses `operator_overview` (Revenue and margin) and `operator_health` (System); |
 | `operator_costs`, `operator_list_grants`, `operator_list_plans`, `operator_list_compute`, `operator_list_capabilities` | Stage 2's reads: network cost by outcome and capability (`getCostSummary`), grants (`provider.budgets.listGrants`), plans (`provider.plans.listPlans`), compute operators from recent jobs (`listComputeOperators`, mocked), and every discovered capability with whether the instance offers it (`listOfferings` with `getCapabilitySetting` and the capability labels) | the operator role; on a phone, unlocked | iOS and Android stage 2 (More) |
-| `operator_new_accounts` | What a new account starts with, in one sentence, and the grant it comes from (`provider.budgets.listGrants` and the console's saved choice, the same two the web's Grants page reads). Read only: choosing is `setNewAccountsAction` on the web | the operator role; on a phone, unlocked | iOS and Android: the top of More ▸ Grants |
+| `operator_new_accounts` | What a new account starts with, in one sentence, and the grant it comes from (`provider.budgets.listGrants` and the console's saved choice, the same two the web's Funding page reads). Read only: choosing is `setNewAccountsAction` on the web | the operator role; on a phone, unlocked | iOS and Android: the top of More ▸ Grants |
 | `operator_resolve_report`, `operator_set_user_status` | The two changes a phone may make | the operator role; on a phone, a proof each time | iOS and Android |
 | `operator_list_devices`, `operator_revoke_device`, `operator_revoke_all_devices` | The phones enrolled for the console, each with whether alerts reach it; revoke one or all | the operator role, web or API only | Not on mobile |
 | `operator_list_audit` | What operators' phones did and were refused, and each alert sent to one | the operator role, web or API only | Not on mobile |
@@ -242,3 +249,11 @@ A mock-only instance still accepts one documented key, `MOCK_ONLY_DEMO_KEY`, for
 
 Suspending a user (`setActorStatus` to paused, from the console or `operator_set_user_status`) also ends their
 device sessions and any operator device session they hold.
+
+## Owner and merchant (15 December 2026)
+
+| Function | Source | Endpoint (used or planned) | Token | Blocked by |
+|----------|--------|----------------------------|-------|------------|
+| `listJobs` in the user client (a person's own) | live, mock without a builder key or in a workspace | `GET /v1/jobs` | builder key | Not yet tried against a live engine |
+| `provider.customers.*` (`list`, `upsert`, `setLimit`, `listUsage`, `listKeys`, `createKey`, `revokeKey`) | mock | PymtHouse's customers, in its documented shape | — | The provider package (H20). A customer made here can't run a job on the network. |
+| Payments received, processor, tax | mock | The payment provider | — | The provider package (H20) |

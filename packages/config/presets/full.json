@@ -22,6 +22,7 @@
     "signUp": "open"
   },
   "payments": {
+    "mode": "merchant",
     "provider": "mock"
   },
   "pricing": {

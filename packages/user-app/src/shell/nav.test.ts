@@ -2,41 +2,29 @@ import { describe, expect, it } from "vitest";
 
 import { isActive, navItems } from "./nav";
 
-const ALL_TABS = ["/developers", "/developers/keys", "/developers/models", "/developers/playground", "/developers/examples"];
-const hrefs = (items: ReturnType<typeof navItems>) => items.map((item) => item.href);
+const labels = (features: Parameters<typeof navItems>[0]) => navItems(features).map((item) => item.label);
 
-describe("the sidebar's items", () => {
-  it("are the app's, with Developers as one item, where there is a user app", () => {
-    expect(hrefs(navItems({ app: true, characters: true, developers: true }, ALL_TABS))).toEqual(["/", "/studio", "/characters", "/library", "/developers"]);
-    expect(hrefs(navItems({ app: true, characters: false, developers: false }, []))).toEqual(["/", "/studio", "/library"]);
+describe("the app's sidebar", () => {
+  it("ends with the API view where customers sign in, and with the admin where the owner pays", () => {
+    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: false })).toEqual(["Chat", "Studio", "Characters", "Library", "Connect", "API"]);
+    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: true })).toEqual(["Chat", "Studio", "Characters", "Library", "Connect", "Admin"]);
   });
 
-  it("are the developer console's own pages and Usage where there is no app", () => {
-    const items = navItems({ app: false, characters: true, developers: true }, ALL_TABS);
-    expect(items.map((item) => item.label)).toEqual(["Overview", "Keys", "Models", "Playground", "Examples", "Usage"]);
-    expect(hrefs(items).at(-1)).toBe("/settings/usage");
-    // The phone's tab bar holds the first four; the rest are reached from the account menu.
-    expect(items.filter((item) => item.primary).map((item) => item.label)).toEqual(["Overview", "Keys", "Models", "Playground"]);
+  it("leaves out what the instance has switched off", () => {
+    expect(labels({ app: true, characters: false, connect: false, developers: false, admin: false })).toEqual(["Chat", "Studio", "Library"]);
   });
 
-  it("leave out the playground and the examples with only the MCP server on", () => {
-    expect(navItems({ app: false, characters: false, developers: true }, ALL_TABS.slice(0, 3)).map((item) => item.label)).toEqual(["Overview", "Keys", "Models", "Usage"]);
+  it("is the API view and Usage where there is no app and the admin isn't theirs", () => {
+    expect(labels({ app: false, characters: true, connect: true, developers: true, admin: false })).toEqual(["Connect", "API", "Usage"]);
   });
 });
 
 describe("which item a page belongs to", () => {
-  it("is Developers for every developer page inside the app", () => {
+  it("is the section the page is under", () => {
     expect(isActive("/developers/keys", "/developers")).toBe(true);
     expect(isActive("/chat/cnv_1", "/")).toBe(true);
     expect(isActive("/studio/video", "/studio")).toBe(true);
     expect(isActive("/studio", "/")).toBe(false);
-  });
-
-  it("is the page's own item with no app, where the Overview is one page among the others", () => {
-    expect(isActive("/developers", "/developers", false)).toBe(true);
-    expect(isActive("/developers/keys", "/developers", false)).toBe(false);
-    expect(isActive("/developers/models/livepeer/text-to-video", "/developers/models", false)).toBe(true);
-    expect(isActive("/settings/usage", "/settings/usage", false)).toBe(true);
-    expect(isActive("/settings/plan", "/settings/usage", false)).toBe(false);
+    expect(isActive("/settings/plan", "/settings/usage")).toBe(false);
   });
 });
