@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
   }
 
   // Someone who came through a link for new people has used it: they go to the front door, not back to the link.
-  const destination = flow.personInvitation ? "/" : identity.role === "operator" || !flow.next.startsWith("/admin") || mayOpenAdmin(flow.next.split(/[?#]/)[0] ?? "", await instance(), false) ? flow.next : "/";
+  const destination = flow.personInvitation ? "/" : identity.role === "operator" || !flow.next.startsWith("/console") || mayOpenAdmin(flow.next.split(/[?#]/)[0] ?? "", await instance(), false) ? flow.next : "/";
   const response = NextResponse.redirect(new URL(destination, origin));
   // Their own engine key, made for them the first time: what they run is paid for from their own budget.
   const builderKey = await builderKeyFor(identity);

@@ -3,7 +3,7 @@
 The open-source video platform you own.
 
 Use it as a ready-made video studio, or headless as the video backend for your own app. Livepeer brings the
-product, the API and the admin; the Livepeer Network's open market of GPUs brings the compute, paid per job.
+product, the API and the console; the Livepeer Network's open market of GPUs brings the compute, paid per job.
 
 <img alt="The Livepeer app on the web and on iPhone: a prompt box under the heading Direct anything, with shortcuts to make a video, animate an image, understand a video or restyle a live camera." src="docs/readme/app.jpg" width="100%">
 
@@ -11,7 +11,7 @@ product, the API and the admin; the Livepeer Network's open market of GPUs bring
   can switch it off for you.
 - **Two ways in:** a complete app for making and understanding video, an API and MCP server for your own
   products and agents, or both.
-- **One admin:** choose the network's capabilities, manage users and keys, and see usage and cost job by
+- **One console:** choose the network's capabilities, manage users and keys, and see usage and cost job by
   job. Plans, credits and payments are there when you sell to others.
 - **Simple economics:** you pay the network its wholesale cost per job. If you sell to others, they pay you in
   credits and the markup is yours.
@@ -20,23 +20,23 @@ Run it yourself with one command, or have it hosted.
 
 ## A look around
 
-The admin, where you run the instance, on the web and on your phone:
+The console, where you run the instance, on the web and on your phone:
 
-<img alt="The admin on the web and on iPhone: the sidebar with every section, today's users, jobs, revenue, network cost and margin, a 14-day chart, the engine's status and the latest jobs." src="docs/readme/console.jpg" width="100%">
+<img alt="The console on the web and on iPhone: the sidebar with every section, today's users, jobs, revenue, network cost and margin, a 14-day chart, the engine's status and the latest jobs." src="docs/readme/console.jpg" width="100%">
 
 The iOS and Android apps have one side for your users and one for you:
 
-<img alt="The native iOS app has two sides. For your users: the library of made images and videos, and a finished chat with a generated shot. For you: the admin's job list, and revenue and margin for today and the last 14 days." src="docs/readme/phones.jpg" width="100%">
+<img alt="The native iOS app has two sides. For your users: the library of made images and videos, and a finished chat with a generated shot. For you: the console's job list, and revenue and margin for today and the last 14 days." src="docs/readme/phones.jpg" width="100%">
 
 ## This repository
 
 It holds everything that makes up an instance:
 
-- The user app, the admin, and the instance API and MCP server.
+- The user app, the console, and the instance API and MCP server.
 - The bundle that starts them together with a pinned engine.
 
-Each surface can be switched on or off in the instance config. An instance can run the admin and API
-without the app (the `headless` preset), or the API alone. Without the app it still has a developer console,
+Each surface can be switched on or off in the instance config. An instance can run the console and API
+without the app (the `headless` preset), or the API alone. Without the app it still has its API pages,
 where people sign in, make an API key and see what they have used.
 
 The engine ([livepeer-builder-core](https://github.com/NE-Build-Track/livepeer-builder-core)) is a separate
@@ -52,7 +52,7 @@ You need Docker with the Compose plugin and Node 22.
 
 That writes `.env` (with a generated session secret) and `instance.config.json`, builds and starts the app,
 and waits for its health check. It asks one question: whether you will charge people to use it. Enter is no,
-and you can change it later in the admin. With no engine keys it starts in **mock-only mode**, where every function
+and you can change it later in the console. With no engine keys it starts in **mock-only mode**, where every function
 returns realistic mocked data, so a first run needs nothing else. Open the URL it prints.
 
 To connect a real engine, set `ENGINE_URL`, `ENGINE_READER_TOKEN` and `ENGINE_ADMIN_TOKEN` in `.env` and run
@@ -77,10 +77,10 @@ Any other OpenID Connect provider works too. Both are in [deploy/README.md](depl
 ### The team
 
 The first time `./livepeer setup` runs it prints a link. Whoever opens it and signs in becomes the first
-owner of the instance. Owners invite everyone else from **Team** in the admin: pick a role (owner,
+owner of the instance. Owners invite everyone else from **Team** in the console: pick a role (owner,
 member or viewer), copy the link and send it. A link works once and lasts 72 hours. If nobody can reach the
-admin, `./livepeer invite-operator` prints a new owner link. On a host without the bundle (Vercel, Fly),
-the first person to sign in and open `/admin` sets the instance up and becomes its owner, as long as it
+console, `./livepeer invite-operator` prints a new owner link. On a host without the bundle (Vercel, Fly),
+the first person to sign in and open `/console` sets the instance up and becomes its owner, as long as it
 holds no engine admin token yet ([deploy/README.md](deploy/README.md), "Your first owner"). The plan and its decisions are in
 [docs/operator-invitations.md](docs/operator-invitations.md).
 
@@ -170,29 +170,29 @@ fails when the generated files are out of date.
 
 ## Instance config and presets
 
-What the admin's Settings and Models pages change is kept by the instance itself, laid over this
+What the console's Settings and Models pages change is kept by the instance itself, laid over this
 config; the config is never written by the app, and "Reset to deployed config" on either page goes back to
 it. On a host with no file to mount, give the config itself in `INSTANCE_CONFIG_JSON`.
 
 An instance is one file, `instance.config.json`, validated against
 [`packages/config/schema/instance.schema.json`](packages/config/schema/instance.schema.json), plus
 environment variables for secrets (see [.env.example](.env.example)). It covers the name, logo and colours,
-the engine URL, which surfaces are served (user app, admin, API, MCP), capability allow and block
+the engine URL, which surfaces are served (user app, console, API, MCP), capability allow and block
 rules, the auth and payment provider, pricing markup and content policy.
 
 Two presets ship in `packages/config/presets/`:
 
 | Preset | Serves |
 |--------|--------|
-| `full` | User app, admin, API and MCP |
-| `headless` | Admin, API and MCP, with a developer console for making keys: no customer-facing app, as with a headless CMS |
+| `full` | User app, console, API and MCP |
+| `headless` | Console, API and MCP, with API pages for making keys: no customer-facing app, as with a headless CMS |
 
-The app, the API and the MCP server are switched on the admin's Settings page, under What's on, and the phone
-apps too once the config names one. The admin can't switch itself off there: to run an instance without it, set
+The app, the API and the MCP server are switched on the console's Settings page, under What's on, and the phone
+apps too once the config names one. The console can't switch itself off there: to run an instance without it, set
 `surfaces.console` to `false` in the config file.
 
 A new instance isn't selling: you pay for everything that runs on it, and people join by invitation. Say yes
-when setup asks, or use **Start selling** on the admin's Settings page, to charge people instead. In the config
+when setup asks, or use **Start selling** on the console's Settings page, to charge people instead. In the config
 file this is `payments.mode`, and a script passes `--mode`:
 
 | Selling | `payments.mode` | Who pays | What it adds |
@@ -202,16 +202,16 @@ file this is `payments.mode`, and a script passes `--mode`:
 
 A config without it is selling with the app on and not with it off, unless sign-up is open. An instance with no
 config file runs on the `full` preset as it is, which sells and is open to anyone.
-The admin warns that funding is running low when less than a week is left at the last 14 days' average, or not
+The console warns that funding is running low when less than a week is left at the last 14 days' average, or not
 enough for three days like the busiest of them. `payments.lowBalanceUsd` adds an amount under which it always
 warns. Collecting money from customers, and customers made by your own backend, run on mocked data for now.
 
-Who may sign in is a separate choice, made with `--sign-up` at setup or on the admin's Settings page.
+Who may sign in is a separate choice, made with `--sign-up` at setup or on the console's Settings page.
 
 | `--sign-up` | Who can make an account | Use it for |
 |-------------|-------------------------|------------|
 | `closed` | Only your team. The `headless` preset starts here | An API your own app calls |
-| `invite` | Your team, and people who open a link made in the admin. Setup starts an instance with the app here | Your team, chosen customers, or a closed beta |
+| `invite` | Your team, and people who open a link made in the console. Setup starts an instance with the app here | Your team, chosen customers, or a closed beta |
 | `open` | Anyone. Needs the app and selling on (`--mode merchant`) | An app you offer to the public |
 
 ```bash
@@ -242,7 +242,7 @@ Every API function has a live and a mock implementation behind one signature.
 `MOCK_ONLY=1` forces every function to its mock, for tests, CI, demos and first runs.
 
 A live function that spends needs the signed-in user's builder key. Each person gets their own the first time they
-sign in, with a starting allowance from the fund an owner chooses on the admin's Funding page, so
+sign in, with a starting allowance from the fund an owner chooses on the console's Funding page, so
 nobody creates one by hand. In development `BUILDER_API_KEY` stands in for it. The agent in chat is the first
 function that spends. With a key each message is one paid job to a language model on the network, which
 decides whether to answer, ask, or make a picture or a video. Without a key the mock agent decides.

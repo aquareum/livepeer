@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
 
 const RECENTS = 12;
-const AVAILABLE_ROUTES = ["/", "/studio", "/characters", "/library", "/connect", "/developers", "/admin"];
+const AVAILABLE_ROUTES = ["/", "/studio", "/characters", "/library", "/connect", "/developers", "/console"];
 
 function Link({ href, ...props }: LinkProps) {
   return <NextLink href={href} {...props} />;

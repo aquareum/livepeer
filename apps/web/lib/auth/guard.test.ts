@@ -49,25 +49,25 @@ describe("role guard", () => {
     for (const path of ["/sign-in", "/auth/start", "/auth/callback", "/api/health", "/join/operator/opi_abc", "/invite/ivt_abc"]) {
       expect(checkAccess(path, null, closed)).toBe("allow");
     }
-    expect(checkAccess("/admin", null, closed)).toBe("sign-in");
-    expect(checkAccess("/admin", user, closed)).toBe("forbidden");
-    expect(checkAccess("/admin", operator, closed)).toBe("allow");
+    expect(checkAccess("/console", null, closed)).toBe("sign-in");
+    expect(checkAccess("/console", user, closed)).toBe("forbidden");
+    expect(checkAccess("/console", operator, closed)).toBe("allow");
   });
 
   it("sends signed-out visitors to sign in for account pages", () => {
-    for (const path of ["/chat/cnv_1", "/settings", "/settings/plan", "/characters/new", "/characters/mira/edit", "/characters/mira/call", "/admin"]) {
+    for (const path of ["/chat/cnv_1", "/settings", "/settings/plan", "/characters/new", "/characters/mira/edit", "/characters/mira/call", "/console"]) {
       expect(checkAccess(path, null)).toBe("sign-in");
     }
   });
 
   it("lets users into the app and keeps them out of the console", () => {
     expect(checkAccess("/library", user)).toBe("allow");
-    expect(checkAccess("/admin", user)).toBe("forbidden");
-    expect(checkAccess("/admin/customers/abc", user)).toBe("forbidden");
+    expect(checkAccess("/console", user)).toBe("forbidden");
+    expect(checkAccess("/console/customers/abc", user)).toBe("forbidden");
   });
 
   it("lets operators into both", () => {
-    expect(checkAccess("/admin/funding", operator)).toBe("allow");
+    expect(checkAccess("/console/funding", operator)).toBe("allow");
     expect(checkAccess("/", operator)).toBe("allow");
   });
 

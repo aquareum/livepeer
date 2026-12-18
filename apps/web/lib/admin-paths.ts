@@ -2,23 +2,23 @@ import { adminOpenToAll, mayOpenAdminPage, type AdminPage, type InstanceConfig }
 
 /** Where each admin page is. */
 export const ADMIN_PATHS: Record<AdminPage, string> = {
-  home: "/admin",
-  customers: "/admin/customers",
-  workspaces: "/admin/workspaces",
-  jobs: "/admin/jobs",
-  reports: "/admin/reports",
-  pricing: "/admin/pricing",
-  billing: "/admin/billing",
-  costs: "/admin/costs",
-  funding: "/admin/funding",
-  models: "/admin/models",
-  compute: "/admin/compute",
-  settings: "/admin/settings",
-  team: "/admin/team",
-  system: "/admin/system",
-  connect: "/admin/connect",
-  api: "/admin/api",
-  playground: "/admin/playground",
+  home: "/console",
+  customers: "/console/customers",
+  workspaces: "/console/workspaces",
+  jobs: "/console/jobs",
+  reports: "/console/reports",
+  pricing: "/console/pricing",
+  billing: "/console/billing",
+  costs: "/console/costs",
+  funding: "/console/funding",
+  models: "/console/models",
+  compute: "/console/compute",
+  settings: "/console/settings",
+  team: "/console/team",
+  system: "/console/system",
+  connect: "/console/connect",
+  api: "/console/api",
+  playground: "/console/playground",
 };
 
 /** Costs, customer by customer: where they are listed on an instance that sells nothing. */
@@ -45,7 +45,7 @@ export function mayOpenAdmin(pathname: string, config: InstanceConfig, runsInsta
  */
 export const apiViewInAdminOnly = adminOpenToAll;
 
-/** The operator console's pages whose names changed. The rest are where they were, under the admin's address. */
+/** The operator console's pages whose names changed. The rest are where they were, under the console's address. */
 const RENAMED: Readonly<Record<string, string>> = { users: "customers", capabilities: "models", grants: "funding", keys: "api" };
 
 /** The developer pages that the admin has pages of its own for. The rest are its API page, where keys are. */
@@ -56,13 +56,15 @@ const MERGED: ReadonlyArray<string> = ["/developers/keys", "/developers/examples
 
 /** Where a page that has moved is now, or null for one that hasn't. Any search after it is the caller's to keep. */
 export function movedTo(pathname: string, config: InstanceConfig): string | null {
-  if (under(pathname, "/operator") && config.surfaces.console) {
-    const [, , page = "", ...rest] = pathname.split("/");
-    return page ? ["/admin", RENAMED[page] ?? page, ...rest].join("/") : ADMIN_PATHS.home;
-  }
   const { api, mcp } = config.surfaces;
   // With nothing to call there is no API page, and the engine's keys are on System.
   if (pathname === "/admin/keys" && config.surfaces.console) return api || mcp ? ADMIN_PATHS.api : ADMIN_PATHS.system;
+  // The console was at /operator until 15 December 2026, and at /admin until 18 December 2026.
+  const old = ["/operator", "/admin"].find((prefix) => under(pathname, prefix));
+  if (old && config.surfaces.console) {
+    const [, , page = "", ...rest] = pathname.split("/");
+    return page ? ["/console", old === "/operator" ? RENAMED[page] ?? page : page, ...rest].join("/") : ADMIN_PATHS.home;
+  }
   // Connecting an agent is in the app for whoever has one, and in the admin for a team that doesn't.
   if (pathname === "/connect" && mcp && !config.surfaces.app && apiViewInAdminOnly(config)) return ADMIN_PATHS.connect;
   if (!apiViewInAdminOnly(config)) return MERGED.includes(pathname) && (api || mcp) ? "/developers" : null;

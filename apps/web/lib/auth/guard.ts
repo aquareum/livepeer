@@ -46,7 +46,7 @@ export interface GuardOptions {
 export function requiredRole(pathname: string, { guests = true, adminNeedsRole = true }: Pick<GuardOptions, "guests" | "adminNeedsRole"> = {}): Role | null {
   if (OPEN.some((pattern) => pattern.test(pathname))) return null;
   if (guests && LOOK_AROUND.some((pattern) => pattern.test(pathname))) return null;
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return adminNeedsRole ? "operator" : "user";
+  if (pathname === "/console" || pathname.startsWith("/console/")) return adminNeedsRole ? "operator" : "user";
   return "user";
 }
 

@@ -55,7 +55,7 @@ export function ClaimInstance({ brand, instance, viewer, claim, switchAccount }:
         <Button variant="primary" size="lg" className="mt-4 w-full" disabled={busy} onClick={() => void become()}>
           {busy ? "Setting up…" : "Become the owner"}
         </Button>
-        <p className="mt-2 text-caption text-muted-foreground">You can invite others to the team from the admin afterwards.</p>
+        <p className="mt-2 text-caption text-muted-foreground">You can invite others to the team from the console afterwards.</p>
         <div className="mt-4 text-body text-muted-foreground">{switchAccount}</div>
       </div>
     </main>

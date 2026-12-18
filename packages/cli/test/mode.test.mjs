@@ -38,7 +38,7 @@ test("a config that was already there, or is handed to setup, keeps its own answ
 test("setup and doctor say whether it sells, and never which kind of business it is", () => {
   const dir = fresh();
   const spoken = (...args) => spawnSync(process.execPath, [bin, ...args, "--dir", dir], { encoding: "utf8" }).stdout;
-  assert.match(spoken("setup", "--no-start"), /selling: off\. You pay for everything that runs here\. Turn it on in the admin/);
+  assert.match(spoken("setup", "--no-start"), /selling: off\. You pay for everything that runs here\. Turn it on in the console/);
   assert.match(spoken("setup", "--no-start", "--mode", "merchant"), /selling: on\./);
   const doctor = spoken("doctor");
   assert.match(doctor, /selling.*on: customers pay/);

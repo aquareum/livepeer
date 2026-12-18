@@ -37,7 +37,7 @@ export function ProfileSettings({ name, email, role, signOutAction, deleteAccoun
         <Row label="Email">
           <span className="text-body text-muted-foreground">{email ?? "Not provided"}</span>
         </Row>
-        <Row label="Role" hint="People on the team that runs this instance can also open the admin.">
+        <Row label="Role" hint="People on the team that runs this instance can also open the console.">
           <span className="font-mono text-caption text-muted-foreground">{role === "operator" ? "team" : role}</span>
         </Row>
       </Section>

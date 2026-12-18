@@ -90,11 +90,11 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
   };
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <nav aria-label={`${brand.name} Admin`} className={cn("hidden w-[216px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
+      <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[216px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
         {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
-        <Link href="/admin" aria-label={`${brand.name} Admin home`} className={cn(SIDEBAR.header, "gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
+        <Link href="/console" aria-label={`${brand.name} Console home`} className={cn(SIDEBAR.header, "gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
           <BrandWordmark brand={brand} className={SIDEBAR.wordmark.admin} />
-          <BrandBadge label="Admin" />
+          <BrandBadge label="Console" />
         </Link>
         {/* Said once, where it is always in view: why some controls aren't there. */}
         {role && ROLE_LINE[role] ? <p className="mb-1 shrink-0 px-2 text-[11px] leading-4 text-subtle-foreground">{ROLE_LINE[role]}</p> : null}
@@ -119,7 +119,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         {/* On a phone the entries scroll sideways and the account menu stays put at the end of the bar. */}
         <div className="flex h-12 shrink-0 items-center gap-1 pr-2 md:hidden">
-          <nav ref={bar} aria-label={`${brand.name} Admin`} className="scrollbar-none relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
+          <nav ref={bar} aria-label={`${brand.name} Console`} className="scrollbar-none relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
             {nav.map((item) => {
               const current = isCurrent(pathname, item);
               return (

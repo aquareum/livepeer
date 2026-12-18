@@ -33,7 +33,7 @@ export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account
 export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Link" | "onSearch" | "searching" | "invitations"> & { invitations: Pick<UsersViewProps["invitations"], "invitations" | "signUp" | "origin"> }) {
   const router = useRouter();
   const [searching, start] = useTransition();
-  const search = (query: string) => start(() => router.replace(query ? `/admin/customers?q=${encodeURIComponent(query)}` : "/admin/customers", { scroll: false }));
+  const search = (query: string) => start(() => router.replace(query ? `/console/customers?q=${encodeURIComponent(query)}` : "/console/customers", { scroll: false }));
   return <UsersView {...props} invitations={{ ...invitations, create: createPersonInvitationAction, revoke: revokePersonInvitationAction }} Link={ConsoleLink} searching={searching} onSearch={search} />;
 }
 
@@ -41,6 +41,6 @@ export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Li
 export function ConsoleJobs(props: Omit<JobsViewProps, "Link" | "onSearch" | "searching">) {
   const router = useRouter();
   const [searching, start] = useTransition();
-  const search = (query: string) => start(() => router.replace(query ? `/admin/jobs?q=${encodeURIComponent(query)}` : "/admin/jobs", { scroll: false }));
+  const search = (query: string) => start(() => router.replace(query ? `/console/jobs?q=${encodeURIComponent(query)}` : "/console/jobs", { scroll: false }));
   return <JobsView {...props} Link={ConsoleLink} searching={searching} onSearch={search} />;
 }

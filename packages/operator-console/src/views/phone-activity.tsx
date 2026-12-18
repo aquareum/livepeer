@@ -64,7 +64,7 @@ export function NewPhoneNotice({ phones, dismiss, Link }: { phones: OperatorPhon
             )}{" "}
             <span className="text-muted-foreground">If you didn't expect {phones.length === 1 ? "it, revoke it" : "them, revoke them"}.</span>
           </p>
-          <Link href="/admin/system#operator-phones" className="shrink-0 font-medium underline underline-offset-4">Operator phones</Link>
+          <Link href="/console/system#operator-phones" className="shrink-0 font-medium underline underline-offset-4">Operator phones</Link>
         </div>
         <form action={dismiss} className="shrink-0">
           <button

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 /** The browser's session and the page it asked from, which the console reads from the request. */
-const browser = vi.hoisted(() => ({ session: null as Record<string, unknown> | null, referer: "http://localhost/admin/customers/usr_demo_priya?tab=credit" as string | null }));
+const browser = vi.hoisted(() => ({ session: null as Record<string, unknown> | null, referer: "http://localhost/console/customers/usr_demo_priya?tab=credit" as string | null }));
 vi.mock("../auth/session", async (original) => ({ ...(await original<typeof import("../auth/session")>()), getSession: async () => browser.session }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers(browser.referer ? { referer: browser.referer } : {}) }));
 /** Where the browser was sent, thrown as the framework's own redirect is. */
@@ -27,7 +27,7 @@ useTestDatabase();
 beforeEach(async () => {
   await emptyDatabase();
   made.length = 0;
-  browser.referer = "http://localhost/admin/customers/usr_demo_priya?tab=credit";
+  browser.referer = "http://localhost/console/customers/usr_demo_priya?tab=credit";
   vi.stubEnv("SESSION_SECRET", "a-session-secret-for-the-change-tests-0001");
 });
 
@@ -86,9 +86,9 @@ describe("a change in the console", () => {
   it("is refused with an old sign-in, kept as it was asked, and its operator sent to confirm", async () => {
     browser.session = sam("web_old", OLD);
     // The change swallows the refusal into its answer. The operator is sent all the same.
-    expect(await pressed(() => addCredit("usr_demo_priya", 50))).toBe("/auth/start?fresh=1&next=%2Fadmin%2Fcustomers%2Fusr_demo_priya%3Ftab%3Dcredit");
+    expect(await pressed(() => addCredit("usr_demo_priya", 50))).toBe("/auth/start?fresh=1&next=%2Fconsole%2Fcustomers%2Fusr_demo_priya%3Ftab%3Dcredit");
     expect(made).toEqual([]);
-    expect(await pausedChanges().peek("web_old")).toEqual({ name: "test_add_credit", args: ["usr_demo_priya", 50], page: "/admin/customers/usr_demo_priya?tab=credit", state: "waiting" });
+    expect(await pausedChanges().peek("web_old")).toEqual({ name: "test_add_credit", args: ["usr_demo_priya", 50], page: "/console/customers/usr_demo_priya?tab=credit", state: "waiting" });
     // Nothing of the change is in the address, and nothing is shown or carried out until they confirm.
     expect(await pendingChange("web_old")).toBeNull();
     expect(await finishPausedChange()).toBeNull();
@@ -109,9 +109,9 @@ describe("a change in the console", () => {
   it("returns to the console's front page when the request names no page of the console", async () => {
     browser.session = sam("web_old", OLD);
     browser.referer = "https://elsewhere.example/operator-lookalike";
-    expect(await pressed(() => addCredit("usr_demo_priya", 50))).toBe("/auth/start?fresh=1&next=%2Fadmin");
+    expect(await pressed(() => addCredit("usr_demo_priya", 50))).toBe("/auth/start?fresh=1&next=%2Fconsole");
     browser.referer = null;
-    expect(await pressed(() => addCredit("usr_demo_priya", 50))).toBe("/auth/start?fresh=1&next=%2Fadmin");
+    expect(await pressed(() => addCredit("usr_demo_priya", 50))).toBe("/auth/start?fresh=1&next=%2Fconsole");
   });
 
   it("is not made when someone else confirms", async () => {
@@ -127,7 +127,7 @@ describe("a change in the console", () => {
   it("is not made when its operator comes back without confirming, and they are told", async () => {
     browser.session = sam("web_old", OLD);
     await pressed(() => addCredit("usr_demo_priya", 50));
-    expect(await pausedChanges().cancel("web_old")).toBe("/admin/customers/usr_demo_priya?tab=credit");
+    expect(await pausedChanges().cancel("web_old")).toBe("/console/customers/usr_demo_priya?tab=credit");
     expect(await pendingChange("web_old")).toEqual({ state: "cancelled" });
     expect(await finishPausedChange()).toBeNull();
     expect(made).toEqual([]);

@@ -149,9 +149,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Jobs | Retry | `retryJob` | Not on mobile |
 | Operator · Capabilities | See discovery; enable, set markup | `listOfferings`, `getCapabilitySetting`, `updateCapabilitySetting` | iOS and Android stage 2, read only: More ▸ What's offered reads `operator_list_capabilities` (name, offered or not, runners ready, markup). Enabling and markup stay on the web |
 | Operator · Compute | See operators that served jobs; allow or block | `listComputeOperators`, `setComputeOperatorBlocked` | iOS and Android stage 2, read only: More ▸ Compute operators reads `operator_list_compute`. Allow and block stay on the web |
-| Admin · Funding | Choose the grant new accounts start from and what each one gets (New accounts, owners and whoever may manage grants) | `setNewAccountsAction` (`provider.budgets.listGrants` to check the grant, then the console's saved settings); read at sign-in by `createBuilderAccess().keyFor` | Not on mobile |
-| Admin · every page | See what is left to pay the network, on Funding's line in the sidebar, for anyone who runs the instance | `provider.budgets.listGrants` and `getOverview`, through `keptStanding` (kept for a minute) at `/admin/funding/left` | Not on mobile |
-| Admin · Funding | List, create, add funding. With Clearinghouse Batteries an instance has one grant: create is hidden (`features.create_grants`), and add funding is offered only where the instance holds a clearinghouse admin token (`features.fund_grants`), and is added once however often it is tried | `provider.budgets.listGrants`, `createGrant`, `fundGrant` | iOS and Android stage 2, read only: More ▸ Grants reads `operator_list_grants`, and `operator_new_accounts` for the sentence on what new accounts start with and which grant it is. Creating, funding and choosing stay on the web |
+| Console · Funding | Choose the grant new accounts start from and what each one gets (New accounts, owners and whoever may manage grants) | `setNewAccountsAction` (`provider.budgets.listGrants` to check the grant, then the console's saved settings); read at sign-in by `createBuilderAccess().keyFor` | Not on mobile |
+| Console · every page | See what is left to pay the network, on Funding's line in the sidebar, for anyone who runs the instance | `provider.budgets.listGrants` and `getOverview`, through `keptStanding` (kept for a minute) at `/console/funding/left` | Not on mobile |
+| Console · Funding | List, create, add funding. With Clearinghouse Batteries an instance has one grant: create is hidden (`features.create_grants`), and add funding is offered only where the instance holds a clearinghouse admin token (`features.fund_grants`), and is added once however often it is tried | `provider.budgets.listGrants`, `createGrant`, `fundGrant` | iOS and Android stage 2, read only: More ▸ Grants reads `operator_list_grants`, and `operator_new_accounts` for the sentence on what new accounts start with and which grant it is. Creating, funding and choosing stay on the web |
 | Operator · Plans (phone) | See the provider's plans as users are offered them | `operator_list_plans` (`provider.plans.listPlans`) | iOS and Android stage 2, read only: More ▸ Plans |
 | Operator · Reports (phone) | See the queue; keep a character up or take it down | `operator_list_reports`, `operator_resolve_report` (a proof from the phone each time) | iOS and Android: Reports, with a count on its tab; a report's page; Keep it up or Take it down in a tray, confirmed with a face or fingerprint |
 | Operator · Settings | Switch the console on phones on or off | `saveInstanceSettingsAction` (`surfaces.mobileConsole`, kept by the instance over its deployed config) | Not on mobile |
@@ -173,17 +173,17 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console on a phone | Unlock with a face or fingerprint | `create_operator_challenge`, `unlock_operator_device_session` | iOS and Android |
 | Console on a phone | Confirm a change with a face or fingerprint | `create_operator_challenge` with the operation and its input hash, then the operation with `X-Operator-Proof` | iOS and Android: every change (resolve a report, suspend, resume) |
 | Console on a phone | Sign out of the console on this phone | `delete_operator_device_session` | iOS and Android: at the foot of Status, after asking |
-| Console on a phone | Open the web console for what a phone doesn't offer | none: the system browser opens the instance's `/admin` | iOS and Android stage 2: the line at the foot of More |
+| Console on a phone | Open the web console for what a phone doesn't offer | none: the system browser opens the instance's `/console`, through the old `/operator` address the iOS app opens | iOS and Android stage 2: the line at the foot of More |
 | Operator · Settings | Name, domain, logo and symbol (upload, replace, remove; previewed in both themes; checked and cleaned on save by `lib/operator/logo.ts`), colours, sign-up, privacy, what's on (app, API and MCP, and the app and admin on phones where the config names a phone app; reviewed before any is switched off), content policy | Writes the instance config (`@livepeer/config` `validateConfig`) | Not on mobile |
 | Operator · Reports | List reports of shared characters, open first | `operator_list_reports` (`moderation().reports()`) | Not on mobile |
 | Operator · Reports | Keep a character up, or take it down for everyone | `operator_resolve_report` (`moderation().resolve()`) | Not on mobile |
 | Operator · System | List, issue, revoke engine keys | `listAccessKeys`, `issueAccessKey`, `revokeAccessKey` | Not on mobile |
-| Admin · API | See the API keys people made, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
-| Admin · API, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
-| Admin · API | See the instance's shared keys, who made each, what it spent of its budget, and open its jobs | `listSharedApiKeys`, `provider.budgets.getAllocation`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
-| Admin · API | Make a shared key with a budget, after answering what it is for | `createSharedApiKey` (`createSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
-| Admin · API | Add to a shared key's budget | `provider.budgets.topUpAllocation` (`addToSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
-| Admin · API | Revoke a shared key, confirmed in a sheet | `revokeSharedApiKey` (`revokeSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | See the API keys people made, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
+| Console · API, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | See the instance's shared keys, who made each, what it spent of its budget, and open its jobs | `listSharedApiKeys`, `provider.budgets.getAllocation`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
+| Console · API | Make a shared key with a budget, after answering what it is for | `createSharedApiKey` (`createSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | Add to a shared key's budget | `provider.budgets.topUpAllocation` (`addToSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | Revoke a shared key, confirmed in a sheet | `revokeSharedApiKey` (`revokeSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Operator · System | Health, jobs waiting, generations waiting to be collected and lost, storage used, versions, doctor, data sources | `getEngineHealth`, `getGenerationTally`, doctor checks | iOS and Android stage 2: More ▸ System reads `operator_health` (ready, discovery, cost sync, version, jobs waiting). The doctor's checks and the data sources stay on the web: the checks name settings, and nothing a phone is sent may name one |
 | Shell (mobile) | Learn the instance's name, marks, theme, surfaces, sign-in methods and content settings | `get_instance` (the instance config; no engine call) | Built (iOS sample) |
 | Chat (mobile) | Name the capability behind each of the agent's steps | `list_capability_labels` (`listOfferings`, runner models, `capability-menu.ts`) | Built (iOS sample) |
@@ -203,7 +203,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · every console page | Return from confirming. The change is carried out once, before the page is drawn, and a line at the foot says what was done. A new key or an invitation's link is shown once in a sheet | `finishPausedChangeAction` (`finishPausedChange`) | Not on mobile |
 | Operator · every console page | Refund, Reset or Revoke all in the sheet that asks once more after confirming, for a refund, a reset of settings or capabilities, and revoking every phone | `finishPausedChangeAction` | Not on mobile |
 | Operator · every console page | Not now in that sheet, and reading that a change wasn't made (not confirmed, or more than five minutes) | `dropPausedChangeAction` (`pausedChanges().drop`) | Not on mobile |
-| Operator · every console page | Sign out of the console | `POST /auth/sign-out`; lands on the app, or on `/sign-in?next=/admin` where the instance has no app | `delete_operator_device_session` |
+| Operator · every console page | Sign out of the console | `POST /auth/sign-out`; lands on the app, or on `/sign-in?next=/console` where the instance has no app | `delete_operator_device_session` |
 | Operator · Team (API only) | Put someone who already has an account on the team | `operator_add_operator` (`teamManagement().add`); owners only. No screen offers it: the console invites by link | Not on mobile |
 | Set up this instance (`/setup`) | Become the owner of an instance nobody runs yet | `claimInstanceAction` (`operators().claim`), offered while `firstOwnerOpen` | Not on mobile |
 | Join the team (`/join/operator/<token>`) | Read an invitation, signed in or not | `operators().read` (`apps/web/lib/operators/team.ts`) | Not on mobile |
@@ -216,11 +216,11 @@ in `apps/web/lib/public-api/operations.ts`.
 
 | Screen | Action | API function | Mobile |
 |--------|--------|--------------|--------|
-| Admin · Jobs, Home | See your own jobs | `listJobs` (`list_jobs`) | Operation generated, no screen yet |
-| Admin · Customers (selling) | Add a customer under your own id | `createCustomer` → `provider.customers.upsert` | Not on mobile |
-| Admin · Customer | Make inactive or active again | `setCustomerStatus` → `provider.customers` | Not on mobile |
-| Admin · Customer | Set or remove a spending limit, or a balance where the instance sells | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |
-| Admin · Customer | Make or revoke a key | `createCustomerKey`, `revokeCustomerKey` → `provider.customers` | Not on mobile |
-| Admin · Settings | Start or stop selling | `saveInstanceSettingsAction` (`mode`, `signUp`) | Not on mobile |
+| Console · Jobs, Home | See your own jobs | `listJobs` (`list_jobs`) | Operation generated, no screen yet |
+| Console · Customers (selling) | Add a customer under your own id | `createCustomer` → `provider.customers.upsert` | Not on mobile |
+| Console · Customer | Make inactive or active again | `setCustomerStatus` → `provider.customers` | Not on mobile |
+| Console · Customer | Set or remove a spending limit, or a balance where the instance sells | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |
+| Console · Customer | Make or revoke a key | `createCustomerKey`, `revokeCustomerKey` → `provider.customers` | Not on mobile |
+| Console · Settings | Start or stop selling | `saveInstanceSettingsAction` (`mode`, `signUp`) | Not on mobile |
 | Settings · Budget (owner) | See what you were given and have used | `getAccount`, `getUsage` | Not on mobile |
 | Settings · Plan and credits (merchant) | Buy credits or change plan. Refused on an owner instance | `buyCredits`, `buyCreditPack`, `changePlan` | Not on mobile |

@@ -47,7 +47,7 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   const phones = surfaces.mobile === true || surfaces.mobileConsole === true;
   const developers = developerConsole(surfaces);
   const people = surfaces.app || developers;
-  if (under(pathname, "/admin")) return surfaces.console;
+  if (under(pathname, "/console")) return surfaces.console;
   // The native apps are clients of the API. With the API off they still reach it, as device sessions only.
   if (pathname.startsWith("/api/v1")) return surfaces.api || phones;
   if (pathname.startsWith("/api/mcp") || isAgentSignInPath(pathname)) return surfaces.mcp;
@@ -75,7 +75,7 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
 export function homePath(config: Pick<InstanceConfig, "surfaces" | "auth" | "payments">, role: "operator" | "user" | null = null): string {
   const { surfaces } = config;
   if (surfaces.app) return "/";
-  if (surfaces.console && (role === "operator" || adminOpenToAll(config) || !developerConsole(surfaces))) return "/admin";
+  if (surfaces.console && (role === "operator" || adminOpenToAll(config) || !developerConsole(surfaces))) return "/console";
   return developerConsole(surfaces) ? "/developers" : "/";
 }
 
@@ -94,6 +94,6 @@ export function guestsMayLook(surfaces: Pick<Surfaces, "app">, signUp: "open" | 
  */
 export function afterLeavingTeam(config: Pick<InstanceConfig, "surfaces" | "auth" | "payments">): string | null {
   if (config.surfaces.app) return "/";
-  if (adminOpenToAll(config)) return "/admin";
+  if (adminOpenToAll(config)) return "/console";
   return developerConsole(config.surfaces) ? "/developers" : null;
 }

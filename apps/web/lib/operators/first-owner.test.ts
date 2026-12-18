@@ -89,7 +89,7 @@ describe("whether an instance may be claimed by whoever signs in", () => {
 
 describe("claiming an instance", () => {
   it("makes whoever is signed in its owner, writes it in the audit log and opens the console", async () => {
-    await expect(claimInstanceAction()).rejects.toThrow("redirect:/admin");
+    await expect(claimInstanceAction()).rejects.toThrow("redirect:/console");
     expect(browser.session).toMatchObject({ userId: "usr_ola", role: "operator", operatorSource: "grant" });
     expect(await operators().operators()).toMatchObject([{ user_id: "usr_ola", role: "owner", via: "setup" }]);
     expect((await operatorAudit().list(1))[0]).toMatchObject({ event: "change", user_id: "usr_ola", operation: "claim_instance" });

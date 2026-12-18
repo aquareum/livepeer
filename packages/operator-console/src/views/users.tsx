@@ -118,7 +118,7 @@ export function UsersView({ users, search, shownAtMost, names, signIn = null, se
           rowKey={(user) => user.id}
           empty={search ? `Nobody matches “${search}”.` : "No customers yet. They appear here when they sign up, or when your backend makes them."}
           columns={[
-            { key: "name", header: "Customer", cell: (user) => <Link href={`/admin/customers/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
+            { key: "name", header: "Customer", cell: (user) => <Link href={`/console/customers/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
             { key: "email", header: "Email", cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
             { key: "status", header: "Status", cell: (user) => <Status value={user.status} /> },
             { key: "signin", header: "Signs in", cell: (user) => <span className="text-muted-foreground">{user.madeByBackend ? "No" : "Yes"}</span>, wide: true },
@@ -135,7 +135,7 @@ export function UsersView({ users, search, shownAtMost, names, signIn = null, se
         <GapNote className="mt-4">
           {unlinkedAccounts === 1 ? "1 engine account isn't" : `${unlinkedAccounts} engine accounts aren't`} linked to anyone who signs in: made on the engine directly, for a
           service, a test or another app. They're on{" "}
-          <Link href="/admin/system#engine-keys" className="text-foreground underline underline-offset-2">System</Link>, by account.
+          <Link href="/console/system#engine-keys" className="text-foreground underline underline-offset-2">System</Link>, by account.
         </GapNote>
       ) : null}
       {invite.panel}
@@ -256,7 +256,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
             rowKey={(workspace) => workspace.id}
             empty="This person belongs to no workspace."
             columns={[
-              { key: "name", header: "Workspace", cell: (workspace) => <Link href={`/admin/workspaces/${encodeURIComponent(workspace.id)}`} className="font-medium text-foreground underline-offset-2 hover:underline">{workspace.name}</Link> },
+              { key: "name", header: "Workspace", cell: (workspace) => <Link href={`/console/workspaces/${encodeURIComponent(workspace.id)}`} className="font-medium text-foreground underline-offset-2 hover:underline">{workspace.name}</Link> },
               { key: "role", header: "Role", cell: (workspace) => <span className="capitalize">{workspace.role}</span> },
               { key: "status", header: "Status", cell: (workspace) => <Status value={workspace.status} /> },
             ]}
@@ -269,7 +269,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
         <Panel
           title="Team"
           description="This person helps run the instance."
-          actions={<Link href="/admin/team" className="shrink-0 text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{can("manage_team") ? "Manage on Team" : "See the team"}</Link>}
+          actions={<Link href="/console/team" className="shrink-0 text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{can("manage_team") ? "Manage on Team" : "See the team"}</Link>}
         >
           <div className="flex flex-col gap-1 rounded-card border border-hairline bg-card px-4 py-3 text-[13px] sm:flex-row sm:items-baseline sm:gap-4">
             <p className="w-[88px] shrink-0 font-medium">{OPERATOR_ROLE_COPY[team.role].name}</p>

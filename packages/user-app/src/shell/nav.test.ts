@@ -7,7 +7,7 @@ const labels = (features: Parameters<typeof navItems>[0]) => navItems(features).
 describe("the app's sidebar", () => {
   it("ends with the API view where customers sign in, and with the admin where the owner pays", () => {
     expect(labels({ app: true, characters: true, connect: true, developers: true, admin: false })).toEqual(["Chat", "Studio", "Characters", "Library", "Connect", "API"]);
-    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: true })).toEqual(["Chat", "Studio", "Characters", "Library", "Connect", "Admin"]);
+    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: true })).toEqual(["Chat", "Studio", "Characters", "Library", "Connect", "Console"]);
   });
 
   it("leaves out what the instance has switched off", () => {

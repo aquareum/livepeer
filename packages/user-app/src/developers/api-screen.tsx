@@ -79,7 +79,7 @@ export function ApiScreen({ list, signInHref, surfaces, use }: ApiScreenProps) {
       {list ? <Keys list={list} use={surfaces.api ? use : null} /> : <EmptyState icon={KeyRound} title="Sign in to make a key" body="A key lets your own code or an agent call this instance as you." action={<Button asChild variant="primary"><a href={signInHref}>Sign in</a></Button>} />}
       {surfaces.mcp ? (
         <p className={cn("text-caption text-muted-foreground", surfaces.api && "order-last")}>
-          Using Claude, Grok Build or another agent? <Link href={base === "/admin" ? "/admin/connect" : "/connect"} className="text-foreground underline underline-offset-2">Connect it</Link> without a key.
+          Using Claude, Grok Build or another agent? <Link href={base === "/console" ? "/console/connect" : "/connect"} className="text-foreground underline underline-offset-2">Connect it</Link> without a key.
         </p>
       ) : null}
       {surfaces.api ? <section>
