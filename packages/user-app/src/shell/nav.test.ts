@@ -5,9 +5,9 @@ import { isActive, navItems } from "./nav";
 const labels = (features: Parameters<typeof navItems>[0]) => navItems(features).map((item) => item.label);
 
 describe("the app's sidebar", () => {
-  it("ends with the API view where customers sign in, and with the admin where the owner pays", () => {
+  it("ends with the API view where customers sign in, and leaves it to the console where the owner pays", () => {
     expect(labels({ app: true, characters: true, connect: true, developers: true, admin: false })).toEqual(["Chat", "Create", "Characters", "Library", "Connect", "API"]);
-    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: true })).toEqual(["Chat", "Create", "Characters", "Library", "Connect", "Console"]);
+    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: true })).toEqual(["Chat", "Create", "Characters", "Library", "Connect"]);
   });
 
   it("leaves out what the instance has switched off", () => {

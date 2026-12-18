@@ -34,7 +34,7 @@ export interface AccountMenuProps {
   /** Where the sign-out form posts. */
   signOutAction: string;
   signInHref: string;
-  /** Whether this instance serves the admin, and it isn't already in the sidebar. */
+  /** Whether this person may open the console. This menu is the only way there from Studio. */
   consoleAvailable: boolean;
   /** Pages with no room in the phone's tab bar, listed here above Settings. */
   more?: ReadonlyArray<{ href: string; label: string; icon: LucideIcon }>;
@@ -243,7 +243,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             {workspace ? <Item href="/settings/workspace" icon={Users}>Members</Item> : null}
             <Item href="/settings" icon={Settings2}>Settings</Item>
             <Item href="/settings/privacy" icon={ShieldCheck}>Who can see what</Item>
-            {account.role === "operator" && consoleAvailable ? <Item href="/console" icon={Wrench}>Console</Item> : null}
+            {consoleAvailable ? <Item href="/console" icon={Wrench}>Console</Item> : null}
           </>
         ) : null}
 

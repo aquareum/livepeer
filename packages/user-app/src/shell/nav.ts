@@ -1,4 +1,4 @@
-import { BarChart3, Clapperboard, FolderOpen, MessageCircle, Plug, Terminal, Users, Wrench, type LucideIcon } from "lucide-react";
+import { BarChart3, Clapperboard, FolderOpen, MessageCircle, Plug, Terminal, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -19,17 +19,17 @@ const APP: NavItem[] = [
 const CONNECT: NavItem = { href: "/connect", label: "Connect", icon: Plug, primary: false };
 /** Keys, the catalogue and the rest, as tabs of one page. In the app for customers; elsewhere the admin has it. */
 const API: NavItem = { href: "/developers", label: "API", icon: Terminal, primary: false };
-const ADMIN: NavItem = { href: "/console", label: "Console", icon: Wrench, primary: false };
 const USAGE: NavItem = { href: "/settings/usage", label: "Usage", icon: BarChart3, primary: true };
 
 /**
- * The sidebar's items, from what the instance serves. The last is the API view where customers sign in, or
- * the way to the admin where the admin is everyone's. With no app there is only the API view and what it cost.
+ * The sidebar's items, from what the instance serves: places inside Studio and nothing else. The last is the API
+ * view where customers sign in. Where the console is everyone's it has that view, and the way there is in the
+ * account menu. With no app there is only the API view and what it cost.
  */
 export function navItems(features: { app: boolean; characters: boolean; connect: boolean; developers: boolean; admin: boolean }): NavItem[] {
   const connect = features.connect ? [CONNECT] : [];
   if (!features.app) return [...connect.map((item) => ({ ...item, primary: true })), ...(features.developers ? [{ ...API, primary: true }] : []), USAGE];
-  return [...APP.filter((item) => item.href !== "/characters" || features.characters), ...connect, ...(features.admin ? [ADMIN] : features.developers ? [API] : [])];
+  return [...APP.filter((item) => item.href !== "/characters" || features.characters), ...connect, ...(features.developers && !features.admin ? [API] : [])];
 }
 
 /** Whether a page belongs to an item. */

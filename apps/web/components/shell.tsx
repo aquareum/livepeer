@@ -78,7 +78,7 @@ export function Shell({
       money={money}
       account={account}
       switching={accounts ? { accounts, switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
-      consoleAvailable={consoleAvailable && !admin}
+      consoleAvailable={admin || (consoleAvailable && account?.role === "operator")}
       initialOpen={sidebarOpen}
       signOutAction="/auth/sign-out"
       signInHref="/sign-in"
