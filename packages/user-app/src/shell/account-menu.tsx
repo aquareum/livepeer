@@ -3,7 +3,7 @@
 import type { Accounts } from "@livepeer/api-client";
 import { can } from "@livepeer/api-client/workspaces";
 import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, SIDEBAR, cn, useTheme } from "@livepeer/ui";
-import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, ShieldCheck, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
 import { useAccountBase } from "../settings/account-base";
@@ -244,7 +244,6 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
             {workspace ? <Item href={`${settings}/workspace`} icon={Users}>Members</Item> : null}
             <Item href={settings} icon={Settings2}>Settings</Item>
-            <Item href={`${settings}/privacy`} icon={ShieldCheck}>Who can see what</Item>
             {consoleAvailable ? <Item href="/console" icon={Wrench}>Console</Item> : null}
           </>
         ) : null}
