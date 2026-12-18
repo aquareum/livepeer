@@ -147,7 +147,7 @@ private struct InputTray: View {
             case .loaded(let all):
                 let items = all.filter(slot.takes)
                 if items.isEmpty {
-                    Text("No \(slot.wants)s in your library yet. Upload one, or make one in the studio.").text(.body).foregroundStyle(palette.mutedForeground)
+                    Text("No \(slot.wants)s in your library yet. Upload one, or make one in Create.").text(.body).foregroundStyle(palette.mutedForeground)
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                         ForEach(items, id: \.id) { item in

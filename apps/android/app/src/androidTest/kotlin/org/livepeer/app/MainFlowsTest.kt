@@ -95,7 +95,7 @@ class MainFlowsTest {
     fun aGuestBrowsesAndIsAskedToSignInAtGenerate() {
         launch(signedIn = false)
         waitFor(hasText("Direct anything."))
-        tab("Studio").performClick()
+        tab("Create").performClick()
         waitFor(hasContentDescription("Prompt"))
         compose.onNode(hasContentDescription("Prompt")).performTextReplacement("A paper boat drifting down a rain-soaked street")
         compose.onNode(hasContentDescription("Generate", substring = true)).performClick()
@@ -105,7 +105,7 @@ class MainFlowsTest {
     @Test
     fun generatingInTheStudioRendersAShot() {
         launch(signedIn = true)
-        tab("Studio").performClick()
+        tab("Create").performClick()
         waitFor(hasContentDescription("Prompt"))
         compose.onNode(hasContentDescription("Prompt")).performTextReplacement("A lighthouse at dusk, slow push in")
         waitFor(hasContentDescription("Generate,", substring = true))

@@ -289,7 +289,7 @@ private fun PictureTray(support: ComposerSupport, chosen: CharacterPicture?, cho
         is Load.Loaded -> {
             val items = current.value.filter { it.kind == MediaKind.Image && it.image != null }
             if (items.isEmpty()) {
-                BasicText("No pictures in your library yet. Upload one, or make one in the studio.", style = TypeSize.Body.style().copy(color = palette.mutedForeground))
+                BasicText("No pictures in your library yet. Upload one, or make one in Create.", style = TypeSize.Body.style().copy(color = palette.mutedForeground))
             } else {
                 Grid(items, columns = 3) { item ->
                     val on = chosen?.id == item.id

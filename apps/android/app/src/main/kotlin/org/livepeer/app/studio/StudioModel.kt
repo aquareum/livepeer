@@ -211,7 +211,7 @@ class StudioModel(private val api: Api) {
 
     fun setDraft(draft: StudioDraft) = _state.update { it.copy(drafts = it.drafts + (it.kind to draft)) }
 
-    /** Opens a medium with words to start from, as "Open in the studio" does from a conversation. */
+    /** Opens a medium with words to start from, as "Open in Create" does from a conversation. */
     fun open(kind: MediaKind, prompt: String) = _state.update { state ->
         // Once loaded, a medium the instance doesn't offer keeps the studio on the one it's showing.
         val target = if (state.loading || state.mediums.any { it.kind == kind }) kind else state.kind

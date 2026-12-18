@@ -257,7 +257,7 @@ private struct PictureTray: View {
             case .loaded(let all):
                 let items = all.filter { $0.kind == .image && $0.image != nil }
                 if items.isEmpty {
-                    Text("No pictures in your library yet. Upload one, or make one in the studio.").text(.body).foregroundStyle(palette.mutedForeground)
+                    Text("No pictures in your library yet. Upload one, or make one in Create.").text(.body).foregroundStyle(palette.mutedForeground)
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                         ForEach(items, id: \.id) { item in

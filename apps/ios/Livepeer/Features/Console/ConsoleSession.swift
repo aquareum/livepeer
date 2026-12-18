@@ -87,7 +87,7 @@ final class ConsoleSession {
         if stage == .locked { Task { await unlock() } }
     }
 
-    /// Back to the app. The console locks behind it.
+    /// Back to Studio. The console locks behind it.
     func dismiss() {
         lock()
         presented = false

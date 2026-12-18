@@ -42,7 +42,7 @@ struct AgentTurnView: View {
                                 GenerationTile(generation: generations[id], aspect: generations[id]?.request.aspect.rawValue ?? aspect, cancel: cancel)
                                 if let generation = generations[id], generation.state == .succeeded {
                                     Button { openInStudio(generation.request.kind, generation.request.prompt) } label: {
-                                        Label("Open in the studio", systemImage: "arrow.up.right")
+                                        Label("Open in Create", systemImage: "arrow.up.right")
                                             .labelStyle(.titleAndIcon)
                                             .text(.caption, weight: .medium)
                                             .foregroundStyle(palette.mutedForeground)
@@ -177,7 +177,7 @@ private struct MomentList: View {
                 .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
-                .accessibilityHint("Opens the studio to extend this moment")
+                .accessibilityHint("Opens Create to extend this moment")
                 if index < moments.count - 1 { Rectangle().fill(palette.hairline).frame(height: 1) }
             }
         }

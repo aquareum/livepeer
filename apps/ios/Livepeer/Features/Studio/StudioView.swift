@@ -15,12 +15,12 @@ struct StudioView: View {
         ScrollView {
             switch studio.phase {
             case .loading:
-                ProgressView().padding(.top, 120).frame(maxWidth: .infinity).accessibilityLabel("Loading the studio")
+                ProgressView().padding(.top, 120).frame(maxWidth: .infinity).accessibilityLabel("Loading Create")
             case .failed:
-                LoadFailure(message: "The studio didn't load. Check your connection and try again.") { Task { await studio.load() } }
+                LoadFailure(message: "Create didn't load. Check your connection and try again.") { Task { await studio.load() } }
                     .padding(.top, 80)
             case .loaded where studio.mediums.isEmpty:
-                EmptyState(symbol: "film.stack", title: "The studio isn't offered here", message: "This service doesn't offer making video, images or audio in the studio right now. You can still ask for them on Home.")
+                EmptyState(symbol: "film.stack", title: "Create isn't offered here", message: "This service doesn't offer making video, images or audio here right now. You can still ask for them on Home.")
                     .padding(.top, 80)
             case .loaded:
                 VStack(alignment: .leading, spacing: 16) {
@@ -38,7 +38,7 @@ struct StudioView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(palette.background)
-        .navigationTitle("Studio")
+        .navigationTitle("Create")
         .toolbar { AccountToolbarItem(open: openAccount) }
         .task { if studio.phase != .loaded { await studio.load() } }
         // Requote when anything that sets the price changes.

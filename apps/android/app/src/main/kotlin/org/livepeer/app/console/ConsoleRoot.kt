@@ -264,7 +264,7 @@ private fun ConsoleGate(container: AppContainer, back: (() -> Unit)?, openBrowse
             }
             if (back != null) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable(onClick = back), contentAlignment = Alignment.Center) {
-                    BasicText("Back to the app", style = TypeSize.Body.style(FontWeight.Medium).copy(color = palette.mutedForeground))
+                    BasicText("Back to Studio", style = TypeSize.Body.style(FontWeight.Medium).copy(color = palette.mutedForeground))
                 }
             }
         }

@@ -179,7 +179,7 @@ fun ConsolePage(title: String?, onBack: (() -> Unit)?, content: @Composable Colu
             // An instance with no user app has nowhere to go back to.
             if (onBack != null) {
                 Box(Modifier.heightIn(min = 48.dp).pressable(onClick = onBack).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    BasicText("Back to the app", style = barStyle(TypeSize.Body, FontWeight.Medium).copy(color = palette.foreground))
+                    BasicText("Back to Studio", style = barStyle(TypeSize.Body, FontWeight.Medium).copy(color = palette.foreground))
                 }
             }
         }

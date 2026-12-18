@@ -133,7 +133,7 @@ fun LibraryScreen(model: LibraryViewModel, workspace: String?, signIn: () -> Uni
                 state.items.isEmpty() -> EmptyState(
                     Icons.Rounded.AutoAwesomeMosaic,
                     workspace?.let { "$it's library is empty" } ?: "Your library is empty",
-                    if (workspace == null) "Shots you make on Home or in the studio are saved here." else "Shots anyone here makes on Home or in the studio are saved here, for everyone in the workspace.",
+                    if (workspace == null) "Shots you make on Home or in Create are saved here." else "Shots anyone here makes on Home or in Create are saved here, for everyone in the workspace.",
                 )
                 else -> PullToRefreshBox(refreshing, onRefresh = { scope.launch { refreshing = true; model.refresh(); refreshing = false } }) {
                     LazyVerticalStaggeredGrid(
@@ -200,7 +200,7 @@ private fun ItemTray(item: MediaItem, model: LibraryViewModel, close: () -> Unit
         // In a workspace's library, who made it.
         item.madeBy?.let { BasicText("${if (item.source == MediaItemSource.Upload) "Added" else "Made"} by $it", style = TypeSize.Caption.style().copy(color = palette.mutedForeground), modifier = Modifier.padding(top = 4.dp)) }
     }
-    PrimaryButton("Open in the studio") {
+    PrimaryButton("Open in Create") {
         close()
         openInStudio(item.kind, LibraryViewModel.studioPrompt(item))
     }

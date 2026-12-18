@@ -107,7 +107,7 @@ class ConsoleSession(
         if (_stage.value == Stage.Locked) scope.launch { unlock() }
     }
 
-    /** Back to the app. The console locks behind it. */
+    /** Back to Studio. The console locks behind it. */
     fun dismiss() {
         lock()
         _presented.value = false
