@@ -93,7 +93,7 @@ private struct ConsoleGate: View {
                     }
                 }
                 if !instance.consoleOnly {
-                    Button("Back to the app") { session.dismiss() }
+                    Button("Back to Studio") { session.dismiss() }
                         .text(.body, weight: .medium)
                         .foregroundStyle(palette.mutedForeground)
                         .frame(maxWidth: .infinity, minHeight: 44)

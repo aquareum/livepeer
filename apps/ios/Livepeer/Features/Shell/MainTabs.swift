@@ -65,7 +65,7 @@ struct MainTabs: View {
                     }
                 }
             }
-            Tab("Studio", systemImage: "camera.aperture", value: Destination.studio) {
+            Tab("Create", systemImage: "camera.aperture", value: Destination.studio) {
                 NavigationStack { StudioView(openAccount: openAccount) }
             }
             Tab("Library", systemImage: "square.grid.2x2", value: Destination.library) {

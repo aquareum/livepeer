@@ -93,7 +93,7 @@ fun MoreScreen(onBack: (() -> Unit)?, alerts: String, open: (MorePage) -> Unit) 
             ConsoleSection("This phone") { PageLink(MorePage.Alerts, open, fact = alerts) }
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable(label = "Opens the web console in the browser") {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.INSTANCE_URL.trimEnd('/') + "/operator")))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.INSTANCE_URL.trimEnd('/') + "/console")))
                 },
                 contentAlignment = Alignment.Center,
             ) {

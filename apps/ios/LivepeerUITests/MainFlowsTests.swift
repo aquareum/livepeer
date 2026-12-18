@@ -24,7 +24,7 @@ final class MainFlowsTests: XCTestCase {
         try launch(signedIn: false)
         XCTAssertTrue(app.staticTexts["Direct anything."].waitForExistence(timeout: patience))
 
-        tab("Studio").tap()
+        tab("Create").tap()
         XCTAssertTrue(app.buttons["Video"].waitForExistence(timeout: patience))
         let prompt = app.textFields["Prompt"]
         XCTAssertTrue(prompt.waitForExistence(timeout: patience))
@@ -36,7 +36,7 @@ final class MainFlowsTests: XCTestCase {
 
     func testGeneratingInTheStudioRendersAShot() throws {
         try launch(signedIn: true)
-        tab("Studio").tap()
+        tab("Create").tap()
         let prompt = app.textFields["Prompt"]
         XCTAssertTrue(prompt.waitForExistence(timeout: patience))
         prompt.tap()

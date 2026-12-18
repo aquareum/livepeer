@@ -66,7 +66,7 @@ struct MoreView: View {
                 ConsoleSection(title: "This phone") {
                     link("Alerts", to: .alerts, fact: alerts.summary)
                 }
-                Button { openURL(BuildConfig.instanceURL.appending(path: "operator")) } label: {
+                Button { openURL(BuildConfig.instanceURL.appending(path: "console")) } label: {
                     Text("Keys, pricing, billing and settings are on the web console.")
                         .text(.body)
                         .foregroundStyle(palette.mutedForeground)

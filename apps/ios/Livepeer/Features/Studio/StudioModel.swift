@@ -162,7 +162,7 @@ final class StudioModel {
         }
     }
 
-    /// Opens a medium with words to start from, as "Open in the studio" does from a conversation.
+    /// Opens a medium with words to start from, as "Open in Create" does from a conversation.
     func open(_ kind: MediaKind, prompt: String) {
         // Once loaded, a medium the instance doesn't offer keeps the studio on the one it's showing.
         if phase != .loaded || mediums.contains(where: { $0.kind == kind }) { self.kind = kind }

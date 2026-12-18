@@ -112,7 +112,7 @@ import kotlinx.coroutines.launch
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Home("home", "Home", Icons.Rounded.Home),
-    Studio("studio", "Studio", Icons.Rounded.Camera),
+    Studio("studio", "Create", Icons.Rounded.Camera),
     Library("library", "Library", Icons.Rounded.GridView),
     Characters("characters", "Characters", Icons.Rounded.Groups),
 }

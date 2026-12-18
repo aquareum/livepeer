@@ -281,7 +281,7 @@ logged in `docs/design-proposals.md` as it is built.
 
 **What the sidebar becomes.**
 
-- Its destinations become the system tab bar: **Home, Studio, Library, Characters** (the last only when
+- Its destinations become the system tab bar: **Home, Create, Library, Characters** (the last only when
   the instance enables characters). `TabView` on iOS, which takes the system's glass on iOS 26 and later;
   `NavigationBar` on Android.
 - Its recent conversations become a **history** button at the top left of Home, opening the list as a

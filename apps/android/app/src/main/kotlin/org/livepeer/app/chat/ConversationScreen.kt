@@ -240,9 +240,9 @@ private fun AgentTurn(turn: AgentMessage, generations: Map<String, Generation>, 
                 GenerationTile(generation, generation?.request?.aspect?.value ?: aspect, cancel)
                 if (generation?.state == GenerationState.Succeeded) {
                     val open = LocalOpenInStudio.current
-                    Row(Modifier.heightIn(min = 40.dp).pressable(label = "Open in the studio") { open(generation.request.kind, generation.request.prompt) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.heightIn(min = 40.dp).pressable(label = "Open in Create") { open(generation.request.kind, generation.request.prompt) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = palette.mutedForeground, modifier = Modifier.size(16.dp))
-                        BasicText("Open in the studio", style = TypeSize.Caption.style(FontWeight.Medium).copy(color = palette.mutedForeground))
+                        BasicText("Open in Create", style = TypeSize.Caption.style(FontWeight.Medium).copy(color = palette.mutedForeground))
                     }
                 }
             }
@@ -291,7 +291,7 @@ private fun MomentList(moments: List<VideoMoment>) {
     Column(Modifier.clip(shape).border(1.dp, palette.hairline, shape)) {
         moments.forEachIndexed { index, moment ->
             Row(
-                Modifier.fillMaxWidth().pressable(label = "Open the studio to extend this moment") { open(MediaKind.Video, "Extend the moment “${moment.label}”, keeping the same subject and light") }.padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().pressable(label = "Open Create to extend this moment") { open(MediaKind.Video, "Extend the moment “${moment.label}”, keeping the same subject and light") }.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {

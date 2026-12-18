@@ -203,7 +203,7 @@ private fun InputTray(slot: StudioSlot, support: ComposerSupport, chosen: MediaI
         is Load.Loaded -> {
             val items = current.value.filter(slot::takes)
             if (items.isEmpty()) {
-                BasicText("No ${slot.wants}s in your library yet. Upload one, or make one in the studio.", style = TypeSize.Body.style().copy(color = palette.mutedForeground))
+                BasicText("No ${slot.wants}s in your library yet. Upload one, or make one in Create.", style = TypeSize.Body.style().copy(color = palette.mutedForeground))
             } else {
                 Grid(items, columns = 3) { item ->
                     val on = chosen?.id == item.id

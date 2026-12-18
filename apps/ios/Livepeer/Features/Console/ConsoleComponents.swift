@@ -35,7 +35,7 @@ struct ConsoleToolbar: ToolbarContent {
         // An instance with no user app has nowhere to go back to.
         if !instance.consoleOnly {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Back to the app") { session.dismiss() }
+                Button("Back to Studio") { session.dismiss() }
                     .text(.body, weight: .medium)
                     .foregroundStyle(palette.foreground)
                     .dynamicTypeSize(...DynamicTypeSize.xLarge)

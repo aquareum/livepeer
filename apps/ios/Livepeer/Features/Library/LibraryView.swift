@@ -83,7 +83,7 @@ struct LibraryView: View {
                 EmptyState(
                     symbol: "sparkles.rectangle.stack",
                     title: account.workspace.map { "\($0.name)'s library is empty" } ?? "Your library is empty",
-                    message: account.workspace == nil ? "Shots you make on Home or in the studio are saved here." : "Shots anyone here makes on Home or in the studio are saved here, for everyone in the workspace."
+                    message: account.workspace == nil ? "Shots you make on Home or in Create are saved here." : "Shots anyone here makes on Home or in Create are saved here, for everyone in the workspace."
                 )
             }
         case .loaded:
@@ -195,7 +195,7 @@ private struct ItemTray: View {
                 }
             }
 
-            PrimaryButton(label: "Open in the studio") {
+            PrimaryButton(label: "Open in Create") {
                 close()
                 openInStudio(item.kind, LibraryModel.studioPrompt(for: item))
             }

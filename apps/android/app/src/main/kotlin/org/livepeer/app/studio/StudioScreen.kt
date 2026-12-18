@@ -108,11 +108,11 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
     val short = signedIn && state.short(me?.balance?.credits)
     val ready = state.ready && !short
 
-    TabPage("Studio", accountButton) {
+    TabPage("Create", accountButton) {
         when {
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = palette.mutedForeground) }
-            state.failed -> LoadFailure("The studio didn't load. Check your connection and try again.", Modifier.fillMaxSize()) { scope.launch { studio.load() } }
-            state.mediums.isEmpty() -> EmptyState(Icons.Rounded.Movie, "The studio isn't offered here", "This service doesn't offer making video, images or audio in the studio right now. You can still ask for them on Home.")
+            state.failed -> LoadFailure("Create didn't load. Check your connection and try again.", Modifier.fillMaxSize()) { scope.launch { studio.load() } }
+            state.mediums.isEmpty() -> EmptyState(Icons.Rounded.Movie, "Create isn't offered here", "This service doesn't offer making video, images or audio here right now. You can still ask for them on Home.")
             else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Segmented(state.mediums.map { it.kind to it.label }, state.kind, studio::choose)
                 DraftCard(state, studio, support, account)
