@@ -19,7 +19,7 @@ const APP: NavItem[] = [
 const CONNECT: NavItem = { href: "/connect", label: "Connect", icon: Plug, primary: false };
 /** Keys, the catalogue and the rest, as tabs of one page. In the app for customers; elsewhere the admin has it. */
 const API: NavItem = { href: "/developers", label: "API", icon: Terminal, primary: false };
-const ADMIN: NavItem = { href: "/admin", label: "Admin", icon: Wrench, primary: false };
+const ADMIN: NavItem = { href: "/admin", label: "Console", icon: Wrench, primary: false };
 const USAGE: NavItem = { href: "/settings/usage", label: "Usage", icon: BarChart3, primary: true };
 
 /**

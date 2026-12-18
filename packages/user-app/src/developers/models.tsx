@@ -48,7 +48,7 @@ export function ModelsScreen({ entries }: { entries: ModelsEntry[] }) {
         </div>
       </div>
       {shown.length === 0 ? (
-        <EmptyState icon={Blocks} title={entries.length === 0 ? "Nothing discovered yet" : "Nothing matches"} body={entries.length === 0 ? "The engine hasn't reported any models. Check the engine connection in the admin." : "Try part of a name, like “video” or “transcode”."} />
+        <EmptyState icon={Blocks} title={entries.length === 0 ? "Nothing discovered yet" : "Nothing matches"} body={entries.length === 0 ? "The engine hasn't reported any models. Check the engine connection in the console." : "Try part of a name, like “video” or “transcode”."} />
       ) : (
         <div className="space-y-6">
           {byModelGroup(shown, ({ offering }) => offering.app).map(({ group, items }) => (

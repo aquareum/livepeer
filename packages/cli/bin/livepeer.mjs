@@ -36,7 +36,7 @@ Commands
   upgrade           Move the app and its pinned engine to this checkout's release, then restart
   invite-operator   Print a link that makes whoever opens it an owner of the instance, once
   connect-engine    Give the instance its place on the engine: its grant, and the keys it reads and writes with
-  grant-names       Let the admin read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
+  grant-names       Let the console read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
 
 Options
   --preset <full|headless>   Preset to start from (setup; default: full)
@@ -274,7 +274,7 @@ const sells = (config) => modeOf(config) === "merchant";
 async function askSelling() {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    process.stdout.write("You can change this later in the admin, under Settings. Say no if you bill people in your own product.\n");
+    process.stdout.write("You can change this later in the console, under Settings. Say no if you bill people in your own product.\n");
     for (;;) {
       const answer = (await terminal.question("Will you charge people through this instance? (y/N) ")).trim().toLowerCase();
       if (["", "n", "no"].includes(answer)) return false;
@@ -305,12 +305,12 @@ const identityHere = (port) => `http://127.0.0.1:${port}/identity`;
 async function ensureNames(env, say) {
   const granted = await grantNames({ base: identityHere(env.IDENTITY_PORT || 8180), realm: IDENTITY_REALM, clientId: IDENTITY_CLIENT, adminUser: "admin", adminPassword: env.IDENTITY_ADMIN_PASSWORD ?? "" });
   if (granted.ok) {
-    say(granted.changed.length > 0 ? `the admin can now read names and emails from sign-in (added: ${granted.changed.join(", ")})` : "the admin can read names and emails from sign-in");
+    say(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})` : "the console can read names and emails from sign-in");
     return { readable: true, changed: granted.changed };
   }
   say(
     granted.reason === "admin_refused"
-      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the admin's Users page lists ids, it says how to fix it."
+      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the console's Users page lists ids, it says how to fix it."
       : `names and emails: not set up (${granted.detail}). Run: livepeer doctor`,
   );
   return { readable: false, reason: granted.reason };
@@ -408,7 +408,7 @@ async function setup(options) {
   if (issues.length > 0) fail(EXIT.config, `instance config is invalid:\n  ${issues.join("\n  ")}`, json);
   if (configAction !== "kept") writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   say(`instance.config.json ${configAction}`);
-  say(sells(config) ? "selling: on. Customers pay for what they run, at your prices. Change it in the admin, under Settings." : `selling: off. You pay for everything that runs here. ${mockOnly ? "Turn it on in the admin, under Settings" : CANT_SELL}.`);
+  say(sells(config) ? "selling: on. Customers pay for what they run, at your prices. Change it in the console, under Settings." : `selling: off. You pay for everything that runs here. ${mockOnly ? "Turn it on in the console, under Settings" : CANT_SELL}.`);
   say(`sign-up: ${signUpOf(config)}`);
 
   // 2. .env: generate what can be generated, never overwrite a value that is already set.
@@ -471,7 +471,7 @@ async function setup(options) {
   if (merged.changed.includes("SESSION_SECRET")) {
     const link = operatorLink({ secret: parseEnv(merged.text).SESSION_SECRET, origin: publicAddress(config, port) });
     result.owner_invitation = link;
-    say(`first owner: open this link, sign in, and the admin is yours. It works once, for ${LINK_HOURS} hours.\n  ${link.url}\n  For another later: livepeer invite-operator`);
+    say(`first owner: open this link, sign in, and the console is yours. It works once, for ${LINK_HOURS} hours.\n  ${link.url}\n  For another later: livepeer invite-operator`);
   }
   if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
 }
@@ -601,7 +601,7 @@ async function doctor(options) {
     const keycloak = keycloakIssuer(issuer);
     if (ok && keycloak && env.OIDC_CLIENT_SECRET) {
       const readable = await namesReadable({ base: ours ? identityHere(env.IDENTITY_PORT || 8180) : keycloak.base, realm: keycloak.realm, clientId: config.auth.oidc.clientId, clientSecret: env.OIDC_CLIENT_SECRET });
-      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the admin's Users page");
+      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the console's Users page");
     }
   }
 
@@ -652,7 +652,7 @@ async function doctor(options) {
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
     const detail = { set: "a grant is chosen for new accounts", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no grant is chosen, so a new person's builder account has nothing to start from" }[state] ?? "could not be read";
-    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the admin's Funding page, choose a fund under New people and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Funding page, choose a fund under New people and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
   // The developer console, where people make keys: whether it is served and who can reach it. The running app
@@ -661,7 +661,7 @@ async function doctor(options) {
   if (surfaces) {
     const running = answered && SIGN_UP.includes(app.body.sign_up) ? app.body.sign_up : null;
     const signUp = running ?? signUpOf(config);
-    const differs = running && config && running !== signUpOf(config) ? `. The admin's Settings page set this; instance.config.json says ${signUpOf(config)}` : "";
+    const differs = running && config && running !== signUpOf(config) ? `. The console's Settings page set this; instance.config.json says ${signUpOf(config)}` : "";
     add("API pages", true, `${developerConsoleLine(surfaces, signUp)}${differs}`);
     if (!surfaces.app && signUp === "open" && developerConsole({ surfaces })) {
       warn("retired arrangement", "the app is off and sign-up is open, so people sign in only to make keys. A later release will refuse this. Turn the app on (surfaces.app), or set auth.signUp to invite or closed");
@@ -873,9 +873,9 @@ async function grantNamesCommand(options) {
   const password = env.IDENTITY_ADMIN_PASSWORD || env.KC_BOOTSTRAP_ADMIN_PASSWORD;
   if (!password) fail(EXIT.usage, "set IDENTITY_ADMIN_PASSWORD to a Keycloak admin's password, in the environment or in .env", json);
   const granted = await grantNames({ base, realm: named?.realm ?? IDENTITY_REALM, clientId: oidc?.clientId ?? IDENTITY_CLIENT, adminUser: options["admin-user"] ?? "admin", adminPassword: password });
-  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the admin's Users page." : ""}`, json);
+  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the console's Users page." : ""}`, json);
   if (json) process.stdout.write(`${JSON.stringify({ ok: true, changed: granted.changed })}\n`);
-  else process.stdout.write(granted.changed.length > 0 ? `the admin can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the admin can already read names and emails from sign-in\n");
+  else process.stdout.write(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the console can already read names and emails from sign-in\n");
 }
 
 async function upgrade(options) {

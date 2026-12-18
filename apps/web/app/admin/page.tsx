@@ -17,7 +17,7 @@ import { operators } from "@/lib/operators";
 import { previewAvailable } from "@/lib/preview";
 
 // Home is the admin's own page, so the admin's title template, which is for the pages under it, doesn't reach it.
-export const generateMetadata = async (): Promise<Metadata> => ({ title: { absolute: `Home · ${(await instance()).name} Admin` } });
+export const generateMetadata = async (): Promise<Metadata> => ({ title: { absolute: `Home · ${(await instance()).name} Console` } });
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ start?: string | string[] }> }) {
   if (!(await adminViewer()).role) return <TeammateHome />;

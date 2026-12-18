@@ -22,7 +22,7 @@ export function BudgetSettings({ allowance, ask }: {
   const { figure } = useMoney();
   const granted = Number(allowance.granted);
   if (granted <= 0) {
-    return <EmptyState icon={Wallet} title="No budget yet" body={ask.length > 0 ? `Nothing can run until you have one. Ask ${names(ask)}.` : "Nothing can run until you have one. Give yourself one on the Team page in the admin."} />;
+    return <EmptyState icon={Wallet} title="No budget yet" body={ask.length > 0 ? `Nothing can run until you have one. Ask ${names(ask)}.` : "Nothing can run until you have one. Give yourself one on the Team page in the console."} />;
   }
   const share = Math.min(1, Number(allowance.spent) / granted);
   return (
@@ -35,7 +35,7 @@ export function BudgetSettings({ allowance, ask }: {
       <p className="mt-2 font-mono text-[11px] text-subtle-foreground">{usd(allowance.spent)} of {usd(granted)} used</p>
       <p className="mt-5 max-w-[56ch] text-caption text-muted-foreground">
         Each job costs what the network charges for it.{" "}
-        {ask.length > 0 ? `For more, ask ${names(ask)}.` : "You run this instance: add to a budget on the Team page in the admin."}
+        {ask.length > 0 ? `For more, ask ${names(ask)}.` : "You run this instance: add to a budget on the Team page in the console."}
       </p>
     </Card>
   );

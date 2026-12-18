@@ -8,9 +8,9 @@ Status: **built** = exists today, otherwise the slice that builds it.
 
 Which pages an instance serves follows three groups (`surfacePathServed` in `apps/web/lib/surfaces.ts`,
 `docs/developer-only-instance.md` section 4). The app's pages (`/`, `/chat`, `/studio`, `/characters`,
-`/library`) need `surfaces.app`. The developer console (`/developers/*`) needs the API or the MCP server,
+`/library`) need `surfaces.app`. The API pages (`/developers/*`) needs the API or the MCP server,
 with or without the app. The account's pages (`/settings/*`, `/join/[token]`, sign-in) are served while
-either group is. With no app, `/` sends whoever may open the admin to `/admin` and anyone else to `/developers`, and a
+either group is. With no app, `/` sends whoever may open the console to `/admin` and anyone else to `/developers`, and a
 guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 
 | Route | Screen | Ref | Differs from the reference | Slice |
@@ -61,9 +61,9 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 6. **Temporary chat** and **local-only chat storage**: kept as "don't save this chat"; where chats are
    stored is an instance decision and is stated on the Privacy page.
 
-## The admin (`/admin/*`)
+## The console (`/admin/*`)
 
-Called the operator console until 14 December 2026 (design decision 222), and at `/operator` until 15 December
+Called the operator console until 14 December 2026 and the admin until 18 December 2026 (design decisions 222 and 261). It has been at `/admin`, and keeps that address, since 15 December
 2026. An old address is sent to the page that took its place (`movedTo`, `apps/web/lib/admin-paths.ts`). The
 `operator` role, the `operator_*` operations and the package keep their names.
 
