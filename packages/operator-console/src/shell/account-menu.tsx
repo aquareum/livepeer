@@ -107,7 +107,7 @@ export function ConsoleAccountMenu({ account, role, Link, elsewhere, signOutActi
         </p>
 
         {RULE}
-        <Item Link={Link} href="/settings" icon={UserRound}>Your account</Item>
+        <Item Link={Link} href="/console/account" icon={UserRound}>Your account</Item>
         {elsewhere ? <Item Link={Link} href={elsewhere.href} icon={ArrowLeft}>{elsewhere.label}</Item> : null}
 
         {RULE}

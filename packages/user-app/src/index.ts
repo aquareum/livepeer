@@ -28,6 +28,7 @@ export { type SharedKeyRow } from "./developers/shared-keys";
 export { ModelsScreen, type ModelsEntry } from "./developers/models";
 export { CodeBlock } from "./developers/code-block";
 export { offeringLabel } from "./lib/offering";
+export { AccountBaseProvider, type AccountBase } from "./settings/account-base";
 export { SettingsLayout } from "./settings/settings-layout";
 export { ProfileSettings, type ProfileSettingsProps } from "./settings/profile";
 export { DevicesSettings, type DevicesSettingsProps } from "./settings/devices";

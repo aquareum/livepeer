@@ -22,10 +22,19 @@ export const ADMIN_PATHS: Record<AdminPage, string> = {
   playground: "/console/playground",
 };
 
+/**
+ * A person's own account in the admin, opened from the menu under their name. It is nobody's to run, so it isn't one
+ * of the admin's pages: no entry in the sidebar, and no role needed.
+ */
+export const ACCOUNT_PATH = "/console/account";
+
 /** Costs, customer by customer: where they are listed on an instance that sells nothing. */
 export const COSTS_BY_CUSTOMER = `${ADMIN_PATHS.costs}?by=customer`;
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+/** Whether an address is one of a person's own account pages in the admin. */
+export const adminAccountAt = (pathname: string): boolean => under(pathname, ACCOUNT_PATH);
 
 /** The admin page an address belongs to, or null when it is none. */
 export function adminPageAt(pathname: string): AdminPage | null {
@@ -36,6 +45,8 @@ export function adminPageAt(pathname: string): AdminPage | null {
 
 /** Whether someone may open an address in the admin, by what the instance serves and whether they run it. */
 export function mayOpenAdmin(pathname: string, config: InstanceConfig, runsInstance: boolean): boolean {
+  // Whoever has any of the admin has their own account in it.
+  if (adminAccountAt(pathname)) return config.surfaces.console && (runsInstance || adminOpenToAll(config));
   const page = adminPageAt(pathname);
   return config.surfaces.console && page !== null && mayOpenAdminPage(page, config, runsInstance);
 }
@@ -87,6 +98,8 @@ export function movedTo(pathname: string, config: InstanceConfig): string | null
     return DEVELOPER_PAGES[page] ? [DEVELOPER_PAGES[page], ...rest].join("/") : ADMIN_PATHS.api;
   }
   // A person's own usage is the admin's Costs page, which shows them theirs.
-  if (pathname === "/settings/usage" && (config.surfaces.app || api || mcp)) return ADMIN_PATHS.costs;
+  if (pathname === "/settings/usage" || pathname === `${ACCOUNT_PATH}/usage`) return ADMIN_PATHS.costs;
+  // With no app the admin is the only shell there is.
+  if (!app && under(pathname, "/settings")) return pathname.replace("/settings", ACCOUNT_PATH);
   return null;
 }

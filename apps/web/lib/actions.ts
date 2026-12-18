@@ -43,6 +43,7 @@ import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { ACCOUNT_PATH } from "./admin-paths";
 import { api } from "./api";
 import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
@@ -435,6 +436,12 @@ export async function createWorkspaceAction(name: string): Promise<Outcome> {
   redirect("/settings/workspace");
 }
 
+/** The workspace's page is in both shells: Studio's, and the console's. */
+function revalidateWorkspace(): void {
+  revalidatePath("/settings/workspace");
+  revalidatePath(`${ACCOUNT_PATH}/workspace`);
+}
+
 export async function renameWorkspaceAction(name: string): Promise<Outcome<string>> {
   const result = await outcome(async (api) => (await api.renameWorkspace(name)).data.name);
   if (result.ok) revalidatePath("/", "layout");
@@ -443,13 +450,13 @@ export async function renameWorkspaceAction(name: string): Promise<Outcome<strin
 
 export async function inviteMemberAction(input: { email: string; role: Exclude<WorkspaceRole, "owner"> }): Promise<Outcome<WorkspaceInvitation>> {
   const result = await outcome(async (api) => (await api.inviteMember(input)).data);
-  if (result.ok) revalidatePath("/settings/workspace");
+  if (result.ok) revalidateWorkspace();
   return result;
 }
 
 export async function revokeInvitationAction(invitationId: string): Promise<Outcome<boolean>> {
   const result = await outcome(async (api) => (await api.revokeInvitation(invitationId)).data);
-  if (result.ok) revalidatePath("/settings/workspace");
+  if (result.ok) revalidateWorkspace();
   return result;
 }
 
@@ -469,13 +476,13 @@ export async function declineInvitationAction(token: string): Promise<Outcome<bo
 
 export async function setMemberRoleAction(userId: string, role: Exclude<WorkspaceRole, "owner">): Promise<Outcome<WorkspaceRole>> {
   const result = await outcome(async (api) => (await api.setMemberRole(userId, role)).data.role);
-  if (result.ok) revalidatePath("/settings/workspace");
+  if (result.ok) revalidateWorkspace();
   return result;
 }
 
 export async function removeMemberAction(userId: string): Promise<Outcome<boolean>> {
   const result = await outcome(async (api) => (await api.removeMember(userId)).data);
-  if (result.ok) revalidatePath("/settings/workspace");
+  if (result.ok) revalidateWorkspace();
   return result;
 }
 

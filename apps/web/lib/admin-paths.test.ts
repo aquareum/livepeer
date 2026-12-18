@@ -81,6 +81,16 @@ describe("the admin's pages", () => {
     expect(movedTo("/connect/approve", as("owner-app"))).toBeNull();
   });
 
+  it("has a person's own account in the console for whoever has any of it, and nowhere else with no Studio", () => {
+    for (const mode of ["owner", "owner-app", "merchant"] as const) expect(mayOpenAdmin("/console/account/plan", as(mode), false)).toBe(true);
+    expect([true, false].map((runs) => mayOpenAdmin("/console/account", as("merchant-app"), runs))).toEqual([true, false]);
+    for (const mode of ["owner", "merchant"] as const) expect(movedTo("/settings/privacy", as(mode))).toBe("/console/account/privacy");
+    for (const mode of ["owner-app", "merchant-app"] as const) for (const page of ["/settings", "/console/account"]) expect(movedTo(page, as(mode))).toBeNull();
+    // What a person used is Costs where that is theirs, and a page of their account where it is the team's.
+    expect(movedTo("/console/account/usage", as("owner-app"))).toBe("/console/costs");
+    expect(movedTo("/console/account/usage", as("merchant-app"))).toBeNull();
+  });
+
   it("sends the console's addresses before 18 December 2026 to the same page under /console", () => {
     expect(movedTo("/admin", as("owner"))).toBe("/console");
     expect(movedTo("/admin/customers/usr_1", as("merchant-app"))).toBe("/console/customers/usr_1");

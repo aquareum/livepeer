@@ -78,7 +78,8 @@ describe("an instance with no user app, closed to new accounts", () => {
     expect(await open("/")).toBe("/sign-in");
     expect(await open("/console")).toBe("/sign-in?next=%2Fconsole");
     expect(await open("/console/models")).toBe("/sign-in?next=%2Fconsole%2Fmodels");
-    expect(await open("/settings/plan")).toBe("/sign-in?next=%2Fsettings%2Fplan");
+    expect(await open("/settings/plan")).toBe("/console/account/plan");
+    expect(await open("/console/account/plan")).toBe("/sign-in?next=%2Fconsole%2Faccount%2Fplan");
     expect(await open("/sign-in")).toBe("ok");
     expect(await open("/studio/create")).toBe("404");
   });
@@ -92,7 +93,7 @@ describe("an instance with no user app, closed to new accounts", () => {
     expect(await open("/developers/models/livepeer/text-to-video?tab=api", sam)).toBe("/console/models/livepeer/text-to-video?tab=api");
     expect(await open("/operator/grants", sam)).toBe("/console/funding");
     expect(await open("/admin/funding?x=1", sam)).toBe("/console/funding?x=1");
-    expect(await open("/settings/plan", sam)).toBe("ok");
+    for (const page of ["/console/account", "/console/account/plan"]) expect(await open(page, sam)).toBe("ok");
     // Its owner pays, so nothing about selling is there, even to them.
     for (const page of ["/console/pricing", "/console/billing", "/console/workspaces"]) expect(await open(page, sam)).toBe("404");
     expect(await open("/studio/library", sam)).toBe("404");
@@ -101,7 +102,7 @@ describe("an instance with no user app, closed to new accounts", () => {
   it("gives someone with no role the pages about themselves and no others, and turns a stranger away", async () => {
     const adam = await signIn(ADAM);
     expect(await open("/", adam)).toBe("/console");
-    for (const page of ["/console", "/console/api", "/console/playground", "/console/models", "/console/costs", "/console/jobs"]) expect(await open(page, adam)).toBe("ok");
+    for (const page of ["/console", "/console/account", "/console/account/privacy", "/console/api", "/console/playground", "/console/models", "/console/costs", "/console/jobs"]) expect(await open(page, adam)).toBe("ok");
     for (const page of ["/console/customers", "/console/settings", "/console/team", "/console/funding", "/console/system", "/console/compute", "/console/pricing"]) expect(await open(page, adam)).toBe("404");
     expect(await signIn(OLA)).toBeNull();
   });
@@ -140,11 +141,11 @@ describe("an instance with no user app, open to anyone", () => {
 });
 
 describe("the same pages on other instances", () => {
-  it("has no developer console and no account pages with no app, no API and no MCP server", async () => {
+  it("has no developer console, and an account only in the console, with no app, no API and no MCP server", async () => {
     configure("closed", { api: false, mcp: false });
     expect(await open("/")).toBe("/console");
     expect(await open("/developers")).toBe("404");
-    expect(await open("/settings")).toBe("404");
+    expect(await open("/settings")).toBe("/console/account");
     const sam = await signIn(OPERATOR);
     expect(await open("/", sam)).toBe("/console");
     expect(await open("/developers", sam)).toBe("404");
@@ -165,7 +166,11 @@ describe("the same pages on other instances", () => {
     }
     const adam = await signIn(ADAM);
     expect(await open("/", adam)).toBe("/studio");
-    expect(await open("/console", adam)).toBe("404");
+    for (const page of ["/console", "/console/account"]) expect(await open(page, adam)).toBe("404");
+    expect(await open("/settings", adam)).toBe("ok");
+    // Whoever runs it has their account in both, and neither sends them to the other.
+    const sam = await signIn(OPERATOR);
+    for (const page of ["/settings/plan", "/console/account/plan"]) expect(await open(page, sam)).toBe("ok");
   });
 });
 

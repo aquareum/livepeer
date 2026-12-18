@@ -123,7 +123,8 @@ anyone, who could already sign in there and be given an account. None runs on th
 | `/studio/*` | Served | Served | 404 | 404 |
 | `/developers`, `/developers/keys`, `/developers/models/*` | Served | 404 | Served | 404 |
 | `/developers/playground`, `/developers/examples` | Served with the API on | 404 | Served with the API on | 404 |
-| `/settings/*`, `/join/[token]` | Served | Served | Served | 404 |
+| `/settings/*` | Served | Served | To `/console/account/*` | To `/console/account/*` |
+| `/join/[token]` | Served | Served | Served | 404 |
 | `/sign-in`, `/auth/*` | Served | Served | Served | Served with the console on |
 | `/operator/*`, `/join/operator/*`, `/setup` | Follow `console`, as today | | | |
 | `/api/v1/*`, `/api/mcp` | Follow `api`, `mcp` and the phones, as today | | | |

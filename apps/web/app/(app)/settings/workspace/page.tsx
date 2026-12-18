@@ -1,5 +1,6 @@
 import { DataSourceBadge, SettingsLayout, WorkspaceSettings } from "@livepeer/user-app";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import {
@@ -11,6 +12,7 @@ import {
   setMemberRoleAction,
   transferOwnershipAction,
 } from "@/lib/actions";
+import { ACCOUNT_PATH, adminAccountAt } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
 import { isDev } from "@/lib/env";
 
@@ -19,7 +21,7 @@ export const metadata: Metadata = { title: "Workspace" };
 export default async function WorkspacePage() {
   const workspace = await (await api()).getWorkspace();
   // A personal account has no workspace page.
-  if (!workspace.data) redirect("/settings");
+  if (!workspace.data) redirect(adminAccountAt((await headers()).get("x-pathname") ?? "") ? ACCOUNT_PATH : "/settings");
   return (
     <SettingsLayout current="/settings/workspace">
       <WorkspaceSettings
