@@ -122,7 +122,7 @@ export async function completeUploadAction(id: string): Promise<{ item: MediaIte
   try {
     const item = (await (await client()).completeUpload(id)).data;
     if (!item) return { refused: "That upload took too long. Choose the file again." };
-    revalidatePath("/library");
+    revalidatePath("/studio/library");
     return { item };
   } catch (cause) {
     if (cause instanceof UploadRefused) return { refused: cause.message };
@@ -179,7 +179,7 @@ export async function deleteMediaAction(id: string): Promise<boolean> {
 export async function createCharacterAction(input: CharacterInput): Promise<{ character: Character } | { refused: string }> {
   try {
     const { data } = await (await client()).createCharacter(input);
-    revalidatePath("/characters");
+    revalidatePath("/studio/characters");
     return { character: data };
   } catch (cause) {
     if (cause instanceof CharacterRefused) return { refused: cause.message };
@@ -192,8 +192,8 @@ export async function updateCharacterAction(slug: string, change: Partial<Charac
   try {
     const { data } = await (await client()).updateCharacter(slug, change);
     if (!data) throw new Error("Character not found");
-    revalidatePath("/characters");
-    revalidatePath(`/characters/${slug}`);
+    revalidatePath("/studio/characters");
+    revalidatePath(`/studio/characters/${slug}`);
     return { character: data };
   } catch (cause) {
     if (cause instanceof CharacterRefused) return { refused: cause.message };
@@ -204,7 +204,7 @@ export async function updateCharacterAction(slug: string, change: Partial<Charac
 /** Deletes one of the signed-in person's own characters (`delete_character`). */
 export async function deleteCharacterAction(slug: string): Promise<void> {
   if (!(await (await client()).deleteCharacter(slug)).data) throw new Error("Character not found");
-  revalidatePath("/characters");
+  revalidatePath("/studio/characters");
 }
 
 /** A shared character someone else made: what can be reported or blocked. */
@@ -226,7 +226,7 @@ export async function reportCharacterAction(slug: string, reason: ReportReason, 
 export async function blockCharacterAction(slug: string): Promise<CharacterBlock> {
   const { userId, character } = await sharedCharacter(slug);
   const blocked = await moderation().block(userId, character);
-  revalidatePath("/characters");
+  revalidatePath("/studio/characters");
   return blocked;
 }
 

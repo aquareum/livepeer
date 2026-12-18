@@ -47,7 +47,7 @@ export function Home({ signedIn, characters, deviceAccount, memory, ...props }: 
         // Which memories went with the first reply is noted on this device, the only place it is kept.
         const reply = conversation.messages.findLast((message) => message.role === "agent");
         if (deviceAccount && reply) await browserMemories.markSent(deviceAccount, conversation.id, reply.id, memories).catch(() => undefined);
-        router.push(`/chat/${conversation.id}`);
+        router.push(`/studio/chat/${conversation.id}`);
       }}
     />
   );

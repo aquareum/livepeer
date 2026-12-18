@@ -63,11 +63,12 @@ describe("the admin's pages", () => {
     expect(movedTo("/developers/playground", as("merchant-app"))).toBeNull();
   });
 
-  it("sends Create's old address to the same page, where the instance has Studio", () => {
-    expect(movedTo("/studio", as("owner-app"))).toBe("/create");
-    expect(movedTo("/studio/image", as("merchant-app"))).toBe("/create/image");
-    expect(movedTo("/studios", as("owner-app"))).toBeNull();
-    expect(movedTo("/studio", as("owner"))).toBeNull();
+  it("sends Studio's old addresses to the same pages under /studio, where the instance has it", () => {
+    for (const page of ["/chat/cnv_1", "/characters", "/characters/mira/edit", "/library"]) expect(movedTo(page, as("owner-app"))).toBe(`/studio${page}`);
+    for (const medium of ["video", "image", "audio", "live"]) expect(movedTo(`/studio/${medium}`, as("merchant-app"))).toBe(`/studio/create/${medium}`);
+    // Where they are now is where they stay, and a page that only looks like one is left alone.
+    for (const page of ["/studio", "/studio/create/image", "/studio/library", "/studio/characters/live", "/library-of-things", "/studios"]) expect(movedTo(page, as("owner-app"))).toBeNull();
+    for (const page of ["/library", "/studio/image"]) expect(movedTo(page, as("owner"))).toBeNull();
   });
 
   it("sends the console's addresses before 18 December 2026 to the same page under /console", () => {

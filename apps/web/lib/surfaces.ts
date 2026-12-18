@@ -38,8 +38,8 @@ export function developerConsole(surfaces: Pick<Surfaces, "api" | "mcp">): boole
 }
 
 /**
- * Whether the instance serves a path, by the surfaces it has on. Pages fall into three groups. The app's
- * (Home, chat, Create, characters, the library) need the user app. The developer console's need the
+ * Whether the instance serves a path, by the surfaces it has on. Pages fall into three groups. Studio's,
+ * under /studio, need the user app. The developer console's need the
  * API or the MCP server. The account's (Settings, a workspace's invitation, sign-in) are served while
  * either group is. The console and the API keep their own prefixes.
  */
@@ -74,7 +74,7 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
  */
 export function homePath(config: Pick<InstanceConfig, "surfaces" | "auth" | "payments">, role: "operator" | "user" | null = null): string {
   const { surfaces } = config;
-  if (surfaces.app) return "/";
+  if (surfaces.app) return "/studio";
   if (surfaces.console && (role === "operator" || adminOpenToAll(config) || !developerConsole(surfaces))) return "/console";
   return developerConsole(surfaces) ? "/developers" : "/";
 }
@@ -93,7 +93,7 @@ export function guestsMayLook(surfaces: Pick<Surfaces, "app">, signUp: "open" | 
  * developer pages. Null when there is nothing left for them, which is when leaving also signs them out.
  */
 export function afterLeavingTeam(config: Pick<InstanceConfig, "surfaces" | "auth" | "payments">): string | null {
-  if (config.surfaces.app) return "/";
+  if (config.surfaces.app) return "/studio";
   if (adminOpenToAll(config)) return "/console";
   return developerConsole(config.surfaces) ? "/developers" : null;
 }

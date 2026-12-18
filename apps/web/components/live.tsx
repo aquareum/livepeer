@@ -18,7 +18,7 @@ export function Live({ offerings, looks, destinations, characters }: { offerings
   const router = useRouter();
   return (
     <LiveScreen
-      header={<StudioHeader current="live" characters={characters} onChange={(tab) => router.push(`/create/${tab}`)} />}
+      header={<StudioHeader current="live" characters={characters} onChange={(tab) => router.push(`/studio/create/${tab}`)} />}
       offerings={offerings}
       initialLooks={looks}
       initialDestinations={destinations}

@@ -1,4 +1,5 @@
 import { adminOpenToAll, mayOpenAdminPage, type AdminPage, type InstanceConfig } from "@livepeer/config";
+import { MEDIUM_ORDER } from "@livepeer/user-app/studio-mediums";
 
 /** Where each admin page is. */
 export const ADMIN_PATHS: Record<AdminPage, string> = {
@@ -54,11 +55,18 @@ const DEVELOPER_PAGES: Readonly<Record<string, string>> = { models: ADMIN_PATHS.
 /** Developer pages that are now part of the first one, which has the keys and how to use one. */
 const MERGED: ReadonlyArray<string> = ["/developers/keys", "/developers/examples"];
 
+/** Create's pages, which were straight under /studio. */
+const CREATE_PAGES: ReadonlyArray<string> = [...MEDIUM_ORDER, "live"];
+
 /** Where a page that has moved is now, or null for one that hasn't. Any search after it is the caller's to keep. */
 export function movedTo(pathname: string, config: InstanceConfig): string | null {
   const { api, app, mcp } = config.surfaces;
-  // Create was called Studio, and was at /studio, until 18 December 2026.
-  if (under(pathname, "/studio")) return app ? pathname.replace("/studio", "/create") : null;
+  if (app) {
+    // Studio's pages were at the top until 18 December 2026, and Create was the part at /studio.
+    if (["/chat", "/characters", "/library"].some((prefix) => under(pathname, prefix))) return `/studio${pathname}`;
+    const [, first, medium = ""] = pathname.split("/");
+    if (first === "studio" && CREATE_PAGES.includes(medium)) return pathname.replace("/studio", "/studio/create");
+  }
   // With nothing to call there is no API page, and the engine's keys are on System.
   if (pathname === "/admin/keys" && config.surfaces.console) return api || mcp ? ADMIN_PATHS.api : ADMIN_PATHS.system;
   // The console was at /operator until 15 December 2026, and at /admin until 18 December 2026.

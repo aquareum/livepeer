@@ -22,9 +22,10 @@ describe("the app's sidebar", () => {
 describe("which item a page belongs to", () => {
   it("is the section the page is under", () => {
     expect(isActive("/developers/keys", "/developers")).toBe(true);
-    expect(isActive("/chat/cnv_1", "/")).toBe(true);
-    expect(isActive("/create/video", "/create")).toBe(true);
-    expect(isActive("/create", "/")).toBe(false);
+    expect(isActive("/studio", "/studio")).toBe(true);
+    expect(isActive("/studio/chat/cnv_1", "/studio")).toBe(true);
+    expect(isActive("/studio/create/video", "/studio/create")).toBe(true);
+    expect(isActive("/studio/create", "/studio")).toBe(false);
     expect(isActive("/settings/plan", "/settings/usage")).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { adminOpenToAll, modeOf } from "@livepeer/config";
+import { adminOpenToAll, hasOwnBrand, modeOf } from "@livepeer/config";
 import { CreditsProvider, SIDEBAR_COOKIE, sidebarOpenFrom } from "@livepeer/user-app";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -51,6 +51,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         connect={surfaces.mcp}
         developers={developerConsole(surfaces)}
         admin={adminOpenToAll(config)}
+        studioBadge={surfaces.app && !hasOwnBrand(config)}
         money={moneyShown(config)}
         sidebarOpen={sidebarOpenFrom((await cookies()).get(SIDEBAR_COOKIE)?.value)}
       >

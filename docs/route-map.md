@@ -6,32 +6,33 @@ Status: **built** = exists today, otherwise the slice that builds it.
 
 ## Studio, the user app
 
-The app is called Studio where we write about it, and by the instance's own name to the people who use it. Its
-section for making things by hand was called Studio until 18 December 2026 and is now Create. Anything under
-`/studio` is sent to the same page under `/create` (`movedTo`, design decision 262).
+The app is called Studio and is under `/studio`. Its badge beside the logo shows until the instance has a name or
+logo of its own (`hasOwnBrand`). Until 18 December 2026 its pages were at the top, and `/studio` was the section for
+making things by hand, which is now Create. Old addresses are sent to the same pages (`movedTo`, design decisions
+262 and 264). `/` is the front door and holds no page: it sends whoever comes to `/studio`.
 
 Which pages an instance serves follows three groups (`surfacePathServed` in `apps/web/lib/surfaces.ts`,
-`docs/developer-only-instance.md` section 4). The app's pages (`/`, `/chat`, `/create`, `/characters`,
-`/library`) need `surfaces.app`. The API pages (`/developers/*`) need the API or the MCP server,
+`docs/developer-only-instance.md` section 4). Studio's pages (`/studio/*`) need
+`surfaces.app`. The API pages (`/developers/*`) need the API or the MCP server,
 with or without the app. The account's pages (`/settings/*`, `/join/[token]`, sign-in) are served while
 either group is. With no app, `/` sends whoever may open the console to `/console` and anyone else to `/developers`, and a
 guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 
 | Route | Screen | Ref | Differs from the reference | Slice |
 |-------|--------|-----|----------------------------|-------|
-| `/` | Home: composer and starting points | `/chat/agent` home | Video-first copy. A starting point sends its name and opens the conversation, where the agent asks for the rest (decision 105). `?with=<slug>` arrives from a character's page with that character cast in the composer. | built |
-| `/chat/[id]` | Conversation with the agent (built; video understanding in e) | `/chat/agent/:id` | Larger requests show a plan (script, storyboard, shots, audio, assembly) with each tool call as a step. Attach or link a video to summarise, find moments, ask questions. Any output opens in Create. One chat, not agentic + classic. | b, e |
+| `/studio` | Home: composer and starting points | `/chat/agent` home | Video-first copy. A starting point sends its name and opens the conversation, where the agent asks for the rest (decision 105). `?with=<slug>` arrives from a character's page with that character cast in the composer. | built |
+| `/studio/chat/[id]` | Conversation with the agent (built; video understanding in e) | `/chat/agent/:id` | Larger requests show a plan (script, storyboard, shots, audio, assembly) with each tool call as a step. Attach or link a video to summarise, find moments, ask questions. Any output opens in Create. One chat, not agentic + classic. | b, e |
 | (modal) | Search conversations and library | Search modal | Also searches library media by content. | b, e |
-| `/create` → `/create/video` | Create, video composer (Frames / References / Edit) | `/studio/video` | Leads the media order. Capability picker lists discovered apps, not branded models. | built → c |
-| `/create/image` | Image composer: Create and Edit modes | `/studio/image`, `/studio/edit` | Editing is a mode of the image composer, not a separate tab: the same card reshapes. Mask, doodle and crop tools are not in v1. | built |
-| `/create/audio` | Music and Voice modes | `/studio/audio` | Voice changer and sound effect are added when a matching capability is discovered. | built |
-| `/create/live` | Live broadcast studio | — (ours) | Camera or screen source, live restyle steered by a prompt, saved looks, preview beside output, stream health, destinations, record to library. Mocked; says live sessions aren't connected. | e |
-| `/characters` | My characters + public characters | `/character-chat` | Shown only when the instance enables characters. | d |
-| `/characters/browse` | Public list: search, sort, filters | `/character-chat/public` | Mature filter follows instance + user settings. | d |
-| `/characters/[slug]` | Character detail, start chat | `/c/:slug` | Adds **Call** (voice or video), mocked. | d, e |
-| `/characters/new`, `/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
-| `/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
-| `/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in Create / chat). | d, e |
+| `/studio/create` → `/studio/create/video` | Create, video composer (Frames / References / Edit) | `/studio/video` | Leads the media order. Capability picker lists discovered apps, not branded models. | built → c |
+| `/studio/create/image` | Image composer: Create and Edit modes | `/studio/image`, `/studio/edit` | Editing is a mode of the image composer, not a separate tab: the same card reshapes. Mask, doodle and crop tools are not in v1. | built |
+| `/studio/create/audio` | Music and Voice modes | `/studio/audio` | Voice changer and sound effect are added when a matching capability is discovered. | built |
+| `/studio/create/live` | Live broadcast studio | — (ours) | Camera or screen source, live restyle steered by a prompt, saved looks, preview beside output, stream health, destinations, record to library. Mocked; says live sessions aren't connected. | e |
+| `/studio/characters` | My characters + public characters | `/character-chat` | Shown only when the instance enables characters. | d |
+| `/studio/characters/browse` | Public list: search, sort, filters | `/character-chat/public` | Mature filter follows instance + user settings. | d |
+| `/studio/characters/[slug]` | Character detail, start chat | `/c/:slug` | Adds **Call** (voice or video), mocked. | d, e |
+| `/studio/characters/new`, `/studio/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
+| `/studio/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
+| `/studio/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in Create / chat). | d, e |
 | `/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
 | `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent sends the browser. Signs the person in first. | built |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |

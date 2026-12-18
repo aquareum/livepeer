@@ -21,11 +21,11 @@ const OPEN = [
  * for an account (chats, settings, keys, creating or calling a character) still need one.
  */
 const LOOK_AROUND = [
-  /^\/$/,
-  /^\/create(\/[^/]+)?$/,
-  /^\/characters$/,
-  /^\/characters\/(?!new$)[^/]+$/,
-  /^\/library$/,
+  /^\/studio$/,
+  /^\/studio\/create(\/[^/]+)?$/,
+  /^\/studio\/characters$/,
+  /^\/studio\/characters\/(?!new$)[^/]+$/,
+  /^\/studio\/library$/,
   /^\/connect$/,
   /^\/developers$/,
   /^\/developers\/(models|playground)(\/.*)?$/,

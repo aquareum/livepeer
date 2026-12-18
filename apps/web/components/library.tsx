@@ -14,7 +14,7 @@ export function Library({ items, actions }: { items: MediaItem[]; actions: Offer
       mediaActions={actions}
       search={searchMediaAction}
       remove={deleteMediaAction}
-      onOpenInStudio={(item) => router.push(`/create/${item.kind}?prompt=${encodeURIComponent(item.prompt ?? item.description)}`)}
+      onOpenInStudio={(item) => router.push(`/studio/create/${item.kind}?prompt=${encodeURIComponent(item.prompt ?? item.description)}`)}
       onUseInChat={async (item) => {
         const conversation = await createConversationAction({
           text: `Summarise “${item.title}” from my library and list the key moments with timestamps.`,
@@ -22,7 +22,7 @@ export function Library({ items, actions }: { items: MediaItem[]; actions: Offer
           aspect: item.aspect,
           duration_seconds: item.duration_seconds ?? 5,
         });
-        router.push(`/chat/${conversation.id}`);
+        router.push(`/studio/chat/${conversation.id}`);
       }}
       onRunAction={(_item, app) => router.push(`/developers/playground?model=${app}`)}
     />

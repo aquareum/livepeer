@@ -80,7 +80,7 @@ describe("an instance with no user app, closed to new accounts", () => {
     expect(await open("/console/models")).toBe("/sign-in?next=%2Fconsole%2Fmodels");
     expect(await open("/settings/plan")).toBe("/sign-in?next=%2Fsettings%2Fplan");
     expect(await open("/sign-in")).toBe("ok");
-    expect(await open("/create")).toBe("404");
+    expect(await open("/studio/create")).toBe("404");
   });
 
   it("lands whoever runs it on the admin, and opens the API view there from its old address", async () => {
@@ -95,7 +95,7 @@ describe("an instance with no user app, closed to new accounts", () => {
     expect(await open("/settings/plan", sam)).toBe("ok");
     // Its owner pays, so nothing about selling is there, even to them.
     for (const page of ["/console/pricing", "/console/billing", "/console/workspaces"]) expect(await open(page, sam)).toBe("404");
-    expect(await open("/library", sam)).toBe("404");
+    expect(await open("/studio/library", sam)).toBe("404");
   });
 
   it("gives someone with no role the pages about themselves and no others, and turns a stranger away", async () => {
@@ -126,7 +126,7 @@ describe("an instance with no user app, open to anyone", () => {
     expect(await open("/developers/playground", ola)).toBe("ok");
     expect(await open("/settings/usage", ola)).toBe("ok");
     expect(await open("/settings/plan", ola)).toBe("ok");
-    for (const page of ["/create", "/library", "/characters", "/chat/cnv_1", "/console"]) expect(await open(page, ola)).toBe("404");
+    for (const page of ["/studio/create", "/studio/library", "/studio/characters", "/studio/chat/cnv_1", "/console"]) expect(await open(page, ola)).toBe("404");
   });
 
   it("serves the developer console with no console to run the instance from, and only what its surfaces cover", async () => {
@@ -153,16 +153,18 @@ describe("the same pages on other instances", () => {
   it("answers as it always has with the user app, whatever sign-up says", async () => {
     for (const mode of ["open", "closed"] as const) {
       configure(mode, { app: true });
-      expect(await open("/")).toBe("ok");
-      expect(await open("/create")).toBe("ok");
-      expect(await open("/studio/video?prompt=a%20red%20kite")).toBe("/create/video?prompt=a%20red%20kite");
+      expect(await open("/")).toBe("/studio");
+      expect(await open("/?with=mira")).toBe("/studio?with=mira");
+      for (const page of ["/studio", "/studio/create", "/studio/characters/mira"]) expect(await open(page)).toBe("ok");
+      expect(await open("/studio/video?prompt=a%20red%20kite")).toBe("/studio/create/video?prompt=a%20red%20kite");
+      expect(await open("/characters/mira")).toBe("/studio/characters/mira");
       expect(await open("/developers")).toBe("ok");
       expect(await open("/developers/playground")).toBe("ok");
       expect(await open("/developers/keys")).toBe("/developers");
       expect(await open("/settings")).toBe("/sign-in?next=%2Fsettings");
     }
     const adam = await signIn(ADAM);
-    expect(await open("/", adam)).toBe("ok");
+    expect(await open("/", adam)).toBe("/studio");
     expect(await open("/console", adam)).toBe("404");
   });
 });
@@ -186,7 +188,7 @@ describe("staying signed in", () => {
     // The cookie that opens nothing goes, so the next visit is a guest's and isn't told again.
     expect(response.cookies.get("aq_session")?.value).toBe("");
     // A page a guest may look around is simply shown.
-    expect(await open("/create", adam)).toBe("ok");
+    expect(await open("/studio/create", adam)).toBe("ok");
     vi.useRealTimers();
   });
 

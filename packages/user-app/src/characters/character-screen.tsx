@@ -39,7 +39,7 @@ export function CharacterScreen({ character, onStartChat, callHref, videoHref, m
 
   return (
     <div className="mx-auto w-full max-w-[880px] px-4 pb-16 pt-6 md:px-8">
-      <Link href="/characters" className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full pr-3 text-body text-muted-foreground transition-colors hover:text-foreground">
+      <Link href="/studio/characters" className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full pr-3 text-body text-muted-foreground transition-colors hover:text-foreground">
         <ArrowLeft className="size-4" />Characters
       </Link>
       <div className="flex flex-col gap-6 md:flex-row">

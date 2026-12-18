@@ -68,7 +68,7 @@ function Line({ memory, open, busy, onToggle, onSave, onDelete }: { memory: Kept
       <Editor initial={memory.text} saveLabel="Save" busy={busy} onSave={onSave} onCancel={onToggle}>
         {memory.conversation_id ? (
           <Button asChild size="sm" variant="ghost">
-            <Link href={`/chat/${memory.conversation_id}`}>Open the conversation</Link>
+            <Link href={`/studio/chat/${memory.conversation_id}`}>Open the conversation</Link>
           </Button>
         ) : null}
         <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={onDelete}>Delete</Button>

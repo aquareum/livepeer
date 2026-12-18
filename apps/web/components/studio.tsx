@@ -14,7 +14,7 @@ export function Studio({ medium, offerings, withdrawn, models, initialPrompt, si
       key={medium}
       {...(signedIn ? { inputs: { loadLibrary: listMediaAction, upload: uploadFile } } : { signInHref: `/sign-in?next=/create/${medium}` })}
       medium={medium}
-      onTabChange={(next) => router.push(`/create/${next}`)}
+      onTabChange={(next) => router.push(`/studio/create/${next}`)}
       offerings={offerings}
       withdrawn={withdrawn}
       models={models}

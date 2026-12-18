@@ -28,7 +28,7 @@ export function StudioHeader({ current, onChange, hidden = [], characters = fals
       <span className="sm:hidden" />
       <Segmented label="Media type" options={TABS.filter((tab) => !hidden.includes(tab.value))} value={current} onValueChange={onChange} />
       {characters ? (
-        <Link href="/characters/new" className="hidden items-center gap-1.5 justify-self-end rounded-full text-caption text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring lg:inline-flex">
+        <Link href="/studio/characters/new" className="hidden items-center gap-1.5 justify-self-end rounded-full text-caption text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring lg:inline-flex">
           <Plus className="size-3.5" aria-hidden />
           New character
         </Link>

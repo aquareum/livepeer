@@ -32,7 +32,7 @@ export default async function StudioPage({
   if (studioModes(medium, withdrawn).length === 0) {
     const next = MEDIUM_ORDER.find((entry) => studioModes(entry, withdrawn).length > 0);
     if (!next) notFound();
-    redirect(`/create/${next}${prompt ? `?prompt=${encodeURIComponent(prompt)}` : ""}`);
+    redirect(`/studio/create/${next}${prompt ? `?prompt=${encodeURIComponent(prompt)}` : ""}`);
   }
   const models = await appModels(offered);
   return (
