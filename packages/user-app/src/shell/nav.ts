@@ -16,7 +16,7 @@ const APP: NavItem[] = [
 ];
 
 /** Putting the instance in an agent. Where the MCP server is on, whoever pays. */
-const CONNECT: NavItem = { href: "/connect", label: "Connect", icon: Plug, primary: false };
+const CONNECT: NavItem = { href: "/studio/connect", label: "Connect", icon: Plug, primary: false };
 /** Keys, the catalogue and the rest, as tabs of one page. In the app for customers; elsewhere the admin has it. */
 const API: NavItem = { href: "/developers", label: "API", icon: Terminal, primary: false };
 const USAGE: NavItem = { href: "/settings/usage", label: "Usage", icon: BarChart3, primary: true };

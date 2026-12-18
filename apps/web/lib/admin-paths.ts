@@ -75,8 +75,11 @@ export function movedTo(pathname: string, config: InstanceConfig): string | null
     const [, , page = "", ...rest] = pathname.split("/");
     return page ? ["/console", old === "/operator" ? RENAMED[page] ?? page : page, ...rest].join("/") : ADMIN_PATHS.home;
   }
-  // Connecting an agent is in the app for whoever has one, and in the admin for a team that doesn't.
-  if (pathname === "/connect" && mcp && !config.surfaces.app && apiViewInAdminOnly(config)) return ADMIN_PATHS.connect;
+  // Connecting an agent is in Studio for whoever has it, and in the admin for a team that doesn't.
+  if (mcp && (pathname === "/connect" || pathname === "/studio/connect")) {
+    if (!app && apiViewInAdminOnly(config)) return ADMIN_PATHS.connect;
+    if (pathname === "/connect") return "/studio/connect";
+  }
   if (!apiViewInAdminOnly(config)) return MERGED.includes(pathname) && (api || mcp) ? "/developers" : null;
   if (under(pathname, "/developers")) {
     if (!api && !mcp) return null;

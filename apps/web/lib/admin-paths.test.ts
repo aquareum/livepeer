@@ -71,6 +71,16 @@ describe("the admin's pages", () => {
     for (const page of ["/library", "/studio/image"]) expect(movedTo(page, as("owner"))).toBeNull();
   });
 
+  it("keeps Connect in Studio, or in the console where there is no Studio", () => {
+    for (const mode of ["owner-app", "merchant-app"] as const) {
+      expect(movedTo("/connect", as(mode))).toBe("/studio/connect");
+      expect(movedTo("/studio/connect", as(mode))).toBeNull();
+    }
+    for (const mode of ["owner", "merchant"] as const) for (const page of ["/connect", "/studio/connect"]) expect(movedTo(page, as(mode))).toBe("/console/connect");
+    // Where an agent sends the browser is a different page, and agents were told where it is.
+    expect(movedTo("/connect/approve", as("owner-app"))).toBeNull();
+  });
+
   it("sends the console's addresses before 18 December 2026 to the same page under /console", () => {
     expect(movedTo("/admin", as("owner"))).toBe("/console");
     expect(movedTo("/admin/customers/usr_1", as("merchant-app"))).toBe("/console/customers/usr_1");

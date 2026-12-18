@@ -26,7 +26,7 @@ const LOOK_AROUND = [
   /^\/studio\/characters$/,
   /^\/studio\/characters\/(?!new$)[^/]+$/,
   /^\/studio\/library$/,
-  /^\/connect$/,
+  /^\/studio\/connect$/,
   /^\/developers$/,
   /^\/developers\/(models|playground)(\/.*)?$/,
 ];

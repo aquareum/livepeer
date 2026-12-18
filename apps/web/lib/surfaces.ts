@@ -39,7 +39,7 @@ export function developerConsole(surfaces: Pick<Surfaces, "api" | "mcp">): boole
 
 /**
  * Whether the instance serves a path, by the surfaces it has on. Pages fall into three groups. Studio's,
- * under /studio, need the user app. The developer console's need the
+ * under /studio, need the user app, but for Connect, which needs the MCP server. The developer console's need the
  * API or the MCP server. The account's (Settings, a workspace's invitation, sign-in) are served while
  * either group is. The console and the API keep their own prefixes.
  */
@@ -61,7 +61,8 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   // Where the first owner claims an instance nobody runs yet.
   if (pathname === SETUP_PATH) return surfaces.console;
   if (under(pathname, "/developers")) return developerPathServed(pathname, surfaces);
-  if (pathname === "/connect") return surfaces.mcp;
+  // Connect is for the MCP server, so it is here even for an API-only instance from before there were modes.
+  if (pathname === "/studio/connect") return surfaces.mcp;
   // The account's own pages, and a workspace's invitation, which is answered from them.
   if (under(pathname, "/settings") || under(pathname, "/join")) return people;
   return surfaces.app;
