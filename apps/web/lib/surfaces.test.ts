@@ -35,6 +35,7 @@ describe("surfaces", () => {
     ["/studio/characters", [true, true, false, false]],
     ["/studio/characters/mira", [true, true, false, false]],
     ["/studio/library", [true, true, false, false]],
+    ["/studio/settings/plan", [true, true, false, false]],
     ["/studio/connect", [true, false, true, false]],
     ["/connect/approve", [true, false, true, false]],
     ["/.well-known/oauth-protected-resource/api/mcp", [true, false, true, false]],

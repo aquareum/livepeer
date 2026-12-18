@@ -43,7 +43,7 @@ import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { ACCOUNT_PATH } from "./admin-paths";
+import { ACCOUNT_PATH, settingsPath } from "./admin-paths";
 import { api } from "./api";
 import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
@@ -433,13 +433,12 @@ export async function createWorkspaceAction(name: string): Promise<Outcome> {
   const created = await outcome(async (api) => (await api.createWorkspace(name)).data);
   if (!created.ok) return created;
   await enter(created.data.id);
-  redirect("/settings/workspace");
+  redirect(`${settingsPath(await instance())}/workspace`);
 }
 
-/** The workspace's page is in both shells: Studio's, and the console's. */
+/** The workspace's page is in every shell that has a person's account. */
 function revalidateWorkspace(): void {
-  revalidatePath("/settings/workspace");
-  revalidatePath(`${ACCOUNT_PATH}/workspace`);
+  for (const account of ["/studio/settings", ACCOUNT_PATH, "/settings"]) revalidatePath(`${account}/workspace`);
 }
 
 export async function renameWorkspaceAction(name: string): Promise<Outcome<string>> {
@@ -465,7 +464,7 @@ export async function acceptInvitationAction(token: string): Promise<Outcome> {
   const joined = await outcome(async (api) => (await api.acceptInvitation(token)).data);
   if (!joined.ok) return joined;
   await enter(joined.data.id);
-  redirect("/settings/workspace");
+  redirect(`${settingsPath(await instance())}/workspace`);
 }
 
 export async function declineInvitationAction(token: string): Promise<Outcome<boolean>> {

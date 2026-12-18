@@ -461,7 +461,7 @@ Not verified.
 
 ### Slice 3, Settings ▸ Memory, the lines in a conversation and the Privacy row (6 December 2026, same branch)
 
-- `packages/user-app/src/settings/memory.tsx` is the page, at `/settings/memory`. The tab is there only where
+- `packages/user-app/src/settings/memory.tsx` is the page, at `/studio/settings/memory`. The tab is there only where
   the instance has the app. Adding, changing and deleting are plain functions in
   `packages/user-app/src/memory/write-memory.ts`.
 - A reply shows "Used 2 memories" when it was given any, and the first memories a browser makes are announced

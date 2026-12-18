@@ -41,7 +41,7 @@ describe("role guard", () => {
 
   it("shows a guest nothing but the way in where guests may not look around", () => {
     const closed = { guests: false };
-    for (const path of ["/studio", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/playground", "/settings", "/studio/create", "/studio/library"]) {
+    for (const path of ["/studio", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/playground", "/studio/settings", "/studio/create", "/studio/library"]) {
       expect(requiredRole(path, closed)).toBe("user");
       expect(checkAccess(path, null, closed)).toBe("sign-in");
       expect(checkAccess(path, user, closed)).toBe("allow");
@@ -55,7 +55,7 @@ describe("role guard", () => {
   });
 
   it("sends signed-out visitors to sign in for account pages", () => {
-    for (const path of ["/studio/chat/cnv_1", "/settings", "/settings/plan", "/studio/characters/new", "/studio/characters/mira/edit", "/studio/characters/mira/call", "/console"]) {
+    for (const path of ["/studio/chat/cnv_1", "/studio/settings", "/studio/settings/plan", "/studio/characters/new", "/studio/characters/mira/edit", "/studio/characters/mira/call", "/console"]) {
       expect(checkAccess(path, null)).toBe("sign-in");
     }
   });
@@ -76,7 +76,7 @@ describe("role guard", () => {
   });
 
   it("treats an expired session as signed out", () => {
-    expect(checkAccess("/settings", { role: "operator", expiresAt: 1 })).toBe("sign-in");
-    expect(checkAccess("/settings", { role: "operator", expiresAt: 100 }, { now: 99_000 })).toBe("allow");
+    expect(checkAccess("/studio/settings", { role: "operator", expiresAt: 1 })).toBe("sign-in");
+    expect(checkAccess("/studio/settings", { role: "operator", expiresAt: 100 }, { now: 99_000 })).toBe("allow");
   });
 });

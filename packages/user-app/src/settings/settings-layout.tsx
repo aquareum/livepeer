@@ -18,7 +18,7 @@ export function SettingsLayout({ current, children }: { current: string; childre
   const base = useAccountBase();
   const tabs = settingsTabs({ workspace: useAccount()?.kind === "workspace", app, ownerPays, usage: !usageInAdmin }).map((tab) => ({ ...tab, href: accountHref(tab.href, base) }));
   return (
-    <Page title={app && base === "/settings" ? "Settings" : "Your account"} width="narrow" tabs={<TabNav label="Settings" tabs={tabs} current={accountHref(current, base)} Link={Link} />}>
+    <Page title={base === "/studio/settings" ? "Settings" : "Your account"} width="narrow" tabs={<TabNav label="Settings" tabs={tabs} current={accountHref(current, base)} Link={Link} />}>
       {children}
     </Page>
   );

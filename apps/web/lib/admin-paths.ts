@@ -28,6 +28,12 @@ export const ADMIN_PATHS: Record<AdminPage, string> = {
  */
 export const ACCOUNT_PATH = "/console/account";
 
+/**
+ * Where a person's own account is when nothing says which shell they are in: Studio's if there is one, or else the
+ * admin's where that is theirs. Customers of a developer portal have neither, and have it at the top.
+ */
+export const settingsPath = (config: InstanceConfig): string => (config.surfaces.app ? "/studio/settings" : adminOpenToAll(config) ? ACCOUNT_PATH : "/settings");
+
 /** Costs, customer by customer: where they are listed on an instance that sells nothing. */
 export const COSTS_BY_CUSTOMER = `${ADMIN_PATHS.costs}?by=customer`;
 
@@ -72,6 +78,14 @@ const CREATE_PAGES: ReadonlyArray<string> = [...MEDIUM_ORDER, "live"];
 /** Where a page that has moved is now, or null for one that hasn't. Any search after it is the caller's to keep. */
 export function movedTo(pathname: string, config: InstanceConfig): string | null {
   const { api, app, mcp } = config.surfaces;
+  const account = ["/settings", "/studio/settings", ACCOUNT_PATH].find((prefix) => under(pathname, prefix));
+  if (account) {
+    // A person's own usage is the admin's Costs page, which shows them theirs.
+    if (pathname === `${account}/usage` && adminOpenToAll(config)) return ADMIN_PATHS.costs;
+    // Settings were at the top until 18 December 2026. The admin has its own, which whoever opens them there stays in.
+    const now = account === ACCOUNT_PATH ? ACCOUNT_PATH : settingsPath(config);
+    return now === account ? null : pathname.replace(account, now);
+  }
   if (app) {
     // Studio's pages were at the top until 18 December 2026, and Create was the part at /studio.
     if (["/chat", "/characters", "/library"].some((prefix) => under(pathname, prefix))) return `/studio${pathname}`;
@@ -97,9 +111,5 @@ export function movedTo(pathname: string, config: InstanceConfig): string | null
     const [, , page = "", ...rest] = pathname.split("/");
     return DEVELOPER_PAGES[page] ? [DEVELOPER_PAGES[page], ...rest].join("/") : ADMIN_PATHS.api;
   }
-  // A person's own usage is the admin's Costs page, which shows them theirs.
-  if (pathname === "/settings/usage" || pathname === `${ACCOUNT_PATH}/usage`) return ADMIN_PATHS.costs;
-  // With no app the admin is the only shell there is.
-  if (!app && under(pathname, "/settings")) return pathname.replace("/settings", ACCOUNT_PATH);
   return null;
 }

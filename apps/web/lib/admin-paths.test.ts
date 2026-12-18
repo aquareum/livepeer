@@ -3,7 +3,7 @@ import type { InstanceConfig } from "@livepeer/config";
 import { describe, expect, it } from "vitest";
 
 import { adminNav } from "./admin-nav";
-import { adminPageAt, mayOpenAdmin, movedTo } from "./admin-paths";
+import { adminPageAt, mayOpenAdmin, movedTo, settingsPath } from "./admin-paths";
 import { withPreview, type PreviewCase } from "./preview-cases";
 
 const base = { name: "Test", surfaces: { app: true, console: true, api: true, mcp: true } } as InstanceConfig;
@@ -81,14 +81,26 @@ describe("the admin's pages", () => {
     expect(movedTo("/connect/approve", as("owner-app"))).toBeNull();
   });
 
+  it("keeps a developer portal's account pages at the top, where its customers have no other shell", () => {
+    const portal: InstanceConfig = { ...base, surfaces: { ...base.surfaces, app: false }, auth: { provider: "mock", signUp: "open" } };
+    for (const page of ["/settings", "/settings/usage"]) expect(movedTo(page, portal)).toBeNull();
+    expect(settingsPath(portal)).toBe("/settings");
+    expect((["owner", "merchant", "owner-app", "merchant-app"] as const).map((mode) => settingsPath(as(mode)))).toEqual(["/console/account", "/console/account", "/studio/settings", "/studio/settings"]);
+  });
+
   it("has a person's own account in the console for whoever has any of it, and nowhere else with no Studio", () => {
     for (const mode of ["owner", "owner-app", "merchant"] as const) expect(mayOpenAdmin("/console/account/plan", as(mode), false)).toBe(true);
     expect([true, false].map((runs) => mayOpenAdmin("/console/account", as("merchant-app"), runs))).toEqual([true, false]);
-    for (const mode of ["owner", "merchant"] as const) expect(movedTo("/settings/privacy", as(mode))).toBe("/console/account/privacy");
-    for (const mode of ["owner-app", "merchant-app"] as const) for (const page of ["/settings", "/console/account"]) expect(movedTo(page, as(mode))).toBeNull();
+    for (const mode of ["owner", "merchant"] as const) for (const old of ["/settings", "/studio/settings"]) expect(movedTo(`${old}/privacy`, as(mode))).toBe("/console/account/privacy");
+    for (const mode of ["owner-app", "merchant-app"] as const) {
+      expect(movedTo("/settings", as(mode))).toBe("/studio/settings");
+      for (const page of ["/studio/settings", "/console/account"]) expect(movedTo(page, as(mode))).toBeNull();
+    }
     // What a person used is Costs where that is theirs, and a page of their account where it is the team's.
-    expect(movedTo("/console/account/usage", as("owner-app"))).toBe("/console/costs");
-    expect(movedTo("/console/account/usage", as("merchant-app"))).toBeNull();
+    for (const page of ["/studio/settings/usage", "/console/account/usage"]) {
+      expect(movedTo(page, as("owner-app"))).toBe("/console/costs");
+      expect(movedTo(page, as("merchant-app"))).toBeNull();
+    }
   });
 
   it("sends the console's addresses before 18 December 2026 to the same page under /console", () => {

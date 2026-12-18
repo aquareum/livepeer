@@ -6,6 +6,7 @@ import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTri
 import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, ShieldCheck, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
+import { useAccountBase } from "../settings/account-base";
 import { ROLE_LABEL, WorkspaceMark, type Outcome } from "../workspace/shared";
 import { useAppAvailable } from "./app-available";
 import { useCredits } from "./credits";
@@ -89,6 +90,7 @@ const RULE = <div className="my-1 h-px bg-hairline" />;
  */
 export function AccountMenu({ account, switching, expanded = false, signOutAction, signInHref, consoleAvailable, more = [], side = "top" }: AccountMenuProps) {
   const app = useAppAvailable();
+  const settings = useAccountBase();
   const { credits } = useCredits();
   const { ownerPays, figure } = useMoney();
   const { resolved, setPreference } = useTheme();
@@ -239,10 +241,10 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
           <>
             {RULE}
             {/* One page holds both, so one row leads to it. Only someone who can buy is offered credits by name. */}
-            <Item href="/settings/plan" icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
-            {workspace ? <Item href="/settings/workspace" icon={Users}>Members</Item> : null}
-            <Item href="/settings" icon={Settings2}>Settings</Item>
-            <Item href="/settings/privacy" icon={ShieldCheck}>Who can see what</Item>
+            <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
+            {workspace ? <Item href={`${settings}/workspace`} icon={Users}>Members</Item> : null}
+            <Item href={settings} icon={Settings2}>Settings</Item>
+            <Item href={`${settings}/privacy`} icon={ShieldCheck}>Who can see what</Item>
             {consoleAvailable ? <Item href="/console" icon={Wrench}>Console</Item> : null}
           </>
         ) : null}

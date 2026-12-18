@@ -1,2 +1,2 @@
-/** The same page as at the top, in the console's shell. */
-export { default, metadata } from "@/app/(app)/settings/workspace/page";
+/** The same page as Studio's, in the console's shell. */
+export { default, metadata } from "@/app/(app)/studio/settings/workspace/page";

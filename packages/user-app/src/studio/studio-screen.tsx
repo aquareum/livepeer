@@ -253,7 +253,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
           {short && cost !== null ? (
             <p id="generate-short" role="status" className="px-1 text-caption text-muted-foreground">
               {shortfallWords(credits, cost, money)}{" "}
-              <Link href="/settings/plan" className="font-medium text-foreground underline underline-offset-2">{money.ownerPays ? "Budget" : "Plan and credits"}</Link>
+              <Link href="/studio/settings/plan" className="font-medium text-foreground underline underline-offset-2">{money.ownerPays ? "Budget" : "Plan and credits"}</Link>
             </p>
           ) : null}
           {available && !guest && (sending > 0 || missing.length > 0) ? (

@@ -88,7 +88,7 @@ function MemoryNote({ label, texts, startOpen = false }: { label: string; texts:
               <li key={text} className="text-caption text-muted-foreground">{text}</li>
             ))}
           </ul>
-          <Link href="/settings/memory" className="mt-1.5 inline-block text-caption text-subtle-foreground underline-offset-2 hover:text-foreground hover:underline">
+          <Link href="/studio/settings/memory" className="mt-1.5 inline-block text-caption text-subtle-foreground underline-offset-2 hover:text-foreground hover:underline">
             Kept in this browser. See them all
           </Link>
         </div>
