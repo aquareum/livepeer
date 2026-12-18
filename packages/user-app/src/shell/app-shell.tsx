@@ -102,17 +102,16 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
       <nav
         aria-label="Primary"
         data-open={open || undefined}
-        className={cn("sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-out-expo data-[open]:w-[216px] md:flex", "gap-1", SIDEBAR.inset)}
+        className={cn("sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-out-expo data-[open]:w-[240px] md:flex", "gap-1", SIDEBAR.inset)}
       >
         <div className={open ? cn(SIDEBAR.header, "justify-between") : "mb-3 flex h-10 items-center"}>
           {open ? (
             <>
-              <Link href={home} aria-label={homeLabel} className={cn("inline-flex h-8 items-center gap-1.5 rounded-full pl-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring", badge ? "pr-1" : "pr-2")}>
+              <Link href={home} aria-label={homeLabel} className="inline-flex h-8 items-center gap-2.5 rounded-full px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
                 <BrandWordmark className={badge ? SIDEBAR.wordmark.admin : SIDEBAR.wordmark.app} />
                 {badge ? <BrandBadge label={badge} /> : null}
               </Link>
-              {/* The badge needs the room, so the button gives up some of the space round its icon. */}
-              <span className={badge ? "-mr-1.5" : undefined}><SidebarToggle open onToggle={toggle} /></span>
+              <SidebarToggle open onToggle={toggle} />
             </>
           ) : (
             <SidebarToggle open={false} onToggle={toggle} />
