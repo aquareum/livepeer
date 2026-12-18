@@ -8,7 +8,7 @@ const apiOnly = { app: false, console: false, api: true, mcp: true };
 
 describe("surfaces", () => {
   it("serves everything with every surface on", () => {
-    for (const path of ["/", "/studio", "/sign-in", "/auth/start", "/console", "/console/customers", "/api/v1/offerings", "/api/mcp", "/api/health"]) {
+    for (const path of ["/", "/create", "/sign-in", "/auth/start", "/console", "/console/customers", "/api/v1/offerings", "/api/mcp", "/api/health"]) {
       expect(surfacePathServed(path, all)).toBe(true);
     }
   });
@@ -17,7 +17,7 @@ describe("surfaces", () => {
     expect(surfacePathServed("/sign-in", headless)).toBe(true);
     expect(surfacePathServed("/auth/callback", headless)).toBe(true);
     expect(surfacePathServed("/console", headless)).toBe(true);
-    expect(surfacePathServed("/studio", headless)).toBe(false);
+    expect(surfacePathServed("/create", headless)).toBe(false);
   });
 
   // The table in docs/developer-only-instance.md, section 4, one case a cell.
@@ -29,8 +29,8 @@ describe("surfaces", () => {
   };
   it.each([
     ["/chat/cnv_1", [true, true, false, false]],
-    ["/studio", [true, true, false, false]],
-    ["/studio/video", [true, true, false, false]],
+    ["/create", [true, true, false, false]],
+    ["/create/video", [true, true, false, false]],
     ["/characters", [true, true, false, false]],
     ["/characters/mira", [true, true, false, false]],
     ["/library", [true, true, false, false]],
@@ -68,7 +68,7 @@ describe("surfaces", () => {
     expect(surfacePathServed("/developers/playground", apiOnly)).toBe(true);
     expect(surfacePathServed("/settings/usage", apiOnly)).toBe(true);
     expect(surfacePathServed("/console", apiOnly)).toBe(false);
-    expect(surfacePathServed("/studio", apiOnly)).toBe(false);
+    expect(surfacePathServed("/create", apiOnly)).toBe(false);
   });
 
   it("sends someone with nowhere to go to the app, or with no app to the console or the developer console by who they are", () => {

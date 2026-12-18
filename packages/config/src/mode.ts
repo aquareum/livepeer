@@ -29,7 +29,7 @@ export function modeIssues(config: ModeInput): Array<{ path: string; message: st
   const mode = config.payments?.mode;
   if (!mode || signUpOf(config) !== "open") return [];
   if (mode === "owner") return [{ path: "/auth/signUp", message: 'can\'t be "open" while payments.mode is "owner": anyone could sign up and spend your money. Use "invite" or "closed"' }];
-  if (!config.surfaces.app) return [{ path: "/auth/signUp", message: 'can\'t be "open" with the app off: people would have nowhere to sign in to. Turn the app on, or use "invite" or "closed"' }];
+  if (!config.surfaces.app) return [{ path: "/auth/signUp", message: 'can\'t be "open" with Studio off: people would have nowhere to sign in to. Turn Studio on (surfaces.app), or use "invite" or "closed"' }];
   return [];
 }
 

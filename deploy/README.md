@@ -11,7 +11,7 @@ INSTANCE_DIR=$PWD docker compose -f deploy/compose.yaml --env-file .env up -d
 
 | Service | Profile | What it is |
 |---------|---------|------------|
-| `app` | always | This repository: user app, admin, API, MCP |
+| `app` | always | This repository: Studio, console, API, MCP |
 | `db` | always | Postgres 17, the instance's own database. No published port |
 | `migrate` | always | The app image, run once on every `up`: applies pending migrations, then exits |
 | `storage` | always | Garage, an S3-compatible object store, for uploaded files. No published port |
@@ -24,7 +24,7 @@ INSTANCE_DIR=$PWD docker compose -f deploy/compose.yaml --env-file .env up -d
 | `identity-db` | `identity` | Postgres' own image, run once on every `up`: makes Keycloak's database, then exits |
 
 Who may make an account is `auth.signUp` in the config, set by `./livepeer setup --sign-up open|invite|closed`
-or on the admin's Settings page. Setup starts an instance with the app at `invite` and a
+or on the console's Settings page. Setup starts an instance with Studio at `invite` and a
 `headless` one at `closed`; `open` needs selling on (`--mode merchant`). Once the
 Settings page has been saved its answer is the one in force, and `./livepeer doctor` says so in its
 "developer console" row.
@@ -42,7 +42,7 @@ whether the database is reachable and whether its schema is the one this release
 
 Everything the instance keeps is in the database: users' and operators' phone sessions, the operators' audit
 log, reports, blocks and takedowns of shared characters, what alerts have noticed and said, and what the
-admin's Settings and Capabilities pages change. The admin never writes `instance.config.json`, which
+console's Settings and Models pages change. The console never writes `instance.config.json`, which
 stays mounted read-only: what it saves is laid over that file, and "Reset to deployed config" goes back to
 it. Uploaded files are in the bundle's storage (see File storage). The `app-data` volume is no longer written to.
 
@@ -137,7 +137,7 @@ grant of that many dollars, issues the admin key and the reader key the instance
 `.env`. It prints none of them. The amount is the most the instance may give out, and it is bookkeeping:
 the money is what the signer's wallet holds on chain. An engine issues its first admin key once, so the
 command keeps it, in `.env` as `ENGINE_CLEARINGHOUSE_TOKEN` so an Owner can add to the grant from the
-admin, or with `--host-top-up` in `.env.clearinghouse-admin`, which the app does not read. Run again, it
+console, or with `--host-top-up` in `.env.clearinghouse-admin`, which the app does not read. Run again, it
 changes nothing. After it, set `"payments": { "provider": "batteries" }` in `instance.config.json` and run
 `./livepeer setup`.
 
@@ -224,7 +224,7 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
   and invitations work as they do with any provider.
 - **Its console.** `<IDENTITY_URL>/admin`, user `admin`, with the password in `IDENTITY_ADMIN_PASSWORD`.
   Setup made that account, and it is yours to keep. Nothing an instance needs day to day is done there:
-  the owner gets in with the link from `setup`, the team is invited from the admin, and people
+  the owner gets in with the link from `setup`, the team is invited from the console, and people
   register themselves. It is for the extras, such as Google after the first start, or an SMTP account.
 - **One sign-in page.** `setup --identity` sets `auth.oidc.signInPage` to `"provider"`, so Sign in in the
   app opens Keycloak's page directly: it has every way to sign in, and making an account. The app's own
@@ -249,9 +249,9 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
 `./livepeer doctor` checks that it answers and that it calls itself what the config calls it, and that the
 admin can read people's names and emails from it.
 
-### Names and emails in the admin
+### Names and emails in the console
 
-The admin's Users page shows who people are by asking Keycloak when the page is opened. The instance keeps no
+The console's Users page shows who people are by asking Keycloak when the page is opened. The instance keeps no
 copy. The sign-in client reads them with a service account that may view users and nothing else. A realm made by
 this release is set up for it. `./livepeer setup` and `./livepeer upgrade` give an older one what it lacks, and
 `./livepeer grant-names` does that on its own. If you replaced Keycloak's first admin with your own, those can't
@@ -295,7 +295,7 @@ keeps roles somewhere else, name the place:
 }
 ```
 
-With a Keycloak of your own, the admin's Users page lists people by id until the client may read them. Put an
+With a Keycloak of your own, the console's Users page lists people by id until the client may read them. Put an
 admin's password in `IDENTITY_ADMIN_PASSWORD` and run `./livepeer grant-names --admin-user <name>`, or follow How
 to fix on that page. With another provider it lists ids.
 
@@ -307,7 +307,7 @@ mapper has a switch for each).
 
 An instance starts with nobody running it. How its first owner gets in depends on how it was deployed:
 
-- **This bundle.** `./livepeer setup` prints a link. Open it, sign in, and the admin is yours. It works
+- **This bundle.** `./livepeer setup` prints a link. Open it, sign in, and the console is yours. It works
   once, for 72 hours; `./livepeer invite-operator` prints another.
 - **Any other host, before the engine's admin token is set.** Sign in and open `/operator`. The instance
   says nobody runs it yet and offers to make you its owner. It offers this once, and only while
@@ -318,7 +318,7 @@ An instance starts with nobody running it. How its first owner gets in depends o
 - **An identity provider that marks operators.** Someone whose sign-in carries `operator` in its `roles`
   or `groups` is an owner with no other step.
 
-`./livepeer doctor` and `/api/health` say whether the admin has an owner. If someone else set up a
+`./livepeer doctor` and `/api/health` say whether the console has an owner. If someone else set up a
 keyless instance before you, the offer is gone: use `invite-operator` to get in, and remove them on Team.
 Everyone after the first owner joins by an invitation from Team.
 

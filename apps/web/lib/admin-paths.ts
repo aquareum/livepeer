@@ -56,7 +56,9 @@ const MERGED: ReadonlyArray<string> = ["/developers/keys", "/developers/examples
 
 /** Where a page that has moved is now, or null for one that hasn't. Any search after it is the caller's to keep. */
 export function movedTo(pathname: string, config: InstanceConfig): string | null {
-  const { api, mcp } = config.surfaces;
+  const { api, app, mcp } = config.surfaces;
+  // Create was called Studio, and was at /studio, until 18 December 2026.
+  if (under(pathname, "/studio")) return app ? pathname.replace("/studio", "/create") : null;
   // With nothing to call there is no API page, and the engine's keys are on System.
   if (pathname === "/admin/keys" && config.surfaces.console) return api || mcp ? ADMIN_PATHS.api : ADMIN_PATHS.system;
   // The console was at /operator until 15 December 2026, and at /admin until 18 December 2026.

@@ -12,7 +12,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Home | Load capability list for the picker | `listOfferings` | Not on mobile: the agent picks; casting reads `list_capability_labels` to know image to video is on offer |
 | Home | Load starting points | `listPromptStarters` | Built (iOS sample) |
 | (none yet) | Load example gallery: off Home on every client (decision 105), kept for a planned discovery view | `listShowcase` | Not on mobile (decisions 102 and 104) |
-| Home, Chat, Studio | Open a composer at the person's default shape and length, with their choice of what Enter does | `getPreferences` | Built (`docs/preferences.md`, slice 4): read on signing in, on coming to the front and on leaving Settings. Enter sends is a web setting, since a phone's Return key adds a line |
+| Home, Chat, Create | Open a composer at the person's default shape and length, with their choice of what Enter does | `getPreferences` | Built (`docs/preferences.md`, slice 4): read on signing in, on coming to the front and on leaving Settings. Enter sends is a web setting, since a phone's Return key adds a line |
 | Home | Send a request | `createConversation` | Built (iOS sample) |
 | Home, Chat | Upload a photo or video from the device and attach it (the plus button; the file goes to the library first) | `requestUpload`, the file straight to the signed address it answers with, then `completeUpload` | Built on iOS and Android (decision 106): the system photo picker |
 | Home | Attach or cast as a guest (the buttons are shown; using one asks to sign in) | none until signed in | Built on iOS and Android |
@@ -33,7 +33,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Chat, Home | Ask a question and get an answer in words | `createConversation` / `sendMessage` (the agent's model chooses to reply) | Built: the reply is the agent message's text |
 | Chat, Home | Ask for a picture | `createConversation` / `sendMessage` (the agent's model chooses a picture and writes its prompt), then `getGeneration` | Built: the picture shows in a tile that a screen reader calls "Picture" (a video is still "Shot") |
 | Chat | Answer the agent's question (what to show, picture or video) | `sendMessage` | Built: a question is a plain message |
-| Chat | Open a shot in the studio | Navigation with the shot's prompt; `getGeneration` in the studio from slice (c). | Built (slice 3) |
+| Chat | Open a shot in Create | Navigation with the shot's prompt; `getGeneration` in Create from slice (c). | Built (slice 3) |
 | Sign-in | Choose a method (Google, Apple, Discord, wallet, email, passkey), sign out | Auth provider (`authorizationUrl` with the method, `exchange`); see `apps/web/lib/auth`. On mobile: the same flow in the system auth session, then `create_device_session`; sign out is `end_device_session`. Wallet and Coinbase aren't offered on phones yet (engine question Q12). | Built (slice 1) |
 | Sign-in | Get an engine key of one's own, without doing anything (first sign-in opens the builder account, later ones reuse the key) | `createBuilderAccess().keyFor` (`provisionAllocation`, `issueKey`), from `/auth/callback` | Built: the key is sealed into the device session, never sent to the phone |
 | Shell (mobile) | Open the account tray: name, email, credits | `get_me` (session identity and `getCreditBalance`) | Built (slice 1) |
@@ -46,19 +46,19 @@ in `apps/web/lib/public-api/operations.ts`.
 | Settings · Devices | List the browsers signed in on the web, sign one out, or sign out everywhere but this browser. The tab is on every instance | `list_browser_sessions`, `revoke_browser_session`, `revoke_other_browser_sessions` (browser sessions, `apps/web/lib/browser-sessions`); on the web `revokeBrowserAction`, `revokeOtherBrowsersAction` | Not on mobile |
 | Settings · Devices | List signed-in phones and tablets, sign one out. Shown where the instance serves the app on phones | `list_devices`, `revoke_device` (device sessions, `apps/web/lib/devices`); on the web `revokeDeviceAction` | Built (slice 6); this phone signs out from the account tray instead |
 | Shell | Show credit balance | `getCreditBalance` | Built (slice 1): the account tray, through `get_me` |
-| Studio (video, image, audio) | Load capabilities for the medium and mode | `listOfferings` | Built (slice 3): `list_studio_mediums`, the web's mediums resolved against the network, less what the operator withdrew |
-| Studio | Generate (once per variant) | `createGeneration`, priced first with `quote_generation` | Built (slice 3) |
-| Studio | Follow a render | `getGeneration` | Built (slice 3) |
-| Studio, Chat | Download a picture or a video | `getMediaUrl`, at the generation's `image` or `video` | iOS and Android (4 December). Save on a finished tile puts the file in the phone's photos, with no operation of its own, since the address is its own permission |
-| Studio, Chat, Library | Play a video | `getMediaUrl`, at the generation's or the item's `video` | iOS and Android (4 December). Played in place on a tile and in the library tray, from the same address |
-| Studio, Chat | Cancel a generation that is still waiting | `cancelGeneration` | iOS and Android (`cancel_generation`) |
-| Studio | Try a failed generation again | `createGeneration`, with the same request as a new job | iOS and Android |
-| Studio | Find work started before the studio was opened | `listGenerations` with `open` | iOS and Android (`list_generations`) |
-| Studio | Add an input to a mode that takes one (a first or last frame, up to three references, a source to edit with one guide), from the library or from this device | `listMedia` for the tray; a file from the device goes through `requestUpload`, straight to the signed address, then `completeUpload`; `createGeneration` sends each by library id as `first_frame`, `last_frame`, `references` or `source` | Built on iOS and Android (plan §21, decision 142): a row of slot tiles above the prompt, each opening a tray with the system photo picker and the library; `search_library`, `request_upload`, `complete_upload`, then `create_generation` with the ids |
-| Studio | Improve prompt, download, open in chat | Not wired in the sample; `enhancePrompt`, `getMediaUrl`, `createConversation` in slices (b)–(c). | Not on mobile |
+| Create (video, image, audio) | Load capabilities for the medium and mode | `listOfferings` | Built (slice 3): `list_studio_mediums`, the web's mediums resolved against the network, less what the operator withdrew |
+| Create | Generate (once per variant) | `createGeneration`, priced first with `quote_generation` | Built (slice 3) |
+| Create | Follow a render | `getGeneration` | Built (slice 3) |
+| Create, Chat | Download a picture or a video | `getMediaUrl`, at the generation's `image` or `video` | iOS and Android (4 December). Save on a finished tile puts the file in the phone's photos, with no operation of its own, since the address is its own permission |
+| Create, Chat, Library | Play a video | `getMediaUrl`, at the generation's or the item's `video` | iOS and Android (4 December). Played in place on a tile and in the library tray, from the same address |
+| Create, Chat | Cancel a generation that is still waiting | `cancelGeneration` | iOS and Android (`cancel_generation`) |
+| Create | Try a failed generation again | `createGeneration`, with the same request as a new job | iOS and Android |
+| Create | Find work started before Create was opened | `listGenerations` with `open` | iOS and Android (`list_generations`) |
+| Create | Add an input to a mode that takes one (a first or last frame, up to three references, a source to edit with one guide), from the library or from this device | `listMedia` for the tray; a file from the device goes through `requestUpload`, straight to the signed address, then `completeUpload`; `createGeneration` sends each by library id as `first_frame`, `last_frame`, `references` or `source` | Built on iOS and Android (plan §21, decision 142): a row of slot tiles above the prompt, each opening a tray with the system photo picker and the library; `search_library`, `request_upload`, `complete_upload`, then `create_generation` with the ids |
+| Create | Improve prompt, download, open in chat | Not wired in the sample; `enhancePrompt`, `getMediaUrl`, `createConversation` in slices (b)–(c). | Not on mobile |
 | Library | List, search by content, filter by type | `listMedia` | Built (slice 4) |
 | Library | Delete | `deleteMedia` | Built (slice 4) |
-| Library | Open in studio | Navigation with the item's prompt | Built (slice 4) |
+| Library | Open in Create | Navigation with the item's prompt | Built (slice 4) |
 | Library | Ask about it | `createConversation` with the item in `attachment_ids` | Built (slice 4) |
 | Library | Convert or export | Opens the playground on it → `runCapability` | Not on phones: it opens the API pages, which stay on the web |
 | Characters | List mine and shared, search | `listCharacters` (shared ones open to guests; nothing for adults only, taken down or blocked) | Built (slice 5) |
@@ -107,14 +107,14 @@ in `apps/web/lib/public-api/operations.ts`.
 | Chat, Home | Put a character in a video (cast picker in the composer). On an instance that keeps characters they are drawn from how they look, in a picture or a video as the agent decides | `listCharacters` (own, then public; mature only if shown), then `createConversation` / `sendMessage` with `character_slug` | Built (slice 2); mature characters aren't listed on phones (section 12 of the plan) |
 | Characters | Make a video with this character (opens Home with `?with=<slug>`) | `getCharacter`, then `createConversation` with `character_slug` | Built (slice 5): "Cast them in a scene" puts them in Home's composer |
 | Chat | Summarise, find moments, ask about a video | `sendMessage` (the agent calls a video understanding capability) | Built (slice 2) |
-| Chat | Open a found moment in the studio | Navigation with the moment as the prompt | Built (slice 3) |
-| Studio Live | Load looks and destinations | `listLiveLooks`, `listLiveDestinations` | Planned, after live sessions |
-| Studio Live | Save a look | `saveLiveLook` | Planned, after live sessions |
-| Studio Live | Add or remove a destination | `addLiveDestination`, `removeLiveDestination` | Planned, after live sessions |
-| Studio Live | Go live, with recording on or off | `startLiveSession` | Planned, after live sessions |
-| Studio Live | Change the look or prompt on air | `updateLiveSession` | Planned, after live sessions |
-| Studio Live | Watch stream health | `getLiveHealth` | Planned, after live sessions |
-| Studio Live | End the stream | `stopLiveSession` (a recorded session is saved to the library) | Planned, after live sessions |
+| Chat | Open a found moment in Create | Navigation with the moment as the prompt | Built (slice 3) |
+| Create · Live | Load looks and destinations | `listLiveLooks`, `listLiveDestinations` | Planned, after live sessions |
+| Create · Live | Save a look | `saveLiveLook` | Planned, after live sessions |
+| Create · Live | Add or remove a destination | `addLiveDestination`, `removeLiveDestination` | Planned, after live sessions |
+| Create · Live | Go live, with recording on or off | `startLiveSession` | Planned, after live sessions |
+| Create · Live | Change the look or prompt on air | `updateLiveSession` | Planned, after live sessions |
+| Create · Live | Watch stream health | `getLiveHealth` | Planned, after live sessions |
+| Create · Live | End the stream | `stopLiveSession` (a recorded session is saved to the library) | Planned, after live sessions |
 | Characters | Call, end call | `startCall`, `endCall` | Planned, after live sessions |
 | API · Playground | See what a picture or a video costs before it is run | `quoteGeneration` (`quoteInPlaygroundAction`) | Not on mobile |
 | API · Playground | Make a picture or a video, and follow it until it is made | `createGeneration`, `getGeneration` (`makeInPlaygroundAction`) | Not on mobile |

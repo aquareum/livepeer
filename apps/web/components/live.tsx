@@ -14,11 +14,11 @@ import {
   updateLiveSessionAction,
 } from "@/lib/actions";
 
-export function Live({ offerings, looks, destinations }: { offerings: Offering[]; looks: LiveLook[]; destinations: LiveDestination[] }) {
+export function Live({ offerings, looks, destinations, characters }: { offerings: Offering[]; looks: LiveLook[]; destinations: LiveDestination[]; characters: boolean }) {
   const router = useRouter();
   return (
     <LiveScreen
-      header={<StudioHeader current="live" onChange={(tab) => router.push(`/studio/${tab}`)} />}
+      header={<StudioHeader current="live" characters={characters} onChange={(tab) => router.push(`/create/${tab}`)} />}
       offerings={offerings}
       initialLooks={looks}
       initialDestinations={destinations}

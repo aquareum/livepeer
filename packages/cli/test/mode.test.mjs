@@ -61,13 +61,13 @@ test("--mode owner closes open sign-up to invitations, unless sign-up is named t
   assert.equal(config(closed).auth.signUp, "closed");
 });
 
-test("open sign-up is refused for an owner, and for anyone with the app off", () => {
+test("open sign-up is refused for an owner, and for anyone with Studio off", () => {
   const owner = run(fresh(), "--mode", "owner", "--sign-up", "open");
   assert.equal(owner.status, 3);
   assert.match(said(owner).error, /spend your money/);
   const portal = run(fresh(), "--preset", "headless", "--mode", "merchant", "--sign-up", "open");
   assert.equal(portal.status, 3);
-  assert.match(said(portal).error, /app off/);
+  assert.match(said(portal).error, /Studio off/);
 });
 
 test("--mode changes an existing config and says so", () => {

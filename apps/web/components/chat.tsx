@@ -46,10 +46,10 @@ function Screen({ conversation, generations, offerings, agentModels, chatUnavail
       {...(generations ? { initialGenerations: generations } : {})}
       {...(characters ? { loadCharacters: listCastableCharactersAction } : {})}
       onOpenMoment={(moment) =>
-        router.push(`/studio/video?prompt=${encodeURIComponent(`Extend the moment “${moment.label}”, keeping the same subject and light`)}`)
+        router.push(`/create/video?prompt=${encodeURIComponent(`Extend the moment “${moment.label}”, keeping the same subject and light`)}`)
       }
       onOpenInStudio={(generation) =>
-        router.push(`/studio/video?prompt=${encodeURIComponent(generation.request.prompt)}`)
+        router.push(`/create/video?prompt=${encodeURIComponent(generation.request.prompt)}`)
       }
     />
   );

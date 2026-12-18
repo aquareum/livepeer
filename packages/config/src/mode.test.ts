@@ -22,7 +22,7 @@ describe("the mode", () => {
 
   it("refuses open sign-up for an owner, and for anyone with the app off, but never a config with no mode", () => {
     expect(() => validateConfig(make(true, "open", "owner"))).toThrow(/spend your money/);
-    expect(() => validateConfig(make(false, "open", "merchant"))).toThrow(/app off/);
+    expect(() => validateConfig(make(false, "open", "merchant"))).toThrow(/Studio off/);
     for (const fine of [make(true, "closed", "owner"), make(false, "invite", "owner"), make(false, "closed", "merchant"), make(true, "open", "merchant"), make(false, "open")]) {
       expect(() => validateConfig(fine)).not.toThrow();
     }

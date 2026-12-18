@@ -52,10 +52,10 @@ const SIGN_UP: Array<{ value: InstanceSettings["signUp"]; label: string }> = [
   { value: "closed", label: "Closed" },
 ];
 const SURFACES: Array<{ key: keyof InstanceSettings["surfaces"]; label: string; name: string; hint: string; stops: string }> = [
-  { key: "app", label: "App", name: "the app", hint: "Where people chat, create and keep their videos.", stops: "Every user loses chat, studio, characters and library, including anything they have open." },
+  { key: "app", label: "Studio", name: "Studio", hint: "Where people chat, create and keep their videos.", stops: "Every user loses Chat, Create, Characters and Library, including anything they have open." },
   { key: "api", label: "API", name: "the API", hint: "For code that makes videos.", stops: "Apps and scripts built on the API stop working. Their keys stay valid, but every request is refused." },
   { key: "mcp", label: "MCP server", name: "the MCP server", hint: "For agents, such as Claude and Grok Build.", stops: "Agents connected over MCP lose their tools." },
-  { key: "mobile", label: "App on phones", name: "the app on phones", hint: "Turn it off to pause it, say while a bad release is fixed. Phones stay signed in.", stops: "The app stops working on phones and says the service isn't offered there. Signed-in phones carry on when you turn it back on." },
+  { key: "mobile", label: "Studio on phones", name: "Studio on phones", hint: "Turn it off to pause it, say while a bad release is fixed. Phones stay signed in.", stops: "Studio stops working on phones and says the service isn't offered there. Signed-in phones carry on when you turn it back on." },
   { key: "mobileConsole", label: "Console on phones", name: "the console on phones", hint: "For people with a role, behind Face ID or a fingerprint. Keys, pricing, billing and settings stay here.", stops: "Operators' phones lose the console at once and say it isn't offered. Their phones stay enrolled and carry on when you turn it back on." },
 ];
 
@@ -215,7 +215,7 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
 
           <Section title="Sign-up" description="Who can join.">
             <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
-              <Line stack label="Who can sign up" {...(openAllowed ? {} : { hint: !selling ? "By invitation or closed, since whoever joins spends your money." : "By invitation or closed, since with the app off customers have nowhere to sign in." })}>
+              <Line stack label="Who can sign up" {...(openAllowed ? {} : { hint: !selling ? "By invitation or closed, since whoever joins spends your money." : "By invitation or closed, since with Studio off customers have nowhere to sign in." })}>
                 {SIGN_UP.map((option) => (
                   <Chip key={option.value} selected={value.signUp === option.value} aria-pressed={value.signUp === option.value} disabled={option.value === "open" && !openAllowed && saved.signUp !== "open"} onClick={() => set({ signUp: option.value })}>{option.label}</Chip>
                 ))}
@@ -236,7 +236,7 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
 
           <Section title="Content policy" description="What people can make and see here.">
             <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
-              <Line label="Characters and companions" hint="Shows Characters in the app, including live calls.">
+              <Line label="Characters and companions" hint="Shows Characters in Studio, including live calls.">
                 <Switch checked={value.characters} onCheckedChange={(characters) => set({ characters })} aria-label="Characters and companions" />
               </Line>
               <Line label="Adult content" hint="Lets users switch it on for themselves, after confirming their age. Off by default for every user.">
@@ -245,7 +245,7 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
             </div>
           </Section>
 
-          <Section title="Appearance" description="How the app and the console look, in both themes.">
+          <Section title="Appearance" description="How Studio and the console look, in both themes.">
             <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
               <div className="p-3">
                 <BrandPreview brand={brand} primary={{ dark: value.primaryDark, light: value.primaryLight }} />

@@ -16,13 +16,13 @@ const OPEN = [
 ];
 
 /**
- * Paths a guest may look around. Home, the studio, the public characters, their own (empty) library and
+ * Paths a guest may look around. Home, Create, the public characters, their own (empty) library and
  * the developer docs. Doing anything asks them to sign in (`lib/actions.ts`). Pages that only make sense
  * for an account (chats, settings, keys, creating or calling a character) still need one.
  */
 const LOOK_AROUND = [
   /^\/$/,
-  /^\/studio(\/[^/]+)?$/,
+  /^\/create(\/[^/]+)?$/,
   /^\/characters$/,
   /^\/characters\/(?!new$)[^/]+$/,
   /^\/library$/,

@@ -43,7 +43,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
   const marks: Record<string, string> = {};
   if (marked.length > 0) marks[ADMIN_PATHS.system] = marked.length === 1 ? "a phone was added in the last two days" : `${marked.length} phones were added in the last two days`;
   const [credits, account] = await Promise.all([(await api()).getCreditBalance().then((result) => result.data.credits, () => 0), currentAccount()]);
-  const elsewhere = surfaces.app ? { href: "/", label: "Back to the app" } : !adminOpenToAll(config) && developerConsole(surfaces) ? { href: "/developers", label: "What people see" } : null;
+  const elsewhere = surfaces.app ? { href: "/", label: "Back to Studio" } : !adminOpenToAll(config) && developerConsole(surfaces) ? { href: "/developers", label: "What people see" } : null;
   const nav = adminNav(config, role !== null);
   return (
     <CreditsProvider key={account?.id ?? session.userId} initial={credits}>

@@ -169,7 +169,7 @@ const QUESTIONS: Record<string, string> = {
   "video-understanding":
     "Attach a video or paste a link and I'll go through it. I can summarise it, list the key moments with timestamps, and find every shot that matches a description.",
   "live-video-to-video":
-    "What should your camera look like? Describe the look, such as a medium, a palette or an era, and I'll write the restyle for you to take live in the studio.",
+    "What should your camera look like? Describe the look, such as a medium, a palette or an era, and I'll write the restyle for you to take live in Create.",
   [EITHER]: "Should that be a picture or a video? A picture is quick and costs little, and I can animate it afterwards.",
 };
 
@@ -242,7 +242,7 @@ function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, s
         step("tool", "Generate the shot", spec, "image-to-video", 10400),
         step("review", "Check it against the picture", "Compared the first frame and the subject with your picture. They match.", "video-understanding", 1800),
       ],
-      reply: `Here's “${picture.title}” in motion. It opens on your picture and I checked the subject held. Tell me what should move differently, or open it in the studio to extend it.`,
+      reply: `Here's “${picture.title}” in motion. It opens on your picture and I checked the subject held. Tell me what should move differently, or open it in Create to extend it.`,
     };
   }
 
@@ -256,7 +256,7 @@ function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, s
         step("tool", "Watch the video", attached ? `${attached.duration_seconds ?? 0}s from your library.` : `Fetched ${link}.`, "video-understanding", 2600),
         step("tool", "Mark the key moments", "Noted where the framing, subject or light changes.", "video-understanding", 1600),
       ],
-      reply: `${analysis.summary} Pick a moment to restyle or extend it in the studio, or ask me something more specific about it.`,
+      reply: `${analysis.summary} Pick a moment to restyle or extend it in Create, or ask me something more specific about it.`,
     };
   }
 
@@ -274,7 +274,7 @@ function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, s
         step("tool", shots > 1 ? "Generate three shots" : "Generate the shot", shots > 1 ? `Each ${spec}, all starting from the same portrait.` : spec, "image-to-video", shots > 1 ? 9000 : 10400),
         step("review", `Check it's still ${cast.name}`, "Compared face, hair and wardrobe with the portrait, frame by frame. They match.", "video-understanding", 1800),
       ],
-      reply: `Here's ${cast.name}${shots > 1 ? " across three shots" : ""}. I checked ${shots > 1 ? "every shot" : "the shot"} against the portrait before showing it. Open it in the studio to refine it, or tell me what ${cast.name} should do next.`,
+      reply: `Here's ${cast.name}${shots > 1 ? " across three shots" : ""}. I checked ${shots > 1 ? "every shot" : "the shot"} against the portrait before showing it. Open it in Create to refine it, or tell me what ${cast.name} should do next.`,
     };
   }
 
@@ -445,7 +445,7 @@ function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions)
         step("tool", "Write the picture prompt", `Kept your wording and added light and composition for “${short(route.prompt)}”.`, "chat", 1300),
         step("tool", "Generate the picture", input.aspect, "text-to-image", 4200),
       ],
-      reply: "Here's the picture. Tell me what to change, open it in the studio to refine it, or ask me to animate it.",
+      reply: "Here's the picture. Tell me what to change, open it in Create to refine it, or ask me to animate it.",
     };
   }
 
@@ -477,7 +477,7 @@ function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions)
         step("tool", "Assemble the cut", "Shots in order, score underneath, levels normalised.", "media/ffmpeg-compose", 1800),
       ],
       reply:
-        "Here are the three shots in story order, with the score laid under the assembled cut. The second shot is a retake: the first attempt lost the framing from the storyboard. Open any shot in the studio to refine it, or tell me what to change and I'll redo just that part.",
+        "Here are the three shots in story order, with the score laid under the assembled cut. The second shot is a retake: the first attempt lost the framing from the storyboard. Open any shot in Create to refine it, or tell me what to change and I'll redo just that part.",
     };
   }
 
@@ -493,7 +493,7 @@ function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions)
       step("tool", "Generate the shot", spec, app, 10400),
       step("review", "Review the shot", "Watched it back against your request: subject, movement and framing match.", "video-understanding", 1800),
     ],
-    reply: "Here's the shot. I checked it against what you asked for before showing it. Open it in the studio to change the framing or extend it, or tell me what to adjust.",
+    reply: "Here's the shot. I checked it against what you asked for before showing it. Open it in Create to change the framing or extend it, or tell me what to adjust.",
   };
 }
 

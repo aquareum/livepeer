@@ -7,7 +7,7 @@ import { mockMode } from "./auth/secret";
 import { instance } from "./instance";
 import { describeProfile } from "./models";
 
-const SURFACE_LABEL: Record<Surface, string> = { chat: "Chat", studio: "Studio", characters: "Characters", library: "Library", live: "Live mode" };
+const SURFACE_LABEL: Record<Surface, string> = { chat: "Chat", studio: "Create", characters: "Characters", library: "Library", live: "Live mode" };
 const KIND_LABEL = {
   "stream-support": "stream support",
   "realtime-character": "real-time character",
@@ -25,7 +25,7 @@ const SESSION_KINDS: ReadonlySet<CapabilityKind> = new Set(["realtime-session", 
 /** A model on offer, and what the instance does with it. */
 export interface CatalogueEntry {
   offering: Offering;
-  /** Where the instance presents it: "Chat, Studio", or "Catalogue, API and MCP only". */
+  /** Where the instance presents it: "Chat, Create", or "Catalogue, API and MCP only". */
   placement: string;
   kind: string;
   /** It only opens a session, so it isn't run with a single request. */
@@ -69,7 +69,7 @@ export async function mediaActions(offerings: Offering[]): Promise<Offering[]> {
 }
 
 /**
- * Capabilities the studio runs: those offered and placed in the studio. On the network, only those this app
+ * Capabilities Create runs: those offered and placed in Create. On the network, only those this app
  * knows how to ask for: the rest would be refused when someone pressed Generate.
  */
 export async function studioOfferings(offerings: Offering[]): Promise<Offering[]> {

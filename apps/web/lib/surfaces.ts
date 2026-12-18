@@ -39,7 +39,7 @@ export function developerConsole(surfaces: Pick<Surfaces, "api" | "mcp">): boole
 
 /**
  * Whether the instance serves a path, by the surfaces it has on. Pages fall into three groups. The app's
- * (Home, chat, the studio, characters, the library) need the user app. The developer console's need the
+ * (Home, chat, Create, characters, the library) need the user app. The developer console's need the
  * API or the MCP server. The account's (Settings, a workspace's invitation, sign-in) are served while
  * either group is. The console and the API keep their own prefixes.
  */

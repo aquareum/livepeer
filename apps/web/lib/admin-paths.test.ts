@@ -63,6 +63,13 @@ describe("the admin's pages", () => {
     expect(movedTo("/developers/playground", as("merchant-app"))).toBeNull();
   });
 
+  it("sends Create's old address to the same page, where the instance has Studio", () => {
+    expect(movedTo("/studio", as("owner-app"))).toBe("/create");
+    expect(movedTo("/studio/image", as("merchant-app"))).toBe("/create/image");
+    expect(movedTo("/studios", as("owner-app"))).toBeNull();
+    expect(movedTo("/studio", as("owner"))).toBeNull();
+  });
+
   it("sends the console's addresses before 18 December 2026 to the same page under /console", () => {
     expect(movedTo("/admin", as("owner"))).toBe("/console");
     expect(movedTo("/admin/customers/usr_1", as("merchant-app"))).toBe("/console/customers/usr_1");

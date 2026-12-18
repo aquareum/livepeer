@@ -10,7 +10,7 @@ export interface NavItem {
 
 const APP: NavItem[] = [
   { href: "/", label: "Chat", icon: MessageCircle, primary: true },
-  { href: "/studio", label: "Studio", icon: Clapperboard, primary: true },
+  { href: "/create", label: "Create", icon: Clapperboard, primary: true },
   { href: "/characters", label: "Characters", icon: Users, primary: true },
   { href: "/library", label: "Library", icon: FolderOpen, primary: true },
 ];

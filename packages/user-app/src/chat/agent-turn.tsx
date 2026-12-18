@@ -166,7 +166,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
                 <button
                   type="button"
                   onClick={() => onOpenMoment(moment)}
-                  title="Open this moment in the studio"
+                  title="Open this moment in Create"
                   className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-hover"
                 >
                   <span className="w-12 shrink-0 rounded-full bg-muted py-0.5 text-center font-mono text-[11px] text-muted-foreground">{timestamp(moment.at_seconds)}</span>

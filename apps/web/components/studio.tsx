@@ -7,19 +7,20 @@ import { useRouter } from "next/navigation";
 import { cancelGenerationAction, createGenerationAction, getGenerationAction, listMediaAction, listOpenGenerationsAction, quoteGenerationAction } from "@/lib/actions";
 import { uploadFile } from "@/lib/upload";
 
-export function Studio({ medium, offerings, withdrawn, models, initialPrompt, signedIn, defaults }: { medium: Medium; offerings: Offering[]; withdrawn: string[]; models: AppModel[]; initialPrompt: string; signedIn: boolean; defaults: ComposerDefaults }) {
+export function Studio({ medium, offerings, withdrawn, models, initialPrompt, signedIn, defaults, characters }: { medium: Medium; offerings: Offering[]; withdrawn: string[]; models: AppModel[]; initialPrompt: string; signedIn: boolean; defaults: ComposerDefaults; characters: boolean }) {
   const router = useRouter();
   return (
     <StudioScreen
       key={medium}
-      {...(signedIn ? { inputs: { loadLibrary: listMediaAction, upload: uploadFile } } : { signInHref: `/sign-in?next=/studio/${medium}` })}
+      {...(signedIn ? { inputs: { loadLibrary: listMediaAction, upload: uploadFile } } : { signInHref: `/sign-in?next=/create/${medium}` })}
       medium={medium}
-      onTabChange={(next) => router.push(`/studio/${next}`)}
+      onTabChange={(next) => router.push(`/create/${next}`)}
       offerings={offerings}
       withdrawn={withdrawn}
       models={models}
       initialPrompt={initialPrompt}
       defaults={defaults}
+      characters={characters}
       quote={quoteGenerationAction}
       createGeneration={createGenerationAction}
       getGeneration={getGenerationAction}

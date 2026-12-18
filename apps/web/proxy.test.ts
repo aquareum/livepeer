@@ -80,7 +80,7 @@ describe("an instance with no user app, closed to new accounts", () => {
     expect(await open("/console/models")).toBe("/sign-in?next=%2Fconsole%2Fmodels");
     expect(await open("/settings/plan")).toBe("/sign-in?next=%2Fsettings%2Fplan");
     expect(await open("/sign-in")).toBe("ok");
-    expect(await open("/studio")).toBe("404");
+    expect(await open("/create")).toBe("404");
   });
 
   it("lands whoever runs it on the admin, and opens the API view there from its old address", async () => {
@@ -126,7 +126,7 @@ describe("an instance with no user app, open to anyone", () => {
     expect(await open("/developers/playground", ola)).toBe("ok");
     expect(await open("/settings/usage", ola)).toBe("ok");
     expect(await open("/settings/plan", ola)).toBe("ok");
-    for (const page of ["/studio", "/library", "/characters", "/chat/cnv_1", "/console"]) expect(await open(page, ola)).toBe("404");
+    for (const page of ["/create", "/library", "/characters", "/chat/cnv_1", "/console"]) expect(await open(page, ola)).toBe("404");
   });
 
   it("serves the developer console with no console to run the instance from, and only what its surfaces cover", async () => {
@@ -154,7 +154,8 @@ describe("the same pages on other instances", () => {
     for (const mode of ["open", "closed"] as const) {
       configure(mode, { app: true });
       expect(await open("/")).toBe("ok");
-      expect(await open("/studio")).toBe("ok");
+      expect(await open("/create")).toBe("ok");
+      expect(await open("/studio/video?prompt=a%20red%20kite")).toBe("/create/video?prompt=a%20red%20kite");
       expect(await open("/developers")).toBe("ok");
       expect(await open("/developers/playground")).toBe("ok");
       expect(await open("/developers/keys")).toBe("/developers");
@@ -185,7 +186,7 @@ describe("staying signed in", () => {
     // The cookie that opens nothing goes, so the next visit is a guest's and isn't told again.
     expect(response.cookies.get("aq_session")?.value).toBe("");
     // A page a guest may look around is simply shown.
-    expect(await open("/studio", adam)).toBe("ok");
+    expect(await open("/create", adam)).toBe("ok");
     vi.useRealTimers();
   });
 

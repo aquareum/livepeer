@@ -160,7 +160,7 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
             ))}
           </div>
         ) : library.length === 0 ? (
-          <p className="text-body text-muted-foreground">No {wants(slot)}s in your library yet. Upload one, or make one in the studio.</p>
+          <p className="text-body text-muted-foreground">No {wants(slot)}s in your library yet. Upload one, or make one in Create.</p>
         ) : (
           <ul className="grid max-h-[50dvh] grid-cols-3 gap-2 overflow-y-auto">
             {library.map((item) => (

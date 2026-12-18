@@ -19,7 +19,7 @@ export interface AgentModelPickerProps {
  * Chooses the language model that runs the agent, shown only when there is more than one to choose:
  * the agent reads the request, plans the steps and picks a capability for each. What gets made is
  * the agent's call, steered by the words, what is attached and the starting points; capabilities are
- * chosen directly in the studio.
+ * chosen directly in Create.
  */
 export function AgentModelPicker({ models, value, onValueChange }: AgentModelPickerProps) {
   const entries = useMemo(() => agentModelEntries(models), [models]);

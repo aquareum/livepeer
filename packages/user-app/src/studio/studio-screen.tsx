@@ -18,7 +18,7 @@ import { StudioHeader, type StudioTab } from "./studio-header";
 export interface StudioScreenProps {
   medium: Medium;
   onTabChange: (tab: StudioTab) => void;
-  /** What the instance offers in the studio. */
+  /** What the instance offers in Create. */
   offerings: ReadonlyArray<Offering>;
   /** Modes the instance has taken out of the studio (`withdrawnModes`). */
   withdrawn?: ReadonlyArray<string>;
@@ -40,6 +40,8 @@ export interface StudioScreenProps {
   inputs?: SlotSources;
   /** Set for a guest: the composer works, and Generate waits for them to sign in here. */
   signInHref?: string;
+  /** Whether the instance has characters, which are made on a page of their own. */
+  characters?: boolean;
 }
 
 const POLL_MS = 700;
@@ -56,7 +58,7 @@ function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings:
   };
 }
 
-export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref, defaults = null }: StudioScreenProps) {
+export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref, defaults = null, characters = false }: StudioScreenProps) {
   const Link = useLink();
   const guest = signInHref !== undefined;
   const spec = MEDIUMS[medium];
@@ -216,7 +218,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <StudioHeader current={medium} onChange={onTabChange} hidden={MEDIUM_ORDER.filter((entry) => studioModes(entry, withdrawn).length === 0)} />
+      <StudioHeader current={medium} characters={characters} onChange={onTabChange} hidden={MEDIUM_ORDER.filter((entry) => studioModes(entry, withdrawn).length === 0)} />
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-6 md:px-6 lg:flex-row lg:gap-6">
         <section aria-label="Composer" className="flex w-full shrink-0 flex-col gap-3 lg:w-[400px] lg:overflow-y-auto lg:pb-2">

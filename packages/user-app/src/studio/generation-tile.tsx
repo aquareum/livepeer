@@ -150,7 +150,7 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
             )}
             <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100">
               {onOpenInStudio ? (
-                <TileAction label="Open in studio" onClick={() => onOpenInStudio(generation)}><Clapperboard className="size-4" /></TileAction>
+                <TileAction label="Open in Create" onClick={() => onOpenInStudio(generation)}><Clapperboard className="size-4" /></TileAction>
               ) : null}
               {onReuse ? (
                 <TileAction label="Reuse these settings" onClick={() => onReuse(generation)}><RotateCcw className="size-4" /></TileAction>

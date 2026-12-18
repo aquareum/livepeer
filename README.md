@@ -9,7 +9,7 @@ product, the API and the console; the Livepeer Network's open market of GPUs bri
 
 - **Yours to run:** your name, branding, prices, users and rules, in one config file. MIT-licensed, so no one
   can switch it off for you.
-- **Two ways in:** a complete app for making and understanding video, an API and MCP server for your own
+- **Two ways in:** Studio, a complete app for making and understanding video, an API and MCP server for your own
   products and agents, or both.
 - **One console:** choose the network's capabilities, manage users and keys, and see usage and cost job by
   job. Plans, credits and payments are there when you sell to others.
@@ -32,11 +32,11 @@ The iOS and Android apps have one side for your users and one for you:
 
 It holds everything that makes up an instance:
 
-- The user app, the console, and the instance API and MCP server.
+- Studio (the user app), the console, and the instance API and MCP server.
 - The bundle that starts them together with a pinned engine.
 
 Each surface can be switched on or off in the instance config. An instance can run the console and API
-without the app (the `headless` preset), or the API alone. Without the app it still has its API pages,
+without Studio (the `headless` preset), or the API alone. Without Studio it still has its API pages,
 where people sign in, make an API key and see what they have used.
 
 The engine ([livepeer-builder-core](https://github.com/NE-Build-Track/livepeer-builder-core)) is a separate
@@ -177,17 +177,17 @@ it. On a host with no file to mount, give the config itself in `INSTANCE_CONFIG_
 An instance is one file, `instance.config.json`, validated against
 [`packages/config/schema/instance.schema.json`](packages/config/schema/instance.schema.json), plus
 environment variables for secrets (see [.env.example](.env.example)). It covers the name, logo and colours,
-the engine URL, which surfaces are served (user app, console, API, MCP), capability allow and block
+the engine URL, which surfaces are served (Studio, which is `surfaces.app`, the console, API, MCP), capability allow and block
 rules, the auth and payment provider, pricing markup and content policy.
 
 Two presets ship in `packages/config/presets/`:
 
 | Preset | Serves |
 |--------|--------|
-| `full` | User app, console, API and MCP |
+| `full` | Studio, console, API and MCP |
 | `headless` | Console, API and MCP, with API pages for making keys: no customer-facing app, as with a headless CMS |
 
-The app, the API and the MCP server are switched on the console's Settings page, under What's on, and the phone
+Studio, the API and the MCP server are switched on the console's Settings page, under What's on, and the phone
 apps too once the config names one. The console can't switch itself off there: to run an instance without it, set
 `surfaces.console` to `false` in the config file.
 
@@ -198,9 +198,9 @@ file this is `payments.mode`, and a script passes `--mode`:
 | Selling | `payments.mode` | Who pays | What it adds |
 |---------|-----------------|----------|--------------|
 | Off | `owner` | You pay the network for everything, at its own price. Sign-up is by invitation or closed | People have a budget in dollars |
-| On | `merchant` | Your customers pay you, and you pay the network | Pricing and plans, Billing, and Workspaces with the app on |
+| On | `merchant` | Your customers pay you, and you pay the network | Pricing and plans, Billing, and Workspaces with Studio on |
 
-A config without it is selling with the app on and not with it off, unless sign-up is open. An instance with no
+A config without it is selling with Studio on and not with it off, unless sign-up is open. An instance with no
 config file runs on the `full` preset as it is, which sells and is open to anyone.
 The console warns that funding is running low when less than a week is left at the last 14 days' average, or not
 enough for three days like the busiest of them. `payments.lowBalanceUsd` adds an amount under which it always
@@ -211,8 +211,8 @@ Who may sign in is a separate choice, made with `--sign-up` at setup or on the c
 | `--sign-up` | Who can make an account | Use it for |
 |-------------|-------------------------|------------|
 | `closed` | Only your team. The `headless` preset starts here | An API your own app calls |
-| `invite` | Your team, and people who open a link made in the console. Setup starts an instance with the app here | Your team, chosen customers, or a closed beta |
-| `open` | Anyone. Needs the app and selling on (`--mode merchant`) | An app you offer to the public |
+| `invite` | Your team, and people who open a link made in the console. Setup starts an instance with Studio here | Your team, chosen customers, or a closed beta |
+| `open` | Anyone. Needs Studio and selling on (`--mode merchant`) | An app you offer to the public |
 
 ```bash
 ./livepeer setup --preset headless --sign-up invite

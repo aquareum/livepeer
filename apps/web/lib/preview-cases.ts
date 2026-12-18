@@ -2,10 +2,10 @@ import type { InstanceConfig } from "@livepeer/config";
 
 /** The ways an instance can be run, as docs/owner-and-merchant.md lists them, for looking at each one locally. */
 export const PREVIEW_CASES = [
-  { id: "owner", label: "Not selling, app off", about: "You pay. For your own code, or behind your own product." },
-  { id: "owner-app", label: "Not selling, app on", about: "You pay. Your team uses the app too." },
-  { id: "merchant", label: "Selling, app off", about: "Customers of your own app pay this instance." },
-  { id: "merchant-app", label: "Selling, app on", about: "Customers sign up here and pay this instance." },
+  { id: "owner", label: "Not selling, Studio off", about: "You pay. For your own code, or behind your own product." },
+  { id: "owner-app", label: "Not selling, Studio on", about: "You pay. Your team uses Studio too." },
+  { id: "merchant", label: "Selling, Studio off", about: "Customers of your own app pay this instance." },
+  { id: "merchant-app", label: "Selling, Studio on", about: "Customers sign up here and pay this instance." },
 ] as const;
 
 export type PreviewCase = (typeof PREVIEW_CASES)[number]["id"];
