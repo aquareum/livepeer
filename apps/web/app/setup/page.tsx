@@ -20,7 +20,7 @@ export default async function SetupPage() {
   const session = await getSession();
   const signIn = `/sign-in?next=${encodeURIComponent(SETUP_PATH)}`;
   if (!session) redirect(signIn);
-  if (await operatorRoleOf(session)) redirect("/admin");
+  if (await operatorRoleOf(session)) redirect("/console");
   if (!(await firstOwnerOpen())) notFound();
   const config = await instance();
   return (

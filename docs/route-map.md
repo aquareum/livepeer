@@ -10,7 +10,7 @@ Which pages an instance serves follows three groups (`surfacePathServed` in `app
 `docs/developer-only-instance.md` section 4). The app's pages (`/`, `/chat`, `/studio`, `/characters`,
 `/library`) need `surfaces.app`. The API pages (`/developers/*`) needs the API or the MCP server,
 with or without the app. The account's pages (`/settings/*`, `/join/[token]`, sign-in) are served while
-either group is. With no app, `/` sends whoever may open the console to `/admin` and anyone else to `/developers`, and a
+either group is. With no app, `/` sends whoever may open the console to `/console` and anyone else to `/developers`, and a
 guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 
 | Route | Screen | Ref | Differs from the reference | Slice |
@@ -40,7 +40,7 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/settings/devices` | The phones and tablets signed in to the account, each of which can be signed out | — | A Settings tab only where the instance serves the app on phones (`surfaces.mobile`), and not found otherwise. | mobile |
 | `/settings/workspace` | The workspace you are working in: name, members, roles, invitations, leaving | — | Shown as a Settings tab only in a workspace; a personal account is sent to `/settings`. `docs/workspaces.md`. | workspaces |
 | `/join/[token]` | An invitation: who invited you to which workspace, join or decline | — | Needs a session; a guest signs in and comes back. | workspaces |
-| `/setup` | Set up an instance nobody runs yet: become its owner | — | Needs a sign-in. Exists only while the team has no owner, the instance holds no engine admin token and sign-in is a real provider's (`firstOwnerOpen`); a 404 otherwise. `/admin` sends a signed-in person here while it does. | operator invitations §14 |
+| `/setup` | Set up an instance nobody runs yet: become its owner | — | Needs a sign-in. Exists only while the team has no owner, the instance holds no engine admin token and sign-in is a real provider's (`firstOwnerOpen`); a 404 otherwise. `/console` sends a signed-in person here while it does. | operator invitations §14 |
 | `/join/operator/[token]` | An invitation to the team that runs the instance: who invited you and as what, then join | — | Public, so a signed-out visitor can read it; joining needs a sign-in from the last five minutes. Served whenever the console is on, even with no user app. | operator invitations |
 | `/invite/[token]` | An invitation to make an account, from a link an operator made on the console's Users page: who invited you, then sign in to join. Says so when the link is full, ran out or was withdrawn | — | Public, so a signed-out visitor can read it. Someone already signed in is sent to the front door. Served whenever the user app or the console is on. Signing in from it admits a new person while sign-up is by invitation or closed, as long as the link has room (`docs/developer-only-instance.md`, S10). | `personInvitations().read`, `redeem` |
 | (menu) | Account menu at the foot of the sidebar, signed in or as a guest | Account menu | Guests can look around, as on Venice: Home, the studio (composer works; Generate waits for sign-in), public characters, an empty library and the developer docs. Running anything asks them to sign in, because every job is charged to an allocation. Chats, settings, API keys and creating or calling a character need an account (`lib/auth/guard.ts`). | built |
@@ -61,35 +61,35 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 6. **Temporary chat** and **local-only chat storage**: kept as "don't save this chat"; where chats are
    stored is an instance decision and is stated on the Privacy page.
 
-## The console (`/admin/*`)
+## The console (`/console/*`)
 
-Called the operator console until 14 December 2026 and the admin until 18 December 2026 (design decisions 222 and 261). It has been at `/admin`, and keeps that address, since 15 December
+Called the operator console until 14 December 2026 and the admin until 18 December 2026 (design decisions 222 and 261). It was at `/operator` until 15 December and at `/admin` until 18 December
 2026. An old address is sent to the page that took its place (`movedTo`, `apps/web/lib/admin-paths.ts`). The
 `operator` role, the `operator_*` operations and the package keep their names.
 
 What is served depends on who pays (`payments.mode`) and whether the app is on; `docs/owner-and-merchant.md`
 has the reasons. Someone with no role reaches Home, Jobs, Costs, Models, Keys and API, about themselves, where the people
-signed in belong to the instance. On a merchant instance with the app, a customer finds nothing under `/admin`.
+signed in belong to the instance. On a merchant instance with the app, a customer finds nothing under `/console`.
 
 | Group | Route | View | Served | Data |
 |-------|-------|------|--------|------|
-| Operate | `/admin` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
-| Operate | `/admin/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
-| Operate | `/admin/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
-| Operate | `/admin/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
-| Operate | `/admin/reports` | Reports of characters | a role, app and characters on | instance |
-| Build | `/admin/connect` | Connect: the same page as the app's | MCP on | instance |
-| Build | `/admin/api` | API: keys (the team's with a role, else the person's own), and how to use one | API or MCP on | live + instance |
-| Build | `/admin/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
-| Money | `/admin/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
-| Money | `/admin/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
-| Money | `/admin/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
-| Money | `/admin/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
-| Network | `/admin/models` | Models: what is offered and at what markup, grouped by type. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
-| Network | `/admin/compute` | Compute | a role | live (runners) + mock |
-| Instance | `/admin/settings` | Settings, including whether the instance sells | a role | config |
-| Instance | `/admin/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
-| Instance | `/admin/system` | System | a role | live |
+| Operate | `/console` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
+| Operate | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
+| Operate | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
+| Operate | `/console/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
+| Operate | `/console/reports` | Reports of characters | a role, app and characters on | instance |
+| Build | `/console/connect` | Connect: the same page as the app's | MCP on | instance |
+| Build | `/console/api` | API: keys (the team's with a role, else the person's own), and how to use one | API or MCP on | live + instance |
+| Build | `/console/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
+| Money | `/console/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
+| Money | `/console/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
+| Money | `/console/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
+| Money | `/console/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
+| Network | `/console/models` | Models: what is offered and at what markup, grouped by type. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
+| Network | `/console/compute` | Compute | a role | live (runners) + mock |
+| Instance | `/console/settings` | Settings, including whether the instance sells | a role | config |
+| Instance | `/console/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
+| Instance | `/console/system` | System | a role | live |
 
 **Where we differ from builder-core-console, flagged:**
 - It is read-only pages plus a separate "Operator actions" area; we put actions on the page they belong to,

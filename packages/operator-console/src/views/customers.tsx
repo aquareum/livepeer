@@ -70,7 +70,7 @@ export function CustomersView({ customers: initial, supported, create, Link, sou
               key: "name", header: "Customer",
               cell: (customer) => (
                 <>
-                  <Link href={`/admin/customers/${encodeURIComponent(customer.id)}`} className="font-medium text-foreground underline-offset-2 hover:underline">{nameOf(customer)}</Link>
+                  <Link href={`/console/customers/${encodeURIComponent(customer.id)}`} className="font-medium text-foreground underline-offset-2 hover:underline">{nameOf(customer)}</Link>
                   <span className="block font-mono text-[11px] text-subtle-foreground">{customer.external_id}</span>
                 </>
               ),
@@ -182,7 +182,7 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
         ) : null
       }
     >
-      <Link href={selling ? "/admin/customers" : "/admin/costs?by=customer"} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />{selling ? "Customers" : "Costs"}</Link>
+      <Link href={selling ? "/console/customers" : "/console/costs?by=customer"} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />{selling ? "Customers" : "Costs"}</Link>
       {error && sheet === null ? <p role="alert" className="mb-4 text-[13px] text-destructive">{error}</p> : null}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Spent" value={usd(customer.spent.amount)} hint={`${count(customer.jobs)} ${customer.jobs === 1 ? "job" : "jobs"}`} />
@@ -207,7 +207,7 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
         />
       </Panel>
 
-      <Panel title="Usage" actions={<Link href={`/admin/jobs?q=${encodeURIComponent(customer.id)}`} className="text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Open in Jobs</Link>}>
+      <Panel title="Usage" actions={<Link href={`/console/jobs?q=${encodeURIComponent(customer.id)}`} className="text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Open in Jobs</Link>}>
         <Table
           caption="Usage"
           rows={usage}

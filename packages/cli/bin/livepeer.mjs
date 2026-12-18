@@ -685,7 +685,7 @@ async function doctor(options) {
     }
     // Who owns the console. None is where every instance starts, so it is said and never fails the checks.
     if (app.body.owner === "set") add("instance owner", true, "set");
-    else if (app.body.owner === "none") add("instance owner", true, env.ENGINE_ADMIN_TOKEN ? "none yet. Open the first-owner link setup printed, or run: livepeer invite-operator" : "none yet. Whoever signs in and opens /admin first becomes the owner, until the engine admin token is set; or run: livepeer invite-operator");
+    else if (app.body.owner === "none") add("instance owner", true, env.ENGINE_ADMIN_TOKEN ? "none yet. Open the first-owner link setup printed, or run: livepeer invite-operator" : "none yet. Whoever signs in and opens /console first becomes the owner, until the engine admin token is set; or run: livepeer invite-operator");
     // Operators' alerts are sent by a round of checks each minute. With nothing running it, they are told nothing.
     if (app.body.alerts === "overdue") {
       add("alert checks", false, "nothing has run them in the last five minutes", env.CRON_SECRET ? "CRON_SECRET is set, so a scheduler has to call /api/cron/alerts every minute with it as a bearer token. Unset it on a host whose server stays running, and the server runs them itself" : "Check the app container's logs: its own timer should run them each minute");

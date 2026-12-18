@@ -21,10 +21,10 @@ describe("the admin's pages", () => {
   });
 
   it("keeps a customer's page under Costs where nothing is sold, and under Customers where it is", () => {
-    const lit = (preview: PreviewCase) => adminNav(as(preview), true).filter((item) => isCurrent("/admin/customers/cus_1", item)).map(({ page }) => page);
+    const lit = (preview: PreviewCase) => adminNav(as(preview), true).filter((item) => isCurrent("/console/customers/cus_1", item)).map(({ page }) => page);
     expect(["owner", "owner-app", "merchant", "merchant-app"].map((preview) => lit(preview as PreviewCase))).toEqual([["costs"], ["costs"], ["customers"], ["customers"]]);
-    expect(mayOpenAdmin("/admin/customers/cus_1", as("owner"), true)).toBe(true);
-    expect(mayOpenAdmin("/admin/customers/cus_1", as("owner"), false)).toBe(false);
+    expect(mayOpenAdmin("/console/customers/cus_1", as("owner"), true)).toBe(true);
+    expect(mayOpenAdmin("/console/customers/cus_1", as("owner"), false)).toBe(false);
   });
 
   it("gives someone with no role the pages about themselves, and a customer nothing", () => {
@@ -37,29 +37,39 @@ describe("the admin's pages", () => {
     const closed = { ...config, surfaces: { ...config.surfaces, api: false, mcp: false } };
     expect(adminNav(closed, true).map(({ page }) => page)).toContain("playground");
     expect(adminNav(closed, true).map(({ page }) => page)).not.toContain("api");
-    expect(movedTo("/admin/keys", closed)).toBe("/admin/system");
+    expect(movedTo("/admin/keys", closed)).toBe("/console/system");
   });
 
   it("knows a page by its address and what is under it, and nothing that isn't one", () => {
-    expect(adminPageAt("/admin")).toBe("home");
-    expect(adminPageAt("/admin/team/usr_1")).toBe("team");
-    expect(adminPageAt("/admin/settings")).toBe("settings");
-    expect(adminPageAt("/admin/settingsx")).toBeNull();
-    expect(mayOpenAdmin("/admin/nothing", as("owner"), true)).toBe(false);
+    expect(adminPageAt("/console")).toBe("home");
+    expect(adminPageAt("/console/team/usr_1")).toBe("team");
+    expect(adminPageAt("/console/settings")).toBe("settings");
+    expect(adminPageAt("/console/settingsx")).toBeNull();
+    expect(mayOpenAdmin("/console/nothing", as("owner"), true)).toBe(false);
   });
 
   it("sends the old console's addresses, and the developer pages where they are in the admin, to where they are now", () => {
-    expect(movedTo("/operator", as("owner"))).toBe("/admin");
-    expect(movedTo("/operator/users/usr_1", as("merchant-app"))).toBe("/admin/customers/usr_1");
-    expect(movedTo("/operator/capabilities", as("owner"))).toBe("/admin/models");
-    expect(movedTo("/operator/grants", as("owner"))).toBe("/admin/funding");
-    for (const page of ["billing", "costs", "team", "system", "compute"]) expect(movedTo(`/operator/${page}`, as("merchant"))).toBe(`/admin/${page}`);
-    expect(movedTo("/operator/keys", as("merchant"))).toBe("/admin/api");
-    for (const page of ["/developers/keys", "/developers/examples", "/developers", "/admin/keys"]) expect(movedTo(page, as("owner-app"))).toBe("/admin/api");
-    expect(movedTo("/developers/models/livepeer/x", as("owner-app"))).toBe("/admin/models/livepeer/x");
-    expect(movedTo("/developers/playground", as("owner-app"))).toBe("/admin/playground");
-    expect(movedTo("/settings/usage", as("owner-app"))).toBe("/admin/costs");
+    expect(movedTo("/operator", as("owner"))).toBe("/console");
+    expect(movedTo("/operator/users/usr_1", as("merchant-app"))).toBe("/console/customers/usr_1");
+    expect(movedTo("/operator/capabilities", as("owner"))).toBe("/console/models");
+    expect(movedTo("/operator/grants", as("owner"))).toBe("/console/funding");
+    for (const page of ["billing", "costs", "team", "system", "compute"]) expect(movedTo(`/operator/${page}`, as("merchant"))).toBe(`/console/${page}`);
+    expect(movedTo("/operator/keys", as("merchant"))).toBe("/console/api");
+    for (const page of ["/developers/keys", "/developers/examples", "/developers", "/admin/keys"]) expect(movedTo(page, as("owner-app"))).toBe("/console/api");
+    expect(movedTo("/developers/models/livepeer/x", as("owner-app"))).toBe("/console/models/livepeer/x");
+    expect(movedTo("/developers/playground", as("owner-app"))).toBe("/console/playground");
+    expect(movedTo("/settings/usage", as("owner-app"))).toBe("/console/costs");
     for (const page of ["/developers/keys", "/developers/examples"]) expect(movedTo(page, as("merchant-app"))).toBe("/developers");
     expect(movedTo("/developers/playground", as("merchant-app"))).toBeNull();
+  });
+
+  it("sends the console's addresses before 18 December 2026 to the same page under /console", () => {
+    expect(movedTo("/admin", as("owner"))).toBe("/console");
+    expect(movedTo("/admin/customers/usr_1", as("merchant-app"))).toBe("/console/customers/usr_1");
+    expect(movedTo("/admin/funding/left", as("owner"))).toBe("/console/funding/left");
+    expect(movedTo("/admin/users", as("owner"))).toBe("/console/users");
+    expect(movedTo("/administrator", as("owner"))).toBeNull();
+    expect(movedTo("/console/costs", as("owner"))).toBeNull();
+    expect(movedTo("/admin", { ...base, surfaces: { ...base.surfaces, console: false } })).toBeNull();
   });
 });

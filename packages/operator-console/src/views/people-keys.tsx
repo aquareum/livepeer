@@ -64,7 +64,7 @@ export function PeopleKeys({ keys: initial, revoke, title, description, empty, L
               </>
             ),
           },
-          ...(Link ? [{ key: "person", header: "Person", wide: true, cell: (key: PersonKeyRow) => <Link href={`/admin/customers/${encodeURIComponent(key.user_id)}`} className="whitespace-nowrap text-foreground underline underline-offset-2">{key.person ?? key.user_id}</Link> }] : []),
+          ...(Link ? [{ key: "person", header: "Person", wide: true, cell: (key: PersonKeyRow) => <Link href={`/console/customers/${encodeURIComponent(key.user_id)}`} className="whitespace-nowrap text-foreground underline underline-offset-2">{key.person ?? key.user_id}</Link> }] : []),
           { key: "status", header: "Status", cell: (key) => <span className="whitespace-nowrap"><Status value={statusOf(key)} /></span> },
           { key: "created", header: "Made", cell: (key) => <When at={key.created_at} />, mono: true, align: "right", wide: true },
           { key: "used", header: "Last used", cell: (key) => (key.last_used_at ? <When at={key.last_used_at} /> : "Never"), mono: true, align: "right", wide: true },

@@ -48,8 +48,8 @@ describe("Home", () => {
 
 describe("where the admin's navigation says you are", () => {
   it("is on Home at its own address only, and on an entry at every page under it", () => {
-    expect(isCurrent("/admin/jobs", { page: "home", href: "/admin" })).toBe(false);
-    expect(isCurrent("/admin", { page: "home", href: "/admin" })).toBe(true);
-    expect(isCurrent("/admin/team/usr_1", { page: "team", href: "/admin/team" })).toBe(true);
+    expect(isCurrent("/console/jobs", { page: "home", href: "/console" })).toBe(false);
+    expect(isCurrent("/console", { page: "home", href: "/console" })).toBe(true);
+    expect(isCurrent("/console/team/usr_1", { page: "team", href: "/console/team" })).toBe(true);
   });
 });

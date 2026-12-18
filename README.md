@@ -80,7 +80,7 @@ The first time `./livepeer setup` runs it prints a link. Whoever opens it and si
 owner of the instance. Owners invite everyone else from **Team** in the console: pick a role (owner,
 member or viewer), copy the link and send it. A link works once and lasts 72 hours. If nobody can reach the
 console, `./livepeer invite-operator` prints a new owner link. On a host without the bundle (Vercel, Fly),
-the first person to sign in and open `/admin` sets the instance up and becomes its owner, as long as it
+the first person to sign in and open `/console` sets the instance up and becomes its owner, as long as it
 holds no engine admin token yet ([deploy/README.md](deploy/README.md), "Your first owner"). The plan and its decisions are in
 [docs/operator-invitations.md](docs/operator-invitations.md).
 

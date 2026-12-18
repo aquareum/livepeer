@@ -21,5 +21,5 @@ export async function acceptOperatorInvitationAction(token: string): Promise<{ e
   await operatorAudit().write("change", { userId: session.userId, name: session.name, deviceId: null, deviceName: null }, { operation: "accept_operator_invitation", target: joined.invitationId, detail: joined.role });
   // Someone the identity provider already vouches for stays on its word; everyone else is on the team's.
   await writeSession({ ...session, role: "operator", operatorSource: session.operatorSource ?? "grant" });
-  redirect("/admin");
+  redirect("/console");
 }

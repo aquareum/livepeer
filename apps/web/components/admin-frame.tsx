@@ -29,7 +29,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
   const { surfaces } = config;
   if (!surfaces.console) notFound();
   const session = await getSession();
-  if (!session) redirect("/sign-in?next=/admin");
+  if (!session) redirect("/sign-in?next=/console");
   const role = await operatorRoleOf(session);
   if (!role) {
     // Unless nobody runs the instance yet, and whoever is signed in may become its owner.
@@ -47,7 +47,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
   const nav = adminNav(config, role !== null);
   return (
     <CreditsProvider key={account?.id ?? session.userId} initial={credits}>
-      <ApiViewProvider base="/admin">
+      <ApiViewProvider base="/console">
       <AppScreens brand={brandOf(config)} account={account} app={surfaces.app} phones={surfaces.mobile === true} money={moneyShown(config)}>
         <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} account={{ name: session.name, email: session.email }}>
           {role ? (

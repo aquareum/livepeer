@@ -183,7 +183,7 @@ export function TeamView({ team: initial, people, Link, me, origin, invite, revo
               header: "Person",
               cell: (row) => (
                 <span className="flex items-center gap-2 whitespace-nowrap font-medium">
-                  <Link href={`/admin/team/${encodeURIComponent(row.id)}`} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>
+                  <Link href={`/console/team/${encodeURIComponent(row.id)}`} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>
                   {row.id === me ? <Badge>You</Badge> : null}
                 </span>
               ),

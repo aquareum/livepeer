@@ -9,7 +9,7 @@ vi.mock("./client", () => ({
 }));
 vi.mock("../instance", () => ({ instance: async () => ({}) }));
 
-import { GET } from "../../app/admin/funding/left/route";
+import { GET } from "../../app/console/funding/left/route";
 import { forgetStanding, keptStanding } from "./funding";
 
 const grant = (spent: string) => [{ funded: { amount: "100", currency: "USD" }, spent: { amount: spent, currency: "USD" } }];

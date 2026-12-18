@@ -33,7 +33,7 @@ export interface CostsViewProps {
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-const FAILED_JOBS = "/admin/jobs?status=failed";
+const FAILED_JOBS = "/console/jobs?status=failed";
 
 /**
  * What the network was paid over a period, as three figures and one table that the switch above it regroups.

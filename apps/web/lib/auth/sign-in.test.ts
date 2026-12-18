@@ -54,15 +54,15 @@ const token = (invitationPath: string) => invitationPath.replace("/join/operator
 
 describe("who a sign-in makes an operator", () => {
   it("takes the identity provider's word, and lists them on the team", async () => {
-    const { session, location } = await signIn({ method: "operator", next: "/admin/jobs" });
-    expect(location.pathname).toBe("/admin/jobs");
+    const { session, location } = await signIn({ method: "operator", next: "/console/jobs" });
+    expect(location.pathname).toBe("/console/jobs");
     expect(session).toMatchObject({ userId: "usr_demo_sam", role: "operator", operatorSource: "claim" });
     expect(Math.abs(Date.now() / 1000 - session!.authenticatedAt!)).toBeLessThan(5);
     expect(await operators().operators()).toMatchObject([{ user_id: "usr_demo_sam", role: "owner", via: "provider" }]);
   });
 
   it("makes a user of everyone else, and keeps them out of the console", async () => {
-    const { session, location } = await signIn({ method: "google", next: "/admin" });
+    const { session, location } = await signIn({ method: "google", next: "/console" });
     expect(location.pathname).toBe("/");
     expect(session).toMatchObject({ userId: "usr_demo_adam", role: "user" });
     expect(session).not.toHaveProperty("operatorSource");
@@ -73,8 +73,8 @@ describe("who a sign-in makes an operator", () => {
     await signIn({ method: "operator" });
     await operators().add({ userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" }, "viewer", "usr_demo_sam");
 
-    const { session, location } = await signIn({ method: "google", next: "/admin" });
-    expect(location.pathname).toBe("/admin");
+    const { session, location } = await signIn({ method: "google", next: "/console" });
+    expect(location.pathname).toBe("/console");
     expect(session).toMatchObject({ role: "operator", operatorSource: "grant" });
     expect(await current(session)).toMatchObject({ role: "operator" });
 

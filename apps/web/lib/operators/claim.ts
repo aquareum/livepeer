@@ -20,5 +20,5 @@ export async function claimInstanceAction(): Promise<{ error: string }> {
   if (!owner) return taken;
   await operatorAudit().write("change", { userId: session.userId, name: session.name, deviceId: null, deviceName: null }, { operation: "claim_instance", target: null, detail: owner.role });
   await writeSession({ ...session, role: "operator", operatorSource: "grant" });
-  redirect("/admin");
+  redirect("/console");
 }

@@ -183,7 +183,7 @@ and the native apps, which work in the personal account only.
 OIDC-shaped interface (`getSession`, `signIn`, `signOut`, roles `user | operator`). The session is an
 AES-256-GCM sealed, httpOnly, SameSite=Lax cookie keyed by `SESSION_SECRET`, holding the user id, role and
 builder key. The key is the person's own, made for them the first time they sign in (below). `BUILDER_API_KEY` is a dev shortcut that a production build ignores. The mock provider and role switcher exist in dev only.
-`/admin/*` is guarded in `proxy.ts` and again in the layout.
+`/console/*` is guarded in `proxy.ts` and again in the layout.
 
 **Who is an operator.** Either the sign-in token says so (an OIDC `roles` or `groups` claim; such a person
 is always an owner and the console can't change them), or the instance's own `operators` table has a row
@@ -244,7 +244,7 @@ holds it:
   (401 `proof_required`), and five refused proofs in a row revoke the session. A phone's change takes its
   input from the body and path only, never the query string. MCP refuses an `aqo_` token outright. The
   `operator(context)` guard inside each operator operation stays as the second line, and `checkAccess` (the
-  web role guard) is unchanged: an `aqo_` token never opens `/admin` pages and never becomes a cookie.
+  web role guard) is unchanged: an `aqo_` token never opens `/console` pages and never becomes a cookie.
 - *Record.* Every sign-in, unlock, change, refusal and revocation is written to the audit log
   (`operator_audit`), shown with the enrolled phones on the web console's System page, where
   phones are revoked. For two days after a phone is enrolled every console page says so to each operator,

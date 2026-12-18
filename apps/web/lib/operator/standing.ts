@@ -10,6 +10,6 @@ import { operatorRoleOf } from "./client";
 /** Who is looking at an admin page everyone may open, and what they may do there. Null for someone who only uses the instance. */
 export async function adminViewer(): Promise<{ session: Session; role: OperatorRole | null }> {
   const session = await getSession();
-  if (!session) redirect("/sign-in?next=/admin");
+  if (!session) redirect("/sign-in?next=/console");
   return { session, role: await operatorRoleOf(session) };
 }

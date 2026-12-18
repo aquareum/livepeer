@@ -64,7 +64,7 @@ export function PreviewSwitch({ preview, cases, role, customers }: PreviewSwitch
           </>
         ) : null}
         {cases && role === "operator" ? (
-          <a href="/admin?start=1" className={ROW}>
+          <a href="/console?start=1" className={ROW}>
             <span aria-hidden className="mt-0.5 size-3.5 shrink-0" />
             <span className="min-w-0">
               <span className="block text-[13px] font-medium leading-[18px]">Console, on its first day</span>

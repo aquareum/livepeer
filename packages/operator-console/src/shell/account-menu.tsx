@@ -29,7 +29,7 @@ export interface ConsoleAccountMenuProps {
 }
 
 /** Where signing out lands when there is no user app to land on: the way back in to the console. */
-const SIGN_IN_AGAIN = "/sign-in?next=/admin";
+const SIGN_IN_AGAIN = "/sign-in?next=/console";
 
 const ROW = "flex h-9 w-full items-center gap-2.5 rounded-field px-2 text-left text-body text-foreground transition-colors duration-150 hover:bg-hover";
 
