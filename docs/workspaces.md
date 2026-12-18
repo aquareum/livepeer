@@ -216,7 +216,7 @@ All five slices, as planned, on mocked data behind the provider interface. Where
 - Role rules: `packages/api-client/src/workspaces.ts`.
 - API client: the functions in section 7, in `packages/api-client/src/index.ts`, all `mock` in the
   data-source map.
-- Web: the switcher in the account menu, `/settings/workspace`, `/join/<token>`, and role-aware Plan, Usage
+- Web: the switcher in the account menu, `/studio/settings/workspace`, `/join/<token>`, and role-aware Plan, Usage
   and API keys. Console: `/operator/workspaces` and `/operator/workspaces/<id>`.
 - Screenshots: `docs/screenshots/` (`account-switcher-*`, `settings-workspace-*`, `settings-usage-workspace-*`,
   `settings-plan-workspace-*`, `join-workspace-*`, `operator-workspace*`). Design decisions 107 to 113.

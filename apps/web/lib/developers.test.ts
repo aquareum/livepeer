@@ -16,6 +16,6 @@ describe("developer section", () => {
     expect(developerPathServed("/developers/playground", { api: false, mcp: false })).toBe(false);
     expect(developerPathServed("/developers-guide", { api: false, mcp: false })).toBe(true);
     expect(developerPathServed("/developers", { api: false, mcp: false })).toBe(false);
-    expect(developerPathServed("/studio", { api: false, mcp: false })).toBe(true);
+    expect(developerPathServed("/studio/create", { api: false, mcp: false })).toBe(true);
   });
 });

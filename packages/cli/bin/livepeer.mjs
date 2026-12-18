@@ -56,7 +56,7 @@ Options
   --name <name>              The grant's name (connect-engine; default: the instance's name)
   --engine-url <address>     Where this machine reaches the engine (connect-engine; default: the bundle's own)
   --admin-token-stdin        Read a clearinghouse admin token from stdin, instead of asking the bundle's engine for one (connect-engine)
-  --host-top-up              Keep the clearinghouse admin token in a file beside .env, where the app can't read it: the grant is then topped up on the host, not in the admin (connect-engine)
+  --host-top-up              Keep the clearinghouse admin token in a file beside .env, where the app can't read it: the grant is then topped up on the host, not in the console (connect-engine)
   --json                     Machine-readable output
   -h, --help                 Show this help`;
 
@@ -101,7 +101,7 @@ function modeIssues(config) {
   const mode = config.payments?.mode;
   if (!mode || signUpOf(config) !== "open") return [];
   if (mode === "owner") return ['/auth/signUp can\'t be "open" while payments.mode is "owner": anyone could sign up and spend your money. Use "invite" or "closed"'];
-  if (!config.surfaces.app) return ['/auth/signUp can\'t be "open" with the app off: people would have nowhere to sign in to. Turn the app on, or use "invite" or "closed"'];
+  if (!config.surfaces.app) return ['/auth/signUp can\'t be "open" with Studio off: people would have nowhere to sign in to. Turn Studio on (surfaces.app), or use "invite" or "closed"'];
   return [];
 }
 
@@ -562,7 +562,7 @@ async function doctor(options) {
   }
 
   if (config?.surfaces) {
-    add("selling", true, `${sells(config) ? "on: customers pay for what they run, at your prices" : "off: you pay for everything that runs here"}${config.payments?.mode ? "" : " (payments.mode isn't set; taken from whether the app is on)"}`);
+    add("selling", true, `${sells(config) ? "on: customers pay for what they run, at your prices" : "off: you pay for everything that runs here"}${config.payments?.mode ? "" : " (payments.mode isn't set; taken from whether Studio is on)"}`);
   }
 
   // The console on phones signs operators in through an app named in the config, and only works beside the web console that manages its phones.
@@ -664,7 +664,7 @@ async function doctor(options) {
     const differs = running && config && running !== signUpOf(config) ? `. The console's Settings page set this; instance.config.json says ${signUpOf(config)}` : "";
     add("API pages", true, `${developerConsoleLine(surfaces, signUp)}${differs}`);
     if (!surfaces.app && signUp === "open" && developerConsole({ surfaces })) {
-      warn("retired arrangement", "the app is off and sign-up is open, so people sign in only to make keys. A later release will refuse this. Turn the app on (surfaces.app), or set auth.signUp to invite or closed");
+      warn("retired arrangement", "Studio is off and sign-up is open, so people sign in only to make keys. A later release will refuse this. Turn Studio on (surfaces.app), or set auth.signUp to invite or closed");
     }
     if (signUp === "open" && answered && app.body.new_accounts === "set") {
       warn("new accounts", "sign-up is open and a new account is given credit, so anyone who signs in can spend it");
@@ -850,7 +850,7 @@ async function connectEngine(options) {
   else {
     process.stdout.write(`connected: grant "${name}" with ${amount} USD; .env updated (${merged.changed.join(", ") || "nothing new"})\n`);
     process.stdout.write(`next: set "payments": { "provider": "batteries" } in instance.config.json, then run: livepeer setup\n`);
-    if (options["host-top-up"]) process.stdout.write(`the clearinghouse admin token is in ${ADMIN_TOKEN_FILE}, which the app does not read, so the grant can't be topped up in the admin. Back that file up with .env\n`);
+    if (options["host-top-up"]) process.stdout.write(`the clearinghouse admin token is in ${ADMIN_TOKEN_FILE}, which the app does not read, so the grant can't be topped up in the console. Back that file up with .env\n`);
   }
 }
 

@@ -65,7 +65,7 @@ travels from the centre of the home screen to the foot of the conversation; send
 step expands from its own row; a gallery tile opens from its thumbnail. *Delight*: the finished video
 settles with a single green pulse and the credit balance rolls only its changed digits.
 
-**Studio.** *Simplicity*: one draft, one Generate button with its cost beside it; mode (Frames /
+**Create** (called Studio until decision 262). *Simplicity*: one draft, one Generate button with its cost beside it; mode (Frames /
 References / Edit) reshapes the same card instead of switching panels; advanced settings live behind one
 "more" popover. *Fluidity*: pressing Generate sends the draft's summary flying to the stage where the result
 will live; the placeholder breathes, then the same tile resolves into the video — no spinner replaced by a

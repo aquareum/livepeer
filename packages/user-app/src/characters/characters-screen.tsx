@@ -33,7 +33,7 @@ export function CharactersScreen({ mine, publicCharacters, full }: CharactersScr
           <p className="max-w-[32ch] text-caption text-muted-foreground">You have {full} characters, the most an account can have. Delete one to make another.</p>
         ) : (
           <Button asChild variant="primary">
-            <Link href="/characters/new"><Plus />New character</Link>
+            <Link href="/studio/characters/new"><Plus />New character</Link>
           </Button>
         )
       }

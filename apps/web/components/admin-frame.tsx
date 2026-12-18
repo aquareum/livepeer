@@ -1,6 +1,6 @@
 import { NewPhoneNotice, PausedChange } from "@livepeer/operator-console";
 import { adminOpenToAll } from "@livepeer/config";
-import { ApiViewProvider, CreditsProvider } from "@livepeer/user-app";
+import { AccountBaseProvider, ApiViewProvider, CreditsProvider } from "@livepeer/user-app";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -21,8 +21,8 @@ import { SETUP_PATH } from "@/lib/operators/links";
 import { developerConsole } from "@/lib/surfaces";
 
 /**
- * The admin's shell, around every page in it and, on an instance with no app, around a person's own account
- * pages too. It decides again who may be here, so nothing is protected by the proxy alone.
+ * The admin's shell, around every page in it and, on an instance with no app, around a workspace's invitation
+ * too. It decides again who may be here, so nothing is protected by the proxy alone.
  */
 export async function AdminFrame({ children }: { children: ReactNode }) {
   const config = await instance();
@@ -43,10 +43,11 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
   const marks: Record<string, string> = {};
   if (marked.length > 0) marks[ADMIN_PATHS.system] = marked.length === 1 ? "a phone was added in the last two days" : `${marked.length} phones were added in the last two days`;
   const [credits, account] = await Promise.all([(await api()).getCreditBalance().then((result) => result.data.credits, () => 0), currentAccount()]);
-  const elsewhere = surfaces.app ? { href: "/", label: "Back to the app" } : !adminOpenToAll(config) && developerConsole(surfaces) ? { href: "/developers", label: "What people see" } : null;
+  const elsewhere = surfaces.app ? { href: "/studio", label: "Back to Studio" } : !adminOpenToAll(config) && developerConsole(surfaces) ? { href: "/developers", label: "What people see" } : null;
   const nav = adminNav(config, role !== null);
   return (
     <CreditsProvider key={account?.id ?? session.userId} initial={credits}>
+      <AccountBaseProvider base="/console/account">
       <ApiViewProvider base="/console">
       <AppScreens brand={brandOf(config)} account={account} app={surfaces.app} phones={surfaces.mobile === true} money={moneyShown(config)}>
         <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} account={{ name: session.name, email: session.email }}>
@@ -61,6 +62,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
         </Console>
       </AppScreens>
       </ApiViewProvider>
+      </AccountBaseProvider>
     </CreditsProvider>
   );
 }

@@ -10,9 +10,10 @@ import { getSession } from "@/lib/auth/session";
 import { studioOfferings } from "@/lib/catalogue";
 import { personalComposerDefaults } from "@/lib/composer-defaults";
 import { isDev } from "@/lib/env";
+import { instance } from "@/lib/instance";
 import { appModels } from "@/lib/models";
 
-export const metadata: Metadata = { title: "Studio" };
+export const metadata: Metadata = { title: "Create" };
 
 export default async function StudioPage({
   params,
@@ -23,20 +24,20 @@ export default async function StudioPage({
 }) {
   const [{ medium }, { prompt }] = await Promise.all([params, searchParams]);
   if (!isMedium(medium)) notFound();
-  const [offerings, session, defaults] = await Promise.all([(await apiFor(null, "network")).listOfferings(), getSession(), personalComposerDefaults()]);
-  // What the network offers, and of that what this instance offers in the studio.
+  const [offerings, session, defaults, { content }] = await Promise.all([(await apiFor(null, "network")).listOfferings(), getSession(), personalComposerDefaults(), instance()]);
+  // What the network offers, and of that what this instance offers in Create.
   const offered = await studioOfferings(offerings.data);
   const withdrawn = withdrawnModes(offerings.data, offered);
   // A medium the operator has taken every mode out of isn't offered: open the first one that is.
   if (studioModes(medium, withdrawn).length === 0) {
     const next = MEDIUM_ORDER.find((entry) => studioModes(entry, withdrawn).length > 0);
     if (!next) notFound();
-    redirect(`/studio/${next}${prompt ? `?prompt=${encodeURIComponent(prompt)}` : ""}`);
+    redirect(`/studio/create/${next}${prompt ? `?prompt=${encodeURIComponent(prompt)}` : ""}`);
   }
   const models = await appModels(offered);
   return (
     <>
-      <Studio medium={medium} offerings={offered} withdrawn={withdrawn} models={models.data} initialPrompt={prompt ?? ""} signedIn={session !== null} defaults={defaults} />
+      <Studio medium={medium} offerings={offered} withdrawn={withdrawn} models={models.data} initialPrompt={prompt ?? ""} signedIn={session !== null} defaults={defaults} characters={content?.characters ?? true} />
       {isDev ? (
         <DataSourceBadge
           sources={[

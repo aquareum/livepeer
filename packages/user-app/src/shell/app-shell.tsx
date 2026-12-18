@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandSymbol, BrandWordmark, SIDEBAR, cn, type Brand } from "@livepeer/ui";
+import { BrandBadge, BrandSymbol, BrandWordmark, SIDEBAR, cn, type Brand } from "@livepeer/ui";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
@@ -15,6 +15,8 @@ import { SIDEBAR_COOKIE } from "./sidebar";
 export interface AppShellProps {
   /** The instance's name and marks, from its config. */
   brand: Brand;
+  /** The product's own name, in a badge beside the logo. Null where the instance has a brand of its own. */
+  badge: string | null;
   pathname: string;
   /** The host's link component, so the shell stays framework-agnostic. */
   Link: ComponentType<LinkProps>;
@@ -70,12 +72,13 @@ function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () => void
   );
 }
 
-export function AppShell({ brand, pathname, Link, availableRoutes, features, money, recents, account, switching, signOutAction, signInHref, consoleAvailable, initialOpen, children }: AppShellProps) {
+export function AppShell({ brand, badge, pathname, Link, availableRoutes, features, money, recents, account, switching, signOutAction, signInHref, consoleAvailable, initialOpen, children }: AppShellProps) {
   const current = switching?.accounts.accounts.find((entry) => entry.id === switching.accounts.current) ?? null;
   const menu = { account, switching, signOutAction, signInHref, consoleAvailable };
   const items = navItems(features);
   // With no app there is no Home: the mark leads to the API view.
-  const home = features.app ? "/" : "/developers";
+  const home = features.app ? "/studio" : "/developers";
+  const homeLabel = badge ? `${brand.name} ${badge} home` : `${brand.name} home`;
   // The phone's tab bar holds the first few; with no app the rest are reached from the account menu.
   const tabs = items.filter((item) => item.primary);
   const overflow = items.filter((item) => !item.primary);
@@ -99,13 +102,14 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, mon
       <nav
         aria-label="Primary"
         data-open={open || undefined}
-        className={cn("sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-out-expo data-[open]:w-[216px] md:flex", "gap-1", SIDEBAR.inset)}
+        className={cn("sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-out-expo data-[open]:w-[240px] md:flex", "gap-1", SIDEBAR.inset)}
       >
         <div className={open ? cn(SIDEBAR.header, "justify-between") : "mb-3 flex h-10 items-center"}>
           {open ? (
             <>
-              <Link href={home} aria-label={`${brand.name} home`} className="inline-flex h-8 items-center px-2 text-foreground">
-                <BrandWordmark className={SIDEBAR.wordmark.app} />
+              <Link href={home} aria-label={homeLabel} className="inline-flex h-8 items-center gap-2.5 rounded-full px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                <BrandWordmark className={badge ? SIDEBAR.wordmark.admin : SIDEBAR.wordmark.app} />
+                {badge ? <BrandBadge label={badge} /> : null}
               </Link>
               <SidebarToggle open onToggle={toggle} />
             </>
@@ -176,8 +180,9 @@ export function AppShell({ brand, pathname, Link, availableRoutes, features, mon
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         {/* Top bar (phone) */}
         <header className="flex h-14 items-center justify-between px-4 md:hidden">
-          <Link href={home} aria-label={`${brand.name} home`} className="inline-flex h-10 items-center text-foreground">
+          <Link href={home} aria-label={homeLabel} className="inline-flex h-10 items-center gap-2.5 rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
             <BrandWordmark className="h-[15px] w-auto shrink-0" />
+            {badge ? <BrandBadge label={badge} /> : null}
           </Link>
           <AccountMenu {...menu} more={overflow} side="bottom" />
         </header>

@@ -4,46 +4,51 @@ Proposed against `docs/research/venice-screen-inventory.md` (user app) and
 `docs/research/builder-core-console.md` (operator console). "Ref" is the reference's equivalent.
 Status: **built** = exists today, otherwise the slice that builds it.
 
-## User app
+## Studio, the user app
+
+The app is called Studio and is under `/studio`. Its badge beside the logo shows until the instance has a name or
+logo of its own (`hasOwnBrand`). Until 18 December 2026 its pages were at the top, and `/studio` was the section for
+making things by hand, which is now Create. Old addresses are sent to the same pages (`movedTo`, design decisions
+262 and 264). `/` is the front door and holds no page: it sends whoever comes to `/studio`.
 
 Which pages an instance serves follows three groups (`surfacePathServed` in `apps/web/lib/surfaces.ts`,
-`docs/developer-only-instance.md` section 4). The app's pages (`/`, `/chat`, `/studio`, `/characters`,
-`/library`) need `surfaces.app`. The API pages (`/developers/*`) needs the API or the MCP server,
-with or without the app. The account's pages (`/settings/*`, `/join/[token]`, sign-in) are served while
-either group is. With no app, `/` sends whoever may open the console to `/console` and anyone else to `/developers`, and a
+`docs/developer-only-instance.md` section 4). Studio's pages (`/studio/*`) need
+`surfaces.app`. The API pages (`/developers/*`) need the API or the MCP server,
+with or without the app. A person's own account is Studio's `/studio/settings/*` and the console's `/console/account/*`. A workspace's
+invitation (`/join/[token]`) and sign-in are served while either group is. With no app, `/` sends whoever may open the console to `/console` and anyone else to `/developers`, and a
 guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 
 | Route | Screen | Ref | Differs from the reference | Slice |
 |-------|--------|-----|----------------------------|-------|
-| `/` | Home: composer and starting points | `/chat/agent` home | Video-first copy. A starting point sends its name and opens the conversation, where the agent asks for the rest (decision 105). `?with=<slug>` arrives from a character's page with that character cast in the composer. | built |
-| `/chat/[id]` | Conversation with the agent (built; video understanding in e) | `/chat/agent/:id` | Larger requests show a plan (script, storyboard, shots, audio, assembly) with each tool call as a step. Attach or link a video to summarise, find moments, ask questions. Any output opens in the studio. One chat, not agentic + classic. | b, e |
+| `/studio` | Home: composer and starting points | `/chat/agent` home | Video-first copy. A starting point sends its name and opens the conversation, where the agent asks for the rest (decision 105). `?with=<slug>` arrives from a character's page with that character cast in the composer. | built |
+| `/studio/chat/[id]` | Conversation with the agent (built; video understanding in e) | `/chat/agent/:id` | Larger requests show a plan (script, storyboard, shots, audio, assembly) with each tool call as a step. Attach or link a video to summarise, find moments, ask questions. Any output opens in Create. One chat, not agentic + classic. | b, e |
 | (modal) | Search conversations and library | Search modal | Also searches library media by content. | b, e |
-| `/studio` → `/studio/video` | Studio, video composer (Frames / References / Edit) | `/studio/video` | Leads the media order. Capability picker lists discovered apps, not branded models. | built → c |
-| `/studio/image` | Image composer: Create and Edit modes | `/studio/image`, `/studio/edit` | Editing is a mode of the image composer, not a separate tab: the same card reshapes. Mask, doodle and crop tools are not in v1. | built |
-| `/studio/audio` | Music and Voice modes | `/studio/audio` | Voice changer and sound effect are added when a matching capability is discovered. | built |
-| `/studio/live` | Live broadcast studio | — (ours) | Camera or screen source, live restyle steered by a prompt, saved looks, preview beside output, stream health, destinations, record to library. Mocked; says live sessions aren't connected. | e |
-| `/characters` | My characters + public characters | `/character-chat` | Shown only when the instance enables characters. | d |
-| `/characters/browse` | Public list: search, sort, filters | `/character-chat/public` | Mature filter follows instance + user settings. | d |
-| `/characters/[slug]` | Character detail, start chat | `/c/:slug` | Adds **Call** (voice or video), mocked. | d, e |
-| `/characters/new`, `/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
-| `/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
-| `/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in studio / chat). | d, e |
-| `/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
+| `/studio/create` → `/studio/create/video` | Create, video composer (Frames / References / Edit) | `/studio/video` | Leads the media order. Capability picker lists discovered apps, not branded models. | built → c |
+| `/studio/create/image` | Image composer: Create and Edit modes | `/studio/image`, `/studio/edit` | Editing is a mode of the image composer, not a separate tab: the same card reshapes. Mask, doodle and crop tools are not in v1. | built |
+| `/studio/create/audio` | Music and Voice modes | `/studio/audio` | Voice changer and sound effect are added when a matching capability is discovered. | built |
+| `/studio/create/live` | Live broadcast studio | — (ours) | Camera or screen source, live restyle steered by a prompt, saved looks, preview beside output, stream health, destinations, record to library. Mocked; says live sessions aren't connected. | e |
+| `/studio/characters` | My characters + public characters | `/character-chat` | Shown only when the instance enables characters. | d |
+| `/studio/characters/browse` | Public list: search, sort, filters | `/character-chat/public` | Mature filter follows instance + user settings. | d |
+| `/studio/characters/[slug]` | Character detail, start chat | `/c/:slug` | Adds **Call** (voice or video), mocked. | d, e |
+| `/studio/characters/new`, `/studio/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
+| `/studio/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
+| `/studio/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in Create / chat). | d, e |
+| `/studio/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
 | `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent sends the browser. Signs the person in first. | built |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
 | `/developers/models/[...app]` | Opens the playground on that model | — (ours) | Kept for links to a model. | d |
 | `/developers` | API: your keys, and how to use one in cURL, TypeScript or Python | `/settings/api` | A key that was just made is shown inside a call that is ready to run. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off (`lib/developers.ts`). A guest sees how to use a key, and signs in to make one. It is the front door of an instance with no app. `/developers/keys` and `/developers/examples` are sent here. | d |
 | `/developers/playground`, `?model=` | Playground: run any model that answers a single request, then copy the code that does the same | ▸ Playground | The request is JSON, since the network doesn't say what each model takes (engine request R1). The price is shown before a run, and the time and cost after it. | d |
-| `/settings/*` | Profile, General, Privacy, Plan and credits, Usage, Chat, Image, Video, Storage | Settings modal | Routes rather than a modal, so they are linkable; same groups. **Privacy** adds the "who can see what" table. Plan and balance come from the provider. Adult content is behind an age confirmation and off by default. | d |
+| `/studio/settings/*` | Profile, General, Privacy, Plan and credits, Usage, Chat, Image, Video, Storage | Settings modal | Routes rather than a modal, so they are linkable; same groups. The same pages are in the console's shell at `/console/account/*`, as "Your account", for whoever can open the console. `/settings/*`, where they were, is sent to Studio's, or to the console's with no Studio. Only a developer portal from before there were modes still has them there. **Privacy** adds the "who can see what" table. Plan and balance come from the provider. Adult content is behind an age confirmation and off by default. | d |
 | (sheet) | Add credits; change plan | dialogs | Packs and plans come from the provider interface. | d |
-| `/settings/memory` | What the agent remembers across conversations: two switches, and the memories this browser keeps, to read, correct, add to and delete | — | A Settings tab only where the instance has the user app (`surfaces.app`), and not found otherwise. The memories are read from the browser, not the instance (`docs/memory.md`). | app |
-| `/settings/devices` | The phones and tablets signed in to the account, each of which can be signed out | — | A Settings tab only where the instance serves the app on phones (`surfaces.mobile`), and not found otherwise. | mobile |
-| `/settings/workspace` | The workspace you are working in: name, members, roles, invitations, leaving | — | Shown as a Settings tab only in a workspace; a personal account is sent to `/settings`. `docs/workspaces.md`. | workspaces |
+| `/studio/settings/memory` | What the agent remembers across conversations: two switches, and the memories this browser keeps, to read, correct, add to and delete | — | A Settings tab only where the instance has the user app (`surfaces.app`), and not found otherwise. The memories are read from the browser, not the instance (`docs/memory.md`). | app |
+| `/studio/settings/devices` | The phones and tablets signed in to the account, each of which can be signed out | — | A Settings tab only where the instance serves the app on phones (`surfaces.mobile`), and not found otherwise. | mobile |
+| `/studio/settings/workspace` | The workspace you are working in: name, members, roles, invitations, leaving | — | Shown as a Settings tab only in a workspace; a personal account is sent to the first tab. `docs/workspaces.md`. | workspaces |
 | `/join/[token]` | An invitation: who invited you to which workspace, join or decline | — | Needs a session; a guest signs in and comes back. | workspaces |
 | `/setup` | Set up an instance nobody runs yet: become its owner | — | Needs a sign-in. Exists only while the team has no owner, the instance holds no engine admin token and sign-in is a real provider's (`firstOwnerOpen`); a 404 otherwise. `/console` sends a signed-in person here while it does. | operator invitations §14 |
 | `/join/operator/[token]` | An invitation to the team that runs the instance: who invited you and as what, then join | — | Public, so a signed-out visitor can read it; joining needs a sign-in from the last five minutes. Served whenever the console is on, even with no user app. | operator invitations |
 | `/invite/[token]` | An invitation to make an account, from a link an operator made on the console's Users page: who invited you, then sign in to join. Says so when the link is full, ran out or was withdrawn | — | Public, so a signed-out visitor can read it. Someone already signed in is sent to the front door. Served whenever the user app or the console is on. Signing in from it admits a new person while sign-up is by invitation or closed, as long as the link has room (`docs/developer-only-instance.md`, S10). | `personInvitations().read`, `redeem` |
-| (menu) | Account menu at the foot of the sidebar, signed in or as a guest | Account menu | Guests can look around, as on Venice: Home, the studio (composer works; Generate waits for sign-in), public characters, an empty library and the developer docs. Running anything asks them to sign in, because every job is charged to an allocation. Chats, settings, API keys and creating or calling a character need an account (`lib/auth/guard.ts`). | built |
+| (menu) | Account menu at the foot of the sidebar, signed in or as a guest | Account menu | Guests can look around, as on Venice: Home, Create (composer works; Generate waits for sign-in), public characters, an empty library and the developer docs. Running anything asks them to sign in, because every job is charged to an allocation. Chats, settings, API keys and creating or calling a character need an account (`lib/auth/guard.ts`). | built |
 | `/sign-in`, `/auth/start`, `/auth/callback` | Sign-in with Apple, Coinbase, Discord, Google, wallet, email or passkey, or continue as a guest | Sign in | Methods are instance config. With the development provider every method signs in a test user; with an OIDC provider the chosen method is passed to it as a hint. Wallet sign-in is a login method only: no token features. | built |
 
 ### Reference screens we leave out, and why — please confirm

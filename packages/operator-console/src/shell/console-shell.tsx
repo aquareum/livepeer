@@ -90,7 +90,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
   };
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[216px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
+      <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[240px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
         {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
         <Link href="/console" aria-label={`${brand.name} Console home`} className={cn(SIDEBAR.header, "gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
           <BrandWordmark brand={brand} className={SIDEBAR.wordmark.admin} />

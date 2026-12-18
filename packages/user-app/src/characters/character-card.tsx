@@ -11,7 +11,7 @@ export function CharacterCard({ character }: { character: Character }) {
   const Link = useLink();
   return (
     <Link
-      href={`/characters/${character.slug}`}
+      href={`/studio/characters/${character.slug}`}
       className="group flex gap-3.5 rounded-card border border-hairline bg-card p-3 transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.99]"
     >
       <span className="relative size-[72px] shrink-0 overflow-hidden rounded-media ring-1 ring-hairline">

@@ -46,10 +46,10 @@ function Screen({ conversation, generations, offerings, agentModels, chatUnavail
       {...(generations ? { initialGenerations: generations } : {})}
       {...(characters ? { loadCharacters: listCastableCharactersAction } : {})}
       onOpenMoment={(moment) =>
-        router.push(`/studio/video?prompt=${encodeURIComponent(`Extend the moment “${moment.label}”, keeping the same subject and light`)}`)
+        router.push(`/studio/create/video?prompt=${encodeURIComponent(`Extend the moment “${moment.label}”, keeping the same subject and light`)}`)
       }
       onOpenInStudio={(generation) =>
-        router.push(`/studio/video?prompt=${encodeURIComponent(generation.request.prompt)}`)
+        router.push(`/studio/create/video?prompt=${encodeURIComponent(generation.request.prompt)}`)
       }
     />
   );
@@ -84,7 +84,7 @@ export function Chat({ id, conversation, ...props }: ChatProps & { id: string; c
           icon={MessageSquareDashed}
           title="This conversation isn't here"
           body="It may have been deleted, or it belongs to another account you use. Start a new one, or switch accounts."
-          action={<Button asChild><NextLink href="/">New conversation</NextLink></Button>}
+          action={<Button asChild><NextLink href="/studio">New conversation</NextLink></Button>}
         />
       </div>
     </div>

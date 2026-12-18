@@ -38,9 +38,9 @@ export function developerConsole(surfaces: Pick<Surfaces, "api" | "mcp">): boole
 }
 
 /**
- * Whether the instance serves a path, by the surfaces it has on. Pages fall into three groups. The app's
- * (Home, chat, the studio, characters, the library) need the user app. The developer console's need the
- * API or the MCP server. The account's (Settings, a workspace's invitation, sign-in) are served while
+ * Whether the instance serves a path, by the surfaces it has on. Pages fall into three groups. Studio's,
+ * under /studio, need the user app, but for Connect, which needs the MCP server. The developer console's need the
+ * API or the MCP server. The account's (its pages at the top, a workspace's invitation, sign-in) are served while
  * either group is. The console and the API keep their own prefixes.
  */
 export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean {
@@ -61,8 +61,9 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   // Where the first owner claims an instance nobody runs yet.
   if (pathname === SETUP_PATH) return surfaces.console;
   if (under(pathname, "/developers")) return developerPathServed(pathname, surfaces);
-  if (pathname === "/connect") return surfaces.mcp;
-  // The account's own pages, and a workspace's invitation, which is answered from them.
+  // Connect is for the MCP server, so it is here even for an API-only instance from before there were modes.
+  if (pathname === "/studio/connect") return surfaces.mcp;
+  // A developer portal's account pages, which Studio and the console have under their own addresses, and a workspace's invitation, which is answered from them.
   if (under(pathname, "/settings") || under(pathname, "/join")) return people;
   return surfaces.app;
 }
@@ -74,7 +75,7 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
  */
 export function homePath(config: Pick<InstanceConfig, "surfaces" | "auth" | "payments">, role: "operator" | "user" | null = null): string {
   const { surfaces } = config;
-  if (surfaces.app) return "/";
+  if (surfaces.app) return "/studio";
   if (surfaces.console && (role === "operator" || adminOpenToAll(config) || !developerConsole(surfaces))) return "/console";
   return developerConsole(surfaces) ? "/developers" : "/";
 }
@@ -93,7 +94,7 @@ export function guestsMayLook(surfaces: Pick<Surfaces, "app">, signUp: "open" | 
  * developer pages. Null when there is nothing left for them, which is when leaving also signs them out.
  */
 export function afterLeavingTeam(config: Pick<InstanceConfig, "surfaces" | "auth" | "payments">): string | null {
-  if (config.surfaces.app) return "/";
+  if (config.surfaces.app) return "/studio";
   if (adminOpenToAll(config)) return "/console";
   return developerConsole(config.surfaces) ? "/developers" : null;
 }

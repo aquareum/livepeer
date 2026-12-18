@@ -7,15 +7,18 @@ import { useAccount } from "../shell/account";
 import { useAppAvailable } from "../shell/app-available";
 import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
+import { accountHref, useAccountBase } from "./account-base";
 import { settingsTabs } from "./settings-tabs";
 
+/** An account page under its tabs. `current` is its address at the top, whichever shell it is in. */
 export function SettingsLayout({ current, children }: { current: string; children: ReactNode }) {
   const Link = useLink();
   const app = useAppAvailable();
   const { ownerPays, usageInAdmin } = useMoney();
-  const tabs = settingsTabs({ workspace: useAccount()?.kind === "workspace", app, ownerPays, usage: !usageInAdmin });
+  const base = useAccountBase();
+  const tabs = settingsTabs({ workspace: useAccount()?.kind === "workspace", app, ownerPays, usage: !usageInAdmin }).map((tab) => ({ ...tab, href: accountHref(tab.href, base) }));
   return (
-    <Page title={app ? "Settings" : "Your account"} width="narrow" tabs={<TabNav label="Settings" tabs={tabs} current={current} Link={Link} />}>
+    <Page title={base === "/studio/settings" ? "Settings" : "Your account"} width="narrow" tabs={<TabNav label="Settings" tabs={tabs} current={accountHref(current, base)} Link={Link} />}>
       {children}
     </Page>
   );

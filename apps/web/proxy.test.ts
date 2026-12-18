@@ -78,9 +78,10 @@ describe("an instance with no user app, closed to new accounts", () => {
     expect(await open("/")).toBe("/sign-in");
     expect(await open("/console")).toBe("/sign-in?next=%2Fconsole");
     expect(await open("/console/models")).toBe("/sign-in?next=%2Fconsole%2Fmodels");
-    expect(await open("/settings/plan")).toBe("/sign-in?next=%2Fsettings%2Fplan");
+    for (const old of ["/settings/plan", "/studio/settings/plan"]) expect(await open(old)).toBe("/console/account/plan");
+    expect(await open("/console/account/plan")).toBe("/sign-in?next=%2Fconsole%2Faccount%2Fplan");
     expect(await open("/sign-in")).toBe("ok");
-    expect(await open("/studio")).toBe("404");
+    expect(await open("/studio/create")).toBe("404");
   });
 
   it("lands whoever runs it on the admin, and opens the API view there from its old address", async () => {
@@ -92,16 +93,16 @@ describe("an instance with no user app, closed to new accounts", () => {
     expect(await open("/developers/models/livepeer/text-to-video?tab=api", sam)).toBe("/console/models/livepeer/text-to-video?tab=api");
     expect(await open("/operator/grants", sam)).toBe("/console/funding");
     expect(await open("/admin/funding?x=1", sam)).toBe("/console/funding?x=1");
-    expect(await open("/settings/plan", sam)).toBe("ok");
+    for (const page of ["/console/account", "/console/account/plan"]) expect(await open(page, sam)).toBe("ok");
     // Its owner pays, so nothing about selling is there, even to them.
     for (const page of ["/console/pricing", "/console/billing", "/console/workspaces"]) expect(await open(page, sam)).toBe("404");
-    expect(await open("/library", sam)).toBe("404");
+    expect(await open("/studio/library", sam)).toBe("404");
   });
 
   it("gives someone with no role the pages about themselves and no others, and turns a stranger away", async () => {
     const adam = await signIn(ADAM);
     expect(await open("/", adam)).toBe("/console");
-    for (const page of ["/console", "/console/api", "/console/playground", "/console/models", "/console/costs", "/console/jobs"]) expect(await open(page, adam)).toBe("ok");
+    for (const page of ["/console", "/console/account", "/console/account/privacy", "/console/api", "/console/playground", "/console/models", "/console/costs", "/console/jobs"]) expect(await open(page, adam)).toBe("ok");
     for (const page of ["/console/customers", "/console/settings", "/console/team", "/console/funding", "/console/system", "/console/compute", "/console/pricing"]) expect(await open(page, adam)).toBe("404");
     expect(await signIn(OLA)).toBeNull();
   });
@@ -126,7 +127,7 @@ describe("an instance with no user app, open to anyone", () => {
     expect(await open("/developers/playground", ola)).toBe("ok");
     expect(await open("/settings/usage", ola)).toBe("ok");
     expect(await open("/settings/plan", ola)).toBe("ok");
-    for (const page of ["/studio", "/library", "/characters", "/chat/cnv_1", "/console"]) expect(await open(page, ola)).toBe("404");
+    for (const page of ["/studio/create", "/studio/library", "/studio/characters", "/studio/chat/cnv_1", "/console"]) expect(await open(page, ola)).toBe("404");
   });
 
   it("serves the developer console with no console to run the instance from, and only what its surfaces cover", async () => {
@@ -140,11 +141,11 @@ describe("an instance with no user app, open to anyone", () => {
 });
 
 describe("the same pages on other instances", () => {
-  it("has no developer console and no account pages with no app, no API and no MCP server", async () => {
+  it("has no developer console, and an account only in the console, with no app, no API and no MCP server", async () => {
     configure("closed", { api: false, mcp: false });
     expect(await open("/")).toBe("/console");
     expect(await open("/developers")).toBe("404");
-    expect(await open("/settings")).toBe("404");
+    expect(await open("/settings")).toBe("/console/account");
     const sam = await signIn(OPERATOR);
     expect(await open("/", sam)).toBe("/console");
     expect(await open("/developers", sam)).toBe("404");
@@ -153,16 +154,24 @@ describe("the same pages on other instances", () => {
   it("answers as it always has with the user app, whatever sign-up says", async () => {
     for (const mode of ["open", "closed"] as const) {
       configure(mode, { app: true });
-      expect(await open("/")).toBe("ok");
-      expect(await open("/studio")).toBe("ok");
+      expect(await open("/")).toBe("/studio");
+      expect(await open("/?with=mira")).toBe("/studio?with=mira");
+      for (const page of ["/studio", "/studio/create", "/studio/characters/mira"]) expect(await open(page)).toBe("ok");
+      expect(await open("/studio/video?prompt=a%20red%20kite")).toBe("/studio/create/video?prompt=a%20red%20kite");
+      expect(await open("/characters/mira")).toBe("/studio/characters/mira");
       expect(await open("/developers")).toBe("ok");
       expect(await open("/developers/playground")).toBe("ok");
       expect(await open("/developers/keys")).toBe("/developers");
-      expect(await open("/settings")).toBe("/sign-in?next=%2Fsettings");
+      expect(await open("/settings/plan?x=1")).toBe("/studio/settings/plan?x=1");
+      expect(await open("/studio/settings")).toBe("/sign-in?next=%2Fstudio%2Fsettings");
     }
     const adam = await signIn(ADAM);
-    expect(await open("/", adam)).toBe("ok");
-    expect(await open("/console", adam)).toBe("404");
+    expect(await open("/", adam)).toBe("/studio");
+    for (const page of ["/console", "/console/account"]) expect(await open(page, adam)).toBe("404");
+    expect(await open("/studio/settings", adam)).toBe("ok");
+    // Whoever runs it has their account in both, and neither sends them to the other.
+    const sam = await signIn(OPERATOR);
+    for (const page of ["/studio/settings/plan", "/console/account/plan"]) expect(await open(page, sam)).toBe("ok");
   });
 });
 
@@ -177,31 +186,31 @@ describe("staying signed in", () => {
     expect(adam).toMatch(/^aq_session=aqb_[\w-]{43}$/);
     for (let visit = 0; visit < 6; visit += 1) {
       vi.setSystemTime(Date.now() + 20 * 86_400_000);
-      expect(await open("/settings", adam), `visit ${visit}`).toBe("ok");
+      expect(await open("/studio/settings", adam), `visit ${visit}`).toBe("ok");
     }
     vi.setSystemTime(Date.now() + (IDLE_DAYS + 1) * 86_400_000);
-    const response = await proxy(new NextRequest("http://localhost/settings/usage?range=30d", { headers: { cookie: adam! } }));
-    expect(new URL(response.headers.get("location")!).search).toBe("?next=%2Fsettings%2Fusage%3Frange%3D30d&notice=signed_out");
+    const response = await proxy(new NextRequest("http://localhost/studio/settings/usage?range=30d", { headers: { cookie: adam! } }));
+    expect(new URL(response.headers.get("location")!).search).toBe("?next=%2Fstudio%2Fsettings%2Fusage%3Frange%3D30d&notice=signed_out");
     // The cookie that opens nothing goes, so the next visit is a guest's and isn't told again.
     expect(response.cookies.get("aq_session")?.value).toBe("");
     // A page a guest may look around is simply shown.
-    expect(await open("/studio", adam)).toBe("ok");
+    expect(await open("/studio/create", adam)).toBe("ok");
     vi.useRealTimers();
   });
 
   it("ends the session on the server at sign-out, so a copy of the cookie opens nothing", async () => {
     const adam = await signIn(ADAM);
-    expect(await open("/settings", adam)).toBe("ok");
+    expect(await open("/studio/settings", adam)).toBe("ok");
     await signOut(new NextRequest("http://localhost/auth/sign-out", { method: "POST", headers: { cookie: adam! } }));
-    expect(await open("/settings", adam)).toBe("/sign-in?next=%2Fsettings&notice=signed_out");
+    expect(await open("/studio/settings", adam)).toBe("/sign-in?next=%2Fstudio%2Fsettings&notice=signed_out");
     expect(await rowsOf("browser_sessions")).toEqual([]);
   });
 
   it("signs a person out of every browser at once", async () => {
     const [laptop, desktop, sam] = [await signIn(ADAM), await signIn(ADAM), await signIn(OPERATOR)];
     expect(await browserSessions().endAll("usr_demo_adam")).toBe(2);
-    expect(await open("/settings", laptop)).toBe("/sign-in?next=%2Fsettings&notice=signed_out");
-    expect(await open("/settings", desktop)).toBe("/sign-in?next=%2Fsettings&notice=signed_out");
+    expect(await open("/studio/settings", laptop)).toBe("/sign-in?next=%2Fstudio%2Fsettings&notice=signed_out");
+    expect(await open("/studio/settings", desktop)).toBe("/sign-in?next=%2Fstudio%2Fsettings&notice=signed_out");
     expect(await open("/console", sam)).toBe("ok");
   });
 

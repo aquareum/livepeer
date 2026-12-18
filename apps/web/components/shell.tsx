@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
 
 const RECENTS = 12;
-const AVAILABLE_ROUTES = ["/", "/studio", "/characters", "/library", "/connect", "/developers", "/console"];
+const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/developers", "/console"];
 
 function Link({ href, ...props }: LinkProps) {
   return <NextLink href={href} {...props} />;
@@ -29,6 +29,7 @@ export function Shell({
   connect,
   developers,
   admin,
+  studioBadge,
   money,
   sidebarOpen,
   children,
@@ -50,8 +51,10 @@ export function Shell({
   connect: boolean;
   /** Whether it serves the API view, which follows its API and MCP switches. */
   developers: boolean;
-  /** Whether the admin is for everyone who signs in, which puts it in the sidebar in place of the API view. */
+  /** Whether the admin is for everyone who signs in, which has the API view there and not in the sidebar. */
   admin: boolean;
+  /** Whether Studio says its name beside the logo, which it does until the instance has a brand of its own. */
+  studioBadge: boolean;
   money: MoneyShown;
   /** From the sidebar cookie, so the first paint matches how the person left it. */
   sidebarOpen: boolean;
@@ -71,6 +74,7 @@ export function Shell({
   return (
     <AppShell
       brand={brand}
+      badge={studioBadge ? "Studio" : null}
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}
@@ -78,11 +82,11 @@ export function Shell({
       money={money}
       account={account}
       switching={accounts ? { accounts, switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
-      consoleAvailable={consoleAvailable && !admin}
+      consoleAvailable={admin || (consoleAvailable && account?.role === "operator")}
       initialOpen={sidebarOpen}
       signOutAction="/auth/sign-out"
       signInHref="/sign-in"
-      recents={mergeRecents(recents, onDevice, RECENTS).map(({ id, title }) => ({ href: `/chat/${id}`, title }))}
+      recents={mergeRecents(recents, onDevice, RECENTS).map(({ id, title }) => ({ href: `/studio/chat/${id}`, title }))}
     >
       {children}
     </AppShell>

@@ -23,7 +23,7 @@ export interface ComposerValue {
   prompt: string;
   /**
    * A capability hint for the agent, set by a starting point or a cast character; `null` leaves it
-   * to the agent. Not chosen here directly: capabilities are picked in the studio.
+   * to the agent. Not chosen here directly: capabilities are picked in Create.
    */
   app: string | null;
   /** The language model that runs the agent; `null` is Auto. */

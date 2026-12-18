@@ -1,26 +1,2 @@
-import { DataSourceBadge, GeneralSettings, SettingsLayout, SettingsUnavailable } from "@livepeer/user-app";
-import type { Metadata } from "next";
-
-import { updatePreferencesAction } from "@/lib/actions";
-import { api } from "@/lib/api";
-import { isDev } from "@/lib/env";
-import { instance } from "@/lib/instance";
-
-export const metadata: Metadata = { title: "General settings" };
-
-export default async function GeneralPage() {
-  const preferences = await (await api()).getPreferences().catch(() => null);
-  if (!preferences) {
-    return (
-      <SettingsLayout current="/settings/general">
-        <SettingsUnavailable title="Your settings didn't load" body="Nothing was changed. What you set before is still in effect." href="/settings/general" />
-      </SettingsLayout>
-    );
-  }
-  return (
-    <SettingsLayout current="/settings/general">
-      <GeneralSettings initial={preferences.data} adultContentOffered={(await instance()).content?.adultContent ?? false} update={updatePreferencesAction} />
-      {isDev ? <DataSourceBadge sources={[{ name: "getPreferences", source: preferences.source }]} /> : null}
-    </SettingsLayout>
-  );
-}
+/** The same page as Studio's, on an instance with no Studio and no console for its customers. */
+export { default, metadata } from "@/app/(app)/studio/settings/general/page";

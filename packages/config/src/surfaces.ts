@@ -1,7 +1,7 @@
 import type { InstanceConfig } from "./generated";
 import { isSessionApp } from "./session-apps";
 
-/** Where a capability is presented. "live" is the studio's Live mode. */
+/** Where a capability is presented. "live" is the Live tab of Create, and "studio" the rest of it, from when the section was called that. */
 export type Surface = "chat" | "studio" | "characters" | "library" | "live";
 
 export type CapabilityKind =
@@ -51,7 +51,7 @@ const RULES: Rule[] = [
     test: (name) => /^live-(transcode|delivery)$/.test(name) || /-live$/.test(name) || /-publish(-|$)/.test(name),
   },
   { kind: "realtime-character", surfaces: ["characters"], test: (name, c) => persistent(c) && /avatar|character/.test(name) },
-  // The session endpoints this app knows how to ask stand in for a capability. They are picked in the studio.
+  // The session endpoints this app knows how to ask stand in for a capability. They are picked in Create.
   // In chat the agent picks one itself, so they are not listed there (docs/generation.md, section 17).
   { kind: "generation", surfaces: ["studio"], test: (_name, c) => isSessionApp(c.app) },
   // Hosted model endpoints and media tools that an orchestrator serves only as sessions (the control center's

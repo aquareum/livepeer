@@ -15,7 +15,7 @@ import { priceWords, type RunPrice } from "./playground-model";
 
 export interface ModelsEntry {
   offering: Offering;
-  /** Where the instance presents it: "Chat, Studio", or "Catalogue only". */
+  /** Where the instance presents it: "Chat, Create", or "Catalogue only". */
   placement: string;
   kind: string;
   /** What a run costs the person. */

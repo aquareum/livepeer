@@ -3,9 +3,10 @@
 import type { Accounts } from "@livepeer/api-client";
 import { can } from "@livepeer/api-client/workspaces";
 import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, SIDEBAR, cn, useTheme } from "@livepeer/ui";
-import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, ShieldCheck, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
+import { useAccountBase } from "../settings/account-base";
 import { ROLE_LABEL, WorkspaceMark, type Outcome } from "../workspace/shared";
 import { useAppAvailable } from "./app-available";
 import { useCredits } from "./credits";
@@ -34,7 +35,7 @@ export interface AccountMenuProps {
   /** Where the sign-out form posts. */
   signOutAction: string;
   signInHref: string;
-  /** Whether this instance serves the admin, and it isn't already in the sidebar. */
+  /** Whether this person may open the console. This menu is the only way there from Studio. */
   consoleAvailable: boolean;
   /** Pages with no room in the phone's tab bar, listed here above Settings. */
   more?: ReadonlyArray<{ href: string; label: string; icon: LucideIcon }>;
@@ -89,6 +90,7 @@ const RULE = <div className="my-1 h-px bg-hairline" />;
  */
 export function AccountMenu({ account, switching, expanded = false, signOutAction, signInHref, consoleAvailable, more = [], side = "top" }: AccountMenuProps) {
   const app = useAppAvailable();
+  const settings = useAccountBase();
   const { credits } = useCredits();
   const { ownerPays, figure } = useMoney();
   const { resolved, setPreference } = useTheme();
@@ -239,11 +241,10 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
           <>
             {RULE}
             {/* One page holds both, so one row leads to it. Only someone who can buy is offered credits by name. */}
-            <Item href="/settings/plan" icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
-            {workspace ? <Item href="/settings/workspace" icon={Users}>Members</Item> : null}
-            <Item href="/settings" icon={Settings2}>Settings</Item>
-            <Item href="/settings/privacy" icon={ShieldCheck}>Who can see what</Item>
-            {account.role === "operator" && consoleAvailable ? <Item href="/console" icon={Wrench}>Console</Item> : null}
+            <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
+            {workspace ? <Item href={`${settings}/workspace`} icon={Users}>Members</Item> : null}
+            <Item href={settings} icon={Settings2}>Settings</Item>
+            {consoleAvailable ? <Item href="/console" icon={Wrench}>Console</Item> : null}
           </>
         ) : null}
 

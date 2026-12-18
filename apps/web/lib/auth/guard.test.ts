@@ -8,7 +8,7 @@ const operator = { role: "operator" as const, expiresAt: future };
 
 describe("role guard", () => {
   it("leaves sign-in, the auth flow and the health check public", () => {
-    for (const path of ["/", "/sign-in", "/auth/start", "/auth/callback", "/api/health"]) {
+    for (const path of ["/sign-in", "/auth/start", "/auth/callback", "/api/health"]) {
       expect(requiredRole(path)).toBeNull();
       expect(checkAccess(path, null)).toBe("allow");
     }
@@ -34,14 +34,14 @@ describe("role guard", () => {
   });
 
   it("lets guests look around the product", () => {
-    for (const path of ["/studio", "/studio/video", "/studio/live", "/characters", "/characters/mira", "/library", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/playground"]) {
+    for (const path of ["/studio", "/studio/create", "/studio/create/video", "/studio/create/live", "/studio/characters", "/studio/characters/mira", "/studio/library", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/playground"]) {
       expect(checkAccess(path, null)).toBe("allow");
     }
   });
 
   it("shows a guest nothing but the way in where guests may not look around", () => {
     const closed = { guests: false };
-    for (const path of ["/", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/playground", "/settings", "/studio", "/library"]) {
+    for (const path of ["/studio", "/developers", "/developers/models", "/developers/models/livepeer/text-to-video", "/developers/playground", "/studio/settings", "/studio/create", "/studio/library"]) {
       expect(requiredRole(path, closed)).toBe("user");
       expect(checkAccess(path, null, closed)).toBe("sign-in");
       expect(checkAccess(path, user, closed)).toBe("allow");
@@ -55,20 +55,20 @@ describe("role guard", () => {
   });
 
   it("sends signed-out visitors to sign in for account pages", () => {
-    for (const path of ["/chat/cnv_1", "/settings", "/settings/plan", "/characters/new", "/characters/mira/edit", "/characters/mira/call", "/console"]) {
+    for (const path of ["/studio/chat/cnv_1", "/studio/settings", "/studio/settings/plan", "/studio/characters/new", "/studio/characters/mira/edit", "/studio/characters/mira/call", "/console"]) {
       expect(checkAccess(path, null)).toBe("sign-in");
     }
   });
 
   it("lets users into the app and keeps them out of the console", () => {
-    expect(checkAccess("/library", user)).toBe("allow");
+    expect(checkAccess("/studio/library", user)).toBe("allow");
     expect(checkAccess("/console", user)).toBe("forbidden");
     expect(checkAccess("/console/customers/abc", user)).toBe("forbidden");
   });
 
   it("lets operators into both", () => {
     expect(checkAccess("/console/funding", operator)).toBe("allow");
-    expect(checkAccess("/", operator)).toBe("allow");
+    expect(checkAccess("/studio", operator)).toBe("allow");
   });
 
   it("does not treat a lookalike path as the console", () => {
@@ -76,7 +76,7 @@ describe("role guard", () => {
   });
 
   it("treats an expired session as signed out", () => {
-    expect(checkAccess("/settings", { role: "operator", expiresAt: 1 })).toBe("sign-in");
-    expect(checkAccess("/settings", { role: "operator", expiresAt: 100 }, { now: 99_000 })).toBe("allow");
+    expect(checkAccess("/studio/settings", { role: "operator", expiresAt: 1 })).toBe("sign-in");
+    expect(checkAccess("/studio/settings", { role: "operator", expiresAt: 100 }, { now: 99_000 })).toBe("allow");
   });
 });

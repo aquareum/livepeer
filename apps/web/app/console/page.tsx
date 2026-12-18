@@ -4,7 +4,7 @@ import { HomeView, TeammateHomeView } from "@livepeer/operator-console";
 import type { Metadata } from "next";
 
 import { ConsoleLink } from "@/components/console";
-import { ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
+import { ACCOUNT_PATH, ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
 import { instance } from "@/lib/instance";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
@@ -85,7 +85,7 @@ async function TeammateHome() {
       failedToday={today.failed}
       recent={jobs.data.slice(0, 8)}
       working={health?.data.ready ?? false}
-      links={{ budget: "/settings/plan", usage: ADMIN_PATHS.costs, jobs: ADMIN_PATHS.jobs, start: ADMIN_PATHS.api }}
+      links={{ budget: `${ACCOUNT_PATH}/plan`, usage: ADMIN_PATHS.costs, jobs: ADMIN_PATHS.jobs, start: ADMIN_PATHS.api }}
       Link={ConsoleLink}
       sources={[{ name: "getCreditBalance", source: balance.source }, { name: "listJobs", source: jobs.source }]}
     />

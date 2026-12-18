@@ -9,7 +9,7 @@ packages/config             Instance config: JSON Schema, generated types, prese
 packages/db                 The instance's Postgres: Drizzle schema, connection pool, SQL migrations, migration runner
 packages/storage            Object storage behind one interface: S3 API, disk (development), memory (tests)
 packages/ui                 Tokens, primitives, motion, the video player
-packages/user-app           User-app screens (chat, studio, characters, library, models, developers, settings)
+packages/user-app           User-app screens (chat, Create in `src/studio`, characters, library, models, developers, settings)
 packages/operator-console   Operator screens
 packages/cli                `livepeer setup | doctor | upgrade`
 deploy/                     Compose bundle, platform templates
@@ -71,9 +71,9 @@ Discovery gives `app` and `modes` only, so the mapping is rule-based on those, w
 | mode `persistent` and name contains `avatar` | real-time character | characters (call) |
 | mode `persistent` and name `fal-*` (a hosted model endpoint served as a session) | generation; understanding for `*-asr`, `*-omni*`, `fal-sam*`; language for `*-text` | none until the request each one takes is known (`docs/engine-requests.md` R12) |
 | mode `persistent` and name `ffmpeg-*` or `ffprobe-*` | media action | none, for the same reason |
-| mode `persistent` | real-time session | studio Live |
+| mode `persistent` | real-time session | Create ▸ Live |
 | `*-understanding`, `transcription`, `translation`, `*-metadata`, `*-extract-frame` | understanding | chat, library |
-| `text-to-*`, `image-to-*`, `video-to-video`, `image-edit`, `music`, `*-to-speech` | generation | chat, studio |
+| `text-to-*`, `image-to-*`, `video-to-video`, `image-edit`, `music`, `*-to-speech` | generation | chat, Create |
 | `chat`, `*/chat/*` | language | chat |
 | `*transcode*`, `*-scale-*`, `*-trim-*`, `*-merge-*`, `*-compose`, `*-loudnorm` | media action | library actions |
 | anything else | unmapped | models catalogue + generic run screen, API, MCP |

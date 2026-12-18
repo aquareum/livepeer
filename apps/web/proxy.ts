@@ -20,12 +20,12 @@ export async function proxy(request: NextRequest) {
   const isApi = pathname.startsWith("/api/");
   const cookie = isApi ? undefined : request.cookies.get(SESSION_COOKIE)?.value;
   const session = await readSessionValue(cookie);
-  // With no app there is no Home: the front door is the console for an operator and the developer console for anyone else.
-  if (pathname === "/" && !surfaces.app) {
+  // The front door opens on Studio. With no Studio it is the console for an operator and the developer pages for anyone else.
+  if (pathname === "/") {
     const home = homePath(config, session?.role ?? null);
     if (home === "/") return new NextResponse("Not found", { status: 404 });
     // A guest who may not look around signs in first, and is then sent by who they turn out to be.
-    return NextResponse.redirect(new URL(!session && (home === "/console" ? developerConsole(surfaces) : !guests) ? "/sign-in" : home, request.url));
+    return NextResponse.redirect(new URL(`${!session && (home === "/console" ? developerConsole(surfaces) : !guests) ? "/sign-in" : home}${request.nextUrl.search}`, request.url));
   }
   // A page that has moved is opened where it is now, with whatever was asked of it.
   const moved = movedTo(pathname, config);

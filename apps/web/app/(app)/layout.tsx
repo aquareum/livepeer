@@ -1,4 +1,4 @@
-import { adminOpenToAll, modeOf } from "@livepeer/config";
+import { adminOpenToAll, hasOwnBrand, modeOf } from "@livepeer/config";
 import { CreditsProvider, SIDEBAR_COOKIE, sidebarOpenFrom } from "@livepeer/user-app";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!surfacePathServed(pathname, surfaces)) notFound();
   // Guests can look around where the instance lets them; account pages need a session (lib/auth/guard.ts).
   if (!session && checkAccess(pathname, null, { guests: guestsMayLook(surfaces, config.auth?.signUp) }) !== "allow") redirect("/sign-in");
-  // With no app, what is left of it is a person's own account, which the admin's shell holds where the admin is theirs.
+  // With no app, what is left of it is a workspace's invitation, which the admin's shell holds where the admin is theirs.
   if (session && !surfaces.app && adminOpenToAll(config)) return <AdminFrame>{children}</AdminFrame>;
   const client = await api();
   const [credits, recents, list] = session
@@ -51,6 +51,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         connect={surfaces.mcp}
         developers={developerConsole(surfaces)}
         admin={adminOpenToAll(config)}
+        studioBadge={surfaces.app && !hasOwnBrand(config)}
         money={moneyShown(config)}
         sidebarOpen={sidebarOpenFrom((await cookies()).get(SIDEBAR_COOKIE)?.value)}
       >

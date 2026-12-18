@@ -43,6 +43,7 @@ import type { Outcome } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { ACCOUNT_PATH, settingsPath } from "./admin-paths";
 import { api } from "./api";
 import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
@@ -122,7 +123,7 @@ export async function completeUploadAction(id: string): Promise<{ item: MediaIte
   try {
     const item = (await (await client()).completeUpload(id)).data;
     if (!item) return { refused: "That upload took too long. Choose the file again." };
-    revalidatePath("/library");
+    revalidatePath("/studio/library");
     return { item };
   } catch (cause) {
     if (cause instanceof UploadRefused) return { refused: cause.message };
@@ -179,7 +180,7 @@ export async function deleteMediaAction(id: string): Promise<boolean> {
 export async function createCharacterAction(input: CharacterInput): Promise<{ character: Character } | { refused: string }> {
   try {
     const { data } = await (await client()).createCharacter(input);
-    revalidatePath("/characters");
+    revalidatePath("/studio/characters");
     return { character: data };
   } catch (cause) {
     if (cause instanceof CharacterRefused) return { refused: cause.message };
@@ -192,8 +193,8 @@ export async function updateCharacterAction(slug: string, change: Partial<Charac
   try {
     const { data } = await (await client()).updateCharacter(slug, change);
     if (!data) throw new Error("Character not found");
-    revalidatePath("/characters");
-    revalidatePath(`/characters/${slug}`);
+    revalidatePath("/studio/characters");
+    revalidatePath(`/studio/characters/${slug}`);
     return { character: data };
   } catch (cause) {
     if (cause instanceof CharacterRefused) return { refused: cause.message };
@@ -204,7 +205,7 @@ export async function updateCharacterAction(slug: string, change: Partial<Charac
 /** Deletes one of the signed-in person's own characters (`delete_character`). */
 export async function deleteCharacterAction(slug: string): Promise<void> {
   if (!(await (await client()).deleteCharacter(slug)).data) throw new Error("Character not found");
-  revalidatePath("/characters");
+  revalidatePath("/studio/characters");
 }
 
 /** A shared character someone else made: what can be reported or blocked. */
@@ -226,7 +227,7 @@ export async function reportCharacterAction(slug: string, reason: ReportReason, 
 export async function blockCharacterAction(slug: string): Promise<CharacterBlock> {
   const { userId, character } = await sharedCharacter(slug);
   const blocked = await moderation().block(userId, character);
-  revalidatePath("/characters");
+  revalidatePath("/studio/characters");
   return blocked;
 }
 
@@ -432,7 +433,12 @@ export async function createWorkspaceAction(name: string): Promise<Outcome> {
   const created = await outcome(async (api) => (await api.createWorkspace(name)).data);
   if (!created.ok) return created;
   await enter(created.data.id);
-  redirect("/settings/workspace");
+  redirect(`${settingsPath(await instance())}/workspace`);
+}
+
+/** The workspace's page is in every shell that has a person's account. */
+function revalidateWorkspace(): void {
+  for (const account of ["/studio/settings", ACCOUNT_PATH, "/settings"]) revalidatePath(`${account}/workspace`);
 }
 
 export async function renameWorkspaceAction(name: string): Promise<Outcome<string>> {
@@ -443,13 +449,13 @@ export async function renameWorkspaceAction(name: string): Promise<Outcome<strin
 
 export async function inviteMemberAction(input: { email: string; role: Exclude<WorkspaceRole, "owner"> }): Promise<Outcome<WorkspaceInvitation>> {
   const result = await outcome(async (api) => (await api.inviteMember(input)).data);
-  if (result.ok) revalidatePath("/settings/workspace");
+  if (result.ok) revalidateWorkspace();
   return result;
 }
 
 export async function revokeInvitationAction(invitationId: string): Promise<Outcome<boolean>> {
   const result = await outcome(async (api) => (await api.revokeInvitation(invitationId)).data);
-  if (result.ok) revalidatePath("/settings/workspace");
+  if (result.ok) revalidateWorkspace();
   return result;
 }
 
@@ -458,7 +464,7 @@ export async function acceptInvitationAction(token: string): Promise<Outcome> {
   const joined = await outcome(async (api) => (await api.acceptInvitation(token)).data);
   if (!joined.ok) return joined;
   await enter(joined.data.id);
-  redirect("/settings/workspace");
+  redirect(`${settingsPath(await instance())}/workspace`);
 }
 
 export async function declineInvitationAction(token: string): Promise<Outcome<boolean>> {
@@ -469,13 +475,13 @@ export async function declineInvitationAction(token: string): Promise<Outcome<bo
 
 export async function setMemberRoleAction(userId: string, role: Exclude<WorkspaceRole, "owner">): Promise<Outcome<WorkspaceRole>> {
   const result = await outcome(async (api) => (await api.setMemberRole(userId, role)).data.role);
-  if (result.ok) revalidatePath("/settings/workspace");
+  if (result.ok) revalidateWorkspace();
   return result;
 }
 
 export async function removeMemberAction(userId: string): Promise<Outcome<boolean>> {
   const result = await outcome(async (api) => (await api.removeMember(userId)).data);
-  if (result.ok) revalidatePath("/settings/workspace");
+  if (result.ok) revalidateWorkspace();
   return result;
 }
 

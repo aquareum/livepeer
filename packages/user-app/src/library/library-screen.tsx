@@ -108,7 +108,7 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
           <EmptyState
             icon={FolderOpen}
             title={workspace ? `${workspace}'s library is empty` : "Your library is empty"}
-            body={workspace ? "Shots anyone here generates in chat or the studio are saved here for everyone in the workspace, along with anything uploaded." : "Shots you generate in chat or the studio are saved here, along with anything you upload."}
+            body={workspace ? "Shots anyone here generates in Chat or Create are saved here for everyone in the workspace, along with anything uploaded." : "Shots you generate in Chat or Create are saved here, along with anything you upload."}
           />
         )
       ) : (
@@ -176,7 +176,7 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
             ) : (
               <>
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="primary" onClick={() => onOpenInStudio(selected)}><Clapperboard />Open in studio</Button>
+                  <Button variant="primary" onClick={() => onOpenInStudio(selected)}><Clapperboard />Open in Create</Button>
                   <Button onClick={() => onUseInChat(selected)}><MessageCircle />Ask about it</Button>
                   <Button variant="ghost" size="icon" aria-label="Delete" onClick={() => setConfirming(true)}><Trash2 /></Button>
                 </div>

@@ -36,7 +36,7 @@ export function setupSteps({ config, health, grants, keys, ranAnything, customer
     ? { title: "Make your first call", about: "The API page has one ready to copy.", href: ADMIN_PATHS.api, action: "See how" }
     : mcp
       ? { title: "Connect your agent", about: "Then ask it to make something.", href: ADMIN_PATHS.connect, action: "Connect" }
-      : { title: "Run your first job", about: "Generate something in the app.", href: "/", action: "Open the app" };
+      : { title: "Run your first job", about: "Generate something in Studio.", href: "/studio", action: "Open Studio" };
   return [
     { done: health.ready, title: "Connect the engine", about: "It isn't answering. System says what to check.", href: ADMIN_PATHS.system, action: "Open System" },
     { done: grants === null || grants.some((grant) => Number(grant.funded.amount) > 0), title: "Fund the instance", about: "Jobs are paid for from this, so nothing runs until there is some.", href: ADMIN_PATHS.funding, action: "Open Funding" },

@@ -11,10 +11,10 @@ what is connected, when each was last used, and disconnects it.
 
 | Where | When |
 |-------|------|
-| `/connect` in the app's sidebar, and a line under the prompt box on Home | app and MCP server on, whoever pays. A guest sees the steps |
+| `/studio/connect` in Studio's sidebar, and a line under the prompt box on Home | app and MCP server on, whoever pays. A guest sees the steps |
 | `/console/connect` under Build | MCP server on. Open without a role where the admin is everyone's |
 
-With no app, `/connect` goes to `/console/connect` where the admin is everyone's. With the MCP server off, neither
+With no Studio, it goes to `/console/connect` where the admin is everyone's. With the MCP server off, neither
 page nor anything below is served.
 
 ## What a connected agent may do

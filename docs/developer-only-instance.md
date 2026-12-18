@@ -119,11 +119,12 @@ anyone, who could already sign in there and be given an account. None runs on th
 
 | Path | App, with the API or MCP | App, API and MCP off | No app, with the API or MCP | No app, API and MCP off |
 | --- | --- | --- | --- | --- |
-| `/` | Home | Home | An operator to `/operator`, anyone else to `/developers` | To `/operator` |
-| `/chat/*`, `/studio/*`, `/characters/*`, `/library` | Served | Served | 404 | 404 |
+| `/` | To `/studio` | To `/studio` | An operator to `/operator`, anyone else to `/developers` | To `/operator` |
+| `/studio/*` | Served | Served | 404 | 404 |
 | `/developers`, `/developers/keys`, `/developers/models/*` | Served | 404 | Served | 404 |
 | `/developers/playground`, `/developers/examples` | Served with the API on | 404 | Served with the API on | 404 |
-| `/settings/*`, `/join/[token]` | Served | Served | Served | 404 |
+| `/settings/*` | To `/studio/settings/*` | To `/studio/settings/*` | To `/console/account/*` | To `/console/account/*` |
+| `/join/[token]` | Served | Served | Served | 404 |
 | `/sign-in`, `/auth/*` | Served | Served | Served | Served with the console on |
 | `/operator/*`, `/join/operator/*`, `/setup` | Follow `console`, as today | | | |
 | `/api/v1/*`, `/api/mcp` | Follow `api`, `mcp` and the phones, as today | | | |
@@ -335,8 +336,8 @@ sign-up `closed`, since the plan now leans on it.
 - Sign-up closed. A guest at `/` and at `/developers` is sent to sign in. An operator lands on the console
   and can open `/developers/keys`. A stranger who signs in is refused as today.
 - Sign-up open. A guest reads `/developers` and is sent to sign in at `/developers/keys`. A signed-in person
-  who is not an operator gets `/developers/keys` and `/settings/usage`, and a 404 at `/studio`, `/library`
-  and `/operator`.
+  who is not an operator gets `/developers/keys` and `/settings/usage`, and a 404 at `/studio`,
+  `/studio/library` and `/operator`.
 
 **`packages/cli`.** `--sign-up` on a new and an existing config, and a wrong value refused.
 `IDENTITY_BROWSE_URL` in each case. `doctor`'s new lines.

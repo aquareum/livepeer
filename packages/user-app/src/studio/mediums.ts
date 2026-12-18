@@ -252,7 +252,7 @@ export function inputsFrom(generation: Generation, slots: ReadonlyArray<SlotSpec
 
 /**
  * What a mode can run: single requests, and the session endpoints this app knows how to ask, each of which
- * stands in for a capability (`SESSION_APPS`). Session endpoints come first, in the studio's order, so a new
+ * stands in for a capability (`SESSION_APPS`). Session endpoints come first, in Create's order, so a new
  * draft starts on the first of them; the rest keep the network's order.
  */
 export function offeringsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): Offering[] {
@@ -266,7 +266,7 @@ export const modeKey = (medium: Medium, mode: ModeSpec): string => `${medium}:${
 
 /**
  * The modes this instance has taken out of the studio: the network offers them, but the instance offers none of
- * what they run in the studio, because the operator switched it off or placed it elsewhere. A mode the network
+ * what they run in Create, because the operator switched it off or placed it elsewhere. A mode the network
  * doesn't offer at all stays, shown as unavailable until an operator comes online.
  */
 export function withdrawnModes(network: ReadonlyArray<Offering>, offered: ReadonlyArray<Offering>): string[] {
@@ -283,7 +283,7 @@ export function studioModes(medium: Medium, withdrawn: ReadonlyArray<string>): M
 /**
  * The studio as clients that can't run this file read it (the native apps): every medium and mode the instance
  * offers, with each mode's capability resolved against what the network offers now. `offered` is what the
- * instance offers in the studio; it defaults to everything on the network.
+ * instance offers in Create; it defaults to everything on the network.
  */
 export function describeStudio(network: ReadonlyArray<Offering>, offered: ReadonlyArray<Offering> = network): StudioMedium[] {
   const withdrawn = withdrawnModes(network, offered);

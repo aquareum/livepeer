@@ -113,7 +113,7 @@ export function EngineKeysPanel({ keys: initial, issue, revoke }: EngineKeysProp
         )}
       </Sheet>
 
-      <Sheet open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)} title={`Revoke “${revoking?.label || revoking?.key_id || ""}”?`} description={revoking?.kind === "actor" ? "Jobs for this account stop working straight away, in the app and with its API keys. This can't be undone." : "If the instance uses this key, it stops reading from the engine, or running it, for everyone, until it is given another. This can't be undone."}>
+      <Sheet open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)} title={`Revoke “${revoking?.label || revoking?.key_id || ""}”?`} description={revoking?.kind === "actor" ? "Jobs for this account stop working straight away, in Studio and with its API keys. This can't be undone." : "If the instance uses this key, it stops reading from the engine, or running it, for everyone, until it is given another. This can't be undone."}>
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setRevoking(null)}>Keep it</Button>
           <Button

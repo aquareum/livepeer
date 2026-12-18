@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Live" };
 export default async function LivePage() {
   const client = await api();
   const signedIn = (await getSession()) !== null;
-  const { capabilities } = await instance();
+  const { capabilities, content } = await instance();
   // Saved looks and destinations belong to an account; a guest starts with none.
   const [offerings, looks, destinations] = await Promise.all([
     client.listOfferings(),
@@ -27,7 +27,7 @@ export default async function LivePage() {
   );
   return (
     <>
-      <Live offerings={sessions} looks={looks.data} destinations={destinations.data} />
+      <Live offerings={sessions} looks={looks.data} destinations={destinations.data} characters={content?.characters ?? true} />
       {isDev ? (
         <DataSourceBadge
           sources={[

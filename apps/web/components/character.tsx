@@ -14,27 +14,27 @@ export function CharacterDetail({ character, signedIn, instanceName }: { charact
       character={character}
       moderation={{
         instanceName,
-        signInHref: signedIn ? undefined : `/sign-in?next=${encodeURIComponent(`/characters/${character.slug}`)}`,
+        signInHref: signedIn ? undefined : `/sign-in?next=${encodeURIComponent(`/studio/characters/${character.slug}`)}`,
         report: async (reason, note) => {
           await reportCharacterAction(character.slug, reason, note);
         },
         block: async () => {
           await blockCharacterAction(character.slug);
-          router.push("/characters");
+          router.push("/studio/characters");
         },
       }}
       owner={{
-        editHref: `/characters/${character.slug}/edit`,
+        editHref: `/studio/characters/${character.slug}/edit`,
         remove: async () => {
           await deleteCharacterAction(character.slug);
-          router.push("/characters");
+          router.push("/studio/characters");
         },
       }}
-      callHref={`/characters/${character.slug}/call`}
-      videoHref={`/?with=${encodeURIComponent(character.slug)}`}
+      callHref={`/studio/characters/${character.slug}/call`}
+      videoHref={`/studio?with=${encodeURIComponent(character.slug)}`}
       onStartChat={async (message) => {
         const conversation = await createConversationAction({ text: message, app: null, aspect: "16:9", duration_seconds: 5 });
-        router.push(`/chat/${conversation.id}`);
+        router.push(`/studio/chat/${conversation.id}`);
       }}
     />
   );
@@ -52,7 +52,7 @@ export function NewCharacter({ matureAllowed }: { matureAllowed: boolean }) {
       onSave={async (input: CharacterInput) => {
         const made = await createCharacterAction(input);
         if ("refused" in made) return made.refused;
-        router.push(`/characters/${made.character.slug}`);
+        router.push(`/studio/characters/${made.character.slug}`);
         return undefined;
       }}
     />
@@ -61,7 +61,7 @@ export function NewCharacter({ matureAllowed }: { matureAllowed: boolean }) {
 
 export function EditCharacter({ character, matureAllowed }: { character: Character; matureAllowed: boolean }) {
   const router = useRouter();
-  const page = `/characters/${character.slug}`;
+  const page = `/studio/characters/${character.slug}`;
   return (
     <CharacterForm
       matureAllowed={matureAllowed || character.mature}
@@ -81,5 +81,5 @@ export function EditCharacter({ character, matureAllowed }: { character: Charact
 
 export function CharacterCallView({ character, mode }: { character: Character; mode: "voice" | "video" }) {
   const router = useRouter();
-  return <CallScreen character={character} mode={mode} start={startCallAction} end={endCallAction} onLeave={() => router.push(`/characters/${character.slug}`)} />;
+  return <CallScreen character={character} mode={mode} start={startCallAction} end={endCallAction} onLeave={() => router.push(`/studio/characters/${character.slug}`)} />;
 }

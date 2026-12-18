@@ -107,14 +107,14 @@ export function ConsoleAccountMenu({ account, role, Link, elsewhere, signOutActi
         </p>
 
         {RULE}
-        <Item Link={Link} href="/settings" icon={UserRound}>Your account</Item>
+        <Item Link={Link} href="/console/account" icon={UserRound}>Your account</Item>
         {elsewhere ? <Item Link={Link} href={elsewhere.href} icon={ArrowLeft}>{elsewhere.label}</Item> : null}
 
         {RULE}
         {/* Leaving and the theme share the last row, as in the app's own menu. */}
         <div className="flex items-center gap-1">
           <form action={signOutAction} method="post" className="min-w-0 flex-1">
-            {elsewhere?.href === "/" ? null : <input type="hidden" name="next" value={SIGN_IN_AGAIN} />}
+            {elsewhere?.href === "/studio" ? null : <input type="hidden" name="next" value={SIGN_IN_AGAIN} />}
             <button type="submit" className={ROW}>
               <Lead icon={LogOut} />
               Sign out
