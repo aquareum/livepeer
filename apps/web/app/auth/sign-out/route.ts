@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { returnPath } from "@/lib/auth/return-path";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 import { browserSessions } from "@/lib/browser-sessions";
 import { origin } from "@/lib/origin";
@@ -10,8 +11,7 @@ import { origin } from "@/lib/origin";
  * server listens on, such as 0.0.0.0:3000, which a browser can't open.
  */
 export async function POST(request: NextRequest) {
-  const next = (await request.formData().catch(() => null))?.get("next");
-  const path = typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  const path = returnPath((await request.formData().catch(() => null))?.get("next"));
   const value = request.cookies.get(SESSION_COOKIE)?.value;
   if (value) await browserSessions().end(value);
   const response = NextResponse.redirect(new URL(path, await origin()), 303);
