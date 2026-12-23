@@ -6,6 +6,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { signInMethods } from "@/lib/auth/methods";
+import { returnPath } from "@/lib/auth/return-path";
 import { authProvider, getSession, signInAtProvider } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
 import { developerConsole, guestsMayLook } from "@/lib/surfaces";
@@ -33,11 +34,9 @@ const PROVIDERS = [
   { method: "wallet", label: "a wallet (WalletConnect)", Mark: WalletConnectMark },
 ] as const;
 
-const safeNext = (value: string | undefined) => (value && value.startsWith("/") && !value.startsWith("//") ? value : "/");
-
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; fresh?: string; notice?: string }> }) {
   const { next: rawNext, error, fresh, notice } = await searchParams;
-  const next = safeNext(rawNext);
+  const next = returnPath(rawNext);
   // Someone asked to sign in again (to join the team) is shown the ways to, signed in or not.
   const again = fresh === "1";
   if (!again && (await getSession())) redirect(next);

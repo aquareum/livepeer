@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { THEME_COOKIE } from "@livepeer/ui";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { returnPath } from "@/lib/auth/return-path";
 import { seal } from "@/lib/auth/seal";
 import { FLOW_COOKIE, SESSION_COOKIE, authProvider, readSessionValue, sessionSecret, signInAtProvider } from "@/lib/auth/session";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
@@ -12,10 +13,6 @@ import { nativeStart, type NativeFlow } from "@/lib/devices/flow";
 import { invitationIn } from "@/lib/operators/links";
 import { personInvitationIn } from "@livepeer/api-client/person-invitations";
 import { publicOrigin } from "@/lib/public-api/instance";
-
-function safeNext(value: string | null): string {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/";
-}
 
 const METHODS: SignInMethod[] = ["email", "passkey", "google", "apple", "discord", "coinbase", "wallet", "operator"];
 
@@ -72,7 +69,7 @@ export async function GET(request: NextRequest) {
   const theme = asked === "light" || asked === "dark" ? asked : undefined;
   const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(theme ? { theme } : {}) });
   const response = NextResponse.redirect(new URL(target, origin));
-  const next = safeNext(params.get("next"));
+  const next = returnPath(params.get("next"));
   const invitation = invitationIn(next);
   const personInvitation = personInvitationIn(next);
   const flow: { state: string; codeVerifier: string; next: string; invitation?: string; personInvitation?: string; native?: NativeFlow } = {
