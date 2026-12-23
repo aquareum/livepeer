@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { features } = (await operatorApi()).provider;
-  const { settings, source, saved, ignored } = await currentSettings();
+  const { settings, source, saved, ignored, deployedSelling } = await currentSettings();
   const config = await instance();
   const apps = config.mobile;
   return (
@@ -21,7 +21,8 @@ export default async function SettingsPage() {
       // Locally, the use case being previewed is shown as if it were how the instance is set up.
       initial={(await previewCase()) ? settingsOf(config) : settings}
       payer={modeOf(config)}
-      canCharge={features.plans || features.credit_packs}
+      // One deployed to sell can go back to it after stopping, even where the provider can't charge.
+      canStartSelling={features.plans || features.credit_packs || deployedSelling}
       phoneAppsNamed={Boolean(apps?.ios?.bundleId || apps?.android?.applicationId)}
       source={source}
       overridden={saved}
