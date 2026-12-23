@@ -31,8 +31,8 @@ export interface SettingsViewProps {
   initial: InstanceSettings;
   /** What a config that names no mode comes to, as the instance runs now. */
   payer: "owner" | "merchant";
-  /** Whether the payment provider can charge customers. Without one, selling would raise prices and collect nothing. */
-  canCharge: boolean;
+  /** Whether selling can be turned on: the payment provider can charge customers, or the instance was deployed to sell. Otherwise it would raise prices and collect nothing. */
+  canStartSelling: boolean;
   /** Whether the config names an iOS or Android app built for this instance; the phone switches are shown only with one. */
   phoneAppsNamed: boolean;
   /** What the instance was deployed with: a file's path, or words for an environment variable or the preset. A save never changes it. */
@@ -123,7 +123,7 @@ function Section({ title, description, children }: { title: string; description:
   );
 }
 
-export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
+export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
   const can = useOperatorCan();
   const [value, setValue] = useState(initial);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "reset" } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -203,7 +203,7 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
           <Section title="Selling" description="Who pays for what runs here.">
             <div className="rounded-card border border-hairline bg-card">
               {/* One that already sells can always stop. The sheet asks first, so the switch moves once it is confirmed. */}
-              {selling || canCharge ? (
+              {selling || canStartSelling ? (
                 <Line label="Charge people through this instance" hint="When this is on, customers pay the prices you set, and you get pages for pricing and billing. When it's off, you pay for everything and people need an invitation to join. Leave it off if you bill people in your own product.">
                   <Switch checked={selling} disabled={state.kind === "saving"} onCheckedChange={() => setSwitching(true)} aria-label="Charge people through this instance" />
                 </Line>
@@ -305,7 +305,7 @@ export function SettingsView({ initial, payer, canCharge, phoneAppsNamed, source
         </div>
       </Sheet>
 
-      <Sheet open={switching} onOpenChange={setSwitching} title={selling ? "Stop selling?" : "Start selling?"} description={`It applies within 10 seconds, and you can change it back here.${dirty ? " Your other changes on this page are saved too." : ""}`}>
+      <Sheet open={switching} onOpenChange={setSwitching} title={selling ? "Stop selling?" : "Start selling?"} description={`It applies within 10 seconds${canStartSelling ? ", and you can change it back here." : ". You can't turn it back on here until there is a payment provider that can charge customers."}${dirty ? " Your other changes on this page are saved too." : ""}`}>
         <ul className="mb-4 flex flex-col gap-2">
           {(selling ? STOPPING : starting(value.surfaces.app)).map(({ what, then }) => (
             <li key={what} className="text-[13px]">

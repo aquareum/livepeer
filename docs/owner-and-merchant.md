@@ -610,7 +610,8 @@ be there only where the provider can take payment, and otherwise the line says:
 
 > **Selling isn't available yet.** It needs a payment provider that can charge customers.
 
-An instance that already runs as `merchant` carries on as it is.
+An instance that already runs as `merchant` carries on as it is. One deployed as `merchant` can also turn selling
+off and back on, whatever its provider can do. Where stopping can't be undone in Settings, the sheet says so first.
 
 ### 12.5 What stays the same
 

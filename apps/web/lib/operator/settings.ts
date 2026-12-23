@@ -1,6 +1,6 @@
 import "server-only";
 
-import { ConfigError, validateConfig, type InstanceConfig } from "@livepeer/config";
+import { ConfigError, modeOf, validateConfig, type InstanceConfig } from "@livepeer/config";
 import type { CapabilityStore } from "@livepeer/api-client";
 import type { InstanceSettings } from "@livepeer/operator-console";
 
@@ -17,9 +17,10 @@ function sourceOf(base: EffectiveInstance["base"]): string {
   return base.source === "file" ? (base.file ?? "the config file") : base.source === "environment" ? "the INSTANCE_CONFIG_JSON variable" : "the built-in preset";
 }
 
-export async function currentSettings(): Promise<{ settings: InstanceSettings; source: string; saved: boolean; ignored: boolean }> {
+/** The Settings page's fields as the instance runs now, and `deployedSelling`: whether the config under them sells, whatever was saved since. */
+export async function currentSettings(): Promise<{ settings: InstanceSettings; source: string; saved: boolean; ignored: boolean; deployedSelling: boolean }> {
   const { config, base, saved, ignored } = await effectiveInstance();
-  return { settings: settingsOf(config), source: sourceOf(base), saved: saved.settings, ignored: ignored.settings };
+  return { settings: settingsOf(config), source: sourceOf(base), saved: saved.settings, ignored: ignored.settings, deployedSelling: modeOf(base.config) === "merchant" };
 }
 
 /** Whether capabilities have settings saved over the deployed config, and whether those are being left out. */

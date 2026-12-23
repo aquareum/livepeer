@@ -99,6 +99,23 @@ describe("settings saved from the console", () => {
     expect(await currentSettings()).toMatchObject({ saved: false });
   });
 
+  it("remembers that an instance was deployed to sell after selling is turned off, so it can be turned back on", async () => {
+    const { settings } = await currentSettings();
+    expect(await saveSettings({ ...settings, mode: "owner" })).toEqual({ ok: true });
+    expect(await currentSettings()).toMatchObject({ settings: { mode: "owner" }, deployedSelling: true });
+    expect(await saveSettings({ ...settings, mode: "merchant" })).toEqual({ ok: true });
+    expect(await currentSettings()).toMatchObject({ settings: { mode: "merchant" }, deployedSelling: true });
+  });
+
+  it("doesn't take an instance deployed without selling for one that sells, whatever was saved", async () => {
+    vi.stubEnv("INSTANCE_CONFIG_JSON", JSON.stringify({ ...JSON.parse(deployed), payments: { mode: "owner" } }));
+    const { settings, deployedSelling } = await currentSettings();
+    expect(deployedSelling).toBe(false);
+    await saveSettings({ ...settings, mode: "merchant" });
+    expect(await currentSettings()).toMatchObject({ settings: { mode: "merchant" }, deployedSelling: false });
+    vi.stubEnv("INSTANCE_CONFIG_JSON", "");
+  });
+
   it("leaves out a saved change that no longer makes a valid config, says so, and keeps serving", async () => {
     const { settings } = await currentSettings();
     await saveSettings({ ...settings, name: "Harbour" });
