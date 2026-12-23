@@ -1,0 +1,93 @@
+# Threat model
+
+What we protect, from whom, and the rules that follow. Read it before changing sign-in, sessions, keys, tokens, roles,
+personal data, uploads or what an agent may do. These are the rules the code is held to: code that breaks one is a bug
+to fix, and a change that means to alter one changes this page in the same pull request.
+
+It exists so that decisions are neither careless nor over-cautious: a risk listed under "What we accept" needs no
+extra defence.
+
+## What is worth protecting
+
+1. **Money.** Engine credentials and people's credits. A job costs real money the moment it runs.
+2. **Control of an instance.** The console: prices, keys, settings, the team.
+3. **What people make and say.** Prompts, conversations, uploads, results.
+4. **Who people are.** Names, emails, and the link between a person and a job.
+
+## Who is involved
+
+| Party | Trusted with | Not trusted with |
+|---|---|---|
+| Whoever holds the host (its environment and database) | Everything on that instance | |
+| Owner, member, viewer (console roles) | What `operatorCan` allows (`packages/api-client/src/operator/roles.ts`) | Anything above their role |
+| A signed-in person | Their own work, and spending their own credits | Anyone else's, and the console |
+| A connected agent, or an API key | The same as its person, through the API and MCP | The console, making keys, the account itself |
+| A guest | Looking around, where the instance allows it | Running anything |
+| A GPU operator | The content of the one job it runs | Who sent it, or anything else they did |
+| The internet | Nothing | |
+
+## Rules
+
+**Credentials**
+
+- The engine's admin, reader and builder keys stay on the server. None reaches a browser, a phone, an agent, a log or
+  a commit.
+- Use the least powerful token that works: a person's builder key for their work, the reader token for console reads,
+  the admin token only for console changes and for setting up a new person's account. A viewer's client is built
+  without the admin token.
+- Tokens we issue are stored as an HMAC keyed with `SESSION_SECRET`. What we must be able to read back (builder keys,
+  names and emails, push tokens) is sealed with the same secret. A copied database without the secret signs nobody in
+  and names nobody.
+
+**Who may do what**
+
+- A page is guarded in `proxy.ts` and again in its layout. Hiding a button is never the check.
+- Every console action names what it needs with `requireOperator(action)`, and every operator operation declares
+  `needs`. A test reads the source for ones that don't.
+- A page someone may not see answers 404, as if it weren't there.
+- REST and MCP requests reach an operation only through `runOperation` (`apps/web/lib/public-api/dispatch.ts`).
+- Someone removed from the team loses the console on their next request, not at their next sign-in.
+
+**How recent a sign-in must be**
+
+- A web session ends after 30 days without use, and can be ended from the server at once.
+- A console change needs a sign-in from the last 8 hours. Joining the team, or adding a phone to the console, needs one
+  from the last 5 minutes.
+- A phone alone never administers an instance: each change there is signed in the phone's secure hardware after a face
+  or fingerprint, for exactly that change.
+
+**Money**
+
+- Running anything needs a signed-in person, a key or an agent, and spends that person's allowance.
+- Mock-only mode never reaches the engine. Tests, CI and checks use it. A paid job on a live engine needs the owner's
+  yes first.
+
+**What comes from outside**
+
+- An address someone else can write, such as where to go after sign-in, must never lead off this instance.
+- Agents sign in with PKCE. The approval page can't be framed, asks every time, and says where the answer goes, because
+  an agent's name is only what it calls itself.
+- The instance doesn't fetch an address a stranger gives it in order to register an agent.
+- The test sign-in lets anyone in as the operator, so a production build offers it only to private addresses, and
+  never on an instance that names a public domain, unless `ALLOW_TEST_SIGN_IN` says so.
+
+**What people are told**
+
+- The Privacy page says what each party sees. A change to what is kept, or sent to the network, changes that page in
+  the same pull request (`packages/user-app/src/settings/privacy-tiers.ts`).
+
+## What we accept
+
+- **Whoever runs an instance can read what is on it.** Conversations and libraries are kept until the person deletes
+  them, and are not hidden from the host. We say so; we don't pretend otherwise.
+- **A GPU operator sees the job it runs,** and isn't bound to forget it. Compute that can't see content is planned,
+  not available.
+- **Someone with both the database and `SESSION_SECRET` has everything.** We defend each on its own, not the pair.
+- **A library file's address works for whoever has it,** for as long as the file exists. Its id is long, random and given
+  only to the person whose library it is in, and each use is answered with a storage address that soon lapses. That is
+  how pictures load on the web, in the apps and from an agent without a session.
+
+## When unsure
+
+Refuse by default, say why in words the person can act on, and ask in the pull request. Don't add a prompt, a delay or
+a limit for a risk that isn't here; add the risk here first.

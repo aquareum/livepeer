@@ -3,22 +3,34 @@
 Standing rules for this repository. They come from `docs/brief.md` (the complete project brief), sections
 PROJECT SETUP, DATA and RULES, reproduced below so they load every session.
 
-## Start of every session
+## Before you change code
 
-1. Read `docs/brief.md` if anything below is unclear; it is the source of truth.
-2. Read the research and plans in `docs/` before changing code:
-   - `docs/research/` — engine summary, capabilities and discovery, payment providers, builder-core-console
-     notes, Venice screen inventory, Benji Taylor notes.
-   - `docs/design-brief.md`, `docs/design-proposals.md` — tokens, principles and the design decisions log.
-   - `docs/route-map.md`, `docs/architecture.md` — routes, packages, config schema, interfaces.
-   - `docs/data-sources.md` — every API function, live or mocked. Keep it current.
-   - `docs/ui-actions.md` — every UI action and the API function behind it. Keep it current.
-   - `docs/engine-requests.md` — requests and open questions for Mike (engine maintainer).
-   - `docs/mobile/plan.md` — the native iOS and Android apps: scope, slices, API, sign-in, store rules.
-   - `docs/mobile/console-testing-notes.md` — how to run, drive and capture the operator console in the iOS
-     simulator and the Android emulator against a mock instance.
-3. Reference clones of the engine, console, node, Clearinghouse Batteries and Explorer live in `.reference/`
-   (git-ignored). They are read-only reference material; never copy engine code into this repo.
+Read these two; together they take a few minutes:
+
+- `docs/product.md` — what this is, who it is for, the names we use, and the principles that settle a choice.
+- `docs/design-brief.md` — tokens, type, motion and the design principles. For any change someone can see.
+
+Then open only what the task touches. Most of these are long: search them for the part you need instead of
+reading them through.
+
+| When the task touches | Read |
+|---|---|
+| Sign-in, sessions, keys, tokens, roles, personal data, uploads, or what an agent may do | `docs/threat-model.md` |
+| Packages, the config schema, the API client, auth or MCP | `docs/architecture.md` |
+| A page's address, or who is served it | `docs/route-map.md` |
+| An API function, or anything mocked | `docs/data-sources.md`. Keep it current |
+| Something a person can do in the UI | `docs/ui-actions.md`. Keep it current |
+| A design decision: why something looks or is named as it is | Search `docs/design-proposals.md`, the numbered log, and add new decisions to it |
+| The engine: what it does, or something it lacks | `docs/research/engine.md`, `docs/research/capabilities-and-discovery.md`, `docs/engine-requests.md` (requests and questions for Mike, the engine maintainer) |
+| Payments, grants, plans, or selling and not selling | `docs/research/payment-providers.md`, `docs/owner-and-merchant.md` |
+| The database | `docs/database.md` |
+| One feature | Its own plan: `generation`, `characters`, `memory`, `media-storage`, `preferences`, `workspaces`, `api-keys`, `agents`, `web-sessions`, `operator-invitations`, `developer-only-instance`, `sign-in-keycloak` or `railway`, each `docs/<name>.md` |
+| The iOS or Android app | The section of `docs/mobile/plan.md` you need, and `docs/mobile/console-testing-notes.md` to run and capture the console on phones |
+| What the product was first asked to be | `docs/brief.md`, the complete brief. Where a later decision differs, the decision wins |
+
+Reference clones of the engine, console, node, Clearinghouse Batteries and Explorer live in `.reference/`
+(git-ignored, so absent from a fresh clone). They are read-only reference material; never copy engine code into
+this repo.
 
 ## Working agreements (from the project owner)
 
@@ -26,7 +38,8 @@ PROJECT SETUP, DATA and RULES, reproduced below so they load every session.
   that, write plans to `docs/` and keep building through the slices without stopping.
 - Commit after each slice.
 - After each slice, open the running app, take screenshots of each screen in dark and light themes and at
-  mobile width, and review them against `docs/design-brief.md`.
+  mobile width, and review them against `docs/design-brief.md`. The `verify` skill (`.claude/skills/verify`) does
+  this for the web on sample data. Use it before saying any change to the web works, and say what wasn't checked.
 - Ask before running any paid job against the live engine. Read-only calls are fine.
 - The GitHub organisation name lives in one config value (`org` in `release.config.json`). Never hardcode it in
   code, docs or image tags.
@@ -71,7 +84,7 @@ PROJECT SETUP, DATA and RULES, reproduced below so they load every session.
 - In dev mode, show a small indicator on each screen saying whether its data is live or mocked. Never show it to end users.
 - Support a mock-only mode (one environment variable) that forces every function to the mock, for tests, CI, offline demos and first-run self-hosting without engine keys.
 - The engine identifies callers only by bearer token, and there are three kinds. Use the least powerful one that works for each call:
-  - Builder API key (lpk_...): one builder account. Runs jobs and reads that account's own models, credits, jobs and costs. Every user-app call uses the signed-in user's own builder key, held server-side in a sealed session cookie (SESSION_SECRET) and sent on their behalf. BUILDER_API_KEY in .env is only a local development shortcut that signs you in as one fixed builder.
+  - Builder API key (lpk_...): one builder account. Runs jobs and reads that account's own models, credits, jobs and costs. Every user-app call uses the signed-in user's own builder key, held server-side, sealed with SESSION_SECRET in the session's row in the database, and sent on their behalf. The browser's cookie holds only a random token. BUILDER_API_KEY in .env is only a local development shortcut that signs you in as one fixed builder.
   - Reader token (ENGINE_READER_TOKEN): read-only operator data across all builders. Use it for every operator console view that only reads.
   - Admin token (ENGINE_ADMIN_TOKEN): everything, including creating keys and adding credits. Use it only for operator actions that change something and for provisioning a new user's builder account at sign-up. Never use it for a read the reader token can do.
   Confirm these against builder-core-console's code, which follows the same pattern, and keep all three server-side. None of them may ever reach the browser.

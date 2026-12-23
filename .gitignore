@@ -22,7 +22,9 @@ coverage/
 
 # local reference clones and tooling
 .reference/
-.claude/
+# a person's own Claude Code settings stay out; the skills everyone shares, in cloud sessions too, are committed
+.claude/*
+!.claude/skills/
 .DS_Store
 playwright-report/
 test-results/
