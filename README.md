@@ -98,6 +98,10 @@ corepack pnpm test           # runs every package's tests
 corepack pnpm typecheck
 ```
 
+To check a change in a real browser, start the app with `MOCK_ONLY=1` and run
+`node .claude/skills/verify/scripts/verify.mjs`. It needs Playwright, runs the main flows, and takes a picture of each
+main screen in both themes at desktop and phone width. Claude Code has it as the `verify` skill.
+
 In development a small badge on each screen says whether its data is live or mocked, and a Preview control at
 the bottom right switches the use case (selling or not, app on or off) and who is signed in, so each
 design can be looked at without changing the config. Neither is ever shown to end users.

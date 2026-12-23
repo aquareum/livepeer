@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+// Drives a running mock-only instance in a real browser: runs the main flows, then opens screens in both themes
+// and at desktop and phone width, saves a picture of each, and reports what broke. Usage is in ../SKILL.md.
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+const HELP = `verify.mjs [paths...]
+  --base <url>     the running instance (default http://localhost:3100)
+  --out <dir>      where pictures go (default .data/verify, which git ignores)
+  --as <who>       guest, user or operator, for the paths given (default: operator under /console, else user)
+  --case <id>      owner, owner-app, merchant or merchant-app: how the instance is run (dev server only)
+  --only <part>    flows or screens (default both; giving paths means screens)
+Exit code: 0 all passed, 1 something broke, 2 it could not run.`;
+
+const SCREENS = [
+  "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
+  "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
+  "/developers", "/developers/models",
+  "/console", "/console/jobs", "/console/costs", "/console/funding", "/console/models", "/console/compute",
+  "/console/settings", "/console/team", "/console/system",
+];
+const THEMES = ["dark", "light"];
+const SIZES = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844 } };
+const AT_ONCE = 4;
+
+/** A console message on one line. React says what didn't match on lines that start with + and -, so those are kept. */
+function brief(text) {
+  const [first = "", ...rest] = text.split("\n");
+  const differs = rest.filter((line) => /^\s*[+-]\s/.test(line)).map((line) => line.trim());
+  return [first.slice(0, 200), ...differs.slice(0, 4)].join(" ");
+}
+
+const stop = (message) => {
+  console.error(message);
+  process.exit(2);
+};
+
+function options() {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: {
+        base: { type: "string", default: "http://localhost:3100" },
+        out: { type: "string", default: ".data/verify" },
+        as: { type: "string" },
+        case: { type: "string" },
+        only: { type: "string" },
+        help: { type: "boolean", default: false },
+      },
+    });
+  } catch (error) {
+    return stop(`${error.message}\n\n${HELP}`);
+  }
+}
+
+const { values, positionals } = options();
+if (values.help) {
+  console.log(HELP);
+  process.exit(0);
+}
+const oneOf = (name, allowed) => {
+  if (values[name] !== undefined && !allowed.includes(values[name])) stop(`--${name} is one of: ${allowed.join(", ")}`);
+};
+oneOf("as", ["guest", "user", "operator"]);
+oneOf("case", ["owner", "owner-app", "merchant", "merchant-app"]);
+oneOf("only", ["flows", "screens"]);
+for (const path of positionals) if (!path.startsWith("/")) stop(`A path starts with "/": ${path}`);
+
+const base = values.base.replace(/\/$/, "");
+const out = resolve(values.out);
+
+function chromium() {
+  const require = createRequire(import.meta.url);
+  for (const name of ["playwright", "playwright-core", "@playwright/test"]) {
+    try {
+      return require(name).chromium;
+    } catch (error) {
+      if (error.code !== "MODULE_NOT_FOUND") throw error;
+    }
+  }
+  return stop("Playwright isn't installed here. Check the screens with the session's own browser tools instead, as SKILL.md says.");
+}
+
+/** Only an instance on sample data: a flow presses Generate, which costs money anywhere else. */
+async function requireMock() {
+  const health = await fetch(`${base}/api/health`).then((response) => response.json(), () => null);
+  if (!health) stop(`Nothing answers at ${base}/api/health. Start the app first, as SKILL.md says.`);
+  if (health.mode !== "mock-only") stop(`${base} runs in "${health.mode}" mode. This script only drives a mock-only instance.`);
+}
+
+const roleFor = (path) => values.as ?? (path === "/console" || path.startsWith("/console/") ? "operator" : "user");
+
+async function openAs(browser, role, { theme = "dark", size = "desktop" } = {}) {
+  const context = await browser.newContext({ viewport: SIZES[size], colorScheme: theme, reducedMotion: "reduce" });
+  // Where the app keeps the choice someone makes in Settings (packages/ui/src/components/theme.tsx).
+  await context.addInitScript((chosen) => localStorage.setItem("theme", chosen), theme);
+  if (values.case) await context.addCookies([{ name: "lp_preview", value: values.case, url: base }]);
+  if (role !== "guest") {
+    const method = role === "operator" ? "operator" : "google";
+    // Somewhere light to land: signing in is all this is for.
+    await context.request.get(`${base}/auth/start?method=${method}&next=/api/health`);
+  }
+  const page = await context.newPage();
+  const problems = [];
+  page.on("pageerror", (error) => problems.push(`script error: ${error.message.split("\n")[0]}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`console error: ${brief(message.text())}`);
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 500) problems.push(`${response.status()} from ${new URL(response.url()).pathname}`);
+  });
+  return { context, page, problems };
+}
+
+/**
+ * Long enough for loading states to resolve on mocked data, and for React to take over the page. A picture taken
+ * before that hides the caret in inputs, which React then reports as markup that doesn't match.
+ */
+const settle = (page) => page.waitForTimeout(1200);
+
+async function screen(browser, { path, theme, size }) {
+  const { context, page, problems } = await openAs(browser, roleFor(path), { theme, size });
+  try {
+    const response = await page.goto(base + path, { waitUntil: "load", timeout: 60_000 });
+    if (!response?.ok()) problems.push(`answered ${response?.status()}`);
+    await page.locator("main").first().waitFor({ timeout: 15_000 });
+    await settle(page);
+    const landed = new URL(page.url()).pathname;
+    if (landed !== path) problems.push(`sent to ${landed}`);
+    const shown = await page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }));
+    if (shown.theme !== theme) problems.push(`shown in ${shown.theme ?? "no"} theme`);
+    if (shown.over > 0) problems.push(`${shown.over}px wider than the screen`);
+  } catch (error) {
+    problems.push(error.message.split("\n")[0]);
+  }
+  const file = join(out, `${path.slice(1).replaceAll("/", "-") || "root"}-${size}-${theme}.png`);
+  await page.screenshot({ path: file, animations: "disabled" }).catch((error) => problems.push(`no picture: ${error.message.split("\n")[0]}`));
+  await context.close();
+  return { name: `${path} ${size} ${theme}`, problems };
+}
+
+const FLOWS = [
+  {
+    name: "chat answers a message",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio`);
+      await page.getByRole("textbox", { name: "Describe what you want to make" }).fill("A slow push along a harbour at first light");
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await page.waitForURL(/\/studio\/chat\/./, { timeout: 30_000 });
+      await page.getByRole("button", { name: "Stop" }).waitFor({ state: "hidden", timeout: 45_000 });
+    },
+  },
+  {
+    name: "Create makes a video",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/create/video`);
+      await page.getByRole("textbox", { name: "Prompt" }).fill("A slow push along a harbour at first light");
+      await page.getByRole("button", { name: /^Generate/ }).click();
+      await page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Reuse these settings" }).first().waitFor({ state: "attached", timeout: 45_000 });
+    },
+  },
+  {
+    name: "a guest is asked to sign in for the console",
+    role: "guest",
+    async run(page) {
+      await page.goto(`${base}/console`);
+      await page.waitForURL(/\/sign-in\?/, { timeout: 15_000 });
+    },
+  },
+  {
+    name: "a user can't see a console page that needs a role",
+    role: "user",
+    async run(page, problems) {
+      const response = await page.goto(`${base}/console/team`);
+      if (response?.status() !== 404) throw new Error(`answered ${response?.status()}, not 404`);
+      // The browser logs the 404 this flow is asking for.
+      problems.splice(0, problems.length, ...problems.filter((problem) => !problem.includes("404")));
+    },
+  },
+];
+
+async function flow(browser, { name, role, run }) {
+  const { context, page, problems } = await openAs(browser, role);
+  await run(page, problems).catch((error) => problems.push(error.message.split("\n")[0]));
+  await settle(page);
+  await page.screenshot({ path: join(out, `flow-${name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}.png`) }).catch(() => undefined);
+  await context.close();
+  return { name: `flow: ${name}`, problems };
+}
+
+async function inTurn(jobs) {
+  const results = [];
+  const waiting = [...jobs];
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    for (let job = waiting.shift(); job; job = waiting.shift()) {
+      const result = await job();
+      results.push(result);
+      console.log(`${result.problems.length ? "FAIL" : "ok  "} ${result.name}${[...new Set(result.problems)].map((problem) => `\n       ${problem}`).join("")}`);
+    }
+  }));
+  return results;
+}
+
+await requireMock();
+mkdirSync(out, { recursive: true });
+const browser = await chromium().launch();
+const parts = positionals.length ? ["screens"] : values.only ? [values.only] : ["flows", "screens"];
+const paths = positionals.length ? positionals : SCREENS;
+const jobs = [
+  ...(parts.includes("flows") ? FLOWS.map((entry) => () => flow(browser, entry)) : []),
+  ...(parts.includes("screens") ? paths.flatMap((path) => THEMES.flatMap((theme) => Object.keys(SIZES).map((size) => () => screen(browser, { path, theme, size })))) : []),
+];
+const results = await inTurn(jobs);
+await browser.close();
+const failed = results.filter((result) => result.problems.length).length;
+console.log(`\n${results.length - failed} of ${results.length} passed. Pictures: ${out}`);
+process.exit(failed ? 1 : 0);
