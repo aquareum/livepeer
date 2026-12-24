@@ -6,7 +6,8 @@ name: Mobile Android
 # Same rule as iOS: it runs when a pull request that touches the Android app (or what it shares with iOS) is
 # opened or marked ready for review, and when asked, by adding the run-android label or starting it by hand.
 # Not on every push: changes are built and tested on an emulator locally before they're pushed. Not after
-# merging either.
+# merging either. Daily on main too: a pull request can only reuse what a run on main has cached, so that is what
+# keeps Gradle's files and the booted emulator ready for it.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, labeled]
@@ -17,6 +18,8 @@ on:
       - "docs/mobile/dev.instance.config.json"
       - "apps/web/lib/public-api/**"
       - ".github/workflows/mobile-android.yml"
+  schedule:
+    - cron: "23 8 * * *"
   workflow_dispatch:
 
 # Queued, not cancelled: a label that doesn't ask for a run would otherwise cancel one that's under way.
@@ -32,6 +35,7 @@ jobs:
   android:
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
       (github.event.action == 'labeled' && github.event.label.name == 'run-android') ||
       (github.event.action != 'labeled' && !github.event.pull_request.draft)
     runs-on: ubuntu-latest
