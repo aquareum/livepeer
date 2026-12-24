@@ -42,6 +42,8 @@ function mockWaiting(now: number): EngineJob[] {
       capability: null,
       model: null,
       state: ended ? "failed" : "queued",
+      category: ended ? "execution" : null,
+      recovery: ended ? "final" : "resume",
       attempts: [],
       failure: ended ? { kind: "abandoned", message: "cancelled before it ran", status_code: null, body: null, payment_sent: false, reason: "cancelled" } : null,
       result: null,
@@ -85,6 +87,8 @@ function jobsOf(runs: ReadonlyArray<UsageEntry>): EngineJob[] {
       capability: null,
       model: null,
       state: failed ? "failed" : "succeeded",
+      category: failed ? "execution" : null,
+      recovery: failed ? "check" : null,
       attempts: [
         {
           job_id: run.id,
@@ -145,6 +149,8 @@ function mockRun(limit: number): EngineJob[] {
       capability: null,
       model: null,
       state: running ? "running" : uncertain ? "uncertain" : failed ? "failed" : "succeeded",
+      category: failed ? "execution" : uncertain ? "execution" : null,
+      recovery: failed ? "check" : uncertain ? "check" : null,
       attempts: [
         {
           job_id: id,
@@ -330,6 +336,9 @@ export function mockHealth(): EngineHealth {
     queued_jobs: waiting.length,
     oldest_queued_s: waiting.length === 0 ? null : Math.max(...waiting.map((job) => (Date.now() - Date.parse(job.created_at)) / 1000)),
     cost_sync_set_aside: 0,
+    costs_pending_too_long: 0,
+    oldest_pending_cost_s: null,
+    payments_without_id: 0,
     role: "both",
     version: "mock",
   };
@@ -365,6 +374,7 @@ export function mockRunners(app: string): Runner[] {
       observed_at: offering.observed_at,
       version: "0.3.0",
       gpu: { id: `GPU-${index}`, name: index % 2 === 0 ? "NVIDIA RTX 4090" : "NVIDIA L40S", vram_mb: index % 2 === 0 ? 24564 : 46068 },
+      openapi_url: null,
       metadata: MOCK_RUNNER_METADATA[app] ?? null,
     };
   });

@@ -56,6 +56,10 @@ export interface EngineJob {
   capability: string | null;
   model: string | null;
   state: JobState;
+  /** What the failure is about, where the job has failed. Null for one that has not. */
+  category: "validation" | "access" | "capacity" | "execution" | "payment" | "reporting" | null;
+  /** What is safe next, where the engine has one. `resume` for a queued job; null for one running or succeeded. */
+  recovery: "retry" | "resume" | "check" | "fix_request" | "admin" | "final" | null;
   attempts: JobAttempt[];
   failure: JobFailure | null;
   result: JobResultHold | null;
@@ -189,6 +193,11 @@ export interface EngineHealth {
   oldest_queued_s: number | null;
   /** Cost rows the last sync could not place. */
   cost_sync_set_aside: number | null;
+  /** Ended jobs whose cost stayed pending past the engine's patience, and how long ago the oldest ended. */
+  costs_pending_too_long: number | null;
+  oldest_pending_cost_s: number | null;
+  /** Payments signed since this process started that named no payment session, so their cost is uncertain. */
+  payments_without_id: number;
   /** Which half of the engine this deployment serves: `both`, `work` or `clearinghouse`. */
   role: string;
   version: string;
@@ -219,6 +228,8 @@ export interface Runner {
   observed_at: string | null;
   version: string | null;
   gpu: { id: string | null; name: string | null; vram_mb: number | null } | null;
+  /** Where a client reads the app's OpenAPI document. The runner's own claim; the engine never fetches it. */
+  openapi_url: string | null;
   /** The runner's own description, as JSON in a string. Its shape varies by runner; read it with `runnerModel`. */
   metadata: string | null;
 }

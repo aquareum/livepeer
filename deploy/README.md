@@ -145,6 +145,15 @@ Versions are pinned in `release.config.json` and copied into `.env` by `setup` a
 and Clearinghouse Batteries don't publish images yet, so Compose builds them from the pinned Git commits on
 first run. The files in `deploy/config/` come from builder-core-console's stack.
 
+**Upgrading an instance that already ran the network profile resets the engine's database.** The engine's
+migrations were consolidated into one first revision (`0100`) at engine v0.4.3: an engine from this release
+onward refuses a database made before v0.4.3, and there is no upgrade path between them and no downgrade.
+An instance moving from the old pin keeps its own database (people, conversations) and loses the engine's
+records — jobs, costs, keys, allocations, its tenant. To move: stop the bundle, remove the engine's volume
+(`docker volume rm <directory>_engine-data`), `./livepeer upgrade`, then `./livepeer connect-engine` again —
+the engine issues its admin key once per database, so the old `ENGINE_CLEARINGHOUSE_TOKEN` no longer works.
+A fresh install needs nothing.
+
 **Status:** the `app` service is tested end to end in both presets. The `network` profile is modelled on
 builder-core-console's stack and has not been run here, because it needs a funded key.
 
