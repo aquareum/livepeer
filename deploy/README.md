@@ -309,7 +309,7 @@ An instance starts with nobody running it. How its first owner gets in depends o
 
 - **This bundle.** `./livepeer setup` prints a link. Open it, sign in, and the console is yours. It works
   once, for 72 hours; `./livepeer invite-operator` prints another.
-- **Any other host, before the engine's admin token is set.** Sign in and open `/operator`. The instance
+- **Any other host, before the engine's admin token is set.** Sign in and open `/console`. The instance
   says nobody runs it yet and offers to make you its owner. It offers this once, and only while
   `ENGINE_ADMIN_TOKEN` is empty and sign-in is a real identity provider, so being first gains a stranger
   nothing they could spend. Set the instance up, then add the engine's tokens.

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { charactersEnabled } from "@/lib/content";
 import { instance } from "@/lib/instance";
 import { authenticate, requestContext, type Caller } from "@/lib/public-api/auth";
 import { runOperation } from "@/lib/public-api/dispatch";
@@ -68,12 +69,14 @@ export async function POST(request: NextRequest) {
       );
     case "ping":
       return NextResponse.json(result(rpc.id, {}));
-    case "tools/list":
+    case "tools/list": {
+      const characters = await charactersEnabled();
       return NextResponse.json(
         result(rpc.id, {
-          tools: TOOLS.filter((operation) => !operation.operator || caller.operator).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
+          tools: TOOLS.filter((operation) => (!operation.operator || caller.operator) && (!operation.characters || characters)).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
         }),
       );
+    }
     case "tools/call": {
       const operation = TOOLS.find((entry) => entry.name === rpc.params?.name);
       if (!operation) return NextResponse.json(failure(rpc.id, -32602, `Unknown tool: ${String(rpc.params?.name)}`));

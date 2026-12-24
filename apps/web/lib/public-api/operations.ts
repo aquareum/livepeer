@@ -177,6 +177,8 @@ export interface Operation {
   public?: boolean;
   /** Left out of the MCP server: sign-in plumbing for the native apps, which agents have no use for. */
   mcp?: false;
+  /** Refused, and not offered as a tool, where the instance has characters switched off (`runOperation`). */
+  characters?: true;
   run: (context: Context, input: Record<string, unknown>) => Promise<unknown>;
 }
 
@@ -779,6 +781,7 @@ export const OPERATIONS: Operation[] = [
   { name: "understand_video", description: "Ask about a video: summarise it, find moments, answer a question.", method: "POST", path: "/understand", output: "VideoAnalysis", input: object({ source: text("A URL or a library item id"), question: text("What to find out") }, ["source", "question"]), run: async ({ client }, input) => (await client.analyseVideo({ source: str(input, "source"), question: str(input, "question") })).data },
   {
     name: "list_characters",
+    characters: true,
     description: "List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only aren't listed.",
     method: "GET",
     path: "/characters",
@@ -790,9 +793,10 @@ export const OPERATIONS: Operation[] = [
       return (await context.client.listCharacters(input.query ? { query: str(input, "query") } : {})).data.filter(visible);
     },
   },
-  { name: "get_character", description: "One character: who they are, how they open and who made them.", method: "GET", path: "/characters/{slug}", output: "Character", public: true, input: object({ slug: text("The character's slug") }, ["slug"]), run: async (context, input) => character(context, str(input, "slug")) },
+  { name: "get_character", characters: true, description: "One character: who they are, how they open and who made them.", method: "GET", path: "/characters/{slug}", output: "Character", public: true, input: object({ slug: text("The character's slug") }, ["slug"]), run: async (context, input) => character(context, str(input, "slug")) },
   {
     name: "create_character",
+    characters: true,
     description: "Create a character to cast in scenes. It is private unless shared with everyone on the instance.",
     method: "POST",
     path: "/characters",
@@ -810,6 +814,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "update_character",
+    characters: true,
     description: "Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working.",
     method: "PATCH",
     path: "/characters/{slug}",
@@ -838,6 +843,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "report_character",
+    characters: true,
     description: "Report a shared character to the instance's operator, with a reason.",
     method: "POST",
     path: "/characters/{slug}/report",
@@ -859,6 +865,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "block_character",
+    characters: true,
     description: "Block a shared character: it, and everything else by its author, is hidden from the person from now on.",
     method: "POST",
     path: "/characters/{slug}/block",
