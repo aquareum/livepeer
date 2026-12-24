@@ -360,7 +360,7 @@ export const revokeOperatorPhoneAction = change("revokeOperatorPhone", { doing: 
 });
 
 /** Revokes every operator phone; answers with the phones still enrolled. */
-export const revokeAllOperatorPhonesAction = change("revokeAllOperatorPhones", { doing: "Revoking every phone", done: "Every operator phone revoked.", again: () => ({ title: "Revoke every operator phone?", body: "The console stops on every phone at its next request, and none is sent another alert. Each operator signs in again on their phone to get it back.", confirm: "Revoke all" }) }, async (): Promise<OperatorPhone[]> => {
+export const revokeAllOperatorPhonesAction = change("revokeAllOperatorPhones", { doing: "Revoking every phone", done: "Every console phone revoked.", again: () => ({ title: "Revoke every console phone?", body: "The console stops on every phone at its next request, and none is sent another alert. Each person signs in again on their phone to get it back.", confirm: "Revoke all" }) }, async (): Promise<OperatorPhone[]> => {
   const { session } = await requireOperator("manage_team");
   await operatorDevices().revokeAll(actorOf(session));
   revalidatePath("/console", "layout");

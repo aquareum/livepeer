@@ -13,18 +13,18 @@ const EVENT: Record<OperatorAuditEntry["event"], string> = { sign_in: "signed in
 /** What operators' phones did, were refused and were told, newest first. */
 export function PhoneActivityPanel({ entries }: { entries: OperatorAuditEntry[] }) {
   return (
-    <Panel title="Phone activity" description="Every sign-in, unlock, change, refusal and revocation from an operator's phone, and every alert sent to one. Kept on this server.">
+    <Panel title="Phone activity" description="Every sign-in, unlock, change, refusal and revocation from a team member's phone, and every alert sent to one. Kept on this server.">
       <Table
         caption="Phone activity"
         rows={entries}
         rowKey={(entry) => entry.id}
-        empty="Nothing yet. Activity from operators' phones appears here."
+        empty="Nothing yet. Activity from the team's phones appears here."
         columns={[
           { key: "at", header: "When", cell: (entry) => <When at={entry.at} />, mono: true },
           { key: "event", header: "What", cell: (entry) => <Status value={EVENT[entry.event]} /> },
           {
             key: "who",
-            header: "Operator",
+            header: "Team member",
             cell: (entry) => (
               <span className="flex flex-col whitespace-nowrap">
                 <span>{entry.user_name}</span>
@@ -57,20 +57,20 @@ export function NewPhoneNotice({ phones, dismiss, Link }: { phones: OperatorPhon
           <p>
             {phones.length === 1 ? (
               <>
-                <span className="font-medium">{latest.user_name}</span> added <span className="font-medium">{latest.name}</span> as an operator phone {ago(latest.created_at)}.
+                <span className="font-medium">{latest.user_name}</span> added <span className="font-medium">{latest.name}</span> as a console phone {ago(latest.created_at)}.
               </>
             ) : (
-              <>{phones.length} operator phones were added in the last two days, the latest {ago(latest.created_at)}.</>
+              <>{phones.length} console phones were added in the last two days, the latest {ago(latest.created_at)}.</>
             )}{" "}
             <span className="text-muted-foreground">If you didn't expect {phones.length === 1 ? "it, revoke it" : "them, revoke them"}.</span>
           </p>
-          <Link href="/console/system#operator-phones" className="shrink-0 font-medium underline underline-offset-4">Operator phones</Link>
+          <Link href="/console/system#operator-phones" className="shrink-0 font-medium underline underline-offset-4">Console phones</Link>
         </div>
         <form action={dismiss} className="shrink-0">
           <button
             type="submit"
             aria-label="Dismiss"
-            title="Dismiss. Other operators still see this."
+            title="Dismiss. Others on the team still see this."
             className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none transition-[background-color,color,transform] duration-200 hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.92]"
           >
             <X className="size-4" strokeWidth={1.75} />
