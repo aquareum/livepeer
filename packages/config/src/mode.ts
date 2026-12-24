@@ -54,6 +54,12 @@ export function adminOpenToAll(config: ModeInput): boolean {
   return config.surfaces.console && !strangersSignUp(config) && (modeOf(config) === "owner" || !(config.surfaces.app || config.surfaces.mobile === true));
 }
 
+/** Whether people have Studio here, on the web or on phones. */
+export const servesStudio = ({ surfaces }: Pick<InstanceConfig, "surfaces">): boolean => surfaces.app || surfaces.mobile === true;
+
+/** Whether anyone can report something here: shared characters are what is reported, and Studio is where. */
+export const takesReports = (config: Pick<InstanceConfig, "surfaces" | "content">): boolean => servesStudio(config) && (config.content?.characters ?? true);
+
 /** Every admin page an instance serves, in the sidebar's order. The guard is built from this, and the sidebar from all but what it folds away. */
 export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">): AdminPage[] {
   const merchant = modeOf(config) === "merchant";
@@ -62,7 +68,7 @@ export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">):
     "home", "customers",
     ...(merchant && app ? (["workspaces"] as const) : []),
     "jobs",
-    ...(app && (config.content?.characters ?? true) ? (["reports"] as const) : []),
+    ...(takesReports(config) ? (["reports"] as const) : []),
     ...(mcp ? (["connect"] as const) : []),
     ...(api || mcp ? (["api"] as const) : []),
     "playground",

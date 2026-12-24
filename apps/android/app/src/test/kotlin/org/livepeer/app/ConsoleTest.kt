@@ -326,6 +326,18 @@ class ConsoleTest {
     }
 
     @Test
+    fun reportsAreThereWhileCharactersAndStudioAreOnAnywhere() {
+        val instance = fixture("get_instance", InstanceDescription.serializer())
+        fun takes(app: Boolean, mobile: Boolean, characters: Boolean = true) =
+            InstanceStore.takesReports(instance.copy(surfaces = instance.surfaces.copy(app = app, mobile = mobile), content = instance.content.copy(characters = characters)))
+        assertTrue(takes(app = true, mobile = false))
+        assertTrue(takes(app = false, mobile = true))
+        assertFalse(takes(app = false, mobile = false))
+        assertFalse(takes(app = true, mobile = true, characters = false))
+        assertTrue(InstanceStore.takesReports(null))
+    }
+
+    @Test
     fun signingInEnrolsTheKeyThenUnlocks() = runBlocking {
         val instance = Instance()
         val phone = Phone(instance)

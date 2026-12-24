@@ -1,4 +1,5 @@
 import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import { takesReports } from "@livepeer/config/mode";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -952,7 +953,7 @@ export const OPERATIONS: Operation[] = [
       if (!context.operatorRole) throw new ApiError(403, "This operation needs the operator role.");
       const person = context.account?.user ?? null;
       const role = context.describeRole(context.operatorRole);
-      return status(client, context.operatorRole, context.moderation, person && { name: person.name, email: person.email, role_name: role.name, role_can: role.can });
+      return status(client, context.operatorRole, context.instance, context.moderation, person && { name: person.name, email: person.email, role_name: role.name, role_can: role.can });
     },
   },
   { name: "operator_overview", description: "Operator: active users, jobs today, revenue, wholesale cost and margin.", method: "GET", path: "/operator/overview", output: "OverviewStats", input: object({}), operator: true, mobile: "read", run: async (context) => (await operator(context).getOverview()).data },
@@ -1367,11 +1368,12 @@ export const failedInLastHour = (jobs: EngineJob[], now: number): number => jobs
 export const FAILURES_WINDOW = JOBS_WINDOW;
 
 /** What the Status screen shows. What counts as wrong is decided here, so the web and phones agree. */
-async function status(client: OperatorClient, role: OperatorRole, moderation: Moderation, operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
+async function status(client: OperatorClient, role: OperatorRole, instance: InstanceDescription, moderation: Moderation, operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
   const [health, overview, jobs] = await Promise.all([client.getEngineHealth(), client.getOverview(1), client.listJobs(JOBS_WINDOW)]);
   const service = health.data;
   const failedLastHour = failedInLastHour(jobs.data, now);
-  const waiting = (await moderation.reports()).filter((report) => report.state === "open").length;
+  // Where nobody can send a report there is no Reports page, so an old one still open leads nowhere.
+  const waiting = takesReports(instance) ? (await moderation.reports()).filter((report) => report.state === "open").length : 0;
   const syncedAgo = service.cost_sync_at ? now - Date.parse(service.cost_sync_at) : null;
   const attention: OperatorAttention[] = [];
   if (!service.ready) attention.push({ kind: "engine_not_ready", message: ATTENTION.engineNotReady, count: null, opens: "status" });

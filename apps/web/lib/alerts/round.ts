@@ -1,8 +1,11 @@
 import "server-only";
 
+import { takesReports } from "@livepeer/config";
+
 import { devices } from "../devices";
 import { env } from "../env";
 import { generationRound } from "../generations/round";
+import { instance } from "../instance";
 import { media } from "../media";
 import { moderation } from "../moderation";
 import { buildReaderClient } from "../operator/client";
@@ -71,7 +74,9 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
     }
   }
 
-  await service.observe({ type: "reports", waiting: (await moderation().reports()).filter((report) => report.state === "open").length });
+  // Where nobody can send a report there is no Reports page to open from an alert, so none is waiting.
+  const waiting = takesReports(await instance()) ? (await moderation().reports()).filter((report) => report.state === "open").length : 0;
+  await service.observe({ type: "reports", waiting });
   await service.endings();
 }
 

@@ -42,6 +42,16 @@ final class InstanceStore {
         description.surfaces.mobileConsole && !description.surfaces.mobile
     }
 
+    /// Whether anyone can report a character here, which is when the console has Reports: characters are on, and
+    /// so is Studio, on the web or on phones. Before the first answer it can't be known, and Reports is shown.
+    var takesReports: Bool {
+        description.map(Self.takesReports) ?? true
+    }
+
+    static func takesReports(_ description: InstanceDescription) -> Bool {
+        description.content.characters && (description.surfaces.app || description.surfaces.mobile)
+    }
+
     /// The instance's name; before the first answer, the name the app was built with.
     var name: String {
         description?.name ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? ""
