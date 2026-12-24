@@ -607,7 +607,8 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
   the simulator, every step takes several times longer. The simulator starts from a cached copy with the services no
   test uses switched off, which is why the daily run on main matters. Without a copy, after the runner image changes, a
   pull request tests on the device as it comes until the next daily or manual run prepares one, which adds about five
-  minutes to that run. A job cancelled with no steps got no Mac: re-run it.
+  minutes to that run. A job that got no Mac is started again, up to four times, by
+  `.github/workflows/mobile-ios-retry.yml`. Any other failure is left for someone to read.
 
 ### Slice 6: Settings (20 November 2026)
 

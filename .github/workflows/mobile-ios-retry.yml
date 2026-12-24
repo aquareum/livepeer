@@ -1,0 +1,54 @@
+name: Mobile iOS, again without a Mac
+
+# GitHub is often short of Macs, and cancels a job that gets none in 15 minutes. This starts such a job again, up to
+# four times, so that a red run of Mobile iOS nearly always means something is wrong with the app or its tests.
+#
+# Only that is retried. GitHub says on the job that no runner took it; a test that fails, a job that runs out of time
+# and a run that someone cancels don't say so, and are left as they are. If another job in the run failed for a reason
+# of its own, nothing is started again.
+#
+# GitHub always takes this file from main, so a change to it does nothing until it's merged. It checks out no code and
+# reads nothing a pull request wrote, since it runs with permission to start workflows.
+on:
+  workflow_run:
+    workflows: ["Mobile iOS"]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    name: Start again if no Mac was free
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the job again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+          if [ -z "$jobs" ]; then
+            echo "No job in this run failed."
+            exit 0
+          fi
+          for job in $jobs; do
+            unclaimed=$(gh api "repos/$REPO/check-runs/$job/annotations" \
+              --jq 'any(.[]; .message | startswith("The job was not acquired by Runner"))')
+            if [ "$unclaimed" != true ]; then
+              echo "Job $job ended for another reason, so the run is left as it is."
+              exit 0
+            fi
+          done
+          gh api --silent -X POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs"
+          echo "No Mac was free on attempt $ATTEMPT. Started again."
