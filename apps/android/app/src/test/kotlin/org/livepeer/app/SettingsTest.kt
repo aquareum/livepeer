@@ -1,6 +1,11 @@
 package org.livepeer.app
 
+import org.livepeer.app.account.Budget
+import org.livepeer.app.account.MoneyShown
 import org.livepeer.app.api.ApiTransport
+import org.livepeer.app.generated.BudgetSummary
+import org.livepeer.app.generated.InstanceDescription
+import org.livepeer.app.generated.InstanceDescriptionPaymentsMode
 import org.livepeer.app.generated.Money
 import org.livepeer.app.generated.PlanAndCredits
 import org.livepeer.app.generated.PlanInterval
@@ -30,6 +35,28 @@ class SettingsTest {
         assertTrue(SettingsModel.price(creator).endsWith(" a month"))
         assertEquals("$99.50 a year", SettingsModel.price(creator.copy(interval = PlanInterval.Year, price = Money("99.50", "USD"))))
         assertEquals("$120 a year", SettingsModel.price(creator.copy(interval = PlanInterval.Year, price = Money("120.00", "USD"))))
+    }
+
+    @Test
+    fun moneyIsDollarsOnlyWhereTheOwnerPaysAndTheRateIsKnown() {
+        val instance = fixture("get_instance", InstanceDescription.serializer())
+        assertEquals(MoneyShown.Credits, MoneyShown.of(null))
+        assertEquals(MoneyShown.Credits, MoneyShown.of(instance))
+        val merchant = MoneyShown.of(instance.copy(paymentsMode = InstanceDescriptionPaymentsMode.Merchant, creditsPerUsd = 100.0))
+        assertEquals("1,250 credits", merchant.amount(1250.0))
+        assertEquals("1 credit", merchant.amount(1.0))
+        val owner = instance.copy(paymentsMode = InstanceDescriptionPaymentsMode.Owner, creditsPerUsd = 100.0)
+        assertEquals("$12.50", MoneyShown.of(owner).figure(1250.0))
+        assertEquals("$0.01", MoneyShown.of(owner).amount(1.0))
+        assertEquals(MoneyShown.Credits, MoneyShown.of(owner.copy(creditsPerUsd = null)))
+    }
+
+    @Test
+    fun aBudgetIsReadFromItsAmounts() {
+        val half = Budget(BudgetSummary(granted = "5.00", spent = "2.50", available = "2.50", currency = "USD"))
+        assertEquals(0.5f, half.used, 0f)
+        assertEquals(2.5, half.available, 0.0)
+        assertEquals(0f, Budget(BudgetSummary(granted = "0", spent = "0", available = "0", currency = "USD")).used, 0f)
     }
 
     @Test

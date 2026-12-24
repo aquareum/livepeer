@@ -25,7 +25,7 @@ export async function runCapabilityLive(config: EngineConfig, app: string, reque
     max_attempts: 1,
     operation_ref: `run-${globalThis.crypto.randomUUID()}`,
   }).catch((cause: unknown) => {
-    throw refused(app, cause);
+    throw refused(app, cause, pricing);
   });
   const elapsed = Date.now() - started;
   const cost = answer.job_id ? await readJobCost(config, answer.job_id).catch(() => null) : null;
@@ -47,10 +47,10 @@ export async function runCapabilityLive(config: EngineConfig, app: string, reque
  * Words for a run that got no runner's answer. The engine names no job when it refuses before one starts, so
  * nothing was charged; a run that timed out may have reached a runner.
  */
-function refused(app: string, cause: unknown): unknown {
+function refused(app: string, cause: unknown, pricing: MarkupRule): unknown {
   if (cause instanceof DOMException && cause.name === "TimeoutError") return new NotAvailable(app, "No answer came back in time. You may have been charged.");
   if (!(cause instanceof EngineError)) return cause;
-  if (cause.status === 402) return new NotAvailable(app, "There aren’t enough credits for this, so nothing was sent or charged.");
+  if (cause.status === 402) return new NotAvailable(app, `There ${pricing.inDollars ? "isn’t enough budget" : "aren’t enough credits"} for this, so nothing was sent or charged.`);
   if (cause.status === 404 || cause.status === 503) return new NotAvailable(app, "No compute operator could take this right now, so nothing was charged.");
   if (cause.status === 400 || cause.status === 422) return new NotAvailable(app, "The engine didn’t accept this request, so nothing was sent or charged.");
   return cause;

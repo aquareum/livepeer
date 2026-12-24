@@ -24,7 +24,7 @@ struct API: Sendable {
         try await transport.send("DELETE", "/auth/device", query: [:], body: nil)
     }
 
-    /// The signed-in person: their name, email, credit balance and whether they run this instance.
+    /// The signed-in person: their name, email, balance and whether they run this instance.
     func getMe() async throws -> Me {
         try await transport.send("GET", "/me", query: [:], body: nil)
     }
@@ -142,13 +142,13 @@ struct API: Sendable {
         try await transport.send("GET", "/studio", query: [:], body: nil)
     }
 
-    /// What one result of a generation would cost in credits, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.
+    /// What one result of a generation would cost, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.
     /// Open to guests.
     func quoteGeneration(kind: String, app: String, durationSeconds: Double? = nil, resolution: String? = nil) async throws -> Quote {
         try await transport.send("GET", "/generations/quote", query: ["kind": .string(kind), "app": .string(app), "duration_seconds": durationSeconds.map { .number($0) }, "resolution": resolution.map { .string($0) }], body: nil)
     }
 
-    /// Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused with insufficient_credits when the balance doesn't cover it and too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.
+    /// Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.
     func createGeneration(kind: String, app: String, prompt: String, aspect: String? = nil, durationSeconds: Double? = nil, resolution: String? = nil, negativePrompt: String? = nil, firstFrame: String? = nil, lastFrame: String? = nil, references: [String]? = nil, source: String? = nil) async throws -> Generation {
         try await transport.send("POST", "/generations", query: [:], body: ["kind": .string(kind), "app": .string(app), "prompt": .string(prompt), "aspect": aspect.map { .string($0) }, "duration_seconds": durationSeconds.map { .number($0) }, "resolution": resolution.map { .string($0) }, "negative_prompt": negativePrompt.map { .string($0) }, "first_frame": firstFrame.map { .string($0) }, "last_frame": lastFrame.map { .string($0) }, "references": references.map { .array($0.map { .string($0) }) }, "source": source.map { .string($0) }])
     }
@@ -286,7 +286,7 @@ struct API: Sendable {
         try await transport.send("GET", "/privacy", query: [:], body: nil)
     }
 
-    /// The user's credit balance and budget.
+    /// The user's balance and budget: what they were given, what they have used and what is left.
     func getBalance() async throws -> CreditBalance {
         try await transport.send("GET", "/balance", query: [:], body: nil)
     }

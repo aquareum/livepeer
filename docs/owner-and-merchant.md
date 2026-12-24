@@ -364,8 +364,10 @@ none. The same operations take an optional `label` (H24). A customer's id and a 
 and the docs say to send nothing personal in either.
 
 **The public API.** `get_instance` gains the mode. The operations for plans, credit packs and buying
-credits refuse on an `owner` instance with a sentence that says why. Every change to an operation means
-`corepack pnpm mobile:generate`; the phone apps ignore the new fields for now.
+credits refuse on an `owner` instance with a sentence that says why. `get_account` is the exception over REST:
+it answers with no plan, plans or packs, so an installed phone app shows no error. Every change to an operation means
+`corepack pnpm mobile:generate`. The phone apps show dollars and a budget from the mode and
+`credits_per_usd`.
 
 `docs/ui-actions.md`, `docs/data-sources.md`, `docs/route-map.md` and `docs/architecture.md` are brought up
 to date in the slice that changes what they describe.
@@ -444,7 +446,8 @@ Everything runs against mocks. Nothing here needs a paid job.
 13. A `merchant` instance without the app (H22): the admin's layout for it, a customer's jobs at the markup
     from their own allocation, and the checkout link, payments and invoices for a customer, in the provider
     interface and as operations, simulated.
-14. Dollars on an `owner` instance (H9).
+14. Dollars on an `owner` instance (H9). Built on the web, then in the API, for agents and on phones
+    (decisions 224 and 273).
 15. README: the presets table becomes the two modes and their cases from section 1. Screenshots in dark
     and light and at phone width, and the design decisions log.
 

@@ -617,6 +617,8 @@ export interface InstanceDescription {
   surfaces: { app: boolean; console: boolean; api: boolean; mcp: boolean; mobile: boolean; mobile_console: boolean };
   /** Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version. */
   payments_mode?: "owner" | "merchant";
+  /** How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version. */
+  credits_per_usd?: number;
   /** The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in. */
   mobile: {
     ios: { bundle_id: string; minimum_version: string | null } | null;

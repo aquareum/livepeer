@@ -22,6 +22,24 @@ struct SettingsTests {
         #expect(SettingsModel.price(of: yearly) == "$120 a year")
     }
 
+    @Test func moneyIsDollarsOnlyWhereTheOwnerPaysAndTheRateIsKnown() throws {
+        var instance = try fixture("get_instance", as: InstanceDescription.self)
+        #expect(MoneyShown(nil) == .credits && MoneyShown(instance) == .credits)
+        instance.paymentsMode = .merchant
+        instance.creditsPerUsd = 100
+        #expect(MoneyShown(instance).amount(1250) == "1,250 credits" && MoneyShown(instance).amount(1) == "1 credit")
+        instance.paymentsMode = .owner
+        #expect(MoneyShown(instance).figure(1250) == "$12.50" && MoneyShown(instance).amount(1) == "$0.01")
+        instance.creditsPerUsd = nil
+        #expect(MoneyShown(instance) == .credits)
+    }
+
+    @Test func aBudgetIsReadFromItsAmounts() {
+        let half = Budget(BudgetSummary(granted: "5.00", spent: "2.50", available: "2.50", currency: "USD"))
+        #expect(half.used == 0.5 && half.available == 2.5)
+        #expect(Budget(BudgetSummary(granted: "0", spent: "0", available: "0", currency: "USD")).used == 0)
+    }
+
     @Test func usagePreferencesAndPrivacyDecode() throws {
         let usage = try fixture("get_usage", as: Usage.self)
         #expect(usage.summary.byApp.reduce(0) { $0 + $1.credits } == usage.summary.credits)

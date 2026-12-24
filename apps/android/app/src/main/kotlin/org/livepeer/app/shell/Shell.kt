@@ -75,6 +75,7 @@ import org.livepeer.app.InstanceStore
 import org.livepeer.app.R
 import org.livepeer.app.account.AccountButton
 import org.livepeer.app.account.AccountTray
+import org.livepeer.app.account.LocalMoney
 import org.livepeer.app.account.SignInTray
 import org.livepeer.app.characters.CharacterScreen
 import org.livepeer.app.characters.CharactersScreen
@@ -96,6 +97,7 @@ import org.livepeer.app.home.HomeViewModel
 import org.livepeer.app.history.HistoryScreen
 import org.livepeer.app.history.HistoryViewModel
 import org.livepeer.app.library.LibraryScreen
+import org.livepeer.app.settings.BudgetSettingsScreen
 import org.livepeer.app.settings.DevicesSettingsScreen
 import org.livepeer.app.settings.PlanSettingsScreen
 import org.livepeer.app.settings.PreferencesSettingsScreen
@@ -307,7 +309,7 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
                 composable("settings/{page}") { entry ->
                     val back = { navigation.popBackStack(); Unit }
                     when (SettingsPage.entries.firstOrNull { it.route == entry.arguments?.getString("page") }) {
-                        SettingsPage.Plan -> PlanSettingsScreen(container.settings, account, back)
+                        SettingsPage.Plan -> if (LocalMoney.current.ownerPays) BudgetSettingsScreen(account, back) else PlanSettingsScreen(container.settings, account, back)
                         SettingsPage.Usage -> UsageSettingsScreen(container.settings, account, back)
                         SettingsPage.Preferences -> PreferencesSettingsScreen(container.settings, description?.content?.adultContent == true, back)
                         SettingsPage.Devices -> DevicesSettingsScreen(container.settings, back)

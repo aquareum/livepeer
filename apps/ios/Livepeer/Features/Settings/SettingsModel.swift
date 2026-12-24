@@ -7,6 +7,20 @@ enum Loadable<Value> {
     var value: Value? { if case .loaded(let value) = self { value } else { nil } }
 }
 
+/// A budget's amounts as numbers. The instance writes them as decimal strings.
+nonisolated struct Budget: Equatable {
+    let granted, spent, available: Double
+    /// How much of it is used, from 0 to 1.
+    let used: Double
+
+    init(_ summary: BudgetSummary) {
+        granted = Double(summary.granted) ?? 0
+        spent = Double(summary.spent) ?? 0
+        available = Double(summary.available) ?? 0
+        used = granted > 0 ? min(1, max(0, spent / granted)) : 0
+    }
+}
+
 /// The signed-in person's settings: plan and credits, usage, preferences, devices and privacy. Each part
 /// loads when its screen opens. Buying isn't offered on phones (`docs/mobile/plan.md` §11).
 @Observable

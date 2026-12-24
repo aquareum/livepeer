@@ -95,6 +95,19 @@ describe("public API operations", () => {
     expect(await runOperation(named("list_characters"), base, {}, null)).toEqual(expect.any(Array));
   });
 
+  it("says dollars and has no plans where the owner pays", async () => {
+    const owned: Context = { ...base, instance: { ...instance, payments_mode: "owner", credits_per_usd: 100 } };
+    const named = (name: string) => OPERATIONS.find((operation) => operation.name === name)!;
+    expect(await runOperation(named("quote_generation"), owned, { kind: "video", app: "text-to-video", duration_seconds: 5 }, null)).toMatchObject({ credits: expect.any(Number), usd: expect.stringMatching(/^\d+\.\d{2}$/) });
+    expect(await runOperation(named("get_account"), owned, {}, null)).toMatchObject({ plan: null, plans: [], packs: [], top_up: null });
+    for (const name of ["operator_list_plans", "operator_assign_plan"]) {
+      await expect(runOperation(named(name), { ...owned, ...owner }, { id: "usr_demo_adam", plan_id: null }, null), name).rejects.toMatchObject({ status: 403, code: "selling_off" });
+    }
+    // Where people buy credits, nothing changes.
+    expect(await runOperation(named("get_balance"), base, {}, null)).not.toHaveProperty("usd");
+    expect(await runOperation(named("operator_list_plans"), { ...base, ...owner }, {}, null)).not.toHaveLength(0);
+  });
+
   it("runs the main flow: generate, then poll", async () => {
     const create = OPERATIONS.find((operation) => operation.name === "create_generation")!;
     const created = (await create.run(base, { kind: "video", app: "text-to-video", prompt: "A harbour at first light" })) as { id: string; state: string };

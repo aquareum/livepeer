@@ -1,5 +1,6 @@
 package org.livepeer.app.studio
 
+import org.livepeer.app.account.MoneyShown
 import org.livepeer.app.composer.ComposerDefaults
 import org.livepeer.app.composer.StudioStart
 import org.livepeer.app.composer.studioStart
@@ -112,11 +113,10 @@ data class StudioState(
      * Why Generate is off when the balance is short: what the person has and what the draft needs. When the
      * balance would cover it, the instance has said no for another reason, and no numbers are given.
      */
-    fun shortfall(balance: Double?): String {
+    fun shortfall(balance: Double?, money: MoneyShown = MoneyShown.Credits): String {
         val needs = cost
-        if (needs == null || balance == null || needs <= balance) return "Your credits can’t pay for this right now."
-        val held = balance.toInt()
-        return "You have ${if (held == 1) "1 credit" else "$held credits"}. This needs $needs."
+        if (needs == null || balance == null || needs <= balance) return "Your ${if (money.ownerPays) "budget" else "credits"} can’t pay for this right now."
+        return "You have ${money.amount(balance)}. This needs ${money.figure(needs.toDouble())}."
     }
 
     /** With work that was started elsewhere, or before the app closed. Still in flight, so it goes before anything finished here, in the order the instance lists it. */

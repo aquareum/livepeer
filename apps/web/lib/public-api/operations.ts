@@ -179,6 +179,11 @@ export interface Operation {
   mcp?: false;
   /** Refused, and not offered as a tool, where the instance has characters switched off (`runOperation`). */
   characters?: true;
+  /**
+   * About plans, which an instance whose owner pays doesn't have. There it isn't offered as a tool, and it is
+   * "refused" (`runOperation`) or, where the phone apps read it, answers with "none".
+   */
+  plans?: "refused" | "none";
   run: (context: Context, input: Record<string, unknown>) => Promise<unknown>;
 }
 
@@ -425,7 +430,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "get_me",
-    description: "The signed-in person: their name, email, credit balance and whether they run this instance.",
+    description: "The signed-in person: their name, email, balance and whether they run this instance.",
     method: "GET",
     path: "/me",
     output: "Me",
@@ -624,7 +629,7 @@ export const OPERATIONS: Operation[] = [
   { name: "list_studio_mediums", description: "List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.", method: "GET", path: "/studio", output: ["StudioMedium"], public: true, input: object({}), run: async ({ studioMediums }) => studioMediums() },
   {
     name: "quote_generation",
-    description: "What one result of a generation would cost in credits, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
+    description: "What one result of a generation would cost, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
     method: "GET",
     path: "/generations/quote",
     output: "Quote",
@@ -644,7 +649,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "create_generation",
-    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused with insufficient_credits when the balance doesn't cover it and too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
     method: "POST",
     path: "/generations",
     output: "Generation",
@@ -873,7 +878,10 @@ export const OPERATIONS: Operation[] = [
     input: object({ slug: text("The character's slug") }, ["slug"]),
     run: async (context, input) => context.moderation.block(signedIn(context).user.id, await shared(context, str(input, "slug"))),
   },
-  { name: "get_account", description: "The user's plan, the plans and credit packs on offer, and what the payment provider supports.", method: "GET", path: "/account", output: "PlanAndCredits", input: object({}), run: async ({ client }) => (await client.getAccount()).data },
+  { name: "get_account", description: "The user's plan, the plans and credit packs on offer, and what the payment provider supports.", method: "GET", path: "/account", output: "PlanAndCredits", input: object({}), plans: "none", run: async ({ client, instance }) => {
+    const { data } = await client.getAccount();
+    return instance.payments_mode === "owner" ? { ...data, plan: null, plans: [], packs: [], top_up: null } : data;
+  } },
   { name: "get_preferences", description: "The user's settings: asking before spending, default shape and length, Enter to send, memory, and adult content.", method: "GET", path: "/preferences", output: "Preferences", input: object({}), run: async ({ client }) => (await client.getPreferences()).data },
   {
     name: "update_preferences",
@@ -882,7 +890,7 @@ export const OPERATIONS: Operation[] = [
     path: "/preferences",
     output: "Preferences",
     input: object({
-      confirmBeforeSpending: { type: "boolean", description: "Ask before spending credits in chat" },
+      confirmBeforeSpending: { type: "boolean", description: "Ask before spending in chat" },
       enterSends: { type: "boolean", description: "Enter sends a message on the web" },
       defaultAspect: { enum: [...PREFERENCE_ASPECTS] },
       defaultDuration: { type: "number", description: `Default length in seconds: ${PREFERENCE_DURATIONS.join(", ")}` },
@@ -920,7 +928,7 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "get_privacy", description: "Who can see a job on this instance: the instance operator and the compute operator, for each way of running it.", method: "GET", path: "/privacy", output: "PrivacyDescription", public: true, input: object({}), run: async ({ privacy }) => privacy() },
-  { name: "get_balance", description: "The user's credit balance and budget.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
+  { name: "get_balance", description: "The user's balance and budget: what they were given, what they have used and what is left.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
   {
     name: "list_jobs",
     description: "The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100.",
@@ -1011,7 +1019,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_top_up_user",
-    description: "Operator: add credit to a user's allocation, as a one-off adjustment. Send your own operation_ref to make a retry safe: the same one is added once.",
+    description: "Operator: add to a user's budget, as a one-off adjustment. Send your own operation_ref to make a retry safe: the same one is added once.",
     method: "POST",
     path: "/operator/users/{id}/top-up",
     input: object({ id: text("User id"), amount_usd: { type: "number", exclusiveMinimum: 0 }, operation_ref: { ...text("Your reference for this one addition, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference, never a new one"), pattern: OPERATION_REF } }, ["id", "amount_usd"]),
@@ -1023,7 +1031,7 @@ export const OPERATIONS: Operation[] = [
       return operator(context).provider.budgets.topUpAllocation(str(input, "id"), { amount: Number(input.amount_usd).toFixed(2), currency: "USD" }, operationRef);
     },
   },
-  { name: "operator_assign_plan", description: "Operator: assign a plan to a user, or remove it with a null plan_id.", method: "POST", path: "/operator/users/{id}/plan", input: object({ id: text("User id"), plan_id: { type: ["string", "null"] } }, ["id"]), operator: true, needs: "adjust_account", run: async (context, input) => ({ plan: await operator(context).provider.plans.assignPlan(str(input, "id"), typeof input.plan_id === "string" ? input.plan_id : null) }) },
+  { name: "operator_assign_plan", description: "Operator: assign a plan to a user, or remove it with a null plan_id.", method: "POST", path: "/operator/users/{id}/plan", plans: "refused", input: object({ id: text("User id"), plan_id: { type: ["string", "null"] } }, ["id"]), operator: true, needs: "adjust_account", run: async (context, input) => ({ plan: await operator(context).provider.plans.assignPlan(str(input, "id"), typeof input.plan_id === "string" ? input.plan_id : null) }) },
   {
     name: "operator_list_jobs",
     description: "Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), and page back with the created_at of the last job seen.",
@@ -1078,7 +1086,7 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "operator_create_grant", description: "Operator: create a grant with initial funding. Refused where the payment provider gives an instance one grant, as Clearinghouse Batteries does.", method: "POST", path: "/operator/grants", input: object({ label: text("Grant name"), amount_usd: { type: "number", exclusiveMinimum: 0 } }, ["label", "amount_usd"]), operator: true, needs: "manage_grants", run: async (context, input) => operator(context).provider.budgets.createGrant({ label: str(input, "label"), amount: { amount: Number(input.amount_usd).toFixed(2), currency: "USD" } }) },
-  { name: "operator_list_plans", description: "Operator: the provider's plans and allowances.", method: "GET", path: "/operator/plans", output: ["Plan"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.plans.listPlans() },
+  { name: "operator_list_plans", description: "Operator: the provider's plans and allowances.", method: "GET", path: "/operator/plans", plans: "refused", output: ["Plan"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.plans.listPlans() },
   { name: "operator_list_keys", description: "Operator: engine access keys.", method: "GET", path: "/operator/keys", input: object({}), operator: true, run: async (context) => (await operator(context).listAccessKeys()).data },
   { name: "operator_set_capability", description: "Operator: set a capability's markup, and whether it is offered. Owners only; a member switches one on or off with operator_set_capability_enabled.", method: "PATCH", path: "/operator/capabilities", input: object({ app: text("Capability name"), enabled: { type: "boolean" }, markup: { type: ["number", "null"] } }, ["app"]), operator: true, needs: "set_pricing", run: async (context, input) => (await operator(context).updateCapabilitySetting(str(input, "app"), { ...(typeof input.enabled === "boolean" ? { enabled: input.enabled } : {}), ...(input.markup === null || typeof input.markup === "number" ? { markup: input.markup } : {}) })).data },
   {

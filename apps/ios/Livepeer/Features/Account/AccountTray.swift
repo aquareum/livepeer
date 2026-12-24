@@ -68,7 +68,7 @@ struct AccountTray: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
-                .accessibilityHint("Plan and credits, usage, preferences, devices and privacy")
+                .accessibilityHint("\(instance.money.ownerPays ? "Budget" : "Plan and credits"), usage, preferences, devices and privacy")
 
                 Button(role: .destructive) { confirmingSignOut = true } label: {
                     Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
@@ -121,7 +121,7 @@ struct AccountTray: View {
                             }
                             Spacer(minLength: 8)
                             // The current account's balance is the live one; the others are as last read.
-                            Text(Int(current ? account.me?.balance.credits ?? entry.credits : entry.credits).formatted())
+                            Text(instance.money.figure(current ? account.me?.balance.credits ?? entry.credits : entry.credits))
                                 .text(.caption, mono: true).foregroundStyle(palette.mutedForeground)
                             if account.switchingTo == entry.id {
                                 ProgressView().controlSize(.small).frame(width: 18)
@@ -135,7 +135,7 @@ struct AccountTray: View {
                     .buttonStyle(PressStyle())
                     .disabled(account.switchingTo != nil)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(AccountWords.spoken(entry, current: current))
+                    .accessibilityLabel(AccountWords.spoken(entry, current: current, money: instance.money))
                     .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
                     .accessibilityHint(current ? "" : "Works in this account")
                 }
@@ -188,7 +188,7 @@ struct AccountTray: View {
             }
             Spacer(minLength: 8)
             if let credits = account.me?.balance.credits {
-                (Text(credits, format: .number.precision(.fractionLength(0))).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)) + Text(" credits"))
+                (Text(instance.money.figure(credits)).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)) + Text(instance.money.ownerPays ? " left" : " credits"))
                     .text(.body)
                     .foregroundStyle(palette.foreground)
                     .contentTransition(.numericText(value: credits))
@@ -368,9 +368,9 @@ enum AccountWords {
     /// Where the person is working and as what, for Settings: "Working in Northlight Studio · Admin".
     static func workingIn(_ account: AccountSummary) -> String { "Working in \(account.name) · \(role(account.role))" }
 
-    static func spoken(_ account: AccountSummary, current: Bool) -> String {
+    static func spoken(_ account: AccountSummary, current: Bool, money: MoneyShown = .credits) -> String {
         let what = account.kind == .workspace ? "\(account.name), workspace, \(role(account.role).lowercased())" : "\(account.name), personal account"
-        return "\(what), \(Int(account.credits)) credits" + (current ? ", current" : "")
+        return "\(what), \(money.amount(account.credits))" + (current ? ", current" : "")
     }
 }
 

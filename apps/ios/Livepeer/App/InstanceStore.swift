@@ -52,6 +52,9 @@ final class InstanceStore {
         description.content.characters && (description.surfaces.app || description.surfaces.mobile)
     }
 
+    /// How balances and prices are shown here.
+    var money: MoneyShown { MoneyShown(description) }
+
     /// The instance's name; before the first answer, the name the app was built with.
     var name: String {
         description?.name ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? ""

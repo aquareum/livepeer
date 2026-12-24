@@ -351,7 +351,7 @@ interface CarriedOut {
   pending?: GenerationRequest;
 }
 
-const credits = (count: number): string => (count === 1 ? "1 credit" : `${count} credits`);
+const inCredits = (count: number): string => (count === 1 ? "1 credit" : `${count} credits`);
 const thing = (request: GenerationRequest): string => (request.kind === "image" ? "picture" : "video");
 const startLost = (request: GenerationRequest): string => `Something went wrong as I started that ${thing(request)}. Look in your library before asking again, in case it's there.`;
 const specOf = (request: GenerationRequest): string => (request.kind === "image" ? request.aspect : `${request.duration_seconds}s, ${request.aspect}`);
@@ -368,7 +368,7 @@ function realRequest(kind: "image" | "video", app: string, prompt: string, input
  * started, and says what it costs; the tile then follows the job, and a failure shows there. A refusal is
  * said in words.
  */
-async function startJob(request: GenerationRequest, input: SendMessageInput, make: (request: GenerationRequest) => Promise<Generation>): Promise<CarriedOut> {
+async function startJob(request: GenerationRequest, input: SendMessageInput, make: (request: GenerationRequest) => Promise<Generation>, price: (credits: number) => string = inCredits): Promise<CarriedOut> {
   const what = thing(request);
   try {
     const generation = await make(request);
@@ -381,8 +381,8 @@ async function startJob(request: GenerationRequest, input: SendMessageInput, mak
         script: [step("plan", "Choose a capability", request.kind === "image" ? "One model fits a single still." : "One model fits a single described shot.", null, 0), step("tool", `Start the ${what}`, specOf(request), request.app, 0)],
         reply:
           request.kind === "image"
-            ? `I've started the picture, for ${credits(generation.credits_charged)}. Tell me what to change and I'll make another.`
-            : `I've started the video, for ${credits(generation.credits_charged)}. It can take a minute or two, and shows here when it's made.`,
+            ? `I've started the picture, for ${price(generation.credits_charged)}. Tell me what to change and I'll make another.`
+            : `I've started the video, for ${price(generation.credits_charged)}. It can take a minute or two, and shows here when it's made.`,
       },
       started: { id: generation.id, request, startAt: Date.now(), real: true },
     };
@@ -396,15 +396,15 @@ async function startJob(request: GenerationRequest, input: SendMessageInput, mak
  * Prices a video and asks before starting it, for a person who has asked to be asked (docs/generation.md,
  * G14). Nothing is started or charged; the request waits on the conversation for a yes.
  */
-async function askFirst(request: GenerationRequest, input: SendMessageInput, quote: (request: GenerationRequest) => Promise<Quote>): Promise<CarriedOut> {
+async function askFirst(request: GenerationRequest, input: SendMessageInput, quote: (request: GenerationRequest) => Promise<Quote>, price: (credits: number) => string = inCredits): Promise<CarriedOut> {
   const words = (reply: string, detail: string): Planned => ({ ...nothingMade(input), script: [step("plan", "Read the request", detail, null, 0)], reply });
   try {
     const quoted = await quote(request);
     if (!quoted.affordable) {
-      const reply = `That video costs ${quoted.approximate ? "about " : ""}${credits(quoted.credits)} and the balance doesn't cover it, so I haven't started it.`;
+      const reply = `That video costs ${quoted.approximate ? "about " : ""}${price(quoted.credits)} and the balance doesn't cover it, so I haven't started it.`;
       return { planned: words(reply, "The balance doesn't cover a video."), said: { action: "reply", text: reply } };
     }
-    const reply = `A ${request.duration_seconds}-second video costs ${quoted.approximate ? "about " : ""}${credits(quoted.credits)}. Shall I make it?`;
+    const reply = `A ${request.duration_seconds}-second video costs ${quoted.approximate ? "about " : ""}${price(quoted.credits)}. Shall I make it?`;
     return { planned: words(reply, "A video costs more than a picture, so I'll ask before spending anything."), said: { action: "ask", text: reply }, pending: request };
   } catch (cause) {
     const reply = cause instanceof NotAvailable ? `${cause.message} I haven't started the video.` : "I couldn't find out what that video costs, so I haven't started it. Ask again in a moment.";
@@ -635,6 +635,8 @@ export interface AgentOptions {
   /** What a real job would cost. With `confirm`, a video is priced and waits for a yes before it starts. */
   quote?: (request: GenerationRequest) => Promise<Quote>;
   confirm?: boolean;
+  /** An amount held in credits, as the instance says it. Credits when nothing is given. */
+  price?: (credits: number) => string;
   /** Keeps the host alive until the decision has landed, where a host stops work once it has answered. */
   background?: (work: Promise<void>) => void;
 }
@@ -691,7 +693,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
     turn.deciding = true;
     turn.script = [step("plan", "Read the request", "Starting the video you agreed to.", null, 0)];
     const route: AgentRoute = { action: "video", prompt: pending.prompt };
-    const work = startJob(pending, input, make).then(({ planned, started, said }) => finish((latest, current) => settle(latest, current, planned, input, null, routeAsText(said ?? route), null, started)));
+    const work = startJob(pending, input, make, agent.price).then(({ planned, started, said }) => finish((latest, current) => settle(latest, current, planned, input, null, routeAsText(said ?? route), null, started)));
     if (agent.background) agent.background(work);
     return;
   }
@@ -713,7 +715,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
       }
       const request = realRequest(route.action, jobApp, agent.cast ? castPrompt(agent.cast, route.prompt) : route.prompt, input);
       // Started before the conversation is changed, which happens in one step and may be tried again.
-      const carried = request.kind === "video" && agent.confirm && agent.quote ? await askFirst(request, input, agent.quote) : await startJob(request, input, make);
+      const carried = request.kind === "video" && agent.confirm && agent.quote ? await askFirst(request, input, agent.quote, agent.price) : await startJob(request, input, make, agent.price);
       return { route, app, carried };
     })
     .then(

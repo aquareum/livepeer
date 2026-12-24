@@ -633,6 +633,9 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
 - **Found while running it.** On iOS the switches were white on white in the dark theme: they took the
   foreground colour as their tint. On Android the delete dialog closed when the activity was recreated.
 
+- **Later, where the instance's owner pays (24 December 2026).** Plan and credits is Budget, and every amount in the
+  apps is in dollars (`MoneyShown` in each app, from `payments_mode` and `credits_per_usd`). Decision 273.
+
 Not done in slice 6, and why:
 
 - **Buying credits or a plan.** Option A of section 11 until the store decision is made: the apps show the
