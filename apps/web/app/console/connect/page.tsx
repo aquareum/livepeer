@@ -1,4 +1,4 @@
-import { ConsolePage } from "@livepeer/operator-console";
+import { ConsolePage } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { CONNECT_LINE, ConnectView } from "@/components/connect-view";

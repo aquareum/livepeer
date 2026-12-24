@@ -1,5 +1,5 @@
 import type { Allocation, Customer, KnownActor, Plan, ProviderUser } from "@livepeer/api-client";
-import type { UserRow } from "@livepeer/operator-console";
+import type { UserRow } from "@livepeer/console";
 
 export interface UserSources {
   /** Whether the provider can list its people. Without it, the engine's accounts stand in for them. */

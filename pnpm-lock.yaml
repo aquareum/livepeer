@@ -53,9 +53,9 @@ importers:
       '@livepeer/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@livepeer/operator-console':
+      '@livepeer/console':
         specifier: workspace:*
-        version: link:../../packages/operator-console
+        version: link:../../packages/console
       '@livepeer/storage':
         specifier: workspace:*
         version: link:../../packages/storage
@@ -248,7 +248,7 @@ importers:
         specifier: 'catalog:'
         version: 5.9.2
 
-  packages/operator-console:
+  packages/console:
     dependencies:
       '@livepeer/api-client':
         specifier: workspace:*

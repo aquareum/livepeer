@@ -1,6 +1,6 @@
 import { isSharedAccount } from "@livepeer/api-client";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
-import { OwnJobsView } from "@livepeer/operator-console";
+import { OwnJobsView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { ConsoleJobs } from "@/components/console";

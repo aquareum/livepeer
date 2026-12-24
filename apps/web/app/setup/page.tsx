@@ -1,4 +1,4 @@
-import { ClaimInstance } from "@livepeer/operator-console";
+import { ClaimInstance } from "@livepeer/console";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 

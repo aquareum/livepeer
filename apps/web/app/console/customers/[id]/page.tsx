@@ -1,5 +1,5 @@
 import { adminOpenToAll, modeOf } from "@livepeer/config";
-import { CustomerDetailView } from "@livepeer/operator-console";
+import { CustomerDetailView } from "@livepeer/console";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 

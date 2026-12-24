@@ -2,7 +2,7 @@ import "server-only";
 
 import { adminOpenToAll, modeOf, pricingOf, type InstanceConfig } from "@livepeer/config";
 import type { EngineHealth, Grant, OwnJob, PersonApiKey } from "@livepeer/api-client";
-import type { SetupStep } from "@livepeer/operator-console";
+import type { SetupStep } from "@livepeer/console";
 
 import { ADMIN_PATHS } from "../admin-paths";
 

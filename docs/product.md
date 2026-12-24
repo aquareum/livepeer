@@ -9,6 +9,9 @@ Livepeer is an open platform where people and agents generate, edit, understand 
 the Livepeer Network, an open market of compute that anyone can join. Anyone can run their own copy, called an
 **instance**, with their own name, prices, rules and users. There is also one official hosted instance.
 
+The **console** is the platform's UI: keys, models, compute, funding and the team are managed there. **Studio** is an app
+that runs on the platform. Code and agents reach it through the API and MCP.
+
 It works like WordPress: the software is open, and each instance can be a business. Every instance pays the same
 network for compute.
 
@@ -43,12 +46,13 @@ network for compute.
 | Studio | The app people make things in, at `/studio` | the app, the user app |
 | Chat | Asking the agent. Studio's home | |
 | Create | Making something by hand: medium, model and settings | Studio, for this section |
-| the console | Where an instance is run, at `/console` | the admin, the operator console |
+| the console | The platform's UI, where an instance is run and managed, at `/console` | the admin, the operator console |
 | API | The pages with keys and how to use them | the developer console |
 | instance | One running copy of the software | server, deployment |
 | GPU operator | Whoever's machine runs a job | |
 
-Code and older documents still say `operator`, `user-app` and `admin`. Leave those names in code alone.
+The console's package is `packages/console`. Other code and older documents still say `operator`, `user-app` and
+`admin`. Leave those names in code alone.
 
 ## Copy
 

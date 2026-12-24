@@ -1,7 +1,7 @@
 import "server-only";
 
 import { DirectoryRefused, keycloakDirectory, keycloakRealm, type PeopleDirectory } from "@livepeer/api-client";
-import type { SignInConsole } from "@livepeer/operator-console";
+import type { SignInConsole } from "@livepeer/console";
 
 import { env } from "../env";
 import { instance } from "../instance";

@@ -1,4 +1,4 @@
-import { ReportsView } from "@livepeer/operator-console";
+import { ReportsView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { resolveReportAction } from "@/lib/operator/actions";

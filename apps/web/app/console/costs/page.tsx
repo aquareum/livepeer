@@ -1,6 +1,6 @@
 import { ACCOUNT_COSTS_MAX, costFigures, costsByAccount, costsByApp, type CostsMarkup, type OperatorClient } from "@livepeer/api-client";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
-import { ConsolePage, CostsTable, CostsTableLoading, CostsView, label, type CostsBy } from "@livepeer/operator-console";
+import { ConsolePage, CostsTable, CostsTableLoading, CostsView, label, type CostsBy } from "@livepeer/console";
 import { UsageSettings } from "@livepeer/user-app";
 import type { Metadata } from "next";
 import { Suspense } from "react";

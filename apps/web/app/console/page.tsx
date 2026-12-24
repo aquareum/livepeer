@@ -1,6 +1,6 @@
 import { isSharedAccount, spendStanding, type Grant } from "@livepeer/api-client";
 import { adminOpenToAll } from "@livepeer/config";
-import { HomeView, TeammateHomeView } from "@livepeer/operator-console";
+import { HomeView, TeammateHomeView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { ConsoleLink } from "@/components/console";

@@ -1,4 +1,4 @@
-import { grouped, isCurrent } from "../../../packages/operator-console/src/shell/admin-nav";
+import { grouped, isCurrent } from "../../../packages/console/src/shell/admin-nav";
 import type { InstanceConfig } from "@livepeer/config";
 import { describe, expect, it } from "vitest";
 

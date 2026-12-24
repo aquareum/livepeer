@@ -1,5 +1,5 @@
 import { DATA_SOURCES, OPERATOR_DATA_SOURCES, isMockOnly, type DataSource, type EngineHealth, type GenerationTally, type Sourced } from "@livepeer/api-client";
-import { SystemView } from "@livepeer/operator-console";
+import { SystemView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import release from "../../../../../release.config.json";

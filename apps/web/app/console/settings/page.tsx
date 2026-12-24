@@ -1,5 +1,5 @@
 import { modeOf } from "@livepeer/config";
-import { SettingsView } from "@livepeer/operator-console";
+import { SettingsView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { resetInstanceSettingsAction, saveInstanceSettingsAction } from "@/lib/operator/actions";
