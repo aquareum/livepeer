@@ -234,16 +234,19 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
             </div>
           </Section>
 
-          <Section title="Content policy" description="What people can make and see here.">
-            <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
-              <Line label="Characters and companions" hint="Shows Characters in Studio, including live calls.">
-                <Switch checked={value.characters} onCheckedChange={(characters) => set({ characters })} aria-label="Characters and companions" />
-              </Line>
-              <Line label="Adult content" hint="Lets users switch it on for themselves, after confirming their age. Off by default for every user.">
-                <Switch checked={value.adultContent} onCheckedChange={(adultContent) => set({ adultContent })} aria-label="Adult content" />
-              </Line>
-            </div>
-          </Section>
+          {/* Both settings are about Studio, on the web or on phones, so with neither there is nothing to set. */}
+          {value.surfaces.app || value.surfaces.mobile ? (
+            <Section title="Content policy" description="What people can make and see here.">
+              <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
+                <Line label="Characters and companions" hint="Shows Characters in Studio, including live calls.">
+                  <Switch checked={value.characters} onCheckedChange={(characters) => set({ characters })} aria-label="Characters and companions" />
+                </Line>
+                <Line label="Adult content" hint="Lets users switch it on for themselves, after confirming their age. Off by default for every user.">
+                  <Switch checked={value.adultContent} onCheckedChange={(adultContent) => set({ adultContent })} aria-label="Adult content" />
+                </Line>
+              </div>
+            </Section>
+          ) : null}
 
           <Section title="Appearance" description="How Studio and the console look, in both themes.">
             <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">

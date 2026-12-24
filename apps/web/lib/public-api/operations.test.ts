@@ -309,6 +309,11 @@ describe("public API operations", () => {
     await desk.report("usr_demo_priya", { slug: "juno-live", name: "Juno", author: "relay-club" } as never, "spam", null);
     const after = (await run("operator_status")) as typeof status;
     expect(after.attention).toContainEqual({ kind: "reports_waiting", message: "1 report is waiting", count: 1, opens: "reports" });
+    // With Studio off everywhere, or characters off, there is no Reports page for it to open.
+    const where = async (change: Partial<InstanceDescription>) => ((await OPERATIONS.find((operation) => operation.name === "operator_status")!.run({ ...base, ...owner, instance: { ...instance, ...change } }, {})) as typeof status).attention.some((entry) => entry.kind === "reports_waiting");
+    expect(await where({ surfaces: { ...instance.surfaces, app: false, mobile: true }, content: { ...instance.content, characters: true } })).toBe(true);
+    expect(await where({ surfaces: { ...instance.surfaces, app: false, mobile: false } })).toBe(false);
+    expect(await where({ content: { ...instance.content, characters: false } })).toBe(false);
   });
 
   it("says when the oldest job has waited ten minutes, and doesn't count a cancelled job as a failure", async () => {

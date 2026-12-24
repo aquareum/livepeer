@@ -76,6 +76,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.livepeer.app.AppContainer
+import org.livepeer.app.InstanceStore
 import org.livepeer.app.R
 import org.livepeer.app.account.SignInOptions
 import org.livepeer.app.alerts.Alert
@@ -193,7 +194,7 @@ fun ConsoleRoot(container: AppContainer, consoleOnly: Boolean, openBrowser: (Uri
                 Box(if (stage == ConsoleSession.Stage.Open) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}) {
                     // What the operator's role allows reaches every page from the one answer Status already has.
                     val answered by container.console.status.state.collectAsStateWithLifecycle()
-                    CompositionLocalProvider(LocalConsoleMayChange provides answered.mayChange) { ConsoleTabs(container.console, back) }
+                    CompositionLocalProvider(LocalConsoleMayChange provides answered.mayChange) { ConsoleTabs(container.console, InstanceStore.takesReports(description), back) }
                 }
             }
             AnimatedVisibility(stage != ConsoleSession.Stage.Open, enter = fadeIn(motion.enter()), exit = fadeOut(motion.exit())) {
@@ -310,7 +311,7 @@ private enum class ConsoleTab(val route: String, val label: String, val icon: Im
 
 /** The console's own navigation bar: is anything wrong, what ran, what was reported, who uses it, and the numbers. */
 @Composable
-private fun ConsoleTabs(console: Console, back: (() -> Unit)?) {
+private fun ConsoleTabs(console: Console, takesReports: Boolean, back: (() -> Unit)?) {
     val palette = LocalPalette.current
     val motion = rememberMotion()
     val scope = rememberCoroutineScope()
@@ -353,6 +354,10 @@ private fun ConsoleTabs(console: Console, back: (() -> Unit)?) {
             restoreState = true
         }
     }
+    // An alert from before Reports went still opens the console.
+    val toReports: () -> Unit = { go(if (takesReports) ConsoleTab.Reports else ConsoleTab.Status) }
+    // Reports can go while it is open, when Studio or characters are switched off.
+    LaunchedEffect(takesReports) { if (!takesReports && navigation.currentDestination?.route == ConsoleTab.Reports.route) go(ConsoleTab.Status) }
     val onTab = ConsoleTab.entries.any { it.route == entry?.destination?.route }
     val leave: () -> Unit = { navigation.popBackStack() }
     val toFailedJobs: () -> Unit = {
@@ -365,7 +370,7 @@ private fun ConsoleTabs(console: Console, back: (() -> Unit)?) {
         if (stage != ConsoleSession.Stage.Open) return@LaunchedEffect
         when (place) {
             Alert.Place.Jobs -> toFailedJobs()
-            Alert.Place.Reports -> go(ConsoleTab.Reports)
+            Alert.Place.Reports -> toReports()
             Alert.Place.Status -> go(ConsoleTab.Status)
         }
         console.arrived()
@@ -377,7 +382,7 @@ private fun ConsoleTabs(console: Console, back: (() -> Unit)?) {
         bottomBar = {
             if (onTab) {
                 NavigationBar(containerColor = palette.panel, contentColor = palette.foreground) {
-                    for (tab in ConsoleTab.entries) {
+                    for (tab in ConsoleTab.entries.filter { it != ConsoleTab.Reports || takesReports }) {
                         val count = if (tab == ConsoleTab.Reports) waiting else 0
                         NavigationBarItem(
                             selected = entry?.destination?.route == tab.route,
@@ -416,7 +421,7 @@ private fun ConsoleTabs(console: Console, back: (() -> Unit)?) {
                     // Goes to where something that needs attention is dealt with.
                     when (place) {
                         OperatorAttentionOpens.Jobs -> toFailedJobs()
-                        OperatorAttentionOpens.Reports -> go(ConsoleTab.Reports)
+                        OperatorAttentionOpens.Reports -> toReports()
                         OperatorAttentionOpens.Status, OperatorAttentionOpens.Unknown -> Unit
                     }
                 }

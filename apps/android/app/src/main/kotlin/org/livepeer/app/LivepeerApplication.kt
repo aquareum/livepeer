@@ -165,6 +165,13 @@ class InstanceStore(private val api: Api, private val http: OkHttpClient, contex
         /** The instance serves its console to phones and not its app: this build is the console and nothing else. */
         fun consoleOnly(description: InstanceDescription?): Boolean = description != null && description.surfaces.mobileConsole && !description.surfaces.mobile
 
+        /**
+         * Whether anyone can report a character here, which is when the console has Reports: characters are on,
+         * and so is Studio, on the web or on phones. Before the first answer it can't be known, and Reports is shown.
+         */
+        fun takesReports(description: InstanceDescription?): Boolean =
+            description == null || (description.content.characters && (description.surfaces.app || description.surfaces.mobile))
+
         /** "0.9.3" < "0.10.0": compared number by number. */
         fun compareVersions(a: String, b: String): Int {
             val left = a.split('.').map { it.toIntOrNull() ?: 0 }

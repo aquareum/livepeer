@@ -82,7 +82,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Operate | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
 | Operate | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
 | Operate | `/console/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
-| Operate | `/console/reports` | Reports of characters | a role, app and characters on | instance |
+| Operate | `/console/reports` | Reports of characters | a role; characters on, and Studio on the web or on phones | instance |
 | Build | `/console/connect` | Connect: the same page as the app's | MCP on | instance |
 | Build | `/console/api` | API: keys (the team's with a role, else the person's own), and how to use one | API or MCP on | live + instance |
 | Build | `/console/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |

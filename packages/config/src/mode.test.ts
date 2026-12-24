@@ -46,6 +46,21 @@ describe("what a mode serves in the admin", () => {
     expect([...adminPages(config)].sort()).toEqual([...common, ...extra].sort());
   });
 
+  it("has Reports while characters are on and Studio is on, on the web or on phones", () => {
+    const on = (app: boolean, phones: { mobile?: boolean }, content: { characters?: boolean }): InstanceConfig => {
+      const config = make(app, "closed", "owner");
+      return { ...config, surfaces: { ...config.surfaces, ...phones }, content };
+    };
+    const reports = (config: InstanceConfig) => adminPages(config).includes("reports");
+    expect(reports(on(true, { mobile: false }, { characters: true }))).toBe(true);
+    expect(reports(on(false, { mobile: true }, { characters: true }))).toBe(true);
+    // A config that doesn't say has characters.
+    expect(reports(on(false, { mobile: true }, {}))).toBe(true);
+    expect(reports(on(false, { mobile: false }, { characters: true }))).toBe(false);
+    expect(reports(on(false, {}, { characters: true }))).toBe(false);
+    expect(reports(on(true, { mobile: true }, { characters: false }))).toBe(false);
+  });
+
   it("gives someone with no role the pages about themselves and what they can call, and a customer nothing", () => {
     const theirs = (config: InstanceConfig) => adminPages(config).filter((page) => mayOpenAdminPage(page, config, false));
     for (const config of [make(false, "closed", "owner"), make(true, "closed", "owner"), make(false, "closed", "merchant")]) {

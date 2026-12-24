@@ -352,6 +352,19 @@ struct ConsoleTests {
         #expect(InstanceStore.availability(of: instance, bundleID: "org.livepeer.app.dev", version: "0.1.0") == .notOffered)
     }
 
+    @Test func reportsAreThereWhileCharactersAndStudioAreOnAnywhere() throws {
+        var instance = try fixture("get_instance", as: InstanceDescription.self)
+        instance.content.characters = true
+        for (app, mobile, takes) in [(true, false, true), (false, true, true), (true, true, true), (false, false, false)] {
+            instance.surfaces.app = app
+            instance.surfaces.mobile = mobile
+            #expect(InstanceStore.takesReports(instance) == takes)
+        }
+        instance.surfaces.app = true
+        instance.content.characters = false
+        #expect(!InstanceStore.takesReports(instance))
+    }
+
     // MARK: Transport
 
     @Test func transportSendsTheOperatorTokenAndProofAndNothingCached() async throws {

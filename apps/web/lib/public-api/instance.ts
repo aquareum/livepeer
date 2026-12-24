@@ -65,7 +65,7 @@ export async function describeInstance(origin: string): Promise<InstanceDescript
         : null,
     },
     sign_in: { methods: (await signInMethods()).filter((method): method is SignInMethodName => method !== "operator"), sign_up: config.auth?.signUp ?? "open" },
-    content: { characters: config.content?.characters ?? false, adult_content: config.content?.adultContent ?? false },
+    content: { characters: config.content?.characters ?? true, adult_content: config.content?.adultContent ?? false },
     home: {
       background_image: absolute(config.home?.backgroundImage),
       background_poster: absolute(config.home?.backgroundPoster),
