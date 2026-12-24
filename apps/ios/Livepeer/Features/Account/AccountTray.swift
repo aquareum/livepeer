@@ -46,7 +46,7 @@ struct AccountTray: View {
             if offersConsole {
                 Button(action: openConsole) {
                     HStack {
-                        Label("Operator console", systemImage: "gauge.with.needle").text(.body, weight: .medium).foregroundStyle(palette.foreground)
+                        Label("Console", systemImage: "gauge.with.needle").text(.body, weight: .medium).foregroundStyle(palette.foreground)
                         Spacer()
                         Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(palette.subtleForeground)
                     }

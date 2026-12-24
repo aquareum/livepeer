@@ -80,14 +80,14 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
 
   return (
     <Panel
-      title={phones.length === 0 ? "Operator phones" : `Operator phones (${phones.length})`}
+      title={phones.length === 0 ? "Console phones" : `Console phones (${phones.length})`}
       description="Phones that can open this console in the app, behind a face or fingerprint. Revoke one when a phone is lost. Removing someone from the team ends their phones too. A revoked phone is sent no more alerts."
       actions={phones.length > 1 && anyones ? <Button size="sm" variant="ghost" onClick={() => setAsking("all")}>Revoke all</Button> : null}
     >
       <div id="operator-phones" className="scroll-mt-6">
         {error ? <p role="alert" className="mb-2 text-caption text-destructive">{error}</p> : null}
         <Table
-          caption="Operator phones"
+          caption="Console phones"
           rows={phones}
           rowKey={(phone) => phone.id}
           empty={offered ? "No phones are enrolled. Someone who runs the instance adds one by opening the console in the app and signing in." : "The console on phones is off. If this instance has a phone app, turn it on in Settings, under What's on."}
@@ -108,7 +108,7 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
                 </span>
               ),
             },
-            { key: "person", header: "Operator", cell: (phone) => phone.user_name },
+            { key: "person", header: "Team member", cell: (phone) => phone.user_name },
             { key: "added", header: "Added", cell: (phone) => <When at={phone.created_at} />, mono: true, wide: true },
             { key: "used", header: "Last used", cell: (phone) => <Ago at={phone.last_used_at} />, mono: true },
             { key: "unlocked", header: "Last unlocked", cell: (phone) => (phone.last_unlocked_at ? <Ago at={phone.last_unlocked_at} /> : "never"), mono: true, wide: true },
@@ -122,8 +122,8 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
       <Sheet
         open={asking !== null}
         onOpenChange={(value) => !value && setAsking(null)}
-        title={asking === "all" ? "Revoke every operator phone?" : `Revoke ${asking?.name ?? "this phone"}?`}
-        description={asking === "all" ? "The console stops on every phone at its next request, and none is sent another alert. Each person signs in again on their phone to get it back. Studio on those phones isn't affected." : `The console stops on it at its next request, and it is sent no more alerts. ${asking?.user_name ?? "They"} can sign in again on the phone if they are still an operator. Studio on it isn't affected.`}
+        title={asking === "all" ? "Revoke every console phone?" : `Revoke ${asking?.name ?? "this phone"}?`}
+        description={asking === "all" ? "The console stops on every phone at its next request, and none is sent another alert. Each person signs in again on their phone to get it back. Studio on those phones isn't affected." : `The console stops on it at its next request, and it is sent no more alerts. ${asking?.user_name ?? "They"} can sign in again on the phone if they are still on the team. Studio on it isn't affected.`}
       >
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setAsking(null)}>Keep {asking === "all" ? "them" : "it"}</Button>

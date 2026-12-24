@@ -188,7 +188,7 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(Icons.Rounded.Speed, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(20.dp))
-            BasicText("Operator console", style = TypeSize.Body.style(FontWeight.Medium).copy(color = palette.foreground), modifier = Modifier.weight(1f))
+            BasicText("Console", style = TypeSize.Body.style(FontWeight.Medium).copy(color = palette.foreground), modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = palette.subtleForeground, modifier = Modifier.size(20.dp))
         }
     }

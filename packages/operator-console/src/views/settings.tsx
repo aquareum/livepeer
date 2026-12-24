@@ -56,7 +56,7 @@ const SURFACES: Array<{ key: keyof InstanceSettings["surfaces"]; label: string; 
   { key: "api", label: "API", name: "the API", hint: "For code that makes videos.", stops: "Apps and scripts built on the API stop working. Their keys stay valid, but every request is refused." },
   { key: "mcp", label: "MCP server", name: "the MCP server", hint: "For agents, such as Claude and Grok Build.", stops: "Agents connected over MCP lose their tools." },
   { key: "mobile", label: "Studio on phones", name: "Studio on phones", hint: "Turn it off to pause it, say while a bad release is fixed. Phones stay signed in.", stops: "Studio stops working on phones and says the service isn't offered there. Signed-in phones carry on when you turn it back on." },
-  { key: "mobileConsole", label: "Console on phones", name: "the console on phones", hint: "For people with a role, behind Face ID or a fingerprint. Keys, pricing, billing and settings stay here.", stops: "Operators' phones lose the console at once and say it isn't offered. Their phones stay enrolled and carry on when you turn it back on." },
+  { key: "mobileConsole", label: "Console on phones", name: "the console on phones", hint: "For people with a role, behind Face ID or a fingerprint. Keys, pricing, billing and settings stay here.", stops: "The team's phones lose the console at once and say it isn't offered. Their phones stay enrolled and carry on when you turn it back on." },
 ];
 
 /** "the API", "the API and the MCP server", "the user app, the API and the MCP server". */
