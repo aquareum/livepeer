@@ -57,7 +57,7 @@ export function Playground({ models, initial, origin, api, run, make, quote, get
   const money = useMoney();
   const [model, setModel] = useState(() => models.find(({ app }) => app === initial) ?? models[0]);
   const groups = useMemo(
-    () => byModelGroup(models, ({ app }) => app).map(({ group, items }) => ({ label: group, options: items.map(({ app, name }) => ({ value: app, label: name, icon: <MakesIcon makes={makes(app)} /> })) })),
+    () => byModelGroup(models, ({ app }) => app).map(({ group, items }) => ({ label: group, options: items.map(({ app, name }) => ({ value: app, label: name, keywords: app, icon: <MakesIcon makes={makes(app)} /> })) })),
     [models],
   );
   const [text, setText] = useState(() => (model ? asText(model.request) : ""));
@@ -146,7 +146,7 @@ export function Playground({ models, initial, origin, api, run, make, quote, get
       <Card className="flex min-w-0 flex-col gap-4 p-5">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="playground-model" className="text-caption font-medium">Model</label>
-          <Select id="playground-model" groups={groups} value={model.app} onValueChange={choose} />
+          <Select id="playground-model" searchLabel="Find a model" groups={groups} value={model.app} onValueChange={choose} />
           <p className="truncate font-mono text-[11px] text-subtle-foreground">{model.app}</p>
         </div>
         <div className="flex flex-col gap-1.5">
