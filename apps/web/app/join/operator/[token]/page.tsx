@@ -1,4 +1,4 @@
-import { JoinTeam } from "@livepeer/operator-console";
+import { JoinTeam } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { isFresh } from "@/lib/auth/fresh";

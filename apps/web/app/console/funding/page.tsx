@@ -1,5 +1,5 @@
 import { EngineError, spendStanding, type Grant } from "@livepeer/api-client";
-import { FundingView } from "@livepeer/operator-console";
+import { FundingView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { builderAccess, newAccounts } from "@/lib/builder-keys";

@@ -1,4 +1,4 @@
-import type { AdminNavItem } from "@livepeer/operator-console";
+import type { AdminNavItem } from "@livepeer/console";
 import { adminPages, mayOpenAdminPage, modeOf, type InstanceConfig } from "@livepeer/config";
 
 import { ADMIN_PATHS } from "./admin-paths";

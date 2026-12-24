@@ -38,7 +38,7 @@ A check on every pull request (`.github/workflows/pr-title.yml`) fails a title t
 | Scope | Area |
 |---|---|
 | `web` | The user app on the web (`apps/web`, `packages/user-app`) |
-| `console` | The console (`packages/operator-console`, `/console`) |
+| `console` | The console (`packages/console`, `/console`) |
 | `api` | The API client, the public `/api/v1` and MCP |
 | `config` | The instance config, its schema and presets |
 | `ios` | The iOS app |

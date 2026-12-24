@@ -2,8 +2,8 @@ import type { InstanceConfig } from "@livepeer/config";
 import type { OwnJob } from "@livepeer/api-client";
 import { describe, expect, it, vi } from "vitest";
 
-import { isCurrent } from "../../../../packages/operator-console/src/shell/admin-nav";
-import { lasting } from "../../../../packages/operator-console/src/components/format";
+import { isCurrent } from "../../../../packages/console/src/shell/admin-nav";
+import { lasting } from "../../../../packages/console/src/components/format";
 
 vi.mock("server-only", () => ({}));
 

@@ -1,4 +1,4 @@
-import { WorkspacesView } from "@livepeer/operator-console";
+import { WorkspacesView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { ConsoleLink } from "@/components/console";

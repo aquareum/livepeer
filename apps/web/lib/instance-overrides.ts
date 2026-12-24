@@ -1,5 +1,5 @@
 import type { InstanceConfig } from "@livepeer/config";
-import type { InstanceSettings } from "@livepeer/operator-console";
+import type { InstanceSettings } from "@livepeer/console";
 
 /**
  * What the console saves is state, laid over the config the instance was deployed with; the app never writes

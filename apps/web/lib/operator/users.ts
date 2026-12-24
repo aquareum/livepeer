@@ -3,7 +3,7 @@ import "server-only";
 import { DirectoryRefused, isSharedAccount, type Allocation, type DataSource, type KnownActor, type OperatorClient, type PeopleDirectory, type Person, type Plan, type ProviderUser } from "@livepeer/api-client";
 
 import { peopleDirectory } from "../auth/people";
-import type { PeopleNames } from "@livepeer/operator-console";
+import type { PeopleNames } from "@livepeer/console";
 
 import { joinUserRows, matchesUser, type JoinedUsers } from "./user-rows";
 

@@ -48,7 +48,8 @@ network for compute.
 | instance | One running copy of the software | server, deployment |
 | GPU operator | Whoever's machine runs a job | |
 
-Code and older documents still say `operator`, `user-app` and `admin`. Leave those names in code alone.
+The console's package is `packages/console`. Other code and older documents still say `operator`, `user-app` and
+`admin`. Leave those names in code alone.
 
 ## Copy
 

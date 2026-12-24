@@ -1,4 +1,4 @@
-import { BillingView } from "@livepeer/operator-console";
+import { BillingView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { refundPaymentAction, updateBillingAction } from "@/lib/operator/actions";

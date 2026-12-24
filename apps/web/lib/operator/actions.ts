@@ -5,7 +5,7 @@ import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, Bill
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
-import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type PersonInvitationRow } from "@livepeer/operator-console";
+import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type PersonInvitationRow } from "@livepeer/console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";

@@ -1,4 +1,4 @@
-import { ConsolePage } from "@livepeer/operator-console";
+import { ConsolePage } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { ApiPlayground } from "@/components/api-view";

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { isRetiredPortal } from "@livepeer/config";
-import type { SystemCheck } from "@livepeer/operator-console";
+import type { SystemCheck } from "@livepeer/console";
 
 import { roundStatus } from "../alerts/round";
 import { peopleReadable } from "../auth/people";

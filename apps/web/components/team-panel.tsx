@@ -1,7 +1,7 @@
 "use client";
 
 import type { OperatorTeam } from "@livepeer/api-client";
-import { TeamView, type PersonInvitationRow, type TeamPerson } from "@livepeer/operator-console";
+import { TeamView, type PersonInvitationRow, type TeamPerson } from "@livepeer/console";
 
 import { createPersonInvitationAction, inviteOperatorAction, removeOperatorAction, revokeInvitationAction, revokePersonInvitationAction, setOperatorRoleAction } from "@/lib/operator/actions";
 

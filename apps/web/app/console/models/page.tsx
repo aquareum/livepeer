@@ -1,5 +1,5 @@
 import { modeOf } from "@livepeer/config";
-import { ConsolePage, ModelsView } from "@livepeer/operator-console";
+import { ConsolePage, ModelsView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { Catalogue } from "@/components/api-view";
