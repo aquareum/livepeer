@@ -600,7 +600,8 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
   or marked ready, and when asked: add the `run-ios` or `run-android` label (remove and add it again for another
   run) or start Mobile iOS or Mobile Android by hand. Not on every push, since changes are built and tested on a
   simulator and an emulator locally first, and not after merging. Android takes 8 to 10 minutes and caches
-  Gradle and a booted emulator between runs. Mobile iOS also runs daily on main, to keep its prepared simulator.
+  Gradle and a booted emulator between runs. Both also run daily on main,
+  since a pull request can only reuse what a run on main has cached.
 - **How the iOS run is kept short, and likely to run at all.** GitHub is often short of Macs and cancels a job that gets
   none for 15 minutes, so the run asks for one, not the three it used to. The instance is a production build made on
   Linux. The Mac then builds the app, boots a simulator and tests, in that order: with anything else running beside
