@@ -591,19 +591,23 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
   app fresh, and turn system animations off so the aurora and the orb let the screen settle.
 - **CI.** `.github/workflows/mobile-ios.yml` (macOS) and `mobile-android.yml` (Linux, an API 37 emulator), each
   started only by its own app's paths and what the apps share (the public API, the generator, the dev config). Each starts a mock-only instance, then runs the unit and UI tests. Not required checks yet.
-- **Toolchain.** Development and iOS CI use Xcode 27 and an iOS 27 simulator (the `xcode-27` runner, which GitHub still labels a preview). The app's minimum stays iOS 18.
+- **Toolchain.** Development uses Xcode 27 and an iOS 27 simulator. iOS CI uses Xcode 26 and iOS 26 (the `macos-26`
+  runner) since 24 December 2026, because GitHub's `xcode-27` image of 16 December can't run a simulator: the load
+  passes 400 and the tests hang ([runner-images#15553](https://github.com/actions/runner-images/issues/15553)). So CI
+  doesn't check iOS 27, and code that needs its SDK won't build there. Go back once that's fixed. The app's minimum
+  stays iOS 18.
 - **When CI runs.** Each app's check runs when a pull request that touches it (or what the apps share) is opened
   or marked ready, and when asked: add the `run-ios` or `run-android` label (remove and add it again for another
   run) or start Mobile iOS or Mobile Android by hand. Not on every push, since changes are built and tested on a
   simulator and an emulator locally first, and not after merging. Android takes 8 to 10 minutes and caches
   Gradle and a booted emulator between runs. Mobile iOS also runs daily on main, to keep its prepared simulator.
-- **How the iOS run is kept short.** Four jobs start at once: the instance (a production build, on Linux), the
-  app (on a Mac with no simulator), and two Macs that each boot a simulator and take half the tests once both
-  are ready. Doing it all on one small Mac took 9 to 19 minutes, since the simulator alone can fill it. The
-  simulator starts from a cached copy with the services no test uses switched off, which is why the daily run on
-  main matters. Without a copy, after the runner image changes, a pull request tests on the device as it comes
-  until the next daily or manual run prepares one. A run with the copy takes 7 to 10 minutes
-  once it has its Macs; GitHub is sometimes short of them, and cancels a job that gets none for 15 minutes.
+- **How the iOS run is kept short, and likely to run at all.** GitHub is often short of Macs and cancels a job that gets
+  none for 15 minutes, so the run asks for one, not the three it used to. The instance is a production build made on
+  Linux. The Mac then builds the app, boots a simulator and tests, in that order: with anything else running beside
+  the simulator, every step takes several times longer. The simulator starts from a cached copy with the services no
+  test uses switched off, which is why the daily run on main matters. Without a copy, after the runner image changes, a
+  pull request tests on the device as it comes until the next daily or manual run prepares one, which adds about five
+  minutes to that run. A job cancelled with no steps got no Mac: re-run it.
 
 ### Slice 6: Settings (20 November 2026)
 
