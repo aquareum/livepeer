@@ -165,7 +165,7 @@ Caddy gets the HTTPS certificate itself. Check: `curl -fsS https://<domain>/api/
 
 ### A7. The first owner (Person)
 
-Have the person open `https://<domain>/operator` and sign in. While the instance has no owner and no
+Have the person open `https://<domain>/console` and sign in. While the instance has no owner and no
 `ENGINE_ADMIN_TOKEN`, it shows "Set up <name>" with one button, "Become the owner". Do this straight
 after A6: the offer goes to whoever opens that page first.
 
@@ -255,7 +255,7 @@ The engine, payment provider and signer never run on Vercel. For the real networ
   Redeploy after changing any.
 - **Sign-in comes back to "didn't complete".** Read the `[auth] sign-in failed:` line in the server's log
   (Vercel: the project's Logs). It names the step and the provider's error code.
-- **`/operator` is a 404 for the person who deployed.** They aren't an operator yet. See A7.
+- **`/console` is a 404 for the person who deployed.** They aren't an operator yet. See A7.
 - **Dashboards that ask to verify identity or accept new terms.** Hand those to the person and wait.
 - **Uploads refused on a host with no disk.** `/api/health` says `"storage":{"status":"unavailable"}`
   until the `S3_*` values are set.

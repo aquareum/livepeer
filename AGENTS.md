@@ -72,7 +72,7 @@ carries a `fix`.
 ## The first operator
 
 `./livepeer setup --json` includes `owner_invitation` (`url`, `expiresAt`) the first time it makes
-`SESSION_SECRET`: whoever opens that link and signs in becomes the first owner of the operator console. For
+`SESSION_SECRET`: whoever opens that link and signs in becomes the first owner of the console. For
 another owner link later:
 
 ```bash
@@ -80,7 +80,7 @@ another owner link later:
 ```
 
 On an instance with real sign-in and no `ENGINE_ADMIN_TOKEN` yet, no link is needed: the first person to
-sign in and open `/operator` is offered "Become the owner", once. `/api/health` reports `owner` as `none`
+sign in and open `/console` is offered "Become the owner", once. `/api/health` reports `owner` as `none`
 until someone is.
 
 A link works once. Owners invite everyone else from Team in the console, with a role (owner, member,

@@ -85,6 +85,16 @@ describe("public API operations", () => {
     expect(matchOperation("DELETE", ["offerings"])).toBeNull();
   });
 
+  it("refuses characters where they are switched off, but lets a person delete their own", async () => {
+    const off: Context = { ...base, instance: { ...instance, content: { ...instance.content, characters: false } } };
+    const named = (name: string) => OPERATIONS.find((operation) => operation.name === name)!;
+    for (const name of ["list_characters", "get_character", "create_character", "update_character", "report_character", "block_character"]) {
+      await expect(runOperation(named(name), off, { slug: "lumen" }, null), name).rejects.toMatchObject({ status: 403, code: "characters_off" });
+    }
+    await expect(runOperation(named("delete_character"), off, { slug: "missing" }, null)).rejects.toMatchObject({ status: 404 });
+    expect(await runOperation(named("list_characters"), base, {}, null)).toEqual(expect.any(Array));
+  });
+
   it("runs the main flow: generate, then poll", async () => {
     const create = OPERATIONS.find((operation) => operation.name === "create_generation")!;
     const created = (await create.run(base, { kind: "video", app: "text-to-video", prompt: "A harbour at first light" })) as { id: string; state: string };
