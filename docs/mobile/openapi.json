@@ -149,7 +149,7 @@
     "/me": {
       "get": {
         "operationId": "get_me",
-        "summary": "The signed-in person: their name, email, credit balance and whether they run this instance.",
+        "summary": "The signed-in person: their name, email, balance and whether they run this instance.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -1273,7 +1273,7 @@
     "/generations/quote": {
       "get": {
         "operationId": "quote_generation",
-        "summary": "What one result of a generation would cost in credits, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
+        "summary": "What one result of a generation would cost, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
         "security": [],
         "parameters": [
           {
@@ -1348,7 +1348,7 @@
     "/generations": {
       "post": {
         "operationId": "create_generation",
-        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused with insufficient_credits when the balance doesn't cover it and too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2993,7 +2993,7 @@
                 "properties": {
                   "confirmBeforeSpending": {
                     "type": "boolean",
-                    "description": "Ask before spending credits in chat"
+                    "description": "Ask before spending in chat"
                   },
                   "enterSends": {
                     "type": "boolean",
@@ -3099,7 +3099,7 @@
     "/balance": {
       "get": {
         "operationId": "get_balance",
-        "summary": "The user's credit balance and budget.",
+        "summary": "The user's balance and budget: what they were given, what they have used and what is left.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -6203,6 +6203,10 @@
               "merchant"
             ],
             "description": "Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version."
+          },
+          "credits_per_usd": {
+            "type": "number",
+            "description": "How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version."
           },
           "mobile": {
             "type": "object",

@@ -54,6 +54,7 @@ import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
 import {
   balanceInCredits,
+  amountWords,
   creditsFor,
   topUpCredits,
   UnsupportedByProvider,
@@ -678,7 +679,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const agentFor = async (input: SendMessageInput): Promise<AgentOptions> => {
     // A kept character is cast in words: its look goes in front of what the model is asked for.
     const cast = kept ? { cast: await castOf(input.character_slug) } : {};
-    return { ...(await agentWith(input)), ...cast };
+    return { ...(await agentWith(input)), ...cast, price: (credits) => amountWords(credits, pricing) };
   };
   const agentWith = async (input: SendMessageInput): Promise<AgentOptions> => {
     const asking = agentEngine();
@@ -945,7 +946,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // An account with no allocation at all is the engine's to refuse; one that is short is told the price.
       const allocation = await provider.budgets.getAllocation(accountId);
       if (allocation && balanceInCredits(allocation, pricing) < credits) {
-        throw new GenerationRefused("insufficient_credits", `This costs ${credits} credits and the balance doesn't cover it. Nothing was started.`);
+        throw new GenerationRefused("insufficient_credits", `This costs ${amountWords(credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
       }
       await latency(240, 480);
       return mock(createStoredGeneration(request, 0, owner, inputs, user.id));

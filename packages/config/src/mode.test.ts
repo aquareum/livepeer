@@ -30,8 +30,8 @@ describe("the mode", () => {
 
   it("prices at cost for an owner, and by the config for a merchant", () => {
     const pricing = { creditsPerUsd: 100, markup: { default: 1.5, perApp: { "livepeer/a": 2 } } };
-    expect(pricingOf({ ...make(false, "closed", "owner"), pricing })).toEqual({ creditsPerUsd: 100, default: 1, perApp: {} });
-    expect(pricingOf({ ...make(false, "closed", "merchant"), pricing })).toEqual({ creditsPerUsd: 100, default: 1.5, perApp: { "livepeer/a": 2 } });
+    expect(pricingOf({ ...make(false, "closed", "owner"), pricing })).toEqual({ creditsPerUsd: 100, default: 1, perApp: {}, inDollars: true });
+    expect(pricingOf({ ...make(false, "closed", "merchant"), pricing })).toEqual({ creditsPerUsd: 100, default: 1.5, perApp: { "livepeer/a": 2 }, inDollars: false });
   });
 });
 

@@ -62,6 +62,9 @@ import org.livepeer.app.account.Account
 import org.livepeer.app.account.AccountMark
 import org.livepeer.app.account.AccountWords
 import org.livepeer.app.account.Avatar
+import org.livepeer.app.account.Budget
+import org.livepeer.app.account.LocalMoney
+import org.livepeer.app.account.MoneyShown
 import org.livepeer.app.account.initials
 import org.livepeer.app.composer.Load
 import org.livepeer.app.design.Chip
@@ -71,6 +74,7 @@ import org.livepeer.app.design.pressable
 import org.livepeer.app.design.style
 import org.livepeer.app.generated.DeviceSession
 import org.livepeer.app.generated.DeviceSessionPlatform
+import org.livepeer.app.generated.MeRole
 import org.livepeer.app.generated.PlanAllowancePeriod
 import org.livepeer.app.generated.PreferencesDefaultAspect
 import org.livepeer.app.generated.Radius
@@ -84,6 +88,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 
 /** The pages under Settings, by route. */
 enum class SettingsPage(val route: String, val title: String, val icon: ImageVector) {
@@ -97,12 +102,13 @@ enum class SettingsPage(val route: String, val title: String, val icon: ImageVec
 private fun count(value: Double) = NumberFormat.getIntegerInstance(Locale.ENGLISH).format(value.toLong())
 
 /**
- * Settings, opened from the account tray: who you are, then plan and credits, usage, preferences, devices and
- * privacy, and deleting the account.
+ * Settings, opened from the account tray: who you are, then plan and credits (a budget where the owner pays), usage,
+ * preferences, devices and privacy, and deleting the account.
  */
 @Composable
 fun SettingsScreen(account: Account, onBack: () -> Unit, open: (SettingsPage) -> Unit) {
     val palette = LocalPalette.current
+    val money = LocalMoney.current
     val me by account.me.collectAsStateWithLifecycle()
     val workspace = AccountWords.workspace(me)
     val scope = rememberCoroutineScope()
@@ -128,11 +134,12 @@ fun SettingsScreen(account: Account, onBack: () -> Unit, open: (SettingsPage) ->
                 }
             }
         }
-        if (workspace != null) Footer("Plan, credits and usage below are the workspace's. Members, roles and invitations are on the web.")
+        if (workspace != null) Footer("${if (money.ownerPays) "Budget" else "Plan, credits"} and usage below are the workspace's. Members, roles and invitations are on the web.")
         Group {
             SettingsPage.entries.forEachIndexed { index, page ->
                 if (index > 0) Divider()
-                NavigationRow(page.title, page.icon, detail = if (page == SettingsPage.Plan) me?.balance?.credits?.let { "${count(it)} credits" } else null) { open(page) }
+                val budget = page == SettingsPage.Plan && money.ownerPays
+                NavigationRow(if (budget) "Budget" else page.title, if (budget) Icons.Rounded.AccountBalanceWallet else page.icon, detail = if (page == SettingsPage.Plan) me?.balance?.credits?.let(money::amount) else null) { open(page) }
             }
         }
         Group {
@@ -147,7 +154,7 @@ fun SettingsScreen(account: Account, onBack: () -> Unit, open: (SettingsPage) ->
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Delete your account?") },
-            text = { Text("Your characters, conversations and library go, every device is signed out, and credits left on the account are lost. This can't be undone.") },
+            text = { Text("Your characters, conversations and library go, every device is signed out, and ${if (money.ownerPays) "what's left of your budget is" else "credits left on the account are"} lost. This can't be undone.") },
             confirmButton = {
                 TextButton({
                     confirming = false
@@ -174,6 +181,41 @@ fun SettingsScreen(account: Account, onBack: () -> Unit, open: (SettingsPage) ->
             titleContentColor = palette.foreground,
             textContentColor = palette.mutedForeground,
         )
+    }
+}
+
+/**
+ * A person's budget where the instance's owner pays: what is left, what they were given and have used, and who to
+ * ask for more. There is no plan and nothing to buy.
+ */
+@Composable
+fun BudgetSettingsScreen(account: Account, onBack: () -> Unit) {
+    val palette = LocalPalette.current
+    val me by account.me.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { account.refresh() }
+    Page("Budget", onBack) {
+        val person = me
+        if (person == null) {
+            Box(Modifier.fillMaxWidth().padding(top = 120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = palette.mutedForeground) }
+            return@Page
+        }
+        val budget = Budget(person.balance.allowance)
+        val runsIt = person.role == MeRole.Operator
+        if (budget.granted <= 0) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 360.dp)) { EmptyState(Icons.Rounded.AccountBalanceWallet, "No budget yet", "Nothing can run until you have one. ${if (runsIt) "Give yourself one on the Team page of the web console." else "Ask whoever runs this service."}") }
+            return@Page
+        }
+        Group {
+            Column(Modifier.padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                BasicText("Left to spend", style = TypeSize.Caption.style().copy(color = palette.subtleForeground))
+                BasicText(MoneyShown.usd(budget.available), style = TypeSize.Title.style(FontWeight.Medium, mono = true).copy(color = palette.foreground))
+                Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(6.dp).background(palette.secondary, CircleShape)) {
+                    Box(Modifier.fillMaxWidth(budget.used).height(6.dp).background(palette.foreground.copy(alpha = 0.7f), CircleShape))
+                }
+                BasicText("${MoneyShown.usd(budget.spent)} of ${MoneyShown.usd(budget.granted)} used", style = TypeSize.Caption.style(mono = true).copy(color = palette.subtleForeground))
+            }
+        }
+        Footer("Each job costs what the network charges for it. ${if (runsIt) "You run this service: add to a budget on the Team page of the web console." else "For more, ask whoever runs this service."}")
     }
 }
 
@@ -223,6 +265,7 @@ fun UsageSettingsScreen(model: SettingsModel, account: Account, onBack: () -> Un
     val palette = LocalPalette.current
     val me by account.me.collectAsStateWithLifecycle()
     val workspace = AccountWords.workspace(me)
+    val money = LocalMoney.current
     val labels by model.labels.collectAsStateWithLifecycle()
     val name = { app: String -> labels[app] ?: app }
     Loaded(SettingsPage.Usage.title, model.usage, "Usage didn't load. Check your connection and try again.", { model.loadUsage() }, onBack) { usage ->
@@ -231,8 +274,8 @@ fun UsageSettingsScreen(model: SettingsModel, account: Account, onBack: () -> Un
             return@Loaded
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Total("Credits used", usage.summary.credits, Modifier.weight(1f))
-            Total("Jobs run", usage.summary.jobs, Modifier.weight(1f))
+            Total(if (money.ownerPays) "Spent" else "Credits used", money.figure(usage.summary.credits), Modifier.weight(1f))
+            Total("Jobs run", count(usage.summary.jobs), Modifier.weight(1f))
         }
         workspace?.let { Footer(if (it.role == WorkspaceRole.Member) "What you've used in ${it.name}. Its owner and admins see everyone's." else "Everything made in ${it.name}, by everyone and every API key. Usage by member is on the web.") }
         Label("By capability")
@@ -243,7 +286,7 @@ fun UsageSettingsScreen(model: SettingsModel, account: Account, onBack: () -> Un
                 Column(Modifier.padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BasicText(name(row.app), style = TypeSize.Body.style(FontWeight.Medium).copy(color = palette.foreground), modifier = Modifier.weight(1f))
-                        BasicText("${count(row.credits)} · ${row.jobs.toLong()} jobs", style = TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground))
+                        BasicText("${money.figure(row.credits)} · ${row.jobs.toLong()} jobs", style = TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground))
                     }
                     Box(Modifier.fillMaxWidth().height(4.dp).background(palette.secondary, CircleShape)) {
                         Box(Modifier.fillMaxWidth((row.credits / top.coerceAtLeast(1.0)).toFloat().coerceIn(0.02f, 1f)).height(4.dp).background(palette.foreground.copy(alpha = 0.7f), CircleShape))
@@ -261,7 +304,7 @@ fun UsageSettingsScreen(model: SettingsModel, account: Account, onBack: () -> Un
                         val note = when (entry.status) { UsageEntryStatus.FailedAfterPayment -> " · failed after payment"; UsageEntryStatus.Pending -> " · pending"; else -> "" }
                         BasicText(moment(entry.createdAt) + note, style = TypeSize.Caption.style(mono = true).copy(color = if (entry.status == UsageEntryStatus.FailedAfterPayment) palette.destructive else palette.subtleForeground))
                     }
-                    BasicText(count(entry.credits), style = TypeSize.Body.style(mono = true).copy(color = palette.foreground), modifier = Modifier.semantics { contentDescription = "${entry.credits.toLong()} credits" })
+                    BasicText(money.figure(entry.credits), style = TypeSize.Body.style(mono = true).copy(color = palette.foreground), modifier = Modifier.semantics { contentDescription = money.amount(entry.credits) })
                 }
             }
         }
@@ -295,7 +338,7 @@ fun PreferencesSettingsScreen(model: SettingsModel, adultContentOffered: Boolean
         }
         Footer("Saved to your account, for new video requests.")
         Group {
-            Toggle("Ask before spending credits", preferences.confirmBeforeSpending) { value -> scope.launch { model.update { it.copy(confirmBeforeSpending = value) } } }
+            Toggle("Ask before spending ${if (LocalMoney.current.ownerPays) "money" else "credits"}", preferences.confirmBeforeSpending) { value -> scope.launch { model.update { it.copy(confirmBeforeSpending = value) } } }
         }
         Footer("Asking first, the agent shows the cost and waits for you before it generates video.")
         if (adultContentOffered) {
@@ -456,12 +499,12 @@ private fun Toggle(label: String, checked: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun Total(label: String, value: Double, modifier: Modifier) {
+private fun Total(label: String, value: String, modifier: Modifier) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(Radius.Card.dp)
     Column(modifier.background(palette.card, shape).border(1.dp, palette.hairline, shape).padding(14.dp).semantics(mergeDescendants = true) {}) {
         BasicText(label, style = TypeSize.Caption.style().copy(color = palette.subtleForeground))
-        BasicText(count(value), style = TypeSize.Title.style(FontWeight.Medium, mono = true).copy(color = palette.foreground))
+        BasicText(value, style = TypeSize.Title.style(FontWeight.Medium, mono = true).copy(color = palette.foreground))
     }
 }
 

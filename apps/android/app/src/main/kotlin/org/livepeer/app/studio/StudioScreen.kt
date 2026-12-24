@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import org.livepeer.app.account.Account
+import org.livepeer.app.account.LocalMoney
 import org.livepeer.app.chat.GenerationTile
 import org.livepeer.app.composer.ComposerSupport
 import org.livepeer.app.design.LoadFailure
@@ -84,6 +85,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account, accountButton: @Composable () -> Unit) {
     val palette = LocalPalette.current
+    val money = LocalMoney.current
     val state by studio.state.collectAsStateWithLifecycle()
     val me by account.me.collectAsStateWithLifecycle()
     val signedIn by account.signedIn.collectAsStateWithLifecycle()
@@ -130,19 +132,19 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
                                     }
                                 }
                             }
-                            .semantics { contentDescription = "Generate${state.cost?.let { ", $it credits" }.orEmpty()}" },
+                            .semantics { contentDescription = "Generate${state.cost?.let { ", ${money.amount(it.toDouble())}" }.orEmpty()}" },
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
                             buildAnnotatedString {
                                 append(if (state.generating) "Starting…" else "Generate")
-                                state.cost?.let { cost -> withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium, color = palette.primaryForeground.copy(alpha = 0.7f))) { append("  $cost") } }
+                                state.cost?.let { cost -> withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium, color = palette.primaryForeground.copy(alpha = 0.7f))) { append("  ${money.figure(cost.toDouble())}") } }
                             },
                             style = TypeSize.Lead.style(FontWeight.SemiBold).copy(color = palette.primaryForeground),
                         )
                     }
                     // Said beside the price, so it reads as being about the next one and not the one being made.
-                    if (short) BasicText(state.shortfall(me?.balance?.credits), style = TypeSize.Caption.style().copy(color = palette.mutedForeground))
+                    if (short) BasicText(state.shortfall(me?.balance?.credits, money), style = TypeSize.Caption.style().copy(color = palette.mutedForeground))
                     if (state.mode?.available == true && (state.sending != null || state.missing != null)) {
                         BasicText(
                             if (state.sending != null) "Generate turns on when the upload finishes." else "Add ${state.missing?.named ?: "an input"} to generate.",

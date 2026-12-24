@@ -333,6 +333,14 @@ export interface MarkupRule {
   creditsPerUsd: number;
   default: number;
   perApp?: Record<string, number>;
+  /** Say amounts in dollars, not credits: the instance's owner pays, and nobody buys credits there. */
+  inDollars?: boolean;
+}
+
+/** An amount held in credits, as a sentence says it: "42 credits", or "$0.42" where the owner pays. */
+export function amountWords(credits: number, rule: Pick<MarkupRule, "creditsPerUsd" | "inDollars">): string {
+  if (rule.inDollars) return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(credits / rule.creditsPerUsd);
+  return credits === 1 ? "1 credit" : `${credits} credits`;
 }
 
 /** A retail price: wholesale cost in USD, marked up, converted to credits and rounded up. */

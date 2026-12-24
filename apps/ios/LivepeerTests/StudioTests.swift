@@ -73,6 +73,10 @@ struct StudioTests {
         #expect(shortfallWords(credits: 1.9, cost: 2) == "You have 1 credit. This needs 2.")
         // The balance would cover it and the instance still says no: no numbers.
         #expect(shortfallWords(credits: 26, cost: 2) == "Your credits can’t pay for this right now.")
+        // Where the owner pays, the same in dollars.
+        let dollars = MoneyShown(creditsPerUsd: 100)
+        #expect(shortfallWords(credits: 26, cost: 30, money: dollars) == "You have $0.26. This needs $0.30.")
+        #expect(shortfallWords(credits: 26, cost: 2, money: dollars) == "Your budget can’t pay for this right now.")
         #expect(shortfallWords(credits: nil, cost: 2) == "Your credits can’t pay for this right now.")
     }
 }

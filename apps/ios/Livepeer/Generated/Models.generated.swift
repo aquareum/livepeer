@@ -1192,6 +1192,8 @@ struct InstanceDescription: Codable, Sendable, Hashable {
     var surfaces: InstanceDescriptionSurfaces
     /// Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version.
     var paymentsMode: InstanceDescriptionPaymentsMode?
+    /// How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version.
+    var creditsPerUsd: Double?
     /// The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in.
     var mobile: InstanceDescriptionMobile
     var signIn: InstanceDescriptionSignIn
@@ -1205,6 +1207,7 @@ struct InstanceDescription: Codable, Sendable, Hashable {
         case theme
         case surfaces
         case paymentsMode = "payments_mode"
+        case creditsPerUsd = "credits_per_usd"
         case mobile
         case signIn = "sign_in"
         case content

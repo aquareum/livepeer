@@ -1051,6 +1051,8 @@ data class InstanceDescription(
     @SerialName("surfaces") val surfaces: InstanceDescriptionSurfaces,
     /** Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version. */
     @SerialName("payments_mode") val paymentsMode: InstanceDescriptionPaymentsMode? = null,
+    /** How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version. */
+    @SerialName("credits_per_usd") val creditsPerUsd: Double? = null,
     /** The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in. */
     @SerialName("mobile") val mobile: InstanceDescriptionMobile,
     @SerialName("sign_in") val signIn: InstanceDescriptionSignIn,

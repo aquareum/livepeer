@@ -1,6 +1,6 @@
 import { EngineError, cancelJob, readAllowance, readJobCost, submitJob, type AsyncJobBody, type EngineConfig } from "../live/engine";
 import type { MediaStore } from "../media";
-import type { MarkupRule } from "../provider/types";
+import { amountWords, type MarkupRule } from "../provider/types";
 import type { Generation, GenerationFailure, GenerationFailureCode, GenerationFilter, GenerationInput, GenerationRequest, MediaItem, Offering, Quote } from "../types";
 import { createFollower, ended, refusedOutright } from "./follow";
 import type { AppProfile } from "./profiles";
@@ -51,17 +51,17 @@ const token = (): string => globalThis.crypto.randomUUID().replace(/-/g, "");
 
 const UNCHARGED = "Nothing was charged.";
 const MAYBE = "You may have been charged.";
-/** What is said about the money: nothing left the balance, it was given back, this many credits did, or nobody can say yet. */
-const money = (charged: number | "returned" | null): string => (charged === "returned" ? "What it cost was given back." : charged === null ? MAYBE : charged === 0 ? UNCHARGED : charged === 1 ? "1 credit was charged." : `${charged} credits were charged.`);
+/** What is said about the money: nothing left the balance, it was given back, this much did, or nobody can say yet. */
+const money = (charged: number | "returned" | null, pricing: MarkupRule): string => (charged === "returned" ? "What it cost was given back." : charged === null ? MAYBE : charged === 0 ? UNCHARGED : `${amountWords(charged, pricing)} ${pricing.inDollars || charged === 1 ? "was" : "were"} charged.`);
 
 /** `charged` is null until the engine has settled what it cost. */
-function words(code: GenerationFailureCode, charged: number | "returned" | null): GenerationFailure {
-  const cost = money(charged);
+function words(code: GenerationFailureCode, charged: number | "returned" | null, pricing: MarkupRule): GenerationFailure {
+  const cost = money(charged, pricing);
   const said: Record<GenerationFailureCode, string> = {
     cancelled: `Cancelled. ${UNCHARGED}`,
     no_capacity: `Nobody could take this in time. ${cost}`,
     not_available: `This isn’t available right now. ${cost}`,
-    insufficient_credits: `There weren’t enough credits for this. ${cost}`,
+    insufficient_credits: `${pricing.inDollars ? "There wasn’t enough budget" : "There weren’t enough credits"} for this. ${cost}`,
     account_paused: `Your account can’t run this right now. ${cost}`,
     failed: `It didn’t work. ${cost}`,
     result_too_large: `The result was too large to keep. ${cost}`,
@@ -140,7 +140,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       inputs: record.inputs,
       credits_charged: charged.credits,
       credits_final: charged.final,
-      failure: record.failure_code ? words(record.failure_code, returned ? "returned" : charged.final ? charged.credits : null) : null,
+      failure: record.failure_code ? words(record.failure_code, returned ? "returned" : charged.final ? charged.credits : null, pricing) : null,
       media_id: record.media_id,
       image: record.media_id && record.request.kind === "image" ? `/api/media/${record.media_id}` : null,
       video: record.media_id && record.request.kind === "video" ? `/api/media/${record.media_id}` : null,
@@ -170,7 +170,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       if (!quoted) throw new NotAvailable(request.app, "Nobody is saying what this costs right now, so nothing was started.");
       const held = await balance();
       if (held && !held.active) throw new GenerationRefused("account_paused", "Your account is paused, so nothing was started.");
-      if (!held || held.credits < quoted.credits) throw new GenerationRefused("insufficient_credits", `This costs ${quoted.credits} credits and the balance doesn't cover it. Nothing was started.`);
+      if (!held || held.credits < quoted.credits) throw new GenerationRefused("insufficient_credits", `This costs ${amountWords(quoted.credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
 
       const id = `gen_${token()}`;
       const submission: AsyncJobBody = { app: request.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };

@@ -336,7 +336,7 @@ val KnownActor.standing: String
     get() = when (allocation?.status) {
         KnownActorAllocationStatus.Active -> "Active"
         KnownActorAllocationStatus.Paused -> "Suspended"
-        KnownActorAllocationStatus.Exhausted -> "Out of credit"
+        KnownActorAllocationStatus.Exhausted -> "Out of funds"
         KnownActorAllocationStatus.Revoked -> "Revoked"
         KnownActorAllocationStatus.Unknown, null -> "No allocation"
     }

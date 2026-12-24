@@ -85,12 +85,12 @@ import org.livepeer.app.generated.Radius
 import org.livepeer.app.generated.SignInMethodName
 import org.livepeer.app.generated.TypeSize
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
 
 /** The account menu: who is signed in and their credits, the theme, and signing out. For a guest, the way in. */
 @Composable
 fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean, openConsole: () -> Unit, signIn: () -> Unit, close: () -> Unit, openInvitation: (AccountInvitation) -> Unit, openSettings: () -> Unit) {
     val palette = LocalPalette.current
+    val money = LocalMoney.current
     val signedIn by account.signedIn.collectAsStateWithLifecycle()
     val me by account.me.collectAsStateWithLifecycle()
     val accounts by account.accounts.collectAsStateWithLifecycle()
@@ -125,7 +125,7 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
                                 }
                             }
                         }
-                        .clearAndSetSemantics { contentDescription = AccountWords.spoken(entry, current); selected = current; role = Role.Button },
+                        .clearAndSetSemantics { contentDescription = AccountWords.spoken(entry, current, money); selected = current; role = Role.Button },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -135,7 +135,7 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
                         BasicText(AccountWords.kind(entry), style = TypeSize.Caption.style().copy(color = palette.subtleForeground))
                     }
                     // The current account's balance is the live one; the others are as last read.
-                    BasicText(NumberFormat.getIntegerInstance().format(((if (current) me?.balance?.credits else null) ?: entry.credits).toLong()), style = TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground))
+                    BasicText(money.figure((if (current) me?.balance?.credits else null) ?: entry.credits), style = TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground))
                     Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
                         if (switchingTo == entry.id) {
                             CircularProgressIndicator(Modifier.size(16.dp), color = palette.mutedForeground, strokeWidth = 2.dp)
@@ -155,8 +155,8 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
             me?.balance?.credits?.let { credits ->
                 BasicText(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium)) { append(NumberFormat.getIntegerInstance().format(credits.toLong())) }
-                        append(" credits")
+                        withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium)) { append(money.figure(credits)) }
+                        append(if (money.ownerPays) " left" else " credits")
                     },
                     style = TypeSize.Body.style().copy(color = palette.foreground),
                 )

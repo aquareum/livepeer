@@ -77,7 +77,7 @@ nonisolated extension KnownActor {
         switch allocation?.status {
         case .active: "Active"
         case .paused: "Suspended"
-        case .exhausted: "Out of credit"
+        case .exhausted: "Out of funds"
         case .revoked: "Revoked"
         case .unknown, nil: "No allocation"
         }

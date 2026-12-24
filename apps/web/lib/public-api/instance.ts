@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { InstanceDescription, SignInMethodName } from "@livepeer/api-client";
-import { modeOf, colourToHex } from "@livepeer/config";
+import { colourToHex, modeOf, pricingOf } from "@livepeer/config";
 
 import { signInMethods } from "../auth/methods";
 import { instance } from "../instance";
@@ -52,6 +52,7 @@ export async function describeInstance(origin: string): Promise<InstanceDescript
     theme: { dark: hexTokens(config.theme?.dark), light: hexTokens(config.theme?.light) },
     surfaces: { app: config.surfaces.app, console: config.surfaces.console, api: config.surfaces.api, mcp: config.surfaces.mcp, mobile: config.surfaces.mobile ?? false, mobile_console: config.surfaces.mobileConsole ?? false },
     payments_mode: modeOf(config),
+    credits_per_usd: pricingOf(config).creditsPerUsd,
     mobile: {
       ios: config.mobile?.ios ? { bundle_id: config.mobile.ios.bundleId, minimum_version: config.mobile.ios.minimumVersion ?? null } : null,
       android: config.mobile?.android

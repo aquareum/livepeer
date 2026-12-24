@@ -854,7 +854,7 @@ class ConsoleTest {
         assertEquals(adam.actorId, adam.copy(label = "").displayName)
         assertEquals("Active", adam.standing)
         assertEquals("No allocation", adam.copy(allocation = null).standing)
-        assertEquals("Out of credit", adam.copy(allocation = adam.allocation!!.copy(status = KnownActorAllocationStatus.Exhausted)).standing)
+        assertEquals("Out of funds", adam.copy(allocation = adam.allocation!!.copy(status = KnownActorAllocationStatus.Exhausted)).standing)
         assertFalse(adam.copy(allocation = null).canSuspend || adam.copy(allocation = null).canResume)
         assertEquals("Suspend Adam Soffer", UserStatus.Paused.prompt(adam))
         assertEquals("Resume Adam Soffer", UserStatus.Active.prompt(adam))
