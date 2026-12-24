@@ -3,10 +3,16 @@ name: Mobile iOS
 # The iOS app, built and tested against a mock-only instance (docs/mobile/plan.md section 14).
 # Not a required check until it is stable.
 #
-# A test Mac has 3 cores and 7 GB, and the simulator alone can fill it. With the web app's install, its dev server
-# and the Swift build on the same Mac, every step took several times longer than it does alone. So each has its own
-# runner, all started at once: the instance is built on Linux, the app on a Mac with no simulator, and two more Macs
-# boot simulators meanwhile and pick both up when they're ready.
+# One Mac does all of it, in turn: it builds, boots a simulator and tests. GitHub is often short of Macs and cancels a
+# job that gets none in 15 minutes, so each one a run needs is another way for it to fail. A Mac here has 3 cores and
+# 7 GB, which the simulator alone can fill, so nothing else is left running beside it: the instance is built on Linux,
+# and the app before the simulator boots.
+#
+# It's macos-26, with Xcode 26 and iOS 26, though development uses 27. The xcode-27 image of 16 December 2026 can't run
+# a simulator: the load passes 400 and never settles, and the tests hang until the job is stopped
+# (https://github.com/actions/runner-images/issues/15553). The app can't be built on one and tested on the other,
+# since the unit tests need the Swift Testing they were built with. Go back when that's fixed, or when the app needs
+# something only iOS 27's SDK has.
 #
 # Runs when a pull request that touches the iOS app (or what it shares with Android) is opened or marked ready for
 # review, and when asked, by adding the run-ios label or starting it by hand. Not on every push: changes are built
@@ -33,13 +39,12 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read # The test jobs watch for the artifacts the other two upload.
 
 jobs:
   # The production build, so nothing is compiled when the app first asks for it. It needs only Node to run.
   instance:
     name: Mock-only instance
-    if: &wanted >-
+    if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
       (github.event.action == 'labeled' && github.event.label.name == 'run-ios') ||
@@ -75,14 +80,16 @@ jobs:
           compression-level: 0
           retention-days: 1
 
-  build:
-    name: Build
-    if: *wanted
-    # Xcode 27 and iOS 27, matching local development. GitHub still labels this image a preview.
-    runs-on: xcode-27
-    timeout-minutes: 20
+  test:
+    name: Build and test
+    needs: instance
+    runs-on: macos-26
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      # Spotlight on the Mac indexes everything the job writes.
+      - name: Switch off Spotlight
+        run: sudo mdutil -a -i off > /dev/null
       - name: Metal toolchain, for the home screen's shader
         run: xcodebuild -downloadComponent MetalToolchain
       - name: Build
@@ -91,43 +98,6 @@ jobs:
           xcodebuild -project Livepeer.xcodeproj -scheme LivepeerAllTests
           -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/build"
           ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO build-for-testing
-      - name: Pack the app and its tests
-        run: tar -czf tests.tgz -C "$RUNNER_TEMP/build/Build/Products" .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tests
-          path: tests.tgz
-          compression-level: 0
-          retention-days: 1
-
-  test:
-    name: Tests (${{ matrix.name }})
-    if: *wanted
-    runs-on: xcode-27
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        # The second takes everything the first doesn't, so a new test always runs.
-        include:
-          - name: unit, studio and workspaces
-            tests: >-
-              -only-testing:LivepeerTests
-              -only-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
-              -only-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
-          - name: everything else
-            tests: >-
-              -skip-testing:LivepeerTests
-              -skip-testing:LivepeerUITests/MainFlowsTests/testGeneratingInTheStudioRendersAShot
-              -skip-testing:LivepeerUITests/MainFlowsTests/testSwitchingToAWorkspaceAndBack
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      # The unit tests read their fixtures from where they were compiled. First, since it takes seconds now and minutes
-      # beside a boot.
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: docs/mobile
       # An iPhone's simulator starts everything a phone does. On this Mac that's a boot of minutes and a load average
       # past 500 that outlasts the tests, most of it widgets, Health, Siri and the log they all write to. So the
       # device is prepared once: those services are switched off in it (launchd keeps that in the device's data), it's
@@ -136,10 +106,10 @@ jobs:
       #
       # A pull request reads the copy the daily run on main keeps. With none, because the runner image brought a new
       # device or a new build of the iOS runtime, it tests on the device as it comes, which is slower, and the next
-      # daily or manual run prepares one, which takes about eight minutes. Change the v in the key with the list.
+      # daily or manual run prepares one, which takes about five minutes. Change the v in the key with the list.
       - name: Choose a simulator
         run: |
-          read -r SIMULATOR RUNTIME < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .key as $runtime | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($runtime)"][0]')
+          read -r SIMULATOR RUNTIME < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | contains("iOS-26")) | .key as $runtime | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($runtime)"][0]')
           BUILD=$(xcrun simctl list runtimes -j | jq -r --arg id "$RUNTIME" '.runtimes[] | select(.identifier == $id) | .buildversion')
           echo "SIMULATOR=$SIMULATOR" >> "$GITHUB_ENV"
           echo "SIMULATOR_DATA=$HOME/Library/Developer/CoreSimulator/Devices/$SIMULATOR/data" >> "$GITHUB_ENV"
@@ -150,13 +120,9 @@ jobs:
         with:
           path: ${{ env.SIMULATOR_DATA }}
           key: ${{ env.SIMULATOR_KEY }}
-      # Spotlight on the Mac indexes everything the job writes.
-      - name: Switch off Spotlight
-        run: sudo mdutil -a -i off > /dev/null
-      # One job prepares it and the other tests on the device as it comes.
       - name: Prepare a simulator
         id: prepare
-        if: steps.prepared.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && strategy.job-index == 0
+        if: steps.prepared.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         env:
           UNUSED: >-
             amsengagementd apsd calaccessd callservicesd chronod diagnosticd duetexpertd healthappd healthd homed
@@ -182,60 +148,44 @@ jobs:
         with:
           path: ${{ env.SIMULATOR_DATA }}
           key: ${{ env.SIMULATOR_KEY }}
-      # A boot takes two or three minutes, so it goes on while the other jobs finish and this one fetches.
-      - name: Boot the simulator
-        run: xcrun simctl boot "$SIMULATOR"
-      # `fetch.sh <artifact> <job>` waits for what another job uploads, and ends if that job didn't.
-      - name: Fetch what the other jobs make
+      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
+      # whole screen on every frame, and the runner has little to draw it with.
+      - name: Boot the simulator, and turn on Reduce Motion
+        timeout-minutes: 10
         run: |
-          cat > "$RUNNER_TEMP/fetch.sh" <<'EOF'
-          set -euo pipefail
-          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          until gh api "$run/artifacts?name=$1" -q '.artifacts[].id' | grep -q .; do
-            case "$(gh api "$run/jobs" -q ".jobs[] | select(.name == \"$2\") | .conclusion")" in
-              failure | cancelled | timed_out) echo "$2 didn't finish."; exit 1 ;;
-            esac
-            sleep 5
-          done
-          # A Mac whose simulator is booting can fail to reach GitHub, so a download is tried again.
-          download="$RUNNER_TEMP/download-$1"
-          tries=0
-          until rm -rf "$download" && gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$download"; do
-            tries=$((tries + 1))
-            [ "$tries" -lt 10 ] || exit 1
-            sleep 5
-          done
-          mkdir "$RUNNER_TEMP/$1"
-          tar -xzf "$download/$1.tgz" -C "$RUNNER_TEMP/$1"
-          EOF
-          bash "$RUNNER_TEMP/fetch.sh" instance "Mock-only instance"
+          xcrun simctl boot "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+      - uses: actions/download-artifact@v4
+        with:
+          name: instance
+          path: ${{ runner.temp }}
       - name: Start the instance
-        working-directory: ${{ runner.temp }}/instance
         env:
           MOCK_ONLY: "1"
           INSTANCE_CONFIG: docs/mobile/dev.instance.config.json
           PORT: "3100"
         run: |
+          mkdir "$RUNNER_TEMP/instance"
+          tar -xzf "$RUNNER_TEMP/instance.tgz" -C "$RUNNER_TEMP/instance"
+          cd "$RUNNER_TEMP/instance"
           SESSION_SECRET="$(openssl rand -hex 32)" nohup node apps/web/server.js > "$RUNNER_TEMP/instance.log" 2>&1 &
           curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
-      - name: Fetch the app and its tests
-        run: bash "$RUNNER_TEMP/fetch.sh" tests Build
-      # Reduce Motion holds the aurora still, as it does for anyone who asks for that. It's a shader drawn over the
-      # whole screen on every frame, and the runner has little to draw it with.
-      - name: Wait for the simulator, and turn on Reduce Motion
-        run: |
-          xcrun simctl bootstatus "$SIMULATOR" > /dev/null
-          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+      # Three to five minutes. A simulator that hangs is stopped here, while the Mac can still say what happened.
       # Nothing keeps the result bundle, so a failure doesn't stop to collect a sysdiagnose for it (over a minute).
       - name: Test
+        timeout-minutes: 15
         run: >-
-          xcodebuild -xctestrun "$(ls "$RUNNER_TEMP"/tests/*.xctestrun)"
+          xcodebuild -xctestrun "$(ls "$RUNNER_TEMP"/build/Build/Products/*.xctestrun)"
           -destination "platform=iOS Simulator,id=$SIMULATOR" -collect-test-diagnostics never
-          ${{ matrix.tests }} test-without-building
+          test-without-building
       # Left running, its processes take the runner half a minute to end one by one.
       - name: Shut the simulator down
-        if: always()
+        if: always() && env.SIMULATOR != ''
+        timeout-minutes: 2
         run: xcrun simctl shutdown "$SIMULATOR"
-      - name: Instance log
+      - name: Load and instance log
         if: failure()
-        run: tail -n 200 "$RUNNER_TEMP/instance.log"
+        run: |
+          sysctl -n vm.loadavg
+          tail -n 200 "$RUNNER_TEMP/instance.log"
