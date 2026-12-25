@@ -108,6 +108,8 @@ import org.livepeer.app.settings.UsageSettingsScreen
 import org.livepeer.app.library.LibraryViewModel
 import org.livepeer.app.studio.StudioScreen
 import org.livepeer.app.chat.LocalOpenInStudio
+import org.livepeer.app.reporting.LocalResultReporting
+import org.livepeer.app.reporting.ResultReporting
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -252,7 +254,9 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
                 launchSingleTop = true
             }
         }
-        CompositionLocalProvider(LocalOpenInStudio provides openInStudio) {
+        val instanceName = description?.name ?: appName
+        val reporting = remember(signedIn, instanceName) { if (signedIn) ResultReporting(container.api, instanceName) else null }
+        CompositionLocalProvider(LocalOpenInStudio provides openInStudio, LocalResultReporting provides reporting) {
         SharedTransitionLayout(Modifier.padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding)) {
             NavHost(navigation, startDestination = Tab.Home.route, enterTransition = { fadeIn(motion.enter()) }, exitTransition = { fadeOut(motion.exit()) }) {
                 composable(Tab.Home.route) {
@@ -284,7 +288,7 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
                     val state by container.characters.state.collectAsStateWithLifecycle()
                     // Gone once blocked or deleted; the screen leaves as it goes.
                     state.all.firstOrNull { it.slug == slug }?.let { character ->
-                        CharacterScreen(character, container.characters, account, description?.name ?: appName, onBack = { navigation.popBackStack() }, edit = { navigation.navigate("character/$slug/edit") }) { cast ->
+                        CharacterScreen(character, container.characters, account, instanceName, onBack = { navigation.popBackStack() }, edit = { navigation.navigate("character/$slug/edit") }) { cast ->
                             container.composer.pendingCast.value = cast
                             navigation.navigate(Tab.Home.route) {
                                 popUpTo(navigation.graph.findStartDestination().id) { saveState = true }

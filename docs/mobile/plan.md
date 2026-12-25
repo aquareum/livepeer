@@ -90,7 +90,7 @@ each calling one existing API client function unless marked **new**.
 | `create_character` | `POST /characters` | `createCharacter` | | 5 |
 | `update_character`, `delete_character` | `PATCH`, `DELETE /characters/{slug}` | `updateCharacter`, `deleteCharacter` | | 5 (`docs/characters.md`, slice 5) |
 | `report_character`, `block_character` | `POST /characters/{slug}/report`, `…/block` | **new** (section 12) | | 5 |
-| `report_result` | `POST /library/{id}/report` | **new**, December 2026. On the web; the apps' screens for it are not built (#217) | | |
+| `report_result` | `POST /library/{id}/report` | **new**, December 2026. On the web and Android (section 23); the iOS screens are not built (#217) | | |
 | `get_account` | `GET /account` (answers with `PlanAndCredits`) | `getAccount` | | 6 |
 | `get_preferences`, `update_preferences` | `GET`, `PATCH /preferences` | `getPreferences`, `updatePreferences` | | 6 |
 | `delete_account` | `DELETE /me` | **new**, provider identity (section 12, question Q14) | | 6 |
@@ -425,7 +425,7 @@ choice is the default in the template.
 - **User-generated content.** Apple (guideline 1.2) and Google (the UGC policy) both require: terms the
   user accepts, a way to **report** content, a way to **block** an abusive user or their content, action
   on reports within a stated time, and published contact details. Google's policy on generated content
-  also requires in-app reporting of offensive generated results.
+  also requires in-app reporting of offensive generated results. *Built on Android* (section 23), not yet on iOS.
 - **Mature content.** Neither store accepts an app whose purpose is pornographic material. Apple allows
   incidental mature content in a user-generated-content app only if it is hidden by default and the user
   turns it on **on the website**, not in the app.
@@ -2597,3 +2597,42 @@ phones, and all three were built on 4 December.
 ### 22.4 Still owed from section 20.3
 
 Nothing there changed.
+
+## 23. Reporting a result (25 December 2026)
+
+Issue #217. Google Play requires that an app which generates content lets a person report an offensive result
+without leaving the app. The web has had it since pull request 243; this is the same for the phones, Android first.
+
+### 23.1 What was built on Android
+
+- **A flag on a finished tile** in Create and in a chat, beside Save. It is there once the result is in the library
+  (`Generation.media_id`), for whoever is signed in, and goes while a video plays, as Save does.
+- **A flag in a library item's tray**, between Ask about it and Delete. The tray turns into the report. Something a
+  person added themselves has none: the instance refuses it too.
+- **One form** (`reporting/ReportForm.kt`) for a character and a result, with the web's reasons and words. For a
+  result it opens by saying that the people who run the instance will be able to open it, and read the words it was
+  made from, until they've decided.
+- `report_result` with `reason` and `note`. A phone never sends `end_user`, which is for apps with an API key, and
+  doesn't call `get_result_report`: a person isn't told of the decision, on the web either.
+- A tray that changes its title starts at its top, so the report is never opened halfway down.
+
+### 23.2 What was run, and what was not
+
+- **Run** on 25 December against a mock-only instance with the dev config, in an emulator without hardware
+  acceleration: Android 13, at 720 by 1560. In the app itself, by taps: a report from a chat with a note, and one from
+  the library sent with the connection cut (it says so and keeps the choice) and again once it was back. The tray kept
+  its choice through a change of theme. The report was read at twice the text size. By an instrumented walk, on
+  Android 11: reports from Create, the library and a character, and an upload, which has no flag. All of them were
+  in the console's Reports queue afterwards, with their notes.
+- **Tests.** 135 unit tests pass, five of them new (`ReportingTest.kt`). `MainFlowsTest` has a new flow that reports a
+  library item; it needs Android 17, so only the Mobile Android workflow runs it.
+- **Not seen.** The flag beside Save: a mock instance makes no files, so its tiles have no Save. The flag going while a
+  video plays. A real phone, TalkBack, and a live instance.
+- **Captures.** `docs/screenshots/mobile/android-{chat,studio}-report-flag-*`, `-library-item-*` and
+  `-result-report-*`.
+
+### 23.3 Still to do for #217
+
+- The same on iOS, from this spec.
+- The consoles on both phones show and count only reports of characters.
+- Text replies in a chat can't be reported anywhere yet.

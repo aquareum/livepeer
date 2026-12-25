@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -23,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -32,12 +30,9 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,12 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -70,8 +61,8 @@ import org.livepeer.app.design.style
 import org.livepeer.app.generated.Character
 import org.livepeer.app.generated.CharacterVisibility
 import org.livepeer.app.generated.Radius
-import org.livepeer.app.generated.ReportReason
 import org.livepeer.app.generated.TypeSize
+import org.livepeer.app.reporting.ReportForm
 import kotlinx.coroutines.launch
 
 /**
@@ -175,7 +166,13 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
     }
 
     if (reporting) {
-        Tray("Report ${character.name}", onDismiss = { reporting = false }) { close -> ReportTray(character, model, instanceName, close) }
+        Tray("Report ${character.name}", onDismiss = { reporting = false }) { close ->
+            ReportForm(
+                thanks = "Thanks. The people who run $instanceName will look at it. You can also block ${character.name} so you don't see them again.",
+                send = { reason, note -> model.report(character, reason, note) },
+                close = close,
+            )
+        }
     }
     if (confirmingBlock) {
         AlertDialog(
@@ -232,61 +229,5 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
             titleContentColor = palette.foreground,
             textContentColor = palette.mutedForeground,
         )
-    }
-}
-
-/** Why someone is reporting a character, and anything they want to add. Goes to the instance's operator. */
-@Composable
-private fun ReportTray(character: Character, model: CharactersModel, instanceName: String, close: () -> Unit) {
-    val palette = LocalPalette.current
-    val scope = rememberCoroutineScope()
-    var reason by rememberSaveable { mutableStateOf<ReportReason?>(null) }
-    var note by rememberSaveable { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var sent by rememberSaveable { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-
-    if (sent) {
-        BasicText("Thanks. The people who run $instanceName will look at it. You can also block ${character.name} so you don't see them again.", style = TypeSize.Body.style().copy(color = palette.foreground))
-        PrimaryButton("Done", onClick = close)
-        return
-    }
-    Column {
-        REPORT_REASONS.forEachIndexed { index, option ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable { reason = option }.semantics(mergeDescendants = true) { role = Role.RadioButton; selected = reason == option },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(option.label, style = TypeSize.Body.style().copy(color = palette.foreground), modifier = Modifier.weight(1f))
-                Icon(if (reason == option) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked, contentDescription = null, tint = if (reason == option) palette.foreground else palette.subtleForeground)
-            }
-            if (index < REPORT_REASONS.lastIndex) HorizontalDivider(color = palette.hairline)
-        }
-    }
-    BasicTextField(
-        value = note,
-        onValueChange = { note = it.take(500) },
-        textStyle = TypeSize.Body.style().copy(color = palette.foreground),
-        cursorBrush = SolidColor(palette.foreground),
-        minLines = 2,
-        maxLines = 4,
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Anything to add" },
-        decorationBox = { field ->
-            Box(Modifier.fillMaxWidth().background(palette.muted, RoundedCornerShape(Radius.Field.dp)).padding(12.dp)) {
-                if (note.isEmpty()) BasicText("Anything to add (optional)", style = TypeSize.Body.style().copy(color = palette.subtleForeground))
-                field()
-            }
-        },
-    )
-    if (failed) BasicText("That didn't send. Check your connection and try again.", style = TypeSize.Caption.style().copy(color = palette.destructive))
-    PrimaryButton("Send report", enabled = reason != null, busy = sending) {
-        val chosen = reason ?: return@PrimaryButton
-        sending = true
-        failed = false
-        scope.launch {
-            sent = model.report(character, chosen, note)
-            failed = !sent
-            sending = false
-        }
     }
 }

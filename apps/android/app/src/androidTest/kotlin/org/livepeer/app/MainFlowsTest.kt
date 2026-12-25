@@ -2,11 +2,13 @@ package org.livepeer.app
 
 import android.net.Uri
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -122,6 +124,22 @@ class MainFlowsTest {
         waitFor(hasText("Mara"))
         compose.onAllNodes(hasText("Mara")).onFirst().performClick()
         waitFor(hasContentDescription("More"), 10)
+    }
+
+    @Test
+    fun aResultInTheLibraryCanBeReported() {
+        launch(signedIn = true)
+        tab("Library").performClick()
+        waitFor(hasContentDescription("Harbour at first light, video"))
+        compose.onNode(hasContentDescription("Harbour at first light, video")).performClick()
+        waitFor(hasContentDescription("Report this video"), 10)
+        compose.onNode(hasContentDescription("Report this video")).performScrollTo().performClick()
+        // Before anything is sent, who will be able to open it.
+        waitFor(hasText("will be able to open this video", substring = true), 5)
+        compose.onNode(hasText("Send report")).assertIsNotEnabled()
+        compose.onNode(hasText("Spam or a scam")).performClick()
+        compose.onNode(hasText("Send report")).performScrollTo().performClick()
+        waitFor(hasText("Thanks.", substring = true), 10)
     }
 
     @Test
