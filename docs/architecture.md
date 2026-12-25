@@ -4,6 +4,7 @@
 
 ```
 apps/web                    Next.js host: routes, session, role guard, /api/v1, /api/mcp, /api/health
+apps/studio                 Studio as an app of its own, on the public API alone. Library so far (docs/studio-as-an-app.md)
 apps/example                Postcard, an app built from outside on the public API alone (docs/studio-as-an-app.md)
 packages/api-client         Types, one function per operation (live + mock), data-source map, provider interface
 packages/config             Instance config: JSON Schema, generated types, presets, loader, surface mapping

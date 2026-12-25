@@ -31,6 +31,7 @@ jobs:
         run: node --test ".github/scripts/*.test.mjs"
       - run: pnpm build
       - run: pnpm --filter @livepeer/example-app build
+      - run: pnpm --filter @livepeer/studio build
 
   install:
     name: One-command install (${{ matrix.preset }})
