@@ -21,6 +21,7 @@ export { ComputeView, type ComputeViewProps } from "./views/compute";
 export { SettingsView, type InstanceSettings, type SettingsViewProps } from "./views/settings";
 export { type EngineKeysProps } from "./views/engine-keys";
 export { joinedOf, usePeopleInvitations, type InvitationsChanged, type PeopleInvitationsProps, type PersonInvitationRow } from "./views/people-invitations";
+export { TrustedApps, type TrustedAppsProps } from "./views/trusted-apps";
 export { PeopleKeys, type PeopleKeysProps, type PersonKeyRow } from "./views/people-keys";
 export { AlertsView, type AlertsViewProps, type EmailAlertsChanged, type WebhookChanged, type WebhookState, type OwnEmail } from "./views/alerts";
 export { ReportsView, type ReportQueue, type ReportsViewProps } from "./views/reports";

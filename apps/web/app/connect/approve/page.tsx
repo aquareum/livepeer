@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 
 import { destination } from "@/lib/agents/clients";
 import { limitText, usualLimit } from "@/lib/agents/limit";
-import { readRequest, ticketFor } from "@/lib/agents/request";
+import { answerTo, readRequest, ticketFor } from "@/lib/agents/request";
+import { straightIn } from "@/lib/agents/straight-in";
 import { getSession, sessionSecret } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
 import { moneyShown } from "@/lib/money";
@@ -18,20 +19,34 @@ export const metadata: Metadata = { title: "Connect", referrer: "same-origin" };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-/** Where a person lets an agent, or someone else's app, in. It is asked every time: its name is only what it says of itself. */
+/**
+ * Where a person lets an agent in. It is asked every time: its name is only what it says of itself. An app the owner
+ * runs is part of the instance to its people, so signing in to one shows nothing here. No other app can sign people in.
+ */
 export default async function ApprovePage({ searchParams }: Props) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(await searchParams)) if (typeof value === "string") params.set(name, value);
   const session = await getSession();
   if (!session) redirect(`/sign-in?next=${encodeURIComponent(`/connect/approve?${params}`)}`);
   const config = await instance();
-  const read = readRequest(params, await origin(), sessionSecret(), { api: config.surfaces.api });
+  const at = await origin();
+  const read = readRequest(params, at, sessionSecret(), { api: config.surfaces.api });
   if ("answer" in read) redirect(read.answer);
   const symbol = <BrandSymbol brand={brandOf(config)} className="h-7 w-auto" />;
   if ("refused" in read) {
     return (
       <Frame symbol={symbol} title="This request has run out">
         <p className="mt-3 text-center text-body text-muted-foreground">Go back to your agent or app and connect {config.name} again. If that brings you back here, remove {config.name} from it and add it once more.</p>
+      </Frame>
+    );
+  }
+  if (read.request.audience === "api") {
+    const code = await straightIn(read.request, session);
+    if (code) redirect(answerTo(read.request, at, { code }));
+    return (
+      <Frame symbol={symbol} title="This app can’t sign you in yet">
+        <p className="mt-3 text-center text-body text-muted-foreground">If you run {config.name}, add the app under Your apps on the console’s API page, with this return address:</p>
+        <p className="mt-3 break-all text-center font-mono text-caption">{read.request.redirectUri}</p>
       </Frame>
     );
   }
@@ -43,7 +58,8 @@ export default async function ApprovePage({ searchParams }: Props) {
   return (
     <Frame symbol={symbol} title={`Connect ${client.name} to ${config.name}?`}>
       <p className="mt-2 text-center text-body text-muted-foreground">Signed in as {session.email ?? session.name}</p>
-      <ul className="mt-6 flex flex-col gap-2.5 text-body">
+      <p className="mt-6 break-words text-body font-medium">{client.name} will be able to:</p>
+      <ul className="mt-3 flex flex-col gap-2.5 text-body">
         {may.map((line) => (
           <li key={line} className="flex gap-2.5"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" /><span>{line}</span></li>
         ))}

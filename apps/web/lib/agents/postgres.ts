@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or, schema, sql, type Database } from "@livepeer/db";
 
+import { identitySeal } from "../data/identity";
 import type { AgentRecord, AgentStore } from "./store";
 
 const { agentConnections: agents, agentSpending: spending } = schema;
@@ -10,24 +11,25 @@ const total = sql<number>`coalesce(sum(${spending.credits}), 0)`.mapWith(Number)
 
 const date = (value: string | null) => (value ? new Date(value) : null);
 
-const record = (row: typeof agents.$inferSelect): AgentRecord => ({
-  ...row,
-  codeExpiresAt: row.codeExpiresAt?.toISOString() ?? null,
-  rotatedAt: row.rotatedAt?.toISOString() ?? null,
-  createdAt: row.createdAt.toISOString(),
-  lastUsedAt: row.lastUsedAt.toISOString(),
-  heldAt: row.heldAt?.toISOString() ?? null,
-});
-
-/** Connected agents in Postgres, a row each. */
-export function postgresAgentStore(db: Database): AgentStore {
+/** Connected agents in Postgres, a row each. A trusted app's person is sealed with the session secret, as in every other table. */
+export function postgresAgentStore(db: Database, secret: string): AgentStore {
+  const identity = identitySeal(secret);
+  const record = ({ identitySealed, ...row }: typeof agents.$inferSelect): AgentRecord => ({
+    ...row,
+    codeExpiresAt: row.codeExpiresAt?.toISOString() ?? null,
+    rotatedAt: row.rotatedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+    lastUsedAt: row.lastUsedAt.toISOString(),
+    heldAt: row.heldAt?.toISOString() ?? null,
+    person: identitySealed === null ? null : identity.open(identitySealed, row.userId),
+  });
   const one = async (where: ReturnType<typeof eq> | ReturnType<typeof or>) => {
     const [row] = await db.select().from(agents).where(where).limit(1);
     return row ? record(row) : null;
   };
   return {
-    async create(agent) {
-      await db.insert(agents).values({ ...agent, codeExpiresAt: date(agent.codeExpiresAt), rotatedAt: date(agent.rotatedAt), createdAt: new Date(agent.createdAt), lastUsedAt: new Date(agent.lastUsedAt), heldAt: date(agent.heldAt) });
+    async create({ person, ...agent }) {
+      await db.insert(agents).values({ ...agent, identitySealed: person && identity.seal(person), codeExpiresAt: date(agent.codeExpiresAt), rotatedAt: date(agent.rotatedAt), createdAt: new Date(agent.createdAt), lastUsedAt: new Date(agent.lastUsedAt), heldAt: date(agent.heldAt) });
     },
     find: (id) => one(eq(agents.id, id)),
     findByCode: (codeHash) => one(eq(agents.codeHash, codeHash)),

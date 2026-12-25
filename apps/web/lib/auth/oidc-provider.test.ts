@@ -88,6 +88,8 @@ describe("who an OIDC sign-in says signed in", () => {
     const base = { redirectUri: "https://app.example.test/auth/callback", state: "s", codeVerifier: "v", method: "email" as const };
     expect(new URL(await signIn.authorizationUrl({ ...base, theme: "light" })).searchParams.get("ui_theme")).toBe("light");
     expect(new URL(await signIn.authorizationUrl(base)).searchParams.has("ui_theme")).toBe(false);
+    expect(new URL(await signIn.authorizationUrl({ ...base, app: "Livepeer Studio" })).searchParams.get("ui_app")).toBe("Livepeer Studio");
+    expect(new URL(await signIn.authorizationUrl(base)).searchParams.has("ui_app")).toBe(false);
   });
 
   it("names the method picked on the app's page, and none when the provider's own page is where it is picked", async () => {

@@ -21,7 +21,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .alone { display: flex; min-height: 100dvh; max-width: 420px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 16px; }
 .quiet { color: var(--quiet); font-size: 14px; }
 .notice { color: light-dark(#a3301d, #ff9d8a); font-size: 14px; }
-.foot { margin-top: 32px; }
 .composer { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .composer label { display: block; font-weight: 600; }
 .composer textarea { width: 100%; margin-block: 8px; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; }

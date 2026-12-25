@@ -5,12 +5,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { appBeyond } from "@/lib/agents/trusted";
 import { signInMethods } from "@/lib/auth/methods";
 import { returnPath } from "@/lib/auth/return-path";
 import { authProvider, getSession, signInAtProvider } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
 import { developerConsole, guestsMayLook } from "@/lib/surfaces";
 import { invitationIn } from "@/lib/operators/links";
+import { origin } from "@/lib/origin";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -49,6 +51,9 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   if (atProvider && !error) redirect(direct);
 
   const config = await instance();
+  // Someone on their way to an app the owner runs is signing in to that app, as far as they know.
+  const app = await appBeyond(next, await origin());
+  const name = app?.name ?? config.name;
   const offered: string[] = atProvider ? [] : await signInMethods();
   const providers = PROVIDERS.filter((provider) => offered.includes(provider.method));
   const email = offered.includes("email");
@@ -64,7 +69,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           <div className="flex justify-center">
             <BrandSymbol brand={brandOf(config)} className="h-7 w-auto" />
           </div>
-          <h1 className="mt-6 text-center text-title font-semibold tracking-[-0.01em]">{again ? `Sign in again to ${config.name}` : `Sign in to ${config.name}`}</h1>
+          <h1 className="mt-6 text-balance text-center text-title font-semibold tracking-[-0.01em]">{again ? `Sign in again to ${name}` : `Sign in to ${name}`}</h1>
           {error ? (
             <p role="alert" className="mt-3 text-center text-body text-destructive">
               {atProvider && !(error in ERRORS && error !== "failed") ? "Sign-in didn’t complete." : (ERRORS[error] ?? ERRORS.failed)}
@@ -135,7 +140,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           {!invited && signUp === "open" && !atProvider ? <p>New here? Signing in for the first time creates your account.</p> : null}
           {!invited && signUp === "invite" ? <p>This instance is invitation only. Open the link you were sent to join.</p> : null}
           {!invited && signUp === "closed" ? <p>This instance isn’t taking new accounts.</p> : null}
-          {config.surfaces.app ? (
+          {config.surfaces.app && !app ? (
             <p className="mt-1">
               Or{" "}
               <Link href="/" className="text-foreground underline underline-offset-2">
@@ -145,7 +150,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             </p>
           ) : null}
           {/* With no app there is the developer console to read, where the instance lets a guest. */}
-          {!config.surfaces.app && developerConsole(config.surfaces) && guestsMayLook(config.surfaces, signUp) ? (
+          {!config.surfaces.app && !app && developerConsole(config.surfaces) && guestsMayLook(config.surfaces, signUp) ? (
             <p className="mt-1">
               Or{" "}
               <Link href="/developers" className="text-foreground underline underline-offset-2">

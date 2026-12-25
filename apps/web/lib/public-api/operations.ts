@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -55,6 +55,15 @@ export interface BrowserAccess {
 export interface CallingAgent {
   id: string;
   limitCredits: number | null;
+  /** Who it acts as, when it is an app an owner trusts. Null for any other, which isn't told. */
+  person: Pick<Account, "user" | "role"> | null;
+}
+
+/** The apps an owner trusts, as the operations change them. Each change is written to the audit log. */
+export interface TrustedAppAccess {
+  list(): Promise<TrustedApp[]>;
+  add(actor: { userId: string; name: string }, input: { name: string; redirectUri: string }): Promise<TrustedApp>;
+  remove(actor: { userId: string; name: string }, id: string): Promise<boolean>;
 }
 
 /** The agents people connected by signing in, as the operations use them. */
@@ -109,6 +118,7 @@ export interface Context {
   signInStale?: boolean;
   browsers: BrowserAccess;
   agents: AgentAccess;
+  trustedApps: TrustedAppAccess;
   /** The agent that is calling, when one is. */
   agent: CallingAgent | null;
   devices: DeviceAccess;
@@ -472,13 +482,13 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "get_me",
-    description: "The signed-in person: their name, email, balance and whether they run this instance.",
+    description: "The signed-in person: their name, email, balance and whether they run this instance. An app the owner runs may ask this, and an agent may not.",
     method: "GET",
     path: "/me",
     output: "Me",
     input: object({}),
     run: async (context) => {
-      const { user, role } = signedIn(context);
+      const { user, role } = context.agent?.person ?? signedIn(context);
       const [balance, list] = await Promise.all([context.client.getCreditBalance(), context.client.listAccounts()]);
       const account = list.data.accounts.find((entry) => entry.id === list.data.current) ?? list.data.accounts[0];
       return { ...user, role, balance: balance.data, account };
@@ -1391,6 +1401,53 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => {
       if (!(await operator(context).revokePersonInvitation(str(input, "id"))).data) throw new ApiError(404, "Invitation not found, or already withdrawn");
       await context.audit.write("change", revoker(context), { operation: "operator_revoke_person_invitation", target: str(input, "id"), detail: "revoked" });
+      return { deleted: true };
+    },
+  },
+  {
+    name: "operator_list_trusted_apps",
+    description: "Operator: the apps this instance trusts. Someone who signs in to one isn't asked for a spending limit, and the app can read their name and email.",
+    method: "GET",
+    path: "/operator/trusted-apps",
+    output: ["TrustedApp"],
+    input: object({}),
+    operator: true,
+    run: async (context) => {
+      operator(context);
+      return context.trustedApps.list();
+    },
+  },
+  {
+    name: "operator_trust_app",
+    description: "Operator: trust an app you run that signs people in with this instance. No other app can sign people in. They go straight in without being asked, so never add one someone else runs. It is known by the full address its people are sent back to after they sign in. People already signed in to it sign in again for this to count.",
+    method: "POST",
+    path: "/operator/trusted-apps",
+    output: "TrustedApp",
+    input: object({ name: text("What the sign-in page calls it, 1 to 60 characters"), redirect_uri: text("Where the app has people sent back to, exactly as it asks for it") }, ["name", "redirect_uri"]),
+    operator: true,
+    needs: "manage_keys",
+    run: async (context, input) => {
+      operator(context);
+      try {
+        return await context.trustedApps.add(revoker(context), { name: str(input, "name"), redirectUri: str(input, "redirect_uri") });
+      } catch (cause) {
+        if (cause instanceof Error && cause.name === "TrustedAppRefused") throw new ApiError(400, cause.message);
+        throw cause;
+      }
+    },
+  },
+  {
+    name: "operator_stop_trusting_app",
+    description: "Operator: stop trusting an app. Everyone signed in to it is signed out of it at once, and nobody can sign in to it until it is added again.",
+    method: "DELETE",
+    path: "/operator/trusted-apps/{id}",
+    output: "Deleted",
+    input: object({ id: text("App id, from operator_list_trusted_apps") }, ["id"]),
+    operator: true,
+    needs: "manage_keys",
+    run: async (context, input) => {
+      operator(context);
+      if (!await context.trustedApps.remove(revoker(context), str(input, "id"))) throw new ApiError(404, "App not found");
       return { deleted: true };
     },
   },

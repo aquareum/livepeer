@@ -9,6 +9,7 @@ import type { NextRequest } from "next/server";
 import { agentConnections } from "../agents";
 import type { Audience } from "../agents/audience";
 import { AGENT_TOKEN_PREFIX } from "../agents/connections";
+import { trustedApps } from "../agents/trusted";
 import { alerts } from "../alerts";
 import { allowApiKey, forgetApiKeys, holdApiKeys, nameBehindKey } from "../api-keys";
 import { apiFor, workspaceOf } from "../api";
@@ -31,7 +32,7 @@ import type { ReportSender } from "../moderation/results";
 import { mobileConsoleEnabled, operatorAudit, operatorDevices } from "../operator-devices";
 import { OPERATOR_DEVICE_TOKEN_PREFIX } from "../operator-devices/sessions";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
-import { describeInstance, requestOrigin } from "./instance";
+import { describeInstance, publicOrigin, requestOrigin } from "./instance";
 import { agentModelMenu, capabilityLabels, chatAvailability, privacyDescription, studioMediums } from "./labels";
 import { ApiError, type Account, type CallingAgent, type Context, type Via } from "./operations";
 
@@ -122,7 +123,7 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       if (!allowApiKey(agent.id)) throw new ApiError(429, "Too many requests from this agent. Wait a minute.", "rate_limited");
       // As with a key: it acts as its person, in their own account, and manages nothing about the account.
       const user = { id: agent.userId, name: await nameBehindKey(agent.userId) };
-      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", null, false, await keptBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
+      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits, person: agent.person && { user: { id: agent.userId, ...agent.person }, role: (await operators().role(agent.userId)) ? "operator" : "user" } }, client: await apiFor(user, "offered", null, false, await keptBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
@@ -164,5 +165,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, agent: caller.agent ?? null, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
+  return { ...caller, agent: caller.agent ?? null, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), trustedApps: { ...trustedApps(), add: async (actor, input) => trustedApps().add(actor, input, await publicOrigin(request)) }, holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }

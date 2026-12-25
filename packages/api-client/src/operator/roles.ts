@@ -22,7 +22,7 @@ export type OperatorAction =
   /** Markup and where a capability appears, plans, credit packs, the top-up range, billing settings. */
   | "set_pricing"
   | "manage_grants"
-  /** Issue and revoke API and access keys. */
+  /** Issue and revoke API and access keys, and choose which apps are trusted. */
   | "manage_keys"
   /** Instance settings, surfaces, appearance, sign-up. */
   | "change_settings"

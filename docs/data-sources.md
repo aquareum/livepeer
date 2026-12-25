@@ -191,6 +191,7 @@ deletion (`docs/web-sessions.md`).
 | `get_me` | The signed-in person, their balance (`getCreditBalance`) and their `role`, so an app knows whether to offer the console; and `account`, the account they are working in | a device, operator device or browser session |
 | `list_devices`, `revoke_device` | The person's device sessions; sign one out | a device or browser session |
 | `list_agents`, `set_agent_limit`, `disconnect_agent` | The agents connected to the person's account; the most one may spend in a month; disconnect one | anyone signed in. Not a tool for agents |
+| `operator_list_trusted_apps`, `operator_trust_app`, `operator_stop_trusting_app` | The apps an owner runs and trusts to sign people in without asking them | anyone on the team reads; an owner changes. The instance's own `trusted_apps` table |
 | `list_browser_sessions`, `revoke_browser_session`, `revoke_other_browser_sessions` | The browsers the person is signed in on; sign one out, or all but the one asking | a device or browser session |
 
 **Operator device sessions** (`aqo_…`) are what let an operator's phone open the console (`docs/mobile/plan.md`

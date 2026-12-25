@@ -34,7 +34,7 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/studio/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
 | `/studio/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in Create / chat). | d, e |
 | `/studio/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, one line that has the agent do it, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
-| `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent sends the browser. Signs the person in first. | built |
+| `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent or app sends the browser. Signs the person in first. Shows nothing for an app the owner trusts, and goes straight back to it. Refuses any other app. | built |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
 | `/developers/models/[...app]` | One model: what it does, its price, how many runners are ready, and a call to copy | — (ours) | A model that only opens a live session says so in place of a call. One that isn't offered here is not found. | d |
 | `/developers` | API: your keys, and how to use one in cURL, TypeScript or Python | `/settings/api` | A key that was just made is shown inside a call that is ready to run. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off (`lib/developers.ts`). A guest sees how to use a key, and signs in to make one. It is the front door of an instance with no app. `/developers/keys` and `/developers/examples` are sent here. | d |
@@ -85,7 +85,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Operate | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |
 | Operate | `/console/reports/results/{id}/file` | A reported picture, video or audio clip, sent on to storage | a role that decides reports, and only while the report is open; otherwise 404 | instance |
 | Build | `/console/connect` | Connect: the same page as the app's | MCP on | instance |
-| Build | `/console/api` | API: keys (the team's with a role, else the person's own), and how to use one | API or MCP on | live + instance |
+| Build | `/console/api` | API: keys (the team's with a role, else the person's own), how to use one, and for the team the apps it trusts (with both on) | API or MCP on | live + instance |
 | Build | `/console/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
 | Money | `/console/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
 | Money | `/console/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |

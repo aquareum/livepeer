@@ -9,5 +9,5 @@ const store = storeOver(postgresAgentStore);
 
 /** The agents people have connected to this instance by signing in (`docs/agents.md`). */
 export function agentConnections(): AgentConnections {
-  return connectionsOver(store(), sessionSecret());
+  return connectionsOver(store(sessionSecret()), sessionSecret());
 }

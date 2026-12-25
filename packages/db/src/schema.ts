@@ -62,6 +62,19 @@ export const browserSessions = pgTable(
 );
 
 /**
+ * Apps an owner runs beside the instance and trusts (`docs/agents.md`, "Apps an owner trusts"). An app is known by where its
+ * people are sent back to, since that is the one thing about it that nothing else can claim.
+ */
+export const trustedApps = pgTable("trusted_apps", {
+  id: text("id").primaryKey(),
+  /** The owner's name for it, which the sign-in page and Connect say. */
+  name: text("name").notNull(),
+  /** Compared character for character. */
+  redirectUri: text("redirect_uri").notNull().unique(),
+  createdAt: time("created_at").notNull(),
+});
+
+/**
  * An agent someone connected over MCP by signing in (`docs/agents.md`). It begins as an approval with a code the
  * agent has minutes to redeem, and from then on holds a refresh token. Codes and tokens are here as keyed hashes
  * only, and an access token not at all: it names this row, so deleting the row ends it.
@@ -92,6 +105,10 @@ export const agentConnections = pgTable(
     limitCredits: integer("limit_credits"),
     /** What its tokens open: the MCP server, for an agent, or the REST API, for an app. Never both. */
     audience: text("audience").$type<"mcp" | "api">().notNull().default("mcp"),
+    /** The app an owner trusts that this was approved as. No longer trusting it ends the connection. */
+    trustedAppId: text("trusted_app_id").references(() => trustedApps.id, { onDelete: "cascade" }),
+    /** The person's name and email as they were when they signed in, for a trusted app to read. Null for any other. */
+    identitySealed: text("identity_sealed"),
   },
   (table) => [
     uniqueIndex("agent_connections_code_hash").on(table.codeHash),
@@ -99,6 +116,7 @@ export const agentConnections = pgTable(
     index("agent_connections_previous_hash").on(table.previousHash),
     index("agent_connections_user_id").on(table.userId),
     index("agent_connections_last_used_at").on(table.lastUsedAt),
+    index("agent_connections_trusted_app_id").on(table.trustedAppId),
   ],
 );
 

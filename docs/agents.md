@@ -104,14 +104,37 @@ fetch an address a stranger gives it, and every agent on the page also registers
 
 ## Apps
 
-A web app of someone else's signs a person in the same way, and calls the REST API as them. `apps/example` is one.
+Most apps built on Livepeer need none of this. The app's server holds an API key, the developer pays, and the app's own
+people never hear of Livepeer. `apps/example` is one.
+
+An app the owner runs beside the instance, as Studio would be, is different: people use it with their account here. The
+owner lists it under "Your apps" on the console's API page, by a name and the app's return address, and is said to trust
+it. No other app can sign people in (the owner, 25 December 2026: nobody has a use for it).
+
+It signs a person in the way an agent does, and calls the REST API as them. The person signs in to the app by its own
+name, "Sign in to Livepeer Studio", and is in it. They aren't asked anything, and someone already signed in to the
+instance sees no page at all.
 
 - It asks for `resource=<instance>/api/v1` where an agent asks for `/api/mcp`. `/api/v1` answers a call with no valid
   token with the address that says so, `/.well-known/oauth-protected-resource/api/v1`.
-- The person approves one of the two. The connection keeps which (`agent_connections.audience`), a token opens only
-  that one, and renewing can't change it. Naming neither means the MCP server.
-- It may do what an agent may, within the same monthly limit, and is listed and disconnected on Connect.
-- It needs the API and the MCP server on: Connect, where it is disconnected, is there only with the MCP server.
+- The connection keeps which of the two it was (`agent_connections.audience`), a token opens only that one, and renewing
+  can't change it. Naming neither means the MCP server.
+- It may do what an agent may, and read who signed in with `get_me`. There is no limit unless its person sets one on
+  Connect, where it is listed and disconnected, so chat works.
+- It needs the API and the MCP server on: Connect is there only with the MCP server.
+- **It is known by its return address**, compared character for character. A registration proves nothing about who is
+  asking, but the code that signs someone in is only ever sent to that address. Anything looser, such as the whole
+  site, would trust every page there that sends people on. It is https, or on this computer when the instance is too.
+- **Nobody is asked because it is all one product to them.** So a request that someone else wrote is answered too. It gains
+  them nothing: the code goes to the app's own address, and the app refuses an answer to a sign-in it didn't begin.
+- **The connection keeps which app it was approved as** (`agent_connections.trusted_app_id`). Trusting an app changes
+  nothing for people already signed in to it until they sign in again. No longer trusting it deletes their connections.
+- **Its name reaches the sign-in page two ways**: from the list on the instance's own page, and as `ui_app` on the way to
+  the bundle's Keycloak pages, which keep it as they keep the theme. Another provider's page says what it always does.
+- The name and email are kept sealed with the connection, only for a trusted app, and go with it. They are what they were
+  when the person signed in, as with a phone's session.
+
+The rules are in `apps/web/lib/agents/trusted.ts`, and `straight-in.ts` lets the person in.
 
 What an app still can't do is in `docs/studio-as-an-app.md`.
 

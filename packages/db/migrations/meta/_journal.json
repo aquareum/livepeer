@@ -218,6 +218,13 @@
       "when": 1798219381819,
       "tag": "0030_connection_audience",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798223319410,
+      "tag": "0031_trusted_apps",
+      "breakpoints": true
     }
   ]
 }

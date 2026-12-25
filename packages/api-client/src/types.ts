@@ -776,6 +776,16 @@ export interface ConnectedAgent {
   spent_credits: number;
 }
 
+/** An app the owner runs beside the instance, trusted to sign people in without asking them first. */
+export interface TrustedApp {
+  id: string;
+  /** The owner's name for it, which people see when they sign in. */
+  name: string;
+  /** Where its people are sent back to after they sign in, which is how it is known. */
+  redirect_uri: string;
+  created_at: string;
+}
+
 /** A new device session. The token is shown once; the instance keeps only a keyed hash of it. */
 export interface DeviceToken {
   token: string;
