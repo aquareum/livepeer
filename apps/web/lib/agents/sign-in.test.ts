@@ -266,11 +266,11 @@ describe("connecting an agent by signing in", () => {
 
     it("is what the sign-in page says someone is signing in to", async () => {
       const next = (more: Record<string, string> = {}) => `/connect/approve?${asking("any", "any", { resource: API, ...more })}`;
-      expect(await appBeyond(next())).toBeNull();
+      expect(await appBeyond(next(), ORIGIN)).toBeNull();
       await trust();
-      expect(await appBeyond(next())).toMatchObject({ name: "Studio" });
+      expect(await appBeyond(next(), ORIGIN)).toMatchObject({ name: "Studio" });
       // An agent that happens to answer at the same address is still an agent.
-      for (const other of [next({ resource: `${ORIGIN}/api/mcp` }), next({ redirect_uri: "https://elsewhere.example/callback" }), next({ resource: "nonsense" }), "/studio", "/"]) expect(await appBeyond(other), other).toBeNull();
+      for (const other of [next({ resource: `${ORIGIN}/api/mcp` }), next({ redirect_uri: "https://elsewhere.example/callback" }), next({ resource: "https://elsewhere.example/api/v1" }), next({ resource: "nonsense" }), "/studio", "/"]) expect(await appBeyond(other, ORIGIN), other).toBeNull();
     });
 
     it("makes things as its person", async () => {

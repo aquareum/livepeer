@@ -57,11 +57,16 @@ describe("a postcard", () => {
     expect(sent).toEqual([]);
   });
 
-  it("leaves the album when it fails", async () => {
-    await makePicture("A harbour", "ref-1");
-    answers["/api/v1/generations/gen_1"] = generation("failed");
-    expect(await followPicture("gen_1")).toHaveProperty("problem");
-    expect(await readAlbum()).toEqual([]);
+  it("leaves the album when it fails or is gone, and not when the instance is down", async () => {
+    for (const gone of [generation("failed"), () => Response.json({ error: { message: "Not found" } }, { status: 404 })]) {
+      await makePicture("A harbour", "ref-1");
+      answers["/api/v1/generations/gen_1"] = () => new Response(null, { status: 502 });
+      await expect(followPicture("gen_1")).rejects.toThrow();
+      expect(await readAlbum()).toHaveLength(1);
+      answers["/api/v1/generations/gen_1"] = gone;
+      expect(await followPicture("gen_1")).toHaveProperty("problem");
+      expect(await readAlbum()).toEqual([]);
+    }
   });
 
   it("never passes on what the instance says about the key", async () => {

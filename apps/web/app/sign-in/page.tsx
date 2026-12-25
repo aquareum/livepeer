@@ -12,6 +12,7 @@ import { authProvider, getSession, signInAtProvider } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
 import { developerConsole, guestsMayLook } from "@/lib/surfaces";
 import { invitationIn } from "@/lib/operators/links";
+import { origin } from "@/lib/origin";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -51,7 +52,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
 
   const config = await instance();
   // Someone on their way to an app the owner runs is signing in to that app, as far as they know.
-  const app = await appBeyond(next);
+  const app = await appBeyond(next, await origin());
   const name = app?.name ?? config.name;
   const offered: string[] = atProvider ? [] : await signInMethods();
   const providers = PROVIDERS.filter((provider) => offered.includes(provider.method));

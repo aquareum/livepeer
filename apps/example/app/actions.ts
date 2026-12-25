@@ -30,11 +30,16 @@ export async function followPicture(id: string): Promise<Outcome> {
   const card = album.find((kept) => kept.id === id);
   // Every picture this app makes is under one key, so without this anyone could look at anyone's.
   if (!card) return { problem: "That picture isn’t in your album any more." };
-  const { state, image, hues } = await follow(id);
-  if (state === "failed") {
+  const found = await follow(id).catch((cause: unknown) => {
+    // It isn't there any more. Anything else may pass, so the page asks again.
+    if (cause instanceof Refused && cause.status === 404) return null;
+    throw cause;
+  });
+  if (!found || found.state === "failed") {
     await keepAlbum(album.filter((kept) => kept !== card));
     return { problem: TRY_OTHER_WORDS };
   }
+  const { state, image, hues } = found;
   if (state !== "succeeded") return { id, state: "making" };
   await keepAlbum(withPostcard(album, { ...card, made: { image, hues } }));
   return { id, state: "made" };

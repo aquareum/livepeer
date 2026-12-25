@@ -75,11 +75,11 @@ function trustedAppsOver(db: Database): TrustedApps {
 }
 
 /** The app someone is on their way to when they are asked to sign in, so the page can say its name. Null for the instance itself. */
-export async function appBeyond(next: string): Promise<TrustedApp | null> {
+export async function appBeyond(next: string, origin: string): Promise<TrustedApp | null> {
   const { pathname, searchParams } = new URL(next, "http://instance.invalid");
   const redirectUri = pathname === "/connect/approve" ? searchParams.get("redirect_uri") : null;
   const resource = searchParams.get("resource");
-  return redirectUri && resource && URL.canParse(resource) && audienceOf(resource, resource) === "api" ? trustedApps().at(redirectUri) : null;
+  return redirectUri && resource && audienceOf(resource, origin) === "api" ? trustedApps().at(redirectUri) : null;
 }
 
 /** The apps an owner trusts to sign people in (`docs/agents.md`, "Apps an owner trusts"). */

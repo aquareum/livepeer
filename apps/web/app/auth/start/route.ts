@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
   const asked = params.get("theme") ?? request.cookies.get(THEME_COOKIE)?.value;
   const theme = asked === "light" || asked === "dark" ? asked : undefined;
   const next = returnPath(params.get("next"));
-  const app = await appBeyond(next);
+  const app = await appBeyond(next, origin);
   const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(theme ? { theme } : {}), ...(app ? { app: app.name } : {}) });
   const response = NextResponse.redirect(new URL(target, origin));
   const invitation = invitationIn(next);
