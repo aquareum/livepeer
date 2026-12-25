@@ -47,9 +47,10 @@ export default async function ApprovePage({ searchParams }: Props) {
   const { ownerPays } = money;
   const may = [...(trusted ? ["See your name and email"] : []), `Make and edit video and images as you, with your ${ownerPays ? "budget" : "credits"}`, ...(config.surfaces.app ? ["See and change what’s in your library"] : [])];
   return (
-    <Frame symbol={symbol} title={trusted ? `Sign in to ${appName}?` : `Connect ${appName} to ${config.name}?`}>
+    <Frame symbol={symbol} title={trusted ? `Sign in to ${appName} with your ${config.name} account` : `Connect ${appName} to ${config.name}?`}>
       <p className="mt-2 text-center text-body text-muted-foreground">Signed in as {session.email ?? session.name}</p>
-      <ul className="mt-6 flex flex-col gap-2.5 text-body">
+      <p className="mt-6 break-words text-body font-medium">{appName} will be able to:</p>
+      <ul className="mt-3 flex flex-col gap-2.5 text-body">
         {may.map((line) => (
           <li key={line} className="flex gap-2.5"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" /><span>{line}</span></li>
         ))}
