@@ -20,7 +20,7 @@ DATA_DIR="$PWD/.data/verify-db" MOCK_ONLY=1 corepack pnpm dev
 - `DATA_DIR` keeps what the flows make out of the developer's own local database.
 - It is ready when `curl -sf http://localhost:3100/api/health` answers, with `"mode":"mock-only"`.
 - Port 3100 may belong to another checkout. If it answers before you start, don't stop it: run
-  `corepack pnpm --filter @livepeer/web exec next dev --port 3101` with the same variables, and give the script
+  `corepack pnpm dev` with `PORT=3101` added to the same variables, and give the script
   `--base http://localhost:3101`.
 - Stop it when you are done, by the process you started.
 

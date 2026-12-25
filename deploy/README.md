@@ -362,11 +362,12 @@ to fix on the Team page (Customers, where you charge people). With another provi
 access token by default, so add them to the ID token or userinfo (the `roles` client scope's "realm roles"
 mapper has a switch for each).
 
-## Studio as its own app (optional)
+## Studio
 
-Set `STUDIO_APP=1` in `.env` and restart the app. Studio then runs as a process of its own beside the instance, in the same
-container and at the same address, and uses only the public API. Leave it empty and the instance serves its own Studio
-pages. Nothing people have made moves either way. More: `docs/studio-as-an-app.md`.
+Studio is an app of its own that starts beside the instance, in the same container and at the same address, and uses only
+the public API. There is nothing to set. A host that can run only one process needs a second one for it: run `apps/studio`
+there with `LIVEPEER_URL` and `APP_URL` both set to the instance's address and an `APP_SECRET`, and give the instance its
+address as `STUDIO_URL`. More: `docs/studio-as-an-app.md`.
 
 ## Your first owner
 

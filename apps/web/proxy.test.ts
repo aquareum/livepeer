@@ -163,12 +163,12 @@ describe("the same pages on other instances", () => {
       expect(await open("/developers/playground")).toBe("ok");
       expect(await open("/developers/keys")).toBe("/developers");
       expect(await open("/settings/plan?x=1")).toBe("/studio/settings/plan?x=1");
-      expect(await open("/studio/settings")).toBe("/sign-in?next=%2Fstudio%2Fsettings");
+      expect(await open("/join/wsi_1")).toBe("/sign-in?next=%2Fjoin%2Fwsi_1");
     }
     const adam = await signIn(ADAM);
     expect(await open("/", adam)).toBe("/studio");
     for (const page of ["/console", "/console/account"]) expect(await open(page, adam)).toBe("404");
-    expect(await open("/studio/settings", adam)).toBe("ok");
+    expect(await open("/join/wsi_1", adam)).toBe("ok");
     // Whoever runs it has their account in both, and neither sends them to the other.
     const sam = await signIn(OPERATOR);
     for (const page of ["/studio/settings/plan", "/console/account/plan"]) expect(await open(page, sam)).toBe("ok");
@@ -186,11 +186,11 @@ describe("staying signed in", () => {
     expect(adam).toMatch(/^aq_session=aqb_[\w-]{43}$/);
     for (let visit = 0; visit < 6; visit += 1) {
       vi.setSystemTime(Date.now() + 20 * 86_400_000);
-      expect(await open("/studio/settings", adam), `visit ${visit}`).toBe("ok");
+      expect(await open("/join/wsi_1", adam), `visit ${visit}`).toBe("ok");
     }
     vi.setSystemTime(Date.now() + (IDLE_DAYS + 1) * 86_400_000);
-    const response = await proxy(new NextRequest("http://localhost/studio/settings/usage?range=30d", { headers: { cookie: adam! } }));
-    expect(new URL(response.headers.get("location")!).search).toBe("?next=%2Fstudio%2Fsettings%2Fusage%3Frange%3D30d&notice=signed_out");
+    const response = await proxy(new NextRequest("http://localhost/join/wsi_1?range=30d", { headers: { cookie: adam! } }));
+    expect(new URL(response.headers.get("location")!).search).toBe("?next=%2Fjoin%2Fwsi_1%3Frange%3D30d&notice=signed_out");
     // The cookie that opens nothing goes, so the next visit is a guest's and isn't told again.
     expect(response.cookies.get("aq_session")?.value).toBe("");
     // A page a guest may look around is simply shown.
@@ -200,17 +200,17 @@ describe("staying signed in", () => {
 
   it("ends the session on the server at sign-out, so a copy of the cookie opens nothing", async () => {
     const adam = await signIn(ADAM);
-    expect(await open("/studio/settings", adam)).toBe("ok");
+    expect(await open("/join/wsi_1", adam)).toBe("ok");
     await signOut(new NextRequest("http://localhost/auth/sign-out", { method: "POST", headers: { cookie: adam! } }));
-    expect(await open("/studio/settings", adam)).toBe("/sign-in?next=%2Fstudio%2Fsettings&notice=signed_out");
+    expect(await open("/join/wsi_1", adam)).toBe("/sign-in?next=%2Fjoin%2Fwsi_1&notice=signed_out");
     expect(await rowsOf("browser_sessions")).toEqual([]);
   });
 
   it("signs a person out of every browser at once", async () => {
     const [laptop, desktop, sam] = [await signIn(ADAM), await signIn(ADAM), await signIn(OPERATOR)];
     expect(await browserSessions().endAll("usr_demo_adam")).toBe(2);
-    expect(await open("/studio/settings", laptop)).toBe("/sign-in?next=%2Fstudio%2Fsettings&notice=signed_out");
-    expect(await open("/studio/settings", desktop)).toBe("/sign-in?next=%2Fstudio%2Fsettings&notice=signed_out");
+    expect(await open("/join/wsi_1", laptop)).toBe("/sign-in?next=%2Fjoin%2Fwsi_1&notice=signed_out");
+    expect(await open("/join/wsi_1", desktop)).toBe("/sign-in?next=%2Fjoin%2Fwsi_1&notice=signed_out");
     expect(await open("/console", sam)).toBe("ok");
   });
 

@@ -239,15 +239,15 @@ describe("connecting an agent by signing in", () => {
     const picture = (ref: string) => ({ kind: "image", app: "text-to-image", prompt: "A pier", operation_ref: ref });
 
     /** Signs in as the page does. Null when the app isn't one the owner trusts, which the page refuses. */
-    async function signedIn(person = { userId: "usr_ines", name: "Inés", email: "ines@example.test" }, browser?: { id: string }) {
-      const { id } = browser ?? (await startSession({ ...person, role: "user" }, { builderKey: null })).session;
-      const { body } = await registered([CALLBACK], "Anything it likes");
+    async function signedIn(person = { userId: "usr_ines", name: "Inés", email: "ines@example.test" }, browser?: { id: string; workspaceId?: string | null }, back = CALLBACK) {
+      const { id, workspaceId } = browser ?? (await startSession({ ...person, role: "user" }, { builderKey: null })).session;
+      const { body } = await registered([back], "Anything it likes");
       const { verifier, challenge } = pkce();
-      const params = readRequest(asking(body.client_id, challenge, { resource: API }), ORIGIN, SECRET, { api: true, mcp: true });
+      const params = readRequest(asking(body.client_id, challenge, { resource: API, redirect_uri: back }), ORIGIN, SECRET, { api: true, mcp: true });
       if (!("request" in params)) throw new Error("The request wasn't read.");
-      const code = await straightIn(params.request, { id, ...person }, ORIGIN);
+      const code = await straightIn(params.request, { id, workspaceId, ...person }, ORIGIN);
       if (code === null) return null;
-      const given = (await (await token(form("/api/oauth/token", { grant_type: "authorization_code", code, code_verifier: verifier, client_id: body.client_id, redirect_uri: CALLBACK }))).json()) as { access_token: string; refresh_token: string };
+      const given = (await (await token(form("/api/oauth/token", { grant_type: "authorization_code", code, code_verifier: verifier, client_id: body.client_id, redirect_uri: back }))).json()) as { access_token: string; refresh_token: string };
       return { access: given.access_token, refresh: given.refresh_token, clientId: body.client_id };
     }
 
@@ -280,8 +280,6 @@ describe("connecting an agent by signing in", () => {
 
     it("can be the instance's own Studio, which no owner has to add and none can remove", async () => {
       const own = `${ORIGIN}/studio/callback`;
-      expect(await appAt(own, ORIGIN)).toBeNull();
-      vi.stubEnv("STUDIO_URL", "http://127.0.0.1:3301");
       const studio = await appAt(own, ORIGIN);
       expect(studio).toMatchObject({ id: "app_studio", name: "Test" });
       expect(await trustedApps().list()).toEqual([]);
@@ -291,7 +289,6 @@ describe("connecting an agent by signing in", () => {
       const lan = "http://192.168.1.20:3000/studio/callback";
       expect(registerClient({ redirect_uris: [lan] }, SECRET, lan)).toMatchObject({ client: { redirectUris: [lan] } });
       expect(() => registerClient({ redirect_uris: [lan] }, SECRET, null)).toThrow();
-      vi.stubEnv("STUDIO_URL", "");
     });
 
     it("makes things as its person", async () => {
@@ -338,6 +335,24 @@ describe("connecting an agent by signing in", () => {
         await agentConnections().moveBrowser(before.session.id, after.session.id);
         await browserSessions().end(before.token);
         expect((await read("me", access)).status).toBe(200);
+      });
+
+      it("are in one account when the app is the instance's own Studio, whichever it was switched in", async () => {
+        const adam = { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" };
+        const { session, token: cookie } = await startSession({ ...adam, role: "user" }, { builderKey: null });
+        const { access } = (await signedIn(adam, session, `${ORIGIN}/studio/callback`))!;
+        const { accounts, current } = (await read("accounts", access)).body as unknown as { current: string; accounts: Array<{ id: string; kind: string }> };
+        const workspace = accounts.find(({ kind }) => kind === "workspace")!.id;
+        const inStudio = async () => ((await read("me", access)).body as { account: { id: string } }).account.id;
+        const here = async () => (await browserSessions().find(cookie))?.workspaceId;
+        const switchTo = (id: string) => apiPost(new NextRequest(`${API}/accounts/current`, { method: "POST", headers: headers(access), body: JSON.stringify({ account_id: id }) }), { params: Promise.resolve({ path: ["accounts", "current"] }) });
+        await switchTo(workspace);
+        expect([await inStudio(), await here()]).toEqual([workspace, workspace]);
+        await browserSessions().save({ ...session, workspaceId: null });
+        expect([await inStudio(), await here()]).toEqual([current, null]);
+        // Signing in to Studio starts in the account the instance is already in.
+        const again = (await signedIn(adam, { id: session.id, workspaceId: workspace }, `${ORIGIN}/studio/callback`))!;
+        expect(((await read("me", again.access)).body as { account: { id: string } }).account.id).toBe(workspace);
       });
 
       it("both last while the app is used, though nobody opens the instance", async () => {

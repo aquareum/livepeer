@@ -2,24 +2,21 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { SESSION_COOKIE } from "./auth/session";
+import { SESSION_COOKIE, STUDIO_COOKIE } from "./auth/session";
 import { env } from "./env";
 
 /**
- * Studio as an app of its own (`apps/studio`), running beside this instance at an address only this server reaches
- * (`STUDIO_URL`). The instance passes everything under /studio on to it, so people open Studio where it always was. With
- * no address set the instance serves its own pages there.
+ * Studio is an app of its own (`apps/studio`), running at an address only this server reaches (`STUDIO_URL`), which
+ * `start.mjs` sets for the one it starts. The instance passes everything under /studio on to it, so to people the two are one site.
  */
-export function studioAddress(): string | null {
+function studioAddress(): string | null {
   const url = env("STUDIO_URL");
   return url ? new URL(url).origin : null;
 }
 
-/** Where Studio's people come back to when they have signed in. Null while Studio isn't its own app. */
-export const studioCallback = (origin: string): string | null => (studioAddress() ? `${origin}/studio/callback` : null);
+/** Where Studio's people come back to when they have signed in. */
+export const studioCallback = (origin: string): string => `${origin}/studio/callback`;
 
-/** Studio's cookie, which holds someone's sign-in there. */
-export const STUDIO_COOKIE = "studio_session";
 /** The pages between being signed in and not. Someone on one of them isn't sent anywhere else. */
 const DOORS = new Set(["/studio/sign-in", "/studio/callback", "/studio/sign-out", "/studio/signed-out", "/studio/ended"]);
 /** The instance's own cookies, by how their names begin. Studio is another app, so it is never sent one. */
@@ -31,7 +28,10 @@ export const isStudioPath = (pathname: string): boolean => pathname === "/studio
  * Hands a request to Studio. Someone who is signed in here and not there is signed in there first, which asks them
  * nothing. `origin` is this instance's public address, which Studio goes by too.
  */
-export function passToStudio(request: NextRequest, address: string, origin: string, signedIn: boolean): NextResponse {
+export function passToStudio(request: NextRequest, origin: string, signedIn: boolean): NextResponse {
+  const address = studioAddress();
+  // Only a server started some other way than `start.mjs` has none.
+  if (!address) return new NextResponse("Studio isn't running. Start this instance with start.mjs, or set STUDIO_URL to where its Studio is.", { status: 503 });
   const { pathname, search } = request.nextUrl;
   const page = request.method === "GET" && request.headers.get("sec-fetch-dest") !== "empty" && !pathname.startsWith("/studio/_next/") && !DOORS.has(pathname);
   if (page && signedIn && !request.cookies.has(STUDIO_COOKIE)) {

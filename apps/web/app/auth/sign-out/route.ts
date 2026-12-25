@@ -1,10 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { returnPath } from "@/lib/auth/return-path";
-import { SESSION_COOKIE, SIGNED_OUT_COOKIE, SIGNED_OUT_COOKIE_OPTIONS } from "@/lib/auth/session";
+import { SESSION_COOKIE, STUDIO_COOKIE, SIGNED_OUT_COOKIE, SIGNED_OUT_COOKIE_OPTIONS } from "@/lib/auth/session";
 import { browserSessions } from "@/lib/browser-sessions";
 import { origin } from "@/lib/origin";
-import { STUDIO_COOKIE } from "@/lib/studio-app";
 
 /**
  * Signs out: the session ends on the server, so a copy of the cookie opens nothing. A form may name a path on this instance to go to next, such as back to sign in as someone else.

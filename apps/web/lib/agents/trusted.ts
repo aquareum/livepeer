@@ -13,11 +13,12 @@ import type { TrustedAppAccess } from "../public-api/operations";
 import { studioCallback } from "../studio-app";
 import { audienceOf } from "./audience";
 import { onThisComputer } from "./clients";
+import { STUDIO_APP_ID } from "./store";
 
 const { trustedApps: apps } = schema;
 
 /** The instance's own Studio. It has a row because connections refer to one, and is neither listed nor removed: it goes with the instance. */
-const STUDIO = { id: "app_studio", name: "Studio", redirectUri: "/studio/callback" };
+const STUDIO = { id: STUDIO_APP_ID, name: "Studio", redirectUri: "/studio/callback" };
 
 const MAX_NAME = 60;
 const MAX_ADDRESS = 500;

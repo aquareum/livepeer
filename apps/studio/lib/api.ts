@@ -82,9 +82,15 @@ function parsed(text: string, site: string): { error?: { message: string; code?:
   }
 }
 
+/** A development instance on sample data can be looked at as if it were run another way. Which one is the browser's choice, kept in a cookie the instance reads. */
+async function asPreviewed(init: RequestInit): Promise<RequestInit> {
+  const chosen = process.env.NODE_ENV === "development" ? (await cookies()).get("lp_preview")?.value : undefined;
+  return chosen ? { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Cookie: `lp_preview=${encodeURIComponent(chosen)}` } } : init;
+}
+
 async function asked<T>(path: string, init: RequestInit): Promise<T> {
   const at = await addresses();
-  const response = await reach(at, path, init);
+  const response = await reach(at, path, await asPreviewed(init));
   const answer = parsed(await response.text(), at.instance);
   if (response.ok && answer !== null) return answer as T;
   if (!answer?.error) throw new Error(`The instance answered ${response.status}.`);

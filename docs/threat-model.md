@@ -93,7 +93,7 @@ extra defence.
   to a sign-in it didn't begin (`state`), since anyone can send a person to the approval address.
 - The instance's own Studio, run beside it, is the one app nobody has to list, known by the instance's own address with `/studio/callback`. It is an app like another:
   the instance strips its own cookies and any key from what it passes on, and Studio is given no credential. It believes the address it is told, so
-  only the instance may be able to reach it: the image binds it to 127.0.0.1. With `STUDIO_URL` you are the one who keeps it private.
+  only the instance may be able to reach it: `start.mjs` binds it to 127.0.0.1. A Studio run elsewhere is told its addresses instead, and then ignores what a request says.
 - The instance doesn't fetch an address a stranger gives it in order to register an agent.
 - The test sign-in lets anyone in as the operator, so a production build offers it only to private addresses, and
   never on an instance that names a public domain, unless `ALLOW_TEST_SIGN_IN` says so.

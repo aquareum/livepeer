@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or, schema, sql, type Database } from "@livepeer/db";
 
 import { identitySeal } from "../data/identity";
-import type { AgentRecord, AgentStore } from "./store";
+import { STUDIO_APP_ID, type AgentRecord, type AgentStore } from "./store";
 
 const { agentConnections: agents, agentSpending: spending, browserSessions: browsers } = schema;
 
@@ -52,10 +52,14 @@ export function postgresAgentStore(db: Database, secret: string): AgentStore {
       await browserUsed(row?.browser, at);
     },
     async setWorkspace(id, workspaceId) {
-      return (await db.update(agents).set({ workspaceId }).where(eq(agents.id, id)).returning({ id: agents.id })).length > 0;
+      const [row] = await db.update(agents).set({ workspaceId }).where(eq(agents.id, id)).returning({ app: agents.trustedAppId, browser: agents.browserSessionId });
+      if (row?.browser && row.app === STUDIO_APP_ID) await db.update(browsers).set({ workspaceId }).where(eq(browsers.id, row.browser));
+      return row !== undefined;
     },
     async moveBrowser(from, to) {
       await db.update(agents).set({ browserSessionId: to }).where(eq(agents.browserSessionId, from));
+      const [browser] = await db.select({ workspaceId: browsers.workspaceId }).from(browsers).where(eq(browsers.id, to)).limit(1);
+      if (browser) await db.update(agents).set(browser).where(and(eq(agents.browserSessionId, to), eq(agents.trustedAppId, STUDIO_APP_ID)));
     },
     async listForUser(userId) {
       return (await db.select().from(agents).where(and(eq(agents.userId, userId), isNotNull(agents.refreshHash), isNull(agents.trustedAppId)))).map(record);

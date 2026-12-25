@@ -31,7 +31,6 @@ jobs:
         run: node --test ".github/scripts/*.test.mjs"
       - run: pnpm build
       - run: pnpm --filter @livepeer/example-app build
-      - run: pnpm --filter @livepeer/studio build
 
   install:
     name: One-command install (${{ matrix.preset }})
@@ -52,9 +51,6 @@ jobs:
         run: curl -fsS http://localhost:3000/api/health
       - name: Doctor passes
         run: ./livepeer doctor --json
-      - name: Studio runs as its own app beside the instance
+      - name: Studio runs beside the instance
         if: matrix.preset == 'full'
-        run: |
-          sed -i '/^STUDIO_APP=/d' .env && echo 'STUDIO_APP=1' >> .env
-          ./livepeer setup --preset full --mock-only --json
-          curl -fsS --retry 10 --retry-delay 2 --retry-all-errors http://localhost:3000/studio | grep -q '/studio/_next/'
+        run: curl -fsS http://localhost:3000/studio | grep -q '/studio/_next/'

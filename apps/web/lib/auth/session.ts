@@ -14,6 +14,8 @@ import type { AuthProvider, Identity, Session } from "./types";
 export { mockMode, sessionSecret };
 
 export const SESSION_COOKIE = "aq_session";
+/** Studio's own cookie, which holds someone's sign-in there. Signed out of here is signed out of Studio. */
+export const STUDIO_COOKIE = "studio_session";
 /**
  * Left in a browser that was signed out. The identity provider may still have a session of its own there, and would let
  * whoever sits down next straight back in, so the next sign-in asks it to ask again (`/auth/start`). It names nobody.
@@ -95,4 +97,5 @@ export async function clearSession(): Promise<void> {
   const value = jar.get(SESSION_COOKIE)?.value;
   if (value) await browserSessions().end(value);
   jar.delete(SESSION_COOKIE);
+  jar.delete(STUDIO_COOKIE);
 }

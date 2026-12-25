@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 3100",
+    "dev": "node start.mjs dev",
     "build": "next build",
-    "start": "next start --port 3100",
+    "start": "node start.mjs start",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run"
   },
