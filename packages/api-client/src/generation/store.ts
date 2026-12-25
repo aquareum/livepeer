@@ -43,10 +43,16 @@ export interface GenerationRecord {
 
 export type GenerationChange = Partial<Omit<GenerationRecord, "id" | "user_id" | "workspace_id" | "api_key_id" | "app" | "submission" | "profile" | "request" | "inputs" | "created_at">>;
 
+/** What became of adding one: it was, the account already has its limit open, or one with that id is there. */
+export type Placed = "placed" | "full" | "taken";
+
 /** Where generations are kept: Postgres in the instance, memory in tests. The rules are in the service over it. */
 export interface GenerationStore {
-  /** Adds one unless the account already has `limit` open. Two asked at once never pass the limit between them. */
-  insert(record: GenerationRecord, limit: number): Promise<boolean>;
+  /**
+   * Adds one unless its id is taken or the account already has `limit` open. Two asked at once never pass the
+   * limit between them, and of two with one id only the first is added.
+   */
+  insert(record: GenerationRecord, limit: number): Promise<Placed>;
   get(id: string): Promise<GenerationRecord | null>;
   /** An account's generations, newest first: a workspace's, or with none the person's own. */
   list(account: GenerationAccount, filter: { open?: boolean; limit: number }): Promise<GenerationRecord[]>;
@@ -66,7 +72,8 @@ export interface GenerationStore {
   forgetFailed(before: Date): Promise<number>;
   /** How long an app's recent jobs took once started, in milliseconds: the middle one. Null with none. */
   typicalMs(app: string): Promise<number | null>;
-  delete(id: string): Promise<void>;
+  /** Removes one the engine has no job for, so nothing was started. Answers false when it has one by now. */
+  discard(id: string): Promise<boolean>;
   /** Removes the one that became a library item, with the words it was asked for in, when the item is deleted. */
   deleteMade(mediaId: string): Promise<void>;
   /** Removes a person's own generations. A workspace's stay. */
@@ -91,9 +98,10 @@ export function memoryGenerations(): GenerationStore {
   const listed = (account: GenerationAccount): GenerationRecord[] => [...rows.values()].filter((row) => owns(account, row)).sort((a, b) => b.created_at.localeCompare(a.created_at));
   return {
     async insert(record, limit) {
-      if (listed({ userId: record.user_id, workspaceId: record.workspace_id }).filter(open).length >= limit) return false;
+      if (rows.has(record.id)) return "taken";
+      if (listed({ userId: record.user_id, workspaceId: record.workspace_id }).filter(open).length >= limit) return "full";
       rows.set(record.id, structuredClone(record));
-      return true;
+      return "placed";
     },
     async get(id) {
       const row = rows.get(id);
@@ -142,8 +150,8 @@ export function memoryGenerations(): GenerationStore {
         .map((row) => Date.parse(row.ended_at ?? "") - Date.parse(row.started_at ?? ""));
       return middle(took);
     },
-    async delete(id) {
-      rows.delete(id);
+    async discard(id) {
+      return rows.get(id)?.job_id === null && rows.delete(id);
     },
     async deleteMade(mediaId) {
       for (const row of rows.values()) if (row.media_id === mediaId) rows.delete(row.id);

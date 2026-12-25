@@ -202,11 +202,12 @@ const REFUSED: Record<string, number> = { too_large: 413, unsupported_type: 415,
  * caller with no library of their own, and 503 when the instance has nowhere to keep files. The refusal is told by its name, not its class: this file is also
  * read by the client generator, which imports only types.
  */
-const NOT_STARTED: Record<string, number> = { insufficient_credits: 402, account_paused: 403, not_yours: 403, too_many_in_progress: 429, busy: 503, already_started: 409 };
+const NOT_STARTED: Record<string, number> = { insufficient_credits: 402, account_paused: 403, not_yours: 403, too_many_in_progress: 429, busy: 503, already_started: 409, operation_ref_conflict: 409 };
 
 /**
  * A generation the API client refused, as an answer a client can act on by its code: an input it can't use,
- * a balance that doesn't cover it (402), too many already in flight (429), or a cancel that came too late (409).
+ * a balance that doesn't cover it (402), too many already in flight (429), a cancel that came too late or a
+ * reference used for something else (409).
  */
 function generationError(cause: unknown): unknown {
   if (!(cause instanceof Error) || (cause.name !== "InputRefused" && cause.name !== "GenerationRefused")) return cause;
@@ -227,6 +228,12 @@ const text = (description: string): Schema => ({ type: "string", description });
 const str = (input: Record<string, unknown>, key: string): string => String(input[key] ?? "");
 /** How a caller names one addition of money: what `isOperationRef` takes, as a pattern the schema can carry. */
 const OPERATION_REF = "^[\\x21-\\x7e]{1,200}$";
+/** The reference a caller sent, or none. A null is none: a client may send one for a field it leaves empty. */
+const operationRefIn = (input: Record<string, unknown>): string | undefined => {
+  const ref = input.operation_ref ?? undefined;
+  if (ref !== undefined && (typeof ref !== "string" || !new RegExp(OPERATION_REF).test(ref))) throw new ApiError(400, "operation_ref is 1 to 200 printable characters without spaces.");
+  return ref;
+};
 /** What every report says, whatever it is about. */
 const REPORT_WORDS: Schema = { reason: { enum: [...REPORT_REASONS] }, note: { type: "string", maxLength: 500, description: "Anything to add, in your own words" } };
 const reportWords = (input: Record<string, unknown>) => {
@@ -670,17 +677,18 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "create_generation",
-    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when four are already in flight; nothing is charged for a refusal. Send your own operation_ref to make a retry safe: the same one starts, and charges for, one generation. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
     method: "POST",
     path: "/generations",
     output: "Generation",
     input: object(
-      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: text("What to make"), aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: ["720p", "1080p", null] }, negative_prompt: text("What to leave out"), first_frame: text("Library id of the image a video starts from"), last_frame: text("Library id of the image a video ends on"), references: { type: "array", items: { type: "string" }, description: "Library ids of images to follow" }, source: text("Library id of the video or picture to change") },
+      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: text("What to make"), aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: ["720p", "1080p", null] }, negative_prompt: text("What to leave out"), first_frame: text("Library id of the image a video starts from"), last_frame: text("Library id of the image a video ends on"), references: { type: "array", items: { type: "string" }, description: "Library ids of images to follow" }, source: text("Library id of the video or picture to change"), operation_ref: { ...text("Your reference for this one generation, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference and the same input, and you get the generation it started. A different request under it is refused with operation_ref_conflict. To make something again, use a new one"), pattern: OPERATION_REF } },
       ["kind", "app", "prompt"],
     ),
     run: async ({ client }, input) => {
+      const operationRef = operationRefIn(input);
       try {
-        return (await client.createGeneration(generationRequestFrom(input.kind as "video" | "image" | "audio", str(input, "app"), input))).data;
+        return (await client.createGeneration(generationRequestFrom(input.kind as "video" | "image" | "audio", str(input, "app"), input), operationRef)).data;
       } catch (cause) {
         throw generationError(cause);
       }
@@ -1064,8 +1072,7 @@ export const OPERATIONS: Operation[] = [
     operator: true,
     needs: "adjust_account",
     run: async (context, input) => {
-      const operationRef = input.operation_ref ?? crypto.randomUUID();
-      if (typeof operationRef !== "string" || !new RegExp(OPERATION_REF).test(operationRef)) throw new ApiError(400, "operation_ref is 1 to 200 printable characters without spaces.");
+      const operationRef = operationRefIn(input) ?? crypto.randomUUID();
       return operator(context).provider.budgets.topUpAllocation(str(input, "id"), { amount: Number(input.amount_usd).toFixed(2), currency: "USD" }, operationRef);
     },
   },

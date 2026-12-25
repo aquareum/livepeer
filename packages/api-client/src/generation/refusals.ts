@@ -1,6 +1,6 @@
 /** Why a generation wasn't started, or couldn't be cancelled. `code` is stable; the message is for the person. */
 export class GenerationRefused extends Error {
-  readonly code: "insufficient_credits" | "account_paused" | "too_many_in_progress" | "busy" | "already_started" | "not_yours";
+  readonly code: "insufficient_credits" | "account_paused" | "too_many_in_progress" | "busy" | "already_started" | "not_yours" | "operation_ref_conflict";
 
   constructor(code: GenerationRefused["code"], message: string) {
     super(message);

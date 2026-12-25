@@ -295,7 +295,7 @@ They only call `/api/v1`, so each change starts in `apps/web/lib/public-api/oper
 
 | Operation | Change |
 | --- | --- |
-| `create_generation` | Input unchanged. Output is the new `Generation`. New refusals `insufficient_credits`, `too_many_in_progress`, `inputs_unreachable` |
+| `create_generation` | Input unchanged. Output is the new `Generation`. New refusals `insufficient_credits`, `too_many_in_progress`, `inputs_unreachable`. Takes an `operation_ref` since 25 December 2026 (section 16) |
 | `get_generation` | Output is the new `Generation` |
 | `cancel_generation` (new) | `POST /generations/{id}/cancel` |
 | `list_generations` (new) | `GET /generations`, with `open` to list only work in flight |
@@ -533,6 +533,24 @@ fault looks to be the runner's, and its operator has been written a report to se
 - **Left as it was.** A failed job carries the first 4,096 characters of the runner's error answer (`failure.body`).
   Phones show it, and the web sends it to the page without showing it. A runner that repeats the prompt in its
   error would show it to an operator, against G12. That was so before this slice and is for the owner to decide.
+
+**Safe retries (25 December 2026).**
+
+- `create_generation` takes an optional `operation_ref`, 1 to 200 printable characters, as adding money does. The
+  same account sending the same reference and request again gets the generation it started, as it is now. Nothing
+  new is started or charged, also when two arrive at once and when the first took the last of the balance.
+- **There is no new column.** The generation's id is already its primary key and the engine's `operation_ref`. With a
+  reference, the id is made from the account and the reference (`generation/reference.ts`) and not at random, so the
+  database and the engine each refuse a second one. Two accounts can use the same reference.
+- A different request under a used reference is 409 `operation_ref_conflict`. Fields left out and their defaults
+  are the same request.
+- A request that was refused started nothing, so its reference can be used again. One that started and then failed
+  keeps its reference: trying again is a new generation and needs a new one.
+- Deleting what was made removes the record, and the engine still knows the reference. Sent again it is refused with
+  the same code: the result isn't copied back, and its cost isn't looked at to be given back.
+- A record is now removed after a refusal only while the engine has no job for it (`GenerationStore.discard`), so a
+  slow refusal can't remove one that a second request got started.
+- The apps and the web studio send no reference yet. Their Generate starts another each time, as before.
 
 ## 17. The control center's models, before the engine has sessions
 

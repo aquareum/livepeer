@@ -24,6 +24,9 @@ their credits or budget. It never gets the admin's tools, whoever connected it, 
 account. It works at `/api/mcp` and nowhere else. Suspending a person holds their agents, and deleting an account
 ends them.
 
+An agent that loses an answer can ask again safely: `create_generation` takes an `operation_ref` of the agent's own, and
+the same one starts and charges for one generation (`docs/generation.md`, section 16).
+
 A file's address is sent to an agent whole (`https://…/api/media/…`), because the agent hands it to a person to open.
 
 ## How signing in works

@@ -65,7 +65,7 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
 
   it("keeps one as it was given", async () => {
     const entry = made("gen_1", { workspace_id: "wsp_north", state: "running", job_id: "job", started_at: at(1), checked_at: at(2), result_expires_at: at(50) });
-    expect(await store.insert(entry, 4)).toBe(true);
+    expect(await store.insert(entry, 4)).toBe("placed");
     expect(await store.get("gen_1")).toEqual(entry);
     expect(await store.get("gen_none")).toBeNull();
   });
@@ -83,11 +83,30 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
 
   it("never passes the limit, even when several are asked for at once", async () => {
     const taken = await Promise.all(Array.from({ length: 7 }, (_, index) => store.insert(made(`gen_${index}`), 4)));
-    expect(taken.filter(Boolean)).toHaveLength(4);
-    expect(await store.insert(made("gen_rae", { user_id: "usr_rae" }), 4)).toBe(true);
+    expect(taken.filter((placed) => placed === "placed")).toHaveLength(4);
+    expect(taken.filter((placed) => placed === "full")).toHaveLength(3);
+    expect(await store.insert(made("gen_rae", { user_id: "usr_rae" }), 4)).toBe("placed");
     const [first] = await store.list(mine, { open: true, limit: 1 });
     await store.change(first?.id ?? "", { state: "failed", failure_code: "cancelled", ended_at: at(1) });
-    expect(await store.insert(made("gen_after"), 4)).toBe(true);
+    expect(await store.insert(made("gen_after"), 4)).toBe("placed");
+  });
+
+  it("adds one id once, even when it is asked for several times at once", async () => {
+    const asked = await Promise.all(Array.from({ length: 5 }, () => store.insert(made("gen_same"), 4)));
+    expect(asked.filter((placed) => placed === "placed")).toHaveLength(1);
+    expect(asked.filter((placed) => placed === "taken")).toHaveLength(4);
+    // Said even with no room left, since nothing would be added.
+    expect(await store.insert(made("gen_same"), 1)).toBe("taken");
+  });
+
+  it("discards one the engine has no job for, and never one it has", async () => {
+    await store.insert(made("gen_none"), 4);
+    await store.insert(made("gen_job", { job_id: "job" }), 4);
+    expect(await store.discard("gen_none")).toBe(true);
+    expect(await store.get("gen_none")).toBeNull();
+    expect(await store.discard("gen_job")).toBe(false);
+    expect(await store.get("gen_job")).not.toBeNull();
+    expect(await store.discard("gen_none")).toBe(false);
   });
 
   it("leaves one that has ended alone", async () => {
@@ -165,8 +184,6 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     expect(await store.forget("usr_adam")).toBe(1);
     expect(await store.get("gen_1")).toBeNull();
     expect(await store.get("gen_team")).not.toBeNull();
-    await store.delete("gen_team");
-    expect(await store.get("gen_team")).toBeNull();
   });
 
   it("tells the operator what became of a job, and nothing of what was asked for or whose it is", async () => {

@@ -58,10 +58,12 @@ export function postgresGenerationStore(db: Database): GenerationStore {
       return db.transaction(async (tx) => {
         // One account's starts are taken one after the other, so two at once can't both be the last allowed.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`generations:${entry.workspace_id ?? entry.user_id}`}, 0))`);
+        const [same] = await tx.select({ id: rows.id }).from(rows).where(eq(rows.id, entry.id));
+        if (same) return "taken";
         const [held] = await tx.select({ total: count() }).from(rows).where(and(open, owned(entry.user_id, entry.workspace_id)));
-        if ((held?.total ?? 0) >= limit) return false;
+        if ((held?.total ?? 0) >= limit) return "full";
         await tx.insert(rows).values({ id: entry.id, userId: entry.user_id, workspaceId: entry.workspace_id, apiKeyId: entry.api_key_id, app: entry.app, submission: entry.submission, profile: entry.profile, request: entry.request, inputs: entry.inputs, state: entry.state, createdAt: new Date(entry.created_at), ...changed(entry) });
-        return true;
+        return "placed";
       });
     },
     async get(id) {
@@ -101,8 +103,8 @@ export function postgresGenerationStore(db: Database): GenerationStore {
       const recent = await db.select({ startedAt: rows.startedAt, endedAt: rows.endedAt }).from(rows).where(and(eq(rows.app, app), eq(rows.state, "succeeded"), isNotNull(rows.startedAt), isNotNull(rows.endedAt))).orderBy(desc(rows.createdAt)).limit(TYPICAL_OF);
       return middle(recent.map((row) => (row.endedAt?.getTime() ?? 0) - (row.startedAt?.getTime() ?? 0)));
     },
-    async delete(id) {
-      await db.delete(rows).where(eq(rows.id, id));
+    async discard(id) {
+      return (await db.delete(rows).where(and(eq(rows.id, id), isNull(rows.jobId))).returning({ id: rows.id })).length > 0;
     },
     async deleteMade(mediaId) {
       await db.delete(rows).where(eq(rows.mediaId, mediaId));

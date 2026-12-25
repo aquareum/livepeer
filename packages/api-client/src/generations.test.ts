@@ -223,3 +223,22 @@ describe("an instance on the network", () => {
     expect((await mockOnly().analyseVideo({ source: "https://example.test/clip.mp4", question: "What happens?" })).data.summary).toBeTruthy();
   });
 });
+
+describe("the same reference, sent again", () => {
+  it("answers with the generation it started, also when several arrive at once", async () => {
+    const api = mockOnly();
+    const made = await Promise.all(Array.from({ length: 6 }, () => api.createGeneration(picture(), "shot-1")));
+    expect(new Set(made.map(({ data }) => data.id)).size).toBe(1);
+    expect((await api.createGeneration(picture(), "shot-1")).data.id).toBe(made[0]?.data.id);
+    expect((await api.listGenerations()).data).toHaveLength(1);
+    expect((await api.createGeneration(picture())).data.id).not.toBe(made[0]?.data.id);
+  });
+
+  it("is refused for a different request, and is each account's own", async () => {
+    const provider = createMockProvider();
+    const api = mockOnly({ provider });
+    const mine = (await api.createGeneration(picture(), "shot-1")).data;
+    await expect(api.createGeneration(picture("A harbour"), "shot-1")).rejects.toEqual(refused("operation_ref_conflict"));
+    expect((await mockOnly({ provider, workspaceId: "wsp_northlight" }).createGeneration(picture("A harbour"), "shot-1")).data.id).not.toBe(mine.id);
+  });
+});
