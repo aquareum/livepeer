@@ -304,6 +304,11 @@ served 26 orchestrators and 222 app names, 175 of them `storyboard/fal-*` and 17
 keeps its tag, so the `discovery` service has to be redeployed by hand to take it. No job was run on the
 new orchestrators, and none of their app names is on the capability list.
 
+**One more operator, and a larger ticket (25 December 2026).** `discovery.toml` adds
+`https://ai3.eliteencoder.net:8936`, which serves `text-to-image`, and `signer.toml` sets `MaxTicketEV`. Both files
+are built into images whose tags don't change with them (`discovery` and `paid`), so each service has to be
+redeployed by hand, after the image build on `main` finishes, to take its file.
+
 **Slice 4, the engine on Railway (29 November 2026).**
 
 - `LIVEPEER_NETWORK=1` added `engine`, `discovery`, `paid` and two volumes. The app stays on sample data

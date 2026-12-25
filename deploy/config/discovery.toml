@@ -12,6 +12,7 @@ MetricsListen = "127.0.0.1:8940"
 Nodes = [
   "https://hky.eliteencoder.net:8936",
   "https://ai1.eliteencoder.net:8936",
+  "https://ai3.eliteencoder.net:8936",
   "https://orch-us-central.xodeapp.xyz:18935",
   "https://us-central-metrics.speedybird.xyz:28935",
   "https://orch-eu-central.open-pool.com:443",

@@ -6,6 +6,7 @@ import { createFollower, ended, refusedOutright } from "./follow";
 import type { AppProfile } from "./profiles";
 import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./refusals";
 import { mustBeSameRequest, referencedId } from "./reference";
+import { offeringFor } from "./sizes";
 import type { GenerationAccount, GenerationRecord, GenerationStore, Placed } from "./store";
 
 /** How many generations are listed. */
@@ -27,6 +28,7 @@ export interface LiveGenerationsOptions {
   media: Pick<MediaStore, "keepMade">;
   /** How an app's runners are spoken to. Null when this instance doesn't know. */
   profileFor: (app: string) => Promise<AppProfile | null>;
+  /** What the network offers, under its own names. */
   offerings: () => Promise<Offering[]>;
   pricing: MarkupRule;
   artworkFor: (prompt: string) => MediaItem["artwork"];
@@ -82,14 +84,15 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   const now = options.now ?? Date.now;
   const stamp = (at = now()): string => new Date(at).toISOString();
   let read: Promise<Offering[]> | null = null;
-  const offering = async (app: string): Promise<Offering | undefined> => (await (read ??= options.offerings())).find((entry) => entry.app === app);
+  /** The network's offering a request goes to, which for a model sold by size is the cheapest that covers it. */
+  const offering = async ({ app, resolution, duration_seconds: seconds }: Pick<GenerationRequest, "app" | "resolution" | "duration_seconds">): Promise<Offering | undefined> => offeringFor(app, { resolution, seconds }, await (read ??= options.offerings()));
 
   /** What leaves the balance: the engine debits the wholesale price, so that is what is quoted (G5). */
   const credits = (usd: number): number => Math.max(0, Math.ceil(usd * pricing.creditsPerUsd - 1e-9));
   /** What a job took, to the nearest credit. A fee is turned into dollars as it is paid, so a fixed $0.02 ends as $0.02002. */
   const took = (usd: number): number => (usd > 0 ? Math.max(1, Math.round(usd * pricing.creditsPerUsd)) : 0);
-  const price = async (app: string): Promise<{ credits: number; approximate: boolean } | null> => {
-    const rate = (await offering(app))?.rate_high;
+  const price = async (app: string, from: Offering | undefined): Promise<{ credits: number; approximate: boolean } | null> => {
+    const rate = from?.rate_high;
     const usd = Number(rate?.price_usd ?? Number.NaN);
     if (!rate || !Number.isFinite(usd)) return null;
     if (rate.unit === "fixed") return { credits: credits(usd), approximate: false };
@@ -99,6 +102,9 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     const seconds = typical === null ? (profile?.profile.timeoutSeconds ?? 0) : typical / 1000;
     return { credits: credits(usd * seconds), approximate: true };
   };
+  /** Why nothing on the network takes a request: nobody offers the model, or not at that length and resolution. */
+  const unoffered = async (request: GenerationRequest): Promise<NotAvailable> =>
+    (await offering({ app: request.app, resolution: null, duration_seconds: null })) ? new NotAvailable(request.app, "Nobody offers this at that length and resolution right now. Try a shorter one, or a lower resolution. Nothing was started.") : new NotAvailable(request.app);
   /** The person's balance in credits and whether it can be spent. Null when they have no allocation. */
   const balance = async (): Promise<{ credits: number; active: boolean } | null> => {
     const allowance = await readAllowance(engine);
@@ -129,7 +135,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   };
 
   const view = async (record: GenerationRecord, withCost: boolean): Promise<Generation> => {
-    const [quoted, typical] = await Promise.all([price(record.app).catch(() => null), ended(record) ? null : store.typicalMs(record.app).catch(() => null)]);
+    const [quoted, typical] = await Promise.all([offering({ ...record.request, app: record.submission.app }).then((from) => price(record.app, from)).catch(() => null), ended(record) ? null : store.typicalMs(record.app).catch(() => null)]);
     const returned = record.given_back_at !== null;
     let charged = returned ? { credits: 0, final: true } : { credits: record.state === "failed" && !record.paid ? 0 : (quoted?.credits ?? 0), final: record.state === "failed" && !record.paid };
     if (withCost && !returned && ended(record) && record.paid && record.job_id && record.user_id === account.userId) {
@@ -182,8 +188,9 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     },
 
     async create(request, inputs, operationRef) {
-      const [profile, quoted] = await Promise.all([options.profileFor(request.app), price(request.app)]);
-      if (!(await offering(request.app))) throw new NotAvailable(request.app);
+      const [profile, from] = await Promise.all([options.profileFor(request.app), offering(request)]);
+      if (!from) throw await unoffered(request);
+      const quoted = await price(request.app, from);
       if (!profile || profile.profile.kind !== request.kind || inputs.length > 0) throw new NotAvailable(request.app, "That can’t be made here yet.");
       if (!quoted) throw new NotAvailable(request.app, "Nobody is saying what this costs right now, so nothing was started.");
       const held = await balance();
@@ -191,7 +198,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       if (!held || held.credits < quoted.credits) throw new GenerationRefused("insufficient_credits", `This costs ${amountWords(quoted.credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
 
       const id = operationRef === undefined ? `gen_${token()}` : await referencedId(account, operationRef);
-      const submission: AsyncJobBody = { app: request.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
+      const submission: AsyncJobBody = { app: from.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
       const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null };
       const placed = await place(record);
       if (placed === "taken") {
@@ -258,7 +265,9 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     },
 
     async quote(request) {
-      const quoted = await price(request.app);
+      const from = await offering(request);
+      if (!from) throw await unoffered(request);
+      const quoted = await price(request.app, from);
       if (!quoted) throw new NotAvailable(request.app, "Nobody is saying what this costs right now.");
       const held = await balance().catch(() => null);
       return { ...quoted, affordable: held !== null && held.active && held.credits >= quoted.credits };

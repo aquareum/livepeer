@@ -1,6 +1,6 @@
 import { makes, modelGroup } from "@livepeer/api-client/makes";
 import type { AgentModel, AppModel, Offering } from "@livepeer/api-client/types";
-import { SESSION_APPS, capabilityOf, isSessionApp } from "@livepeer/config/session-apps";
+import { SESSION_APPS, capabilityOf, isSessionApp, listedApp } from "@livepeer/config/session-apps";
 
 /**
  * How discovered apps read in menus. Discovery gives only an app name, so names and descriptions are
@@ -106,7 +106,8 @@ const MODEL_ROLES: Record<string, { name: string; description: string }> = {
 };
 
 /** The readable name of any discovered app: a language model by its name, a capability by what it does. */
-export function appName(app: string, model?: AppModel): string {
+export function appName(listed: string, model?: AppModel): string {
+  const app = listedApp(listed);
   // A session endpoint serves a capability several of them serve, so it goes by its model's name.
   if (isSessionApp(app)) return SESSION_APPS[app].name;
   if (LANGUAGE_MODEL.test(app)) return model ? modelLabel(model.model) : modelName(lastSegment(app));
@@ -118,7 +119,8 @@ export function appName(app: string, model?: AppModel): string {
  * How an app reads where it did a piece of work, as in the agent's steps: what it is, and the
  * model that did it when known ("Text to image · FLUX.2 klein 4B"). A language model is named once.
  */
-export function workLabel(app: string, model?: AppModel): string {
+export function workLabel(listed: string, model?: AppModel): string {
+  const app = listedApp(listed);
   const name = appName(app, model);
   if (isSessionApp(app)) return `${KNOWN[capabilityOf(app)]?.name ?? "Model"} · ${name}`;
   if (!model || LANGUAGE_MODEL.test(app)) return name;

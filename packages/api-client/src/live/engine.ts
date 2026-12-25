@@ -1,3 +1,4 @@
+import { listedOnce } from "../generation/sizes";
 import type { Allowance, Offering } from "../types";
 
 export interface EngineConfig {
@@ -140,9 +141,14 @@ export async function chatLive(config: EngineConfig, request: ChatRequest): Prom
   return completion.choices?.[0]?.message?.content ?? "";
 }
 
-/** GET /v1/offerings — public, no credential needed. */
-export function listOfferingsLive(config: EngineConfig): Promise<Offering[]> {
+/** GET /v1/offerings — public, no credential needed. Exactly as the network names them, for sending a job. */
+export function networkOfferingsLive(config: EngineConfig): Promise<Offering[]> {
   return get<Offering[]>(config, "/v1/offerings");
+}
+
+/** The offerings as this instance shows them: a hosted model the network lists by size is listed once. */
+export async function listOfferingsLive(config: EngineConfig): Promise<Offering[]> {
+  return listedOnce(await networkOfferingsLive(config));
 }
 
 /** The engine's own name for a refusal, from an error's body. */

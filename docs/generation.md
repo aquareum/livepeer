@@ -694,6 +694,22 @@ What a generation that failed is called is not known, so any other state is read
   both chat and the studio, so the studio no longer keeps its own order. Its picker lists session models in
   the order of `SESSION_APPS`, the same order the agent uses: Luma Ray 3.2, Wan 2.2, Grok Imagine, Grok
   Imagine Lite. A new video draft starts on Ray.
+- **Sold by size (25 December 2026).** The control center stopped listing the plain names, so every model in
+  `SESSION_APPS` disappeared from the studio. It lists FLUX schnell and Grok Imagine Lite once for each size
+  it sells (`storyboard/fal-flux-schnell--8mp`, `…-grok-imagine-lite-t2v--720p5s`), each at a fixed price
+  that is the most a request in it may cost. A dearer request gets 413 after the session is paid for.
+  `generation/sizes.ts` reads the sizes from the live offerings and lists each model once under its own name.
+  It quotes, and sends the job to, the cheapest size whose length and resolution cover the request. A
+  request no size covers, or whose size costs more than one payment can carry (about $0.46), is refused
+  before anything starts, so 1080p is refused for now. Luma Ray 3.2, Wan 2.2 5B and the full Grok Imagine
+  text-to-video models are not listed under any name. They stay in `SESSION_APPS` and show again if they return.
+- **Heartbeats (25 December 2026).** The runners now publish an OpenAPI document (`openapi_url` on `/v1/runners`)
+  that says a session's hold has to be renewed at `POST {app_url}/heartbeat` until its result is collected.
+  `askSession` now sends one on every ask. That may be why sessions ended after 70 seconds. It has not been
+  run in a paid session, so the models left out for being slow stay out.
+- **Next: names from the catalogue.** The `livepeer/agent-apps` release that document comes from is reported to
+  carry names, inputs and sizes for every hosted model. Reading it could replace `SESSION_APPS` and
+  `SESSION_MODELS`. Ask John first whether it is meant to be relied on.
 - **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
   agent does not ask before a video, since it spends nothing.
 

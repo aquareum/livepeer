@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+
+import type { Offering } from "../types";
+import { listedOnce, needsOf, offeringFor } from "./sizes";
+
+const GROK = "storyboard/fal-grok-imagine-lite-t2v";
+const FLUX = "storyboard/fal-flux-schnell";
+
+const sold = (app: string, usd: string, runners = 15): Offering => {
+  const rate = { amount: "1", currency: "wei", unit: "fixed", price_usd: usd, source: "orchestrator", observed_at: "", observed_by: "" } as Offering["rate_low"];
+  return { app, modes: ["persistent"], rate_low: rate, rate_high: rate, rate_status: "available", stale: false, runner_count: runners, ready_count: runners, observed_at: "" };
+};
+
+/** Some of what the network listed on 25 December 2026, dearest first, as nothing promises an order. */
+const NETWORK = [
+  sold(`${GROK}--1080p5s`, "0.70"),
+  sold(`${GROK}--720p15s`, "0.45"),
+  sold(`${GROK}--720p11s`, "0.33"),
+  sold(`${GROK}--720p5s`, "0.15"),
+  sold(`${GROK}--480p5s`, "0.10"),
+  sold(`${FLUX}--15mp`, "0.045"),
+  sold(`${FLUX}--8mp`, "0.024", 14),
+  sold("storyboard/fal-kling-45-t2v--480p3s", "0.20"),
+  sold("text-to-image", "0.02"),
+];
+
+describe("offeringFor", () => {
+  it.each([
+    ["720p", 5, "720p5s"],
+    ["480p", 5, "480p5s"],
+    ["480p", 6, "720p11s"],
+    ["720p", 6, "720p11s"],
+    ["720p", 15, "720p15s"],
+  ])("gives a %s video of %i seconds %s", (resolution, seconds, size) => {
+    expect(offeringFor(GROK, { resolution, seconds }, NETWORK)?.app).toBe(`${GROK}--${size}`);
+  });
+
+  it("gives a picture the cheapest size", () => {
+    expect(offeringFor(FLUX, { resolution: null, seconds: null }, NETWORK)?.app).toBe(`${FLUX}--8mp`);
+  });
+
+  it("has nothing for a request no size covers, or that costs more than one payment can carry", () => {
+    expect(offeringFor(GROK, { resolution: "720p", seconds: 16 }, NETWORK)).toBeUndefined();
+    expect(offeringFor(GROK, { resolution: "1080p", seconds: 5 }, NETWORK)).toBeUndefined();
+  });
+
+  it("never picks a size it can't read or that has no price", () => {
+    const unpriced = { ...sold(`${GROK}--480p4s`, "0.01"), rate_high: null };
+    expect(offeringFor(GROK, { resolution: null, seconds: 3 }, [sold(`${GROK}--c10`, "0.01"), unpriced, ...NETWORK])?.app).toBe(`${GROK}--480p5s`);
+  });
+
+  it("uses the plain name where the network has it", () => {
+    expect(offeringFor(FLUX, { resolution: null, seconds: null }, [...NETWORK, sold(FLUX, "0.0008")])?.app).toBe(FLUX);
+    expect(offeringFor("text-to-image", { resolution: null, seconds: null }, NETWORK)?.app).toBe("text-to-image");
+  });
+});
+
+describe("listedOnce", () => {
+  it("lists a model this instance asks for once, from its cheapest price to its dearest", () => {
+    const listed = listedOnce(NETWORK);
+    expect(listed.map((offering) => offering.app)).toEqual([GROK, FLUX, "storyboard/fal-kling-45-t2v--480p3s", "text-to-image"]);
+    expect(listed[0]).toMatchObject({ rate_low: { price_usd: "0.10" }, rate_high: { price_usd: "0.45" } });
+    expect(listed[1]).toMatchObject({ runner_count: 15, ready_count: 15 });
+  });
+
+  it("leaves out a model that has no size it can use", () => {
+    expect(listedOnce([sold(`${GROK}--1080p5s`, "0.70")])).toEqual([]);
+  });
+});
+
+describe("needsOf", () => {
+  it("reads a length and resolution from a request body", () => {
+    expect(needsOf({ duration: "5s", resolution: "720p" })).toEqual({ resolution: "720p", seconds: 5 });
+    expect(needsOf({ duration: 8 })).toEqual({ resolution: null, seconds: 8 });
+    expect(needsOf({ prompt: "x" })).toEqual({ resolution: null, seconds: null });
+  });
+});

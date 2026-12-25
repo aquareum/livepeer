@@ -1,3 +1,5 @@
+import { listedApp } from "@livepeer/config/session-apps";
+
 import { isMockOnly } from "../data-sources";
 import { listOfferingsLive } from "../live/engine";
 import { ApiKeyRefused, type ApiKeys, type PersonApiKey, type SharedApiKey } from "../api-keys";
@@ -626,7 +628,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     },
     async getModelRecord(app) {
       const list = await jobs(RECENT_JOBS);
-      const ended = list.data.filter((job) => job.app === app && job.completed_at !== null && !wasCancelled(job));
+      const ended = list.data.filter((job) => listedApp(job.app) === app && job.completed_at !== null && !wasCancelled(job));
       const succeeded = ended.filter((job) => job.state === "succeeded");
       const record: ModelRecord = {
         looked_through: list.data.length,
