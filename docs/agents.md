@@ -14,6 +14,10 @@ what is connected, when each was last used, and disconnects it.
 | `/studio/connect` in Studio's sidebar, and a line under the prompt box on Home | app and MCP server on, whoever pays. A guest sees the steps |
 | `/console/connect` under Build | MCP server on. Open without a role where the admin is everyone's |
 
+The first thing on the page is one line to paste into an agent, "Set up Acme for me: https://acme.example/skill.md". The
+agent reads the skill there and does the steps itself, or walks the person through them. The steps for each agent are
+still below it.
+
 With no Studio, it goes to `/console/connect` where the admin is everyone's. With the MCP server off, neither
 page nor anything below is served.
 
@@ -28,6 +32,26 @@ An agent that loses an answer can ask again safely: `create_generation` takes an
 the same one starts and charges for one generation (`docs/generation.md`, section 16).
 
 A file's address is sent to an agent whole (`https://…/api/media/…`), because the agent hands it to a person to open.
+
+## What an agent is told
+
+Each instance serves a skill at `/skill.md`, written from its own name and address by
+`packages/user-app/src/connect/skill.ts`. Anyone can read it signed out, because an agent needs it before it connects,
+so it holds nothing private. It is there only while the MCP server is on.
+
+It covers connecting, settling the idea, choosing a capability from `list_studio_mediums`, first and last frames and
+references, writing a prompt, quoting, waiting for a yes, creating once with an `operation_ref`, following it, handing
+over the link, and what to do on each refusal. It names no capability, price or limit, since those change: it says
+which tool to ask. A new refusal code needs a row in it, and `apps/web/lib/public-api/skill.test.ts` fails to compile
+until the code is listed.
+
+Many agents never read a skill, so the MCP server's `instructions` say the part that protects someone's money by
+themselves: quote, show the price, wait for a yes, create once. They stay under 2,000 characters.
+
+Both ask an agent to wait. Neither can make it: what limits an agent that doesn't is the person's balance.
+
+A tool that refuses answers with `isError`, the reason with its code at the end, and the same two in
+`structuredContent.error`. The codes are the REST API's.
 
 ## How signing in works
 

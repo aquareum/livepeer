@@ -143,6 +143,8 @@ allowance. A key manages nothing about the account: the operations that need a s
 An agent someone signed in to (`docs/agents.md`) is that person at `/api/mcp`, with what a personal key may do and no
 operator tools. Connections are live on every instance, in `agent_connections`, and are never mocked.
 
+`/skill.md` calls no API client function: it is written from the instance's config.
+
 ## Native apps
 
 The iOS and Android apps have no data-source map and no mock layer of their own. They call the instance's

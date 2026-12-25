@@ -113,6 +113,26 @@ describe("connecting an agent by signing in", () => {
     expect((await create("A harbour")).isError).toBe(true);
   });
 
+  it("tells an agent why a tool refused, in words and with a code to act on", async () => {
+    const { tokens } = await connected();
+    const refused = async (args: object) => ((await (await call(tokens.access_token, "tools/call", { name: "create_generation", arguments: args })).json()) as { result: { isError?: boolean; content: Array<{ text: string }>; structuredContent: { error: { code: string; message: string } } } }).result;
+    const image = { kind: "image", app: "text-to-image", prompt: "A pier", operation_ref: "code-1" };
+    await refused(image);
+    for (const [args, code] of [[{ ...image, prompt: "A quay" }, "operation_ref_conflict"], [{ kind: "image", app: "text-to-image" }, "missing_input"]] as const) {
+      const { isError, content, structuredContent } = await refused(args);
+      expect(isError).toBe(true);
+      expect(structuredContent.error.code).toBe(code);
+      expect(content[0]!.text).toBe(`${structuredContent.error.message} (code: ${code})`);
+    }
+  });
+
+  it("tells an agent how to work here as soon as it connects, with nothing else to read", async () => {
+    const { tokens } = await connected();
+    const { instructions } = ((await (await call(tokens.access_token, "initialize")).json()) as { result: { instructions: string } }).result;
+    expect(instructions).toContain(`${ORIGIN}/skill.md`);
+    expect(instructions).toContain("quote_generation");
+  });
+
   it("takes a code once, and only from the agent it was made for", async () => {
     const { fields } = await connected();
     expect((await token(form("/api/oauth/token", fields))).status).toBe(400);

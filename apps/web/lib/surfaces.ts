@@ -1,6 +1,8 @@
 import { adminOpenToAll, type InstanceConfig } from "@livepeer/config";
 import { INVITE_PATH } from "@livepeer/api-client/person-invitations";
 
+import { SKILL_PATH } from "@livepeer/user-app/connect-skill";
+
 import { developerPathServed, developerTabs } from "./developers";
 import { JOIN_PATH, SETUP_PATH } from "./operators/links";
 
@@ -21,9 +23,9 @@ export function isAuthPath(pathname: string): boolean {
   return pathname === "/sign-in" || pathname === "/auth" || pathname.startsWith("/auth/");
 }
 
-/** Where an agent finds out how to sign someone in, and does. `docs/agents.md` has the order it asks in. */
-export function isAgentSignInPath(pathname: string): boolean {
-  return pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/connect/approve";
+/** What an agent reads before it connects, and where it finds out how to sign someone in, and does. `docs/agents.md` has the order. */
+export function isAgentPath(pathname: string): boolean {
+  return pathname === SKILL_PATH || pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/connect/approve";
 }
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -50,7 +52,7 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   if (under(pathname, "/console")) return surfaces.console;
   // The native apps are clients of the API. With the API off they still reach it, as device sessions only.
   if (pathname.startsWith("/api/v1")) return surfaces.api || phones;
-  if (pathname.startsWith("/api/mcp") || isAgentSignInPath(pathname)) return surfaces.mcp;
+  if (pathname.startsWith("/api/mcp") || isAgentPath(pathname)) return surfaces.mcp;
   if (pathname.startsWith("/api/")) return true;
   if (pathname === "/auth/start" || pathname === "/auth/callback") return people || surfaces.console || phones;
   if (isAuthPath(pathname)) return people || surfaces.console;

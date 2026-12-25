@@ -9,6 +9,8 @@ const OPEN = [
   /^\/api\/health$/,
   // How an agent finds out where to sign someone in.
   /^\/\.well-known\/oauth-/,
+  // What an agent reads to connect: it has no session yet.
+  /^\/skill\.md$/,
   // An invitation to the team can be read signed out; joining asks for a sign-in.
   /^\/join\/operator\/[^/]+$/,
   // So can a link for new people: using it is signing in.

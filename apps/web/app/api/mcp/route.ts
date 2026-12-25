@@ -1,4 +1,5 @@
 import { modeOf } from "@livepeer/config";
+import { agentInstructions } from "@livepeer/user-app/connect-skill";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { charactersEnabled } from "@/lib/content";
@@ -6,6 +7,7 @@ import { instance } from "@/lib/instance";
 import { authenticate, requestContext, type Caller } from "@/lib/public-api/auth";
 import { inDollars, ownerPays } from "@/lib/public-api/dollars";
 import { NO_PLANS, runOperation } from "@/lib/public-api/dispatch";
+import { failureOf, missingFrom } from "@/lib/public-api/failure";
 import { publicOrigin } from "@/lib/public-api/instance";
 import { withOpenableMedia } from "@/lib/agents/media";
 import { ApiError, OPERATIONS } from "@/lib/public-api/operations";
@@ -25,7 +27,13 @@ interface RpcRequest {
 }
 
 const result = (id: RpcRequest["id"], value: unknown) => ({ jsonrpc: "2.0" as const, id: id ?? null, result: value });
-const failure = (id: RpcRequest["id"], code: number, message: string) => ({ jsonrpc: "2.0" as const, id: id ?? null, error: { code, message } });
+const failure = (id: RpcRequest["id"], code: number, message: string, reason?: string) => ({ jsonrpc: "2.0" as const, id: id ?? null, error: { code, message, ...(reason ? { data: { code: reason } } : {}) } });
+
+/** A tool that refused or failed. The code is in the words too, because many agents are shown only those. */
+const refusal = (id: RpcRequest["id"], cause: unknown) => {
+  const { message, code } = failureOf(cause);
+  return result(id, { isError: true, content: [{ type: "text", text: code ? `${message} (code: ${code})` : message }], structuredContent: { error: { message, code: code ?? null } } });
+};
 
 /**
  * The MCP server (streamable HTTP, stateless). Its tools are the same operations as the REST
@@ -38,7 +46,7 @@ export async function POST(request: NextRequest) {
   } catch (cause) {
     if (!(cause instanceof ApiError)) throw cause;
     // A key that is known and refused (its person is suspended, or it is used too fast) is told why.
-    if (cause.code === "account_suspended" || cause.code === "rate_limited") return NextResponse.json(failure(null, -32001, cause.message), { status: cause.status });
+    if (cause.code === "account_suspended" || cause.code === "rate_limited") return NextResponse.json(failure(null, -32001, cause.message, cause.code), { status: cause.status });
     caller = null;
   }
   // The console on a phone speaks the REST API only: its session is never an agent's.
@@ -66,7 +74,7 @@ export async function POST(request: NextRequest) {
           protocolVersion: typeof rpc.params?.protocolVersion === "string" ? rpc.params.protocolVersion : PROTOCOL,
           capabilities: { tools: {} },
           serverInfo: { name: (await instance()).name, version: "0.1.0" },
-          instructions: "Generate, edit and understand video on this instance. Start with list_capabilities; generation is asynchronous, so poll get_generation. When it is done, give the person its video or image link.",
+          instructions: agentInstructions({ origin: await publicOrigin(request), instanceName: (await instance()).name }),
         }),
       );
     case "ping":
@@ -85,13 +93,16 @@ export async function POST(request: NextRequest) {
       try {
         const context = await requestContext(request, caller);
         if (operation.plans && ownerPays(context.instance)) throw new ApiError(403, NO_PLANS, "selling_off");
-        const answer = await runOperation(operation, context, (rpc.params?.arguments as Record<string, unknown> | undefined) ?? {}, null);
+        const input = (rpc.params?.arguments as Record<string, unknown> | undefined) ?? {};
+        const missing = missingFrom(operation.input, input);
+        if (missing) throw missing;
+        const answer = await runOperation(operation, context, input, null);
         // A person hears this from their agent, so where the owner pays it is in dollars alone.
         const said = ownerPays(context.instance) ? inDollars(answer, context.instance.credits_per_usd ?? 100, { only: true }) : answer;
         const value = withOpenableMedia(said, await publicOrigin(request));
         return NextResponse.json(result(rpc.id, { content: [{ type: "text", text: JSON.stringify(value, null, 2) }], structuredContent: Array.isArray(value) ? { items: value } : value }));
       } catch (cause) {
-        return NextResponse.json(result(rpc.id, { isError: true, content: [{ type: "text", text: cause instanceof Error ? cause.message : "The tool failed." }] }));
+        return NextResponse.json(refusal(rpc.id, cause));
       }
     }
     default:

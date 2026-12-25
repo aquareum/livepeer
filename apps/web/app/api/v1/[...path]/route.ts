@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 
-import { EngineError, NotAvailable, NotOffered, UnsupportedByProvider } from "@livepeer/api-client";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { instance } from "@/lib/instance";
 import { authenticate, carriesDeviceToken, guest, requestContext, type Caller } from "@/lib/public-api/auth";
 import { runOperation } from "@/lib/public-api/dispatch";
+import { failureOf, missingFrom } from "@/lib/public-api/failure";
 import { ApiError, matchOperation } from "@/lib/public-api/operations";
 
 export const dynamic = "force-dynamic";
@@ -57,20 +57,15 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   const query = request.method === "GET" || request.method === "DELETE" || caller.via !== "operator_device" ? Object.fromEntries(request.nextUrl.searchParams) : {};
   const input = { ...query, ...body, ...match.params };
 
-  const schema = match.operation.input as { required?: string[] };
-  const missing = (schema.required ?? []).filter((key) => input[key] === undefined || input[key] === "");
-  if (missing.length > 0) return error(400, `Missing: ${missing.join(", ")}`);
+  const missing = missingFrom(match.operation.input, input);
+  if (missing) return error(missing.status, missing.message, missing.code);
 
   try {
     const value = await runOperation(match.operation, await requestContext(request, caller), input, request.headers.get("x-operator-proof"));
     return request.method === "GET" ? read(request, value) : NextResponse.json(value);
   } catch (cause) {
-    if (cause instanceof ApiError) return error(cause.status, cause.message, cause.code);
-    if (cause instanceof NotOffered) return error(403, cause.message, "not_offered");
-    if (cause instanceof NotAvailable) return error(503, cause.message, "not_available");
-    if (cause instanceof UnsupportedByProvider) return error(501, cause.message);
-    if (cause instanceof EngineError) return error(cause.status === 401 || cause.status === 403 ? 502 : cause.status, "The engine refused or failed this request.");
-    return error(500, cause instanceof Error ? cause.message : "The request failed.");
+    const { status, message, code } = failureOf(cause);
+    return error(status, message, code);
   }
 }
 
