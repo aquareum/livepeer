@@ -1,11 +1,11 @@
 import "server-only";
 
 import type { KeyNoticeAddress, KeyNoticeStore } from "@livepeer/api-client";
-import { and, eq, isNull, lte, or, schema, type Database } from "@livepeer/db";
+import { and, eq, isNotNull, isNull, lte, or, schema, type Database } from "@livepeer/db";
 
 import { seal, unseal } from "../auth/seal";
 
-const { apiKeyNotices: rows } = schema;
+const { apiKeyNotices: rows, generations } = schema;
 
 /**
  * Where shared keys' apps are told, a row a key, with the address and its signing secret sealed with
@@ -31,7 +31,10 @@ export function postgresKeyNoticeStore(db: Database, secret: string): KeyNoticeS
       await db.insert(rows).values({ keyId, ...values }).onConflictDoUpdate({ target: rows.keyId, set: values });
     },
     async remove(keyId) {
-      await db.delete(rows).where(eq(rows.keyId, keyId));
+      await db.transaction(async (tx) => {
+        const [gone] = await tx.delete(rows).where(eq(rows.keyId, keyId)).returning({ accountId: rows.accountId });
+        if (gone) await tx.update(generations).set({ noticeAt: null }).where(and(eq(generations.userId, gone.accountId), isNotNull(generations.noticeAt)));
+      });
     },
     async noted(keyId, at, problem) {
       await db.update(rows).set({ lastAt: new Date(at), problem }).where(eq(rows.keyId, keyId));

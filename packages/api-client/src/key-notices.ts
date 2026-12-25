@@ -50,6 +50,7 @@ export interface KeyNoticeStore {
   states(): Promise<Record<string, KeyNoticesState>>;
   /** Gives a key an address, in place of any it had. Nothing has been sent to it yet. */
   put(address: KeyNoticeAddress, host: string): Promise<void>;
+  /** Takes the address away, and drops what was still to be told, so one given later isn't sent old news. */
   remove(keyId: string): Promise<void>;
   noted(keyId: string, at: string, problem: string | null): Promise<void>;
   /** The address, for the one caller that may send it a test now. Null for anyone else, and with no address. */
@@ -102,7 +103,10 @@ export function createKeyNotices({ store, send, now = Date.now }: { store: KeyNo
     async test(keyId) {
       const at = now();
       const address = await store.claimTest(keyId, iso(at), iso(at - TEST_EVERY_MS));
-      if (!address) return { sent: false, problem: "one was sent a moment ago" };
+      if (!address) {
+        const kept = (await store.addresses()).some((one) => one.keyId === keyId);
+        return { sent: false, problem: kept ? "one was sent a moment ago" : "the key has no address" };
+      }
       const result = await send(address, `msg_${crypto.randomUUID()}`, { type: "test", timestamp: iso(at), data: null });
       await store.noted(keyId, iso(now()), result.sent ? null : result.problem);
       return result;

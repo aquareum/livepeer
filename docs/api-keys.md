@@ -348,6 +348,8 @@ fails or is cancelled, the instance sends the address a `POST`:
   same `webhook-id`, and then given up. The same notice can arrive twice, so a receiver ignores an id it has seen.
 - A notice can arrive before the answer to the request that started the work. A receiver that doesn't know the id yet
   answers with an error, and is told again.
+- Stopping a key's notices drops what was still to be told, so an address given later isn't sent old news. Changing
+  the address drops nothing: the new one is told.
 
 **How it runs.** Nobody reads these generations, so the server follows them itself every 5 seconds
 (`lib/key-notices/watcher.ts`), and tells of what has ended in the same round. On a host where a scheduler runs the

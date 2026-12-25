@@ -37,13 +37,13 @@ describe("an address for notices", () => {
 
   it("can be sent a test, not over and over, and says why one didn't arrive", async () => {
     const { notices, sent, wait } = noticesOver(async () => ({ sent: false, problem: "the server answered 500" }));
-    expect(await notices.test("key_1")).toMatchObject({ sent: false });
+    expect(await notices.test("key_1")).toEqual({ sent: false, problem: "the key has no address" });
     expect(sent).not.toHaveBeenCalled();
     await notices.set(KEY, "https://api.example.com/done");
     expect(await notices.test("key_1")).toEqual({ sent: false, problem: "the server answered 500" });
     expect(sent.mock.calls[0]?.[2]).toMatchObject({ type: "test", data: null });
     expect((await notices.states()).key_1).toMatchObject({ problem: "the server answered 500", last_at: "2026-12-25T12:00:00.000Z" });
-    await notices.test("key_1");
+    expect(await notices.test("key_1")).toEqual({ sent: false, problem: "one was sent a moment ago" });
     expect(sent).toHaveBeenCalledTimes(1);
     wait(11_000);
     await notices.test("key_1");

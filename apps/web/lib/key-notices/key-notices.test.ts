@@ -116,3 +116,22 @@ describe.each<[string, () => Promise<{ store: KeyNoticeStore; kept: () => Promis
     expect([await store.addresses(), await store.states(), await store.claimTest("key_1", late, early)]).toEqual([[], {}, null]);
   });
 });
+
+describe("stopping a key's notices", () => {
+  it("drops what its app was still to be told, and nobody else's", async () => {
+    const { db, close } = await testDatabase();
+    const store = postgresKeyNoticeStore(db, "a-secret");
+    const at = new Date("2026-12-25T12:00:00.000Z");
+    const row = (id: string, userId: string) => ({ id, userId, app: "livepeer/text-to-image", submission: {}, profile: "text-to-image", request: {}, inputs: [], state: "succeeded" as const, createdAt: at, endedAt: at, noticeAt: at });
+    await db.insert(schema.generations).values([row("gen_1", "shared-key-1"), row("gen_2", "shared-key-2")]);
+    const waiting = async () => (await db.select().from(schema.generations)).filter(({ noticeAt }) => noticeAt).map(({ id }) => id).sort();
+    const address = { keyId: "key_1", accountId: "shared-key-1", url: "https://api.example.com/", secret };
+    await store.put(address, "api.example.com");
+    // Another address is told what the first wasn't.
+    await store.put({ ...address, url: "https://new.example.com/" }, "new.example.com");
+    expect(await waiting()).toEqual(["gen_1", "gen_2"]);
+    await store.remove("key_1");
+    expect(await waiting()).toEqual(["gen_2"]);
+    await close();
+  });
+});
