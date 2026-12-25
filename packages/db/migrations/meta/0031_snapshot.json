@@ -1,5 +1,5 @@
 {
-  "id": "00410dba-63dd-43e3-9db7-25ad4bb44a81",
+  "id": "9bfea7b4-c53c-4c47-9c22-44b93d4a4b5c",
   "prevId": "8c496bbc-d9b6-40bd-9027-9f9170f47da7",
   "version": "7",
   "dialect": "postgresql",
@@ -111,9 +111,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "person": {
-          "name": "person",
-          "type": "jsonb",
+        "identity_sealed": {
+          "name": "identity_sealed",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         }

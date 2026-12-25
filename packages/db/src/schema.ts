@@ -107,8 +107,8 @@ export const agentConnections = pgTable(
     audience: text("audience").$type<"mcp" | "api">().notNull().default("mcp"),
     /** The app an owner trusts that this was approved as. No longer trusting it ends the connection. */
     trustedAppId: text("trusted_app_id").references(() => trustedApps.id, { onDelete: "cascade" }),
-    /** Who signed in, for a trusted app to read. Null for any other. */
-    person: jsonb("person").$type<{ name: string; email: string | null }>(),
+    /** The person's name and email as they were when they signed in, for a trusted app to read. Null for any other. */
+    identitySealed: text("identity_sealed"),
   },
   (table) => [
     uniqueIndex("agent_connections_code_hash").on(table.codeHash),

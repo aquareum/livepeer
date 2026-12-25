@@ -19,7 +19,7 @@ import { POST as token } from "../../app/api/oauth/token/route";
 import { GET as serverMetadata } from "../../app/.well-known/oauth-authorization-server/[[...path]]/route";
 import { GET as resourceMetadata } from "../../app/.well-known/oauth-protected-resource/[[...path]]/route";
 import { startSession } from "../auth/session";
-import { emptyDatabase, useTestDatabase } from "../data/testing";
+import { emptyDatabase, everythingKept, useTestDatabase } from "../data/testing";
 import { authenticate } from "../public-api/auth";
 import { agentConnections } from "./index";
 import { readRequest, requestIn, ticketFor } from "./request";
@@ -307,6 +307,8 @@ describe("connecting an agent by signing in", () => {
       const { access } = await signedIn();
       expect(await read("me", access)).toMatchObject({ status: 200, body: { id: "usr_ines", name: "Inés", email: "ines@example.test", role: "user" } });
       expect(await agentConnections().list("usr_ines")).toMatchObject([{ name: "Studio", limit_credits: null }]);
+      // Kept for the app to read, and not for someone with a copy of the database.
+      expect(await everythingKept()).not.toContain("ines@example.test");
       for (const at of ["accounts", "agents", "devices", "operator/users", "operator/trusted-apps"]) expect((await read(at, access)).status, at).toBe(403);
     });
 

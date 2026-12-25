@@ -126,7 +126,8 @@ app can read who signed in with `get_me`. Everything else stays as it is for any
 - **The connection keeps which app it was approved as** (`agent_connections.trusted_app_id`). Trusting an app changes
   nothing for people already signed in to it until they sign in again. No longer trusting it deletes their connections.
 - **It is for the REST API only.** An agent on the MCP server always gets the limit.
-- The name and email are kept with the connection, only for a trusted app, and go with it.
+- The name and email are kept sealed with the connection, only for a trusted app, and go with it. They are what they were
+  when the person signed in, as with a phone's session.
 
 The rules are in `apps/web/lib/agents/trusted.ts`.
 
