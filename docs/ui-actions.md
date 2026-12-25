@@ -119,6 +119,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | API · Playground | See what a picture or a video costs before it is run | `quoteGeneration` (`quoteInPlaygroundAction`) | Not on mobile |
 | API · Playground | Make a picture or a video, and follow it until it is made | `createGeneration`, `getGeneration` (`makeInPlaygroundAction`) | Not on mobile |
 | API | See your keys, or the team's with a role, and copy a call that works | `listApiKeys`, `listPeopleApiKeys`, `listOfferings` | Not on mobile |
+| API | Copy the instance's API address | Client only: the address the page is served from, with `/api/v1` | Not on mobile |
 | Developers | With no user app: see the credit balance on the first page, with a link to Usage | `getCreditBalance` | Not on mobile |
 | Operator · Overview | See users, jobs, revenue, cost, margin, engine status | `getOverview`, `getEngineHealth`, `listJobs` | iOS and Android: Status reads `operator_status` (plan §18.8). iOS and Android stage 2: More ▸ Revenue and margin reads `operator_overview` (today, and a bar a day), and More ▸ System reads `operator_health`. |
 | Operator · Users | List users with email, budget, spent, remaining, plan | `provider.identity.listUsers`, `listActors`, `provider.budgets.getAllocation`, `provider.plans.getUserPlan` | iOS and Android: Users, searched on the instance by name or id (`operator_list_users` with `query`): name, standing, last seen, ids. Email, budget and plan aren't in that answer and aren't shown. |
