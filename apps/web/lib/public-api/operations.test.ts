@@ -451,11 +451,15 @@ describe("public API operations", () => {
 
   it("says which account the person is working in, and lets an app switch to one they belong to", async () => {
     const run = (name: string, input: Record<string, unknown>, context: Partial<Context>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "device", account: adam, ...context }, input);
-    // What the tests before this ran came out of the same budget.
-    const left = balanceInCredits((await provider.budgets.getAllocation("usr_demo_adam"))!, { creditsPerUsd: 100, default: 1.3 });
+    // What the tests before this ran comes out of the same budget, and some of it may finish while this one reads.
+    const left = async () => balanceInCredits((await provider.budgets.getAllocation("usr_demo_adam"))!, { creditsPerUsd: 100, default: 1.3 });
     const inNorthlight = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId: "wsp_northlight" });
 
-    expect(await run("get_me", {}, {})).toMatchObject({ account: { id: "usr_demo_adam", kind: "personal", role: "owner" }, balance: { credits: left } });
+    const before = await left();
+    const me = (await run("get_me", {}, {})) as { balance: { credits: number } };
+    expect(me).toMatchObject({ account: { id: "usr_demo_adam", kind: "personal", role: "owner" } });
+    expect(me.balance.credits).toBeLessThanOrEqual(before);
+    expect(me.balance.credits).toBeGreaterThanOrEqual(await left());
     expect(await run("get_me", {}, { client: inNorthlight })).toMatchObject({ account: { id: "wsp_northlight", kind: "workspace", name: "Northlight Studio", role: "admin" }, balance: { credits: 36660 } });
 
     const list = (await run("list_accounts", {}, {})) as { current: string; accounts: Array<{ id: string }>; invitations: Array<Record<string, unknown>> };
