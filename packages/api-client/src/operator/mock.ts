@@ -87,6 +87,8 @@ function jobMade(made: MadeJob, index: number): EngineJob {
     capability: null,
     model: null,
     state: made.state,
+    category: made.state === "failed" ? "execution" : null,
+    recovery: made.state === "queued" ? "resume" : made.state !== "failed" ? null : made.cancelled ? "final" : taken ? "check" : "retry",
     attempts:
       taken && made.startedAt !== null
         ? [
