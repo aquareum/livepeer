@@ -5,7 +5,7 @@ import type { Offering } from "../types";
 /**
  * A hosted model as the network sells it: one offering for each size, named `<app>--<size>`, at one price
  * (docs/generation.md, section 17). The size is the most a request may cost its host. The runner refuses a
- * larger one after it is paid, so the size is picked before the job is sent and never guessed.
+ * larger one after it is paid, so the size is picked before the session is opened and never guessed.
  */
 interface Size {
   /** The lines a video may have. Null when the size says nothing of them. */
@@ -60,12 +60,6 @@ const sizesOf = (app: string, offerings: ReadonlyArray<Offering>): Array<{ offer
  */
 export function offeringFor(app: string, needs: Needs, offerings: ReadonlyArray<Offering>): Offering | undefined {
   return offerings.find((offering) => offering.app === app) ?? sizesOf(app, offerings).find(({ size }) => covers(size, needs))?.offering;
-}
-
-/** What a request body of the caller's own says it needs, in the words the hosted models use. */
-export function needsOf(body: Readonly<Record<string, unknown>>): Needs {
-  const seconds = Number.parseFloat(String(body.duration ?? ""));
-  return { resolution: typeof body.resolution === "string" ? body.resolution : null, seconds: Number.isFinite(seconds) ? seconds : null };
 }
 
 /** The network's offerings with each app sold by size listed once, from its cheapest price to its dearest. */

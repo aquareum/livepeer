@@ -26,8 +26,8 @@ export interface WireProfile {
   /** How long the whole job may take once it starts. */
   timeoutSeconds: number;
   /**
-   * Set when the job only opens a session with the runner, and the request follows on the session's own
-   * address (`session.ts`). Its `read` is never used: what it made is copied from where the session says.
+   * Set when the app is asked inside a session the engine holds open (`session.ts`). Its `path`, `payload` and
+   * `read` are never used: what it made is copied from where the session says.
    */
   session?: true;
   payload(request: GenerationRequest, model: string): Record<string, unknown>;

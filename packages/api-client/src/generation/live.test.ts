@@ -18,10 +18,11 @@ type Answer = { status: number; body?: unknown; headers?: Record<string, string>
 function engine() {
   const jobs = new Map<string, Job>();
   const asked: string[] = [];
-  const state = { sessions: [] as string[], prices: {} as Record<string, string>, says: "reply\nHello.", available: "1.00", status: "active", cost: { status: "observed", fees: { fee_usd: "0.0199" } } as unknown, unit: "fixed", result: JSON.stringify({ created: 1, data: [{ b64_json: PNG }] }), override: null as ((method: string, path: string) => Answer | "lost" | "lost after" | null) | null };
+  const state = { sessions: [] as string[], model: "running", unopened: null as Partial<AsyncJob> | null, prices: {} as Record<string, string>, says: "reply\nHello.", available: "1.00", status: "active", cost: { status: "observed", fees: { fee_usd: "0.0199" } } as unknown, unit: "fixed", result: JSON.stringify({ created: 1, data: [{ b64_json: PNG }] }), override: null as ((method: string, path: string) => Answer | "lost" | "lost after" | null) | null };
   const submits: string[] = [];
   const handle = (method: string, path: string, body: string, auth: string | null): Answer => {
     if (path === "/v1/offerings") return { status: 200, body: [{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, { app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: state.unit, price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, ...state.sessions.map((app) => ({ app, modes: ["persistent"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: "fixed", price_usd: state.prices[app] ?? "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }))] };
+    if (path === "/made") return { status: 200, body: "\u0000\u0000\u0000\u0018ftypmp42" };
     // A job's cost is an operator's to read too, with the reader token.
     if (auth !== "Bearer lpk_adam" && !(auth === "Bearer reader" && path.endsWith("/cost"))) return { status: 401, body: { error: "no" } };
     if (path === "/v1/allowance") return { status: 200, body: { allocation_id: "a", status: state.status, granted: { amount: "5", currency: "USD" }, spent: { amount: "4", currency: "USD" }, available: { amount: state.available, currency: "USD" } } };
@@ -35,8 +36,27 @@ function engine() {
       jobs.set(job.id, job);
       return { status: 202, body: job };
     }
+    if (path === "/v1/sessions" && method === "POST") {
+      submits.push(body);
+      const ref = (JSON.parse(body) as { operation_ref: string }).operation_ref;
+      const known = [...jobs.values()].find((job) => job.ref === ref);
+      if (known) return { status: 200, body: { id: known.id, state: "closed" }, headers: { "idempotent-replayed": "true" } };
+      const job: Job = { id: `job-${jobs.size + 1}`, ref, body, state: "running", attempts: [{ payment_sent: true }], failure: null, result: null, created_at: "", started_at: null, completed_at: null };
+      jobs.set(job.id, job);
+      if (state.unopened) {
+        Object.assign(job, state.unopened);
+        return { status: 503, body: { code: "job_failed" }, headers: { "livepeer-job-id": job.id, "retry-after": "5" } };
+      }
+      return { status: 201, body: { id: job.id, state: "open" } };
+    }
     const job = jobs.get(path.split("/")[3] ?? "");
     if (!job) return { status: 404, body: { error: "no job" } };
+    if (path.startsWith("/v1/sessions/")) {
+      if (path.endsWith("/close")) Object.assign(job, { state: "succeeded", completed_at: "2026-11-30T12:00:20.000Z" });
+      if (path.endsWith("/app/generate")) return { status: 202, body: { state: state.model } };
+      if (path.endsWith("/app/result")) return { status: 200, body: { url: "https://cdn.example/made", model_id: "m" } };
+      return { status: 200, body: { id: job.id, state: job.state === "running" ? "open" : "closed" } };
+    }
     if (path.endsWith("/cost")) return { status: 200, body: state.cost };
     if (path.endsWith("/cancel")) {
       if (job.state !== "queued") return { status: 409, body: { error: "running", code: "job_not_queued" } };
@@ -628,24 +648,76 @@ describe("a session, from the moment it opens", () => {
   const RAY = "storyboard/fal-ray-32-t2v";
   const video: GenerationRequest = { kind: "video", app: RAY, prompt: "A praying mantis on a Vespa on Mars", aspect: "16:9", duration_seconds: 5, resolution: "720p" };
 
-  it("is moved on by the server, so its model is asked with nobody reading", async () => {
+  function opening(work: Array<Promise<void>> = []) {
     const made = setup();
     made.state.sessions = [RAY];
-    made.state.result = JSON.stringify({ app_url: "https://abc.orch.example", control_url: "https://api.orch.example/apps/r-1/session/session_1" });
-    let model = "running";
-    made.state.override = (method, path) => (method === "POST" && path === "/generate" ? { status: 202, body: { state: model } } : null);
-    const work: Array<Promise<void>> = [];
     const api = made.client({ describeProfile: async (app) => knownProfile(app, []), background: (job) => void work.push(job) });
+    return { ...made, api };
+  }
 
+  it("is opened as a session, asked at once, and moved on by the server with nobody reading", async () => {
+    const work: Array<Promise<void>> = [];
+    const { api, asked, submits, state, generations } = opening(work);
     const { data } = await api.createGeneration(video);
-    expect(work).toHaveLength(1);
-    made.finish("job-1", succeeded);
-    await vi.waitFor(() => expect(made.asked).toContain("POST /generate"), { timeout: 5000 });
+    expect(JSON.parse(submits[0] ?? "")).toEqual({ app: RAY, operation_ref: data.id, max_duration_s: 900, idle_timeout_s: 60, keepalive_path: "/status" });
+    expect(data.state).toBe("running");
+    // The engine ends a session nobody has used within ten seconds.
+    expect(asked).toContain("POST /v1/sessions/job-1/app/generate");
+    expect(asked).not.toContain("POST /v1/jobs");
 
-    // It goes on until the session ends, then stops by itself.
-    model = "failed";
+    // It goes on until the video is kept, closes the session, then stops by itself.
+    expect(work).toHaveLength(1);
+    state.model = "completed";
     await work[0];
-    expect((await made.generations.get(data.id))?.state).toBe("failed");
+    expect(await generations.get(data.id)).toMatchObject({ state: "succeeded", paid: true, media_id: expect.stringMatching(/^med_/) });
+    expect(asked).toContain("POST /v1/sessions/job-1/close");
+    // Its charge is read from the job that held it.
+    expect((await api.getGeneration(data.id)).data).toMatchObject({ credits_charged: 2, credits_final: true, failure: null });
+  });
+
+  it("is a generation that failed, and says why, when the session never opened", async () => {
+    const work: Array<Promise<void>> = [];
+    const { api, state } = opening(work);
+    state.unopened = { state: "failed", attempts: [], failure: { kind: "payment", message: "", reason: "allowance_exhausted" } };
+    expect((await api.createGeneration(video)).data).toMatchObject({ state: "failed", credits_charged: 0, failure: { code: "insufficient_credits", message: expect.stringMatching(/Nothing was charged/) } });
+    expect(work).toEqual([]);
+  });
+
+  it("is refused as busy, with nothing kept, when the engine holds as many sessions as it allows", async () => {
+    const { api, state } = opening();
+    state.override = (method, path) => (method === "POST" && path === "/v1/sessions" ? { status: 503, body: { code: "no_capacity" }, headers: { "retry-after": "5" } } : null);
+    await expect(api.createGeneration(video)).rejects.toMatchObject({ code: "busy" });
+    expect((await api.listGenerations()).data).toEqual([]);
+  });
+
+  it("is found again when the engine's answer was lost, and never opened twice", async () => {
+    const { api, state, jobs, later } = opening();
+    state.override = (method, path) => (method === "POST" && path === "/v1/sessions" ? "lost after" : null);
+    const { data } = await api.createGeneration(video);
+    expect(data.state).toBe("queued");
+    state.override = null;
+    later();
+    expect((await api.getGeneration(data.id)).data?.state).toBe("running");
+    expect(jobs.size).toBe(1);
+  });
+
+  it("can't be cancelled, since it is paid for as it opens", async () => {
+    const { api, asked } = opening();
+    const { data } = await api.createGeneration(video);
+    await expect(api.cancelGeneration(data.id)).rejects.toMatchObject({ code: "already_started" });
+    expect(asked.some((call) => call.endsWith("/cancel"))).toBe(false);
+  });
+
+  it("is given back when it made nothing, though the engine says the session delivered", async () => {
+    const { api, state, generations, storage } = opening();
+    state.model = "failed";
+    const { data } = await api.createGeneration(video);
+    expect(data).toMatchObject({ state: "failed" });
+    state.cost = { status: "observed", fees: { fee_usd: "0.02" }, billable: { fee_usd: "0.02" } };
+    const topUp = vi.fn(async () => undefined);
+    const media = createMediaStore({ records: memoryUploadRecords(), storage });
+    expect(await runGenerationRound({ store: generations, media, engineUrl: "https://engine.example", keyOf: async () => "lpk_adam", reader: "reader", topUp: topUp as never })).toMatchObject({ givenBack: 1 });
+    expect(topUp).toHaveBeenCalledWith("usr_real_adam", { amount: "0.02", currency: "USD" }, `giveback-${data.id}`);
   });
 
   it("is the only kind the server moves on: an ordinary job waits to be read", async () => {
@@ -679,7 +751,7 @@ describe("what the agent makes with a session model", () => {
     state.says = "image\nA lighthouse at dusk";
     const message = await said((await api.createConversation(ask("a picture of a lighthouse"))).data.id);
     expect(message.text).toMatch(/^I've started the picture, for 2 credits\./);
-    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: FLUX, mode: "async" });
+    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: FLUX, max_duration_s: 900 });
     expect(message.generation_ids).toHaveLength(1);
   });
 
@@ -713,7 +785,7 @@ describe("what the agent makes with a session model", () => {
 
   it("prices a video and waits for a yes before starting it", async () => {
     const { api, state, submits, asked: calls, said } = sessions();
-    const thoughts = () => calls.filter((call) => call === "POST /v1/jobs").length - submits.length;
+    const thoughts = () => calls.filter((call) => call === "POST /v1/jobs").length;
     state.says = "video\nA lighthouse at dusk, slow push in";
     const { id } = (await api.createConversation(ask("a video of a lighthouse"))).data;
     const asked = await said(id);
@@ -726,7 +798,7 @@ describe("what the agent makes with a session model", () => {
     expect(started.text).toMatch(/^I've started the video, for 2 credits\./);
     expect(started.generation_ids).toHaveLength(1);
     expect(submits).toHaveLength(1);
-    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: GROK, mode: "async" });
+    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: GROK, max_duration_s: 900 });
     // Nothing to play until it is made and kept.
     expect((await api.getGeneration(started.generation_ids[0] ?? "")).data).toMatchObject({ video: null, image: null, request: { kind: "video", app: GROK, prompt: "A lighthouse at dusk, slow push in", aspect: "9:16", duration_seconds: 6 } });
     // The yes started it: the model wasn't asked what a yes means.

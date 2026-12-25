@@ -710,9 +710,11 @@ struct EngineHealth: Codable, Sendable, Hashable {
     }
 }
 
+/// `session`: a paid hold on a runner that was asked through the engine while it was open.
 enum EngineJobMode: String, Codable, Sendable, Hashable, CaseIterable {
     case immediate = "immediate"
     case async = "async"
+    case session = "session"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
 
@@ -759,6 +761,7 @@ struct EngineJob: Codable, Sendable, Hashable {
     var actorId: String
     var tenantId: String
     var operationRef: String?
+    /// `session`: a paid hold on a runner that was asked through the engine while it was open.
     var mode: EngineJobMode
     var app: String
     var capability: String?

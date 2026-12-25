@@ -175,6 +175,8 @@ export default defineRailway(() => {
       LPB_DEFAULT_CURRENCY: "USD",
       LPB_LOG_JSON: "true",
       LPB_SECRET_KEY: preserve(),
+      // As many of the control center's models at once as the app lets one person make (OPEN_GENERATIONS_LIMIT).
+      LPB_MAX_SESSIONS_PER_ACTOR: "4",
       LPB_DISCOVERY_URL: internal("discovery", 8939, "/discovery"),
       LPB_SIGNER_URL: internal("paid", 8937),
       LPB_BATTERIES_URL: internal("paid", 8081),

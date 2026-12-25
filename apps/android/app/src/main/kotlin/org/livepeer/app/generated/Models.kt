@@ -632,10 +632,12 @@ data class EngineHealth(
     @SerialName("version") val version: String,
 )
 
+/** `session`: a paid hold on a runner that was asked through the engine while it was open. */
 @Serializable(with = EngineJobMode.Serializer::class)
 enum class EngineJobMode(val value: String) {
     Immediate("immediate"),
     Async("async"),
+    Session("session"),
 
     /** A value this build doesn't know, from a newer instance. */
     Unknown("");
@@ -694,6 +696,7 @@ data class EngineJob(
     @SerialName("actor_id") val actorId: String,
     @SerialName("tenant_id") val tenantId: String,
     @SerialName("operation_ref") val operationRef: String? = null,
+    /** `session`: a paid hold on a runner that was asked through the engine while it was open. */
     @SerialName("mode") val mode: EngineJobMode,
     @SerialName("app") val app: String,
     @SerialName("capability") val capability: String? = null,
