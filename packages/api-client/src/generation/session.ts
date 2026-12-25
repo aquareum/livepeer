@@ -185,6 +185,9 @@ export async function askSession(opened: Uint8Array, body: Record<string, unknow
     if (control) await fetch(new URL(`${control.pathname.replace(/\/$/, "")}/stop`, control), { method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(CALL_MS) }).catch(() => undefined);
   };
 
+  // Without this the runner's hold on the session lapses about 70 seconds after it opened, whether or not its
+  // model has answered. One that is lost is sent again on the next ask.
+  await fetch(at("/heartbeat"), { method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(CALL_MS) }).catch(() => undefined);
   const asked = await fetch(at("/generate"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(CALL_MS) });
   // A session that has closed, or that refuses the request, will never make it.
   if (asked.status >= 400 && asked.status < 500 && asked.status !== 408 && asked.status !== 429) {

@@ -15,6 +15,16 @@ export const SESSION_APPS = {
 
 export type SessionApp = keyof typeof SESSION_APPS;
 
+/**
+ * The app a name on the network belongs to. The network lists a hosted model once for each size it sells, as
+ * `storyboard/fal-flux-schnell--8mp`, and this instance shows it once, under the name before the dashes. Any
+ * other app is its own.
+ */
+export function listedApp(app: string): string {
+  const base = app.split("--", 1)[0] ?? app;
+  return isSessionApp(base) ? base : app;
+}
+
 export const isSessionApp = (app: string): app is SessionApp => Object.hasOwn(SESSION_APPS, app);
 
 /** The capability an app serves: its own name, or for a session app the capability it stands in for. */

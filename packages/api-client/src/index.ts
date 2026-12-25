@@ -1,10 +1,11 @@
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
-import { chatLive, listOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
+import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { listOwnJobs, ownJob } from "./live/own-jobs";
+import { needsOf, offeringFor } from "./generation/sizes";
 import { runCapabilityLive } from "./live/run-capability";
 import { mockJobDetail, mockJobs } from "./operator/mock";
 import { mockSharedKeys } from "./mock/shared-keys";
@@ -641,7 +642,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           store: options.generations,
           media,
           profileFor: options.describeProfile,
-          offerings: () => listOfferingsLive(engine),
+          offerings: () => networkOfferingsLive(engine),
           pricing,
           artworkFor,
           ...(options.background ? { background: options.background } : {}),
@@ -924,7 +925,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         if (!options.builderKey) return mustBeAble(app);
         if (!(await onNetwork(app))) throw new NotAvailable(app, "No compute operator is offering this right now, so nothing was sent or charged.");
         if (typeof request !== "object" || request === null || Array.isArray(request)) throw new NotAvailable(app, "The request body has to be a JSON object, so nothing was sent or charged.");
-        return { data: await runCapabilityLive({ url: engine.url, token: options.builderKey }, app, request as Record<string, unknown>, pricing), source: "live" };
+        const body = request as Record<string, unknown>;
+        const from = offeringFor(app, needsOf(body), await networkOfferingsLive(engine));
+        if (!from) throw new NotAvailable(app, "Nobody offers this at that length and resolution right now, so nothing was sent or charged.");
+        const run = await runCapabilityLive({ url: engine.url, token: options.builderKey }, from.app, body, pricing);
+        return { data: { ...run, app }, source: "live" };
       }
       await latency(500, 900);
       const rate = MOCK_OFFERINGS.find((offering) => offering.app === app)?.rate_low;

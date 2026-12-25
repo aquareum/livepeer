@@ -18,10 +18,10 @@ type Answer = { status: number; body?: unknown; headers?: Record<string, string>
 function engine() {
   const jobs = new Map<string, Job>();
   const asked: string[] = [];
-  const state = { sessions: [] as string[], says: "reply\nHello.", available: "1.00", status: "active", cost: { status: "observed", fees: { fee_usd: "0.0199" } } as unknown, unit: "fixed", result: JSON.stringify({ created: 1, data: [{ b64_json: PNG }] }), override: null as ((method: string, path: string) => Answer | "lost" | "lost after" | null) | null };
+  const state = { sessions: [] as string[], prices: {} as Record<string, string>, says: "reply\nHello.", available: "1.00", status: "active", cost: { status: "observed", fees: { fee_usd: "0.0199" } } as unknown, unit: "fixed", result: JSON.stringify({ created: 1, data: [{ b64_json: PNG }] }), override: null as ((method: string, path: string) => Answer | "lost" | "lost after" | null) | null };
   const submits: string[] = [];
   const handle = (method: string, path: string, body: string, auth: string | null): Answer => {
-    if (path === "/v1/offerings") return { status: 200, body: [{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, { app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: state.unit, price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, ...state.sessions.map((app) => ({ app, modes: ["persistent"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: "fixed", price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }))] };
+    if (path === "/v1/offerings") return { status: 200, body: [{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, { app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: state.unit, price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, ...state.sessions.map((app) => ({ app, modes: ["persistent"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: "fixed", price_usd: state.prices[app] ?? "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }))] };
     // A job's cost is an operator's to read too, with the reader token.
     if (auth !== "Bearer lpk_adam" && !(auth === "Bearer reader" && path.endsWith("/cost"))) return { status: 401, body: { error: "no" } };
     if (path === "/v1/allowance") return { status: 200, body: { allocation_id: "a", status: state.status, granted: { amount: "5", currency: "USD" }, spent: { amount: "4", currency: "USD" }, available: { amount: state.available, currency: "USD" } } };
@@ -692,6 +692,23 @@ describe("what the agent makes with a session model", () => {
     await vi.waitFor(() => expect(made.submits).toHaveLength(1));
     expect(JSON.parse(made.submits[0] ?? "")).toMatchObject({ app: FLUX });
     expect(id).toBeTruthy();
+  });
+
+  it("sends a model sold by size as the cheapest size that covers the request, at that size's price", async () => {
+    const { api, state, submits } = sessions();
+    state.sessions = [`${GROK}--720p5s`, `${GROK}--720p11s`, `${FLUX}--8mp`];
+    state.prices = { [`${GROK}--720p5s`]: "0.15", [`${GROK}--720p11s`]: "0.33", [`${FLUX}--8mp`]: "0.024" };
+    const clip = { kind: "video" as const, app: GROK, prompt: "A lighthouse", aspect: "16:9" as const, duration_seconds: 5, resolution: "720p" as const };
+    expect((await api.listOfferings()).data.map((entry) => entry.app)).toEqual(expect.arrayContaining([GROK, FLUX]));
+    expect((await api.quoteGeneration(clip)).data.credits).toBe(15);
+    expect((await api.quoteGeneration({ ...clip, duration_seconds: 8 })).data.credits).toBe(33);
+
+    const made = (await api.createGeneration(clip)).data;
+    expect(made).toMatchObject({ credits_charged: 15, request: { app: GROK } });
+    expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: `${GROK}--720p5s` });
+
+    await expect(api.createGeneration({ ...clip, resolution: "1080p" })).rejects.toThrow(/at that length and resolution/);
+    expect(submits).toHaveLength(1);
   });
 
   it("prices a video and waits for a yes before starting it", async () => {

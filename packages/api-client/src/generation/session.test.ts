@@ -89,7 +89,7 @@ describe("asking a session", () => {
   it("sends the request and says it is being made", async () => {
     const { calls } = session();
     expect(await askSession(opened(), body, "image")).toEqual({ state: "making" });
-    expect(calls).toEqual([{ call: "POST abc.orch.example/generate", body }]);
+    expect(calls.slice(1)).toEqual([{ call: "POST abc.orch.example/generate", body }]);
   });
 
   it("copies the file and closes the session once it is made", async () => {
@@ -97,7 +97,14 @@ describe("asking a session", () => {
     const step = await askSession(opened(), body, "image");
     expect(step).toMatchObject({ state: "made", file: { contentType: "image/jpeg" } });
     expect(step.state === "made" ? [...step.file.bytes] : []).toEqual([...JPEG]);
-    expect(called()).toEqual(["POST abc.orch.example/generate", "GET abc.orch.example/result", "GET cdn.example/files/a.jpg", "POST api.orch.example/apps/r-1/session/session_1/stop"]);
+    expect(called()).toEqual(["POST abc.orch.example/heartbeat", "POST abc.orch.example/generate", "GET abc.orch.example/result", "GET cdn.example/files/a.jpg", "POST api.orch.example/apps/r-1/session/session_1/stop"]);
+  });
+
+  it("keeps the session alive on every ask, and goes on when that call is lost", async () => {
+    const fake = session({ state: "running" });
+    fake.state.override = (call) => (call.endsWith("/heartbeat") ? "lost" : null);
+    expect(await askSession(opened(), body, "image")).toEqual({ state: "making" });
+    expect(fake.called()).toEqual(["POST abc.orch.example/heartbeat", "POST abc.orch.example/generate"]);
   });
 
   it("names a video by what it is", async () => {
