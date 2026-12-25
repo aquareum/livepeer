@@ -121,6 +121,18 @@ describe("public API operations", () => {
     await expect(get.run(base, { id: "gen_missing" })).rejects.toMatchObject({ status: 404 });
   });
 
+  it("starts one generation for one operation_ref, and refuses it for anything else", async () => {
+    const run = (input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === "create_generation")!.run({ ...base, client: createApiClient({ env: { MOCK_ONLY: "1" }, user: { id: "usr_refs", name: "Rae" }, provider: createMockProvider() }) }, input) as Promise<{ id: string }>;
+    const shot = { kind: "image", app: "text-to-image", prompt: "A harbour at noon", operation_ref: "noon-1" };
+    const [first, second] = await Promise.all([run(shot), run(shot)]);
+    expect(second.id).toBe(first.id);
+    // A field left out and its default are the same request.
+    expect((await run({ ...shot, aspect: "16:9" })).id).toBe(first.id);
+    await expect(run({ ...shot, aspect: "1:1" })).rejects.toMatchObject({ status: 409, code: "operation_ref_conflict" });
+    for (const operation_ref of ["", "two words", "x".repeat(201), 5]) await expect(run({ ...shot, operation_ref })).rejects.toMatchObject({ status: 400 });
+    expect((await run({ ...shot, operation_ref: null })).id).not.toBe(first.id);
+  });
+
   it("generates from an input named by library id, and refuses one it can't use with a code", async () => {
     const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run(base, input);
     const library = (await run("search_library", {})) as Array<{ id: string; kind: string }>;

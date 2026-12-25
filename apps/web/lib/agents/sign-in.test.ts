@@ -104,6 +104,15 @@ describe("connecting an agent by signing in", () => {
     expect(await agentConnections().list("usr_ines")).toMatchObject([{ name: "Claude Code" }]);
   });
 
+  it("lets an agent that lost an answer ask again without making a second one", async () => {
+    const { tokens } = await connected();
+    const create = async (prompt: string) => ((await (await call(tokens.access_token, "tools/call", { name: "create_generation", arguments: { kind: "image", app: "text-to-image", prompt, operation_ref: "lost-1" } })).json()) as { result: { isError?: boolean; structuredContent?: { id: string } } }).result;
+    const [first, second] = await Promise.all([create("A lighthouse"), create("A lighthouse")]);
+    expect(first.structuredContent?.id).toMatch(/^gen_/);
+    expect(second.structuredContent?.id).toBe(first.structuredContent?.id);
+    expect((await create("A harbour")).isError).toBe(true);
+  });
+
   it("takes a code once, and only from the agent it was made for", async () => {
     const { fields } = await connected();
     expect((await token(form("/api/oauth/token", fields))).status).toBe(400);

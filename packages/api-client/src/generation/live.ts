@@ -5,7 +5,8 @@ import type { Generation, GenerationFailure, GenerationFailureCode, GenerationFi
 import { createFollower, ended, refusedOutright } from "./follow";
 import type { AppProfile } from "./profiles";
 import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./refusals";
-import type { GenerationAccount, GenerationRecord, GenerationStore } from "./store";
+import { mustBeSameRequest, referencedId } from "./reference";
+import type { GenerationAccount, GenerationRecord, GenerationStore, Placed } from "./store";
 
 /** How many generations are listed. */
 const LIST = 100;
@@ -40,7 +41,10 @@ export interface LiveGenerationsOptions {
 
 /** Generations that are real jobs: each is the person's own, paid from their allocation, and copied into their library. */
 export interface LiveGenerations {
-  create(request: GenerationRequest, inputs: GenerationInput[]): Promise<Generation>;
+  /** Started once per `operationRef`, when one is given: a repeat answers with the first. */
+  create(request: GenerationRequest, inputs: GenerationInput[], operationRef?: string): Promise<Generation>;
+  /** What this account already started under a reference. Null when nothing was, and refused when it was something else. */
+  startedAs(operationRef: string, request: GenerationRequest): Promise<Generation | null>;
   get(id: string): Promise<Generation | null>;
   list(filter?: GenerationFilter): Promise<Generation[]>;
   cancel(id: string): Promise<Generation | null>;
@@ -48,6 +52,8 @@ export interface LiveGenerations {
 }
 
 const token = (): string => globalThis.crypto.randomUUID().replace(/-/g, "");
+
+const USED_UP = "That operation_ref was already used, for something that has since been deleted. Nothing was started. Use a new one to make it again.";
 
 const UNCHARGED = "Nothing was charged.";
 const MAYBE = "You may have been charged.";
@@ -150,11 +156,12 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   };
 
   /** Stores a new one if there is room. What has ended since anyone last asked takes up no room, so a full list is asked about first. */
-  const place = async (record: GenerationRecord): Promise<boolean> => {
-    if (await store.insert(record, OPEN_GENERATIONS_LIMIT)) return true;
+  const place = async (record: GenerationRecord): Promise<Placed> => {
+    const placed = await store.insert(record, OPEN_GENERATIONS_LIMIT);
+    if (placed !== "full") return placed;
     const open = await store.list(account, { open: true, limit: LIST });
     const fresh = await Promise.all(open.map(refresh));
-    return fresh.some(ended) && store.insert(record, OPEN_GENERATIONS_LIMIT);
+    return fresh.some(ended) ? store.insert(record, OPEN_GENERATIONS_LIMIT) : "full";
   };
 
   const find = async (id: string): Promise<GenerationRecord | null> => {
@@ -162,8 +169,19 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     return record && owns(record) ? record : null;
   };
 
+  /** Answers with one started earlier under the same reference, as it is now. */
+  const again = async (record: GenerationRecord, request: GenerationRequest): Promise<Generation> => {
+    mustBeSameRequest(record, request);
+    return view(await refresh(record), true);
+  };
+
   return {
-    async create(request, inputs) {
+    async startedAs(operationRef, request) {
+      const record = await find(await referencedId(account, operationRef));
+      return record ? again(record, request) : null;
+    },
+
+    async create(request, inputs, operationRef) {
       const [profile, quoted] = await Promise.all([options.profileFor(request.app), price(request.app)]);
       if (!(await offering(request.app))) throw new NotAvailable(request.app);
       if (!profile || profile.profile.kind !== request.kind || inputs.length > 0) throw new NotAvailable(request.app, "That can’t be made here yet.");
@@ -172,31 +190,41 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       if (held && !held.active) throw new GenerationRefused("account_paused", "Your account is paused, so nothing was started.");
       if (!held || held.credits < quoted.credits) throw new GenerationRefused("insufficient_credits", `This costs ${amountWords(quoted.credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
 
-      const id = `gen_${token()}`;
+      const id = operationRef === undefined ? `gen_${token()}` : await referencedId(account, operationRef);
       const submission: AsyncJobBody = { app: request.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
       const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null };
-      if (!(await place(record))) {
+      const placed = await place(record);
+      if (placed === "taken") {
+        // The same reference arrived twice at once, and the other one got here first.
+        const first = await find(id);
+        if (first) return again(first, request);
+        throw new GenerationRefused("busy", "Busy right now. Try again in a moment. Nothing was started.");
+      }
+      if (placed === "full") {
         throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }
       try {
         const job = await submitJob(engine, submission);
+        // A job that is new hasn't ended. This one was made under the same reference before, and what it made has
+        // since been deleted here: it isn't copied back, and its cost isn't looked at again.
+        if (job.state !== "queued" && job.state !== "running" && (await store.discard(id))) throw new GenerationRefused("operation_ref_conflict", USED_UP);
         const started = (await store.change(id, { job_id: job.id, state: job.state === "running" ? "running" : "queued" })) ?? record;
         driveIfSession(id, profile);
         return await view(started, false);
       } catch (cause) {
-        if (cause instanceof EngineError && cause.code === "busy") {
-          await store.delete(id);
+        if (cause instanceof GenerationRefused) throw cause;
+        if (cause instanceof EngineError && cause.code === "busy" && (await store.discard(id))) {
           throw new GenerationRefused("busy", "Busy right now. Try again in a moment. Nothing was started.");
         }
-        if (refusedOutright(cause)) {
-          await store.delete(id);
+        if (refusedOutright(cause) && (await store.discard(id))) {
+          if (cause.code === "operation_conflict") throw new GenerationRefused("operation_ref_conflict", USED_UP);
           if (cause.status === 402) throw new GenerationRefused("insufficient_credits", "The balance doesn't cover this. Nothing was started.");
           throw cause;
         }
         // The answer was lost, and the job may be there. The next read sends the same request again, which the
         // engine answers with the job it made, so it is never made twice.
         driveIfSession(id, profile);
-        return view(record, false);
+        return view((await store.get(id)) ?? record, false);
       }
     },
 

@@ -779,3 +779,81 @@ describe("what the agent makes with a session model", () => {
     expect(submits).toEqual([]);
   });
 });
+
+describe("the same reference, sent again", () => {
+  it("answers with the generation it started, and starts and charges for nothing more", async () => {
+    const { api, jobs, submits, state, later, finish } = setup();
+    const first = (await api.createGeneration(request, "shot-1")).data;
+    expect((await api.createGeneration({ ...request }, "shot-1")).data.id).toBe(first.id);
+    later();
+    finish("job-1", succeeded);
+    // Answered with even once the balance is spent, and as it is now.
+    state.available = "0.00";
+    expect((await api.createGeneration(request, "shot-1")).data).toMatchObject({ id: first.id, state: "succeeded" });
+    expect(jobs.size).toBe(1);
+    expect(submits).toHaveLength(1);
+  });
+
+  it("starts one when several arrive at once", async () => {
+    const { api, jobs, submits } = setup();
+    const made = await Promise.all(Array.from({ length: 6 }, () => api.createGeneration(request, "shot-1")));
+    expect(new Set(made.map(({ data }) => data.id)).size).toBe(1);
+    expect(jobs.size).toBe(1);
+    expect(submits).toHaveLength(1);
+  });
+
+  it("finds the job when the first answer was lost on its way from the engine", async () => {
+    const { api, jobs, state, later } = setup();
+    state.override = (method, path) => (method === "POST" && path === "/v1/jobs" ? "lost after" : null);
+    const first = (await api.createGeneration(request, "shot-1")).data;
+    state.override = null;
+    later();
+    expect((await api.createGeneration(request, "shot-1")).data).toMatchObject({ id: first.id, state: "queued" });
+    expect(jobs.size).toBe(1);
+  });
+
+  it("is refused for a different request, with nothing started", async () => {
+    const { api, jobs } = setup();
+    await api.createGeneration(request, "shot-1");
+    await expect(api.createGeneration({ ...request, prompt: "A harbour" }, "shot-1")).rejects.toMatchObject({ name: "GenerationRefused", code: "operation_ref_conflict" });
+    const both = await Promise.allSettled([api.createGeneration(request, "shot-2"), api.createGeneration({ ...request, prompt: "A harbour" }, "shot-2")]);
+    expect(both.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(jobs.size).toBe(2);
+  });
+
+  it("belongs to one account, and calls without one each start another", async () => {
+    const { api, client, jobs } = setup();
+    const mine = (await api.createGeneration(request, "shot-1")).data;
+    const theirs = (await client({ user: { id: "usr_rae", name: "Rae" } }).createGeneration(request, "shot-1")).data;
+    expect(theirs.id).not.toBe(mine.id);
+    await api.createGeneration(request);
+    await api.createGeneration(request);
+    expect(jobs.size).toBe(4);
+  });
+
+  it("can be used again after a refusal, since nothing was started", async () => {
+    const { api, jobs, state } = setup();
+    state.available = "0.00";
+    await expect(api.createGeneration(request, "shot-1")).rejects.toMatchObject({ code: "insufficient_credits" });
+    state.available = "1.00";
+    state.override = (method, path) => (method === "POST" && path === "/v1/jobs" ? { status: 503, body: { error: "full" }, headers: { "retry-after": "5" } } : null);
+    await expect(api.createGeneration(request, "shot-1")).rejects.toMatchObject({ code: "busy" });
+    state.override = null;
+    expect((await api.createGeneration(request, "shot-1")).data.state).toBe("queued");
+    expect(jobs.size).toBe(1);
+  });
+
+  it("is refused once what it made has been deleted, and copies and gives back nothing", async () => {
+    const { api, generations, jobs, later, finish, storage } = setup();
+    const { id } = (await api.createGeneration(request, "shot-1")).data;
+    later();
+    finish("job-1", succeeded);
+    const done = (await api.getGeneration(id)).data;
+    await api.deleteMedia(done?.media_id ?? "");
+    await expect(api.createGeneration(request, "shot-1")).rejects.toMatchObject({ code: "operation_ref_conflict" });
+    await expect(api.createGeneration({ ...request, prompt: "A harbour" }, "shot-1")).rejects.toMatchObject({ code: "operation_ref_conflict" });
+    expect(await generations.get(id)).toBeNull();
+    expect(storage.keys()).toEqual([]);
+    expect(jobs.size).toBe(1);
+  });
+});

@@ -46,6 +46,7 @@ import { sessionAppsServing } from "@livepeer/config/session-apps";
 import type { Owner } from "./mock/shared";
 import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, noteCapabilityRun, quoteCredits, readStoredGeneration } from "./mock/store";
 import { createLiveGenerations } from "./generation/live";
+import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
 import { GenerationRefused, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
 import type { ApiKeys } from "./api-keys";
@@ -256,7 +257,12 @@ export interface ApiClient {
   listShowcase(): Promise<Sourced<ShowcaseItem[]>>;
   listPromptStarters(): Promise<Sourced<PromptStarter[]>>;
 
-  createGeneration(request: GenerationRequest): Promise<Sourced<Generation>>;
+  /**
+   * Starts a generation. `operationRef` names this one request (`isOperationRef`): the same account sending it
+   * again gets the generation it started, with nothing new started or charged, and a different request under it
+   * is refused with `operation_ref_conflict`. Without one, every call starts another.
+   */
+  createGeneration(request: GenerationRequest, operationRef?: string): Promise<Sourced<Generation>>;
   getGeneration(id: string): Promise<Sourced<Generation | null>>;
   /** The account's generations, newest first. `open` leaves only those still waiting or being made. */
   listGenerations(filter?: GenerationFilter): Promise<Sourced<Generation[]>>;
@@ -936,13 +942,24 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(MOCK_STARTERS);
     },
 
-    async createGeneration(request) {
+    async createGeneration(request, operationRef) {
+      // Asked first: what was started is answered with even if it couldn't be started now, as when it took the last credits.
+      const earlier = operationRef === undefined ? null : live ? await live.startedAs(operationRef, request) : null;
+      if (earlier) return { data: earlier, source: "live" };
+      const mockId = operationRef === undefined || onTheNetwork ? undefined : await referencedId({ userId: user.id, workspaceId }, operationRef);
+      const startedHere = (): Generation | null => {
+        const made = mockId === undefined ? null : readStoredGeneration(mockId);
+        if (made) mustBeSameRequest(made, request);
+        return made && priced(made);
+      };
+      const made = startedHere();
+      if (made) return mock(made);
       mustOffer(request.app);
       // Checked against the caller's own library before anything is charged.
       const named = [request.first_frame, request.last_frame, request.source, ...(request.references ?? [])].some(Boolean);
       const inputs = resolveInputs(request, named ? [...(await uploads()), ...(onTheNetwork ? [] : listStoredMedia({}, workspaceId))] : []);
       await mustSpend();
-      if (live) return { data: await live.create(request, inputs), source: "live" };
+      if (live) return { data: await live.create(request, inputs, operationRef), source: "live" };
       if (onTheNetwork) mustBeAble(request.app);
       if (generationsHere({ open: true }).length >= OPEN_GENERATIONS_LIMIT) {
         throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
@@ -954,7 +971,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         throw new GenerationRefused("insufficient_credits", `This costs ${amountWords(credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
       }
       await latency(240, 480);
-      return mock(priced(createStoredGeneration(request, 0, owner, inputs, user.id)));
+      // Looked for again: the same reference may have arrived twice at once.
+      return mock(startedHere() ?? priced(createStoredGeneration(request, 0, owner, inputs, user.id, mockId)));
     },
     async getGeneration(id) {
       const real = live ? await live.get(id) : null;

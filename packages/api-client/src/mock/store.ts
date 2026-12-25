@@ -59,12 +59,12 @@ export const quoteCredits = (request: GenerationRequest, pricing: MarkupRule = U
 /**
  * `startDelayMs` holds the job in the queue, for a generation an agent starts partway through a turn. `inputs`
  * are the request's inputs as the caller's library describes them; without them, a request's inputs are read
- * as addresses, which is how the agent names a portrait.
+ * as addresses, which is how the agent names a portrait. `id` is given for one started under a caller's own reference.
  */
-export function createStoredGeneration(request: GenerationRequest, startDelayMs = 0, owner: Owner | null = null, inputs: GenerationInput[] = resolveInputs(request, []), userId: string | null = null): Generation {
+export function createStoredGeneration(request: GenerationRequest, startDelayMs = 0, owner: Owner | null = null, inputs: GenerationInput[] = resolveInputs(request, []), userId: string | null = null, id?: string): Generation {
   sequence += 1;
   const generation: Generation = {
-    id: `gen_${Date.now().toString(36)}${sequence.toString(36)}`,
+    id: id ?? `gen_${Date.now().toString(36)}${sequence.toString(36)}`,
     state: "queued",
     progress: null,
     typical_seconds: Math.round(RENDER_MS[request.kind] / 1000),
