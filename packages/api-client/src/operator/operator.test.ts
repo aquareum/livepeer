@@ -118,7 +118,7 @@ describe("operator client, mock data", () => {
   it("mock jobs have the engine's shape", async () => {
     const [job] = (await mockClient().listJobs(5)).data;
     expect(Object.keys(job!).sort()).toEqual(
-      ["actor_id", "app", "attempts", "capability", "completed_at", "created_at", "failure", "id", "mode", "model", "operation_ref", "result", "started_at", "state", "tenant_id"],
+      ["actor_id", "app", "attempts", "capability", "category", "completed_at", "created_at", "failure", "id", "mode", "model", "operation_ref", "recovery", "result", "started_at", "state", "tenant_id"],
     );
   });
 

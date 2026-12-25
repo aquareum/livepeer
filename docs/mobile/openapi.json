@@ -5612,6 +5612,23 @@
             ],
             "description": "Cost rows the last sync could not place."
           },
+          "costs_pending_too_long": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Ended jobs whose cost stayed pending past the engine's patience, and how long ago the oldest ended."
+          },
+          "oldest_pending_cost_s": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "payments_without_id": {
+            "type": "number",
+            "description": "Payments signed since this process started that named no payment session, so their cost is uncertain."
+          },
           "role": {
             "type": "string",
             "description": "Which half of the engine this deployment serves: `both`, `work` or `clearinghouse`."
@@ -5631,6 +5648,9 @@
           "queued_jobs",
           "oldest_queued_s",
           "cost_sync_set_aside",
+          "costs_pending_too_long",
+          "oldest_pending_cost_s",
+          "payments_without_id",
           "role",
           "version"
         ],
@@ -5679,6 +5699,38 @@
           },
           "state": {
             "$ref": "#/components/schemas/JobState"
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "validation",
+              "access",
+              "capacity",
+              "execution",
+              "payment",
+              "reporting",
+              null
+            ],
+            "description": "What the failure is about, where the job has failed. Null for one that has not."
+          },
+          "recovery": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "retry",
+              "resume",
+              "check",
+              "fix_request",
+              "admin",
+              "final",
+              null
+            ],
+            "description": "What is safe next, where the engine has one. `resume` for a queued job; null for one running or succeeded."
           },
           "attempts": {
             "type": "array",
@@ -5733,6 +5785,8 @@
           "capability",
           "model",
           "state",
+          "category",
+          "recovery",
           "attempts",
           "failure",
           "result",

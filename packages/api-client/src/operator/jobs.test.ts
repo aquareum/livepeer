@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const at = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
 const fees = (usd: string | null, rows = 1) => ({ fee_eth: "0.00001", fee_usd: usd, row_count: rows });
-const job = (extra: Partial<EngineJob> = {}): EngineJob => ({ id: "job_1", actor_id: "usr_adam", tenant_id: "t", operation_ref: "gen_1", mode: "async", app: "text-to-image", capability: null, model: null, state: "succeeded", attempts: [], failure: null, result: { storage: "stored", expires_at: at(60) }, created_at: at(-10), started_at: at(-8), completed_at: at(-7), ...extra });
+const job = (extra: Partial<EngineJob> = {}): EngineJob => ({ id: "job_1", actor_id: "usr_adam", tenant_id: "t", operation_ref: "gen_1", mode: "async", app: "text-to-image", capability: null, model: null, state: "succeeded", category: null, recovery: null, attempts: [], failure: null, result: { storage: "stored", expires_at: at(60) }, created_at: at(-10), started_at: at(-8), completed_at: at(-7), ...extra });
 const outcome = (extra: Partial<JobOutcome> = {}): JobOutcome => ({ job_id: "job_1", state: "failed", failure_code: "failed", ended_at: at(-1), settle_at: null, given_back_at: null, ...extra });
 const cost = (extra: Partial<EngineJobCost> = {}): EngineJobCost => ({ status: "observed", fees: fees("0.02"), billable: fees("0", 0), attempts: [{ attempt_number: 1, cost_class: "failed_after_payment", fees: fees("0.02") }], ...extra });
 

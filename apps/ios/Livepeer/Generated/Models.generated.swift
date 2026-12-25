@@ -676,6 +676,11 @@ struct EngineHealth: Codable, Sendable, Hashable {
     var oldestQueuedS: Double?
     /// Cost rows the last sync could not place.
     var costSyncSetAside: Double?
+    /// Ended jobs whose cost stayed pending past the engine's patience, and how long ago the oldest ended.
+    var costsPendingTooLong: Double?
+    var oldestPendingCostS: Double?
+    /// Payments signed since this process started that named no payment session, so their cost is uncertain.
+    var paymentsWithoutId: Double
     /// Which half of the engine this deployment serves: `both`, `work` or `clearinghouse`.
     var role: String
     var version: String
@@ -691,6 +696,9 @@ struct EngineHealth: Codable, Sendable, Hashable {
         case queuedJobs = "queued_jobs"
         case oldestQueuedS = "oldest_queued_s"
         case costSyncSetAside = "cost_sync_set_aside"
+        case costsPendingTooLong = "costs_pending_too_long"
+        case oldestPendingCostS = "oldest_pending_cost_s"
+        case paymentsWithoutId = "payments_without_id"
         case role
         case version
     }
@@ -699,6 +707,38 @@ struct EngineHealth: Codable, Sendable, Hashable {
 enum EngineJobMode: String, Codable, Sendable, Hashable, CaseIterable {
     case immediate = "immediate"
     case async = "async"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// What the failure is about, where the job has failed. Null for one that has not.
+enum EngineJobCategory: String, Codable, Sendable, Hashable, CaseIterable {
+    case validation = "validation"
+    case access = "access"
+    case capacity = "capacity"
+    case execution = "execution"
+    case payment = "payment"
+    case reporting = "reporting"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// What is safe next, where the engine has one. `resume` for a queued job; null for one running or succeeded.
+enum EngineJobRecovery: String, Codable, Sendable, Hashable, CaseIterable {
+    case retry = "retry"
+    case resume = "resume"
+    case check = "check"
+    case fixRequest = "fix_request"
+    case admin = "admin"
+    case final = "final"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
 
@@ -718,6 +758,10 @@ struct EngineJob: Codable, Sendable, Hashable {
     var capability: String?
     var model: String?
     var state: JobState
+    /// What the failure is about, where the job has failed. Null for one that has not.
+    var category: EngineJobCategory?
+    /// What is safe next, where the engine has one. `resume` for a queued job; null for one running or succeeded.
+    var recovery: EngineJobRecovery?
     var attempts: [JobAttempt]
     var failure: JobFailure?
     var result: JobResultHold?
@@ -736,6 +780,8 @@ struct EngineJob: Codable, Sendable, Hashable {
         case capability
         case model
         case state
+        case category
+        case recovery
         case attempts
         case failure
         case result

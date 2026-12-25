@@ -145,6 +145,13 @@ Versions are pinned in `release.config.json` and copied into `.env` by `setup` a
 and Clearinghouse Batteries don't publish images yet, so Compose builds them from the pinned Git commits on
 first run. The files in `deploy/config/` come from builder-core-console's stack.
 
+**Upgrading an instance that already ran the network profile resets the engine's database.** The engine's
+migrations were consolidated into one first revision (`0100`) at engine v0.4.3, and an engine from then on
+refuses a database made before it. There is no upgrade path and no downgrade. The instance keeps its own
+database (people, conversations) and loses the engine's records: jobs, costs, keys, allocations and its
+tenant. The keys in `.env` stop working with them. `AGENTS.md`, "Upgrade", has the steps in order. A fresh
+install needs nothing.
+
 **Status:** the `app` service is tested end to end in both presets. The `network` profile is modelled on
 builder-core-console's stack and has not been run here, because it needs a funded key.
 
