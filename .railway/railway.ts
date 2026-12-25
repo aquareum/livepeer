@@ -169,6 +169,9 @@ export default defineRailway(() => {
       // The image runs as its own user, and Railway mounts a volume as root.
       RAILWAY_RUN_UID: "0",
       LPB_ENGINE_ID: "livepeer",
+      // Optional: where the engine keeps its records, when an upgrade had to start it on a new file
+      // (docs/railway.md, section 6). Without it the engine uses its image's own path on the volume.
+      LPB_DATABASE_URL: preserve(),
       LPB_DEFAULT_CURRENCY: "USD",
       LPB_LOG_JSON: "true",
       LPB_SECRET_KEY: preserve(),

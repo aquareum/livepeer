@@ -108,8 +108,11 @@ conversations) is untouched. A new instance needs no reset. An instance on the b
 3. `git pull && ./livepeer upgrade --network --json`. Without `--network` the engine isn't started.
 4. `./livepeer connect-engine --grant-usd <amount> --json`, then `./livepeer setup --network --json` so the app
    reads the new keys.
-5. In the console, on Grants, choose again what new people start with. The old choice names a grant the new
-   engine doesn't have, and until it is replaced nobody can be given an account.
+5. In the console, on Funding, choose again what new people start with. The old choice names a grant the new
+   engine doesn't have.
+
+Everyone gets a new engine key the next time they sign in, with the starting allowance and not the balance they
+had. On Railway, follow `docs/railway.md`, "Starting the engine on a new database".
 
 ## Exit codes
 

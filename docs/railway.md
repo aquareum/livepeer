@@ -183,6 +183,24 @@ that issuer, and `/auth/start?method=email` on the app redirects there.
   session from before the change lasts for as long as it is used, 30 days at most without (`docs/web-sessions.md`). `./livepeer invite-operator` makes the owner a
   new link (run it with `railway run --service app --` so it has the instance's `SESSION_SECRET`).
 
+### Starting the engine on a new database
+
+An engine from v0.4.3 onward refuses a database an older one made (`AGENTS.md`, "Upgrade"). On Railway nothing
+has to be deleted: give the engine a new file on the same volume, and the old one stays beside it.
+
+1. Back up the volumes of `engine`, `paid` and `db`. Check that no job is queued or running.
+2. Copy the app's `ENGINE_ADMIN_TOKEN`, `ENGINE_READER_TOKEN` and `ENGINE_CLEARINGHOUSE_TOKEN` to variables with
+   other names. The way back needs them.
+3. On `engine`, set `LPB_DATABASE_URL` to `sqlite+aiosqlite:////data/livepeer-builder-0100.db` without
+   deploying. Then move the engine to the new pin's image. `/readyz` should name the new version.
+4. Connect the instance again, as in section 9 under slice 4: inside the engine's container, make the first
+   admin key, the tenant with its grant, and the reader key. Put the three on the app without showing them,
+   and deploy it.
+5. On the console's Funding page, choose again what new people start with.
+
+To go back, return the engine to the old image, `LPB_DATABASE_URL` to
+`sqlite+aiosqlite:////data/livepeer-builder.db`, and the app to the three old tokens.
+
 ## 7. Open before any key is funded
 
 - **Railway's policy.** Checked on 29 November 2026. Its acceptable use policy forbids mining and does not
