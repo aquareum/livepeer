@@ -5,6 +5,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import type { ConnectedAgent } from "@livepeer/api-client";
 
 import { seal, unseal } from "../auth/seal";
+import type { Audience } from "./audience";
 import type { AgentStore, Reserved } from "./store";
 
 /** Access tokens start with this, so one is never mistaken for a key and a leaked one is recognisable. */
@@ -30,6 +31,14 @@ export interface AgentTokens {
   expiresIn: number;
 }
 
+/** Asked to use a connection for the address it wasn't approved for. Nothing about it changes. */
+export class WrongAudience extends Error {
+  constructor() {
+    super("This sign-in was approved for this instance's other address.");
+    this.name = "WrongAudience";
+  }
+}
+
 /** A refusal in the words of OAuth. The agent asks its person to sign in again. */
 export class GrantRefused extends Error {
   readonly code = "invalid_grant";
@@ -41,12 +50,13 @@ export class GrantRefused extends Error {
 
 export interface AgentConnections {
   /** A person said yes. Answers with the code their agent trades for its tokens. */
-  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null }): Promise<string>;
+  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; audience: Audience }): Promise<string>;
   /** Trades a code for tokens, once. Replaces what the same registration of the agent had before. */
-  redeem(input: { code: string; verifier: string; clientId: string; redirectUri: string }): Promise<AgentTokens>;
-  refresh(input: { refreshToken: string; clientId: string | null }): Promise<AgentTokens>;
+  /** `audience` is what the request named, or null when it named nothing. It has to be what the person approved. */
+  redeem(input: { code: string; verifier: string; clientId: string; redirectUri: string; audience: Audience | null }): Promise<AgentTokens>;
+  refresh(input: { refreshToken: string; clientId: string | null; audience: Audience | null }): Promise<AgentTokens>;
   /** Whose agent an access token belongs to, while it is still connected. Marks it used. */
-  find(accessToken: string): Promise<{ id: string; userId: string; held: boolean; limitCredits: number | null } | null>;
+  find(accessToken: string): Promise<{ id: string; userId: string; held: boolean; limitCredits: number | null; audience: Audience } | null>;
   /** An agent disconnects itself, by either of its tokens. Any other token does nothing. */
   end(token: string): Promise<void>;
   list(userId: string): Promise<ConnectedAgent[]>;
@@ -104,33 +114,35 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
   };
 
   return {
-    async approve({ userId, clientId, name, redirectUri, codeChallenge, held, limitCredits }) {
+    async approve({ userId, clientId, name, redirectUri, codeChallenge, held, limitCredits, audience }) {
       // What has lapsed goes whenever someone connects an agent, so nothing has to run between requests for it.
       await store.sweep({ idleSince: iso(now() - AGENT_IDLE_DAYS * DAY_MS), expiredBefore: iso(now()) });
       const code = token(CODE_PREFIX);
       const at = iso(now());
-      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits });
+      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, audience });
       return code;
     },
 
-    async redeem({ code, verifier, clientId, redirectUri }) {
+    async redeem({ code, verifier, clientId, redirectUri, audience }) {
       const refused = new GrantRefused("That code isn't valid, has been used, or ran out. Sign in again.");
       const codeHash = hash(code);
       const record = code.startsWith(CODE_PREFIX) ? await store.findByCode(codeHash) : null;
       if (!record?.codeChallenge || !record.codeExpiresAt || Date.parse(record.codeExpiresAt) <= now()) throw refused;
       const challenge = createHash("sha256").update(verifier).digest("base64url");
       if (!same(record.clientHash, hash(clientId)) || record.redirectUri !== redirectUri || !same(record.codeChallenge, challenge)) throw refused;
+      if (audience !== null && audience !== record.audience) throw new WrongAudience();
       const refreshToken = token(REFRESH_PREFIX);
       if (!(await store.redeem(record.id, { codeHash, refreshHash: hash(refreshToken), at: iso(now()) }))) throw refused;
       await store.remove({ userId: record.userId, clientHash: record.clientHash, exceptId: record.id });
       return tokens(record.id, refreshToken);
     },
 
-    async refresh({ refreshToken, clientId }) {
+    async refresh({ refreshToken, clientId, audience }) {
       const refused = new GrantRefused("This agent is no longer connected. Sign in again.");
       const from = hash(refreshToken);
       const record = refreshToken.startsWith(REFRESH_PREFIX) ? await store.findByRefresh(from) : null;
       if (!record?.refreshHash || idle(record.lastUsedAt) || (clientId !== null && !same(record.clientHash, hash(clientId)))) throw refused;
+      if (audience !== null && audience !== record.audience) throw new WrongAudience();
       if (record.refreshHash !== from && now() - Date.parse(record.rotatedAt ?? record.createdAt) > REUSE_MS) {
         await store.remove({ id: record.id });
         throw refused;
@@ -153,7 +165,7 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       const record = await store.find(access.c);
       if (!record?.refreshHash || idle(record.lastUsedAt)) return null;
       if (now() - Date.parse(record.lastUsedAt) >= TOUCH_MS) await store.touch(record.id, iso(now()));
-      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits };
+      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, audience: record.audience };
     },
 
     async end(value) {

@@ -42,7 +42,7 @@ const refusal = (id: RpcRequest["id"], cause: unknown) => {
 export async function POST(request: NextRequest) {
   let caller: Caller | null;
   try {
-    caller = await authenticate(request, { agents: true });
+    caller = await authenticate(request, { audience: "mcp" });
   } catch (cause) {
     if (!(cause instanceof ApiError)) throw cause;
     // A key that is known and refused (its person is suspended, or it is used too fast) is told why.

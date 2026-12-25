@@ -25,6 +25,6 @@ export async function POST(request: NextRequest) {
   // The form checks this too. One sent without it is not let in as if it had asked for no limit.
   const limitCredits = limitFrom(form.get("limit") ?? "missing", moneyShown(await instance()));
   if (limitCredits === undefined) return new NextResponse("That spending limit isn't an amount. Go back and change it.", { status: 400 });
-  const code = await agentConnections().approve({ userId: session.userId, clientId: asked.clientId, name: asked.client.name, redirectUri: asked.redirectUri, codeChallenge: asked.codeChallenge, held: await suspended(session.userId), limitCredits });
+  const code = await agentConnections().approve({ userId: session.userId, clientId: asked.clientId, name: asked.client.name, redirectUri: asked.redirectUri, codeChallenge: asked.codeChallenge, held: await suspended(session.userId), limitCredits, audience: asked.audience });
   return NextResponse.redirect(answerTo(asked, origin, { code }), 303);
 }

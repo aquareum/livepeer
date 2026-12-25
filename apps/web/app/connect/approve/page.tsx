@@ -14,24 +14,24 @@ import { origin } from "@/lib/origin";
 
 // The address holds the agent's request, so no other site is told it. This one has to be: with no referrer at all
 // the browser also leaves out where the form came from, which is how its answer is known to be from this page.
-export const metadata: Metadata = { title: "Connect an agent", referrer: "same-origin" };
+export const metadata: Metadata = { title: "Connect", referrer: "same-origin" };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-/** Where a person lets an agent in. It is asked every time: an agent's name is only what it says of itself. */
+/** Where a person lets an agent, or someone else's app, in. It is asked every time: its name is only what it says of itself. */
 export default async function ApprovePage({ searchParams }: Props) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(await searchParams)) if (typeof value === "string") params.set(name, value);
   const session = await getSession();
   if (!session) redirect(`/sign-in?next=${encodeURIComponent(`/connect/approve?${params}`)}`);
   const config = await instance();
-  const read = readRequest(params, await origin(), sessionSecret());
+  const read = readRequest(params, await origin(), sessionSecret(), { api: config.surfaces.api });
   if ("answer" in read) redirect(read.answer);
   const symbol = <BrandSymbol brand={brandOf(config)} className="h-7 w-auto" />;
   if ("refused" in read) {
     return (
       <Frame symbol={symbol} title="This request has run out">
-        <p className="mt-3 text-center text-body text-muted-foreground">Go back to your agent and connect {config.name} again. If that brings you back here, remove {config.name} from the agent and add it once more.</p>
+        <p className="mt-3 text-center text-body text-muted-foreground">Go back to your agent or app and connect {config.name} again. If that brings you back here, remove {config.name} from it and add it once more.</p>
       </Frame>
     );
   }

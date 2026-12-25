@@ -7,6 +7,7 @@ import { OPERATOR_ROLE_COPY, operatorCan, type ApiClient, type OperatorClient, t
 import type { NextRequest } from "next/server";
 
 import { agentConnections } from "../agents";
+import type { Audience } from "../agents/audience";
 import { AGENT_TOKEN_PREFIX } from "../agents/connections";
 import { alerts } from "../alerts";
 import { allowApiKey, forgetApiKeys, holdApiKeys, nameBehindKey } from "../api-keys";
@@ -76,10 +77,10 @@ export async function guest(): Promise<Caller> {
  * An operator device session gets the operator client here, but nothing runs for it except through
  * `runOperation`, which holds it to the operations marked for phones, an unlock and a proof per change.
  *
- * An agent someone signed in to is let in only where `agents` says so, which is the MCP server: its token was
- * given for that address and no other.
+ * An agent or an app someone signed in to is let in only at the address its token was given for, which `audience`
+ * names: the MCP server or the REST API, and never the other.
  */
-export async function authenticate(request: NextRequest, { agents = false }: { agents?: boolean } = {}): Promise<Caller | null> {
+export async function authenticate(request: NextRequest, { audience = "api" }: { audience?: Audience } = {}): Promise<Caller | null> {
   const header = request.headers.get("authorization") ?? "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
 
@@ -115,8 +116,8 @@ export async function authenticate(request: NextRequest, { agents = false }: { a
       return { via: "device", client: await apiFor(user, "offered", workspaceId, false, builderKey), operator: null, operatorRole: null, account: { user, role: device.role ?? "user", deviceId: device.id }, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
     }
     if (token.startsWith(AGENT_TOKEN_PREFIX)) {
-      const agent = agents ? await agentConnections().find(token) : null;
-      if (!agent) return null;
+      const agent = await agentConnections().find(token);
+      if (agent?.audience !== audience) return null;
       if (agent.held) throw new ApiError(403, "This account is suspended, so its agents are too for now. They work again when it is resumed.", "account_suspended");
       if (!allowApiKey(agent.id)) throw new ApiError(429, "Too many requests from this agent. Wait a minute.", "rate_limited");
       // As with a key: it acts as its person, in their own account, and manages nothing about the account.

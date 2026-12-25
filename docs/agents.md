@@ -25,7 +25,7 @@ page nor anything below is served.
 
 The same as that person's personal API key (`docs/api-keys.md`): make and change things in their library, and spend
 their credits or budget. It never gets the admin's tools, whoever connected it, and can't make keys or touch the
-account. It works at `/api/mcp` and nowhere else. Suspending a person holds their agents, and deleting an account
+account. It works at `/api/mcp` and nowhere else (an app's works at `/api/v1` and nowhere else; see "Apps"). Suspending a person holds their agents, and deleting an account
 ends them.
 
 An agent that loses an answer can ask again safely: `create_generation` takes an `operation_ref` of the agent's own, and
@@ -101,6 +101,19 @@ The name on the approval page is what the agent calls itself, so the page also s
 
 Not supported: Client ID Metadata Documents, the specification's other way to register. It would have the instance
 fetch an address a stranger gives it, and every agent on the page also registers the way above.
+
+## Apps
+
+A web app of someone else's signs a person in the same way, and calls the REST API as them. `apps/example` is one.
+
+- It asks for `resource=<instance>/api/v1` where an agent asks for `/api/mcp`. `/api/v1` answers a call with no valid
+  token with the address that says so, `/.well-known/oauth-protected-resource/api/v1`.
+- The person approves one of the two. The connection keeps which (`agent_connections.audience`), a token opens only
+  that one, and renewing can't change it. Naming neither means the MCP server.
+- It may do what an agent may, within the same monthly limit, and is listed and disconnected on Connect.
+- It needs the API and the MCP server on: Connect, where it is disconnected, is there only with the MCP server.
+
+What an app still can't do is in `docs/studio-as-an-app.md`.
 
 ## Each agent's steps
 

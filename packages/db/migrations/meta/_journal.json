@@ -211,6 +211,13 @@
       "when": 1798211584873,
       "tag": "0029_agent_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798219381819,
+      "tag": "0030_connection_audience",
+      "breakpoints": true
     }
   ]
 }

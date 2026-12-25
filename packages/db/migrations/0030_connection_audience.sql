@@ -1,0 +1,1 @@
+ALTER TABLE "agent_connections" ADD COLUMN "audience" text DEFAULT 'mcp' NOT NULL;

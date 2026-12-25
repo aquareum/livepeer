@@ -90,6 +90,8 @@ export const agentConnections = pgTable(
     heldAt: time("held_at"),
     /** The most it may spend in a calendar month (UTC), in credits. Null: as much as its person's balance. */
     limitCredits: integer("limit_credits"),
+    /** What its tokens open: the MCP server, for an agent, or the REST API, for an app. Never both. */
+    audience: text("audience").$type<"mcp" | "api">().notNull().default("mcp"),
   },
   (table) => [
     uniqueIndex("agent_connections_code_hash").on(table.codeHash),
