@@ -2,6 +2,10 @@
 
 How to install, configure and verify an instance unattended. Every command is non-interactive.
 
+Setting it up for someone who has just asked? Start with
+[skills/set-up-livepeer/SKILL.md](skills/set-up-livepeer/SKILL.md): it gets them to a working instance on their own
+computer first.
+
 Walking a person through putting their own instance online, from a bare server or on Vercel? Follow
 [docs/agent-runbook.md](docs/agent-runbook.md): the steps in order, which are yours and which are theirs, and
 the check after each. This file is the reference for the commands it uses.

@@ -53,6 +53,10 @@ Both ask an agent to wait. Neither can make it: what limits an agent that doesn'
 A tool that refuses answers with `isError`, the reason with its code at the end, and the same two in
 `structuredContent.error`. The codes are the REST API's.
 
+A second skill, `skills/set-up-livepeer/SKILL.md`, is for someone who has no instance yet. It is in the repository and not
+served, and gets them from nothing to an instance of their own on sample data, then hands over to
+`docs/agent-runbook.md` to put it online. `packages/cli/test/skill.test.mjs` checks its commands and links.
+
 ## What an agent may spend
 
 The approval page asks for the most the agent can spend in a calendar month (UTC), and starts at $5 or its worth in

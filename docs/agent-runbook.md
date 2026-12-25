@@ -2,7 +2,8 @@
 
 For a coding agent walking a person through putting their own instance online. `AGENTS.md` is the
 reference for each command (flags, output, exit codes). This is the order to do things in, who does each
-step, how to tell it worked, and where people get stuck.
+step, how to tell it worked, and where people get stuck. Someone who only wants to see it first starts with
+`skills/set-up-livepeer/SKILL.md`, on their own computer.
 
 ## How to use this
 
