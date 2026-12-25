@@ -44,6 +44,39 @@ final class MainFlowsTests: XCTestCase {
         generate.tap()
         let shot = app.otherElements.matching(NSPredicate(format: "label == %@", "Shot: A lighthouse at dusk, slow push in")).firstMatch
         XCTAssertTrue(shot.waitForExistence(timeout: patience))
+        // Once it is in the library it can be reported, from its own tile.
+        let flag = app.buttons["Report this video"].firstMatch
+        XCTAssertTrue(flag.waitForExistence(timeout: patience))
+        flag.tap()
+        XCTAssertTrue(app.buttons["Spam or a scam"].waitForExistence(timeout: patience))
+        app.buttons["Close"].firstMatch.tap()
+    }
+
+    func testAResultInTheLibraryCanBeReported() throws {
+        try launch(signedIn: true)
+        tab("Library").tap()
+        let item = app.buttons["Harbour at first light, video"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: patience))
+        item.tap()
+
+        // The item's tray turns into the report, which says who will be able to open it before anything is sent.
+        let flag = app.buttons["Report this video"].firstMatch
+        XCTAssertTrue(flag.waitForExistence(timeout: patience))
+        flag.tap()
+        let words = { (text: String) in self.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        XCTAssertTrue(words("Your name isn't shown.").waitForExistence(timeout: patience))
+        let send = app.buttons["Send report"]
+        XCTAssertFalse(send.isEnabled)
+        app.buttons["Spam or a scam"].tap()
+        XCTAssertTrue(send.isEnabled)
+        send.tap()
+        XCTAssertTrue(words("Thanks.").waitForExistence(timeout: patience))
+        app.buttons["Done"].tap()
+
+        // The next one opens as itself, not as a report.
+        XCTAssertTrue(send.waitForNonExistence(timeout: patience))
+        item.tap()
+        XCTAssertTrue(app.buttons["Open in Create"].waitForExistence(timeout: patience))
     }
 
     func testTheLibraryAndACharacterOpen() throws {

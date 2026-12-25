@@ -6,7 +6,10 @@ struct LibraryView: View {
     let openAccount: () -> Void
     @State private var model: LibraryModel
     @State private var selected: MediaItem?
+    /// The item's tray has turned to its report, in place.
+    @State private var reportOpen = false
     @Environment(Account.self) private var account
+    @Environment(\.resultReporting) private var reporting
     @Environment(\.palette) private var palette
     @Environment(\.motion) private var motion
 
@@ -47,8 +50,14 @@ struct LibraryView: View {
             guard !Task.isCancelled else { return }
             await model.search()
         }
-        .tray(item: $selected, title: \.title) { item in
-            ItemTray(item: item, model: model) { selected = nil }
+        .tray(item: $selected, title: { [reportOpen] item in
+            (reportOpen ? Reportable(item)?.title : nil) ?? item.title
+        }, dismissed: { reportOpen = false }) { [turned = reportOpen] item in
+            if turned, let reporting, let result = Reportable(item) {
+                ResultReportForm(result: result, reporting: reporting) { selected = nil }
+            } else {
+                ItemTray(item: item, model: model, close: { selected = nil }, report: { reportOpen = true })
+            }
         }
     }
 
@@ -159,9 +168,12 @@ private struct ItemTray: View {
     let item: MediaItem
     let model: LibraryModel
     let close: () -> Void
+    /// Turns the tray to the item's report.
+    let report: () -> Void
     @State private var confirming = false
     @State private var asking = false
     @State private var playing = false
+    @Environment(\.resultReporting) private var reporting
     @Environment(\.openInStudio) private var openInStudio
     @Environment(\.openConversation) private var openConversation
     @Environment(\.palette) private var palette
@@ -211,16 +223,10 @@ private struct ItemTray: View {
                     }
                 }
                 .disabled(asking)
-                Button { confirming = true } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(palette.destructive)
-                        .frame(width: 50, height: 50)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
+                if reporting != nil, let result = Reportable(item) {
+                    SquareButton(symbol: "flag", label: result.title, tint: palette.foreground, action: report)
                 }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("Delete")
+                SquareButton(symbol: "trash", label: "Delete", tint: palette.destructive) { confirming = true }
             }
             if let error = model.actionError {
                 Text(error).text(.caption).foregroundStyle(palette.destructive)
@@ -236,6 +242,29 @@ private struct ItemTray: View {
             Text("It can't be brought back.")
         }
         .sensoryFeedback(.warning, trigger: confirming) { _, showing in showing }
+    }
+}
+
+/// A small action beside a full-width one: an icon alone, so `label` is what a screen reader says.
+private struct SquareButton: View {
+    let symbol: String
+    let label: String
+    let tint: Color
+    let action: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 50, height: 50)
+                .background(palette.card, in: shape)
+                .overlay(shape.strokeBorder(palette.hairline, lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
     }
 }
 

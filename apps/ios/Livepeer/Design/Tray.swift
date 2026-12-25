@@ -25,6 +25,7 @@ private struct TrayFrame<Body: View>: View {
     @ViewBuilder let content: Body
     @State private var headerHeight: CGFloat = 64
     @State private var contentHeight: CGFloat = 256
+    @State private var position = ScrollPosition(edge: .top)
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
     @Environment(\.motion) private var motion
@@ -62,6 +63,9 @@ private struct TrayFrame<Body: View>: View {
                     }
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollPosition($position)
+            // A tray that turns to something else, under a new title, is read from its top.
+            .onChange(of: title) { position.scrollTo(edge: .top) }
         }
         .presentationDetents([.height(headerHeight + contentHeight)])
         .presentationCornerRadius(Radius.sheet)
