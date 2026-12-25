@@ -60,6 +60,12 @@ export function chatUnavailable(agentModels: Sourced<AgentModel[]>, offerings: O
   return agentModels.source === "live" && !hasLanguageModel(offerings);
 }
 
+/** Real-time sessions the instance offers in Live, without the transcoding and delivery that support them. */
+export async function liveOfferings(offerings: Offering[]): Promise<Offering[]> {
+  const { capabilities } = await instance();
+  return capabilitiesFor("live", filterCapabilities(offerings, capabilities), capabilities?.overrides).filter((offering) => !/transcode|delivery|ffmpeg|publish/.test(offering.app));
+}
+
 /** Capabilities offered as actions on existing media. */
 export async function mediaActions(offerings: Offering[]): Promise<Offering[]> {
   const { capabilities } = await instance();

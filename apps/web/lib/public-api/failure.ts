@@ -1,4 +1,4 @@
-import { EngineError, NotAvailable, NotOffered, UnsupportedByProvider } from "@livepeer/api-client";
+import { EngineError, NotAllowed, NotAvailable, NotOffered, UnsupportedByProvider } from "@livepeer/api-client";
 
 import { ApiError } from "./operations";
 
@@ -12,6 +12,7 @@ export interface Failure {
 
 export function failureOf(cause: unknown): Failure {
   if (cause instanceof ApiError) return { status: cause.status, message: cause.message, ...(cause.code ? { code: cause.code } : {}) };
+  if (cause instanceof NotAllowed) return { status: 403, message: cause.message, code: "role" };
   if (cause instanceof NotOffered) return { status: 403, message: cause.message, code: "not_offered" };
   if (cause instanceof NotAvailable) return { status: 503, message: cause.message, code: "not_available" };
   if (cause instanceof UnsupportedByProvider) return { status: 501, message: cause.message };

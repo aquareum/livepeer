@@ -1,9 +1,10 @@
 import "server-only";
 
-import type { InstanceDescription, SignInMethodName } from "@livepeer/api-client";
-import { colourToHex, modeOf, pricingOf } from "@livepeer/config";
+import { MAX_CHARACTERS, type InstanceDescription, type SignInMethodName } from "@livepeer/api-client";
+import { adminOpenToAll, colourToHex, hasOwnBrand, modeOf, pricingOf } from "@livepeer/config";
 
 import { signInMethods } from "../auth/methods";
+import { characters } from "../characters";
 import { instance } from "../instance";
 
 export const API_VERSION = "1";
@@ -66,7 +67,9 @@ export async function describeInstance(origin: string): Promise<InstanceDescript
         : null,
     },
     sign_in: { methods: (await signInMethods()).filter((method): method is SignInMethodName => method !== "operator"), sign_up: config.auth?.signUp ?? "open" },
-    content: { characters: config.content?.characters ?? true, adult_content: config.content?.adultContent ?? false },
+    content: { characters: config.content?.characters ?? true, adult_content: config.content?.adultContent ?? false, ...(characters() ? { character_limit: MAX_CHARACTERS } : {}) },
+    own_brand: hasOwnBrand(config),
+    console_for_everyone: adminOpenToAll(config),
     home: {
       background_image: absolute(config.home?.backgroundImage),
       background_poster: absolute(config.home?.backgroundPoster),

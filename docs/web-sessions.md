@@ -15,6 +15,7 @@ for 90 days of use. This plan brings the web in line and keeps the console no ea
 | W5 | Signing in again replaces the browser's session instead of adding one. | One row per browser. |
 | W6 | Sign-out, suspension and account deletion end the rows, so they take effect on the next request. | Before, a suspended person's cookie stayed good until it ran out. |
 | W7 | Someone sent to sign in because their session lapsed is told so on the sign-in page. | "Why am I here" answered in one line. |
+| W8 | Signing out of an app the owner runs, such as Studio, ends the browser's session too, and the other way round. The next sign-in after either asks the provider to ask again. | On a shared computer "Sign in" must not let the next person in as the last (25 December 2026). |
 
 Built 6 December 2026 as decided, with migration `0020_browser_sessions`.
 

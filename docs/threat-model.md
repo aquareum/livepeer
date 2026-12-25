@@ -87,10 +87,13 @@ extra defence.
 - Agents sign in with PKCE. The approval page can't be framed, asks every time, and says where the answer goes, because
   an agent's name is only what it calls itself.
 - A token opens what its person approved, the MCP server or the API, and never the other.
-- No app can sign people in but one an owner trusts. Only an owner trusts one, by the exact address its people are sent back to. A trusted app has no limit unless its
-  person sets one, and reads their name and email. Its people aren't asked first, so an owner
-  should only list an app they run. It still gets nothing of the account or the console. The app has to refuse an answer
+- No app can sign people in but one an owner trusts. Only an owner trusts one, by the exact address its people are sent back to. A trusted app has no
+  spending limit and can do whatever its person could in their own browser, deleting their account included. Its people
+  aren't asked first, so an owner should only list an app they run. It never does an operator's work. The app has to refuse an answer
   to a sign-in it didn't begin (`state`), since anyone can send a person to the approval address.
+- The instance's own Studio, run beside it, is the one app nobody has to list, known by the instance's own address with `/studio/callback`. It is an app like another:
+  the instance strips its own cookies and any key from what it passes on, and Studio is given no credential. It believes the address it is told, so
+  only the instance may be able to reach it: the image binds it to 127.0.0.1. With `STUDIO_URL` you are the one who keeps it private.
 - The instance doesn't fetch an address a stranger gives it in order to register an agent.
 - The test sign-in lets anyone in as the operator, so a production build offers it only to private addresses, and
   never on an instance that names a public domain, unless `ALLOW_TEST_SIGN_IN` says so.

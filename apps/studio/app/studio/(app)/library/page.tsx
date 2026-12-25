@@ -1,0 +1,15 @@
+import type { Metadata } from "next";
+
+import { Library } from "@/components/library";
+import { addresses } from "@/lib/addresses";
+import { instance, library, offerings } from "@/lib/api";
+import { person, reading } from "@/lib/page";
+
+export const metadata: Metadata = { title: "Library" };
+
+export default async function LibraryPage() {
+  // A guest sees the library as it starts: empty. Uploading or searching asks them to sign in.
+  const signedIn = (await person()) !== null;
+  const [items, actions, { name }] = await reading(Promise.all([signedIn ? library() : [], offerings("library"), instance()]));
+  return <Library items={items} actions={actions} reportTo={signedIn ? name : null} instanceUrl={(await addresses()).instance} />;
+}

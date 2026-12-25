@@ -3,15 +3,21 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 import type { TrustedApp } from "@livepeer/api-client";
-import { desc, eq, schema, type Database } from "@livepeer/db";
+import { hasOwnBrand } from "@livepeer/config";
+import { desc, eq, ne, schema, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
+import { instance } from "../instance";
 import { operatorAudit } from "../operator-devices";
 import type { TrustedAppAccess } from "../public-api/operations";
+import { studioCallback } from "../studio-app";
 import { audienceOf } from "./audience";
 import { onThisComputer } from "./clients";
 
 const { trustedApps: apps } = schema;
+
+/** The instance's own Studio. It has a row because connections refer to one, and is neither listed nor removed: it goes with the instance. */
+const STUDIO = { id: "app_studio", name: "Studio", redirectUri: "/studio/callback" };
 
 const MAX_NAME = 60;
 const MAX_ADDRESS = 500;
@@ -44,6 +50,8 @@ export interface TrustedApps extends Omit<TrustedAppAccess, "add"> {
   add(...given: [...Parameters<TrustedAppAccess["add"]>, origin: string]): Promise<TrustedApp>;
   /** The app whose people are sent back to an address, when an owner trusts it. */
   at(redirectUri: string): Promise<TrustedApp | null>;
+  /** The instance's own Studio, where it runs as an app of its own. */
+  studio(): Promise<TrustedApp>;
 }
 
 function trustedAppsOver(db: Database): TrustedApps {
@@ -52,8 +60,15 @@ function trustedAppsOver(db: Database): TrustedApps {
       const [row] = await db.select().from(apps).where(eq(apps.redirectUri, redirectUri)).limit(1);
       return row ? shown(row) : null;
     },
+    async studio() {
+      await db.insert(apps).values({ ...STUDIO, createdAt: new Date() }).onConflictDoNothing();
+      const [row] = await db.select().from(apps).where(eq(apps.id, STUDIO.id)).limit(1);
+      if (!row) throw new Error("Studio couldn't be recorded as one of the instance's apps.");
+      const config = await instance();
+      return { ...shown(row), name: hasOwnBrand(config) ? config.name : `${config.name} Studio` };
+    },
     async list() {
-      return (await db.select().from(apps).orderBy(desc(apps.createdAt), desc(apps.id))).map(shown);
+      return (await db.select().from(apps).where(ne(apps.id, STUDIO.id)).orderBy(desc(apps.createdAt), desc(apps.id))).map(shown);
     },
     async add(actor, input, origin) {
       const name = input.name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").trim();
@@ -66,6 +81,7 @@ function trustedAppsOver(db: Database): TrustedApps {
     },
     /** Everyone's connection to it goes with it (`agent_connections.trusted_app_id`). */
     async remove(actor, id) {
+      if (id === STUDIO.id) return false;
       const rows = await db.delete(apps).where(eq(apps.id, id)).returning({ id: apps.id });
       if (rows.length === 0) return false;
       await operatorAudit().write("change", { ...actor, deviceId: null, deviceName: null }, { operation: "operator_stop_trusting_app", target: id, detail: "removed" });
@@ -74,12 +90,15 @@ function trustedAppsOver(db: Database): TrustedApps {
   };
 }
 
+/** The app whose people are sent back to an address: one the owner trusts, or the instance's own Studio. */
+export const appAt = (redirectUri: string, origin: string): Promise<TrustedApp | null> => (redirectUri === studioCallback(origin) ? trustedApps().studio() : trustedApps().at(redirectUri));
+
 /** The app someone is on their way to when they are asked to sign in, so the page can say its name. Null for the instance itself. */
 export async function appBeyond(next: string, origin: string): Promise<TrustedApp | null> {
   const { pathname, searchParams } = new URL(next, "http://instance.invalid");
   const redirectUri = pathname === "/connect/approve" ? searchParams.get("redirect_uri") : null;
   const resource = searchParams.get("resource");
-  return redirectUri && resource && audienceOf(resource, origin) === "api" ? trustedApps().at(redirectUri) : null;
+  return redirectUri && resource && audienceOf(resource, origin) === "api" ? appAt(redirectUri, origin) : null;
 }
 
 /** The apps an owner trusts to sign people in (`docs/agents.md`, "Apps an owner trusts"). */

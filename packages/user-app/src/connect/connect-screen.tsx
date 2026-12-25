@@ -36,7 +36,7 @@ export function ConnectScreen({ origin, instanceName, prompts, agents, disconnec
       <section>
         <h2 className="mb-1 text-body font-semibold">Ask your agent to set it up</h2>
         <p className="mb-3 text-body text-muted-foreground">
-          Paste this into it. It connects, or walks you through it, and you sign in. The <a href={SKILL_PATH} className="text-foreground underline underline-offset-4">guide it reads</a> also has it show you the price and wait for a yes before it makes anything.
+          Paste this into it. It connects, or walks you through it, and you sign in. The <a href={`${origin}${SKILL_PATH}`} className="text-foreground underline underline-offset-4">guide it reads</a> also has it show you the price and wait for a yes before it makes anything.
         </p>
         <CodeBlock code={setupLine(origin, instanceName)} fold="words" />
       </section>

@@ -26,6 +26,10 @@ export interface AgentRecord {
   trustedAppId: string | null;
   /** Who signed in, kept only for a trusted app, which may read it. */
   person: { name: string; email: string | null } | null;
+  /** The browser they signed in to a trusted app from. The connection ends when that session does. */
+  browserSessionId: string | null;
+  /** The workspace a trusted app is working in, or null for the person's own account. */
+  workspaceId: string | null;
 }
 
 /** Room for one thing an agent wants to make. `added` is false when a request under the same reference was already counted. */
@@ -40,10 +44,14 @@ export interface AgentStore {
   findByRefresh(hash: string): Promise<AgentRecord | null>;
   /** Trades a code for a first refresh token. False when another request already did. */
   redeem(id: string, input: { codeHash: string; refreshHash: string; at: string }): Promise<boolean>;
-  /** Replaces a refresh token. False when it is no longer the one named. */
+  /** Replaces a refresh token, and marks the connection used as `touch` does. False when it is no longer the one named. */
   rotate(id: string, input: { from: string; to: string; at: string }): Promise<boolean>;
+  /** Marks it used, and the browser it was signed in to from with it, which would otherwise lapse while an app is in use. */
   touch(id: string, at: string): Promise<void>;
-  /** A person's connected agents: never an approval that is still waiting for its agent. */
+  setWorkspace(id: string, workspaceId: string | null): Promise<boolean>;
+  /** A browser's session was replaced by a new sign-in: what was signed in to from it stays signed in. */
+  moveBrowser(from: string, to: string): Promise<void>;
+  /** A person's connected agents: never an approval that is still waiting for its agent, and never an owner's own app. */
   listForUser(userId: string): Promise<AgentRecord[]>;
   /** Null takes the limit away. False when the person has no such agent. */
   setLimit(input: { id: string; userId: string; credits: number | null }): Promise<boolean>;
@@ -60,7 +68,7 @@ export interface AgentStore {
   /** What each agent has counted since a moment, by its id. */
   spentSince(ids: string[], since: string): Promise<Map<string, number>>;
   setHeld(userId: string, at: string | null): Promise<void>;
-  remove(by: { id: string; userId?: string } | { userId: string } | { userId: string; clientHash: string; exceptId: string }): Promise<number>;
+  remove(by: { id: string; userId?: string } | { userId: string } | { userId: string; clientHash: string; browserSessionId: string | null; exceptId: string }): Promise<number>;
   /** Drops connections not used since `idleSince`, and approvals whose code ran out before `expiredBefore`. */
   sweep(input: { idleSince: string; expiredBefore: string }): Promise<void>;
 }

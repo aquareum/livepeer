@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -13,22 +13,27 @@ import type { ReportSender, ResultReports } from "../moderation/results";
 import type { AuditLog } from "../operator-devices/audit";
 import type { OperatorDeviceSessions, PhoneAlertState } from "../operator-devices/sessions";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
+import { ownerPays } from "./dollars.ts";
 
 type Schema = Record<string, unknown>;
 
-/** A signed-in person: through a browser session, or a device session from the native apps. */
+/** The parts of the interface a capability can be offered in. */
+export const CAPABILITY_PLACES = ["chat", "create", "live", "library"] as const;
+export type CapabilityPlace = (typeof CAPABILITY_PLACES)[number];
+
+/** A signed-in person: through a browser session, a device session from the native apps, or an app the owner runs. */
 export interface Account {
   user: { id: string; name: string; email: string | null };
   /** Whether the provider marks them as an operator. It says what to offer; it grants nothing by itself. */
   role: "user" | "operator";
   /** The device session making the request, when it comes from an app. */
   deviceId: string | null;
-  /** The browser session making the request, when it comes from the web. */
+  /** The browser session making the request, or that they signed in to the owner's app from, when it comes from the web. */
   browserId?: string | null;
 }
 
 /** How a caller proved who they are. */
-export type Via = "guest" | "operator_token" | "browser" | "api_key" | "agent" | "device" | "operator_device";
+export type Via = "guest" | "operator_token" | "browser" | "api_key" | "agent" | "app" | "device" | "operator_device";
 
 /** The instance's device sessions, as the operations use them. */
 export interface DeviceAccess {
@@ -55,8 +60,6 @@ export interface BrowserAccess {
 export interface CallingAgent {
   id: string;
   limitCredits: number | null;
-  /** Who it acts as, when it is an app an owner trusts. Null for any other, which isn't told. */
-  person: Pick<Account, "user" | "role"> | null;
 }
 
 /** The apps an owner trusts, as the operations change them. Each change is written to the audit log. */
@@ -74,6 +77,8 @@ export interface AgentAccess {
   setLimit(userId: string, id: string, credits: number | null): Promise<ConnectedAgent | null>;
   /** Stops a suspended person's agents (`held`), or lets them work again. */
   hold(userId: string, held: boolean): Promise<void>;
+  /** Points an owner's own app at a workspace, or at the personal account with null. */
+  setWorkspace(id: string, workspaceId: string | null): Promise<boolean>;
   /** Disconnects every agent a person has. */
   endAll(userId: string): Promise<number>;
 }
@@ -119,7 +124,7 @@ export interface Context {
   browsers: BrowserAccess;
   agents: AgentAccess;
   trustedApps: TrustedAppAccess;
-  /** The agent that is calling, when one is. */
+  /** The agent, or the owner's own app, that is calling, when one is. */
   agent: CallingAgent | null;
   devices: DeviceAccess;
   /** The operator device session making the request, when it comes from the console on a phone. */
@@ -160,6 +165,14 @@ export interface Context {
   forgetInvitation: (userId: string) => Promise<void>;
   /** This instance, as it describes itself to clients. */
   instance: InstanceDescription;
+  /** The capabilities the instance offers in one part of the interface. */
+  offeredIn: (place: CapabilityPlace) => Promise<Offering[]>;
+  /** The model behind each capability on offer, where its runners say. */
+  models: () => Promise<AppModel[]>;
+  /** Whether the caller is shown what is for adults only: on the web, where the instance offers it and they confirmed their age and asked for it. */
+  adultShown: () => Promise<boolean>;
+  /** Who runs the instance, for someone to ask. */
+  owners: () => Promise<InstanceOwner[]>;
   /** The readable name of each capability on offer, as the interface shows it. */
   labels: () => Promise<CapabilityLabel[]>;
   /** The agent's model menu, as the interface shows it. */
@@ -354,10 +367,46 @@ const signedIn = (context: Context): Account => {
   return context.account;
 };
 
+/** Points the app that is calling at a workspace, or at the person's own account. False for a caller that keeps its place elsewhere. */
+const workIn = async ({ via, account, agent, devices, agents }: Context, workspaceId: string | null): Promise<boolean> => {
+  if (via === "device" && account?.deviceId) return devices.setWorkspace(account.deviceId, workspaceId);
+  return via === "app" && agent ? agents.setWorkspace(agent.id, workspaceId) : false;
+};
+
 const sender = (context: Context): ReportSender => {
   if (!context.sender) throw new ApiError(403, "This needs a signed-in person or an API key.", "account_required");
   return context.sender;
 };
+
+/** Changes to a workspace, a plan or a balance refuse in sentences written for the person, which an app shows as they are. */
+async function refusable<T>(work: Promise<{ data: T }>): Promise<T> {
+  try {
+    return (await work).data;
+  } catch (cause) {
+    // Only a plain error is a refusal. The rest have names of their own, and their own answers.
+    if (cause instanceof Error && cause.name === "Error" && cause.message) throw new ApiError(409, cause.message, "refused");
+    throw cause;
+  }
+}
+
+const memberRole = (input: Record<string, unknown>): "admin" | "member" => {
+  if (input.role !== "admin" && input.role !== "member") throw new ApiError(400, "role is admin or member.");
+  return input.role;
+};
+const MEMBER_ROLE: Schema = { enum: ["admin", "member"] };
+const purchaseRef: Schema = { ...text("Your reference for this one purchase, 1 to 200 printable characters without spaces. Repeat a purchase that got no clear answer with the same one, and it is made once"), pattern: OPERATION_REF };
+const purchase = (input: Record<string, unknown>): string => {
+  const ref = operationRefIn(input);
+  if (!ref) throw new ApiError(400, "Send operation_ref with a purchase, so that it is made once however often it is tried.", "missing_input");
+  return ref;
+};
+/** Whether a character may be marked for adults only by this caller. */
+const matureIn = async (context: Context, input: Record<string, unknown>): Promise<{ mature?: boolean }> => {
+  if (typeof input.mature !== "boolean") return {};
+  if (input.mature && !(await context.adultShown())) throw new ApiError(403, "Turn on adult content in Settings on the web first.", "adult_off");
+  return { mature: input.mature };
+};
+const MATURE: Schema = { type: "boolean", description: "For adults only. Needs adult content switched on by the person, which is done on the web" };
 
 const found = <T>(value: T | null, what: string): T => {
   if (value === null) throw new ApiError(404, `${what} not found`);
@@ -430,10 +479,11 @@ function characterError(cause: unknown): unknown {
   return new ApiError(code === "invalid" ? 400 : 409, cause.message, code);
 }
 
-/** A character this caller may see: not for adults only, not taken down, not blocked. */
+/** A character this caller may see: not for adults only unless they are shown those, not taken down, not blocked. */
 async function character(context: Context, slug: string): Promise<Character> {
   const value = (await context.client.getCharacter(slug)).data;
-  if (!value || value.mature || !(await context.moderation.visible(context.account?.user.id ?? null))(value)) throw new ApiError(404, "Character not found");
+  // Its maker always finds their own. Anyone else needs adult content on for one that is for adults.
+  if (!value || (value.mature && !value.mine && !(await context.adultShown())) || !(await context.moderation.visible(context.account?.user.id ?? null))(value)) throw new ApiError(404, "Character not found");
   return value;
 }
 
@@ -488,7 +538,7 @@ export const OPERATIONS: Operation[] = [
     output: "Me",
     input: object({}),
     run: async (context) => {
-      const { user, role } = context.agent?.person ?? signedIn(context);
+      const { user, role } = signedIn(context);
       const [balance, list] = await Promise.all([context.client.getCreditBalance(), context.client.listAccounts()]);
       const account = list.data.accounts.find((entry) => entry.id === list.data.current) ?? list.data.accounts[0];
       return { ...user, role, balance: balance.data, account };
@@ -508,7 +558,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "accept_invitation",
-    description: "Join the workspace an invitation waiting for the person is for. A native app starts working in it at once. Answers with their accounts as they now stand.",
+    description: "Join the workspace an invitation waiting for the person is for. A native app, or an app the owner runs, starts working in it at once. Answers with their accounts as they now stand.",
     method: "POST",
     path: "/invitations/{id}/accept",
     output: "AccountList",
@@ -518,8 +568,7 @@ export const OPERATIONS: Operation[] = [
       const workspace = (await context.client.acceptInvitation(invitation.token)).data;
       const list = (await context.client.listAccounts()).data;
       // An app moves into the workspace it just joined, as the web does.
-      const deviceId = context.via === "device" ? context.account?.deviceId : null;
-      const moved = deviceId ? await context.devices.setWorkspace(deviceId, workspace.id) : false;
+      const moved = await workIn(context, workspace.id);
       return accountList(moved ? { ...list, current: workspace.id } : list);
     },
   },
@@ -538,20 +587,20 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "switch_account",
-    description: "From a native app: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's.",
+    description: "From a native app or an app the owner runs: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's.",
     method: "POST",
     path: "/accounts/current",
     output: "AccountList",
     mcp: false,
     input: object({ account_id: { type: "string", description: "An account id from list_accounts." } }, ["account_id"]),
     run: async (context, input) => {
-      const { deviceId } = signedIn(context);
+      signedIn(context);
       // A browser keeps its place in its session, and a key belongs to one account: only an app switches here.
-      if (context.via !== "device" || !deviceId) throw new ApiError(400, "Only a native app switches accounts this way.", "device_only");
+      if (context.via !== "device" && context.via !== "app") throw new ApiError(400, "Only an app switches accounts this way.", "device_only");
       const list = (await context.client.listAccounts()).data;
       const target = list.accounts.find((entry) => entry.id === input.account_id);
       if (!target) throw new ApiError(404, "You don't belong to that account.", "not_a_member");
-      if (!await context.devices.setWorkspace(deviceId, target.kind === "workspace" ? target.id : null)) throw new ApiError(401, "This device is no longer signed in.");
+      if (!await workIn(context, target.kind === "workspace" ? target.id : null)) throw new ApiError(401, "This app is no longer signed in.");
       return accountList({ ...list, current: target.id });
     },
   },
@@ -691,7 +740,22 @@ export const OPERATIONS: Operation[] = [
   { name: "list_agent_model_menu", description: "List the agent's model menu as the interface shows it: one row per language model, named and described, with the app to send as agent_model. Hidden when there are fewer than two rows.", method: "GET", path: "/agent-models/menu", output: ["AgentModelEntry"], public: true, input: object({}), run: async ({ agentModelMenu }) => agentModelMenu() },
   { name: "get_chat_availability", description: "Whether the agent has a language model to answer with right now. When it hasn't, a message that needs one is answered with a line saying chat isn't available, and nothing is charged; a message with an attachment, a character or a link is still taken.", method: "GET", path: "/agent-models/availability", output: "ChatAvailability", public: true, input: object({}), run: async ({ chatAvailability }) => chatAvailability() },
   { name: "list_capability_labels", description: "List the readable name of each capability on offer and each model the agent can run on, as the interface shows it, with the model that does the work when known.", method: "GET", path: "/offerings/labels", output: ["CapabilityLabel"], public: true, input: object({}), run: async ({ labels }) => labels() },
-  { name: "list_capabilities", description: "List the capabilities discovered on the network that this instance offers.", method: "GET", path: "/offerings", output: ["Offering"], public: true, input: object({}), run: async ({ client }) => (await client.listOfferings()).data },
+  {
+    name: "list_capabilities",
+    description: "List the capabilities discovered on the network that this instance offers. With `place`, only those it offers in one part of its interface: what the agent can use in chat, what Create makes things with, real-time sessions for Live, or what can convert or export something in the library.",
+    method: "GET",
+    path: "/offerings",
+    output: ["Offering"],
+    public: true,
+    input: object({ place: { enum: [...CAPABILITY_PLACES] } }),
+    run: async ({ client, offeredIn }, input) => {
+      if (input.place === undefined) return (await client.listOfferings()).data;
+      const place = CAPABILITY_PLACES.find((entry) => entry === input.place);
+      if (!place) throw new ApiError(400, `place is one of ${CAPABILITY_PLACES.join(", ")}.`);
+      return offeredIn(place);
+    },
+  },
+  { name: "list_models", description: "List the model behind each capability on offer, with the most context it takes, where its runners say.", method: "GET", path: "/offerings/models", output: ["AppModel"], public: true, input: object({}), run: async ({ models }) => models() },
   { name: "run_capability", unpriced: true, description: "Run any discovered capability with a request body of your own.", method: "POST", path: "/run", output: "CapabilityRun", input: object({ app: text("Capability name from list_capabilities"), request: { type: "object", description: "The request body for the capability" } }, ["app"]), run: async ({ client }, input) => (await client.runCapability(str(input, "app"), input.request ?? {})).data },
   { name: "list_studio_mediums", description: "List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.", method: "GET", path: "/studio", output: ["StudioMedium"], public: true, input: object({}), run: async ({ studioMediums }) => studioMediums() },
   {
@@ -880,15 +944,16 @@ export const OPERATIONS: Operation[] = [
   {
     name: "list_characters",
     characters: true,
-    description: "List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only aren't listed.",
+    description: "List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only are listed only to someone on the web who switched adult content on.",
     method: "GET",
     path: "/characters",
     output: ["Character"],
     public: true,
-    input: object({ query: text("Filter by name, role or subject") }),
+    input: object({ query: text("Filter by name, role or subject"), scope: { enum: ["mine", "public"], description: "Only the person's own, or only the shared ones" } }),
     run: async (context, input) => {
       const visible = await context.moderation.visible(context.account?.user.id ?? null);
-      return (await context.client.listCharacters(input.query ? { query: str(input, "query") } : {})).data.filter(visible);
+      const scope = input.scope === "mine" || input.scope === "public" ? { scope: input.scope } as const : {};
+      return (await context.client.listCharacters({ ...(input.query ? { query: str(input, "query") } : {}), ...scope, includeMature: await context.adultShown() })).data.filter(visible);
     },
   },
   { name: "get_character", characters: true, description: "One character: who they are, how they open and who made them.", method: "GET", path: "/characters/{slug}", output: "Character", public: true, input: object({ slug: text("The character's slug") }, ["slug"]), run: async (context, input) => character(context, str(input, "slug")) },
@@ -899,12 +964,14 @@ export const OPERATIONS: Operation[] = [
     method: "POST",
     path: "/characters",
     output: "Character",
-    input: object({ ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"], default: "private" }, ...CHARACTER_PICTURES }, ["name", "description", "greeting"]),
-    run: async ({ client }, input) => {
+    input: object({ ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"], default: "private" }, mature: MATURE, ...CHARACTER_PICTURES }, ["name", "description", "greeting"]),
+    run: async (context, input) => {
+      const { client } = context;
       const fields = characterFields(input);
+      const { mature = false } = await matureIn(context, input);
       if (!fields.name || !fields.description || !fields.greeting) throw new ApiError(400, "A character needs a name, who they are and how they open.");
       try {
-        return (await client.createCharacter({ name: fields.name, tagline: fields.tagline ?? "", description: fields.description, greeting: fields.greeting, look: fields.look ?? "", visibility: input.visibility === "public" ? "public" : "private", mature: false, ...characterPictures(input) })).data;
+        return (await client.createCharacter({ name: fields.name, tagline: fields.tagline ?? "", description: fields.description, greeting: fields.greeting, look: fields.look ?? "", visibility: input.visibility === "public" ? "public" : "private", mature, ...characterPictures(input) })).data;
       } catch (cause) {
         throw characterError(cause);
       }
@@ -917,10 +984,12 @@ export const OPERATIONS: Operation[] = [
     method: "PATCH",
     path: "/characters/{slug}",
     output: "Character",
-    input: object({ slug: text("The character's slug"), ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"] }, ...CHARACTER_PICTURES }, ["slug"]),
-    run: async ({ client }, input) => {
+    input: object({ slug: text("The character's slug"), ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"] }, mature: MATURE, ...CHARACTER_PICTURES }, ["slug"]),
+    run: async (context, input) => {
+      const { client } = context;
+      const mature = await matureIn(context, input);
       try {
-        return found((await client.updateCharacter(str(input, "slug"), { ...characterFields(input), ...(input.visibility === "public" || input.visibility === "private" ? { visibility: input.visibility } : {}), ...characterPictures(input) })).data, "Character");
+        return found((await client.updateCharacter(str(input, "slug"), { ...characterFields(input), ...mature, ...(input.visibility === "public" || input.visibility === "private" ? { visibility: input.visibility } : {}), ...characterPictures(input) })).data, "Character");
       } catch (cause) {
         throw characterError(cause);
       }
@@ -964,10 +1033,98 @@ export const OPERATIONS: Operation[] = [
     input: object({ slug: text("The character's slug") }, ["slug"]),
     run: async (context, input) => context.moderation.block(signedIn(context).user.id, await shared(context, str(input, "slug"))),
   },
+  { name: "start_call", characters: true, unpriced: true, description: "Call a character, by voice or on video. It is billed by the second until it is ended.", method: "POST", path: "/characters/{slug}/calls", output: "CharacterCall", mcp: false, input: object({ slug: text("The character's slug"), mode: { enum: ["voice", "video"], default: "voice" } }, ["slug"]), run: async (context, input) => (await context.client.startCall((await character(context, str(input, "slug"))).slug, input.mode === "video" ? "video" : "voice")).data },
+  { name: "end_call", description: "End a call with a character.", method: "DELETE", path: "/calls/{id}", output: "CharacterCall", mcp: false, input: object({ id: text("Call id, from start_call") }, ["id"]), run: async ({ client }, input) => found((await client.endCall(str(input, "id"))).data, "Call") },
   { name: "get_account", description: "The user's plan, the plans and credit packs on offer, and what the payment provider supports.", method: "GET", path: "/account", output: "PlanAndCredits", input: object({}), plans: "none", run: async ({ client, instance }) => {
     const { data } = await client.getAccount();
     return instance.payments_mode === "owner" ? { ...data, plan: null, plans: [], packs: [], top_up: null } : data;
   } },
+  {
+    name: "buy_credit_pack",
+    description: "Buy a credit pack, from get_account, for the account the person is working in. In a workspace only its owner may.",
+    method: "POST",
+    path: "/account/packs",
+    output: "CreditBalance",
+    mcp: false,
+    plans: "refused",
+    input: object({ pack_id: text("Pack id, from get_account"), operation_ref: purchaseRef }, ["pack_id", "operation_ref"]),
+    run: async (context, input) => {
+      signedIn(context);
+      return refusable(context.client.buyCreditPack(str(input, "pack_id"), purchase(input)));
+    },
+  },
+  {
+    name: "buy_credits",
+    description: "Buy an amount of credit of the person's own choosing, within the range get_account gives.",
+    method: "POST",
+    path: "/account/credits",
+    output: "CreditBalance",
+    mcp: false,
+    plans: "refused",
+    input: object({ amount: { type: "string", pattern: "^\\d{1,9}(\\.\\d{1,2})?$", description: "How much, as a decimal" }, currency: text("Its currency, such as USD"), operation_ref: purchaseRef }, ["amount", "currency", "operation_ref"]),
+    run: async (context, input) => {
+      signedIn(context);
+      const amount = str(input, "amount");
+      if (!/^\d{1,9}(\.\d{1,2})?$/.test(amount)) throw new ApiError(400, "amount is a decimal, such as 25.00.");
+      const money: Money = { amount, currency: str(input, "currency") };
+      return refusable(context.client.buyCredits(money, purchase(input)));
+    },
+  },
+  {
+    name: "change_plan",
+    description: "Choose or switch the plan of the account the person is working in, or cancel it with null. Answers with the account as it then stands.",
+    method: "PUT",
+    path: "/account/plan",
+    output: "PlanAndCredits",
+    mcp: false,
+    plans: "refused",
+    input: object({ plan_id: { type: ["string", "null"], description: "Plan id, from get_account, or null for none" } }),
+    run: async (context, input) => {
+      signedIn(context);
+      if (typeof input.plan_id !== "string" && input.plan_id !== null) throw new ApiError(400, "plan_id is a plan's id, or null for none.");
+      await refusable(context.client.changePlan(input.plan_id));
+      return (await context.client.getAccount()).data;
+    },
+  },
+  { name: "list_owners", description: "Who to ask for a larger budget, where the instance's owner pays. Nobody on an instance that sells, or for someone on the team that runs it.", method: "GET", path: "/owners", output: ["InstanceOwner"], mcp: false, input: object({}), run: async (context) => (signedIn(context).role === "operator" || !ownerPays(context.instance) ? [] : context.owners()) },
+  {
+    name: "create_workspace",
+    description: "Make a workspace, which the person then owns. An app starts working in it at once. Answers with their accounts as they now stand.",
+    method: "POST",
+    path: "/workspaces",
+    output: "AccountList",
+    mcp: false,
+    input: object({ name: text("The workspace's name") }, ["name"]),
+    run: async (context, input) => {
+      signedIn(context);
+      const workspace = await refusable(context.client.createWorkspace(str(input, "name")));
+      const list = (await context.client.listAccounts()).data;
+      return accountList((await workIn(context, workspace.id)) ? { ...list, current: workspace.id } : list);
+    },
+  },
+  { name: "get_workspace", description: "The workspace the person is working in: its members, each with their role and what they used, and invitations waiting, as the person's role lets them see it.", method: "GET", path: "/workspace", output: "WorkspaceDetail", mcp: false, input: object({}), run: async (context) => { signedIn(context); return found((await context.client.getWorkspace()).data, "Workspace"); } },
+  { name: "rename_workspace", description: "Rename the workspace the person is working in.", method: "PATCH", path: "/workspace", output: "Workspace", mcp: false, input: object({ name: text("The new name") }, ["name"]), run: async (context, input) => { signedIn(context); return refusable(context.client.renameWorkspace(str(input, "name"))); } },
+  { name: "invite_member", description: "Invite someone to the workspace by email. Inviting an address that is already waiting renews its invitation.", method: "POST", path: "/workspace/invitations", output: "WorkspaceInvitation", mcp: false, input: object({ email: text("Their email address"), role: MEMBER_ROLE }, ["email", "role"]), run: async (context, input) => { signedIn(context); return refusable(context.client.inviteMember({ email: str(input, "email"), role: memberRole(input) })); } },
+  { name: "revoke_invitation", description: "Withdraw an invitation to the workspace.", method: "DELETE", path: "/workspace/invitations/{id}", output: "Deleted", mcp: false, input: object({ id: text("Invitation id, from get_workspace") }, ["id"]), run: async (context, input) => { signedIn(context); return { deleted: await refusable(context.client.revokeInvitation(str(input, "id"))) }; } },
+  { name: "set_member_role", description: "Make a member of the workspace an admin, or an admin a member.", method: "PATCH", path: "/workspace/members/{id}", output: "WorkspaceMember", mcp: false, input: object({ id: text("The member's user id, from get_workspace"), role: MEMBER_ROLE }, ["id", "role"]), run: async (context, input) => { signedIn(context); return refusable(context.client.setMemberRole(str(input, "id"), memberRole(input))); } },
+  { name: "remove_member", description: "Remove someone from the workspace.", method: "DELETE", path: "/workspace/members/{id}", output: "Deleted", mcp: false, input: object({ id: text("The member's user id, from get_workspace") }, ["id"]), run: async (context, input) => { signedIn(context); return { deleted: await refusable(context.client.removeMember(str(input, "id"))) }; } },
+  { name: "transfer_workspace", description: "Make another member the workspace's owner. The person becomes an admin.", method: "POST", path: "/workspace/transfer", output: "Workspace", mcp: false, input: object({ user_id: text("The new owner's user id, from get_workspace") }, ["user_id"]), run: async (context, input) => { signedIn(context); return refusable(context.client.transferOwnership(str(input, "user_id"))); } },
+  {
+    name: "leave_workspace",
+    description: "Leave the workspace the person is working in. An app goes back to their own account. Answers with their accounts as they now stand.",
+    method: "POST",
+    path: "/workspace/leave",
+    output: "AccountList",
+    mcp: false,
+    input: object({}),
+    run: async (context) => {
+      const { user } = signedIn(context);
+      await refusable(context.client.leaveWorkspace());
+      await workIn(context, null);
+      return accountList({ ...(await context.client.listAccounts()).data, current: user.id });
+    },
+  },
+  { name: "get_member_usage", description: "What the workspace used, by member and by API key. For its owner and admins.", method: "GET", path: "/workspace/usage", output: ["MemberUsageRow"], mcp: false, input: object({}), run: async (context) => { signedIn(context); return refusable(context.client.getMemberUsage()); } },
   { name: "get_preferences", description: "The user's settings: asking before spending, default shape and length, Enter to send, memory, and adult content.", method: "GET", path: "/preferences", output: "Preferences", input: object({}), run: async ({ client }) => (await client.getPreferences()).data },
   {
     name: "update_preferences",
@@ -1033,11 +1190,30 @@ export const OPERATIONS: Operation[] = [
     method: "POST",
     path: "/sessions",
     output: "LiveSession",
-    input: object({ app: text("A persistent capability, e.g. live-video-to-video"), prompt: text("The look or instruction"), destination_ids: { type: "array", items: { type: "string" } }, record: { type: "boolean", default: false } }, ["app", "prompt"]),
+    input: object({ app: text("A persistent capability, e.g. live-video-to-video"), prompt: text("The look or instruction"), source: { enum: ["camera", "screen"], default: "camera" }, destination_ids: { type: "array", items: { type: "string" } }, record: { type: "boolean", default: false } }, ["app", "prompt"]),
     run: async ({ client }, input) =>
-      (await client.startLiveSession({ app: str(input, "app"), source: "camera", prompt: str(input, "prompt"), destination_ids: Array.isArray(input.destination_ids) ? input.destination_ids.map(String) : [], record: input.record === true })).data,
+      (await client.startLiveSession({ app: str(input, "app"), source: input.source === "screen" ? "screen" : "camera", prompt: str(input, "prompt"), destination_ids: Array.isArray(input.destination_ids) ? input.destination_ids.map(String) : [], record: input.record === true })).data,
   },
   { name: "update_session", description: "Change a running session's prompt without closing it.", method: "PATCH", path: "/sessions/{id}", output: "LiveSession", input: object({ id: text("Session id"), prompt: text("The new look or instruction") }, ["id", "prompt"]), run: async ({ client }, input) => found((await client.updateLiveSession(str(input, "id"), str(input, "prompt"))).data, "Session") },
+  { name: "get_session_health", description: "The latest reading of a running session's output: its bitrate, frames and delay.", method: "GET", path: "/sessions/{id}/health", output: "LiveHealth", mcp: false, input: object({ id: text("Session id") }, ["id"]), run: async ({ client }, input) => found((await client.getLiveHealth(str(input, "id"))).data, "Session") },
+  { name: "list_live_looks", description: "List the looks the person saved for Live.", method: "GET", path: "/live/looks", output: ["LiveLook"], mcp: false, input: object({}), run: async ({ client }) => (await client.listLiveLooks()).data },
+  { name: "save_live_look", description: "Save a look for Live, to switch to while on air.", method: "POST", path: "/live/looks", output: "LiveLook", mcp: false, input: object({ name: text("What to call it"), prompt: text("The look, in words") }, ["name", "prompt"]), run: async ({ client }, input) => refusable(client.saveLiveLook({ name: str(input, "name"), prompt: str(input, "prompt") })) },
+  { name: "list_live_destinations", description: "List where the person's streams can be sent. A stream key is never given back, only its last four characters.", method: "GET", path: "/live/destinations", output: ["LiveDestination"], mcp: false, input: object({}), run: async ({ client }) => (await client.listLiveDestinations()).data },
+  {
+    name: "add_live_destination",
+    description: "Add somewhere to send a stream.",
+    method: "POST",
+    path: "/live/destinations",
+    output: "LiveDestination",
+    mcp: false,
+    input: object({ platform: { enum: ["youtube", "twitch", "custom"] }, label: text("What to call it"), url: text("The address to stream to"), stream_key: text("Its stream key") }, ["platform", "label", "url", "stream_key"]),
+    run: async ({ client }, input) => {
+      const platform = (["youtube", "twitch", "custom"] as const).find((entry) => entry === input.platform);
+      if (!platform) throw new ApiError(400, "platform is youtube, twitch or custom.");
+      return refusable(client.addLiveDestination({ platform, label: str(input, "label"), url: str(input, "url"), stream_key: str(input, "stream_key") }));
+    },
+  },
+  { name: "remove_live_destination", description: "Remove somewhere streams can be sent.", method: "DELETE", path: "/live/destinations/{id}", output: "Deleted", mcp: false, input: object({ id: text("Destination id, from list_live_destinations") }, ["id"]), run: async ({ client }, input) => ({ deleted: (await client.removeLiveDestination(str(input, "id"))).data }) },
   { name: "close_session", description: "Close a real-time session.", method: "DELETE", path: "/sessions/{id}", output: "LiveSession", input: object({ id: text("Session id") }, ["id"]), run: async ({ client }, input) => found((await client.stopLiveSession(str(input, "id"))).data, "Session") },
 
   // Operator: administering the instance without the console.

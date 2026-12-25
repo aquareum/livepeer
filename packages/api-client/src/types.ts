@@ -437,6 +437,8 @@ export interface PrivacyDescription {
   /** Whether the instance keeps prompts and outputs on its servers. */
   retains_chats: boolean;
   tiers: PrivacyTier[];
+  /** Where to read the code that does what the tiers say. Absent from an instance of an earlier version. */
+  source?: string;
 }
 
 /** Why someone reported a character, or something they made. */
@@ -676,7 +678,16 @@ export interface InstanceDescription {
     } | null;
   };
   sign_in: { methods: SignInMethodName[]; sign_up: "open" | "invite" | "closed" };
-  content: { characters: boolean; adult_content: boolean };
+  content: {
+    characters: boolean;
+    adult_content: boolean;
+    /** How many characters a person may make. Absent where there is no limit. */
+    character_limit?: number;
+  };
+  /** Whether the instance has a name or marks of its own, rather than the ones the software comes with. */
+  own_brand?: boolean;
+  /** Whether everyone who signs in may open the console, rather than only the people who run the instance. */
+  console_for_everyone?: boolean;
   home: {
     background_image: string | null;
     background_poster: string | null;
@@ -726,6 +737,12 @@ export interface AccountList {
   invitations: AccountInvitation[];
   /** Whether the provider has workspaces at all. When false there is only ever the personal account. */
   workspaces_supported: boolean;
+}
+
+/** Someone who runs the instance, for the people who use it to ask. */
+export interface InstanceOwner {
+  name: string;
+  email: string | null;
 }
 
 export interface Me {

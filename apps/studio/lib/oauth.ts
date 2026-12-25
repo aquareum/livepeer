@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { appUrl, instanceUrl } from "./env";
+import { reach, type Addresses } from "./env";
 
 /** Signing a person in with their account on the instance: OAuth 2.1 with PKCE, as any other app would. */
 
@@ -25,6 +25,8 @@ export interface Flow {
   state: string;
   verifier: string;
   clientId: string;
+  /** The page to open once they are signed in. */
+  next: string;
 }
 
 /** The instance said no, as opposed to not answering. `code` is OAuth's own. */
@@ -37,9 +39,9 @@ export class SignInRefused extends Error {
   }
 }
 
-const callback = () => `${appUrl()}/callback`;
+const callback = ({ app }: Addresses) => `${app}/studio/callback`;
 /** What the tokens are for: the instance's API and nothing else there. */
-const resource = () => `${instanceUrl()}/api/v1`;
+const resource = ({ instance }: Addresses) => `${instance}/api/v1`;
 
 async function answered<T>(response: Response): Promise<T> {
   const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
@@ -49,56 +51,65 @@ async function answered<T>(response: Response): Promise<T> {
 }
 
 /** Reads how the instance signs people in. It has to name itself, so that nothing else can answer for it. */
-async function server(): Promise<Server> {
-  const found = await answered<Server>(await fetch(`${instanceUrl()}/.well-known/oauth-authorization-server`, { cache: "no-store" }));
-  if (found.issuer !== instanceUrl()) throw new Error(`${instanceUrl()} says it is ${found.issuer}. Set LIVEPEER_URL to that address.`);
+async function server(at: Addresses): Promise<Server> {
+  const found = await answered<Server>(await reach(at, "/.well-known/oauth-authorization-server", { cache: "no-store" }));
+  if (found.issuer !== at.instance) throw new Error(`${at.instance} says it is ${found.issuer}. Set LIVEPEER_URL to that address.`);
   return found;
 }
 
-let registration: Promise<string> | null = null;
+/** One of the addresses it named, which are all its own. */
+const ask = (at: Addresses, endpoint: string, init: RequestInit) => reach(at, new URL(endpoint).pathname, { method: "POST", cache: "no-store", ...init });
 
-/** This app's id on the instance. One for as long as the server runs, so that signing in again replaces the last time. */
-function clientId(at: Server): Promise<string> {
-  registration ??= fetch(at.registration_endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_name: "Studio", redirect_uris: [callback()] }), cache: "no-store" })
+/** How long an id is used for. An instance whose own secret has changed no longer knows the one it gave. */
+const REGISTERED_FOR_MS = 3_600_000;
+/** This app's id on the instance, for each address people open it at. It is kept, so that signing in again replaces the last time. */
+const registrations = new Map<string, { id: Promise<string>; until: number }>();
+
+function clientId(at: Addresses, { registration_endpoint }: Server): Promise<string> {
+  const redirect = callback(at);
+  const known = registrations.get(redirect);
+  if (known && known.until > Date.now()) return known.id;
+  const id = ask(at, registration_endpoint, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_name: "Studio", redirect_uris: [redirect] }) })
     .then((response) => answered<{ client_id: string }>(response))
     .then(({ client_id }) => client_id)
     .catch((cause: unknown) => {
-      registration = null;
+      registrations.delete(redirect);
       throw cause;
     });
-  return registration;
+  registrations.set(redirect, { id, until: Date.now() + REGISTERED_FOR_MS });
+  return id;
 }
 
 /** The instance's page to send someone to, and what to remember until they are back. */
-export async function begin(): Promise<{ url: string; flow: Flow }> {
-  const at = await server();
-  const flow: Flow = { state: randomBytes(16).toString("base64url"), verifier: randomBytes(32).toString("base64url"), clientId: await clientId(at) };
-  const url = new URL(at.authorization_endpoint);
-  const asked = { response_type: "code", client_id: flow.clientId, redirect_uri: callback(), state: flow.state, code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"), code_challenge_method: "S256", resource: resource() };
+export async function begin(at: Addresses, next: string): Promise<{ url: string; flow: Flow }> {
+  const known = await server(at);
+  const flow: Flow = { state: randomBytes(16).toString("base64url"), verifier: randomBytes(32).toString("base64url"), clientId: await clientId(at, known), next };
+  const url = new URL(known.authorization_endpoint);
+  const asked = { response_type: "code", client_id: flow.clientId, redirect_uri: callback(at), state: flow.state, code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"), code_challenge_method: "S256", resource: resource(at) };
   for (const [name, value] of Object.entries(asked)) url.searchParams.set(name, value);
   return { url: url.toString(), flow };
 }
 
-async function tokensFor(fields: Record<string, string>, clientId: string): Promise<Tokens> {
-  const { token_endpoint } = await server();
+async function tokensFor(at: Addresses, fields: Record<string, string>, clientId: string): Promise<Tokens> {
+  const { token_endpoint } = await server(at);
   const given = await answered<{ access_token: string; refresh_token: string; expires_in: number }>(
-    await fetch(token_endpoint, { method: "POST", body: new URLSearchParams({ ...fields, client_id: clientId, resource: resource() }), cache: "no-store" }),
+    await ask(at, token_endpoint, { body: new URLSearchParams({ ...fields, client_id: clientId, resource: resource(at) }) }),
   );
   return { access: given.access_token, refresh: given.refresh_token, expiresAt: Date.now() + given.expires_in * 1000, clientId };
 }
 
 /** Someone is back from the instance. Trades what they brought for tokens. */
-export async function finish(answer: URLSearchParams, flow: Flow): Promise<Tokens> {
-  if (answer.get("state") !== flow.state || answer.get("iss") !== instanceUrl()) throw new SignInRefused("invalid_state");
+export async function finish(at: Addresses, answer: URLSearchParams, flow: Flow): Promise<Tokens> {
+  if (answer.get("state") !== flow.state || answer.get("iss") !== at.instance) throw new SignInRefused("invalid_state");
   const code = answer.get("code");
   if (!code) throw new SignInRefused(answer.get("error") ?? "invalid_request");
-  return tokensFor({ grant_type: "authorization_code", code, code_verifier: flow.verifier, redirect_uri: callback() }, flow.clientId);
+  return tokensFor(at, { grant_type: "authorization_code", code, code_verifier: flow.verifier, redirect_uri: callback(at) }, flow.clientId);
 }
 
-export const renew = (tokens: Tokens): Promise<Tokens> => tokensFor({ grant_type: "refresh_token", refresh_token: tokens.refresh }, tokens.clientId);
+export const renew = (at: Addresses, tokens: Tokens): Promise<Tokens> => tokensFor(at, { grant_type: "refresh_token", refresh_token: tokens.refresh }, tokens.clientId);
 
-/** Disconnects this app from the person's account. */
-export async function end(tokens: Tokens): Promise<void> {
-  const { revocation_endpoint } = await server();
-  await fetch(revocation_endpoint, { method: "POST", body: new URLSearchParams({ token: tokens.refresh }), cache: "no-store" });
+/** Signs the person out, here and on the instance: it is one sign-in. */
+export async function end(at: Addresses, tokens: Tokens): Promise<void> {
+  const { revocation_endpoint } = await server(at);
+  await ask(at, revocation_endpoint, { body: new URLSearchParams({ token: tokens.refresh }) });
 }

@@ -1,14 +1,18 @@
 import "server-only";
 
-import type { AgentModelEntry, ApiClient, CapabilityLabel, ChatAvailability, PrivacyDescription, StudioMedium } from "@livepeer/api-client";
+import type { AgentModelEntry, ApiClient, AppModel, CapabilityLabel, ChatAvailability, Offering, PrivacyDescription, StudioMedium } from "@livepeer/api-client";
 import { agentModelEntries, appName, modelLabel, workLabel } from "@livepeer/user-app/capability-menu";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 
 import { apiFor } from "../api";
-import { chatUnavailable, studioOfferings } from "../catalogue";
+import { chatUnavailable, composerOfferings, liveOfferings, mediaActions, studioOfferings } from "../catalogue";
+import { adultContentShown } from "../content";
+import { developerTabs } from "../developers";
+import release from "../../../../release.config.json";
 import { instance } from "../instance";
 import { appModels } from "../models";
+import type { Account, CapabilityPlace } from "./operations";
 
 /**
  * The readable name of each capability on offer, and of each model the agent can run on. The naming rules live in one place
@@ -55,5 +59,30 @@ export async function studioMediums(): Promise<StudioMedium[]> {
 /** Who can see a job on this instance, as Settings ▸ Privacy says it. */
 export async function privacyDescription(): Promise<PrivacyDescription> {
   const { surfaces } = await instance();
-  return describePrivacy(surfaces.app);
+  return { ...describePrivacy(surfaces.app), source: `https://github.com/${release.org}/${release.repo}#readme` };
+}
+
+/** What the instance offers in one part of its interface, by the rules its own pages use. */
+export async function offeredIn(client: ApiClient, place: CapabilityPlace): Promise<Offering[]> {
+  switch (place) {
+    case "chat":
+      return composerOfferings((await client.listOfferings()).data);
+    case "live":
+      return liveOfferings((await client.listOfferings()).data);
+    case "library":
+      // Each runs from its model's page, which is there only with the developer pages.
+      return developerTabs((await instance()).surfaces).includes("/developers/models") ? mediaActions((await client.listOfferings()).data) : [];
+    case "create":
+      return studioOfferings((await (await apiFor(null, "network")).listOfferings()).data);
+  }
+}
+
+/** The model behind each capability on offer, for the pickers and the agent's steps. */
+export async function offeredModels(client: ApiClient): Promise<AppModel[]> {
+  return (await appModels((await client.listOfferings()).data)).data;
+}
+
+/** Whether a caller is shown what is for adults only. Never on a phone: app stores leave that to the web. */
+export async function adultShown(client: ApiClient, account: Account | null): Promise<boolean> {
+  return account !== null && account.deviceId === null && adultContentShown(client);
 }

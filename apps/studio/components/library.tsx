@@ -1,22 +1,33 @@
 "use client";
 
-import type { MediaItem } from "@livepeer/api-client/types";
-import { LibraryScreen } from "@livepeer/user-app/library";
+import type { MediaItem, Offering } from "@livepeer/api-client/types";
+import { LibraryScreen } from "@livepeer/user-app";
+import { useRouter } from "next/navigation";
 
-import { askAbout, deleteItem, reportItem, searchLibrary } from "@/app/actions";
+import { createConversationAction, deleteMediaAction, searchMediaAction } from "@/lib/actions";
 
-/** The library screen, with what it does wired to the public API. Create and Chat are still the instance's own pages. */
-export function Library({ items, instanceName, studio }: { items: MediaItem[]; instanceName: string; studio: string }) {
+import { resultReporting } from "./reporting";
+
+export function Library({ items, actions, reportTo, instanceUrl }: { items: MediaItem[]; actions: Offering[]; reportTo: string | null; instanceUrl: string }) {
+  const router = useRouter();
   return (
     <LibraryScreen
       initialItems={items}
-      mediaActions={[]}
-      search={searchLibrary}
-      remove={deleteItem}
-      onOpenInStudio={(item) => window.location.assign(`${studio}/create/${item.kind}?prompt=${encodeURIComponent(item.prompt ?? item.description)}`)}
-      onUseInChat={async ({ id, title, aspect, duration_seconds }) => window.location.assign(`${studio}/chat/${encodeURIComponent(await askAbout({ id, title, aspect, duration_seconds }))}`)}
-      onRunAction={() => undefined}
-      reporting={{ instanceName, report: reportItem }}
+      mediaActions={actions}
+      search={searchMediaAction}
+      remove={deleteMediaAction}
+      onOpenInStudio={(item) => router.push(`/studio/create/${item.kind}?prompt=${encodeURIComponent(item.prompt ?? item.description)}`)}
+      onUseInChat={async (item) => {
+        const conversation = await createConversationAction({
+          text: `Summarise “${item.title}” from my library and list the key moments with timestamps.`,
+          app: null,
+          aspect: item.aspect,
+          duration_seconds: item.duration_seconds ?? 5,
+        });
+        router.push(`/studio/chat/${conversation.id}`);
+      }}
+      {...(reportTo === null ? {} : { reporting: resultReporting(reportTo) })}
+      onRunAction={(_item, app) => window.location.assign(`${instanceUrl}/developers/playground?model=${encodeURIComponent(app)}`)}
     />
   );
 }

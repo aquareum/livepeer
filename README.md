@@ -124,7 +124,7 @@ the plan and what is built.
 
 ```
 apps/web                  Next.js host: routes, sessions, role guard, /api/v1, /api/mcp, /api/health
-apps/studio               Studio as an app of its own, on /api/v1 alone. Library so far; the rest is in apps/web
+apps/studio               Studio as an app of its own, on /api/v1 alone. Off until STUDIO_APP is 1; until then apps/web serves its own
 apps/example              Postcard, a small app built from outside on /api/v1 alone
 apps/ios                  Native iOS app (Swift, SwiftUI): a client of an instance's /api/v1
 apps/android              Native Android app (Kotlin, Compose): a client of an instance's /api/v1

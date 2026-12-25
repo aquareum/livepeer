@@ -23,9 +23,9 @@ export function isAuthPath(pathname: string): boolean {
   return pathname === "/sign-in" || pathname === "/auth" || pathname.startsWith("/auth/");
 }
 
-/** What an agent reads before it connects, and where it finds out how to sign someone in, and does. `docs/agents.md` has the order. */
-export function isAgentPath(pathname: string): boolean {
-  return pathname === SKILL_PATH || pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/connect/approve";
+/** Where an agent, or an app the owner runs, finds out how to sign someone in, and does. `docs/agents.md` has the order. */
+function isConnectPath(pathname: string): boolean {
+  return pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/connect/approve";
 }
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -50,9 +50,11 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   const developers = developerConsole(surfaces);
   const people = surfaces.app || developers;
   if (under(pathname, "/console")) return surfaces.console;
-  // The native apps are clients of the API. With the API off they still reach it, as device sessions only.
-  if (pathname.startsWith("/api/v1")) return surfaces.api || phones;
-  if (pathname.startsWith("/api/mcp") || isAgentPath(pathname)) return surfaces.mcp;
+  // The native apps, and Studio where it runs by itself, are clients of the API. With it off they still reach it, and nobody else.
+  if (pathname.startsWith("/api/v1")) return surfaces.api || surfaces.app || phones;
+  // An agent reads its guide before it connects to the MCP server. Signing in is for its tokens or an app's, which open the API.
+  if (pathname.startsWith("/api/mcp") || pathname === SKILL_PATH) return surfaces.mcp;
+  if (isConnectPath(pathname)) return surfaces.mcp || surfaces.api || surfaces.app;
   if (pathname.startsWith("/api/")) return true;
   if (pathname === "/auth/start" || pathname === "/auth/callback") return people || surfaces.console || phones;
   if (isAuthPath(pathname)) return people || surfaces.console;

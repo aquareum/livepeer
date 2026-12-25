@@ -39,7 +39,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun listAccounts(): AccountList =
         transport.send(AccountList.serializer(), "GET", "/accounts", query = emptyMap(), body = null)
 
-    /** Join the workspace an invitation waiting for the person is for. A native app starts working in it at once. Answers with their accounts as they now stand. */
+    /** Join the workspace an invitation waiting for the person is for. A native app, or an app the owner runs, starts working in it at once. Answers with their accounts as they now stand. */
     suspend fun acceptInvitation(id: String): AccountList =
         transport.send(AccountList.serializer(), "POST", "/invitations/${ApiTransport.escape(id)}/accept", query = emptyMap(), body = null)
 
@@ -47,7 +47,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun declineInvitation(id: String): AccountList =
         transport.send(AccountList.serializer(), "POST", "/invitations/${ApiTransport.escape(id)}/decline", query = emptyMap(), body = null)
 
-    /** From a native app: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's. */
+    /** From a native app or an app the owner runs: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's. */
     suspend fun switchAccount(accountId: String): AccountList =
         transport.send(AccountList.serializer(), "POST", "/accounts/current", query = emptyMap(), body = mapOf("account_id" to JsonPrimitive(accountId)))
 
@@ -107,9 +107,13 @@ class Api(private val transport: ApiTransport) {
     suspend fun listCapabilityLabels(): List<CapabilityLabel> =
         transport.send(ListSerializer(CapabilityLabel.serializer()), "GET", "/offerings/labels", query = emptyMap(), body = null)
 
-    /** List the capabilities discovered on the network that this instance offers. Open to guests. */
-    suspend fun listCapabilities(): List<Offering> =
-        transport.send(ListSerializer(Offering.serializer()), "GET", "/offerings", query = emptyMap(), body = null)
+    /** List the capabilities discovered on the network that this instance offers. With `place`, only those it offers in one part of its interface: what the agent can use in chat, what Create makes things with, real-time sessions for Live, or what can convert or export something in the library. Open to guests. */
+    suspend fun listCapabilities(place: String? = null): List<Offering> =
+        transport.send(ListSerializer(Offering.serializer()), "GET", "/offerings", query = mapOf("place" to place?.let { JsonPrimitive(it) }), body = null)
+
+    /** List the model behind each capability on offer, with the most context it takes, where its runners say. Open to guests. */
+    suspend fun listModels(): List<AppModel> =
+        transport.send(ListSerializer(AppModel.serializer()), "GET", "/offerings/models", query = emptyMap(), body = null)
 
     /** Run any discovered capability with a request body of your own. */
     suspend fun runCapability(app: String, request: JsonElement? = null): CapabilityRun =
@@ -195,21 +199,21 @@ class Api(private val transport: ApiTransport) {
     suspend fun understandVideo(source: String, question: String): VideoAnalysis =
         transport.send(VideoAnalysis.serializer(), "POST", "/understand", query = emptyMap(), body = mapOf("source" to JsonPrimitive(source), "question" to JsonPrimitive(question)))
 
-    /** List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only aren't listed. Open to guests. */
-    suspend fun listCharacters(query: String? = null): List<Character> =
-        transport.send(ListSerializer(Character.serializer()), "GET", "/characters", query = mapOf("query" to query?.let { JsonPrimitive(it) }), body = null)
+    /** List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only are listed only to someone on the web who switched adult content on. Open to guests. */
+    suspend fun listCharacters(query: String? = null, scope: String? = null): List<Character> =
+        transport.send(ListSerializer(Character.serializer()), "GET", "/characters", query = mapOf("query" to query?.let { JsonPrimitive(it) }, "scope" to scope?.let { JsonPrimitive(it) }), body = null)
 
     /** Create a character to cast in scenes. It is private unless shared with everyone on the instance. */
-    suspend fun createCharacter(name: String, description: String, greeting: String, tagline: String? = null, look: String? = null, visibility: String? = null, pictureIds: List<String>? = null, rightsConfirmed: Boolean? = null): Character =
-        transport.send(Character.serializer(), "POST", "/characters", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name), "description" to JsonPrimitive(description), "greeting" to JsonPrimitive(greeting), "tagline" to tagline?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }, "picture_ids" to pictureIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "rights_confirmed" to rightsConfirmed?.let { JsonPrimitive(it) }))
+    suspend fun createCharacter(name: String, description: String, greeting: String, tagline: String? = null, look: String? = null, visibility: String? = null, mature: Boolean? = null, pictureIds: List<String>? = null, rightsConfirmed: Boolean? = null): Character =
+        transport.send(Character.serializer(), "POST", "/characters", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name), "description" to JsonPrimitive(description), "greeting" to JsonPrimitive(greeting), "tagline" to tagline?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }, "mature" to mature?.let { JsonPrimitive(it) }, "picture_ids" to pictureIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "rights_confirmed" to rightsConfirmed?.let { JsonPrimitive(it) }))
 
     /** One character: who they are, how they open and who made them. Open to guests. */
     suspend fun getCharacter(slug: String): Character =
         transport.send(Character.serializer(), "GET", "/characters/${ApiTransport.escape(slug)}", query = emptyMap(), body = null)
 
     /** Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working. */
-    suspend fun updateCharacter(slug: String, name: String? = null, tagline: String? = null, description: String? = null, greeting: String? = null, look: String? = null, visibility: String? = null, pictureIds: List<String>? = null, rightsConfirmed: Boolean? = null): Character =
-        transport.send(Character.serializer(), "PATCH", "/characters/${ApiTransport.escape(slug)}", query = emptyMap(), body = mapOf("name" to name?.let { JsonPrimitive(it) }, "tagline" to tagline?.let { JsonPrimitive(it) }, "description" to description?.let { JsonPrimitive(it) }, "greeting" to greeting?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }, "picture_ids" to pictureIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "rights_confirmed" to rightsConfirmed?.let { JsonPrimitive(it) }))
+    suspend fun updateCharacter(slug: String, name: String? = null, tagline: String? = null, description: String? = null, greeting: String? = null, look: String? = null, visibility: String? = null, mature: Boolean? = null, pictureIds: List<String>? = null, rightsConfirmed: Boolean? = null): Character =
+        transport.send(Character.serializer(), "PATCH", "/characters/${ApiTransport.escape(slug)}", query = emptyMap(), body = mapOf("name" to name?.let { JsonPrimitive(it) }, "tagline" to tagline?.let { JsonPrimitive(it) }, "description" to description?.let { JsonPrimitive(it) }, "greeting" to greeting?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }, "mature" to mature?.let { JsonPrimitive(it) }, "picture_ids" to pictureIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "rights_confirmed" to rightsConfirmed?.let { JsonPrimitive(it) }))
 
     /** Delete one of the person's own characters. What was made with it stays in the library. This can't be undone. */
     suspend fun deleteCharacter(slug: String): Deleted =
@@ -223,9 +227,73 @@ class Api(private val transport: ApiTransport) {
     suspend fun blockCharacter(slug: String): CharacterBlock =
         transport.send(CharacterBlock.serializer(), "POST", "/characters/${ApiTransport.escape(slug)}/block", query = emptyMap(), body = null)
 
+    /** Call a character, by voice or on video. It is billed by the second until it is ended. */
+    suspend fun startCall(slug: String, mode: String? = null): CharacterCall =
+        transport.send(CharacterCall.serializer(), "POST", "/characters/${ApiTransport.escape(slug)}/calls", query = emptyMap(), body = mapOf("mode" to mode?.let { JsonPrimitive(it) }))
+
+    /** End a call with a character. */
+    suspend fun endCall(id: String): CharacterCall =
+        transport.send(CharacterCall.serializer(), "DELETE", "/calls/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
+
     /** The user's plan, the plans and credit packs on offer, and what the payment provider supports. */
     suspend fun getAccount(): PlanAndCredits =
         transport.send(PlanAndCredits.serializer(), "GET", "/account", query = emptyMap(), body = null)
+
+    /** Buy a credit pack, from get_account, for the account the person is working in. In a workspace only its owner may. */
+    suspend fun buyCreditPack(packId: String, operationRef: String): CreditBalance =
+        transport.send(CreditBalance.serializer(), "POST", "/account/packs", query = emptyMap(), body = mapOf("pack_id" to JsonPrimitive(packId), "operation_ref" to JsonPrimitive(operationRef)))
+
+    /** Buy an amount of credit of the person's own choosing, within the range get_account gives. */
+    suspend fun buyCredits(amount: String, currency: String, operationRef: String): CreditBalance =
+        transport.send(CreditBalance.serializer(), "POST", "/account/credits", query = emptyMap(), body = mapOf("amount" to JsonPrimitive(amount), "currency" to JsonPrimitive(currency), "operation_ref" to JsonPrimitive(operationRef)))
+
+    /** Choose or switch the plan of the account the person is working in, or cancel it with null. Answers with the account as it then stands. */
+    suspend fun changePlan(planId: String? = null): PlanAndCredits =
+        transport.send(PlanAndCredits.serializer(), "PUT", "/account/plan", query = emptyMap(), body = mapOf("plan_id" to planId?.let { JsonPrimitive(it) }))
+
+    /** Who to ask for a larger budget, where the instance's owner pays. Nobody on an instance that sells, or for someone on the team that runs it. */
+    suspend fun listOwners(): List<InstanceOwner> =
+        transport.send(ListSerializer(InstanceOwner.serializer()), "GET", "/owners", query = emptyMap(), body = null)
+
+    /** Make a workspace, which the person then owns. An app starts working in it at once. Answers with their accounts as they now stand. */
+    suspend fun createWorkspace(name: String): AccountList =
+        transport.send(AccountList.serializer(), "POST", "/workspaces", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name)))
+
+    /** The workspace the person is working in: its members, each with their role and what they used, and invitations waiting, as the person's role lets them see it. */
+    suspend fun getWorkspace(): WorkspaceDetail =
+        transport.send(WorkspaceDetail.serializer(), "GET", "/workspace", query = emptyMap(), body = null)
+
+    /** Rename the workspace the person is working in. */
+    suspend fun renameWorkspace(name: String): Workspace =
+        transport.send(Workspace.serializer(), "PATCH", "/workspace", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name)))
+
+    /** Invite someone to the workspace by email. Inviting an address that is already waiting renews its invitation. */
+    suspend fun inviteMember(email: String, role: String): WorkspaceInvitation =
+        transport.send(WorkspaceInvitation.serializer(), "POST", "/workspace/invitations", query = emptyMap(), body = mapOf("email" to JsonPrimitive(email), "role" to JsonPrimitive(role)))
+
+    /** Withdraw an invitation to the workspace. */
+    suspend fun revokeInvitation(id: String): Deleted =
+        transport.send(Deleted.serializer(), "DELETE", "/workspace/invitations/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
+
+    /** Make a member of the workspace an admin, or an admin a member. */
+    suspend fun setMemberRole(id: String, role: String): WorkspaceMember =
+        transport.send(WorkspaceMember.serializer(), "PATCH", "/workspace/members/${ApiTransport.escape(id)}", query = emptyMap(), body = mapOf("role" to JsonPrimitive(role)))
+
+    /** Remove someone from the workspace. */
+    suspend fun removeMember(id: String): Deleted =
+        transport.send(Deleted.serializer(), "DELETE", "/workspace/members/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
+
+    /** Make another member the workspace's owner. The person becomes an admin. */
+    suspend fun transferWorkspace(userId: String): Workspace =
+        transport.send(Workspace.serializer(), "POST", "/workspace/transfer", query = emptyMap(), body = mapOf("user_id" to JsonPrimitive(userId)))
+
+    /** Leave the workspace the person is working in. An app goes back to their own account. Answers with their accounts as they now stand. */
+    suspend fun leaveWorkspace(): AccountList =
+        transport.send(AccountList.serializer(), "POST", "/workspace/leave", query = emptyMap(), body = null)
+
+    /** What the workspace used, by member and by API key. For its owner and admins. */
+    suspend fun getMemberUsage(): List<MemberUsageRow> =
+        transport.send(ListSerializer(MemberUsageRow.serializer()), "GET", "/workspace/usage", query = emptyMap(), body = null)
 
     /** The user's settings: asking before spending, default shape and length, Enter to send, memory, and adult content. */
     suspend fun getPreferences(): Preferences =
@@ -252,8 +320,8 @@ class Api(private val transport: ApiTransport) {
         transport.send(Usage.serializer(), "GET", "/usage", query = emptyMap(), body = null)
 
     /** Open a real-time session, such as a live restyle of a camera. It stays open and is billed by the second until closed. */
-    suspend fun openSession(app: String, prompt: String, destinationIds: List<String>? = null, record: Boolean? = null): LiveSession =
-        transport.send(LiveSession.serializer(), "POST", "/sessions", query = emptyMap(), body = mapOf("app" to JsonPrimitive(app), "prompt" to JsonPrimitive(prompt), "destination_ids" to destinationIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "record" to record?.let { JsonPrimitive(it) }))
+    suspend fun openSession(app: String, prompt: String, source: String? = null, destinationIds: List<String>? = null, record: Boolean? = null): LiveSession =
+        transport.send(LiveSession.serializer(), "POST", "/sessions", query = emptyMap(), body = mapOf("app" to JsonPrimitive(app), "prompt" to JsonPrimitive(prompt), "source" to source?.let { JsonPrimitive(it) }, "destination_ids" to destinationIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "record" to record?.let { JsonPrimitive(it) }))
 
     /** Change a running session's prompt without closing it. */
     suspend fun updateSession(id: String, prompt: String): LiveSession =
@@ -262,4 +330,28 @@ class Api(private val transport: ApiTransport) {
     /** Close a real-time session. */
     suspend fun closeSession(id: String): LiveSession =
         transport.send(LiveSession.serializer(), "DELETE", "/sessions/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
+
+    /** The latest reading of a running session's output: its bitrate, frames and delay. */
+    suspend fun getSessionHealth(id: String): LiveHealth =
+        transport.send(LiveHealth.serializer(), "GET", "/sessions/${ApiTransport.escape(id)}/health", query = emptyMap(), body = null)
+
+    /** List the looks the person saved for Live. */
+    suspend fun listLiveLooks(): List<LiveLook> =
+        transport.send(ListSerializer(LiveLook.serializer()), "GET", "/live/looks", query = emptyMap(), body = null)
+
+    /** Save a look for Live, to switch to while on air. */
+    suspend fun saveLiveLook(name: String, prompt: String): LiveLook =
+        transport.send(LiveLook.serializer(), "POST", "/live/looks", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name), "prompt" to JsonPrimitive(prompt)))
+
+    /** List where the person's streams can be sent. A stream key is never given back, only its last four characters. */
+    suspend fun listLiveDestinations(): List<LiveDestination> =
+        transport.send(ListSerializer(LiveDestination.serializer()), "GET", "/live/destinations", query = emptyMap(), body = null)
+
+    /** Add somewhere to send a stream. */
+    suspend fun addLiveDestination(platform: String, label: String, url: String, streamKey: String): LiveDestination =
+        transport.send(LiveDestination.serializer(), "POST", "/live/destinations", query = emptyMap(), body = mapOf("platform" to JsonPrimitive(platform), "label" to JsonPrimitive(label), "url" to JsonPrimitive(url), "stream_key" to JsonPrimitive(streamKey)))
+
+    /** Remove somewhere streams can be sent. */
+    suspend fun removeLiveDestination(id: String): Deleted =
+        transport.send(Deleted.serializer(), "DELETE", "/live/destinations/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 }

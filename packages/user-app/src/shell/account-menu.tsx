@@ -21,7 +21,9 @@ export interface Account {
 
 /** The accounts the person can work in, and how to move between them. Null where the provider has no workspaces. */
 export interface AccountSwitching {
-  accounts: Accounts;
+  accounts: Pick<Accounts, "current" | "accounts">;
+  /** Invitations waiting for the person, each with where it is answered. */
+  invitations: ReadonlyArray<{ id: string; workspace_name: string; invited_by_name: string; href: string }>;
   switchAccount: (accountId: string) => Promise<void>;
   createWorkspace: (name: string) => Promise<Outcome>;
 }
@@ -182,9 +184,9 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                 );
               })}
             </ul>
-            {switching.accounts.invitations.map((invitation) => (
+            {switching.invitations.map((invitation) => (
               <PopoverClose asChild key={invitation.id}>
-                <Link href={`/join/${invitation.token}`} className={cn(ROW, "h-11")}>
+                <Link href={invitation.href} className={cn(ROW, "h-11")}>
                   {/* Dashed: a workspace you don't belong to yet. */}
                   <span aria-hidden className={cn(SLOT, "inline-flex shrink-0 items-center justify-center rounded-[9px] border border-dashed border-input font-semibold text-muted-foreground")}>
                     {invitation.workspace_name.trim()[0]?.toUpperCase() ?? "?"}
