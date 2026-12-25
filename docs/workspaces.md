@@ -310,19 +310,28 @@ keys will stop, and which shared keys they made will carry on.
 
 This changes section 5, where the provider sends the email and "Copy link" is beside it.
 
-### 10.5 Order
+### 10.5 Who sees what
+
+- **In a company's workspace, what someone makes is private to them until they share it with the workspace.** With one
+  workspace for everyone, sharing by default would show each person's tries to the whole company. The library says
+  which things are shared, and sharing can be undone. A customer's workspace keeps to section 2, where the team shares
+  one library.
+- When someone leaves, what they shared stays. What they never shared is not shown to anyone else. Whether it is
+  deleted then or after a while is still to settle.
+- **Whoever runs the instance sees a workspace's members and spending, and not its library or conversations,** unless
+  they are a member of it. This is what the interface and the API show. It is no promise about someone with access to
+  the instance's database or storage, and the interface shouldn't make one.
+
+### 10.6 Order
 
 1. Selling off: one shared workspace, invitations by link, and the two kinds of key.
 2. Limits for a person and a shared key, as the clearinghouse can enforce them.
 3. Selling off: more than one workspace.
 4. Selling on: a customer's workspace, which also needs customers to be able to pay.
 
-### 10.6 Still to settle
+### 10.7 Still to settle
 
-- **Who sees what people make, in a company's one workspace.** Section 2 shares a workspace's library with all its
-  members. With everyone in one workspace that is the whole company, so people may need somewhere private to try things.
-- **What whoever runs the instance sees of a workspace they aren't in.** Suggested: its members and spending, and not
-  its library or conversations.
 - **An instance already running with selling off.** Each person there has a budget and things of their own. What moves
   into the shared workspace, and what happens to an unspent budget, needs a plan.
 - **Whether this can change without restarting the engine.**
+- **What happens to things a person never shared, after they leave** (10.5).
