@@ -50,7 +50,7 @@ final class MainFlowsTests: XCTestCase {
         try launch(signedIn: true)
         tab("Library").tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: patience))
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", ", video")).firstMatch.waitForExistence(timeout: patience))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", ", video")).firstMatch.waitForExistence(timeout: patience))
 
         tab("Characters").tap()
         XCTAssertTrue(app.navigationBars["Characters"].waitForExistence(timeout: patience))
@@ -90,7 +90,7 @@ final class MainFlowsTests: XCTestCase {
         XCTAssertTrue(inWorkspace.waitForExistence(timeout: patience))
         tab("Library").tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: patience))
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", ", video")).firstMatch.waitForExistence(timeout: patience))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", ", video")).firstMatch.waitForExistence(timeout: patience))
 
         labelled("label CONTAINS %@", "working in Northlight Studio").tap()
         let personal = labelled("label CONTAINS %@", "personal account")
