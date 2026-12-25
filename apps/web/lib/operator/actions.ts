@@ -5,12 +5,12 @@ import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, Bill
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
-import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow } from "@livepeer/console";
+import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type WebhookChanged } from "@livepeer/console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
-import { alertEmails } from "../alerts";
+import { alertEmails, alertWebhook } from "../alerts";
 import { agentConnections } from "../agents";
 import { holdApiKeys } from "../api-keys";
 import { browserSessions } from "../browser-sessions";
@@ -21,8 +21,8 @@ import { devices } from "../devices";
 import { moderation } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
+import { kindsOf, ownEmail, webhookState } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
-import { kindsOf, ownEmail } from "./email-alerts";
 import { change, finishPausedChange, type AskAgain } from "./change";
 import { operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
@@ -404,6 +404,23 @@ export async function testEmailAlertAction(): Promise<EmailAlertsChanged> {
   const email = await ownEmail(session.userId);
   return result.sent ? { ok: true, email } : { ok: false, error: `The test wasn't sent: ${result.problem}.`, email };
 }
+
+/** Chooses what the instance's webhook is told of. The instance's and not one person's, so an owner's. */
+export const chooseWebhookAlertsAction = change("chooseWebhookAlerts", { doing: "Saving it", done: "Saved." }, async (kinds: string[]): Promise<WebhookChanged> => {
+  await requireOperator("change_settings");
+  await alertWebhook().choose(kindsOf(kinds));
+  revalidatePath("/console/alerts");
+  return { ok: true, webhook: await webhookState() };
+});
+
+/** Sends the instance's webhook a test. */
+export const testWebhookAction = change("testWebhook", { doing: "Sending a test", done: "Test sent." }, async (): Promise<WebhookChanged> => {
+  await requireOperator("change_settings");
+  const result = await alertWebhook().test();
+  revalidatePath("/console/alerts");
+  const webhook = await webhookState();
+  return result.sent ? { ok: true, webhook } : { ok: false, error: `The test didn't arrive: ${result.problem}.`, webhook };
+});
 
 /** What a change to the team answers with: the team as it now is, or why nothing changed. */
 export type TeamResult = { ok: true; team: OperatorTeam } | { ok: false; error: string };

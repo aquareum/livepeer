@@ -17,6 +17,7 @@ import { SESSION_COOKIE, startSession } from "../auth/session";
 import { GET as route } from "../../app/api/v1/[...path]/route";
 import { devices } from "../devices";
 import * as email from "../email";
+import * as webhook from "../webhook";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { buildReaderClient } from "../operator/client";
 import { readStanding } from "../operator/funding";
@@ -542,11 +543,12 @@ describe("alerts on an operator's phone", () => {
     }
   });
 
-  it("send nothing while the console is off on phones and no mail server is connected, though the round still runs and tidies up", async () => {
+  it("send nothing while the console is off on phones and no mail server or webhook is connected, though the round still runs and tidies up", async () => {
     const device = await enrol();
     await turnOn(device, ["reports_waiting"]);
     const before = (await bodies()).length;
     const mail = vi.spyOn(email, "emailSender").mockReturnValue(null);
+    const calls = vi.spyOn(webhook, "alertWebhook").mockReturnValue(null);
     configure({ mobile: true, mobileConsole: false });
     try {
       alerts().reportFiled(9);
@@ -561,6 +563,7 @@ describe("alerts on an operator's phone", () => {
       expect(await roundStatus()).toEqual({ status: "off", lastAt: null });
     } finally {
       mail.mockRestore();
+      calls.mockRestore();
       configure({ mobile: true, mobileConsole: true });
     }
   });

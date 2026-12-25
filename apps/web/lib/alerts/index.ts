@@ -8,13 +8,21 @@ import { instance } from "../instance";
 import { mobileConsoleEnabled, operatorAudit, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
 import { pushSender } from "../push";
+import { alertWebhook as webhookSender } from "../webhook";
 import { emailAlerts, type EmailAlerts } from "./email";
 import { postgresEmailChoiceStore } from "./email-postgres";
 import { postgresAlertsStore } from "./postgres";
 import { alertsService, type Alerts } from "./service";
+import { webhookAlerts, type WebhookAlerts } from "./webhook";
+import { postgresWebhookStore } from "./webhook-postgres";
 
 const store = storeOver(postgresAlertsStore);
 const choices = storeOver(postgresEmailChoiceStore);
+const calls = storeOver(postgresWebhookStore);
+
+const name = async (): Promise<string> => (await instance()).name;
+/** No request says where the console is when a round finds something, so only the config can. */
+const base = async (): Promise<string | null> => ((domain) => (domain ? `https://${domain}` : null))((await instance()).domain);
 
 /** The instance's alerts by email. Nothing is kept between calls: every part is looked up as it is used. */
 export function alertEmails(): EmailAlerts {
@@ -22,10 +30,14 @@ export function alertEmails(): EmailAlerts {
     store: choices(),
     team: () => operators().operators(),
     sender: emailSender,
-    name: async () => (await instance()).name,
-    // No request says where the console is when a round finds something, so only the config can.
-    base: async () => ((domain) => (domain ? `https://${domain}` : null))((await instance()).domain),
+    name,
+    base,
   });
+}
+
+/** The instance's alerts to its webhook, looked up the same way. */
+export function alertWebhook(): WebhookAlerts {
+  return webhookAlerts({ store: calls(), sender: webhookSender, name, base });
 }
 
 let built: { store: ReturnType<typeof store>; alerts: Alerts } | null = null;
@@ -46,8 +58,9 @@ export function alerts(): Alerts {
         audit: operatorAudit,
         sender: pushSender,
         emails: alertEmails,
+        webhook: alertWebhook,
         enabled: mobileConsoleEnabled,
-        name: async () => (await instance()).name,
+        name,
         // A send a request sets off is finished after the answer has gone. On a host that stops between
         // requests the host has to be told to wait for it; outside a request there is nothing to tell.
         keepAlive(work) {

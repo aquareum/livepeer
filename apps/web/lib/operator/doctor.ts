@@ -7,6 +7,7 @@ import { roundStatus } from "../alerts/round";
 import { peopleReadable } from "../auth/people";
 import { builderAccess } from "../builder-keys";
 import { checkedEmailSetup } from "../email";
+import { webhookSetup } from "../webhook";
 import { env } from "../env";
 import { instance } from "../instance";
 import { storageStatus } from "../media/storage";
@@ -21,6 +22,7 @@ const alertChecksFix = () =>
     ? "CRON_SECRET is set, so a scheduler has to call /api/cron/alerts every minute with it as a bearer token (on Vercel, a cron in vercel.json; every minute needs the Pro plan). Or unset CRON_SECRET on a host whose server stays running, and it runs them itself."
     : "This host isn't keeping a server running between requests, so nothing runs the checks. Set CRON_SECRET and have a scheduler call /api/cron/alerts every minute with it as a bearer token.";
 
+const WEBHOOK_FIX = "Set ALERT_WEBHOOK_URL in .env and, unless it is Slack's, ALERT_WEBHOOK_SECRET: whsec_ followed by what openssl rand -base64 32 prints, then restart";
 const EMAIL_FIX = "Set SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD and EMAIL_FROM in .env as your mail service gives them, and SMTP_PORT if it isn't 587, then restart";
 
 async function probe(url: URL, token?: string): Promise<number> {
@@ -71,6 +73,10 @@ export async function runDoctor(): Promise<SystemCheck[]> {
   // Email is optional too. Asked of the mail server itself, since a wrong password looks the same as a right one here.
   const email = await checkedEmailSetup();
   add("Email", email.state !== "problem", email.state === "none" ? "not set up (optional), so alerts aren't emailed" : email.detail, EMAIL_FIX);
+
+  // The receiver isn't called: a call is an alert. The Alerts page sends a test.
+  const webhook = webhookSetup();
+  add("Alert webhook", webhook.state !== "problem", webhook.state === "none" ? "not set up (optional)" : webhook.detail, WEBHOOK_FIX);
 
   // Alerts are only sent by the rounds of checks. With nothing running them, nobody is told anything and nothing says so.
   const round = await roundStatus();

@@ -13,7 +13,7 @@ import { readStanding } from "../operator/funding";
 import { mobileConsoleEnabled, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
 import { FAILURES_WINDOW, failedInLastHour } from "../public-api/operations";
-import { alertEmails, alerts } from "./index";
+import { alertEmails, alerts, alertWebhook } from "./index";
 
 /** How often recent jobs are read for failures, and what is left to pay the network with. */
 export const JOBS_EVERY_MS = 5 * 60_000;
@@ -47,18 +47,21 @@ export async function runAlertRound(): Promise<boolean> {
   // What people asked for, followed and collected with nobody watching. Beside the checks, so neither holds up the other.
   const generations = generationRound().catch((cause: unknown) => console.error(`[generations] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
+  // Calls the webhook didn't take before. Beside the checks as well: its receiver may be slow to answer.
+  const retried = alertWebhook().retry().catch((cause: unknown) => console.error(`[alerts] trying the webhook again failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
+
   try {
     await check(service, round, now);
   } finally {
-    await generations;
+    await Promise.all([generations, retried]);
   }
   return true;
 }
 
 /** What the people who run the instance are told of. */
 async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: number | null }, now: number): Promise<void> {
-  // With no phone listening and nobody to email there is nobody to tell, and nothing is asked.
-  const listening = ((await mobileConsoleEnabled()) && (await operatorDevices().anyAlerts())) || (await alertEmails().anyone());
+  // With no phone listening, nobody to email and no webhook there is nobody to tell, and nothing is asked.
+  const listening = ((await mobileConsoleEnabled()) && (await operatorDevices().anyAlerts())) || (await alertEmails().anyone()) || (await alertWebhook().anyone());
   if (!listening) return;
   const client = await buildReaderClient();
 
@@ -90,13 +93,13 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
 export type RoundStatus = "off" | "running" | "starting" | "overdue";
 
 /**
- * Whether anything is running the rounds. They matter only while the console is offered on phones or a mail server is connected. Five
- * minutes without one means no timer is running and no scheduler is calling. A server that runs them itself
+ * Whether anything is running the rounds. They matter only while the console is offered on phones, or a mail server
+ * or a webhook is connected. Five minutes without one means no timer is running and no scheduler is calling. A server that runs them itself
  * and has only just started is given a moment for its first; where a scheduler runs them (CRON_SECRET is
  * set) there is no such moment, since how long this process has been up says nothing about the scheduler.
  */
 export async function roundStatus(now: number = Date.now()): Promise<{ status: RoundStatus; lastAt: number | null }> {
-  if (!(await mobileConsoleEnabled()) && !alertEmails().on()) return { status: "off", lastAt: null };
+  if (!(await mobileConsoleEnabled()) && !alertEmails().on() && !alertWebhook().on()) return { status: "off", lastAt: null };
   const lastAt = await alerts().lastRoundAt();
   if (lastAt !== null && now - lastAt < ROUND_OVERDUE_MS) return { status: "running", lastAt };
   return { status: !env("CRON_SECRET") && process.uptime() * 1000 < STARTING_MS ? "starting" : "overdue", lastAt };
