@@ -11,7 +11,6 @@
 body { background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
 header, main { width: min(100% - 32px, 880px); margin-inline: auto; }
 header { display: flex; align-items: center; justify-content: space-between; padding-block: 16px; }
-.who { display: flex; min-width: 0; align-items: center; gap: 16px; }
 main { padding-block: 16px 48px; }
 h1 { font-size: 32px; line-height: 1.2; letter-spacing: -0.02em; }
 h2 { font-size: 18px; margin: 40px 0 12px; }
@@ -22,7 +21,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .alone { display: flex; min-height: 100dvh; max-width: 420px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 16px; }
 .quiet { color: var(--quiet); font-size: 14px; }
 .notice { color: light-dark(#a3301d, #ff9d8a); font-size: 14px; }
-.foot { margin-top: 32px; }
 .composer { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .composer label { display: block; font-weight: 600; }
 .composer textarea { width: 100%; margin-block: 8px; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; }

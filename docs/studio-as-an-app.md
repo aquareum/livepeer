@@ -13,18 +13,22 @@ and `apps/web/lib/actions.ts`. The phone apps already use only `/api/v1`, so muc
 
 ## The test app
 
-`apps/example` is Postcard: sign in, make a picture, see it in the library. It imports nothing from this repository.
+`apps/example` began as this: sign in, make a picture, see it in the library. It imports nothing from this repository.
 
 It could not have been built before, because a web app had no way to sign a person in. An API key is one person's, the
 phones' sign-in knows only the phone apps, and an agent's worked only at the MCP server. So the sign-in agents use now
 also gives tokens for the API (`docs/agents.md`, "Apps").
+
+On 25 December 2026 it became the ordinary case instead: an app with its own people, whose server uses an API key and who
+never hear of Livepeer (the owner: "LivePeer is just the backend for their video inference"). The version that signed
+people in with their account is `apps/example` at commit `911f354`, and is where a separate Studio's sign-in can start.
 
 ## What it found
 
 | # | Gap | What it means for Studio |
 |---|---|---|
 | 1 | An app can't learn who signed in. `get_me` refuses it (`account_required`) | **Closed for an app an owner trusts.** Still no picture |
-| 2 | The approval page is written for agents: it asks for a monthly limit and starts it at $5 | **Closed for an app an owner trusts**: one page, one button, no limit |
+| 2 | The approval page is written for agents: it asks for a monthly limit and starts it at $5 | **Closed for an app an owner trusts**: no page and no limit |
 | 3 | With a limit, an app can't use chat, since its price is known only afterwards | **Closed for an app an owner trusts** |
 | 4 | An app registers itself, and its name is only its own word. An owner can now name one they trust, by its return address (`docs/agents.md`). Its id is new each time its server starts, so someone who signs in again is listed twice on Connect | Two rows for one app until it keeps its id |
 | 5 | An app is listed among agents on Connect, and refusals say "this agent" | Wording, and a place to see connected apps |
@@ -33,6 +37,7 @@ also gives tokens for the API (`docs/agents.md`, "Apps").
 | 8 | On sample data a new picture has no file, only colours in a field called `artwork` | A team trying the API can't tell whether pictures work |
 | 9 | There is no published client or types. The app wrote its own by hand | Every team repeats this |
 | 10 | An app works only in the person's own account, never a workspace | Studio switches between them |
+| 11 | A shared key takes 120 requests a minute for the whole app. Following one picture takes 24, so five people at once use it up | Nothing for Studio, whose people each have their own. Any app on a key has to ask rarely |
 
 Found by reading, and not tried: Live's saved looks, destinations and stream health, character calls, buying credits,
 changing plan and making a workspace have no operation in the API.
@@ -42,5 +47,5 @@ changing plan and making a workspace have no operation in the API.
 1. Move one Studio page to use only the public API, and see what else is missing.
 2. Then decide on moving the rest, and how setup starts a second service.
 
-Decided on 25 December 2026: once Studio is its own app, signing in to it skips the approval page, so a person signs in and is
-in Studio. Apps other teams build keep the page, because they get the person's name and email and can spend their credits.
+Decided on 25 December 2026, and built: signing in to an app the owner runs, as Studio would be, skips the approval page, so a
+person signs in and is in it. An app another team runs that asks to use someone's account keeps the page.

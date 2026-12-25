@@ -1419,11 +1419,11 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_trust_app",
-    description: "Operator: trust an app that signs people in with this instance. It is known by the full address its people are sent back to after they sign in. People already signed in to it sign in again for this to count.",
+    description: "Operator: trust an app you run that signs people in with this instance. They go straight in without being asked, so never add one someone else runs. It is known by the full address its people are sent back to after they sign in. People already signed in to it sign in again for this to count.",
     method: "POST",
     path: "/operator/trusted-apps",
     output: "TrustedApp",
-    input: object({ name: text("What people are shown when they sign in, 1 to 60 characters"), redirect_uri: text("Where the app has people sent back to, exactly as it asks for it") }, ["name", "redirect_uri"]),
+    input: object({ name: text("What people see it called on Connect, 1 to 60 characters"), redirect_uri: text("Where the app has people sent back to, exactly as it asks for it") }, ["name", "redirect_uri"]),
     operator: true,
     needs: "manage_keys",
     run: async (context, input) => {

@@ -440,7 +440,7 @@ const teamNow = async (role: OperatorRole): Promise<TeamResult> => ({ ok: true, 
 type TrustedAppsResult = { ok: true; apps: TrustedApp[] } | { ok: false; error: string };
 
 /** Trusts an app that signs people in here. Answers with every trusted app. */
-export const trustAppAction = change("trustApp", { doing: "Adding the app", done: "App trusted." }, async (input: { name: string; redirectUri: string }): Promise<TrustedAppsResult> => {
+export const trustAppAction = change("trustApp", { doing: "Adding the app", done: "App added." }, async (input: { name: string; redirectUri: string }): Promise<TrustedAppsResult> => {
   const { session } = await requireOperator("manage_keys");
   try {
     await trustedApps().add(actorOf(session), { name: String(input.name), redirectUri: String(input.redirectUri) }, await origin());
@@ -452,7 +452,7 @@ export const trustAppAction = change("trustApp", { doing: "Adding the app", done
 });
 
 /** Stops trusting an app, which signs everyone out of it. Answers with the ones still trusted. */
-export const stopTrustingAppAction = change("stopTrustingApp", { doing: "Removing the app", done: "App no longer trusted." }, async (id: string): Promise<TrustedAppsResult> => {
+export const stopTrustingAppAction = change("stopTrustingApp", { doing: "Removing the app", done: "App removed." }, async (id: string): Promise<TrustedAppsResult> => {
   const { session } = await requireOperator("manage_keys");
   await trustedApps().remove(actorOf(session), String(id));
   return { ok: true, apps: await trustedApps().list() };

@@ -104,7 +104,11 @@ fetch an address a stranger gives it, and every agent on the page also registers
 
 ## Apps
 
-A web app of someone else's signs a person in the same way, and calls the REST API as them. `apps/example` is one.
+Most apps built on Livepeer need none of this. The app's server holds an API key, the developer pays, and the app's own
+people never hear of Livepeer. `apps/example` is one.
+
+This is for an app that people use with their account on this instance. It signs a person in the same way an agent does,
+and calls the REST API as them.
 
 - It asks for `resource=<instance>/api/v1` where an agent asks for `/api/mcp`. `/api/v1` answers a call with no valid
   token with the address that says so, `/.well-known/oauth-protected-resource/api/v1`.
@@ -115,21 +119,23 @@ A web app of someone else's signs a person in the same way, and calls the REST A
 
 ### Apps an owner trusts
 
-An owner names the apps they trust on the console's API page, by a name and the app's return address. Someone who signs
-in to one isn't asked for a limit, so chat works, and sees the owner's name for the app instead of the app's own. The
-app can read who signed in with `get_me`. Everything else stays as it is for any app.
+These are the apps an owner runs beside the instance, as Studio would be. The owner lists them under "Your apps" on the
+console's API page, by a name and the app's return address. Someone who signs in to one goes straight in: they aren't
+asked, and there is no limit, so chat works. The app can read who signed in with `get_me`. Everything else stays as it is
+for any app, and an app someone else runs always asks.
 
 - **It is known by its return address**, compared character for character. A registration proves nothing about who is
   asking, but the code that signs someone in is only ever sent to that address. Anything looser, such as the whole
   site, would trust every page there that sends people on. It is https, or on this computer when the instance is too.
-- **The person still says yes**, on one page with one button.
+- **Nobody is asked because it is all one product to them.** So a request that someone else wrote is answered too. It gains
+  them nothing: the code goes to the app's own address, and the app refuses an answer to a sign-in it didn't begin.
 - **The connection keeps which app it was approved as** (`agent_connections.trusted_app_id`). Trusting an app changes
   nothing for people already signed in to it until they sign in again. No longer trusting it deletes their connections.
 - **It is for the REST API only.** An agent on the MCP server always gets the limit.
 - The name and email are kept sealed with the connection, only for a trusted app, and go with it. They are what they were
   when the person signed in, as with a phone's session.
 
-The rules are in `apps/web/lib/agents/trusted.ts`.
+The rules are in `apps/web/lib/agents/trusted.ts`, and `straight-in.ts` lets the person in.
 
 What an app still can't do is in `docs/studio-as-an-app.md`.
 

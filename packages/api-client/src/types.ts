@@ -776,7 +776,7 @@ export interface ConnectedAgent {
   spent_credits: number;
 }
 
-/** An app of someone else's that an owner trusts to sign people in. */
+/** An app the owner runs beside the instance, trusted to sign people in without asking them first. */
 export interface TrustedApp {
   id: string;
   /** The owner's name for it, which people see when they sign in. */

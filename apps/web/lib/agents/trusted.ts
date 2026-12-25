@@ -59,7 +59,7 @@ function trustedAppsOver(db: Database): TrustedApps {
       if (!name || name.length > MAX_NAME) throw new TrustedAppRefused(`Give the app a name of up to ${MAX_NAME} characters.`);
       const redirectUri = addressOf(input.redirectUri, origin);
       const [row] = await db.insert(apps).values({ id: `app_${randomBytes(9).toString("base64url")}`, name, redirectUri, createdAt: new Date() }).onConflictDoNothing().returning();
-      if (!row) throw new TrustedAppRefused("An app with that address is already trusted.");
+      if (!row) throw new TrustedAppRefused("An app with that address is already in the list.");
       await operatorAudit().write("change", { ...actor, deviceId: null, deviceName: null }, { operation: "operator_trust_app", target: row.id, detail: new URL(redirectUri).host.slice(0, 120) });
       return shown(row);
     },

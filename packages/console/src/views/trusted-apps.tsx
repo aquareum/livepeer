@@ -17,7 +17,7 @@ export interface TrustedAppsProps {
   remove: (id: string) => Promise<Changed>;
 }
 
-/** The apps of someone else's that may sign people in without a spending limit, and read who they are. */
+/** The apps the owner runs beside the instance. People go straight in to one, so it is called theirs, not trusted. */
 export function TrustedApps({ apps: initial, add, remove }: TrustedAppsProps) {
   const can = useOperatorCan();
   const [apps, setApps] = useState(initial);
@@ -48,16 +48,16 @@ export function TrustedApps({ apps: initial, add, remove }: TrustedAppsProps) {
 
   return (
     <Panel
-      title="Trusted apps"
-      description="Apps your people can sign in to without setting a spending limit. A trusted app can read their name and email, and spend up to their whole balance."
-      actions={can("manage_keys") ? <Button size="sm" onClick={() => setDraft({ name: "", redirectUri: "" })}>Trust an app</Button> : undefined}
+      title="Your apps"
+      description="Apps you run that people sign in to with their account here. They go straight in, without being asked. The app can read their name and email, and spend up to their whole balance."
+      actions={can("manage_keys") ? <Button size="sm" onClick={() => setDraft({ name: "", redirectUri: "" })}>Add an app</Button> : undefined}
       className="mt-10"
     >
       <Table
-        caption="Trusted apps"
+        caption="Your apps"
         rows={apps}
         rowKey={(app) => app.id}
-        empty="No trusted apps yet. People can still sign in to any app, with a spending limit."
+        empty="None yet. An app someone else runs needs nothing here: it asks each person first, with a spending limit."
         columns={[
           {
             key: "name", header: "App",
@@ -73,24 +73,24 @@ export function TrustedApps({ apps: initial, add, remove }: TrustedAppsProps) {
         ]}
       />
 
-      <Sheet open={draft !== null} onOpenChange={(open) => !open && close()} title="Trust an app" description="Only add one that you or people you know run.">
+      <Sheet open={draft !== null} onOpenChange={(open) => !open && close()} title="Add an app" description="Only add one you run. It can use the account of anyone who signs in to it.">
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <Field label="Name" hint="People see this when they sign in.">
+          <Field label="Name" hint="People see this in their list of connected agents and apps.">
             <Input value={draft?.name ?? ""} onChange={(event) => setDraft((current) => current && { ...current, name: event.target.value })} maxLength={60} required autoFocus />
           </Field>
           <Field label="Return address" hint="The full address the app sends people back to after they sign in. Whoever built it can tell you.">
             <Input value={draft?.redirectUri ?? ""} onChange={(event) => setDraft((current) => current && { ...current, redirectUri: event.target.value })} inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://app.example.com/callback" maxLength={500} required className="font-mono" />
           </Field>
           {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-          <Button type="submit" variant="primary" disabled={busy || !ready}>{busy ? "Adding…" : "Trust app"}</Button>
+          <Button type="submit" variant="primary" disabled={busy || !ready}>{busy ? "Adding…" : "Add app"}</Button>
         </form>
       </Sheet>
 
-      <Sheet open={removing !== null} onOpenChange={(open) => !open && close()} title={`Stop trusting “${removing?.name ?? ""}”?`} description="Everyone signed in to it is signed out of it now. They can sign in again, with a spending limit.">
+      <Sheet open={removing !== null} onOpenChange={(open) => !open && close()} title={`Remove “${removing?.name ?? ""}”?`} description="Everyone signed in to it is signed out of it now. If they sign in again, they’re asked first and set a spending limit.">
         {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
         <div className="flex gap-2">
           <Button className="flex-1" onClick={close}>Keep it</Button>
-          <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => removing && void run(() => remove(removing.id))}>{busy ? "Removing…" : "Stop trusting"}</Button>
+          <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => removing && void run(() => remove(removing.id))}>{busy ? "Removing…" : "Remove app"}</Button>
         </div>
       </Sheet>
     </Panel>

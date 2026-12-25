@@ -62,12 +62,12 @@ export const browserSessions = pgTable(
 );
 
 /**
- * Apps of someone else's that an owner trusts (`docs/agents.md`, "Apps an owner trusts"). An app is known by where its
+ * Apps an owner runs beside the instance and trusts (`docs/agents.md`, "Apps an owner trusts"). An app is known by where its
  * people are sent back to, since that is the one thing about it that nothing else can claim.
  */
 export const trustedApps = pgTable("trusted_apps", {
   id: text("id").primaryKey(),
-  /** The owner's name for it, which people see when they sign in. */
+  /** The owner's name for it, which people see on Connect. */
   name: text("name").notNull(),
   /** Compared character for character. */
   redirectUri: text("redirect_uri").notNull().unique(),

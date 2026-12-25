@@ -46,8 +46,6 @@ interface Ticket {
   t: "agent-ticket";
   /** The person it was shown to. */
   u: string;
-  /** The app an owner trusts that it was shown as, or null when it was shown as a stranger's. */
-  a: string | null;
   e: number;
   q: Pick<AgentRequest, "clientId" | "redirectUri" | "state" | "codeChallenge" | "audience">;
 }
@@ -55,15 +53,15 @@ interface Ticket {
 const TICKET_MS = 10 * 60_000;
 
 /** What the approval page's form carries: the request exactly as it was shown, for the person it was shown to. */
-export function ticketFor(request: AgentRequest, userId: string, secret: string, trustedAppId: string | null = null, now: number = Date.now()): string {
+export function ticketFor(request: AgentRequest, userId: string, secret: string, now: number = Date.now()): string {
   const { clientId, redirectUri, state, codeChallenge, audience } = request;
-  const ticket: Ticket = { t: "agent-ticket", u: userId, a: trustedAppId, e: now + TICKET_MS, q: { clientId, redirectUri, state, codeChallenge, audience } };
+  const ticket: Ticket = { t: "agent-ticket", u: userId, e: now + TICKET_MS, q: { clientId, redirectUri, state, codeChallenge, audience } };
   return seal(ticket, secret);
 }
 
-export function requestIn(ticket: string, userId: string, secret: string, now: number = Date.now()): (AgentRequest & { trustedAppId: string | null }) | null {
+export function requestIn(ticket: string, userId: string, secret: string, now: number = Date.now()): AgentRequest | null {
   const opened = unseal<Ticket>(ticket, secret);
   if (opened?.t !== "agent-ticket" || opened.u !== userId || opened.e <= now) return null;
   const client = clientOf(opened.q.clientId, secret);
-  return client ? { ...opened.q, client, trustedAppId: opened.a ?? null } : null;
+  return client ? { ...opened.q, client } : null;
 }
