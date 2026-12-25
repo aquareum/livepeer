@@ -27,6 +27,8 @@ jobs:
           key: embedding-model-${{ hashFiles('apps/web/lib/embeddings/model.ts') }}
       - run: pnpm embeddings:fetch
       - run: pnpm test
+      - name: The review workflow's script
+        run: node --test ".github/scripts/*.test.mjs"
       - run: pnpm build
 
   install:
