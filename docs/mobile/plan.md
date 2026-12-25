@@ -90,7 +90,7 @@ each calling one existing API client function unless marked **new**.
 | `create_character` | `POST /characters` | `createCharacter` | | 5 |
 | `update_character`, `delete_character` | `PATCH`, `DELETE /characters/{slug}` | `updateCharacter`, `deleteCharacter` | | 5 (`docs/characters.md`, slice 5) |
 | `report_character`, `block_character` | `POST /characters/{slug}/report`, `…/block` | **new** (section 12) | | 5 |
-| `report_result` | `POST /library/{id}/report` | **new**, December 2026. On the web and Android (section 23); the iOS screens are not built (#217) | | |
+| `report_result` | `POST /library/{id}/report` | **new**, December 2026. On the web, Android and iOS (section 23) | | |
 | `get_account` | `GET /account` (answers with `PlanAndCredits`) | `getAccount` | | 6 |
 | `get_preferences`, `update_preferences` | `GET`, `PATCH /preferences` | `getPreferences`, `updatePreferences` | | 6 |
 | `delete_account` | `DELETE /me` | **new**, provider identity (section 12, question Q14) | | 6 |
@@ -425,7 +425,7 @@ choice is the default in the template.
 - **User-generated content.** Apple (guideline 1.2) and Google (the UGC policy) both require: terms the
   user accepts, a way to **report** content, a way to **block** an abusive user or their content, action
   on reports within a stated time, and published contact details. Google's policy on generated content
-  also requires in-app reporting of offensive generated results. *Built on Android* (section 23), not yet on iOS.
+  also requires in-app reporting of offensive generated results. *Built on Android and iOS* (section 23).
 - **Mature content.** Neither store accepts an app whose purpose is pornographic material. Apple allows
   incidental mature content in a user-generated-content app only if it is hidden by default and the user
   turns it on **on the website**, not in the app.
@@ -2631,8 +2631,28 @@ without leaving the app. The web has had it since pull request 243; this is the 
 - **Captures.** `docs/screenshots/mobile/android-{chat,studio}-report-flag-*`, `-library-item-*` and
   `-result-report-*`.
 
-### 23.3 Still to do for #217
+### 23.3 iOS
 
-- The same on iOS, from this spec.
+The same design and words, in `Features/Reporting`.
+
+- `Reportable` decides what can be reported: a succeeded job once it has a `media_id`, or a library item that isn't an
+  upload. `ReportForm` is the character report's form, moved and shared.
+- `resultReporting` in the environment is nil for a guest, so no flag is drawn. The tabs set it.
+- The thanks, or that it didn't send, is announced to VoiceOver, for a character's report too.
+- As on Android, a tray that changes its title starts at its top.
+
+- **Run** on 25 December by the Mobile iOS workflow, on an iPhone 17 Pro simulator with iOS 26.5, against a mock-only
+  instance. There was no Mac to try it on by hand. UI tests sent a report from a chat with a note, from the library and
+  for a character, and opened one from a video in Create. The pictures they took were read in dark and light, and the
+  library's at a large accessibility text size.
+- **Tests.** 105 unit tests pass, among them `ReportingTests.swift`. `MainFlowsTests` reports a library item, then checks
+  that the next one opens as itself, and finds the flag on a new video in Create.
+- **Not seen.** The flag beside Save, as on Android. A report with no connection, which only a unit test covers. A real
+  phone, VoiceOver, and a live instance.
+- **Captures.** `docs/screenshots/mobile/ios-{chat,studio}-report-flag-*`, `-chat-report-typed-*`, `-library-item-*`
+  and `-result-report-*`.
+
+### 23.4 Still to do for #217
+
 - The consoles on both phones show and count only reports of characters.
 - Text replies in a chat can't be reported anywhere yet.

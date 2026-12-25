@@ -14,6 +14,7 @@ struct CharacterView: View {
     @State private var confirmingDelete = false
     @State private var deleteFailed = false
     @Environment(Account.self) private var account
+    @Environment(InstanceStore.self) private var instance
     @Environment(\.castInScene) private var castInScene
     @Environment(\.palette) private var palette
 
@@ -85,7 +86,11 @@ struct CharacterView: View {
             }
         }
         .tray(item: $reporting, title: { "Report \($0.name)" }) { character in
-            ReportTray(character: character, model: model) { reporting = nil }
+            ReportForm(
+                thanks: "Thanks. The people who run \(instance.name) will look at it. You can also block \(character.name) so you don't see them again.",
+                send: { await model.report(character, reason: $0, note: $1) },
+                close: { reporting = nil }
+            )
         }
         .alert("Block \(character.name)?", isPresented: $confirmingBlock) {
             Button("Cancel", role: .cancel) {}
@@ -121,68 +126,4 @@ struct CharacterView: View {
 
 extension Character: Identifiable {
     var id: String { slug }
-}
-
-/// Why someone is reporting a character, and anything they want to add. Goes to the instance's operator.
-private struct ReportTray: View {
-    let character: Character
-    let model: CharactersModel
-    let close: () -> Void
-    @State private var reason: ReportReason?
-    @State private var note = ""
-    @State private var sending = false
-    @State private var sent = false
-    @State private var failed = false
-    @Environment(InstanceStore.self) private var instance
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        if sent {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Thanks. The people who run \(instance.description?.name ?? "this service") will look at it. You can also block \(character.name) so you don't see them again.")
-                    .text(.body).foregroundStyle(palette.foreground)
-                PrimaryButton(label: "Done", action: close)
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(spacing: 0) {
-                    ForEach(ReportReason.offered, id: \.self) { option in
-                        Button { reason = option } label: {
-                            HStack {
-                                Text(option.label).text(.body).foregroundStyle(palette.foreground)
-                                Spacer()
-                                Image(systemName: reason == option ? "largecircle.fill.circle" : "circle")
-                                    .foregroundStyle(reason == option ? palette.foreground : palette.subtleForeground)
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(reason == option ? .isSelected : [])
-                        if option != ReportReason.offered.last { Divider().overlay(palette.hairline) }
-                    }
-                }
-                TextField("Anything to add (optional)", text: $note, axis: .vertical)
-                    .lineLimit(2...4)
-                    .text(.body)
-                    .padding(12)
-                    .background(palette.muted, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-                    .onChange(of: note) { _, value in if value.count > 500 { note = String(value.prefix(500)) } }
-                if failed {
-                    Text("That didn't send. Check your connection and try again.").text(.caption).foregroundStyle(palette.destructive)
-                }
-                PrimaryButton(label: "Send report", busy: sending) {
-                    guard let reason else { return }
-                    sending = true
-                    failed = false
-                    Task {
-                        sent = await model.report(character, reason: reason, note: note)
-                        failed = !sent
-                        sending = false
-                    }
-                }
-                .disabled(reason == nil || sending)
-            }
-        }
-    }
 }

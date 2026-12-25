@@ -46,7 +46,7 @@ struct TileStatus: Equatable {
 
 /// A result is one tile from request to finish: present from the start, soft and breathing while it
 /// waits and is made, then the same tile sharpens. Finishing is marked once, with a green ring and a tap.
-/// One that didn't finish says why, in the instance's words.
+/// One that didn't finish says why, in the instance's words. A finished one can be reported by whoever is signed in.
 struct GenerationTile: View {
     /// Nil until the first read of the job: the tile is already there, at the requested shape.
     let generation: Generation?
@@ -62,6 +62,9 @@ struct GenerationTile: View {
     @State private var saved = false
     /// Why the last save didn't go through, in words for the person.
     @State private var saveError: String?
+    /// The result whose report is open.
+    @State private var reported: Reportable?
+    @Environment(\.resultReporting) private var reporting
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -118,7 +121,10 @@ struct GenerationTile: View {
                 }
             }
             // Clear of the player's own controls, which sit along its top while a video plays.
-            .overlay(alignment: .topTrailing) { if let file, !playing { saveButton(file) } }
+            .overlay(alignment: .topTrailing) { if !playing { finishedControls } }
+            .tray(item: $reported, title: \.title) { result in
+                if let reporting { ResultReportForm(result: result, reporting: reporting) { reported = nil } }
+            }
             .sensoryFeedback(.success, trigger: saved) { _, now in now }
             .alert("Not saved", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -127,8 +133,19 @@ struct GenerationTile: View {
             }
     }
 
+    /// Report, then Save in the corner it has always had.
+    private var finishedControls: some View {
+        HStack(spacing: 0) {
+            if reporting != nil, let result = Reportable(generation) {
+                TileButton(symbol: "flag.fill", label: result.title) { reported = result }
+            }
+            if let file { saveButton(file) }
+        }
+        .padding(2)
+    }
+
     private func saveButton(_ file: String) -> some View {
-        Button {
+        TileButton(symbol: saved ? "checkmark" : "arrow.down.to.line", label: saved ? "Saved to your photos" : "Save to your photos", busy: saving) {
             saving = true
             Task {
                 let outcome = await MediaSaver.save(file, video: generation?.image == nil)
@@ -137,26 +154,7 @@ struct GenerationTile: View {
                 saveError = outcome.message
                 if saved { AccessibilityNotification.Announcement("Saved to your photos").post() }
             }
-        } label: {
-            ZStack {
-                if saving {
-                    ProgressView().tint(.white).controlSize(.small)
-                } else {
-                    Image(systemName: saved ? "checkmark" : "arrow.down.to.line")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-            }
-            .frame(width: 32, height: 32)
-            .background(.black.opacity(0.45), in: Circle())
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
         }
-        .buttonStyle(PressStyle(round: true))
-        .disabled(saving)
-        .padding(2)
-        .accessibilityLabel(saved ? "Saved to your photos" : "Save to your photos")
     }
 
     @ViewBuilder private var caption: some View {
@@ -266,5 +264,35 @@ struct GenerationTile: View {
         default:
             return generation.progress.map { "\(name), being made, \(Int(($0 * 100).rounded())) percent" } ?? "\(name), being made"
         }
+    }
+}
+
+/// A small round control over a finished tile. It spins while `busy`.
+private struct TileButton: View {
+    let symbol: String
+    let label: String
+    var busy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if busy {
+                    ProgressView().tint(.white).controlSize(.small)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .frame(width: 32, height: 32)
+            .background(.black.opacity(0.45), in: Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressStyle(round: true))
+        .disabled(busy)
+        .accessibilityLabel(label)
     }
 }

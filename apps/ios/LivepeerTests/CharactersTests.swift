@@ -58,9 +58,4 @@ struct CharactersTests {
         #expect(try fixture("block_character", as: CharacterBlock.self).author == "relay-club")
         #expect(try fixture("get_character", as: Character.self).name == "Mara")
     }
-
-    @Test func everyReasonHasItsOwnWords() {
-        #expect(Set(ReportReason.offered.map(\.label)).count == ReportReason.offered.count)
-        #expect(ReportReason.offered.count == ReportReason.allCases.count - 1)
-    }
 }

@@ -116,6 +116,7 @@ struct MainTabs: View {
         .overlay(alignment: .top) { NoticeBanner() }
         .environment(support)
         .environment(studio)
+        .environment(\.resultReporting, account.signedIn ? ResultReporting(api: api, instanceName: instance.name) : nil)
         .environment(\.openConversation) { conversation in
             homePath = [.conversation(id: conversation.id, preview: conversation)]
             tab = .home

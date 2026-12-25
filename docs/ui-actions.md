@@ -60,7 +60,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Create | Improve prompt, download, open in chat | Not wired in the sample; `enhancePrompt`, `getMediaUrl`, `createConversation` in slices (b)–(c). | Not on mobile |
 | Library | List, search by content, filter by type | `listMedia` | Built (slice 4) |
 | Library | Delete | `deleteMedia` | Built (slice 4) |
-| Create, Chat, Library | Report a picture, video or audio clip made here, with a reason | `report_result`, which apps and agents call too, and `get_result_report`, which is theirs alone (instance-owned, `apps/web/lib/moderation`); on the web `reportResultAction` | Android: a flag on a finished tile in Create and Chat, and in a library item's tray (`reporting/`). iOS: not yet (#217) |
+| Create, Chat, Library | Report a picture, video or audio clip made here, with a reason | `report_result`, which apps and agents call too, and `get_result_report`, which is theirs alone (instance-owned, `apps/web/lib/moderation`); on the web `reportResultAction` | iOS and Android: a flag on a finished tile in Create and Chat, and in a library item's tray (`Features/Reporting`, `reporting/`) |
 | Library | Open in Create | Navigation with the item's prompt | Built (slice 4) |
 | Library | Ask about it | `createConversation` with the item in `attachment_ids` | Built (slice 4) |
 | Library | Convert or export | Opens the playground on it → `runCapability`. Not in `apps/studio` yet, whose Library does the rest through `/api/v1` | Not on phones: it opens the API pages, which stay on the web |
