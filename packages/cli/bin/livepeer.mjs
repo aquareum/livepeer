@@ -534,6 +534,23 @@ function emailSettings(env) {
   return { ok: true, detail: `through ${host}` };
 }
 
+/** The webhook alerts are sent to, as the app reads it. Never prints a value. */
+function webhookSettings(env) {
+  const [address, secret] = [env.ALERT_WEBHOOK_URL?.trim(), env.ALERT_WEBHOOK_SECRET?.trim()];
+  if (!address && !secret) return { ok: true, detail: "not set up (optional)" };
+  if (!address) return { ok: false, detail: "ALERT_WEBHOOK_URL missing" };
+  if (!URL.canParse(address) || !/^https?:$/.test(new URL(address).protocol)) return { ok: false, detail: "ALERT_WEBHOOK_URL isn't a web address" };
+  const { host, hostname, protocol } = new URL(address);
+  // Encrypted, unless it stays on this server or its own network. The app has the whole rule.
+  const near = !hostname.includes(".") || /^(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))(\.\d+)+$/.test(hostname);
+  if (protocol === "http:" && !near) return { ok: false, detail: "ALERT_WEBHOOK_URL has to start with https" };
+  if (hostname === "hooks.slack.com") return { ok: true, detail: "to Slack" };
+  if (!secret) return { ok: false, detail: "ALERT_WEBHOOK_SECRET missing" };
+  const bytes = Buffer.from(/^whsec_([A-Za-z0-9+/]+={0,2})$/.exec(secret)?.[1] ?? "", "base64").length;
+  if (bytes < 24 || bytes > 64) return { ok: false, detail: "ALERT_WEBHOOK_SECRET isn't whsec_ followed by 24 to 64 bytes in base64" };
+  return { ok: true, detail: `to ${host}` };
+}
+
 /** The same for Android phones: the Firebase service account, and the project's public values in the config. */
 function alertsToAndroid(env, config) {
   if (!env.FCM_SERVICE_ACCOUNT) return { ok: true, detail: "not set up (optional)" };
@@ -629,6 +646,8 @@ async function doctor(options) {
   }
   const email = mockOnly ? { ok: true, detail: "recorded, not sent (mock-only mode)" } : emailSettings(env);
   add("email", email.ok, email.detail, "Set SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD and EMAIL_FROM in .env as your mail service gives them, and SMTP_PORT if it isn't 587");
+  const webhook = mockOnly ? { ok: true, detail: "recorded, not sent (mock-only mode)" } : webhookSettings(env);
+  add("alert webhook", webhook.ok, webhook.detail, "Set ALERT_WEBHOOK_URL in .env and, unless it is Slack's, ALERT_WEBHOOK_SECRET: whsec_ followed by what openssl rand -base64 32 prints");
   if (mockOnly) {
     add("engine keys", true, "not needed in mock-only mode");
   } else {

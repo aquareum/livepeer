@@ -164,6 +164,42 @@ Alerts page, which also sends a test and says whether the last one went.
 - `./livepeer doctor` says what is missing. The System page also asks the mail server whether it accepts the
   sign-in.
 
+## Alerts to a webhook (optional)
+
+The same alerts can call one address, for Slack, a pager or a script. Owners choose which on the Alerts page,
+and send a test there.
+
+- **Slack.** Make an incoming webhook in Slack, put its address in `.env` as `ALERT_WEBHOOK_URL`, and restart.
+- **Anything else.** Set `ALERT_WEBHOOK_URL`, and `ALERT_WEBHOOK_SECRET` to what
+  `echo "whsec_$(openssl rand -base64 32)"` prints. Give the receiver the same secret.
+- The address has to be `https`, unless it is on this server or its own network, such as `http://n8n:5678/alerts`.
+
+Each call is a `POST` of JSON:
+
+```json
+{
+  "type": "alert",
+  "timestamp": "2026-12-25T09:30:00.000Z",
+  "data": {
+    "instance": "Acme Video",
+    "kind": "funds_low",
+    "over": false,
+    "title": "Funds are running low",
+    "about": "Jobs stop when the money runs out. Funding shows what is left and how to add more.",
+    "url": "https://video.acme.com/console/funding"
+  }
+}
+```
+
+`type` is `test` for a test, with `kind` null. `kind` is `engine_not_ready`, `jobs_failing`, `jobs_waiting`,
+`funds_low` or `reports_waiting`. `over` is true when what an earlier call told of has ended.
+`url` is null until `domain` is set in the config. As with email, on Vercel these need `CRON_SECRET`.
+
+Calls are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, in the `webhook-id`,
+`webhook-timestamp` and `webhook-signature` headers, and its libraries check them. Answer with any 2xx status
+within 10 seconds. A call that fails is tried again after 1, 5 and 30 minutes, then 2 and 6 hours, with the same
+`webhook-id`, so a receiver can ignore one it already has.
+
 ## Alerts to operators' phones (optional)
 
 With `surfaces.mobileConsole` on, an operator's phone can be told when the engine isn't ready, jobs are failing,

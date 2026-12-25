@@ -199,10 +199,11 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
-| `alert_state` | One row: `engine_down`, `engine_streak`, `jobs_failing`, `jobs_last_seen_at`, `jobs_read_at`, `queue_waiting`, `queue_last_seen_at`, `reports_last_sent_at`, `reports_unannounced`, `round_claimed_at` | PK a constant |
+| `alert_state` | One row: `engine_down`, `engine_streak`, `jobs_failing`, `jobs_last_seen_at`, `jobs_read_at`, `queue_waiting`, `queue_last_seen_at`, `reports_last_sent_at`, `reports_unannounced`, `round_claimed_at`, `webhook_alerts` text[] null (every kind), `webhook_tested_at` | PK a constant |
 | `push_refusals` | `platform`, `at`, `detail` | PK `platform` |
 | `push_outbox` | `id`, `at`, `platform`, `environment`, `payload` jsonb | PK `id`. Mock-only; newest 50 kept |
 | `email_outbox` | `seq`, `at`, `subject`, `body` | PK `seq`. Mock-only; newest 50 kept, without who each was to |
+| `webhook_deliveries` | `seq`, `id`, `kind` null, `message` jsonb, `at`, `failures`, `problem` null, `next_at` null | PK `seq`, unique `id`. The calls to the instance's webhook, kept before they are made; `next_at` is when one that failed is tried again. Newest 50 kept |
 
 **Settings**
 

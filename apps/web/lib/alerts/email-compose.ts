@@ -6,8 +6,8 @@ import type { Alert } from "./decide";
 /** Where an instance's console is, for the links in an email. Null while the instance doesn't know its own address. */
 export type ConsoleBase = string | null;
 
-/** What an email adds to a phone's sentence: what it means, and the page to open. */
-function more(alert: Alert): { about: string; page: string; open: string } | null {
+/** What an email or a webhook adds to a phone's sentence: what it means, and the page to open. Null for an alert only phones get. */
+export function alertDetails(alert: Alert): { about: string; page: string; open: string } | null {
   switch (alert.kind) {
     case "engine_not_ready":
       return { about: alert.over ? "Jobs can run again." : "Jobs can't run until it is. System shows what to check.", page: ADMIN_PATHS.system, open: "Open System" };
@@ -23,7 +23,7 @@ function more(alert: Alert): { about: string; page: string; open: string } | nul
       };
     case "reports_waiting":
       return { about: "Someone has reported something that was shared here.", page: ADMIN_PATHS.reports, open: "Open Reports" };
-    // Told to the phones that were already enrolled, and to nobody by email.
+    // Told to the phones that were already enrolled, and to nobody else.
     case "phone_added":
       return null;
   }
@@ -58,7 +58,7 @@ const WHY = (name: string) => `You're on the team that runs ${name}.`;
  * that sentence it holds no amount, no error and nobody's name. Null for an alert that isn't sent by email.
  */
 export function alertEmail(name: string, base: ConsoleBase, alert: Alert): EmailMessage | null {
-  const rest = more(alert);
+  const rest = alertDetails(alert);
   return rest && message(name, base, { title: alertNotification(name, alert).body, ...rest, why: WHY(name) });
 }
 

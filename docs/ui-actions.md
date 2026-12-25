@@ -164,6 +164,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · System | Revoke one console phone, or all of them | `operator_revoke_device`, `operator_revoke_all_devices`; on the web `revokeOperatorPhoneAction`, `revokeAllOperatorPhonesAction` | Not on mobile |
 | Operator · Alerts | Choose what you are emailed | `chooseEmailAlertsAction` (`alertEmails().choose`). For yourself only, any role | Not on mobile: a phone's own alerts are on its Alerts page |
 | Operator · Alerts | Send yourself a test email | `testEmailAlertAction` (`alertEmails().test`), once a minute, to the address you sign in with | Not on mobile |
+| Operator · Alerts | Choose what the webhook is told of | `chooseWebhookAlertsAction` (`alertWebhook().choose`). An owner's, since it is the whole team's | Not on mobile |
+| Operator · Alerts | Send the webhook a test, and see whether the last call arrived | `testWebhookAction` (`alertWebhook().test`), once a minute. An owner's to send; anyone on the team sees how the last one went | Not on mobile |
 | Operator · System | Open System after closing a new-phone notice: the dot on System goes, for yourself only | `seeNewPhonesAction` (`operatorDevices().seeNewPhones`), sent by the Console phones list when it is on screen. Web console only | Not on mobile |
 | Operator · every console page | Dismiss the notice that a phone was added, for yourself only; System then carries a dot until you open it | `dismissNewPhonesAction` (`operatorDevices().dismissNewPhones`; what to show is `operatorDevices().newPhones`). Web console only: no public API operation | Not on mobile |
 | Operator · System | Read what operators' phones did and were refused, and each alert sent to one | `operator_list_audit` (`operatorAudit().list()`) | Not on mobile |

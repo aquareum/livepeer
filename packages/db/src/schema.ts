@@ -433,6 +433,26 @@ export const alertState = pgTable("alert_state", {
   reportsUnannounced: boolean("reports_unannounced").notNull().default(false),
   /** When a round of checks was last started. Whoever moves this forward runs the round; nobody else does. */
   roundClaimedAt: time("round_claimed_at"),
+  /** The alerts the instance's webhook is told of. Null until an owner chooses, which is all of them. */
+  webhookAlerts: text("webhook_alerts").array(),
+  webhookTestedAt: time("webhook_tested_at"),
+});
+
+/** The latest calls to the instance's webhook. One that didn't arrive waits here to be tried again. */
+export const webhookDeliveries = pgTable("webhook_deliveries", {
+  seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  /** Sent with every try, so a receiver can tell it has it already. */
+  id: text("id").notNull().unique(),
+  /** Which alert. Null for a test. */
+  kind: text("kind"),
+  message: jsonb("message").notNull(),
+  /** When it was last tried. */
+  at: time("at").notNull(),
+  failures: integer("failures").notNull().default(0),
+  /** Why the last try didn't arrive. */
+  problem: text("problem"),
+  /** When to try next. Null once it has arrived, was given up, or was made out of date by a newer one. */
+  nextAt: time("next_at"),
 });
 
 /** When Apple or Google last refused the instance's own credentials. Cleared by a send they accept. */

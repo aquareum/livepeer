@@ -42,6 +42,9 @@ extra defence.
   a sentence with at most a count, the instance's name and a link, never an amount, an error or someone's name. Its
   password is sent only over an encrypted connection to a trusted certificate. A test goes only to the address of
   whoever asked for it, once a minute.
+- The webhook in `ALERT_WEBHOOK_URL` is given the same sentence and link. Its address is a credential, so only its
+  host is shown, and it is set where the instance runs, never in the console. Calls are signed, redirects aren't
+  followed, and nothing the receiver answers is kept or shown but its status.
 
 **Who may do what**
 
