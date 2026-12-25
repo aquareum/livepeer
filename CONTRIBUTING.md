@@ -48,3 +48,17 @@ A check on every pull request (`.github/workflows/pr-title.yml`) fails a title t
 | `deploy` | Docker Compose, images and self-hosting |
 | `engine` | The pinned engine, provider and signer, and requests upstream |
 | `design` | Tokens and shared components |
+
+## Claude review
+
+Claude reads every pull request that isn't a draft or from a fork, each time it changes
+(`.github/workflows/claude-review.yml`).
+
+- **What would break** is a comment on the line, and **Claude review** fails until it is fixed. If you disagree, reply
+  on the thread to say why and resolve it, then run the check again.
+- **Who merges** is on its summary comment. Documents, tests and small interface changes are routine; everything else
+  needs a person. The rule is `needsPerson` in `.github/scripts/claude-review.mjs`. It is advice: nothing merges by
+  itself.
+
+It runs on a Claude subscription, through the repository secret `CLAUDE_CODE_OAUTH_TOKEN`. Make or renew the token with
+`claude setup-token`.
