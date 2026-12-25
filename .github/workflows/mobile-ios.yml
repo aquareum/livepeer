@@ -178,22 +178,7 @@ jobs:
         run: >-
           xcodebuild -xctestrun "$(ls "$RUNNER_TEMP"/build/Build/Products/*.xctestrun)"
           -destination "platform=iOS Simulator,id=$SIMULATOR" -collect-test-diagnostics never
-          -resultBundlePath "$RUNNER_TEMP/tests.xcresult"
-          -only-testing:LivepeerTests
-          -only-testing:LivepeerUITests/MainFlowsTests/testAResultInTheLibraryCanBeReported
-          -only-testing:LivepeerUITests/ScratchPicturesTests/testLibraryLarge
-          -only-testing:LivepeerUITests/ScratchPicturesTests/testCharacter
           test-without-building
-      - name: Temporary, pictures
-        if: always()
-        run: |
-          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tests.xcresult" --output-path "$RUNNER_TEMP/pictures"
-          cd "$RUNNER_TEMP/pictures"
-          jq -r '.[].attachments[] | select(.suggestedHumanReadableName | startswith("shot-")) | [.suggestedHumanReadableName, .exportedFileName] | @tsv' manifest.json | while read -r name file; do
-            sips -s format jpeg -s formatOptions 80 "$file" --out picture.jpg > /dev/null
-            echo "PICTURE ${name%%_*}"
-            base64 -b 8000 -i picture.jpg | sed 's/^/B64 /'
-          done
       # Left running, its processes take the runner half a minute to end one by one.
       - name: Shut the simulator down
         if: always() && env.SIMULATOR != ''

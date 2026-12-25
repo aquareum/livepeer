@@ -2641,7 +2641,16 @@ The same design and words, in `Features/Reporting`.
 - The thanks, or that it didn't send, is announced to VoiceOver, for a character's report too.
 - As on Android, a tray that changes its title starts at its top.
 
-Being built and tested by the Mobile iOS workflow; what was run is recorded here once it has finished.
+- **Run** on 25 December by the Mobile iOS workflow, on an iPhone 17 Pro simulator with iOS 26.5, against a mock-only
+  instance. There was no Mac to try it on by hand. UI tests sent a report from a chat with a note, from the library and
+  for a character, and opened one from a video in Create. The pictures they took were read in dark and light, and the
+  library's at a large accessibility text size.
+- **Tests.** 105 unit tests pass, among them `ReportingTests.swift`. `MainFlowsTests` reports a library item, then checks
+  that the next one opens as itself, and finds the flag on a new video in Create.
+- **Not seen.** The flag beside Save, as on Android. A report with no connection, which only a unit test covers. A real
+  phone, VoiceOver, and a live instance.
+- **Captures.** `docs/screenshots/mobile/ios-{chat,studio}-report-flag-*`, `-chat-report-typed-*`, `-library-item-*`
+  and `-result-report-*`.
 
 ### 23.4 Still to do for #217
 
