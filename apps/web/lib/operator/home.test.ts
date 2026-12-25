@@ -15,7 +15,7 @@ const fund = (funded: string, spent: string) => ({ funded: usd(funded), spent: u
 
 describe("Home", () => {
   it("lists what a new instance needs, and nothing once it is in use", () => {
-    const steps = (input: Partial<Parameters<typeof setupSteps>[0]>) => setupSteps({ config, health: { ready: true }, grants: [], keys: [], ranAnything: false, customers: null, ...input }).map((step) => step.done);
+    const steps = (input: Partial<Parameters<typeof setupSteps>[0]>) => setupSteps({ config, health: { ready: true }, grants: [], keys: [], ranAnything: false, email: true, customers: null, ...input }).slice(0, 4).map((step) => step.done);
     expect(steps({})).toEqual([true, false, false, false]);
     expect(steps({ grants: [fund("50", "0")] })).toEqual([true, true, false, false]);
     expect(steps({ grants: [fund("50", "0")], ranAnything: true })).toEqual([true, true, true, true]);
@@ -26,13 +26,19 @@ describe("Home", () => {
 
   it("adds prices and people for an instance that sells, until someone can join", () => {
     const sells = (signUp: "open" | "invite", app: boolean, perApp = {}) => ({ ...config, surfaces: { ...config.surfaces, app }, auth: { signUp }, payments: { mode: "merchant" }, pricing: { markup: { perApp } } }) as InstanceConfig;
-    const selling = (config: InstanceConfig, customers: boolean) => setupSteps({ config, health: { ready: true }, grants: [], keys: [], ranAnything: false, customers }).slice(4).map((step) => [step.title, step.done]);
+    const selling = (config: InstanceConfig, customers: boolean) => setupSteps({ config, health: { ready: true }, grants: [], keys: [], ranAnything: false, email: true, customers }).slice(4, 6).map((step) => [step.title, step.done]);
     expect(selling(sells("invite", true), false)).toEqual([["Set your prices", false], ["Let people join", false]]);
     expect(selling(sells("invite", true, { "text-to-video": 1.5 }), false)).toEqual([["Set your prices", true], ["Let people join", false]]);
     // Whoever is open, or has customers already, is past both.
     expect(selling(sells("open", true), false).map(([, done]) => done)).toEqual([true, true]);
     expect(selling(sells("invite", true), true).map(([, done]) => done)).toEqual([true, true]);
     expect(selling(sells("invite", false), false)[1]).toEqual(["Add your first customer", false]);
+  });
+
+  it("ends with email, which can be left undone", () => {
+    const last = (email: boolean) => setupSteps({ config, health: { ready: true }, grants: null, keys: [], ranAnything: true, email, customers: null }).at(-1);
+    expect(last(false)).toMatchObject({ title: "Get alerts by email", done: false, optional: true, href: "/console/alerts" });
+    expect(last(true)).toMatchObject({ done: true });
   });
 
   it("says how long the funding lasts in words, never longer than it would", () => {

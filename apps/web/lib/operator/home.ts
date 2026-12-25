@@ -29,7 +29,7 @@ function sellingSteps(config: InstanceConfig, customers: boolean): SetupStep[] {
  * What a new instance still needs, worked out from what is already there and kept nowhere. A step that is
  * undone later, as when the only key is revoked, comes back.
  */
-export function setupSteps({ config, health, grants, keys, ranAnything, customers }: { config: InstanceConfig; health: Pick<EngineHealth, "ready">; grants: ReadonlyArray<Pick<Grant, "funded">> | null; keys: ReadonlyArray<Pick<PersonApiKey, "status">>; ranAnything: boolean; /** Whether anyone is a customer yet. Null where the instance doesn't sell, or can't tell. */ customers: boolean | null }): SetupStep[] {
+export function setupSteps({ config, health, grants, keys, ranAnything, email, customers }: { config: InstanceConfig; health: Pick<EngineHealth, "ready">; grants: ReadonlyArray<Pick<Grant, "funded">> | null; keys: ReadonlyArray<Pick<PersonApiKey, "status">>; ranAnything: boolean; /** Whether the instance can send email. */ email: boolean; /** Whether anyone is a customer yet. Null where the instance doesn't sell, or can't tell. */ customers: boolean | null }): SetupStep[] {
   const { api, mcp } = config.surfaces;
   // With only the MCP server on there is no code to write: what is left is to connect an agent.
   const last = api
@@ -45,6 +45,7 @@ export function setupSteps({ config, health, grants, keys, ranAnything, customer
       : []),
     { done: ranAnything, ...last },
     ...(customers === null ? [] : sellingSteps(config, customers)),
+    { done: email, optional: true, title: "Get alerts by email", about: "Hear when funds run low or the engine stops. Optional.", href: ADMIN_PATHS.alerts, action: "Set up email" },
   ];
 }
 

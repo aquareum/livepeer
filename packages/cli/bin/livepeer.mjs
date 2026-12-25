@@ -519,6 +519,21 @@ function alertsToIphone(env, config) {
   return { ok: true, detail: `key ${keyId} for ${config.mobile.ios.bundleId}` };
 }
 
+/**
+ * The mail server alerts are emailed through, as the app reads it. Whether it accepts the instance is checked by
+ * the app, on the console's System page; this says what is missing or can't be right. Never prints a value.
+ */
+function emailSettings(env) {
+  const [host, port, user, password, from] = ["SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "EMAIL_FROM"].map((name) => env[name]?.trim());
+  if (!host && !port && !user && !password && !from) return { ok: true, detail: "not set up (optional), so alerts aren't emailed" };
+  const missing = [!host && "SMTP_HOST", !from && "EMAIL_FROM", user && !password && "SMTP_PASSWORD", password && !user && "SMTP_USERNAME"].filter(Boolean);
+  if (missing.length > 0) return { ok: false, detail: `${missing.join(" and ")} missing` };
+  if (!/^[A-Za-z0-9.:-]+$/.test(host)) return { ok: false, detail: "SMTP_HOST isn't a host name" };
+  if (port && !(Number.isInteger(Number(port)) && Number(port) >= 1 && Number(port) <= 65535)) return { ok: false, detail: "SMTP_PORT isn't a port" };
+  if (!/^[^\s@<>(),;:"\\[\]]+@[^\s@<>(),;:"\\[\]]+\.[^\s@<>(),;:"\\[\]]+$/.test(from)) return { ok: false, detail: "EMAIL_FROM isn't an email address" };
+  return { ok: true, detail: `through ${host}` };
+}
+
 /** The same for Android phones: the Firebase service account, and the project's public values in the config. */
 function alertsToAndroid(env, config) {
   if (!env.FCM_SERVICE_ACCOUNT) return { ok: true, detail: "not set up (optional)" };
@@ -612,6 +627,8 @@ async function doctor(options) {
     add("alerts to iPhone", iphone.ok, iphone.detail, "Set APNS_KEY (the .p8 file as base64 on one line: base64 -i AuthKey_XXXXXXXXXX.p8), APNS_KEY_ID and APNS_TEAM_ID in .env, and mobile.ios.bundleId in the config");
     add("alerts to Android", android.ok, android.detail, "Set FCM_SERVICE_ACCOUNT (the service account's JSON as base64 on one line) in .env, and mobile.android.firebase in the config from the same Firebase project");
   }
+  const email = mockOnly ? { ok: true, detail: "recorded, not sent (mock-only mode)" } : emailSettings(env);
+  add("email", email.ok, email.detail, "Set SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD and EMAIL_FROM in .env as your mail service gives them, and SMTP_PORT if it isn't 587");
   if (mockOnly) {
     add("engine keys", true, "not needed in mock-only mode");
   } else {

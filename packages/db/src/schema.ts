@@ -262,6 +262,13 @@ export const operators = pgTable("operators", {
   grantedBy: text("granted_by"),
   invitationId: text("invitation_id"),
   createdAt: time("created_at").notNull(),
+  /** The alerts they chose to be emailed. Null until they choose, which is what their role is told by default. */
+  emailAlerts: text("email_alerts").array(),
+  /** What became of the last email to them: when, and what went wrong if anything did. No address and no words of it. */
+  emailedAt: time("emailed_at"),
+  emailProblem: text("email_problem"),
+  /** When they last asked for a test, so one can't be asked for over and over. */
+  emailTestedAt: time("email_tested_at"),
 });
 
 /**
@@ -407,7 +414,7 @@ export const alertState = pgTable("alert_state", {
   engineDown: boolean("engine_down").notNull().default(false),
   /** Checks in a row that disagree with `engine_down`. */
   engineStreak: integer("engine_streak").notNull().default(0),
-  /** The sessions that were told, so "ready again" goes to them and nobody else. */
+  /** The phones' sessions and the people emailed (`email:` and their id) that were told, so "ready again" goes to them and nobody else. */
   engineTold: text("engine_told").array().notNull().default(sql`'{}'::text[]`),
   jobsFailing: boolean("jobs_failing").notNull().default(false),
   jobsLastSeenAt: time("jobs_last_seen_at"),
@@ -420,7 +427,7 @@ export const alertState = pgTable("alert_state", {
   fundsLevel: text("funds_level", { enum: ["enough", "low", "out"] }).notNull().default("enough"),
   fundsFundedCents: bigint("funds_funded_cents", { mode: "number" }).notNull().default(0),
   fundsLastSeenAt: time("funds_last_seen_at"),
-  /** The sessions that were told, so "topped up" goes to them and nobody else. */
+  /** Who was told, as in `engine_told`, so "topped up" goes to them and nobody else. */
   fundsTold: text("funds_told").array().notNull().default(sql`'{}'::text[]`),
   reportsLastSentAt: time("reports_last_sent_at"),
   reportsUnannounced: boolean("reports_unannounced").notNull().default(false),
@@ -443,6 +450,14 @@ export const pushOutbox = pgTable("push_outbox", {
   environment: text("environment", { enum: ["production", "development"] }).notNull(),
   /** The payload as it would have been handed over, less the push token. */
   payload: jsonb("payload").notNull(),
+});
+
+/** What a mock-only instance would have emailed, less who to. The newest few, like `push_outbox`. */
+export const emailOutbox = pgTable("email_outbox", {
+  seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  at: time("at").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
 });
 
 /**

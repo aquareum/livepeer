@@ -1,4 +1,4 @@
-import { Activity, Blocks, Building2, CirclePlay, Cpu, CreditCard, Flag, House, Plug, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Blocks, Building2, CirclePlay, Cpu, CreditCard, Flag, House, Plug, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
 /** The sidebar's groups, in order. */
 const GROUPS = ["Operate", "Build", "Money", "Network", "Instance"] as const;
@@ -21,6 +21,7 @@ const ENTRIES = {
   compute: { label: "Compute", icon: Cpu, group: "Network" },
   settings: { label: "Settings", icon: Settings2, group: "Instance" },
   team: { label: "Team", icon: UsersRound, group: "Instance" },
+  alerts: { label: "Alerts", icon: Bell, group: "Instance" },
   system: { label: "System", icon: ServerCog, group: "Instance" },
 } satisfies Record<string, { label: string; icon: LucideIcon; group: (typeof GROUPS)[number] }>;
 

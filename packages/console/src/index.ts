@@ -20,6 +20,7 @@ export { SettingsView, type InstanceSettings, type SettingsViewProps } from "./v
 export { type EngineKeysProps } from "./views/engine-keys";
 export { joinedOf, usePeopleInvitations, type InvitationsChanged, type PeopleInvitationsProps, type PersonInvitationRow } from "./views/people-invitations";
 export { PeopleKeys, type PeopleKeysProps, type PersonKeyRow } from "./views/people-keys";
+export { AlertsView, type AlertsViewProps, type EmailAlertsChanged, type OwnEmail } from "./views/alerts";
 export { ReportsView, type ReportsViewProps } from "./views/reports";
 export { type OperatorPhonesProps } from "./views/operator-phones";
 export { NewPhoneNotice } from "./views/phone-activity";

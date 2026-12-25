@@ -1842,7 +1842,7 @@ or can't reach Apple or Google, says nothing. An operator who needs to know the 
 needs a monitor outside it, and the Alerts page says so. It is not notifications for users ("Your video is
 ready", section 6), which wait on R2; they will share the sender and the credentials below, and nothing
 else. There are no actions on a notification, no badge on the app's icon, no quiet hours of our own (the
-phone's Focus and Do Not Disturb do that), and no email or webhook (decision 22 below).
+phone's Focus and Do Not Disturb do that), and no webhook (decision 22 below; the same alerts go by email since 25 December 2026, `docs/architecture.md`).
 
 **What triggers an alert.** Each kind uses the name and the sentence `operator_status` already gives it
 (`OperatorAttention.kind` and `message`), and an alert is sent when a kind *starts*, not for as long as it

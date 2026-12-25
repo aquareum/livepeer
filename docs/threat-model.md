@@ -38,6 +38,10 @@ extra defence.
 - Tokens we issue are stored as an HMAC keyed with `SESSION_SECRET`. What we must be able to read back (builder keys,
   names and emails, push tokens) is sealed with the same secret. A copied database without the secret signs nobody in
   and names nobody.
+- The mail server in `SMTP_*` is given the addresses of the people alerts are emailed to, and what the alert says:
+  a sentence with at most a count, the instance's name and a link, never an amount, an error or someone's name. Its
+  password is sent only over an encrypted connection to a trusted certificate. A test goes only to the address of
+  whoever asked for it, once a minute.
 
 **Who may do what**
 

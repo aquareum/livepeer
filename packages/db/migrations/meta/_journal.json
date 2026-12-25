@@ -183,6 +183,13 @@
       "when": 1798162852587,
       "tag": "0025_alert_funds",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798163514506,
+      "tag": "0026_alert_emails",
+      "breakpoints": true
     }
   ]
 }

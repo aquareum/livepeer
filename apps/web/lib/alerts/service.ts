@@ -7,6 +7,7 @@ import type { AlertsAccess } from "../public-api/operations";
 import { validPushToken, type PushNotification, type PushPlatform, type PushSender } from "../push/types";
 import { alertNotification, endingNotification, testNotification } from "./compose";
 import { decide, type Alert, type AlertState, type Observation } from "./decide";
+import type { EmailAlerts } from "./email";
 
 /** Test alerts one phone may ask for in an hour. */
 export const TESTS_PER_HOUR = 3;
@@ -25,10 +26,10 @@ export type Refusals = Partial<Record<PushPlatform, { at: string; detail: string
 export interface AlertsStore {
   /** Takes the state through `change` as one step, and answers with whatever else `change` worked out. */
   advance<R>(change: (state: AlertState) => { state: AlertState; result: R }): Promise<R>;
-  /** Notes which phones were told the engine isn't ready, so "ready again" goes to them and nobody else. */
-  setEngineTold(sessionIds: string[]): Promise<void>;
-  /** Notes which phones were told funds are low or gone, so "topped up" goes to them and nobody else. */
-  setFundsTold(sessionIds: string[]): Promise<void>;
+  /** Notes who was told the engine isn't ready, by phone or by email, so "ready again" goes to them and nobody else. */
+  setEngineTold(told: string[]): Promise<void>;
+  /** Notes who was told funds are low or gone, so "topped up" goes to them and nobody else. */
+  setFundsTold(told: string[]): Promise<void>;
   /**
    * Starts a round of checks at `now`, unless one was started less than `every` milliseconds before. The one
    * caller that gets an answer runs the round, and is told when recent jobs were last read; every other
@@ -49,7 +50,9 @@ export interface AlertsDependencies {
   sessions: () => OperatorDeviceSessions;
   audit: () => AuditLog;
   sender: () => Promise<PushSender>;
-  /** Whether the instance offers the console on phones. While it doesn't, nothing is sent. */
+  /** The same alerts by email, to the people who run the instance. */
+  emails: () => EmailAlerts;
+  /** Whether the instance offers the console on phones. While it doesn't, no phone is sent anything. */
   enabled: () => Promise<boolean>;
   /** The instance's name: every notification's title. */
   name: () => Promise<string>;
@@ -79,10 +82,11 @@ export interface Alerts extends AlertsAccess {
 }
 
 /**
- * The instance's alerts to operators' phones: the rules, who is told, and what happens to each send. Every
- * send is written to the audit log with the phone it went to; a push token never is.
+ * The instance's alerts to the people who run it, on their phones and by email: the rules, who is told, and
+ * what happens to each send. Every send to a phone is written to the audit log with the phone it went to; a
+ * push token never is. What became of an email is kept beside its person (`email.ts`).
  */
-export function alertsService({ store, sessions, audit, sender, enabled, name, keepAlive, now = Date.now }: AlertsDependencies): Alerts {
+export function alertsService({ store, sessions, audit, sender, emails, enabled, name, keepAlive, now = Date.now }: AlertsDependencies): Alerts {
   const sending = new Set<Promise<unknown>>();
 
   /** Sends one notification to one phone and deals with the answer. True when Apple or Google took it. */
@@ -110,20 +114,25 @@ export function alertsService({ store, sessions, audit, sender, enabled, name, k
     return reached;
   };
 
-  const deliver = async (alert: Alert, told: string[]): Promise<void> => {
-    if (!(await enabled())) return;
+  const deliverToPhones = async (alert: Alert, told: string[]): Promise<string[]> => {
+    if (!(await enabled())) return [];
     const targets = await sessions().alertTargets(alert.kind === "phone_added" ? null : alert.kind, { ...(alert.except ? { except: alert.except } : {}), ...(alert.over ? { only: told } : {}) });
     const title = await name();
-    const reached = await sendAll(targets, () => alertNotification(title, alert), alert.over ? `${alert.kind}, over` : alert.kind);
-    // "Ready again" and "topped up" go only to the phones that were told of what they end.
+    return sendAll(targets, () => alertNotification(title, alert), alert.over ? `${alert.kind}, over` : alert.kind);
+  };
+
+  const deliver = async (alert: Alert, told: string[]): Promise<void> => {
+    // At once, so a mail server that is slow to answer doesn't hold up a phone.
+    const reached = (await Promise.all([deliverToPhones(alert, told), emails().deliver(alert, told)])).flat();
+    // "Ready again" and "topped up" go only to those who were told of what they end.
     if (alert.kind === "engine_not_ready") await store.setEngineTold(alert.over ? [] : reached);
     // Low and then gone are two alerts with one end, so whoever was told of either is kept.
     if (alert.kind === "funds_low") await store.setFundsTold(alert.over ? [] : [...new Set([...told, ...reached])]);
   };
 
   const observe = async (observation: Observation): Promise<void> => {
-    // With the console off on phones nothing is noticed, so nothing is used up before it is switched back on.
-    if (!(await enabled())) return;
+    // With nobody to tell nothing is noticed, so nothing is used up before there is.
+    if (!(await enabled()) && !emails().on()) return;
     const step = await store.advance((state) => {
       const next = decide(state, observation, now());
       return { state: next.state, result: { alerts: next.alerts, told: observation.type === "funds" ? state.funds.told : state.engine.told } };

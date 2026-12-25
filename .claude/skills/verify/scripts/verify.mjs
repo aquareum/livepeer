@@ -19,7 +19,7 @@ const SCREENS = [
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models",
   "/console", "/console/jobs", "/console/costs", "/console/funding", "/console/models", "/console/compute",
-  "/console/settings", "/console/team", "/console/system",
+  "/console/settings", "/console/team", "/console/alerts", "/console/system",
 ];
 const THEMES = ["dark", "light"];
 const SIZES = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844 } };

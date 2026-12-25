@@ -16,6 +16,7 @@ import { roundStatus, runAlertRound } from "../alerts/round";
 import { SESSION_COOKIE, startSession } from "../auth/session";
 import { GET as route } from "../../app/api/v1/[...path]/route";
 import { devices } from "../devices";
+import * as email from "../email";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { buildReaderClient } from "../operator/client";
 import { readStanding } from "../operator/funding";
@@ -541,10 +542,11 @@ describe("alerts on an operator's phone", () => {
     }
   });
 
-  it("send nothing while the console is off on phones, though the round still runs and tidies up", async () => {
+  it("send nothing while the console is off on phones and no mail server is connected, though the round still runs and tidies up", async () => {
     const device = await enrol();
     await turnOn(device, ["reports_waiting"]);
     const before = (await bodies()).length;
+    const mail = vi.spyOn(email, "emailSender").mockReturnValue(null);
     configure({ mobile: true, mobileConsole: false });
     try {
       alerts().reportFiled(9);
@@ -557,6 +559,31 @@ describe("alerts on an operator's phone", () => {
       // Nothing was asked of the engine: recent jobs weren't read.
       expect((await round()).round.jobsReadAt).toBe(jobsReadBefore);
       expect(await roundStatus()).toEqual({ status: "off", lastAt: null });
+    } finally {
+      mail.mockRestore();
+      configure({ mobile: true, mobileConsole: true });
+    }
+  });
+
+  it("reach an owner by email when funds run low and when money is added, with the console off on phones", async () => {
+    const emails = async () => (await rowsOf<{ subject: string }>("email_outbox")).map((entry) => entry.subject).filter((subject) => subject.includes("Funds "));
+    await operators().add({ userId: sam.userId, name: sam.name, email: sam.email }, "owner", "setup");
+    const { budgets } = mockProvider();
+    const { standing } = await readStanding(await buildReaderClient());
+    const round = async () => {
+      await later(10 * 60_000);
+      expect(await runAlertRound()).toBe(true);
+    };
+    try {
+      configure({ mobile: false, mobileConsole: false }, { lowBalanceUsd: Math.ceil(standing.left_usd) + 100 });
+      const before = await emails();
+      await round();
+      await round();
+      expect(await roundStatus()).toMatchObject({ status: "running" });
+      expect((await emails()).slice(before.length)).toEqual([expect.stringMatching(/: Funds are running low$/)]);
+      await budgets.fundGrant((await budgets.listGrants())[0]!.id, { amount: "500.00", currency: "USD" }, "test-top-up-by-email");
+      await round();
+      expect((await emails()).slice(before.length)).toEqual([expect.stringMatching(/low$/), expect.stringMatching(/: Funds have been topped up$/)]);
     } finally {
       configure({ mobile: true, mobileConsole: true });
     }
