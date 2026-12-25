@@ -42,7 +42,7 @@ final class MainFlowsTests: XCTestCase {
         prompt.tap()
         prompt.typeText("A lighthouse at dusk, slow push in")
         generate.tap()
-        let shot = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Shot: A lighthouse at dusk, slow push in")).firstMatch
+        let shot = app.otherElements.matching(NSPredicate(format: "label == %@", "Shot: A lighthouse at dusk, slow push in")).firstMatch
         XCTAssertTrue(shot.waitForExistence(timeout: patience))
     }
 
