@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
@@ -309,6 +309,34 @@ export const addToSharedApiKeyAction = change("addToSharedApiKey", { doing: "Add
   if (!result.ok) return { refused: result.error };
   const [row] = await sharedKeyRows(client, [key]);
   return { row: row as SharedKeyRow };
+});
+
+/** Gives a shared key's app an address to be told at when a generation ends. The secret is in the answer and nowhere else afterwards. */
+export const setKeyNoticesAction = change("setKeyNotices", { doing: "Saving the address", done: "Address saved.", shown: (result) => ("secret" in result ? { title: "Copy the signing secret now", description: "It's shown once. Your server uses it to check that a notice came from here.", value: result.secret, kind: "secret" } : null) }, async (id: string, url: string): Promise<{ notices: KeyNoticesState; secret: string } | { refused: string }> => {
+  const client = await operatorApi("manage_keys");
+  if (typeof id !== "string" || typeof url !== "string") return { refused: "Give a full address that starts with https://." };
+  try {
+    const set = (await client.setKeyNotices(id, url)).data;
+    if (!set) return { refused: "That key isn't here any more." };
+    revalidatePath("/console", "layout");
+    return { notices: set.state, secret: set.secret };
+  } catch (error) {
+    if (error instanceof ApiKeyRefused) return { refused: error.message };
+    throw error;
+  }
+});
+
+export const removeKeyNoticesAction = change("removeKeyNotices", { doing: "Stopping notices", done: "Notices stopped." }, async (id: string): Promise<boolean> => {
+  const removed = (await (await operatorApi("manage_keys")).removeKeyNotices(id)).data;
+  revalidatePath("/console", "layout");
+  return removed;
+});
+
+/** Sends a shared key's address a test, and says whether it arrived. */
+export const testKeyNoticesAction = change("testKeyNotices", { doing: "Sending a test", done: "Test sent." }, async (id: string): Promise<NoticeResult> => {
+  const result = (await (await operatorApi("manage_keys")).testKeyNotices(id)).data;
+  revalidatePath("/console", "layout");
+  return result;
 });
 
 /** What a change to the links for new people answers with: the links as they now are, or why nothing changed. */

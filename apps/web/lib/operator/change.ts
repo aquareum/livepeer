@@ -99,7 +99,9 @@ export function change<A extends unknown[], R>(name: string, words: ChangeWords<
 function refusalIn(result: unknown): string | null {
   if (result === null) return "That is no longer there. Nothing was changed.";
   if (typeof result !== "object") return null;
-  const { ok, error } = result as { ok?: unknown; error?: unknown };
+  const { ok, error, refused, sent, problem } = result as { ok?: unknown; error?: unknown; refused?: unknown; sent?: unknown; problem?: unknown };
+  if (typeof refused === "string") return refused;
+  if (sent === false && typeof problem === "string") return `It didn't arrive: ${problem}.`;
   return typeof error === "string" && ok !== true ? error : null;
 }
 

@@ -7,7 +7,8 @@ import { createBuilderAccess, type BuilderKeyStore } from "../builder-access";
 import { createSharedKeys, type SharedKeys } from "../shared-keys";
 import type { NewPersonInvitationInput, PersonInvitations } from "../person-invitations";
 import { listPeopleStoredKeys, revokePersonStoredKey } from "../mock/account";
-import { mockSharedKeys } from "../mock/shared-keys";
+import type { KeyNotices, KeyNoticesState, NoticeResult } from "../key-notices";
+import { mockKeyNotices, mockSharedKeys } from "../mock/shared-keys";
 import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
 import type { Sourced } from "../index";
@@ -96,6 +97,10 @@ export const OPERATOR_DATA_SOURCES = {
   listSharedApiKeys: "live",
   createSharedApiKey: "live",
   revokeSharedApiKey: "live",
+  listKeyNotices: "live",
+  setKeyNotices: "live",
+  removeKeyNotices: "live",
+  testKeyNotices: "live",
   listPersonInvitations: "live",
   createPersonInvitation: "live",
   revokePersonInvitation: "live",
@@ -159,6 +164,13 @@ export interface OperatorClient {
   createSharedApiKey(input: { label: string; budget: Money; madeBy: string }): Promise<Sourced<SharedApiKey & { secret: string }>>;
   /** Revokes one and gives what is left of its budget back to the funding. Null when there is no such key. */
   revokeSharedApiKey(id: string): Promise<Sourced<SharedApiKey | null>>;
+  /** Where each shared key's app is told that a generation has ended, by the key's id. Only the address's host is ever shown. */
+  listKeyNotices(): Promise<Sourced<Record<string, KeyNoticesState>>>;
+  /** Gives a shared key's app an address to be told at, with a new secret that is in the answer and nowhere else afterwards. Null when there is no such key at work. Refuses with `ApiKeyRefused`. */
+  setKeyNotices(id: string, url: string): Promise<Sourced<{ state: KeyNoticesState; secret: string } | null>>;
+  removeKeyNotices(id: string): Promise<Sourced<boolean>>;
+  /** Sends the address a test now. */
+  testKeyNotices(id: string): Promise<Sourced<NoticeResult>>;
   /** The links that let new people make an account, each with who came through it. Empty on an instance that keeps none. */
   listPersonInvitations(): Promise<Sourced<PersonInvitation[]>>;
   /** Makes a link that admits up to `maxUses` new people. Its path is in the answer and nowhere else afterwards. */
@@ -240,6 +252,8 @@ export interface OperatorClientOptions {
   media?: Pick<MediaStore, "stored"> | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
+  /** Where the instance keeps the addresses shared keys' apps are told at. */
+  keyNotices?: KeyNotices | undefined;
   /** Where the instance keeps the engine keys it gives out. A shared key has one, as a person does. */
   builderKeys?: BuilderKeyStore | undefined;
   /** Where the instance keeps the links that let new people in. They are its own state, in mock-only mode too. */
@@ -344,6 +358,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       },
     });
   const sharedKeys = peopleKeys === null ? sampleSharedKeys() : live && engine && options.builderKeys && provider.id !== "mock" ? sharedKeysOn(options.builderKeys, peopleKeys, engine) : null;
+  const keyNotices = peopleKeys === null ? mockKeyNotices() : options.keyNotices;
   const sharedKeysFrom: DataSource = peopleKeys === null ? "mock" : "live";
   const fromEngine = async <T>(call: (engine: OperatorEngine) => Promise<T>, fallback: () => T): Promise<Sourced<T>> => {
     if (live && engine) return { data: await call(engine), source: "live" };
@@ -552,7 +567,23 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       return { data: await sharedKeys.create(input), source: sharedKeysFrom };
     },
     async revokeSharedApiKey(id) {
-      return { data: (await sharedKeys?.revoke(id)) ?? null, source: sharedKeysFrom };
+      const revoked = (await sharedKeys?.revoke(id)) ?? null;
+      if (revoked) await keyNotices?.remove(id);
+      return { data: revoked, source: sharedKeysFrom };
+    },
+    async listKeyNotices() {
+      return { data: (await keyNotices?.states()) ?? {}, source: sharedKeysFrom };
+    },
+    async setKeyNotices(id, url) {
+      const key = (await sharedKeys?.list())?.find((entry) => entry.id === id && entry.status === "active");
+      return { data: key && keyNotices ? await keyNotices.set(key, url) : null, source: sharedKeysFrom };
+    },
+    async removeKeyNotices(id) {
+      await keyNotices?.remove(id);
+      return { data: true, source: sharedKeysFrom };
+    },
+    async testKeyNotices(id) {
+      return { data: (await keyNotices?.test(id)) ?? { sent: false, problem: "there is no address" }, source: sharedKeysFrom };
     },
     async listPersonInvitations() {
       return { data: (await options.invitations?.list()) ?? [], source: "live" };

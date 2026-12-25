@@ -172,7 +172,7 @@ describe("following a generation that runs in a session", () => {
     };
     const store = memoryGenerations();
     const clock = { at: Date.parse("2026-12-25T12:00:03Z") };
-    const record: GenerationRecord = { id: "gen_1", api_key_id: null, user_id: "usr_1", workspace_id: null, app: APP, job_id: "job-1", submission: sessionOpening(`${APP}--8mp`, "gen_1"), profile: "session.image.v1", request: picture, inputs: [], state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: null, collecting_until: null, created_at: "2026-12-25T12:00:00.000Z", started_at: null, ended_at: null, settle_at: null, given_back_at: null };
+    const record: GenerationRecord = { id: "gen_1", api_key_id: null, user_id: "usr_1", workspace_id: null, app: APP, job_id: "job-1", submission: sessionOpening(`${APP}--8mp`, "gen_1"), profile: "session.image.v1", request: picture, inputs: [], state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: null, collecting_until: null, created_at: "2026-12-25T12:00:00.000Z", started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: null, notice_failures: 0 };
     await store.insert(record, 4);
     const { follow } = createFollower({ engine: ENGINE, store, media: createMediaStore({ records: memoryUploadRecords(), storage: memoryStorage() }), now: () => clock.at });
     const again = async (afterMs = 2000) => {

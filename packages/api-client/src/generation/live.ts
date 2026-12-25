@@ -25,6 +25,10 @@ export interface LiveGenerationsOptions {
   account: GenerationAccount;
   /** The API key the caller is, when it is one: kept on what it starts. */
   apiKeyId?: string | null;
+  /** How many this account may have waiting or being made at once. `OPEN_GENERATIONS_LIMIT` when left out. */
+  openLimit?: number;
+  /** Whether the app behind the key wants to be told when this ends (`key-notices.ts`). Asked as each one starts. */
+  noticeWanted?: () => Promise<boolean>;
   store: GenerationStore;
   media: Pick<MediaStore, "keepMade">;
   /** How an app's runners are spoken to. Null when this instance doesn't know. */
@@ -83,6 +87,7 @@ function words(code: GenerationFailureCode, charged: number | "returned" | null,
 export function createLiveGenerations(options: LiveGenerationsOptions): LiveGenerations {
   const { engine, account, store, pricing } = options;
   const now = options.now ?? Date.now;
+  const openLimit = options.openLimit ?? OPEN_GENERATIONS_LIMIT;
   const stamp = (at = now()): string => new Date(at).toISOString();
   let read: Promise<Offering[]> | null = null;
   /** The network's offering a request goes to, which for a model sold by size is the cheapest that covers it. */
@@ -162,11 +167,11 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
 
   /** Stores a new one if there is room. What has ended since anyone last asked takes up no room, so a full list is asked about first. */
   const place = async (record: GenerationRecord): Promise<Placed> => {
-    const placed = await store.insert(record, OPEN_GENERATIONS_LIMIT);
+    const placed = await store.insert(record, openLimit);
     if (placed !== "full") return placed;
     const open = await store.list(account, { open: true, limit: LIST });
     const fresh = await Promise.all(open.map(refresh));
-    return fresh.some(ended) ? store.insert(record, OPEN_GENERATIONS_LIMIT) : "full";
+    return fresh.some(ended) ? store.insert(record, openLimit) : "full";
   };
 
   const find = async (id: string): Promise<GenerationRecord | null> => {
@@ -213,7 +218,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
 
       const id = operationRef === undefined ? `gen_${token()}` : await referencedId(account, operationRef);
       const submission: GenerationRecord["submission"] = profile.profile.session ? sessionOpening(from.app, id) : { app: from.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
-      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null };
+      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: (await options.noticeWanted?.()) ? stamp() : null, notice_failures: 0 };
       const placed = await place(record);
       if (placed === "taken") {
         // The same reference arrived twice at once, and the other one got here first.
@@ -222,7 +227,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
         throw new GenerationRefused("busy", "Busy right now. Try again in a moment. Nothing was started.");
       }
       if (placed === "full") {
-        throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
+        throw new GenerationRefused("too_many_in_progress", `${openLimit} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }
       try {
         if (opensSession(submission)) return await openedNow(record, submission);

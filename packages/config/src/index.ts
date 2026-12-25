@@ -3,6 +3,7 @@ export { ConfigError, validateConfig, type ConfigIssue } from "./validate";
 export { hasOwnBrand } from "./brand";
 export { PRESET_NAMES, isPresetName, preset, type PresetName } from "./presets";
 export { adminOpenToAll, adminPages, isRetiredPortal, mayOpenAdminPage, modeOf, pricingOf, servesStudio, takesReports, type AdminPage, type PaymentsMode } from "./mode";
+export { sharedKeyLimits, type SharedKeyLimits } from "./limits";
 export { DEFAULT_CONFIG_FILE, loadConfig, type LoadOptions, type LoadedConfig } from "./load";
 export { filterCapabilities, isCapabilityEnabled } from "./capabilities";
 export {

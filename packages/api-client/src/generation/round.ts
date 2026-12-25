@@ -56,7 +56,7 @@ export function feeAmount(usd: string | null | undefined): string | null {
 }
 
 /** One after another in a few lanes, starting nothing once time is up. One that fails doesn't stop the rest. */
-async function each(records: GenerationRecord[], until: () => boolean, work: (record: GenerationRecord) => Promise<void>, report: (message: string) => void): Promise<void> {
+export async function each(records: GenerationRecord[], until: () => boolean, work: (record: GenerationRecord) => Promise<void>, report: (message: string) => void, atOnce = AT_ONCE): Promise<void> {
   const waiting = [...records];
   const lane = async (): Promise<void> => {
     for (let record = waiting.shift(); record && !until(); record = waiting.shift()) {
@@ -64,7 +64,7 @@ async function each(records: GenerationRecord[], until: () => boolean, work: (re
       await work(record).catch((cause: unknown) => report(`${id}: ${cause instanceof Error ? cause.name : "unknown error"}`));
     }
   };
-  await Promise.all(Array.from({ length: AT_ONCE }, lane));
+  await Promise.all(Array.from({ length: atOnce }, lane));
 }
 
 /**

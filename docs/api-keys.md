@@ -303,11 +303,73 @@ belongs to the instance, for an app or a backend.
 - In development, `BUILDER_API_KEY` doesn't stand in for a shared key's own engine key.
 
 It is offered where budgets come from Clearinghouse Batteries, and on sample data. Elsewhere only personal
-keys are. It says which key ran a job, and not which of the owner's users it was for: that needs R10. It is
-held to the same 120 requests a minute as any key.
+keys are. It says which key ran a job, and not which of the owner's users it was for: that needs R10. Its
+limits are its own (section 13).
 
 Tested against a stand-in for the engine's routes. **Not run against a live engine**, where making one moves
 real funding.
+
+## 13. A shared key behind a big app
+
+Added on 25 December 2026. The owner asked what it would take for a company with its own app, its own sign-in and
+many users to use an instance as its video backend, with one shared key on its server. Three things stood in the way.
+
+| What | Was | Is now, for a shared key |
+| --- | --- | --- |
+| Requests | 120 a minute | 3,000 a minute |
+| Generations waiting or being made at once (G9) | 4 | 100 |
+| Knowing that one has ended | Asking `get_generation` again and again | The instance calls the app's server |
+
+A person's own key, and an agent, keep 120 and 4.
+
+**Limits.** They are in the instance's config, `api.sharedKeys.requestsPerMinute` and `api.sharedKeys.atOnce`
+(`sharedKeyLimits`), and apply to each shared key by itself. Requests are counted in each server's memory, as before.
+The engine's own queue holds 1,000 jobs for everyone on it, which is the most `atOnce` takes. A `429` with
+`rate_limited` now has a `Retry-After`.
+
+**Notices.** An Owner gives a key one address, on the API page. When a generation the key started after that succeeds,
+fails or is cancelled, the instance sends the address a `POST`:
+
+```json
+{
+  "type": "generation.succeeded",
+  "timestamp": "2026-12-25T12:00:00.000Z",
+  "data": { "id": "gen_…", "state": "succeeded", "media_id": "med_…", "failure_code": null }
+}
+```
+
+- `type` is `generation.succeeded`, `generation.failed` or `test`, whose `data` is null. A cancelled one is
+  `generation.failed` with `failure_code` `cancelled`.
+- The app then reads `GET /api/v1/generations/{id}` once. The notice doesn't hold the prompt or a link to the result.
+- It is signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, in `webhook-id`,
+  `webhook-timestamp` and `webhook-signature`, so its libraries check it. The secret is shown once. A new address has a
+  new one.
+- Any 2xx within 10 seconds is an answer. Otherwise it is sent again after 1, 5, 30, 120 and 360 minutes, with the
+  same `webhook-id`, and then given up. The same notice can arrive twice, so a receiver ignores an id it has seen.
+- A notice can arrive before the answer to the request that started the work. A receiver that doesn't know the id yet
+  answers with an error, and is told again.
+
+**How it runs.** Nobody reads these generations, so the server follows them itself every 5 seconds
+(`lib/key-notices/watcher.ts`), and tells of what has ended in the same round. On a host where a scheduler runs the
+rounds (`CRON_SECRET`), both happen once a minute. A generation that is to be told of is marked as it starts
+(`generations.notice_at`), so a restart loses nothing.
+
+**What an address may be.** It is typed by an Owner of the console, who may not hold the host, so it must not become a
+way to reach what only the host can. `https` alone, by name and never by number. The name is looked up for each call,
+every address it has must be on the public internet, and the connection is made to exactly what was looked up. No
+redirect is followed. Only the status of the answer is read. The address and the secret are kept sealed, and only the
+host is shown. So an app on the instance's own private network can't be told, and goes on asking.
+
+**Why the address is on the key and not in each request.** A key that leaks could then point the instance at any
+address, and the owner would never see where notices go.
+
+**Not in this.** Usage for each of the app's users, making shared keys without an Owner, and notices for personal keys.
+A failure's fee is still given back at most 10 times a day for each account (`GIVE_BACKS_A_DAY`), which was set with one
+person in mind: a busy shared key can pass it.
+
+**Checked.** Tests of the limits, of sending, trying again and giving up, of the address rules against a real local
+server, and of the stores over Postgres and memory. The page by hand on sample data. **Not run against a live engine**,
+and no notice has been sent to a server on the internet.
 
 ## Built so far
 

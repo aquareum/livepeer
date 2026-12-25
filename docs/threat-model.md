@@ -46,6 +46,12 @@ extra defence.
   host is shown, and it is set where the instance runs, never in the console. Calls are signed, redirects aren't
   followed, and nothing the receiver answers is kept or shown but its status.
 
+- A shared key's app can be told that a generation has ended, at an address an owner gives in the console. That owner may
+  not hold the host, so the address must not reach what only the host can: `https` by name, every address the name has on
+  the public internet and checked for each connection, no redirect followed, nothing read of the answer but its status.
+  The address and its signing secret are sealed, and only the host is shown. A notice names the generation and how it
+  ended, never the prompt or a link to the result. An address is never taken from an API request.
+
 **Who may do what**
 
 - A page is guarded in `proxy.ts` and again in its layout. Hiding a button is never the check.
