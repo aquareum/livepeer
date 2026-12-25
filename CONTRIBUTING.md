@@ -54,8 +54,9 @@ A check on every pull request (`.github/workflows/pr-title.yml`) fails a title t
 Claude reads every pull request that isn't a draft or from a fork, each time it changes
 (`.github/workflows/claude-review.yml`).
 
-- **What would break** is a comment on the line, and **Claude review** fails until it is fixed. If you disagree, reply
-  on the thread to say why and resolve it, then run the check again.
+- **What would break** is a comment on the line, or on the file if the diff doesn't show the line, and **Claude review**
+  fails until it is fixed. Resolve the thread once it is, because `main` takes no pull request with an open thread. If
+  you disagree, reply on the thread to say why and resolve it, then run the check again.
 - **Who merges** is on its summary comment. Documents, tests and small interface changes are routine; everything else
   needs a person. The rule is `needsPerson` in `.github/scripts/claude-review.mjs`. It is advice: nothing merges by
   itself.

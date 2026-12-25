@@ -68,6 +68,44 @@ export function parse(text) {
   return result;
 }
 
+/** What a finding's own comment says. */
+const said = (f) => `**${clean(f.title)}**\n\n${clean(f.detail)}`.trim();
+
+/**
+ * Ties each finding to the thread that already says it. Running only the failed job again brings back the same answer,
+ * from before its threads were there, so Claude couldn't name them.
+ */
+export function recognise(findings, threads) {
+  const known = new Set(threads.map((thread) => thread.id));
+  return findings.map((f) => {
+    if (known.has(f.earlier)) return f;
+    const thread = threads.find((t) => t.said.startsWith(said(f)));
+    return thread ? { ...f, earlier: thread.id } : f;
+  });
+}
+
+/**
+ * Where each finding's comment goes: on its line if the diff shows it, otherwise on the file as a whole, or on the first
+ * file changed if its own wasn't. Every one gets a thread, because resolving that is how someone disagrees.
+ */
+export function place(findings, files) {
+  const lines = new Map(files.map((file) => [file.filename, commentable(file.patch)]));
+  const onLines = [];
+  const onFiles = [];
+  for (const f of findings) {
+    const body = `${MARK}\n${said(f)}`;
+    if (lines.get(f.path)?.has(f.line)) onLines.push({ path: f.path, line: f.line, side: "RIGHT", body });
+    else if (files.length > 0) {
+      onFiles.push({
+        path: lines.has(f.path) ? f.path : files[0].filename,
+        subject_type: "file",
+        body: `${body}\n\nThis is about \`${clean(f.path)}:${f.line}\`, which the diff doesn't show.`,
+      });
+    }
+  }
+  return { onLines, onFiles };
+}
+
 /** Sorts findings into what blocks, what is new, and what someone already settled by resolving its thread. */
 export function sort(findings, threads) {
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
@@ -165,23 +203,19 @@ async function threads(repo, pr) {
 async function verdict({ REPO, PR, HEAD, RESULT }) {
   const { summary, findings } = parse(RESULT);
   const files = await every(`repos/${REPO}/pulls/${PR}/files`);
-  const { open, settled, fresh, minor } = sort(findings, await threads(REPO, PR));
+  const earlier = await threads(REPO, PR);
+  const { open, settled, fresh, minor } = sort(recognise(findings, earlier), earlier);
 
-  // A line outside the diff can't hold a comment. Those are in the report, which has every finding.
-  const lines = new Map(files.map((file) => [file.filename, commentable(file.patch)]));
-  const comments = fresh
-    .filter((f) => lines.get(f.path)?.has(f.line))
-    .map((f) => ({
-      path: f.path,
-      line: f.line,
-      side: "RIGHT",
-      body: `${MARK}\n**${clean(f.title)}**\n\n${clean(f.detail)}`,
-    }));
-  if (comments.length > 0) {
+  const { onLines, onFiles } = place(fresh, files);
+  if (onLines.length > 0) {
     await github(`repos/${REPO}/pulls/${PR}/reviews`, {
       method: "POST",
-      body: { commit_id: HEAD, event: "COMMENT", comments },
+      body: { commit_id: HEAD, event: "COMMENT", comments: onLines },
     });
+  }
+  // A review can't hold a comment on a whole file, so each of these goes by itself.
+  for (const comment of onFiles) {
+    await github(`repos/${REPO}/pulls/${PR}/comments`, { method: "POST", body: { commit_id: HEAD, ...comment } });
   }
 
   const body = report({ summary, open, settled, minor, reasons: needsPerson(files), head: HEAD });
@@ -192,7 +226,7 @@ async function verdict({ REPO, PR, HEAD, RESULT }) {
   else await github(`repos/${REPO}/issues/${PR}/comments`, { method: "POST", body: { body } });
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${body}\n`);
 
-  // What has no comment of its own is explained here, where whoever opens the failed check will look.
+  // Explained here as well, where whoever opens the failed check will look.
   for (const f of open) console.log(`::error::${clean(`${f.path}:${f.line} ${f.title} ${f.detail}`).replace(/\s+/g, " ")}`);
   return open.length === 0;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clean, commentable, needsPerson, parse, report, sort } from "./claude-review.mjs";
+import { clean, commentable, needsPerson, parse, place, recognise, report, sort } from "./claude-review.mjs";
 
 const file = (filename, more) => ({ filename, changes: 10, status: "modified", ...more });
 const finding = (more) => ({ severity: "important", path: "a.ts", line: 1, title: "T.", detail: "D.", earlier: "", ...more });
@@ -61,6 +61,25 @@ test("a finding is said once, and stops blocking when its thread is resolved", (
   assert.deepEqual(fresh.map((f) => f.earlier), ["made-up"]);
   assert.deepEqual(settled.map((f) => f.earlier), ["done"]);
   assert.equal(minor.length, 1);
+});
+
+test("the same answer posted again finds the threads it started", () => {
+  const all = [finding({ title: "Tell @someone." }), finding({ title: "New." }), finding({ earlier: "b" })];
+  const { onLines } = place(all.slice(0, 1), [file("a.ts", { patch: "@@ -1 +1 @@\n-x\n+y" })]);
+  const said = onLines[0].body.replace("<!-- claude-review -->", "").trim();
+  const threads = [{ id: "a", resolved: true, said }, { id: "b", resolved: false, said: "Worded another way" }];
+  assert.deepEqual(recognise(all, threads).map((f) => f.earlier), ["a", "", "b"]);
+});
+
+test("every finding gets a thread, on its line, its file or the first file", () => {
+  const files = [file("a.ts", { patch: "@@ -1 +1 @@\n-x\n+y" }), file("b.png")];
+  const { onLines, onFiles } = place(
+    [finding(), finding({ line: 9 }), finding({ path: "b.png" }), finding({ path: "c.ts" })],
+    files,
+  );
+  assert.deepEqual(onLines.map((c) => [c.path, c.line]), [["a.ts", 1]]);
+  assert.deepEqual(onFiles.map((c) => [c.path, c.subject_type]), [["a.ts", "file"], ["b.png", "file"], ["a.ts", "file"]]);
+  assert.match(onFiles[2].body, /`c\.ts:1`/);
 });
 
 test("credentials, mentions and hidden comments are taken out", () => {
