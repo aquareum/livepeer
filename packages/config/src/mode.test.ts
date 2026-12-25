@@ -36,23 +36,23 @@ describe("the mode", () => {
 });
 
 describe("what a mode serves in the admin", () => {
-  const common = ["home", "customers", "jobs", "costs", "funding", "models", "compute", "settings", "team", "alerts", "playground", "system", "connect", "api"];
+  const common = ["home", "customers", "jobs", "costs", "funding", "models", "compute", "settings", "team", "alerts", "playground", "system", "connect", "api", "reports"];
   it.each([
     ["owner, app off", make(false, "closed", "owner"), []],
-    ["owner, app on", make(true, "closed", "owner"), ["reports"]],
+    ["owner, app on", make(true, "closed", "owner"), []],
     ["merchant, app off", make(false, "closed", "merchant"), ["pricing", "billing"]],
-    ["merchant, app on", make(true, "open", "merchant"), ["workspaces", "reports", "pricing", "billing"]],
+    ["merchant, app on", make(true, "open", "merchant"), ["workspaces", "pricing", "billing"]],
   ])("%s", (_name, config, extra) => {
     expect([...adminPages(config)].sort()).toEqual([...common, ...extra].sort());
   });
 
-  it("has Reports wherever Studio is, on the web or on phones, with characters or without", () => {
-    const reports = (app: boolean, mobile: boolean | undefined, characters: boolean) => {
-      const config = make(app, "closed", "owner");
-      return adminPages({ ...config, surfaces: { ...config.surfaces, ...(mobile === undefined ? {} : { mobile }) }, content: { characters } }).includes("reports");
+  it("has Reports wherever something can be made: in Studio, over the API or by an agent, with characters or without", () => {
+    const reports = (on: Partial<Record<"app" | "mobile" | "api" | "mcp", boolean>>, characters = true) => {
+      const config = make(false, "closed", "owner");
+      return adminPages({ ...config, surfaces: { ...config.surfaces, app: false, mobile: false, api: false, mcp: false, ...on }, content: { characters } }).includes("reports");
     };
-    expect([reports(true, false, true), reports(true, undefined, false), reports(false, true, true), reports(false, true, false)]).toEqual([true, true, true, true]);
-    expect([reports(false, false, true), reports(false, undefined, true)]).toEqual([false, false]);
+    expect((["app", "mobile", "api", "mcp"] as const).map((surface) => reports({ [surface]: true }, false))).toEqual([true, true, true, true]);
+    expect(reports({})).toBe(false);
   });
 
   it("gives someone with no role the pages about themselves and what they can call, and a customer nothing", () => {

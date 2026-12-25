@@ -332,13 +332,17 @@ export const resultReports = pgTable(
     reason: text("reason").notNull(),
     note: text("note"),
     state: text("state", { enum: ["open", "dismissed", "removed"] }).notNull(),
-    /** Who sent it. Null once their account is deleted; never sent to anyone. */
+    /** Whose account sent it. Null once that account is deleted. Shown only for a report that came with an API key. */
     reporterId: text("reporter_id"),
+    /** What the API key it came with is called. Null when a person reported it themselves. */
+    keyName: text("key_name"),
+    /** The app's own id for whichever of its users reported it. Empty when there is none, so the index below still holds. */
+    endUser: text("end_user").notNull().default(""),
     createdAt: time("created_at").notNull(),
   },
   (table) => [
-    // One person has at most one open report of a result; a second changes the first.
-    uniqueIndex("result_reports_one_open").on(table.reporterId, table.mediaId).where(sql`${table.state} = 'open'`),
+    // One person has at most one open report of a result; a second changes the first. An app's users count one by one.
+    uniqueIndex("result_reports_one_open").on(table.reporterId, table.mediaId, table.endUser).where(sql`${table.state} = 'open'`),
     index("result_reports_state_created_at").on(table.state, table.createdAt),
     index("result_reports_media_id").on(table.mediaId),
   ],

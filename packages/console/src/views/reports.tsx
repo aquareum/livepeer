@@ -40,7 +40,8 @@ const nameOf = (entry: Entry): string => (entry.about === "character" ? entry.re
 /** What kind of thing it is about, and who or what is behind it. */
 const about = (entry: Entry): string => {
   if (entry.about === "character") return entry.report.author ? `Character by ${entry.report.author}` : "Character";
-  return entry.report.app ? `Made with ${label(entry.report.app)}` : "Made here";
+  const made = entry.report.app ? `Made with ${label(entry.report.app)}` : "Made here";
+  return entry.report.sent_with ? `${made} · reported through “${entry.report.sent_with.name}”` : made;
 };
 
 /** Reports of what people made and of the characters they share, in one queue. The app stores require that each one gets a decision. */
@@ -103,7 +104,7 @@ export function ReportsView({ reports: initial, resolveCharacter, resolveResult 
   return (
     <ConsolePage title="Reports" description="What people here made or shared, and someone reported. Leave it as it is, or take it away.">
       {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
-      <Panel title={open.length === 0 ? "Open" : `Open (${open.length})`} description={open.length === 0 ? undefined : "People who report are never named."}>
+      <Panel title={open.length === 0 ? "Open" : `Open (${open.length})`} description={open.length === 0 ? undefined : "People who report something here are never named. One sent through the API shows the key it came with."}>
         <Table
           caption="Open reports"
           rows={open}
@@ -158,6 +159,7 @@ export function ReportsView({ reports: initial, resolveCharacter, resolveResult 
 function ResultReview({ report, busy, onClose, onDecide }: { report: ReportedResult; busy: boolean; onClose: () => void; onDecide: (outcome: "dismissed" | "removed") => void }) {
   const [deleting, setDeleting] = useState(false);
   const thing = KIND_LABEL[report.kind].toLowerCase();
+  const keyOwner = report.sent_with && (report.sent_with.account_name ?? report.sent_with.account_id);
   if (deleting) {
     return (
       <Sheet open onOpenChange={(value) => !value && onClose()} title={`Delete this ${thing}?`} description="It goes from the library it was made in, for everyone who uses that library, and can't be brought back. Its other open reports close.">
@@ -175,17 +177,20 @@ function ResultReview({ report, busy, onClose, onDecide }: { report: ReportedRes
           <div className="relative aspect-video w-full overflow-hidden rounded-media ring-1 ring-hairline"><VideoPlayer src={report.video} className="absolute inset-0" /></div>
         ) : report.image ? (
           // eslint-disable-next-line @next/next/no-img-element -- a private file behind a short-lived address, which an image optimiser must not keep
-          <img src={report.image} alt={`The reported ${thing}`} className="max-h-[50dvh] w-full rounded-media bg-muted object-contain ring-1 ring-hairline" />
+          <img src={report.image} alt={`The reported ${thing}`} className="max-h-[40dvh] w-full rounded-media bg-muted object-contain ring-1 ring-hairline" />
         ) : report.audio ? (
           <audio src={report.audio} controls preload="metadata" aria-label="The reported audio clip" className="w-full" />
         ) : report.there ? (
           <p className="rounded-media bg-muted px-4 py-6 text-center text-body text-muted-foreground">This {thing} has no file that can be shown here. The words it was made from are below.</p>
         ) : null}
-        <dl className="flex flex-col gap-3 text-body">
-          {report.prompt ? <Fact term="Made from" value={report.prompt} /> : null}
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-body">
+          {report.prompt ? <Fact wide term="Made from" value={report.prompt} /> : null}
           {report.app ? <Fact term="Made with" value={label(report.app)} /> : null}
           <Fact term="Reported as" value={REASON_LABEL[report.reason]} />
-          {report.note ? <Fact term="Their words" value={report.note} /> : null}
+          {report.note ? <Fact wide term="Their words" value={report.note} /> : null}
+          {report.sent_with ? <Fact term="Reported through" value={`API key “${report.sent_with.name}”`} /> : null}
+          {keyOwner ? <Fact term="Key belongs to" value={keyOwner} /> : null}
+          {report.end_user ? <Fact wide term="Their id for who reported it" value={report.end_user} /> : null}
         </dl>
         <div className="flex gap-2">
           <Button className="flex-1" disabled={busy} onClick={() => onDecide("dismissed")}>{report.there ? "Leave it" : "Close the report"}</Button>
@@ -196,8 +201,8 @@ function ResultReview({ report, busy, onClose, onDecide }: { report: ReportedRes
   );
 }
 
-const Fact = ({ term, value }: { term: string; value: string }) => (
-  <div>
+const Fact = ({ term, value, wide = false }: { term: string; value: string; wide?: boolean }) => (
+  <div className={wide ? "col-span-2" : "min-w-0"}>
     <dt className="text-caption text-subtle-foreground">{term}</dt>
     <dd className="mt-0.5 break-words text-foreground">{value}</dd>
   </div>

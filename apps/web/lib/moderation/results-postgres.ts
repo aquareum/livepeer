@@ -18,9 +18,11 @@ const stored = (row: typeof reports.$inferSelect): StoredResultReport => ({
   created_at: row.createdAt.toISOString(),
   state: row.state,
   reporter: row.reporterId,
+  key: row.keyName,
+  end_user: row.endUser || null,
 });
 
-/** Reports of results in Postgres. "One open report per person per result" is an index, as it is for characters. */
+/** Reports of results in Postgres. "One open report per person per result" is an index, as it is for characters; an app's users count one by one. */
 export function postgresResultReportStore(db: Database): ResultReportStore {
   const find = async (id: string): Promise<StoredResultReport | null> => {
     const [row] = await db.select().from(reports).where(eq(reports.id, id));
@@ -30,8 +32,8 @@ export function postgresResultReportStore(db: Database): ResultReportStore {
     async file(report) {
       const [row] = await db
         .insert(reports)
-        .values({ id: report.id, mediaId: report.mediaId, workspaceId: report.workspaceId, kind: report.kind, app: report.app, reason: report.reason, note: report.note, state: report.state, reporterId: report.reporter, createdAt: new Date(report.created_at) })
-        .onConflictDoUpdate({ target: [reports.reporterId, reports.mediaId], targetWhere: sql`${reports.state} = 'open'`, set: { reason: report.reason, note: report.note } })
+        .values({ id: report.id, mediaId: report.mediaId, workspaceId: report.workspaceId, kind: report.kind, app: report.app, reason: report.reason, note: report.note, state: report.state, reporterId: report.reporter, keyName: report.key, endUser: report.end_user ?? "", createdAt: new Date(report.created_at) })
+        .onConflictDoUpdate({ target: [reports.reporterId, reports.mediaId, reports.endUser], targetWhere: sql`${reports.state} = 'open'`, set: { reason: report.reason, note: report.note } })
         .returning();
       return row ? stored(row) : report;
     },
@@ -52,7 +54,8 @@ export function postgresResultReportStore(db: Database): ResultReportStore {
       });
     },
     async forget(userId) {
-      await db.update(reports).set({ reporterId: null }).where(eq(reports.reporterId, userId));
+      // Each open one lets go of its person, whom the index tells apart: no two rows without one clash, since null is never equal to null.
+      await db.update(reports).set({ reporterId: null, keyName: null, endUser: "" }).where(eq(reports.reporterId, userId));
     },
   };
 }

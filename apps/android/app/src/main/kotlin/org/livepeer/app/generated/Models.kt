@@ -1813,6 +1813,8 @@ data class ResultReport(
     @SerialName("created_at") val createdAt: String,
     /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
     @SerialName("state") val state: ResultReportState,
+    /** For a report an app sent with an API key: that app's own id for whichever of its users reported it. */
+    @SerialName("end_user") val endUser: String? = null,
 )
 
 @Serializable(with = ShowcaseItemAspect.Serializer::class)

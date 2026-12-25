@@ -1,5 +1,5 @@
 {
-  "id": "2635c726-01a9-44cc-aeca-07672df5c968",
+  "id": "cc6bd810-7f48-4ae6-afab-0ba60450e0cd",
   "prevId": "25accfad-3627-4db0-af0d-66df6164038a",
   "version": "7",
   "dialect": "postgresql",
@@ -2984,6 +2984,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "key_name": {
+          "name": "key_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "end_user": {
+          "name": "end_user",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3003,6 +3016,12 @@
             },
             {
               "expression": "media_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "end_user",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

@@ -244,7 +244,8 @@ person updates the first, and is never sent to anyone. `list_characters`, `get_c
 characters pages and Home's cast all leave out what the operator took down and what the person blocked.
 
 **Reports of results** are kept beside them (`result_reports`, `ResultReportStore`): the library item's id, the
-workspace whose library it is in, and never a copy of the words or the file. Both kinds are filed through
+workspace whose library it is in, and never a copy of the words or the file. One sent with an API key keeps the
+key's name and the app's id for its user as well. Both kinds are filed through
 `fileReport` (`apps/web/lib/moderation/filing.ts`), from the web and the API alike, which alerts the team to a new one.
 
 | Operation | Does | Token |
@@ -252,7 +253,8 @@ workspace whose library it is in, and never a copy of the words or the file. Bot
 | `report_character` | Files a report of a shared character with a reason and a note | a device or browser session |
 | `block_character` | Hides a character and everything by its author from the person | a device or browser session |
 | `operator_list_reports`, `operator_resolve_report` | The console's queue; keep a character up or take it down | the operator role |
-| `report_result` | Files a report of something made here, from the library the person is working in, with a reason and a note. An upload can't be reported | a device or browser session |
+| `report_result` | Files a report of something made here, from the caller's own library (or the workspace they are working in), with a reason and a note. An app adds `end_user`, its own id for whichever of its users reported it. An upload can't be reported, nor what `run_capability` answered, which is not kept | a person, their agent, or an API key |
+| `get_result_report` | How a report the caller sent was decided, so an app can delete its own copy | the same account |
 | `operator_list_result_reports`, `operator_resolve_result_report` | The same queue's results; leave one, or delete it from its library. The words and the file are there only while the report is open | the operator role; opening and deciding need `resolve_report` |
 
 A mock-only instance still accepts one documented key, `MOCK_ONLY_DEMO_KEY`, for tests and scripts;

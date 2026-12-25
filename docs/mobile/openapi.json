@@ -2246,7 +2246,7 @@
     "/library/{id}/report": {
       "post": {
         "operationId": "report_result",
-        "summary": "Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided, and are not told who sent the report.",
+        "summary": "Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks.",
         "parameters": [
           {
             "name": "id",
@@ -2279,6 +2279,11 @@
                     "type": "string",
                     "maxLength": 500,
                     "description": "Anything to add, in your own words"
+                  },
+                  "end_user": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "With an API key: your own id for whichever of your users reported it, so that two of them count as two reports. An id, not a name or an email: the people who run the instance see it"
                   }
                 },
                 "required": [
@@ -2289,6 +2294,55 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/{id}": {
+      "get": {
+        "operationId": "get_result_report",
+        "summary": "Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Report id, from report_result"
+          }
+        ],
         "responses": {
           "200": {
             "description": "The result.",
@@ -7947,6 +8001,13 @@
               "removed"
             ],
             "description": "Open until the operator acts: dismissed leaves the result where it is; removed deletes it."
+          },
+          "end_user": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a report an app sent with an API key: that app's own id for whichever of its users reported it."
           }
         },
         "required": [
@@ -7956,7 +8017,8 @@
           "reason",
           "note",
           "created_at",
-          "state"
+          "state",
+          "end_user"
         ],
         "additionalProperties": false,
         "description": "A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown."

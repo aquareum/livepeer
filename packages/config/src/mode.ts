@@ -57,8 +57,8 @@ export function adminOpenToAll(config: ModeInput): boolean {
 /** Whether people have Studio here, on the web or on phones. */
 export const servesStudio = ({ surfaces }: Pick<InstanceConfig, "surfaces">): boolean => surfaces.app || surfaces.mobile === true;
 
-/** Whether anyone can report something here. What people make and the characters they share are reported from Studio. */
-export const takesReports = (config: Pick<InstanceConfig, "surfaces">): boolean => servesStudio(config);
+/** Whether anyone can report something here: wherever something can be made, in Studio, over the API or by an agent. */
+export const takesReports = (config: Pick<InstanceConfig, "surfaces">): boolean => servesStudio(config) || config.surfaces.api || config.surfaces.mcp;
 
 /** Every admin page an instance serves, in the sidebar's order. The guard is built from this, and the sidebar from all but what it folds away. */
 export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">): AdminPage[] {

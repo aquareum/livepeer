@@ -9,7 +9,7 @@ import { MEMORY_LIMITS, MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow
 // The extension is for the phones' generator, which runs this file in Node as it is.
 import { REPORT_REASONS, fileReport, reportableResult, waitingReports, wordsOf, type ReportDesk, type WaitingReports } from "../moderation/filing.ts";
 import type { Moderation } from "../moderation/moderation";
-import type { ResultReports } from "../moderation/results";
+import type { ReportSender, ResultReports } from "../moderation/results";
 import type { AuditLog } from "../operator-devices/audit";
 import type { OperatorDeviceSessions, PhoneAlertState } from "../operator-devices/sessions";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
@@ -114,6 +114,8 @@ export interface Context {
   team: TeamAccess;
   /** Reports, blocks and characters taken down. */
   moderation: Moderation;
+  /** Who a report from this caller is from. Null for one who makes nothing here: a guest, or the instance's own token. */
+  sender: ReportSender | null;
   /** Reports of what people made here. */
   results: ResultReports;
   /** A role on the team in words: its name and what it allows, as the console says them. */
@@ -319,6 +321,11 @@ const accountList = (list: Accounts): AccountList => ({
 const signedIn = (context: Context): Account => {
   if (!context.account) throw new ApiError(403, "This needs a signed-in person, not an API key.", "account_required");
   return context.account;
+};
+
+const sender = (context: Context): ReportSender => {
+  if (!context.sender) throw new ApiError(403, "This needs a signed-in person or an API key.", "account_required");
+  return context.sender;
 };
 
 const found = <T>(value: T | null, what: string): T => {
@@ -752,17 +759,26 @@ export const OPERATIONS: Operation[] = [
   { name: "delete_media", description: "Delete an item from the library. This can't be undone.", method: "DELETE", path: "/library/{id}", output: "Deleted", input: object({ id: text("Library item id") }, ["id"]), run: async ({ client }, input) => ({ deleted: (await client.deleteMedia(str(input, "id"))).data }) },
   {
     name: "report_result",
-    description: "Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided, and are not told who sent the report.",
+    description: "Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks.",
     method: "POST",
     path: "/library/{id}/report",
     output: "ResultReport",
-    input: object({ id: text("Library item id: a finished generation's `media_id`"), ...REPORT_WORDS }, ["id", "reason"]),
+    input: object({ id: text("Library item id: a finished generation's `media_id`"), ...REPORT_WORDS, end_user: { type: "string", maxLength: 128, description: "With an API key: your own id for whichever of your users reported it, so that two of them count as two reports. An id, not a name or an email: the people who run the instance see it" } }, ["id", "reason"]),
     run: async (context, input) => {
-      const { user } = signedIn(context);
-      const { reason, note } = reportWords(input);
-      const { item, workspaceId } = found(await reportableResult(context.client, user.id, str(input, "id")), "Result");
-      return fileReport(desk(context), context.instance, context.alerts, () => context.results.report({ userId: user.id, workspaceId }, item, reason, note));
+      const from = sender(context);
+      const words = { ...reportWords(input), endUser: str(input, "end_user").trim().slice(0, 128) || null };
+      const item = found(await reportableResult(context.client, str(input, "id")), "Result");
+      return fileReport(desk(context), context.instance, context.alerts, () => context.results.report(from, item, words));
     },
+  },
+  {
+    name: "get_result_report",
+    description: "Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.",
+    method: "GET",
+    path: "/reports/{id}",
+    output: "ResultReport",
+    input: object({ id: text("Report id, from report_result") }, ["id"]),
+    run: async (context, input) => found(await context.results.sent(str(input, "id"), sender(context)), "Report"),
   },
   {
     name: "request_upload",
@@ -1092,7 +1108,7 @@ export const OPERATIONS: Operation[] = [
       return found(await context.moderation.resolve(str(input, "id"), input.outcome === "hidden" ? "hidden" : "dismissed"), "Report");
     },
   },
-  { name: "operator_list_result_reports", description: "Operator: reports of what people made here, open ones first. While a report is open it carries the words the result was made from, for a role that decides reports.", method: "GET", path: "/operator/reports/results", input: object({}), output: ["ReportedResult"], operator: true, run: async (context) => { operator(context); return context.results.list(context.can("resolve_report")); } },
+  { name: "operator_list_result_reports", description: "Operator: reports of what people made here, open ones first. While a report is open it carries the words the result was made from, for a role that decides reports.", method: "GET", path: "/operator/reports/results", input: object({}), output: ["ReportedResult"], operator: true, run: async (context) => { operator(context); return context.results.list(context.can("resolve_report"), context.namesOf); } },
   {
     name: "operator_resolve_result_report",
     description: "Operator: decide a report of a result. Dismiss leaves it where it is; remove deletes it from the library it is in, for good.",

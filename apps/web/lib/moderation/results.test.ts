@@ -1,4 +1,4 @@
-import type { MediaKind, OperatorRole, ReportedResult } from "@livepeer/api-client";
+import type { MediaKind, OperatorRole, ReportedResult, ReportReason } from "@livepeer/api-client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -20,7 +20,9 @@ useTestDatabase();
 beforeEach(emptyDatabase);
 
 const picture = { id: "med_1", kind: "image" as const, app: "storyboard/fal-flux-schnell" };
-const home = (userId: string, workspaceId: string | null = null) => ({ userId, workspaceId });
+const home = (id: string, workspaceId: string | null = null) => ({ id, workspaceId, key: null });
+const words = (reason: ReportReason, note: string | null = null, endUser: string | null = null) => ({ reason, note, endUser });
+const nobody = async () => new Map<string, string>();
 
 function setup() {
   const kinds = new Map<string, MediaKind>();
@@ -43,18 +45,18 @@ function setup() {
 describe("reports of results", () => {
   it("answers whoever sent it without the sender or the library's address, and a second one changes the first", async () => {
     const { desk } = setup();
-    const first = await desk.report(home("u1"), picture, "sexual", null);
-    expect(first).toEqual({ id: first.id, kind: "image", app: picture.app, reason: "sexual", note: null, created_at: expect.any(String), state: "open" });
-    expect(await desk.report(home("u1"), picture, "violent", "Blood")).toMatchObject({ id: first.id, reason: "violent", note: "Blood" });
-    await desk.report(home("u2", "wsp_1"), picture, "other", null);
+    const first = await desk.report(home("u1"), picture, words("sexual"));
+    expect(first).toEqual({ id: first.id, kind: "image", app: picture.app, reason: "sexual", note: null, created_at: expect.any(String), state: "open", end_user: null });
+    expect(await desk.report(home("u1"), picture, words("violent", "Blood"))).toMatchObject({ id: first.id, reason: "violent", note: "Blood" });
+    await desk.report(home("u2", "wsp_1"), picture, words("other"));
     expect(await desk.waiting()).toBe(2);
-    expect(JSON.stringify(await desk.list(true))).not.toMatch(/u1|u2|wsp_1|med_1|storage\.example/);
+    expect(JSON.stringify(await desk.list(true, nobody))).not.toMatch(/u1|u2|wsp_1|med_1|storage\.example/);
   });
 
   it("opens a result only while its report is open, and only for a role that decides", async () => {
     const { desk, files } = setup();
-    const { id } = await desk.report(home("u1"), picture, "sexual", null);
-    const only = async (mayOpen: boolean): Promise<ReportedResult> => (await desk.list(mayOpen))[0]!;
+    const { id } = await desk.report(home("u1"), picture, words("sexual"));
+    const only = async (mayOpen: boolean): Promise<ReportedResult> => (await desk.list(mayOpen, nobody))[0]!;
     const closed = { there: false, prompt: null, image: null, video: null, audio: null };
     expect(await only(true)).toMatchObject({ there: true, prompt: "A harbour at dawn", image: `/console/reports/results/${id}/file`, video: null });
     expect(await only(false)).toMatchObject(closed);
@@ -66,9 +68,9 @@ describe("reports of results", () => {
     expect(files.has("med_1")).toBe(true);
 
     // Its owner deletes one that is still open: the report stays, with nothing left to open.
-    const second = await desk.report(home("u1"), { ...picture, id: "med_2" }, "spam", null);
+    const second = await desk.report(home("u1"), { ...picture, id: "med_2" }, words("spam"));
     files.delete("med_2");
-    expect((await desk.list(true)).find((entry) => entry.id === second.id)).toMatchObject({ state: "open", ...closed });
+    expect((await desk.list(true, nobody)).find((entry) => entry.id === second.id)).toMatchObject({ state: "open", ...closed });
     expect(await desk.file(second.id)).toBeNull();
   });
 
@@ -76,17 +78,17 @@ describe("reports of results", () => {
     const { desk, kinds } = setup();
     for (const kind of ["video", "audio"] as const) {
       kinds.set("med_1", kind);
-      const { id } = await desk.report(home("u1"), { ...picture, kind }, "other", null);
-      expect((await desk.list(true))[0]).toMatchObject({ kind, image: null, video: null, audio: null, [kind]: `/console/reports/results/${id}/file` });
+      const { id } = await desk.report(home("u1"), { ...picture, kind }, words("other"));
+      expect((await desk.list(true, nobody))[0]).toMatchObject({ kind, image: null, video: null, audio: null, [kind]: `/console/reports/results/${id}/file` });
       await desk.resolve(id, "dismissed");
     }
   });
 
   it("deletes a result once, closing every open report of it, and a decided report never reaches the library again", async () => {
     const { desk, files, removed } = setup();
-    const mine = await desk.report(home("u1", "wsp_1"), picture, "sexual", null);
-    await desk.report(home("u2", "wsp_1"), picture, "other", null);
-    const kept = await desk.report(home("u1"), { ...picture, id: "med_2" }, "spam", null);
+    const mine = await desk.report(home("u1", "wsp_1"), picture, words("sexual"));
+    await desk.report(home("u2", "wsp_1"), picture, words("other"));
+    const kept = await desk.report(home("u1"), { ...picture, id: "med_2" }, words("spam"));
     expect(await desk.resolve(mine.id, "removed")).toMatchObject({ id: mine.id, state: "removed" });
     expect(removed).toEqual([expect.objectContaining({ mediaId: "med_1", workspaceId: "wsp_1", reporter: "u1" })]);
     expect(await desk.waiting()).toBe(1);
@@ -96,12 +98,12 @@ describe("reports of results", () => {
     expect(files.has("med_2")).toBe(true);
     expect(await desk.resolve("rep_nothing", "removed")).toBeNull();
     // Once decided, the same result can be reported again.
-    expect((await desk.report(home("u1"), { ...picture, id: "med_2" }, "hateful", null)).id).not.toBe(kept.id);
+    expect((await desk.report(home("u1"), { ...picture, id: "med_2" }, words("hateful"))).id).not.toBe(kept.id);
   });
 
   it("stays open when storage doesn't answer, so nobody is told it is gone", async () => {
     const { desk, storage } = setup();
-    const { id } = await desk.report(home("u1"), picture, "sexual", null);
+    const { id } = await desk.report(home("u1"), picture, words("sexual"));
     storage.down = true;
     await expect(desk.resolve(id, "removed")).rejects.toThrow("Storage isn't answering");
     expect(await desk.waiting()).toBe(1);
@@ -109,8 +111,8 @@ describe("reports of results", () => {
 
   it("keeps a deleted account's reports without saying who sent them", async () => {
     const { desk } = setup();
-    await desk.report(home("u1"), picture, "sexual", null);
-    await desk.report(home("u2"), picture, "sexual", null);
+    await desk.report(home("u1"), picture, words("sexual"));
+    await desk.report(home("u2"), picture, words("sexual"));
     await desk.forget("u1");
     await desk.forget("u2");
     expect((await postgresResultReportStore(testDatabase()).all()).map((entry) => entry.reporter)).toEqual([null, null]);
@@ -123,7 +125,7 @@ describe("a reported file", () => {
   it("is served to a role that decides reports while the report is open, and is never cached", async () => {
     const { desk } = setup();
     kept.results = desk;
-    const { id } = await desk.report(home("u1"), picture, "sexual", null);
+    const { id } = await desk.report(home("u1"), picture, words("sexual"));
     const as = async (role: OperatorRole | null) => {
       caller.session = { userId: "op" };
       caller.role = role;
@@ -145,7 +147,7 @@ describe("filing a report", () => {
     const { desk } = setup();
     const both = { moderation: moderation(postgresModerationStore(testDatabase())), results: desk };
     const reportFiled = vi.fn();
-    const file = (note: string) => fileReport(both, { surfaces }, { reportFiled }, () => desk.report(home("u1"), picture, "sexual", note));
+    const file = (note: string) => fileReport(both, { surfaces }, { reportFiled }, () => desk.report(home("u1"), picture, words("sexual", note)));
     await file("one");
     expect(reportFiled).toHaveBeenCalledExactlyOnceWith({ all: 1, onPhones: 0 });
     await file("two");
@@ -154,9 +156,12 @@ describe("filing a report", () => {
     const mara = { slug: "mara", name: "Mara", author: "studio-north" } as never;
     await fileReport(both, { surfaces }, { reportFiled }, () => both.moderation.report("u1", mara, "spam", null));
     expect(reportFiled).toHaveBeenLastCalledWith({ all: 2, onPhones: 1 });
-    // With characters off their reports lead nowhere, and with no Studio none do.
+    // With characters off their reports lead nowhere.
     expect(await waitingReports(both, { surfaces, content: { characters: false } })).toEqual({ all: 1, onPhones: 0 });
-    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false } })).toEqual({ all: 0, onPhones: 0 });
+    // With no Studio, what apps and agents report still waits. With nothing on that makes anything, nothing does.
+    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false } })).toEqual({ all: 1, onPhones: 0 });
+    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false, mcp: false } })).toEqual({ all: 1, onPhones: 0 });
+    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false, api: false, mcp: false } })).toEqual({ all: 0, onPhones: 0 });
   });
 
   it("takes one of our reasons, and a note cut to its length", () => {
@@ -166,12 +171,57 @@ describe("filing a report", () => {
     expect(wordsOf("rude", null)).toBeNull();
   });
 
-  it("takes only what was made here, from the library the person is working in", async () => {
+  it("takes only what was made here, from the library the caller is working in", async () => {
     const items = [{ id: "med_1", source: "generation" }, { id: "med_live", source: "recording" }, { id: "med_up", source: "upload" }];
-    const client = (current: string) => ({ listMedia: async () => ({ data: items, source: "mock" }), listAccounts: async () => ({ data: { current, accounts: [], invitations: [] }, source: "mock" }) }) as never;
-    expect(await reportableResult(client("u1"), "u1", "med_1")).toEqual({ item: items[0], workspaceId: null });
-    expect(await reportableResult(client("wsp_1"), "u1", "med_live")).toEqual({ item: items[1], workspaceId: "wsp_1" });
-    expect(await reportableResult(client("u1"), "u1", "med_up")).toBeNull();
-    expect(await reportableResult(client("u1"), "u1", "med_someone_elses")).toBeNull();
+    const client = { listMedia: async () => ({ data: items, source: "mock" }) } as never;
+    expect(await reportableResult(client, "med_1")).toEqual(items[0]);
+    expect(await reportableResult(client, "med_live")).toEqual(items[1]);
+    expect(await reportableResult(client, "med_up")).toBeNull();
+    expect(await reportableResult(client, "med_someone_elses")).toBeNull();
+  });
+});
+
+describe("a report from an app", () => {
+  const app = { id: "u1", workspaceId: null, key: "Card app" };
+
+  it("counts each of its users, says which key it came with and whose, and never names a person who reported here", async () => {
+    const { desk } = setup();
+    const maria = await desk.report(app, picture, words("violent", null, "cust_81"));
+    expect((await desk.report(app, picture, words("sexual", null, "cust_81"))).id).toBe(maria.id);
+    await desk.report(app, picture, words("violent", null, "cust_82"));
+    await desk.report({ ...app, id: "shared-key-9", key: "Backend" }, picture, words("other"));
+    await desk.report(home("u2"), picture, words("other", null, "made up"));
+    const asked = vi.fn(async (_ids: string[]) => new Map([["u1", "Adam"]]));
+    expect((await desk.list(false, asked)).map(({ end_user, sent_with }) => [end_user, sent_with])).toEqual([
+      [null, null],
+      [null, { name: "Backend", account_id: null, account_name: null }],
+      ["cust_82", { name: "Card app", account_id: "u1", account_name: "Adam" }],
+      ["cust_81", { name: "Card app", account_id: "u1", account_name: "Adam" }],
+    ]);
+    expect(asked).toHaveBeenCalledExactlyOnceWith(["u1"]);
+    // Sign-in not answering leaves the queue open, with the id.
+    const [, , third] = await desk.list(true, async () => Promise.reject(new Error("down")));
+    expect(third).toMatchObject({ there: true, sent_with: { name: "Card app", account_id: "u1", account_name: null } });
+  });
+
+  it("can be followed by whoever sent it and nobody else, to the decision", async () => {
+    const { desk } = setup();
+    const first = await desk.report(app, picture, words("violent", null, "cust_81"));
+    const second = await desk.report(app, picture, words("violent", null, "cust_82"));
+    expect(await desk.sent(first.id, app)).toEqual(first);
+    expect(await desk.sent(first.id, { id: "u2" })).toBeNull();
+    expect(await desk.sent("rep_nothing", app)).toBeNull();
+    await desk.resolve(first.id, "removed");
+    // Deleting closes the other user's report of the same thing too, and both can be told.
+    expect([(await desk.sent(first.id, app))?.state, (await desk.sent(second.id, app))?.state]).toEqual(["removed", "removed"]);
+  });
+
+  it("keeps nothing of who sent it once the account is deleted", async () => {
+    const { desk } = setup();
+    const { id } = await desk.report(app, picture, words("violent", null, "cust_81"));
+    await desk.report(app, picture, words("violent", null, "cust_82"));
+    await desk.forget("u1");
+    expect((await desk.list(true, nobody)).map(({ end_user, sent_with }) => [end_user, sent_with])).toEqual([[null, null], [null, null]]);
+    expect(await desk.sent(id, app)).toBeNull();
   });
 });

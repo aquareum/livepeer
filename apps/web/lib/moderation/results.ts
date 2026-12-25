@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
 
-import type { MediaItem, MediaKind, ReportedResult, ReportReason, ResultReport } from "@livepeer/api-client";
+import { isSharedAccount, type MediaItem, type MediaKind, type ReportedResult, type ReportReason, type ResultReport } from "@livepeer/api-client";
 
 export interface StoredResultReport extends ResultReport {
   mediaId: string;
   /** The workspace whose library it is in. Null: the reporter's own. */
   workspaceId: string | null;
-  /** Who reported it, so one person can't flood the queue. Null once their account is deleted. Never sent to anyone. */
+  /** Whose account it was sent from, so one person can't flood the queue. Null once it is deleted. Shown only beside a key. */
   reporter: string | null;
+  /** What the API key an app sent it with is called. Null when a person reported it themselves. */
+  key: string | null;
 }
 
 /** Where reports of results are kept. */
@@ -35,12 +37,34 @@ export interface ReportedLibrary {
   remove(place: ResultPlace): Promise<void>;
 }
 
+/** Who is reporting: a person in Studio or through their agent, or an app with an API key. */
+export interface ReportSender {
+  /** The account it is sent from. */
+  id: string;
+  /** The workspace whose library they are working in. Null: their own. */
+  workspaceId: string | null;
+  /** What the API key is called, for an app. */
+  key: string | null;
+}
+
+export interface ReportWords {
+  reason: ReportReason;
+  note: string | null;
+  /** The app's own id for whichever of its users reported it. Kept only with a key. */
+  endUser: string | null;
+}
+
 /** Reports of what people made. Unlike a shared character a result is private, so it is opened for the operator only while its report is. */
 export interface ResultReports {
-  report(from: { userId: string; workspaceId: string | null }, item: Pick<MediaItem, "id" | "kind" | "app">, reason: ReportReason, note: string | null): Promise<ResultReport>;
+  report(from: ReportSender, item: Pick<MediaItem, "id" | "kind" | "app">, words: ReportWords): Promise<ResultReport>;
+  /** A report as whoever sent it may follow it. Null when it isn't theirs. */
+  sent(id: string, from: Pick<ReportSender, "id">): Promise<ResultReport | null>;
   waiting(): Promise<number>;
-  /** Every report, open ones first, newest first. `mayOpen` is whether the caller decides reports: without it the result stays closed. */
-  list(mayOpen: boolean): Promise<ReportedResult[]>;
+  /**
+   * Every report, open ones first, newest first. `mayOpen` is whether the caller decides reports: without it the
+   * result stays closed. `names` finds what the people whose keys sent some are called.
+   */
+  list(mayOpen: boolean, names: (ids: string[]) => Promise<Map<string, string>>): Promise<ReportedResult[]>;
   /** An address the reported file can be read at now. Null once the report is decided or the file is gone. */
   file(id: string): Promise<string | null>;
   /**
@@ -52,25 +76,35 @@ export interface ResultReports {
   forget(userId: string): Promise<void>;
 }
 
-const publicReport = ({ mediaId: _mediaId, workspaceId: _workspaceId, reporter: _reporter, ...report }: StoredResultReport): ResultReport => report;
+const publicReport = ({ mediaId: _mediaId, workspaceId: _workspaceId, reporter: _reporter, key: _key, ...report }: StoredResultReport): ResultReport => report;
 const CLOSED = { there: false, prompt: null, image: null, video: null, audio: null };
 
 /** `fileAt` is where the console reads a report's file, so the library's own address is never given to the operator. */
 export function resultReports(store: ResultReportStore, library: ReportedLibrary, fileAt: (id: string) => string, now: () => Date = () => new Date()): ResultReports {
-  const reviewed = async (entry: StoredResultReport): Promise<ReportedResult> => {
-    const report = publicReport(entry);
-    const found = entry.state === "open" ? await library.open(entry) : null;
+  // A person who reported something themselves is never named. An app's key is, so the team knows whom to talk to.
+  const accountOf = ({ key, reporter }: StoredResultReport): string | null => (key !== null && reporter !== null && !isSharedAccount(reporter) ? reporter : null);
+  const reviewed = async (entry: StoredResultReport, mayOpen: boolean, known: Map<string, string>): Promise<ReportedResult> => {
+    const account = accountOf(entry);
+    const report = { ...publicReport(entry), sent_with: entry.key === null ? null : { name: entry.key, account_id: account, account_name: (account && known.get(account)) || null } };
+    const found = mayOpen && entry.state === "open" ? await library.open(entry) : null;
     if (!found) return { ...report, ...CLOSED };
     return { ...report, ...CLOSED, there: true, prompt: found.prompt, ...(found.file ? { [found.file.kind]: fileAt(entry.id) } : {}) };
   };
   return {
-    async report({ userId, workspaceId }, item, reason, note) {
-      return publicReport(await store.file({ id: `rep_${randomUUID()}`, mediaId: item.id, workspaceId, kind: item.kind, app: item.app, reason, note, created_at: now().toISOString(), state: "open", reporter: userId }));
+    async report({ id, workspaceId, key }, item, { reason, note, endUser }) {
+      return publicReport(await store.file({ id: `rep_${randomUUID()}`, mediaId: item.id, workspaceId, kind: item.kind, app: item.app, reason, note, created_at: now().toISOString(), state: "open", reporter: id, key, end_user: key === null ? null : endUser }));
+    },
+    async sent(id, from) {
+      const entry = await store.find(id);
+      return entry && entry.reporter === from.id ? publicReport(entry) : null;
     },
     waiting: () => store.waiting(),
-    async list(mayOpen) {
+    async list(mayOpen, names) {
       const all = (await store.all()).sort((a, b) => Number(b.state === "open") - Number(a.state === "open") || b.created_at.localeCompare(a.created_at));
-      return mayOpen ? Promise.all(all.map(reviewed)) : all.map((entry) => ({ ...publicReport(entry), ...CLOSED }));
+      const accounts = [...new Set(all.flatMap((entry) => accountOf(entry) ?? []))];
+      // Where sign-in doesn't answer, the queue still opens, with ids.
+      const known = accounts.length > 0 ? await names(accounts).catch(() => new Map<string, string>()) : new Map<string, string>();
+      return Promise.all(all.map((entry) => reviewed(entry, mayOpen, known)));
     },
     async file(id) {
       const entry = await store.find(id);

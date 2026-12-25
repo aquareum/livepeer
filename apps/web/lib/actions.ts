@@ -45,7 +45,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { ACCOUNT_PATH, settingsPath } from "./admin-paths";
-import { api } from "./api";
+import { api, workspaceOf } from "./api";
 import { alerts } from "./alerts";
 import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
@@ -232,11 +232,12 @@ export async function reportCharacterAction(slug: string, reason: ReportReason, 
 export async function reportResultAction(mediaId: string, reason: ReportReason, note: string | null): Promise<ResultReport> {
   const session = await getSession();
   if (!session) redirect("/sign-in");
-  const found = await reportableResult(await api(), session.userId, mediaId);
-  if (!found) throw new Error("Result not found");
+  const item = await reportableResult(await api(), mediaId);
+  if (!item) throw new Error("Result not found");
   const words = wordsOf(reason, note);
   if (!words) throw new Error("Unknown reason");
-  return fileReport(reportDesk(), await instance(), alerts(), () => resultReports().report({ userId: session.userId, workspaceId: found.workspaceId }, found.item, words.reason, words.note));
+  const workspaceId = await workspaceOf(session);
+  return fileReport(reportDesk(), await instance(), alerts(), () => resultReports().report({ id: session.userId, workspaceId, key: null }, item, { ...words, endUser: null }));
 }
 
 /** Hides a shared character and everything by its author from the person (`block_character`). */

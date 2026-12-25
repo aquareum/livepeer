@@ -171,15 +171,13 @@ const FLOWS = [
     role: "user",
     async run(page) {
       const words = `Reported by verify ${Date.now()}`;
-      await page.goto(`${base}/studio/library`);
-      await page.getByRole("group", { name: "Media type" }).getByRole("button", { name: "Image" }).click();
-      const pictures = page.locator("main li button");
-      await page.waitForTimeout(600);
-      const before = await pictures.count();
-      // Each run deletes one of the sample library's, and restarting the app puts them back.
-      if (before === 0) throw new Error("the library has no picture left to report: restart the app");
-      await pictures.first().click();
-      await page.getByRole("button", { name: "Report this picture" }).click();
+      // Its own picture, so it can run again without using up the sample library.
+      await page.goto(`${base}/studio/create/image`);
+      await page.getByRole("textbox", { name: "Prompt" }).fill("A paper boat on a still pond");
+      await page.getByRole("button", { name: /^Generate/ }).click();
+      const flag = page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Report this picture" }).first();
+      await flag.waitFor({ state: "attached", timeout: 45_000 });
+      await flag.click();
       await page.getByRole("radio", { name: "Something else" }).click();
       await page.getByRole("textbox", { name: "Anything to add" }).fill(words);
       await page.getByRole("button", { name: "Send report" }).click();
@@ -193,7 +191,12 @@ const FLOWS = [
       await console_.page.getByText("Made from", { exact: true }).waitFor();
       await console_.page.getByRole("button", { name: "Delete it" }).click();
       await console_.page.getByRole("button", { name: "Delete it" }).click();
-      await row.waitFor({ state: "hidden", timeout: 15_000 });
+      // The page behind an open sheet is hidden from roles, so the sheet closes first and then the row has to be gone.
+      await console_.page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 });
+      if (await row.count()) throw new Error("the report is still open after its picture was deleted");
+      await page.goto(`${base}/studio/library`);
+      await settle(page);
+      if (await page.getByText("A paper boat on a still pond").count()) throw new Error("the deleted picture is still in the library");
       await console_.context.close();
     },
   },

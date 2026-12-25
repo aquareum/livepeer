@@ -469,6 +469,18 @@ export interface ResultReport {
   created_at: string;
   /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
   state: "open" | "dismissed" | "removed";
+  /** For a report an app sent with an API key: that app's own id for whichever of its users reported it. */
+  end_user: string | null;
+}
+
+/** The API key a report came with. */
+export interface ReportKey {
+  /** What the key is called. */
+  name: string;
+  /** Whose key it is, by id. Null for a shared key, which is no one person's. */
+  account_id: string | null;
+  /** Their name, where sign-in has one. */
+  account_name: string | null;
 }
 
 /**
@@ -486,6 +498,8 @@ export interface ReportedResult extends ResultReport {
   video: string | null;
   /** Where the sound is, for a browser signed in to the console. */
   audio: string | null;
+  /** The API key an app sent it with, and whose key it is. Null when a person reported it themselves, who is never named. */
+  sent_with: ReportKey | null;
 }
 
 /** A character someone blocked: it, and everything else by its author, is hidden from them. */

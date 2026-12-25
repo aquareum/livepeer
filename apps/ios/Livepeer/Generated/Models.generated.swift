@@ -2096,6 +2096,8 @@ struct ResultReport: Codable, Sendable, Hashable {
     var createdAt: String
     /// Open until the operator acts: dismissed leaves the result where it is; removed deletes it.
     var state: ResultReportState
+    /// For a report an app sent with an API key: that app's own id for whichever of its users reported it.
+    var endUser: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -2105,6 +2107,7 @@ struct ResultReport: Codable, Sendable, Hashable {
         case note
         case createdAt = "created_at"
         case state
+        case endUser = "end_user"
     }
 }
 
