@@ -213,6 +213,16 @@ struct API: Sendable {
         try await transport.send("DELETE", "/library/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
+    /// Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks.
+    func reportResult(id: String, reason: String, note: String? = nil, endUser: String? = nil) async throws -> ResultReport {
+        try await transport.send("POST", "/library/\(APITransport.escape(id))/report", query: [:], body: ["reason": .string(reason), "note": note.map { .string($0) }, "end_user": endUser.map { .string($0) }])
+    }
+
+    /// Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.
+    func getResultReport(id: String) async throws -> ResultReport {
+        try await transport.send("GET", "/reports/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
     /// Ask to add a photo or video from the device to the library. Answers with where to send the file: send its bytes to `url` with `method` and exactly the `headers` given, and no sign-in, since the address is its own permission and may be on another host. An address starting with `/` is on this instance. Then call complete_upload.
     func requestUpload(kind: String, name: String, contentType: String, sizeBytes: Double, aspect: String? = nil, purpose: String? = nil) async throws -> UploadTicket {
         try await transport.send("POST", "/uploads", query: [:], body: ["kind": .string(kind), "name": .string(name), "content_type": .string(contentType), "size_bytes": .number(sizeBytes), "aspect": aspect.map { .string($0) }, "purpose": purpose.map { .string($0) }])

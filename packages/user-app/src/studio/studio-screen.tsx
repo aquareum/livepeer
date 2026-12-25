@@ -6,6 +6,7 @@ import { Coins, Info } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { ResultReporting } from "../reporting/result-report";
 import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
@@ -40,6 +41,8 @@ export interface StudioScreenProps {
   inputs?: SlotSources;
   /** Set for a guest: the composer works, and Generate waits for them to sign in here. */
   signInHref?: string;
+  /** How a finished result is reported. Absent for a guest. */
+  reporting?: ResultReporting;
   /** Whether the instance has characters, which are made on a page of their own. */
   characters?: boolean;
 }
@@ -58,7 +61,7 @@ function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings:
   };
 }
 
-export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref, defaults = null, characters = false }: StudioScreenProps) {
+export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, getGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref, defaults = null, reporting, characters = false }: StudioScreenProps) {
   const Link = useLink();
   const guest = signInHref !== undefined;
   const spec = MEDIUMS[medium];
@@ -295,6 +298,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
                     onReuse={reuse}
                     onCancel={cancel}
                     onRetry={retry}
+                    reporting={reporting}
                   />
                 ))}
               </AnimatePresence>

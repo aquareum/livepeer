@@ -7,7 +7,9 @@ import { useRouter } from "next/navigation";
 import { cancelGenerationAction, createGenerationAction, getGenerationAction, listMediaAction, listOpenGenerationsAction, quoteGenerationAction } from "@/lib/actions";
 import { uploadFile } from "@/lib/upload";
 
-export function Studio({ medium, offerings, withdrawn, models, initialPrompt, signedIn, defaults, characters }: { medium: Medium; offerings: Offering[]; withdrawn: string[]; models: AppModel[]; initialPrompt: string; signedIn: boolean; defaults: ComposerDefaults; characters: boolean }) {
+import { resultReporting } from "./reporting";
+
+export function Studio({ medium, offerings, withdrawn, models, initialPrompt, signedIn, instanceName, defaults, characters }: { medium: Medium; offerings: Offering[]; withdrawn: string[]; models: AppModel[]; initialPrompt: string; signedIn: boolean; instanceName: string; defaults: ComposerDefaults; characters: boolean }) {
   const router = useRouter();
   return (
     <StudioScreen
@@ -25,7 +27,7 @@ export function Studio({ medium, offerings, withdrawn, models, initialPrompt, si
       createGeneration={createGenerationAction}
       getGeneration={getGenerationAction}
       cancelGeneration={cancelGenerationAction}
-      {...(signedIn ? { listOpenGenerations: listOpenGenerationsAction } : {})}
+      {...(signedIn ? { listOpenGenerations: listOpenGenerationsAction, reporting: resultReporting(instanceName) } : {})}
     />
   );
 }

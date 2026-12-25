@@ -20,7 +20,7 @@ export default async function LibraryPage() {
   const actions = developerTabs((await instance()).surfaces).includes("/developers/models") ? await mediaActions(offerings.data) : [];
   return (
     <>
-      <Library items={media?.data ?? []} actions={actions} />
+      <Library items={media?.data ?? []} actions={actions} reportTo={signedIn ? (await instance()).name : null} />
       {isDev ? <DataSourceBadge sources={[...(media ? [{ name: "listMedia", source: media.source }] : []), { name: "listOfferings", source: offerings.source }]} /> : null}
     </>
   );

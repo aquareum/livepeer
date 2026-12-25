@@ -11,12 +11,16 @@ import { useEffect, useState } from "react";
 import { cancelGenerationAction, embedTextsAction, extractMemoriesAction, getConversationAction, getGenerationAction, listCastableCharactersAction, listMediaAction, sendMessageAction } from "@/lib/actions";
 import { uploadFile } from "@/lib/upload";
 
+import { resultReporting } from "./reporting";
+
 interface ChatProps {
   offerings: Offering[];
   agentModels: AgentModel[];
   chatUnavailable: boolean;
   models: AppModel[];
   characters: boolean;
+  /** The instance's name, for who reads a report. Null for a guest, who can't send one. */
+  reportTo: string | null;
   /** Whose conversations on this device this one belongs with. */
   deviceAccount: string;
   /** The shape and length the composer starts at, and what Enter does. */
@@ -25,7 +29,7 @@ interface ChatProps {
   memory: MemoryChoices;
 }
 
-function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, deviceAccount, defaults, memory }: Omit<ChatProps, "instanceKeepsChats"> & { conversation: Conversation; generations?: Record<string, Generation> }) {
+function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, reportTo, deviceAccount, defaults, memory }: Omit<ChatProps, "instanceKeepsChats"> & { conversation: Conversation; generations?: Record<string, Generation> }) {
   const router = useRouter();
   return (
     <ChatScreen
@@ -44,6 +48,7 @@ function Screen({ conversation, generations, offerings, agentModels, chatUnavail
       defaults={defaults}
       memory={{ ...memory, embedTexts: embedTextsAction, extractMemories: extractMemoriesAction }}
       {...(generations ? { initialGenerations: generations } : {})}
+      {...(reportTo === null ? {} : { reporting: resultReporting(reportTo) })}
       {...(characters ? { loadCharacters: listCastableCharactersAction } : {})}
       onOpenMoment={(moment) =>
         router.push(`/studio/create/video?prompt=${encodeURIComponent(`Extend the moment “${moment.label}”, keeping the same subject and light`)}`)

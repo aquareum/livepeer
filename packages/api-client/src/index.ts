@@ -121,6 +121,7 @@ export * from "./provider";
 export { DATA_SOURCES, isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
+export { deleteStoredMedia, listStoredMedia } from "./mock/library";
 export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runner-model";
 export { EXTRACT_MAX_TOKENS, MEMORY_LIMITS, MemoryLimited, MemoryRefused, extractionMessages, isPrivate, keywordsOf, likeness, memoriesFrom, memoryWindow, packVector, parseDrafts, textsToEmbed, unpackVector } from "./memory";
 export * from "./operator";

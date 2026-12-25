@@ -104,10 +104,20 @@ describe("who is told", () => {
     await engineDown(alerts);
     await alerts.observe({ type: "jobs", failed: 14 });
     await alerts.observe({ type: "queue", oldest: 725 });
-    await alerts.observe({ type: "report_filed", waiting: 3 });
+    await alerts.observe({ type: "report_filed", waiting: 3, onPhones: 3 });
     expect(to(everything.pushToken)).toEqual(["The engine isn't ready", "14 jobs failed in the last hour", "The oldest job has waited 12 minutes", "3 reports are waiting"]);
     expect(to(reportsOnly.pushToken)).toEqual(["3 reports are waiting"]);
     expect(to(none.pushToken)).toEqual([]);
+  });
+
+  it("no phone of a report it can't open yet, and of the rest only as many as it can", async () => {
+    const { alerts, enrol, to, clock } = setup();
+    const phone = await enrol(sam, "Sam's iPhone");
+    await alerts.observe({ type: "report_filed", waiting: 1, onPhones: 0 });
+    expect(to(phone.pushToken)).toEqual([]);
+    clock.now += 3600_000;
+    await alerts.observe({ type: "report_filed", waiting: 3, onPhones: 2 });
+    expect(to(phone.pushToken)).toEqual(["2 reports are waiting"]);
   });
 
   it('"ready again" only the phones that were told it wasn\'t, and never a phone with the engine switched off', async () => {
@@ -159,7 +169,7 @@ describe("who is told", () => {
     const phone = await enrol(sam, "Sam's iPhone");
     flags.enabled = false;
     await engineDown(alerts);
-    alerts.reportFiled(2);
+    alerts.reportFiled({ all: 2, onPhones: 2 });
     alerts.phoneAdded("opd_other");
     await alerts.settled();
     await alerts.endings();
@@ -167,7 +177,7 @@ describe("who is told", () => {
     expect(bodies()).toEqual([]);
     // Switched back on, a report is news again.
     flags.enabled = true;
-    alerts.reportFiled(3);
+    alerts.reportFiled({ all: 3, onPhones: 3 });
     await alerts.settled();
     expect(bodies()).toEqual(["3 reports are waiting"]);
   });
@@ -190,7 +200,7 @@ describe("what happens to a send", () => {
     const { alerts, sessions, answers, enrol, events, bodies } = setup();
     const phone = await enrol(sam, "Sam's iPhone");
     answers.set(phone.pushToken, { outcome: "gone", detail: "Unregistered" });
-    alerts.reportFiled(1);
+    alerts.reportFiled({ all: 1, onPhones: 1 });
     await alerts.settled();
     expect(sessions.alerts(await phone.session())).toMatchObject({ state: "not_reaching", lastAlertAt: null });
     expect((await events())[0]?.detail).toBe("reports_waiting: phone not reachable (Unregistered)");
@@ -204,7 +214,7 @@ describe("what happens to a send", () => {
     const iphone = await enrol(sam, "Sam's iPhone");
     const pixel = await enrol(rae, "Rae's Pixel", ALL, "android");
     answers.set(iphone.pushToken, { outcome: "refused", detail: "InvalidProviderToken" });
-    alerts.reportFiled(1);
+    alerts.reportFiled({ all: 1, onPhones: 1 });
     await alerts.settled();
     expect(await alerts.refusals()).toEqual({ ios: { at: "2026-11-21T09:00:00.000Z", detail: "InvalidProviderToken" } });
     expect((await events()).map((entry) => entry.detail).sort()).toEqual(["reports_waiting: refused (InvalidProviderToken)", "reports_waiting: sent"]);
@@ -221,7 +231,7 @@ describe("what happens to a send", () => {
     const world = setup();
     const phone = await world.enrol(sam, "Sam's iPhone");
     world.answers.set(phone.pushToken, { outcome: "failed", detail: "unreachable" });
-    world.alerts.reportFiled(1);
+    world.alerts.reportFiled({ all: 1, onPhones: 1 });
     await world.alerts.settled();
     expect((await world.events())[0]?.detail).toBe("reports_waiting: failed (unreachable)");
     expect(world.sessions.alerts(await phone.session()).state).toBe("on");

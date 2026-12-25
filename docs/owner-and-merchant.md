@@ -274,7 +274,7 @@ Choose 1 or 2:
 
 The admin's sidebar is Home, API, Usage, Jobs and Customers, with Settings at its foot, on every instance
 and whether the app is on or off. A `merchant` instance adds Pricing and plans, Finance and, with the app
-on, Workspaces. Reports is in the list where characters are on and Studio is, on the web or on phones. API opens Overview, Keys, Models and
+on, Workspaces. Reports is in the list wherever something can be made: in Studio, over the API or by an agent. API opens Overview, Keys, Models and
 services, Playground and Examples as tabs. Someone with no role sees neither Customers nor Settings. The
 app's sidebar is Chat, Studio, Characters and Library, and then a link to the admin on an `owner` instance
 or API on a `merchant` one.
@@ -510,7 +510,7 @@ pages in H7, and the parts of H12, H26 and H27 that put Keys and Models and serv
 
 | Group | Every instance | Added on a `merchant` one |
 | --- | --- | --- |
-| Operate | Home, Jobs, Reports with characters on and Studio on, on the web or on phones | Customers, and Workspaces with the app on |
+| Operate | Home, Jobs, Reports | Customers, and Workspaces with the app on |
 | Build | API: keys, and how to use one. Playground | |
 | Money | Costs, Funding | Pricing and plans, Billing |
 | Network | Models, Compute | |

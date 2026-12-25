@@ -57,10 +57,10 @@ export type Observation =
   | { type: "queue"; oldest: number | null }
   /** Whether there is enough left to pay the network with, and what has been put in altogether, in dollars. */
   | { type: "funds"; state: SpendState; fundedUsd: number }
-  /** A new report was filed, and this many are waiting now. */
-  | { type: "report_filed"; waiting: number }
+  /** A new report was filed, and this many are waiting now. `onPhones` counts those the console on a phone can show. */
+  | { type: "report_filed"; waiting: number; onPhones: number }
   /** How many reports are waiting, on a check. */
-  | { type: "reports"; waiting: number }
+  | { type: "reports"; waiting: number; onPhones: number }
   | { type: "phone_added"; sessionId: string };
 
 /** Something to tell phones. It carries a kind and at most a count: the words are composed from those alone. */
@@ -71,6 +71,8 @@ export interface Alert {
   /** Funds are gone, and not only low. */
   out: boolean;
   count: number | null;
+  /** The same count for a phone, where the console there can show only some of it. Absent: the same. */
+  onPhones?: number;
   /** A session that isn't told: the phone that was just added. */
   except: string | null;
 }
@@ -134,7 +136,7 @@ export function decide(previous: AlertState, observation: Observation, now: numb
     case "report_filed": {
       if (state.reports.lastSentAt === null || now - state.reports.lastSentAt >= REPORTS_EVERY_MS) {
         state.reports = { lastSentAt: now, unannounced: false };
-        return { state, alerts: [alert("reports_waiting", { count: observation.waiting })] };
+        return { state, alerts: [alert("reports_waiting", { count: observation.waiting, onPhones: observation.onPhones })] };
       }
       state.reports.unannounced = true;
       return { state, alerts: [] };
@@ -147,7 +149,7 @@ export function decide(previous: AlertState, observation: Observation, now: numb
       // Reports filed inside the hour are said together once the hour is up.
       if (state.reports.unannounced && state.reports.lastSentAt !== null && now - state.reports.lastSentAt >= REPORTS_EVERY_MS) {
         state.reports = { lastSentAt: now, unannounced: false };
-        return { state, alerts: [alert("reports_waiting", { count: observation.waiting })] };
+        return { state, alerts: [alert("reports_waiting", { count: observation.waiting, onPhones: observation.onPhones })] };
       }
       return { state, alerts: [] };
     }

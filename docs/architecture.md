@@ -273,7 +273,7 @@ a phone that something needs its operator and where to look. Nothing can be done
   twice run it once. A round keeps nothing in memory. It tidies lapsed sign-ins and sessions; then, while
   the console is offered on phones and some phone has alerts on, or someone would be emailed, it reads the engine's health, and every
   five minutes recent jobs, through `buildReaderClient()`: the operator client with the reader token and no
-  admin token. Reports and enrolments are raised where they happen (`report_character`,
+  admin token. Reports and enrolments are raised where they happen (`fileReport`,
   `create_operator_device_session`) and sent after the request is answered (`after()`), so a function isn't
   stopped before the send is done. `/api/health`, `doctor` and the System page say when no round has run in
   five minutes.

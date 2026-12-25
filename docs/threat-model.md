@@ -53,6 +53,11 @@ extra defence.
   `needs`. A test reads the source for ones that don't.
 - A page someone may not see answers 404, as if it weren't there.
 - REST and MCP requests reach an operation only through `runOperation` (`apps/web/lib/public-api/dispatch.ts`).
+- What someone makes is private, and the console opens it only when it is reported: that one item, to a role that
+  decides reports, until the report is decided. Whoever reports in Studio is told so first; an app that reports with an
+  API key has to tell its own users. The console never gets the library's own address and never names a person who
+  reported. For an app it shows the key, whose it is, and the app's own id for its user. Every decision is in the audit
+  log. A key or an agent reports only from its own account, and follows only its own reports.
 - Someone removed from the team loses the console on their next request, not at their next sign-in.
 
 **How recent a sign-in must be**
