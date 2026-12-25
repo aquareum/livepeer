@@ -1367,6 +1367,7 @@ enum class OperatorAlertKind(val value: String) {
     EngineNotReady("engine_not_ready"),
     JobsFailing("jobs_failing"),
     JobsWaiting("jobs_waiting"),
+    FundsLow("funds_low"),
     ReportsWaiting("reports_waiting"),
 
     /** A value this build doesn't know, from a newer instance. */
@@ -1497,6 +1498,7 @@ enum class OperatorAttentionKind(val value: String) {
     CostsNotSynced("costs_not_synced"),
     JobsFailing("jobs_failing"),
     JobsWaiting("jobs_waiting"),
+    FundsLow("funds_low"),
     ReportsWaiting("reports_waiting"),
 
     /** A value this build doesn't know, from a newer instance. */

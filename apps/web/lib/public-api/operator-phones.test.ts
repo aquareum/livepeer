@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { NextRequest } from "next/server";
+import { mockProvider } from "@livepeer/api-client";
 import { sql } from "@livepeer/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,6 +17,8 @@ import { SESSION_COOKIE, startSession } from "../auth/session";
 import { GET as route } from "../../app/api/v1/[...path]/route";
 import { devices } from "../devices";
 import { operatorAudit, operatorDevices } from "../operator-devices";
+import { buildReaderClient } from "../operator/client";
+import { readStanding } from "../operator/funding";
 import { operators } from "../operators";
 import { confirmMessage, inputHash, unlockMessage } from "../operator-devices/proof";
 import { MAX_FAILED_PROOFS } from "../operator-devices/sessions";
@@ -34,8 +37,8 @@ const sam = { userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example
 
 const firebase = { projectId: "livepeer-test", appId: "1:1234567890:android:0a1b2c3d4e5f", apiKey: "AIzaSyTestTestTestTestTestTestTestTest", senderId: "1234567890" };
 
-function configure(surfaces: { mobile: boolean; mobileConsole: boolean; api?: boolean }) {
-  writeFileSync(configFile, JSON.stringify({ name: "Test", surfaces: { app: true, console: true, api: surfaces.api ?? true, mcp: true, mobile: surfaces.mobile, mobileConsole: surfaces.mobileConsole }, mobile: { ios: { bundleId: "org.livepeer.app.dev" }, android: { applicationId: "org.livepeer.app.dev", firebase } } }));
+function configure(surfaces: { mobile: boolean; mobileConsole: boolean; api?: boolean }, payments?: { lowBalanceUsd: number }) {
+  writeFileSync(configFile, JSON.stringify({ name: "Test", surfaces: { app: true, console: true, api: surfaces.api ?? true, mcp: true, mobile: surfaces.mobile, mobileConsole: surfaces.mobileConsole }, mobile: { ios: { bundleId: "org.livepeer.app.dev" }, android: { applicationId: "org.livepeer.app.dev", firebase } }, ...(payments ? { payments: { provider: "batteries", ...payments } } : {}) }));
   // The config is re-read when the file's time changes; make sure it does within one test.
   const next = new Date(statSync(configFile).mtimeMs + 2000 * (configure.count += 1));
   utimesSync(configFile, next, next);
@@ -335,6 +338,7 @@ describe("alerts on an operator's phone", () => {
         { kind: "engine_not_ready", label: "The engine stops being ready", on: false },
         { kind: "jobs_failing", label: "Jobs are failing", on: false },
         { kind: "jobs_waiting", label: "A job is left waiting", on: false },
+        { kind: "funds_low", label: "Funds are running low", on: false },
         { kind: "reports_waiting", label: "A report is waiting", on: false },
       ],
       until: null,
@@ -360,7 +364,7 @@ describe("alerts on an operator's phone", () => {
 
     const on = await turnOn(device, input.kinds);
     expect(on.status).toBe(200);
-    expect(on.body).toMatchObject({ offered: true, state: "on", kinds: [{ kind: "engine_not_ready", on: true }, { kind: "jobs_failing", on: false }, { kind: "jobs_waiting", on: false }, { kind: "reports_waiting", on: true }], until: expect.any(String) });
+    expect(on.body).toMatchObject({ offered: true, state: "on", kinds: [{ kind: "engine_not_ready", on: true }, { kind: "jobs_failing", on: false }, { kind: "jobs_waiting", on: false }, { kind: "funds_low", on: false }, { kind: "reports_waiting", on: true }], until: expect.any(String) });
     expect(await lastAudit()).toMatchObject({ event: "change", operation: "operator_set_alerts", detail: "alerts on: engine_not_ready, reports_waiting", device_id: device.id });
     expect((await call("operator_get_alerts", { token: device.token })).body).toEqual(on.body);
     expect((await operatorDevices().list()).find((entry) => entry.id === device.id)).toMatchObject({ alerts: "on", signed_out: false });
@@ -511,6 +515,30 @@ describe("alerts on an operator's phone", () => {
     vi.stubEnv("CRON_SECRET", "a-secret-only-the-scheduler-holds");
     expect((await roundStatus(Date.now() + 5 * 60_000)).status).toBe("overdue");
     vi.stubEnv("CRON_SECRET", "");
+  });
+
+  it("say on a round when funds are low and when money has been added", async () => {
+    const device = await enrol();
+    await turnOn(device, ["funds_low"]);
+    const said = async () => (await bodies()).filter((body) => body?.startsWith("Funds "));
+    const { budgets } = mockProvider();
+    const { standing } = await readStanding(await buildReaderClient());
+    try {
+      configure({ mobile: true, mobileConsole: true }, { lowBalanceUsd: Math.ceil(standing.left_usd) + 100 });
+      await later(10 * 60_000);
+      expect(await runAlertRound()).toBe(true);
+      expect(await said()).toEqual(["Funds are running low"]);
+      await later(10 * 60_000);
+      expect(await runAlertRound()).toBe(true);
+      expect(await said()).toHaveLength(1);
+
+      await budgets.fundGrant((await budgets.listGrants())[0]!.id, { amount: "500.00", currency: "USD" }, "test-top-up");
+      await later(10 * 60_000);
+      expect(await runAlertRound()).toBe(true);
+      expect(await said()).toEqual(["Funds are running low", "Funds have been topped up"]);
+    } finally {
+      configure({ mobile: true, mobileConsole: true });
+    }
   });
 
   it("send nothing while the console is off on phones, though the round still runs and tidies up", async () => {

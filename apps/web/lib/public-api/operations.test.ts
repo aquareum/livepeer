@@ -57,7 +57,7 @@ const forgetInvitation = vi.fn(async () => {});
 const holdCharacters = vi.fn(async () => {});
 const browsers = browserSessions(postgresBrowserSessionStore(testDatabase(), TEST_SECRET), TEST_SECRET);
 const agents = { list: vi.fn(async () => []), revoke: vi.fn(async () => false), hold: vi.fn(async () => {}), endAll: vi.fn(async () => 0) };
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -351,6 +351,17 @@ describe("public API operations", () => {
     expect((await status(1439)).attention).toContainEqual({ kind: "jobs_waiting", message: "The oldest job has waited 23 minutes", count: 23, opens: "jobs" });
     expect((await status(1439)).service).toMatchObject({ queued_jobs: 2, oldest_queued_s: 1439 });
     for (const oldest of [null, 599]) expect((await status(oldest)).attention.filter((entry) => entry.kind.startsWith("jobs_"))).toEqual([]);
+  });
+
+  it("says when funds are low or gone, and nothing before any are added or when they can't be read", async () => {
+    const kinds = async (funds: Awaited<ReturnType<Context["funds"]>>) =>
+      ((await OPERATIONS.find((operation) => operation.name === "operator_status")!.run({ ...base, ...owner, funds: async () => funds }, {})) as { attention: Array<{ kind: string }> }).attention.filter((entry) => entry.kind === "funds_low");
+    const standing = { left_usd: 40, funded_usd: 100, state: "at_risk" as const, risk: "pace" as const, days_left: 3 };
+    expect(await kinds(standing)).toEqual([{ kind: "funds_low", message: "Funds are running low", count: null, opens: "status" }]);
+    expect(await kinds({ ...standing, left_usd: 0, state: "blocked", risk: null, days_left: null })).toEqual([{ kind: "funds_low", message: "Funds have run out and jobs have stopped", count: null, opens: "status" }]);
+    expect(await kinds({ ...standing, state: "active", risk: null })).toEqual([]);
+    expect(await kinds({ left_usd: 0, funded_usd: 0, state: "blocked", risk: null, days_left: null })).toEqual([]);
+    expect(await kinds(null)).toEqual([]);
   });
 
   it("filters and pages the operator's jobs, and searches users, on the server", async () => {

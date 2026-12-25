@@ -1579,6 +1579,7 @@ enum OperatorAlertKind: String, Codable, Sendable, Hashable, CaseIterable {
     case engineNotReady = "engine_not_ready"
     case jobsFailing = "jobs_failing"
     case jobsWaiting = "jobs_waiting"
+    case fundsLow = "funds_low"
     case reportsWaiting = "reports_waiting"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
@@ -1745,6 +1746,7 @@ enum OperatorAttentionKind: String, Codable, Sendable, Hashable, CaseIterable {
     case costsNotSynced = "costs_not_synced"
     case jobsFailing = "jobs_failing"
     case jobsWaiting = "jobs_waiting"
+    case fundsLow = "funds_low"
     case reportsWaiting = "reports_waiting"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"

@@ -16,7 +16,7 @@ beforeEach(emptyDatabase);
 const DAY = 86_400_000;
 const sam = { userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator" as const };
 const rae = { userId: "usr_demo_rae", name: "Rae Lindqvist", email: "rae@example.test", role: "operator" as const };
-const ALL = ["engine_not_ready", "jobs_failing", "jobs_waiting", "reports_waiting"] as const;
+const ALL = ["engine_not_ready", "jobs_failing", "jobs_waiting", "funds_low", "reports_waiting"] as const;
 
 /** An instance with a sender that hands over what it is given, or answers as it is told to for a push token. */
 function setup() {
@@ -96,6 +96,21 @@ describe("who is told", () => {
     await sessions.setAlerts(await told.session(), { kinds: ["reports_waiting"], pushToken: told.pushToken, environment: "production" });
     await engineUp(alerts);
     expect(to(told.pushToken)).toEqual(["The engine isn't ready", "The engine is ready again", "The engine isn't ready"]);
+  });
+
+  it('"topped up" the phones told that funds were low or gone, whichever they heard, and nobody else', async () => {
+    const { alerts, enrol, to } = setup();
+    const funds = (state: "active" | "at_risk" | "blocked", fundedUsd = 100) => alerts.observe({ type: "funds", state, fundedUsd });
+    const first = await enrol(sam, "Sam's iPhone");
+    await funds("at_risk");
+    const second = await enrol(rae, "Rae's iPhone");
+    await funds("blocked");
+    const late = await enrol(rae, "Rae's Pixel", ["funds_low"], "android");
+    const other = await enrol(rae, "Rae's iPad", ["reports_waiting"]);
+    await funds("active", 300);
+    expect(to(first.pushToken)).toEqual(["Funds are running low", "Funds have run out and jobs have stopped", "Funds have been topped up"]);
+    expect(to(second.pushToken)).toEqual(["Funds have run out and jobs have stopped", "Funds have been topped up"]);
+    expect([to(late.pushToken), to(other.pushToken)]).toEqual([[], []]);
   });
 
   it("every other phone when a phone is added, whatever each chose, and not the phone itself", async () => {

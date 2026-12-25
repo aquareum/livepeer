@@ -10,7 +10,7 @@ vi.mock("./client", () => ({
 vi.mock("../instance", () => ({ instance: async () => ({}) }));
 
 import { GET } from "../../app/console/funding/left/route";
-import { forgetStanding, keptStanding } from "./funding";
+import { forgetStanding, keptStanding, readStanding } from "./funding";
 
 const grant = (spent: string) => [{ funded: { amount: "100", currency: "USD" }, spent: { amount: spent, currency: "USD" } }];
 
@@ -39,6 +39,14 @@ describe("what is left, for the sidebar", () => {
     await expect(keptStanding(0)).rejects.toThrow("down");
     engine.getOverview.mockRejectedValueOnce(new Error("down"));
     expect(await keptStanding(1)).toMatchObject({ left_usd: 60, days_left: null });
+  });
+
+  it("isn't sure there is enough while the pace can't be read, and is sure when nothing is left", async () => {
+    const client = { provider: { budgets: { listGrants: engine.listGrants } }, getOverview: engine.getOverview } as unknown as Parameters<typeof readStanding>[0];
+    engine.getOverview.mockRejectedValue(new Error("down"));
+    expect(await readStanding(client)).toMatchObject({ standing: { state: "active" }, sure: false });
+    engine.listGrants.mockResolvedValue(grant("100"));
+    expect(await readStanding(client)).toMatchObject({ standing: { state: "blocked" }, sure: true });
   });
 
   it("is told to the people who run the instance and nobody else", async () => {

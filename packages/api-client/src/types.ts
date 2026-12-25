@@ -760,7 +760,7 @@ export interface OperatorPhone extends OperatorDeviceSession {
 }
 
 /** Something an operator's phone can choose to be told about. The names are the ones Status uses. */
-export type OperatorAlertKind = "engine_not_ready" | "jobs_failing" | "jobs_waiting" | "reports_waiting";
+export type OperatorAlertKind = "engine_not_ready" | "jobs_failing" | "jobs_waiting" | "funds_low" | "reports_waiting";
 
 /** One choice on a phone's Alerts page, with the words for its switch. */
 export interface OperatorAlertChoice {
@@ -860,7 +860,7 @@ export interface OperatorAuditEntry {
 
 /** Something that needs the operator, as the Status screen lists it. */
 export interface OperatorAttention {
-  kind: "engine_not_ready" | "discovery_stale" | "costs_not_synced" | "jobs_failing" | "jobs_waiting" | "reports_waiting";
+  kind: "engine_not_ready" | "discovery_stale" | "costs_not_synced" | "jobs_failing" | "jobs_waiting" | "funds_low" | "reports_waiting";
   /** The line to show: "3 reports are waiting". */
   message: string;
   count: number | null;

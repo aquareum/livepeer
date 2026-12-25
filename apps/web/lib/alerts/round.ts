@@ -9,12 +9,13 @@ import { instance } from "../instance";
 import { media } from "../media";
 import { moderation } from "../moderation";
 import { buildReaderClient } from "../operator/client";
+import { readStanding } from "../operator/funding";
 import { mobileConsoleEnabled, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
 import { FAILURES_WINDOW, failedInLastHour } from "../public-api/operations";
 import { alerts } from "./index";
 
-/** How often recent jobs are read for failures. */
+/** How often recent jobs are read for failures, and what is left to pay the network with. */
 export const JOBS_EVERY_MS = 5 * 60_000;
 /** An engine that hasn't answered in this long counts as not ready. */
 const ANSWER_MS = 10_000;
@@ -67,11 +68,15 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
   if (health) await service.observe({ type: "queue", oldest: health.oldest_queued_s ?? null });
 
   if (round.jobsReadAt === null || now - round.jobsReadAt >= JOBS_EVERY_MS) {
-    const jobs = await answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null);
+    const [jobs, funds] = await Promise.all([
+      answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null),
+      answered(readStanding(client)).catch(() => null),
+    ]);
     if (jobs) {
       await service.jobsRead();
       await service.observe({ type: "jobs", failed: failedInLastHour(jobs, now) });
     }
+    if (funds?.sure) await service.observe({ type: "funds", state: funds.standing.state, fundedUsd: funds.standing.funded_usd });
   }
 
   // Where nobody can send a report there is no Reports page to open from an alert, so none is waiting.

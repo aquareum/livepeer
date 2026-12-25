@@ -14,6 +14,7 @@ const stateOf = (row: typeof alertState.$inferSelect): AlertState => ({
   engine: { down: row.engineDown, streak: row.engineStreak, told: row.engineTold },
   jobs: { failing: row.jobsFailing, lastSeenAt: row.jobsLastSeenAt?.getTime() ?? null },
   queue: { waiting: row.queueWaiting, lastSeenAt: row.queueLastSeenAt?.getTime() ?? null },
+  funds: { level: row.fundsLevel, fundedCents: row.fundsFundedCents, lastSeenAt: row.fundsLastSeenAt?.getTime() ?? null, told: row.fundsTold },
   reports: { lastSentAt: row.reportsLastSentAt?.getTime() ?? null, unannounced: row.reportsUnannounced },
 });
 
@@ -45,6 +46,10 @@ export function postgresAlertsStore(db: Database): AlertsStore {
             jobsLastSeenAt: when(next.state.jobs.lastSeenAt),
             queueWaiting: next.state.queue.waiting,
             queueLastSeenAt: when(next.state.queue.lastSeenAt),
+            fundsLevel: next.state.funds.level,
+            fundsFundedCents: next.state.funds.fundedCents,
+            fundsLastSeenAt: when(next.state.funds.lastSeenAt),
+            fundsTold: next.state.funds.told,
             reportsLastSentAt: when(next.state.reports.lastSentAt),
             reportsUnannounced: next.state.reports.unannounced,
           })
@@ -55,6 +60,10 @@ export function postgresAlertsStore(db: Database): AlertsStore {
     async setEngineTold(sessionIds) {
       await ensure();
       await db.update(alertState).set({ engineTold: sessionIds }).where(eq(alertState.id, ONLY));
+    },
+    async setFundsTold(sessionIds) {
+      await ensure();
+      await db.update(alertState).set({ fundsTold: sessionIds }).where(eq(alertState.id, ONLY));
     },
     async claimRound(now, every) {
       await ensure();

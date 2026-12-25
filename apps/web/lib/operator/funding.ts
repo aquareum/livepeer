@@ -1,6 +1,6 @@
 import "server-only";
 
-import { spendStanding, type SpendStanding } from "@livepeer/api-client";
+import { spendStanding, type OperatorClient, type SpendStanding } from "@livepeer/api-client";
 
 import { instance } from "../instance";
 import { buildReaderClient } from "./client";
@@ -10,16 +10,20 @@ const KEPT_MS = 60_000;
 
 let kept: { at: number; standing: Promise<SpendStanding> } | null = null;
 
-async function read(): Promise<SpendStanding> {
-  const client = await buildReaderClient();
+/**
+ * What is left, read now. `sure` is false when the pace of spending couldn't be read and nothing else says funds
+ * are low: they may be, so nobody should be told they are enough.
+ */
+export async function readStanding(client: Pick<OperatorClient, "provider" | "getOverview">): Promise<{ standing: SpendStanding; sure: boolean }> {
   const [grants, spent, config] = await Promise.all([client.provider.budgets.listGrants(), client.getOverview().catch(() => null), instance()]);
-  return spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd });
+  const standing = spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd });
+  return { standing, sure: spent !== null || standing.state !== "active" };
 }
 
 /** What is left to pay the network with, up to a minute old. Callers must have checked the operator role first. */
 export function keptStanding(now = Date.now()): Promise<SpendStanding> {
   if (kept && now - kept.at < KEPT_MS) return kept.standing;
-  const standing = read();
+  const standing = buildReaderClient().then(readStanding).then((answer) => answer.standing);
   const entry = { at: now, standing };
   kept = entry;
   // A failure isn't kept, so the next page asks again.

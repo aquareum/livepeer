@@ -27,6 +27,8 @@ export interface AlertsStore {
   advance<R>(change: (state: AlertState) => { state: AlertState; result: R }): Promise<R>;
   /** Notes which phones were told the engine isn't ready, so "ready again" goes to them and nobody else. */
   setEngineTold(sessionIds: string[]): Promise<void>;
+  /** Notes which phones were told funds are low or gone, so "topped up" goes to them and nobody else. */
+  setFundsTold(sessionIds: string[]): Promise<void>;
   /**
    * Starts a round of checks at `now`, unless one was started less than `every` milliseconds before. The one
    * caller that gets an answer runs the round, and is told when recent jobs were last read; every other
@@ -113,9 +115,10 @@ export function alertsService({ store, sessions, audit, sender, enabled, name, k
     const targets = await sessions().alertTargets(alert.kind === "phone_added" ? null : alert.kind, { ...(alert.except ? { except: alert.except } : {}), ...(alert.over ? { only: told } : {}) });
     const title = await name();
     const reached = await sendAll(targets, () => alertNotification(title, alert), alert.over ? `${alert.kind}, over` : alert.kind);
-    if (alert.kind !== "engine_not_ready") return;
-    // "Ready again" goes only to the phones that were told it wasn't.
-    await store.setEngineTold(alert.over ? [] : reached);
+    // "Ready again" and "topped up" go only to the phones that were told of what they end.
+    if (alert.kind === "engine_not_ready") await store.setEngineTold(alert.over ? [] : reached);
+    // Low and then gone are two alerts with one end, so whoever was told of either is kept.
+    if (alert.kind === "funds_low") await store.setFundsTold(alert.over ? [] : [...new Set([...told, ...reached])]);
   };
 
   const observe = async (observation: Observation): Promise<void> => {
@@ -123,7 +126,7 @@ export function alertsService({ store, sessions, audit, sender, enabled, name, k
     if (!(await enabled())) return;
     const step = await store.advance((state) => {
       const next = decide(state, observation, now());
-      return { state: next.state, result: { alerts: next.alerts, told: state.engine.told } };
+      return { state: next.state, result: { alerts: next.alerts, told: observation.type === "funds" ? state.funds.told : state.engine.told } };
     });
     for (const alert of step.alerts) await deliver(alert, step.told);
   };

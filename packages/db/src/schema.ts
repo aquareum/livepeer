@@ -416,6 +416,12 @@ export const alertState = pgTable("alert_state", {
   /** Whether phones have been told the oldest waiting job has waited too long, and when that was last so. */
   queueWaiting: boolean("queue_waiting").notNull().default(false),
   queueLastSeenAt: time("queue_last_seen_at"),
+  /** What phones were last told of the instance's funds, with what had been put in altogether when they were last seen low or gone. */
+  fundsLevel: text("funds_level", { enum: ["enough", "low", "out"] }).notNull().default("enough"),
+  fundsFundedCents: bigint("funds_funded_cents", { mode: "number" }).notNull().default(0),
+  fundsLastSeenAt: time("funds_last_seen_at"),
+  /** The sessions that were told, so "topped up" goes to them and nobody else. */
+  fundsTold: text("funds_told").array().notNull().default(sql`'{}'::text[]`),
   reportsLastSentAt: time("reports_last_sent_at"),
   reportsUnannounced: boolean("reports_unannounced").notNull().default(false),
   /** When a round of checks was last started. Whoever moves this forward runs the round; nobody else does. */

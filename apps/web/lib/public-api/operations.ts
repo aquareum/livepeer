@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 import { takesReports } from "@livepeer/config/mode";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
@@ -118,6 +118,8 @@ export interface Context {
   nameActors: (actors: ReadonlyArray<EngineActor>, query: string) => Promise<EngineActor[]>;
   /** What a new person's account starts with, and whether this instance gives keys out at all. */
   newAccounts: () => Promise<{ start: NewAccounts | null; live: boolean }>;
+  /** What the instance has left to pay the network with. Null when it can't be read. */
+  funds: () => Promise<SpendStanding | null>;
   /** Forgets the engine key the instance keeps for a person, revoking it on the engine where it can. */
   forgetBuilderKey: (userId: string) => Promise<void>;
   /** Stops a suspended person's API keys (`held`), or lets them work again. */
@@ -257,6 +259,7 @@ export const ALERT_CHOICES: ReadonlyArray<{ kind: OperatorAlertKind; label: stri
   { kind: "engine_not_ready", label: "The engine stops being ready" },
   { kind: "jobs_failing", label: "Jobs are failing" },
   { kind: "jobs_waiting", label: "A job is left waiting" },
+  { kind: "funds_low", label: "Funds are running low" },
   { kind: "reports_waiting", label: "A report is waiting" },
 ];
 
@@ -968,7 +971,7 @@ export const OPERATIONS: Operation[] = [
       if (!context.operatorRole) throw new ApiError(403, "This operation needs the operator role.");
       const person = context.account?.user ?? null;
       const role = context.describeRole(context.operatorRole);
-      return status(client, context.operatorRole, context.instance, context.moderation, person && { name: person.name, email: person.email, role_name: role.name, role_can: role.can });
+      return status(client, context.operatorRole, context.instance, context.moderation, context.funds, person && { name: person.name, email: person.email, role_name: role.name, role_can: role.can });
     },
   },
   { name: "operator_overview", description: "Operator: active users, jobs today, revenue, wholesale cost and margin.", method: "GET", path: "/operator/overview", output: "OverviewStats", input: object({}), operator: true, mobile: "read", run: async (context) => (await operator(context).getOverview()).data },
@@ -1373,6 +1376,8 @@ export const ATTENTION = {
   engineNotReady: "The engine isn't ready",
   jobsFailing: (failed: number) => `${plural(failed, "job", "jobs")} failed in the last hour`,
   jobsWaiting: (minutes: number) => `The oldest job has waited ${plural(minutes, "minute", "minutes")}`,
+  fundsLow: "Funds are running low",
+  fundsOut: "Funds have run out and jobs have stopped",
   reportsWaiting: (waiting: number) => (waiting === 1 ? "1 report is waiting" : `${waiting} reports are waiting`),
 } as const;
 
@@ -1383,8 +1388,8 @@ export const failedInLastHour = (jobs: EngineJob[], now: number): number => jobs
 export const FAILURES_WINDOW = JOBS_WINDOW;
 
 /** What the Status screen shows. What counts as wrong is decided here, so the web and phones agree. */
-async function status(client: OperatorClient, role: OperatorRole, instance: InstanceDescription, moderation: Moderation, operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
-  const [health, overview, jobs] = await Promise.all([client.getEngineHealth(), client.getOverview(1), client.listJobs(JOBS_WINDOW)]);
+async function status(client: OperatorClient, role: OperatorRole, instance: InstanceDescription, moderation: Moderation, readFunds: Context["funds"], operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
+  const [health, overview, jobs, funds] = await Promise.all([client.getEngineHealth(), client.getOverview(1), client.listJobs(JOBS_WINDOW), readFunds()]);
   const service = health.data;
   const failedLastHour = failedInLastHour(jobs.data, now);
   // Where nobody can send a report there is no Reports page, so an old one still open leads nowhere.
@@ -1402,6 +1407,8 @@ async function status(client: OperatorClient, role: OperatorRole, instance: Inst
     const minutes = Math.floor(service.oldest_queued_s / 60);
     attention.push({ kind: "jobs_waiting", message: ATTENTION.jobsWaiting(minutes), count: minutes, opens: "jobs" });
   }
+  // Before anything is put in nothing has run out: adding the first funds is asked for on the web.
+  if (funds && funds.funded_usd > 0 && funds.state !== "active") attention.push({ kind: "funds_low", message: funds.state === "blocked" ? ATTENTION.fundsOut : ATTENTION.fundsLow, count: null, opens: "status" });
   if (waiting > 0) attention.push({ kind: "reports_waiting", message: ATTENTION.reportsWaiting(waiting), count: waiting, opens: "reports" });
   return {
     checked_at: new Date(now).toISOString(),
