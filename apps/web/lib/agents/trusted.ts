@@ -1,0 +1,86 @@
+import "server-only";
+
+import { randomBytes } from "node:crypto";
+
+import type { TrustedApp } from "@livepeer/api-client";
+import { desc, eq, schema, type Database } from "@livepeer/db";
+
+import { storeOver } from "../data/database";
+import { operatorAudit } from "../operator-devices";
+import type { TrustedAppAccess } from "../public-api/operations";
+import { audienceOf } from "./audience";
+import { onThisComputer } from "./clients";
+
+const { trustedApps: apps } = schema;
+
+const MAX_NAME = 60;
+const MAX_ADDRESS = 500;
+
+/** An app that can't be trusted as it was described, in words for whoever described it. */
+export class TrustedAppRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TrustedAppRefused";
+  }
+}
+
+const shown = (row: typeof apps.$inferSelect): TrustedApp => ({ id: row.id, name: row.name, redirect_uri: row.redirectUri, created_at: row.createdAt.toISOString() });
+
+/**
+ * The address as the app will send it, or a refusal. An address on someone's own computer can be answered by any
+ * program there, so it is only taken by an instance that runs on one itself, for building an app against.
+ */
+function addressOf(typed: string, origin: string): string {
+  const address = typed.trim();
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (!url || address.length > MAX_ADDRESS || url.hash || url.username || url.password) throw new TrustedAppRefused("Enter the full address, such as https://app.example.com/callback.");
+  if (url.protocol === "https:" && !onThisComputer(url)) return address;
+  if (url.protocol === "http:" && onThisComputer(url) && onThisComputer(new URL(origin))) return address;
+  throw new TrustedAppRefused("The address has to start with https:// and be on the internet.");
+}
+
+export interface TrustedApps extends Omit<TrustedAppAccess, "add"> {
+  /** `origin` is this instance's own address. */
+  add(...given: [...Parameters<TrustedAppAccess["add"]>, origin: string]): Promise<TrustedApp>;
+  /** The app whose people are sent back to an address, when an owner trusts it. */
+  at(redirectUri: string): Promise<TrustedApp | null>;
+}
+
+function trustedAppsOver(db: Database): TrustedApps {
+  return {
+    async at(redirectUri) {
+      const [row] = await db.select().from(apps).where(eq(apps.redirectUri, redirectUri)).limit(1);
+      return row ? shown(row) : null;
+    },
+    async list() {
+      return (await db.select().from(apps).orderBy(desc(apps.createdAt), desc(apps.id))).map(shown);
+    },
+    async add(actor, input, origin) {
+      const name = input.name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").trim();
+      if (!name || name.length > MAX_NAME) throw new TrustedAppRefused(`Give the app a name of up to ${MAX_NAME} characters.`);
+      const redirectUri = addressOf(input.redirectUri, origin);
+      const [row] = await db.insert(apps).values({ id: `app_${randomBytes(9).toString("base64url")}`, name, redirectUri, createdAt: new Date() }).onConflictDoNothing().returning();
+      if (!row) throw new TrustedAppRefused("An app with that address is already in the list.");
+      await operatorAudit().write("change", { ...actor, deviceId: null, deviceName: null }, { operation: "operator_trust_app", target: row.id, detail: new URL(redirectUri).host.slice(0, 120) });
+      return shown(row);
+    },
+    /** Everyone's connection to it goes with it (`agent_connections.trusted_app_id`). */
+    async remove(actor, id) {
+      const rows = await db.delete(apps).where(eq(apps.id, id)).returning({ id: apps.id });
+      if (rows.length === 0) return false;
+      await operatorAudit().write("change", { ...actor, deviceId: null, deviceName: null }, { operation: "operator_stop_trusting_app", target: id, detail: "removed" });
+      return true;
+    },
+  };
+}
+
+/** The app someone is on their way to when they are asked to sign in, so the page can say its name. Null for the instance itself. */
+export async function appBeyond(next: string, origin: string): Promise<TrustedApp | null> {
+  const { pathname, searchParams } = new URL(next, "http://instance.invalid");
+  const redirectUri = pathname === "/connect/approve" ? searchParams.get("redirect_uri") : null;
+  const resource = searchParams.get("resource");
+  return redirectUri && resource && audienceOf(resource, origin) === "api" ? trustedApps().at(redirectUri) : null;
+}
+
+/** The apps an owner trusts to sign people in (`docs/agents.md`, "Apps an owner trusts"). */
+export const trustedApps = storeOver(trustedAppsOver);

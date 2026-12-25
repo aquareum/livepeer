@@ -61,7 +61,8 @@ const forgetInvitation = vi.fn(async () => {});
 const holdCharacters = vi.fn(async () => {});
 const browsers = browserSessions(postgresBrowserSessionStore(testDatabase(), TEST_SECRET), TEST_SECRET);
 const agents = { list: vi.fn(async () => []), revoke: vi.fn(async () => false), setLimit: vi.fn(async () => null), hold: vi.fn(async () => {}), endAll: vi.fn(async () => 0) };
-const base: Context = { via: "api_key", agent: null, client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const trustedApps = { list: vi.fn(async () => []), add: vi.fn(), remove: vi.fn(async () => false) };
+const base: Context = { via: "api_key", agent: null, trustedApps, client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -229,6 +230,13 @@ describe("public API operations", () => {
   it("holds each operator to their role on the team, whatever the operation itself would do", async () => {
     const run = (role: OperatorRole, name: string, input: Record<string, unknown> = {}) => runOperation(OPERATIONS.find((operation) => operation.name === name)!, { ...base, ...seat(role) }, input, null);
     const refused = { status: 403, code: "role" };
+
+    // Only an owner chooses which apps are trusted.
+    for (const role of ["viewer", "member"] as const) {
+      await expect(run(role, "operator_list_trusted_apps")).resolves.toEqual([]);
+      await expect(run(role, "operator_trust_app", { name: "Studio", redirect_uri: "https://studio.example.com/callback" })).rejects.toMatchObject(refused);
+      await expect(run(role, "operator_stop_trusting_app", { id: "app_1" })).rejects.toMatchObject(refused);
+    }
 
     // Everyone reads.
     for (const role of OPERATOR_ROLES) await expect(run(role, "operator_overview")).resolves.toHaveProperty("jobs_today");

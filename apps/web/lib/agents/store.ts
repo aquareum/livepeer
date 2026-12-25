@@ -22,6 +22,10 @@ export interface AgentRecord {
   /** The most it may spend in a calendar month, in credits. Null: no limit. */
   limitCredits: number | null;
   audience: Audience;
+  /** The app an owner trusts that this was approved as, or null. */
+  trustedAppId: string | null;
+  /** Who signed in, kept only for a trusted app, which may read it. */
+  person: { name: string; email: string | null } | null;
 }
 
 /** Room for one thing an agent wants to make. `added` is false when a request under the same reference was already counted. */

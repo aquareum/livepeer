@@ -198,6 +198,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console · API | Give a shared key's app an address to be told at, or change it | `setKeyNotices` (`setKeyNoticesAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | Send that address a test, or stop notices | `testKeyNotices`, `removeKeyNotices` (`testKeyNoticesAction`, `removeKeyNoticesAction`; need `manage_keys`) | Not on mobile |
 | Console · API | Revoke a shared key, confirmed in a sheet | `revokeSharedApiKey` (`revokeSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | See the owner's own apps ("Your apps") | `operator_list_trusted_apps` (`trustedApps().list`) | Not on mobile |
+| Console · API | Add an app, whose people then go straight in | `operator_trust_app` (`trustAppAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | Remove one, confirmed in a sheet | `operator_stop_trusting_app` (`stopTrustingAppAction`; needs `manage_keys`) | Not on mobile |
 | Operator · System | Health, jobs waiting, generations waiting to be collected and lost, storage used, versions, doctor, data sources | `getEngineHealth`, `getGenerationTally`, doctor checks | iOS and Android stage 2: More ▸ System reads `operator_health` (ready, discovery, cost sync, version, jobs waiting). The doctor's checks and the data sources stay on the web: the checks name settings, and nothing a phone is sent may name one |
 | Shell (mobile) | Learn the instance's name, marks, theme, surfaces, sign-in methods and content settings | `get_instance` (the instance config; no engine call) | Built (iOS sample) |
 | Chat (mobile) | Name the capability behind each of the agent's steps | `list_capability_labels` (`listOfferings`, runner models, `capability-menu.ts`) | Built (iOS sample) |

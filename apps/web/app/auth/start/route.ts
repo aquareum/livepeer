@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { THEME_COOKIE } from "@livepeer/ui";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { appBeyond } from "@/lib/agents/trusted";
 import { returnPath } from "@/lib/auth/return-path";
 import { seal } from "@/lib/auth/seal";
 import { FLOW_COOKIE, SESSION_COOKIE, authProvider, readSessionValue, sessionSecret, signInAtProvider } from "@/lib/auth/session";
@@ -67,9 +68,10 @@ export async function GET(request: NextRequest) {
   // The theme on the person's screen: the app's cookie, or what a native app says.
   const asked = params.get("theme") ?? request.cookies.get(THEME_COOKIE)?.value;
   const theme = asked === "light" || asked === "dark" ? asked : undefined;
-  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(theme ? { theme } : {}) });
-  const response = NextResponse.redirect(new URL(target, origin));
   const next = returnPath(params.get("next"));
+  const app = await appBeyond(next, origin);
+  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(theme ? { theme } : {}), ...(app ? { app: app.name } : {}) });
+  const response = NextResponse.redirect(new URL(target, origin));
   const invitation = invitationIn(next);
   const personInvitation = personInvitationIn(next);
   const flow: { state: string; codeVerifier: string; next: string; invitation?: string; personInvitation?: string; native?: NativeFlow } = {

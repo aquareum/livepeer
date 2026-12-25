@@ -1,20 +1,21 @@
 import { randomBytes } from "node:crypto";
 
-/** What this app calls itself when it asks to be let in. The instance shows it to the person. */
 export const APP_NAME = "Postcard";
 
-const address = (name: string, fallback: string): string => new URL(process.env[name] || fallback).origin;
+/** The Livepeer instance that makes the pictures. Only this app's server ever talks to it. */
+export const instanceUrl = (): string => new URL(process.env.LIVEPEER_URL || "http://localhost:3100").origin;
 
-/** The Livepeer instance this app runs on. The only thing it knows about that instance is this address. */
-export const instanceUrl = (): string => address("LIVEPEER_URL", "http://localhost:3100");
+/** The key this app pays with. It is the developer's, so it never leaves the server. */
+export function apiKey(): string {
+  const key = process.env.LIVEPEER_API_KEY;
+  if (!key) throw new Error("Set LIVEPEER_API_KEY to a key from the instance.");
+  return key;
+}
 
-/** Where people open this app, which is where the instance sends them back to. */
-export const appUrl = (): string => address("APP_URL", "http://localhost:3200");
-
-/** On the process, because Next.js loads this file separately for the page, the proxy and each route. */
+/** On the process, because Next.js loads this file separately for the page and each route. */
 const run = globalThis as { postcardSecret?: string };
 
-/** Seals the cookies. In development one is made up for each run, so restarting signs everyone out. */
+/** Seals the cookie. In development one is made up for each run, so restarting empties everyone's album. */
 export function appSecret(): string {
   const secret = process.env.APP_SECRET;
   if (secret && secret.length >= 32) return secret;

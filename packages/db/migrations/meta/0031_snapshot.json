@@ -1,5 +1,5 @@
 {
-  "id": "f4975980-c859-4861-8724-2b565cf31b67",
+  "id": "9bfea7b4-c53c-4c47-9c22-44b93d4a4b5c",
   "prevId": "8c496bbc-d9b6-40bd-9027-9f9170f47da7",
   "version": "7",
   "dialect": "postgresql",
@@ -104,6 +104,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'mcp'"
+        },
+        "trusted_app_id": {
+          "name": "trusted_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "identity_sealed": {
+          "name": "identity_sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -181,9 +193,38 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "agent_connections_trusted_app_id": {
+          "name": "agent_connections_trusted_app_id",
+          "columns": [
+            {
+              "expression": "trusted_app_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "agent_connections_trusted_app_id_trusted_apps_id_fk": {
+          "name": "agent_connections_trusted_app_id_trusted_apps_id_fk",
+          "tableFrom": "agent_connections",
+          "tableTo": "trusted_apps",
+          "columnsFrom": [
+            "trusted_app_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -394,61 +435,6 @@
         },
         "webhook_tested_at": {
           "name": "webhook_tested_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.api_key_notices": {
-      "name": "api_key_notices",
-      "schema": "",
-      "columns": {
-        "key_id": {
-          "name": "key_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "host": {
-          "name": "host",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "address_sealed": {
-          "name": "address_sealed",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_at": {
-          "name": "last_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tested_at": {
-          "name": "tested_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -1620,19 +1606,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "notice_at": {
-          "name": "notice_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notice_failures": {
-          "name": "notice_failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
         }
       },
       "indexes": {
@@ -1746,27 +1719,6 @@
             },
             {
               "expression": "given_back_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "generations_notice": {
-          "name": "generations_notice",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "notice_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3262,6 +3214,51 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.trusted_apps": {
+      "name": "trusted_apps",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "redirect_uri": {
+          "name": "redirect_uri",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "trusted_apps_redirect_uri_unique": {
+          "name": "trusted_apps_redirect_uri_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "redirect_uri"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

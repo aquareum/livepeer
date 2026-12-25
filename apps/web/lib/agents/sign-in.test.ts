@@ -19,10 +19,12 @@ import { POST as token } from "../../app/api/oauth/token/route";
 import { GET as serverMetadata } from "../../app/.well-known/oauth-authorization-server/[[...path]]/route";
 import { GET as resourceMetadata } from "../../app/.well-known/oauth-protected-resource/[[...path]]/route";
 import { startSession } from "../auth/session";
-import { emptyDatabase, useTestDatabase } from "../data/testing";
+import { emptyDatabase, everythingKept, useTestDatabase } from "../data/testing";
 import { authenticate } from "../public-api/auth";
 import { agentConnections } from "./index";
 import { readRequest, requestIn, ticketFor } from "./request";
+import { straightIn } from "./straight-in";
+import { TrustedAppRefused, appBeyond, trustedApps } from "./trusted";
 
 /** An agent connecting by having its person sign in, through the routes themselves. */
 const ORIGIN = "http://localhost:3100";
@@ -219,63 +221,133 @@ describe("connecting an agent by signing in", () => {
     expect(await authenticate(request, { audience: "mcp" })).toMatchObject({ via: "agent", account: null, operator: null });
   });
 
-  describe("an app of someone else's, signing a person in to the API", () => {
+  describe("an app an owner trusts", () => {
     const API = `${ORIGIN}/api/v1`;
+    const owner = { userId: "usr_owner", name: "Olu" };
+    const trust = () => trustedApps().add(owner, { name: "Studio", redirectUri: CALLBACK }, ORIGIN);
     const headers = (accessToken: string) => ({ host: "localhost:3100", authorization: `Bearer ${accessToken}` });
-    const read = (at: string, accessToken: string) => apiGet(new NextRequest(`${API}/${at}`, { headers: headers(accessToken) }), { params: Promise.resolve({ path: at.split("/") }) });
-    const make = (accessToken: string, ref: string) => apiPost(new NextRequest(`${API}/generations`, { method: "POST", headers: headers(accessToken), body: JSON.stringify({ kind: "image", app: "text-to-image", prompt: "A pier", operation_ref: ref }) }), { params: Promise.resolve({ path: ["generations"] }) });
+    const read = async (at: string, accessToken: string) => {
+      const response = await apiGet(new NextRequest(`${API}/${at}`, { headers: headers(accessToken) }), { params: Promise.resolve({ path: at.split("/") }) });
+      return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    };
+    const send = async (at: string, accessToken: string, body: object) => {
+      const response = await apiPost(new NextRequest(`${API}/${at}`, { method: "POST", headers: headers(accessToken), body: JSON.stringify(body) }), { params: Promise.resolve({ path: [at] }) });
+      return { status: response.status, body: (await response.json()) as { error?: { code: string } } };
+    };
+    const picture = (ref: string) => ({ kind: "image", app: "text-to-image", prompt: "A pier", operation_ref: ref });
+
+    /** Signs in as the page does. Null when the app isn't one the owner trusts, which the page refuses. */
+    async function signedIn(person = { userId: "usr_ines", name: "Inés", email: "ines@example.test" }) {
+      const { body } = await registered([CALLBACK], "Anything it likes");
+      const { verifier, challenge } = pkce();
+      const params = readRequest(asking(body.client_id, challenge, { resource: API }), ORIGIN, SECRET, { api: true });
+      if (!("request" in params)) throw new Error("The request wasn't read.");
+      const code = await straightIn(params.request, person);
+      if (code === null) return null;
+      const given = (await (await token(form("/api/oauth/token", { grant_type: "authorization_code", code, code_verifier: verifier, client_id: body.client_id, redirect_uri: CALLBACK }))).json()) as { access_token: string; refresh_token: string };
+      return { access: given.access_token, refresh: given.refresh_token, clientId: body.client_id };
+    }
 
     it("is told by a refusal where to start", async () => {
-      const refused = await read("balance", "aqg_nothing");
+      const refused = await apiGet(new NextRequest(`${API}/balance`, { headers: headers("aqg_nothing") }), { params: Promise.resolve({ path: ["balance"] }) });
       expect(refused.status).toBe(401);
       const at = /resource_metadata="([^"]+)"/.exec(refused.headers.get("www-authenticate")!)![1]!;
       const answer = await resourceMetadata(new NextRequest(at, { headers: { host: "localhost:3100" } }), { params: Promise.resolve({ path: ["api", "v1"] }) });
       expect(await answer.json()).toMatchObject({ resource: API, authorization_servers: [ORIGIN] });
     });
 
-    it("makes things as that person, and can touch neither the account nor the console", async () => {
-      // Someone with nothing being made, since the sample engine keeps what the tests above started.
-      jar.session = (await startSession({ userId: "usr_noor", name: "Noor", email: "noor@example.test", role: "user" }, { builderKey: null })).token;
-      const { tokens } = await connected("", { resource: API }, "usr_noor");
-      expect((await make(tokens.access_token, "app-1")).status).toBe(200);
-      expect(((await (await read("generations", tokens.access_token)).json()) as unknown[]).length).toBe(1);
-      for (const at of ["me", "accounts", "agents", "devices", "operator/users"]) expect((await read(at, tokens.access_token)).status, at).toBe(403);
+    it("is the only kind that can sign a person in, and only where the API is on", async () => {
+      expect(await signedIn()).toBeNull();
+      expect(await agentConnections().list("usr_ines")).toEqual([]);
+      const { body } = await registered();
+      const off = readRequest(asking(body.client_id, pkce().challenge, { resource: API }), ORIGIN, SECRET, { api: false });
+      expect("answer" in off && new URL(off.answer).searchParams.get("error")).toBe("invalid_target");
     });
 
-    it("is held to the limit its person set", async () => {
-      const { tokens } = await connected("1", { resource: API });
-      const refused = await make(tokens.access_token, "app-2");
-      expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([402, "agent_limit_reached"]);
+    it("is what the sign-in page says someone is signing in to", async () => {
+      const next = (more: Record<string, string> = {}) => `/connect/approve?${asking("any", "any", { resource: API, ...more })}`;
+      expect(await appBeyond(next(), ORIGIN)).toBeNull();
+      await trust();
+      expect(await appBeyond(next(), ORIGIN)).toMatchObject({ name: "Studio" });
+      // An agent that happens to answer at the same address is still an agent.
+      for (const other of [next({ resource: `${ORIGIN}/api/mcp` }), next({ redirect_uri: "https://elsewhere.example/callback" }), next({ resource: "https://elsewhere.example/api/v1" }), next({ resource: "nonsense" }), "/studio", "/"]) expect(await appBeyond(other, ORIGIN), other).toBeNull();
+    });
+
+    it("makes things as its person", async () => {
+      await trust();
+      // Someone with nothing being made, since the sample engine keeps what the tests above started.
+      const { access } = (await signedIn({ userId: "usr_noor", name: "Noor", email: "noor@example.test" }))!;
+      expect((await send("generations", access, picture("app-1"))).status).toBe(200);
+      expect((await read("generations", access)).body).toHaveLength(1);
     });
 
     it("opens the API and not the MCP server, and an agent's token the other way round", async () => {
-      const app = await connected("", { resource: API });
-      expect((await call(app.tokens.access_token)).status).toBe(401);
-      const agent = await connected();
-      expect((await read("balance", agent.tokens.access_token)).status).toBe(401);
-      expect((await call(agent.tokens.access_token)).status).toBe(200);
-    });
-
-    it("can't turn one approval into the other when it renews, and keeps the one it has", async () => {
+      await trust();
+      const { access } = (await signedIn())!;
+      expect((await call(access)).status).toBe(401);
       const { tokens, clientId } = await connected();
+      expect((await read("balance", tokens.access_token)).status).toBe(401);
+      expect((await call(tokens.access_token)).status).toBe(200);
       const renew = (resource: string) => token(form("/api/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: clientId, resource }));
       const refused = await renew(API);
       expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([400, "invalid_target"]);
       expect((await renew(`${ORIGIN}/api/mcp`)).status).toBe(200);
     });
 
-    it("has nothing to ask for where the API is off", async () => {
-      const { body } = await registered();
-      const params = asking(body.client_id, pkce().challenge, { resource: API });
-      const off = readRequest(params, ORIGIN, SECRET, { api: false });
-      expect("answer" in off && new URL(off.answer).searchParams.get("error")).toBe("invalid_target");
-    });
-
     it("stops when its person disconnects it", async () => {
-      const { tokens } = await connected("", { resource: API });
+      await trust();
+      const { access } = (await signedIn())!;
       const [app] = await agentConnections().list("usr_ines");
       await agentConnections().revoke("usr_ines", app!.id);
-      expect((await read("balance", tokens.access_token)).status).toBe(401);
+      expect((await read("balance", access)).status).toBe(401);
+    });
+
+    it("has no limit and is told who signed in, under the owner's name for it, and nothing more", async () => {
+      await trust();
+      const { access } = (await signedIn())!;
+      expect(await read("me", access)).toMatchObject({ status: 200, body: { id: "usr_ines", name: "Inés", email: "ines@example.test", role: "user" } });
+      expect(await agentConnections().list("usr_ines")).toMatchObject([{ name: "Studio", limit_credits: null }]);
+      // Kept for the app to read, and not for someone with a copy of the database.
+      expect(await everythingKept()).not.toContain("ines@example.test");
+      for (const at of ["accounts", "agents", "devices", "operator/users", "operator/trusted-apps"]) expect((await read(at, access)).status, at).toBe(403);
+    });
+
+    it("can use chat, unless its person gives it a limit, which it is then held to", async () => {
+      await trust();
+      const { access } = (await signedIn())!;
+      expect((await send("conversations", access, { text: "Hello" })).status).toBe(200);
+      const [app] = await agentConnections().list("usr_ines");
+      await agentConnections().setLimit("usr_ines", app!.id, 1);
+      expect((await send("conversations", access, { text: "Hello" })).body.error?.code).toBe("agent_limit_unpriced");
+      const refused = await send("generations", access, picture("app-2"));
+      expect([refused.status, refused.body.error?.code]).toEqual([402, "agent_limit_reached"]);
+    });
+
+    it("is signed out everywhere when it is no longer trusted, and can't sign anyone in after", async () => {
+      const app = await trust();
+      const { access, refresh, clientId } = (await signedIn())!;
+      expect(await trustedApps().remove(owner, app.id)).toBe(true);
+      expect((await read("me", access)).status).toBe(401);
+      expect((await refreshed(refresh, clientId)).status).toBe(400);
+      // Looked up while it was still in the list, and gone by the time the connection was written.
+      vi.spyOn(trustedApps(), "at").mockResolvedValueOnce(app);
+      expect(await signedIn()).toBeNull();
+      expect(await trustedApps().remove(owner, app.id)).toBe(false);
+    });
+
+    it("is trusted only at the exact address", async () => {
+      await trust();
+      expect(await trustedApps().at(`${CALLBACK}/`)).toBeNull();
+      expect(await trustedApps().at("http://localhost:4101/callback")).toBeNull();
+    });
+
+    it("is taken with a name and an https address, and on this computer only by an instance that is", async () => {
+      const add = (redirectUri: string, origin = "https://video.example.com", name = "Studio") => trustedApps().add(owner, { name, redirectUri }, origin);
+      for (const uri of ["", "studio.example.com", "http://studio.example.com/callback", "cursor://x/y", "https://a@studio.example.com/", "https://studio.example.com/#x", CALLBACK, "https://localhost/callback"]) await expect(add(uri), uri).rejects.toBeInstanceOf(TrustedAppRefused);
+      await expect(add("https://studio.example.com/callback", undefined, " ")).rejects.toBeInstanceOf(TrustedAppRefused);
+      await add(" https://studio.example.com/callback ");
+      await expect(add("https://studio.example.com/callback")).rejects.toThrow("already in the list");
+      expect(await trustedApps().list()).toMatchObject([{ name: "Studio", redirect_uri: "https://studio.example.com/callback" }]);
     });
   });
 

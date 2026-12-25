@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
@@ -27,6 +27,8 @@ import { change, finishPausedChange, type AskAgain } from "./change";
 import { operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { pausedChanges } from "./paused-changes";
+import { TrustedAppRefused, trustedApps } from "../agents/trusted";
+import { origin } from "../origin";
 import { personInvitationRows } from "./invitations";
 import { reportsForConsole } from "./reports";
 import { currentSettings, resetSettings, saveSettings } from "./settings";
@@ -462,6 +464,27 @@ export const testWebhookAction = change("testWebhook", { doing: "Sending a test"
 export type TeamResult = { ok: true; team: OperatorTeam } | { ok: false; error: string };
 
 const teamNow = async (role: OperatorRole): Promise<TeamResult> => ({ ok: true, team: await teamManagement().view(role) });
+
+type TrustedAppsResult = { ok: true; apps: TrustedApp[] } | { ok: false; error: string };
+
+/** Trusts an app that signs people in here. Answers with every trusted app. */
+export const trustAppAction = change("trustApp", { doing: "Adding the app", done: "App added." }, async (input: { name: string; redirectUri: string }): Promise<TrustedAppsResult> => {
+  const { session } = await requireOperator("manage_keys");
+  try {
+    await trustedApps().add(actorOf(session), { name: String(input.name), redirectUri: String(input.redirectUri) }, await origin());
+  } catch (error) {
+    if (error instanceof TrustedAppRefused) return { ok: false, error: error.message };
+    throw error;
+  }
+  return { ok: true, apps: await trustedApps().list() };
+});
+
+/** Stops trusting an app, which signs everyone out of it. Answers with the ones still trusted. */
+export const stopTrustingAppAction = change("stopTrustingApp", { doing: "Removing the app", done: "App removed." }, async (id: string): Promise<TrustedAppsResult> => {
+  const { session } = await requireOperator("manage_keys");
+  await trustedApps().remove(actorOf(session), String(id));
+  return { ok: true, apps: await trustedApps().list() };
+});
 
 /** Makes an invitation to the team. Its link is in the answer and nowhere else afterwards. */
 export const inviteOperatorAction = change("inviteOperator", { doing: "Making the invitation", done: "Invitation made.", shown: (result) => (result.ok ? { title: "Copy the link now", description: "It's shown once. Whoever opens it and signs in joins the team.", value: result.invitation.path, kind: "path" } : null) }, async (role: OperatorRole): Promise<{ ok: true; invitation: NewOperatorInvitation; team: OperatorTeam } | { ok: false; error: string }> => {

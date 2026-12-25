@@ -1,11 +1,15 @@
 import type { ReactNode } from "react";
 
+import { appName } from "../app-name";
 import type { KcContext } from "../KcContext";
 import { BrandMark } from "./brand-mark";
 
-/** What Keycloak calls the instance: the realm's display name, which setup takes from the instance's own. */
+/**
+ * What someone is signing in to: the app the instance sent them from, or the instance itself. That is the realm's
+ * display name, which setup takes from the instance's own.
+ */
 export function instanceName(kcContext: KcContext): string {
-  return kcContext.realm.displayName || kcContext.realm.name;
+  return appName() || kcContext.realm.displayName || kcContext.realm.name;
 }
 
 /**

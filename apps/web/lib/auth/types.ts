@@ -72,6 +72,8 @@ export interface AuthProvider {
     confirming?: string;
     /** The theme the person is looking at, for a provider whose own pages can follow it. */
     theme?: "light" | "dark";
+    /** The app of the owner's they are signing in to, for a provider whose own pages can say its name. */
+    app?: string;
   }): Promise<string>;
   /** Exchanges the callback's code for an identity, and when the provider says the person actually signed in. */
   exchange(input: { code: string; redirectUri: string; codeVerifier: string }): Promise<Exchanged>;

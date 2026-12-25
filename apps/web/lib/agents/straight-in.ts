@@ -1,0 +1,22 @@
+import "server-only";
+
+import { suspended } from "../api-keys";
+import { agentConnections } from ".";
+import type { AgentRequest } from "./request";
+import { trustedApps } from "./trusted";
+
+/**
+ * The code for a person signing in to an app its owner trusts, who isn't asked anything. Null for any other app, which
+ * can't sign people in. The code only ever goes to the address the owner entered, so a request that someone else wrote gains them nothing.
+ */
+export async function straightIn({ clientId, codeChallenge, redirectUri }: AgentRequest, { userId, name, email }: { userId: string; name: string; email: string | null }): Promise<string | null> {
+  const app = await trustedApps().at(redirectUri);
+  if (!app) return null;
+  try {
+    return await agentConnections().approve({ userId, clientId, name: app.name, redirectUri, codeChallenge, held: await suspended(userId), limitCredits: null, audience: "api", trusted: { appId: app.id, person: { name, email } } });
+  } catch (cause) {
+    // An owner removed the app between it being looked up and the connection being written, which refers to it.
+    if (!(await trustedApps().at(redirectUri))) return null;
+    throw cause;
+  }
+}

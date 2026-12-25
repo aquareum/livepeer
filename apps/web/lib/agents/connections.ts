@@ -6,7 +6,7 @@ import type { ConnectedAgent } from "@livepeer/api-client";
 
 import { seal, unseal } from "../auth/seal";
 import type { Audience } from "./audience";
-import type { AgentStore, Reserved } from "./store";
+import type { AgentRecord, AgentStore, Reserved } from "./store";
 
 /** Access tokens start with this, so one is never mistaken for a key and a leaked one is recognisable. */
 export const AGENT_TOKEN_PREFIX = "aqg_";
@@ -50,13 +50,13 @@ export class GrantRefused extends Error {
 
 export interface AgentConnections {
   /** A person said yes. Answers with the code their agent trades for its tokens. */
-  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; audience: Audience }): Promise<string>;
+  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; audience: Audience; trusted?: { appId: string; person: { name: string; email: string | null } } }): Promise<string>;
   /** Trades a code for tokens, once. Replaces what the same registration of the agent had before. */
   /** `audience` is what the request named, or null when it named nothing. It has to be what the person approved. */
   redeem(input: { code: string; verifier: string; clientId: string; redirectUri: string; audience: Audience | null }): Promise<AgentTokens>;
   refresh(input: { refreshToken: string; clientId: string | null; audience: Audience | null }): Promise<AgentTokens>;
   /** Whose agent an access token belongs to, while it is still connected. Marks it used. */
-  find(accessToken: string): Promise<{ id: string; userId: string; held: boolean; limitCredits: number | null; audience: Audience } | null>;
+  find(accessToken: string): Promise<Pick<AgentRecord, "id" | "userId" | "limitCredits" | "audience" | "person"> & { held: boolean } | null>;
   /** An agent disconnects itself, by either of its tokens. Any other token does nothing. */
   end(token: string): Promise<void>;
   list(userId: string): Promise<ConnectedAgent[]>;
@@ -114,12 +114,12 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
   };
 
   return {
-    async approve({ userId, clientId, name, redirectUri, codeChallenge, held, limitCredits, audience }) {
+    async approve({ userId, clientId, name, redirectUri, codeChallenge, held, limitCredits, audience, trusted }) {
       // What has lapsed goes whenever someone connects an agent, so nothing has to run between requests for it.
       await store.sweep({ idleSince: iso(now() - AGENT_IDLE_DAYS * DAY_MS), expiredBefore: iso(now()) });
       const code = token(CODE_PREFIX);
       const at = iso(now());
-      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, audience });
+      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, audience, trustedAppId: trusted?.appId ?? null, person: trusted?.person ?? null });
       return code;
     },
 
@@ -164,8 +164,10 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       if (!access || access.e * 1000 <= now()) return null;
       const record = await store.find(access.c);
       if (!record?.refreshHash || idle(record.lastUsedAt)) return null;
+      // From when any app could ask a person for their account. Only one the owner trusts can now.
+      if (record.audience === "api" && record.trustedAppId === null) return null;
       if (now() - Date.parse(record.lastUsedAt) >= TOUCH_MS) await store.touch(record.id, iso(now()));
-      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, audience: record.audience };
+      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, audience: record.audience, person: record.person };
     },
 
     async end(value) {
