@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
@@ -56,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +84,9 @@ import org.livepeer.app.generated.MediaItemSource
 import org.livepeer.app.generated.MediaKind
 import org.livepeer.app.generated.Radius
 import org.livepeer.app.generated.TypeSize
+import org.livepeer.app.reporting.LocalResultReporting
+import org.livepeer.app.reporting.ResultReportForm
+import org.livepeer.app.reporting.ResultReporting
 import org.livepeer.app.shell.EmptyState
 import org.livepeer.app.shell.SignedOutState
 import org.livepeer.app.shell.TabPage
@@ -100,6 +105,9 @@ fun LibraryScreen(model: LibraryViewModel, workspace: String?, signIn: () -> Uni
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    // The item's tray turns to its report in place, and closes from there.
+    var reportOpen by rememberSaveable { mutableStateOf(false) }
+    val reporting = LocalResultReporting.current
 
     TabPage("Library", accountButton) {
         if (!state.signedIn) {
@@ -151,7 +159,11 @@ fun LibraryScreen(model: LibraryViewModel, workspace: String?, signIn: () -> Uni
     }
 
     state.items.firstOrNull { it.id == selected }?.let { item ->
-        Tray(item.title, onDismiss = { selected = null }) { close -> ItemTray(item, model, close, openConversation) }
+        Tray(if (reportOpen) ResultReporting.title(item.kind) else item.title, onDismiss = { selected = null; reportOpen = false }) { close ->
+            if (reportOpen && reporting != null) ResultReportForm(reporting, item.id, item.kind, close)
+            // What someone added themselves wasn't made here, so it can't be reported.
+            else ItemTray(item, model, close, openConversation, report = if (reporting != null && item.source != MediaItemSource.Upload) ({ reportOpen = true }) else null)
+        }
     }
 }
 
@@ -173,7 +185,7 @@ private fun Tile(item: MediaItem, open: () -> Unit) {
 /** One item: what is in it, and what can be done with it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemTray(item: MediaItem, model: LibraryViewModel, close: () -> Unit, openConversation: (Conversation) -> Unit) {
+private fun ItemTray(item: MediaItem, model: LibraryViewModel, close: () -> Unit, openConversation: (Conversation) -> Unit, report: (() -> Unit)?) {
     val palette = LocalPalette.current
     val openInStudio = LocalOpenInStudio.current
     val scope = rememberCoroutineScope()
@@ -218,10 +230,8 @@ private fun ItemTray(item: MediaItem, model: LibraryViewModel, close: () -> Unit
                 }
             }
         }
-        val square = RoundedCornerShape(Radius.Field.dp)
-        Box(Modifier.size(52.dp).background(palette.card, square).border(1.dp, palette.hairline, square).pressable(label = "Delete") { confirming = true }.semantics { contentDescription = "Delete" }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Delete, contentDescription = null, tint = palette.destructive)
-        }
+        if (report != null) SquareButton(Icons.Rounded.Flag, ResultReporting.title(item.kind), palette.foreground, report)
+        SquareButton(Icons.Rounded.Delete, "Delete", palette.destructive) { confirming = true }
     }
     if (confirming) {
         AlertDialog(
@@ -234,6 +244,16 @@ private fun ItemTray(item: MediaItem, model: LibraryViewModel, close: () -> Unit
             titleContentColor = palette.foreground,
             textContentColor = palette.mutedForeground,
         )
+    }
+}
+
+/** A lesser action beside a full-width one, as an icon. */
+@Composable
+private fun SquareButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    val shape = RoundedCornerShape(Radius.Field.dp)
+    Box(Modifier.size(52.dp).background(palette.card, shape).border(1.dp, palette.hairline, shape).pressable(label = label, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = tint)
     }
 }
 

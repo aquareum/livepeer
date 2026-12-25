@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Refresh
 import android.widget.Toast
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -58,6 +61,7 @@ import org.livepeer.app.LivepeerApplication
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.MediaStill
 import org.livepeer.app.design.PlayButton
+import org.livepeer.app.design.Tray
 import org.livepeer.app.design.VideoStage
 import org.livepeer.app.design.saveToPhotos
 import org.livepeer.app.design.aspectRatio
@@ -70,6 +74,9 @@ import org.livepeer.app.generated.GenerationState
 import org.livepeer.app.generated.MediaKind
 import org.livepeer.app.generated.Radius
 import org.livepeer.app.generated.TypeSize
+import org.livepeer.app.reporting.LocalResultReporting
+import org.livepeer.app.reporting.ResultReportForm
+import org.livepeer.app.reporting.ResultReporting
 import org.livepeer.app.studio.inputStill
 import java.time.Duration
 import java.time.Instant
@@ -140,7 +147,7 @@ fun tileLabel(generation: Generation?): String {
  * didn't finish says why, in the instance's words.
  *
  * [generation] is null until the first read of the job. Without [cancel] a waiting tile has no Cancel;
- * without [retry] a failed one only says why.
+ * without [retry] a failed one only says why. A finished one can be reported by whoever is signed in.
  */
 @Composable
 fun GenerationTile(generation: Generation?, aspect: String, cancel: ((Generation) -> Unit)? = null, retry: ((Generation) -> Unit)? = null) {
@@ -161,6 +168,10 @@ fun GenerationTile(generation: Generation?, aspect: String, cancel: ((Generation
     var playing by remember(generation?.id) { mutableStateOf(false) }
     var saving by remember(generation?.id) { mutableStateOf(false) }
     var saved by remember(generation?.id) { mutableStateOf(false) }
+    // Kept in the library, a finished one can be reported.
+    val reporting = LocalResultReporting.current
+    val mediaId = if (done) generation?.mediaId else null
+    var reportOpen by rememberSaveable(generation?.id) { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -225,31 +236,39 @@ fun GenerationTile(generation: Generation?, aspect: String, cancel: ((Generation
             else PlayButton(Modifier.align(Alignment.Center)) { playing = true }
         }
         // Clear of the player's own controls while a video plays.
-        if (file != null && !playing) {
-            SaveButton(saving, saved, Modifier.align(Alignment.TopEnd)) {
-                saving = true
-                scope.launch {
-                    val http = (context.applicationContext as LivepeerApplication).container.http
-                    saved = saveToPhotos(context.applicationContext, http, file, video = generation?.image == null)
-                    saving = false
-                    if (saved) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    Toast.makeText(context, if (saved) "Saved to your photos" else "That didn’t save. Check your connection and try again.", Toast.LENGTH_SHORT).show()
+        if (generation != null && !playing) {
+            Row(Modifier.align(Alignment.TopEnd)) {
+                if (reporting != null && mediaId != null) TileButton(Icons.Rounded.Flag, ResultReporting.title(generation.request.kind)) { reportOpen = true }
+                if (file != null) {
+                    TileButton(if (saved) Icons.Rounded.Check else Icons.Rounded.Download, if (saved) "Saved to your photos" else "Save to your photos", busy = saving) {
+                        saving = true
+                        scope.launch {
+                            val http = (context.applicationContext as LivepeerApplication).container.http
+                            saved = saveToPhotos(context.applicationContext, http, file, video = generation.image == null)
+                            saving = false
+                            if (saved) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            Toast.makeText(context, if (saved) "Saved to your photos" else "That didn’t save. Check your connection and try again.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             }
         }
     }
+    if (reportOpen && reporting != null && mediaId != null && generation != null) {
+        Tray(ResultReporting.title(generation.request.kind), onDismiss = { reportOpen = false }) { close -> ResultReportForm(reporting, mediaId, generation.request.kind, close) }
+    }
 }
 
-/** Puts the finished picture or video in the phone's photos. It turns to a tick once it is there. */
+/** A small round control over a finished tile. It spins while [busy]. */
 @Composable
-private fun SaveButton(saving: Boolean, saved: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TileButton(icon: ImageVector, label: String, busy: Boolean = false, onClick: () -> Unit) {
     Box(
-        modifier.size(48.dp).pressable(round = true, enabled = !saving, onClick = onClick).semantics { contentDescription = if (saved) "Saved to your photos" else "Save to your photos" },
+        Modifier.size(48.dp).pressable(round = true, enabled = !busy, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(32.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
-            if (saving) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-            else Icon(if (saved) Icons.Rounded.Check else Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+            else Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
     }
 }

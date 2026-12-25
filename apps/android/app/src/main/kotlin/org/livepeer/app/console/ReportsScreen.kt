@@ -33,7 +33,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import org.livepeer.app.characters.label
+import org.livepeer.app.reporting.label
 import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.SecondaryButton
