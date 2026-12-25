@@ -63,7 +63,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Create, Chat, Library | Report a picture, video or audio clip made here, with a reason | `report_result`, which apps and agents call too, and `get_result_report`, which is theirs alone (instance-owned, `apps/web/lib/moderation`); on the web `reportResultAction` | Android: a flag on a finished tile in Create and Chat, and in a library item's tray (`reporting/`). iOS: not yet (#217) |
 | Library | Open in Create | Navigation with the item's prompt | Built (slice 4) |
 | Library | Ask about it | `createConversation` with the item in `attachment_ids` | Built (slice 4) |
-| Library | Convert or export | Opens the playground on it → `runCapability` | Not on phones: it opens the API pages, which stay on the web |
+| Library | Convert or export | Opens the playground on it → `runCapability`. Not in `apps/studio` yet, whose Library does the rest through `/api/v1` | Not on phones: it opens the API pages, which stay on the web |
 | Characters | List mine and shared, search | `listCharacters` (shared ones open to guests; nothing for adults only, taken down or blocked) | Built (slice 5) |
 | Characters | Open one | `getCharacter` | Built (slice 5) |
 | Characters | Create | `createCharacter` | Built (slice 5); always private-or-shared, never for adults only, on phones |
