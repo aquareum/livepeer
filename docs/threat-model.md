@@ -21,7 +21,7 @@ extra defence.
 | Whoever holds the host (its environment and database) | Everything on that instance | |
 | Owner, member, viewer (console roles) | What `operatorCan` allows (`packages/api-client/src/operator/roles.ts`) | Anything above their role |
 | A signed-in person | Their own work, and spending their own credits | Anyone else's, and the console |
-| A connected agent, or an API key | The same as its person, through the API and MCP. An agent with a spending limit, only what has a price first, up to that much a month | The console, making keys, the account itself |
+| A connected agent or app, or an API key | The same as its person, through the API and MCP. An agent with a spending limit, only what has a price first, up to that much a month | The console, making keys, the account itself |
 | A guest | Looking around, where the instance allows it | Running anything |
 | A GPU operator | The content of the one job it runs | Who sent it, or anything else they did |
 | The internet | Nothing | |
@@ -80,6 +80,7 @@ extra defence.
 - An address someone else can write, such as where to go after sign-in, must never lead off this instance.
 - Agents sign in with PKCE. The approval page can't be framed, asks every time, and says where the answer goes, because
   an agent's name is only what it calls itself.
+- A token opens what its person approved, the MCP server or the API, and never the other.
 - The instance doesn't fetch an address a stranger gives it in order to register an agent.
 - The test sign-in lets anyone in as the operator, so a production build offers it only to private addresses, and
   never on an instance that names a public domain, unless `ALLOW_TEST_SIGN_IN` says so.

@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { Audience } from "./audience";
+
 /** An agent's connection as the instance keeps it. Codes and tokens are only ever here as keyed hashes. */
 export interface AgentRecord {
   id: string;
@@ -19,6 +21,7 @@ export interface AgentRecord {
   heldAt: string | null;
   /** The most it may spend in a calendar month, in credits. Null: no limit. */
   limitCredits: number | null;
+  audience: Audience;
 }
 
 /** Room for one thing an agent wants to make. `added` is false when a request under the same reference was already counted. */

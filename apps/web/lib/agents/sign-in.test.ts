@@ -11,6 +11,7 @@ const jar = vi.hoisted(() => ({ session: undefined as string | undefined }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (jar.session ? { value: jar.session } : undefined) }) }));
 
 import { POST as mcp } from "../../app/api/mcp/route";
+import { GET as apiGet, POST as apiPost } from "../../app/api/v1/[...path]/route";
 import { POST as approve } from "../../app/api/oauth/approve/route";
 import { POST as register } from "../../app/api/oauth/register/route";
 import { POST as revoke } from "../../app/api/oauth/revoke/route";
@@ -64,16 +65,16 @@ const asking = (clientId: string, challenge: string, more: Record<string, string
   new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: CALLBACK, state: "s1", code_challenge: challenge, code_challenge_method: "S256", resource: `${ORIGIN}/api/mcp`, ...more });
 
 /** The page reads the request and gives its form a ticket; pressing the button posts it. */
-async function answered(params: URLSearchParams, decision: "approve" | "deny" = "approve", from = ORIGIN, limit = "") {
-  const read = readRequest(params, ORIGIN, SECRET);
+async function answered(params: URLSearchParams, decision: "approve" | "deny" = "approve", from = ORIGIN, limit = "", person = "usr_ines") {
+  const read = readRequest(params, ORIGIN, SECRET, { api: true });
   if (!("request" in read)) throw new Error("The request wasn't shown.");
-  return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, "usr_ines", SECRET), decision, limit }, { origin: from }));
+  return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, person, SECRET), decision, limit }, { origin: from }));
 }
 
-async function connected(limit = "") {
+async function connected(limit = "", more: Record<string, string> = {}, person = "usr_ines") {
   const { body } = await registered();
   const { verifier, challenge } = pkce();
-  const location = new URL((await answered(asking(body.client_id, challenge), "approve", ORIGIN, limit)).headers.get("location")!);
+  const location = new URL((await answered(asking(body.client_id, challenge, more), "approve", ORIGIN, limit, person)).headers.get("location")!);
   const fields = { grant_type: "authorization_code", code: location.searchParams.get("code")!, code_verifier: verifier, client_id: body.client_id, redirect_uri: CALLBACK };
   const response = await token(form("/api/oauth/token", fields));
   return { location, fields, clientId: body.client_id, status: response.status, tokens: (await response.json()) as { access_token: string; refresh_token: string; expires_in: number } };
@@ -87,7 +88,7 @@ describe("connecting an agent by signing in", () => {
     const at = /resource_metadata="([^"]+)"/.exec(refused.headers.get("www-authenticate")!)![1]!;
     expect(at).toBe(`${ORIGIN}/.well-known/oauth-protected-resource/api/mcp`);
     const get = (url: string) => new NextRequest(url, { headers: { host: "localhost:3100" } });
-    const resource = await (await resourceMetadata(get(at))).json();
+    const resource = await (await resourceMetadata(get(at), { params: Promise.resolve({ path: ["api", "mcp"] }) })).json();
     expect(resource).toMatchObject({ resource: `${ORIGIN}/api/mcp`, authorization_servers: [ORIGIN] });
     expect(await (await serverMetadata(get(`${ORIGIN}/.well-known/oauth-authorization-server`))).json()).toMatchObject({ issuer: ORIGIN, code_challenge_methods_supported: ["S256"], registration_endpoint: `${ORIGIN}/api/oauth/register` });
   });
@@ -185,7 +186,7 @@ describe("connecting an agent by signing in", () => {
       const { body } = await registered();
       const params = asking(body.client_id, pkce().challenge);
       for (const limit of ["0", "-5", "ten", "1e9", "99999999999"]) expect((await answered(params, "approve", ORIGIN, limit)).status, limit).toBe(400);
-      const read = readRequest(params, ORIGIN, SECRET);
+      const read = readRequest(params, ORIGIN, SECRET, { api: true });
       if (!("request" in read)) throw new Error("The request wasn't shown.");
       expect((await approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, "usr_ines", SECRET), decision: "approve" }, { origin: ORIGIN }))).status).toBe(400);
     });
@@ -215,7 +216,67 @@ describe("connecting an agent by signing in", () => {
     const { tokens } = await connected();
     const request = new NextRequest(`${ORIGIN}/api/v1/me`, { headers: { authorization: `Bearer ${tokens.access_token}` } });
     expect(await authenticate(request)).toBeNull();
-    expect(await authenticate(request, { agents: true })).toMatchObject({ via: "agent", account: null, operator: null });
+    expect(await authenticate(request, { audience: "mcp" })).toMatchObject({ via: "agent", account: null, operator: null });
+  });
+
+  describe("an app of someone else's, signing a person in to the API", () => {
+    const API = `${ORIGIN}/api/v1`;
+    const headers = (accessToken: string) => ({ host: "localhost:3100", authorization: `Bearer ${accessToken}` });
+    const read = (at: string, accessToken: string) => apiGet(new NextRequest(`${API}/${at}`, { headers: headers(accessToken) }), { params: Promise.resolve({ path: at.split("/") }) });
+    const make = (accessToken: string, ref: string) => apiPost(new NextRequest(`${API}/generations`, { method: "POST", headers: headers(accessToken), body: JSON.stringify({ kind: "image", app: "text-to-image", prompt: "A pier", operation_ref: ref }) }), { params: Promise.resolve({ path: ["generations"] }) });
+
+    it("is told by a refusal where to start", async () => {
+      const refused = await read("balance", "aqg_nothing");
+      expect(refused.status).toBe(401);
+      const at = /resource_metadata="([^"]+)"/.exec(refused.headers.get("www-authenticate")!)![1]!;
+      const answer = await resourceMetadata(new NextRequest(at, { headers: { host: "localhost:3100" } }), { params: Promise.resolve({ path: ["api", "v1"] }) });
+      expect(await answer.json()).toMatchObject({ resource: API, authorization_servers: [ORIGIN] });
+    });
+
+    it("makes things as that person, and can touch neither the account nor the console", async () => {
+      // Someone with nothing being made, since the sample engine keeps what the tests above started.
+      jar.session = (await startSession({ userId: "usr_noor", name: "Noor", email: "noor@example.test", role: "user" }, { builderKey: null })).token;
+      const { tokens } = await connected("", { resource: API }, "usr_noor");
+      expect((await make(tokens.access_token, "app-1")).status).toBe(200);
+      expect(((await (await read("generations", tokens.access_token)).json()) as unknown[]).length).toBe(1);
+      for (const at of ["me", "accounts", "agents", "devices", "operator/users"]) expect((await read(at, tokens.access_token)).status, at).toBe(403);
+    });
+
+    it("is held to the limit its person set", async () => {
+      const { tokens } = await connected("1", { resource: API });
+      const refused = await make(tokens.access_token, "app-2");
+      expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([402, "agent_limit_reached"]);
+    });
+
+    it("opens the API and not the MCP server, and an agent's token the other way round", async () => {
+      const app = await connected("", { resource: API });
+      expect((await call(app.tokens.access_token)).status).toBe(401);
+      const agent = await connected();
+      expect((await read("balance", agent.tokens.access_token)).status).toBe(401);
+      expect((await call(agent.tokens.access_token)).status).toBe(200);
+    });
+
+    it("can't turn one approval into the other when it renews, and keeps the one it has", async () => {
+      const { tokens, clientId } = await connected();
+      const renew = (resource: string) => token(form("/api/oauth/token", { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: clientId, resource }));
+      const refused = await renew(API);
+      expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([400, "invalid_target"]);
+      expect((await renew(`${ORIGIN}/api/mcp`)).status).toBe(200);
+    });
+
+    it("has nothing to ask for where the API is off", async () => {
+      const { body } = await registered();
+      const params = asking(body.client_id, pkce().challenge, { resource: API });
+      const off = readRequest(params, ORIGIN, SECRET, { api: false });
+      expect("answer" in off && new URL(off.answer).searchParams.get("error")).toBe("invalid_target");
+    });
+
+    it("stops when its person disconnects it", async () => {
+      const { tokens } = await connected("", { resource: API });
+      const [app] = await agentConnections().list("usr_ines");
+      await agentConnections().revoke("usr_ines", app!.id);
+      expect((await read("balance", tokens.access_token)).status).toBe(401);
+    });
   });
 
   it("stops at once when its person disconnects it, or it signs itself out", async () => {
@@ -276,7 +337,7 @@ describe("the approval", () => {
     const { body } = await registered();
     const params = asking(body.client_id, pkce().challenge);
     expect((await answered(params, "approve", "https://elsewhere.example")).status).toBe(403);
-    const read = readRequest(params, ORIGIN, SECRET);
+    const read = readRequest(params, ORIGIN, SECRET, { api: true });
     if (!("request" in read)) throw new Error("unreachable");
     expect(requestIn(ticketFor(read.request, "usr_sam", SECRET), "usr_ines", SECRET)).toBeNull();
     expect(requestIn(ticketFor(read.request, "usr_ines", SECRET, Date.now() - 11 * 60_000), "usr_ines", SECRET)).toBeNull();
@@ -294,7 +355,7 @@ describe("the approval", () => {
 
   it("never sends an answer to an address the agent didn't register", async () => {
     const { body } = await registered();
-    const read = (more: Record<string, string>) => readRequest(asking(body.client_id, pkce().challenge, more), ORIGIN, SECRET);
+    const read = (more: Record<string, string>) => readRequest(asking(body.client_id, pkce().challenge, more), ORIGIN, SECRET, { api: true });
     expect(read({ redirect_uri: "https://elsewhere.example/callback" })).toEqual({ refused: true });
     expect(read({ redirect_uri: "http://localhost:4100/other" })).toEqual({ refused: true });
     expect(read({ client_id: "aqa_made-up" })).toEqual({ refused: true });

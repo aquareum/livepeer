@@ -30,6 +30,7 @@ jobs:
       - name: The review workflow's script
         run: node --test ".github/scripts/*.test.mjs"
       - run: pnpm build
+      - run: pnpm --filter @livepeer/example-app build
 
   install:
     name: One-command install (${{ matrix.preset }})

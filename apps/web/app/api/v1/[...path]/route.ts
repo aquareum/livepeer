@@ -6,6 +6,7 @@ import { instance } from "@/lib/instance";
 import { authenticate, carriesDeviceToken, guest, requestContext, type Caller } from "@/lib/public-api/auth";
 import { runOperation } from "@/lib/public-api/dispatch";
 import { failureOf, missingFrom } from "@/lib/public-api/failure";
+import { publicOrigin } from "@/lib/public-api/instance";
 import { ApiError, matchOperation } from "@/lib/public-api/operations";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +42,13 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   }
   // A guest can call what a guest can see on the web; it runs as the instance's default account.
   caller ??= match?.operation.public && !bearer ? await guest() : null;
-  if (!caller) return error(401, bearer ? "That token isn't valid, or it has been revoked." : "Send an API key as a bearer token: Authorization: Bearer <key>", "signed_out");
+  if (!caller) {
+    const refused = error(401, bearer ? "That token isn't valid, or it has been revoked." : "Send an API key as a bearer token: Authorization: Bearer <key>", "signed_out");
+    // How an app learns that its person can sign in here, and where to start (`docs/agents.md`).
+    const { surfaces } = await instance();
+    if (surfaces.api && surfaces.mcp) refused.headers.set("WWW-Authenticate", `Bearer ${bearer ? 'error="invalid_token", ' : ""}resource_metadata="${await publicOrigin(request)}/.well-known/oauth-protected-resource/api/v1"`);
+    return refused;
+  }
   if (!match) return error(404, "No such operation. GET /api/v1 lists them.");
 
   let body: Record<string, unknown> = {};

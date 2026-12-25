@@ -1,0 +1,44 @@
+# Studio as a separate app
+
+On 25 December 2026 the owner agreed to treat Studio as if another team had built it, and to start with a small test
+app. Moving Studio itself is not decided. This records the direction, and what the test app found.
+
+## Where this is going
+
+Studio becomes its own app in this repository, using only the public API. The hosted one can have its own address.
+Whoever runs their own instance still gets it by default from the same setup.
+
+Today Studio and the console are one web app. Studio's pages call the server's own code through `apps/web/lib/api.ts`
+and `apps/web/lib/actions.ts`. The phone apps already use only `/api/v1`, so much of what Studio needs is there.
+
+## The test app
+
+`apps/example` is Postcard: sign in, make a picture, see it in the library. It imports nothing from this repository.
+
+It could not have been built before, because a web app had no way to sign a person in. An API key is one person's, the
+phones' sign-in knows only the phone apps, and an agent's worked only at the MCP server. So the sign-in agents use now
+also gives tokens for the API (`docs/agents.md`, "Apps").
+
+## What it found
+
+| # | Gap | What it means for Studio |
+|---|---|---|
+| 1 | An app can't learn who signed in. `get_me` refuses it (`account_required`) | No name, email or picture to show. Needed first |
+| 2 | The approval page is written for agents: it asks for a monthly limit and starts it at $5 | Right for a stranger's app. An instance's own Studio shouldn't ask |
+| 3 | With a limit, an app can't use chat, since its price is known only afterwards | Chat is Studio's home, so this blocks it |
+| 4 | An app registers itself, and its name is only its own word. Nothing lets an owner name an app they trust. Its id is new each time its server starts, so someone who signs in again is listed twice on Connect | 2 and 3 both need this |
+| 5 | An app is listed among agents on Connect, and refusals say "this agent" | Wording, and a place to see connected apps |
+| 6 | Sign-in for apps needs the MCP server on, because Connect is where a person disconnects one | An API-only instance can't have a separate Studio |
+| 7 | A file's address comes back without its site (`/api/media/…`). MCP already makes it whole | Every app has to know to add it |
+| 8 | On sample data a new picture has no file, only colours in a field called `artwork` | A team trying the API can't tell whether pictures work |
+| 9 | There is no published client or types. The app wrote its own by hand | Every team repeats this |
+| 10 | An app works only in the person's own account, never a workspace | Studio switches between them |
+
+Found by reading, and not tried: Live's saved looks, destinations and stream health, character calls, buying credits,
+changing plan and making a workspace have no operation in the API.
+
+## Next
+
+1. Let an owner name an app they trust (4). It skips the limit, and can use chat and read who signed in (1, 2, 3).
+2. Move one Studio page to use only the public API, and see what else is missing.
+3. Then decide on moving the rest, and how setup starts a second service.

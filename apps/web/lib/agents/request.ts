@@ -1,22 +1,8 @@
 import "server-only";
 
 import { seal, unseal } from "../auth/seal";
+import { audienceAddress, audienceOf, type Audience } from "./audience";
 import { clientOf, redirectAllowed, type AgentClient } from "./clients";
-
-/** The MCP server's address, which is what an agent's token is for. */
-export const mcpAddress = (origin: string): string => `${origin}/api/mcp`;
-
-/** Whether an agent asked for a token for this server. One that names nothing can only mean this one. */
-export function isForThisServer(resource: string | null, origin: string): boolean {
-  if (resource === null) return true;
-  try {
-    const asked = new URL(resource);
-    const own = new URL(mcpAddress(origin));
-    return asked.origin === own.origin && asked.pathname.replace(/\/$/, "") === own.pathname && !asked.search && !asked.hash;
-  } catch {
-    return false;
-  }
-}
 
 /** An agent's request to be let in, once it has been checked. */
 export interface AgentRequest {
@@ -25,6 +11,7 @@ export interface AgentRequest {
   redirectUri: string;
   state: string | null;
   codeChallenge: string;
+  audience: Audience;
 }
 
 /** `refused` is for the person, since the answer has nowhere safe to go. `answer` goes back to the agent. */
@@ -37,7 +24,8 @@ export function answerTo({ redirectUri, state }: Pick<AgentRequest, "redirectUri
   return url.toString();
 }
 
-export function readRequest(params: URLSearchParams, origin: string, secret: string): ReadRequest {
+/** `api` is whether the instance serves its REST API. With it off there is nothing for an app's token to open. */
+export function readRequest(params: URLSearchParams, origin: string, secret: string, { api }: { api: boolean }): ReadRequest {
   const clientId = params.get("client_id") ?? "";
   const redirectUri = params.get("redirect_uri") ?? "";
   const client = clientOf(clientId, secret);
@@ -47,8 +35,11 @@ export function readRequest(params: URLSearchParams, origin: string, secret: str
   if (params.get("response_type") !== "code") return no("unsupported_response_type", "Only response_type=code is served.");
   const codeChallenge = params.get("code_challenge") ?? "";
   if (params.get("code_challenge_method") !== "S256" || !/^[\w-]{43}$/.test(codeChallenge)) return no("invalid_request", "A code_challenge with code_challenge_method=S256 is required.");
-  if (!isForThisServer(params.get("resource"), origin)) return no("invalid_target", `Tokens are only given for ${mcpAddress(origin)}.`);
-  return { request: { clientId, client, redirectUri, state, codeChallenge } };
+  const resource = params.get("resource");
+  // Agents from before there was a choice name nothing, and can only mean the MCP server.
+  const audience = resource === null ? "mcp" : audienceOf(resource, origin);
+  if (audience === null || (audience === "api" && !api)) return no("invalid_target", `Tokens are only given for ${audienceAddress("mcp", origin)}${api ? ` or ${audienceAddress("api", origin)}` : ""}.`);
+  return { request: { clientId, client, redirectUri, state, codeChallenge, audience } };
 }
 
 interface Ticket {
@@ -56,15 +47,15 @@ interface Ticket {
   /** The person it was shown to. */
   u: string;
   e: number;
-  q: Pick<AgentRequest, "clientId" | "redirectUri" | "state" | "codeChallenge">;
+  q: Pick<AgentRequest, "clientId" | "redirectUri" | "state" | "codeChallenge" | "audience">;
 }
 
 const TICKET_MS = 10 * 60_000;
 
 /** What the approval page's form carries: the request exactly as it was shown, for the person it was shown to. */
 export function ticketFor(request: AgentRequest, userId: string, secret: string, now: number = Date.now()): string {
-  const { clientId, redirectUri, state, codeChallenge } = request;
-  const ticket: Ticket = { t: "agent-ticket", u: userId, e: now + TICKET_MS, q: { clientId, redirectUri, state, codeChallenge } };
+  const { clientId, redirectUri, state, codeChallenge, audience } = request;
+  const ticket: Ticket = { t: "agent-ticket", u: userId, e: now + TICKET_MS, q: { clientId, redirectUri, state, codeChallenge, audience } };
   return seal(ticket, secret);
 }
 
