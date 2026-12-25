@@ -75,6 +75,10 @@ class Api(private val transport: ApiTransport) {
     suspend fun listAgents(): List<ConnectedAgent> =
         transport.send(ListSerializer(ConnectedAgent.serializer()), "GET", "/agents", query = emptyMap(), body = null)
 
+    /** Set the most one of the person's agents may spend in a calendar month (UTC), or null for no limit. With a limit it can only make things whose price is known before they start. */
+    suspend fun setAgentLimit(id: String, limitCredits: JsonElement? = null): ConnectedAgent =
+        transport.send(ConnectedAgent.serializer(), "PATCH", "/agents/${ApiTransport.escape(id)}", query = emptyMap(), body = mapOf("limit_credits" to limitCredits?.let { it }))
+
     /** Disconnect one of the person's agents. It stops on its next request, and has to be connected again. */
     suspend fun disconnectAgent(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/agents/${ApiTransport.escape(id)}", query = emptyMap(), body = null)

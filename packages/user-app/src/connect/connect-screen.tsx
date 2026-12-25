@@ -1,14 +1,15 @@
 "use client";
 
 import type { ConnectedAgent } from "@livepeer/api-client/types";
-import { Button, Card, Segmented, Sheet } from "@livepeer/ui";
+import { Button, Card, Field, Input, Segmented, Sheet } from "@livepeer/ui";
 import { ArrowUpRight } from "lucide-react";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 import { CodeBlock } from "../developers/code-block";
+import { useMoney } from "../shell/money";
 import { AgentMark } from "./agent-mark";
 import { agentSetups, onTheInternet } from "./setups";
-import { SKILL_PATH, setupLine } from "./skill";
+import { AGENT_LIMIT_HINT, SKILL_PATH, setupLine } from "./skill";
 
 export interface ConnectScreenProps {
   origin: string;
@@ -19,12 +20,14 @@ export interface ConnectScreenProps {
   agents: ConnectedAgent[];
   /** Disconnects one of them; answers whether it was connected. */
   disconnect: (id: string) => Promise<boolean>;
+  /** Sets the most one may spend in a month, as typed: empty for no limit. Null when it couldn't be. */
+  setLimit: (id: string, typed: string) => Promise<ConnectedAgent | null>;
 }
 
 const date = (value: string) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value));
 
 /** Putting the instance in the agent someone already works in: paste one line and let it do the rest, or pick it and do its two or three steps. */
-export function ConnectScreen({ origin, instanceName, prompts, agents, disconnect }: ConnectScreenProps) {
+export function ConnectScreen({ origin, instanceName, prompts, agents, disconnect, setLimit }: ConnectScreenProps) {
   const setups = agentSetups({ server: `${origin}/api/mcp`, instanceName });
   const [chosen, setChosen] = useState(setups[0]?.id ?? "");
   const setup = setups.find(({ id }) => id === chosen);
@@ -73,13 +76,15 @@ export function ConnectScreen({ origin, instanceName, prompts, agents, disconnec
         </section>
       ) : null}
 
-      {agents.length > 0 ? <Connected agents={agents} disconnect={disconnect} instanceName={instanceName} /> : null}
+      {agents.length > 0 ? <Connected agents={agents} disconnect={disconnect} setLimit={setLimit} instanceName={instanceName} /> : null}
     </div>
   );
 }
 
-function Connected({ agents: initial, disconnect, instanceName }: { agents: ConnectedAgent[]; disconnect: ConnectScreenProps["disconnect"]; instanceName: string }) {
+function Connected({ agents: initial, disconnect, setLimit, instanceName }: { agents: ConnectedAgent[]; disconnect: ConnectScreenProps["disconnect"]; setLimit: ConnectScreenProps["setLimit"]; instanceName: string }) {
   const [agents, setAgents] = useState(initial);
+  const money = useMoney();
+  const [limiting, setLimiting] = useState<ConnectedAgent | null>(null);
   const [ending, setEnding] = useState<ConnectedAgent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,19 +101,27 @@ function Connected({ agents: initial, disconnect, instanceName }: { agents: Conn
     setEnding(null);
     setError(null);
   };
+  const limited = (changed: ConnectedAgent) => {
+    setAgents((current) => current.map((agent) => (agent.id === changed.id ? changed : agent)));
+    setLimiting(null);
+  };
   return (
     <section>
       <h2 className="mb-3 text-body font-semibold">Connected</h2>
       {agents.length === 0 ? <Card className="px-4 py-3 text-caption text-muted-foreground">Nothing is connected.</Card> : (
         <Card className="divide-y divide-hairline">
           {agents.map((agent) => (
-            <div key={agent.id} className="flex items-center gap-4 px-4 py-3">
+            <div key={agent.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               <AgentMark name={agent.name} className="size-5 shrink-0" />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-56 flex-1">
                 <p className="truncate text-body font-medium">{agent.name}</p>
                 <p className="text-caption text-muted-foreground">Connected {date(agent.created_at)} · last used {date(agent.last_used_at)}</p>
+                <p className="text-caption text-muted-foreground">{agent.limit_credits === null ? "No spending limit" : `${money.figure(agent.spent_credits)} of ${money.amount(agent.limit_credits)} used this month`}</p>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => setEnding(agent)}>Disconnect</Button>
+              <div className="ml-auto flex gap-1">
+                <Button size="sm" variant="ghost" onClick={() => setLimiting(agent)}>Limit</Button>
+                <Button size="sm" variant="ghost" onClick={() => setEnding(agent)}>Disconnect</Button>
+              </div>
             </div>
           ))}
         </Card>
@@ -120,6 +133,34 @@ function Connected({ agents: initial, disconnect, instanceName }: { agents: Conn
           <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => void confirm()}>{busy ? "Disconnecting…" : "Disconnect"}</Button>
         </div>
       </Sheet>
+      <Sheet open={limiting !== null} onOpenChange={(open) => !open && setLimiting(null)} title={`Limit what ${limiting?.name ?? ""} spends`} description="It counts what the agent makes in a calendar month, and starts again on the 1st.">
+        {limiting ? <LimitForm key={limiting.id} agent={limiting} setLimit={setLimit} onSaved={limited} /> : null}
+      </Sheet>
     </section>
+  );
+}
+
+function LimitForm({ agent, setLimit, onSaved }: { agent: ConnectedAgent; setLimit: ConnectScreenProps["setLimit"]; onSaved: (agent: ConnectedAgent) => void }) {
+  const { ownerPays, creditsPerUsd } = useMoney();
+  const [typed, setTyped] = useState(agent.limit_credits === null ? "" : ownerPays ? (agent.limit_credits / creditsPerUsd).toFixed(2) : String(agent.limit_credits));
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setFailed(false);
+    const changed = await setLimit(agent.id, typed).catch(() => null);
+    setBusy(false);
+    if (changed) onSaved(changed);
+    else setFailed(true);
+  };
+  return (
+    <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4">
+      <Field label={ownerPays ? "Most it can spend a month (USD)" : "Most it can spend a month (credits)"} hint={AGENT_LIMIT_HINT}>
+        <Input type="number" inputMode="decimal" min={ownerPays ? "0.01" : "1"} step={ownerPays ? "0.01" : "1"} value={typed} onChange={(event) => setTyped(event.target.value)} className="font-mono" />
+      </Field>
+      {failed ? <p role="alert" className="text-caption text-destructive">The limit wasn’t changed. Check the amount and try again.</p> : null}
+      <Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save limit"}</Button>
+    </form>
   );
 }

@@ -51,10 +51,18 @@ export interface BrowserAccess {
   endAll(userId: string): Promise<number>;
 }
 
+/** An agent someone signed in to, and the most it may spend in a month. */
+export interface CallingAgent {
+  id: string;
+  limitCredits: number | null;
+}
+
 /** The agents people connected by signing in, as the operations use them. */
 export interface AgentAccess {
   list(userId: string): Promise<ConnectedAgent[]>;
   revoke(userId: string, id: string): Promise<boolean>;
+  /** Sets the most one may spend in a month, or null for no limit. Null when the person has no such agent. */
+  setLimit(userId: string, id: string, credits: number | null): Promise<ConnectedAgent | null>;
   /** Stops a suspended person's agents (`held`), or lets them work again. */
   hold(userId: string, held: boolean): Promise<void>;
   /** Disconnects every agent a person has. */
@@ -101,6 +109,8 @@ export interface Context {
   signInStale?: boolean;
   browsers: BrowserAccess;
   agents: AgentAccess;
+  /** The agent that is calling, when one is. */
+  agent: CallingAgent | null;
   devices: DeviceAccess;
   /** The operator device session making the request, when it comes from the console on a phone. */
   operatorDevice: OperatorDeviceRecord | null;
@@ -192,6 +202,8 @@ export interface Operation {
    * "refused" (`runOperation`) or, where the phone apps read it, answers with "none".
    */
   plans?: "refused" | "none";
+  /** Costs money, and how much is known only afterwards. An agent with a spending limit is refused it (`lib/agents/spending.ts`). */
+  unpriced?: true;
   run: (context: Context, input: Record<string, unknown>) => Promise<unknown>;
 }
 
@@ -224,6 +236,8 @@ function uploadError(cause: unknown): unknown {
 }
 
 const object = (properties: Schema, required: string[] = []): Schema => ({ type: "object", properties, required, additionalProperties: false });
+/** The most a spending limit can be, in credits: what its column holds, with room to add to. */
+export const MAX_AGENT_LIMIT = 1_000_000_000;
 const text = (description: string): Schema => ({ type: "string", description });
 const str = (input: Record<string, unknown>, key: string): string => String(input[key] ?? "");
 /** How a caller names one addition of money: what `isOperationRef` takes, as a pattern the schema can carry. */
@@ -573,6 +587,21 @@ export const OPERATIONS: Operation[] = [
   },
   { name: "list_agents", description: "List the agents the person connected by signing in, most recently used first.", method: "GET", path: "/agents", output: ["ConnectedAgent"], mcp: false, input: object({}), run: async (context) => context.agents.list(signedIn(context).user.id) },
   {
+    name: "set_agent_limit",
+    description: "Set the most one of the person's agents may spend in a calendar month (UTC), or null for no limit. With a limit it can only make things whose price is known before they start.",
+    method: "PATCH",
+    path: "/agents/{id}",
+    output: "ConnectedAgent",
+    mcp: false,
+    input: object({ id: text("Agent id, from list_agents"), limit_credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_AGENT_LIMIT, description: "Credits a month, or null" } }, ["id"]),
+    run: async (context, input) => {
+      const { id: userId } = signedIn(context).user;
+      const credits = input.limit_credits;
+      if (credits !== null && !(typeof credits === "number" && Number.isInteger(credits) && credits >= 1 && credits <= MAX_AGENT_LIMIT)) throw new ApiError(400, "limit_credits is a whole number of credits, or null for no limit.");
+      return found(await context.agents.setLimit(userId, str(input, "id"), credits), "Agent");
+    },
+  },
+  {
     name: "disconnect_agent",
     description: "Disconnect one of the person's agents. It stops on its next request, and has to be connected again.",
     method: "DELETE",
@@ -653,7 +682,7 @@ export const OPERATIONS: Operation[] = [
   { name: "get_chat_availability", description: "Whether the agent has a language model to answer with right now. When it hasn't, a message that needs one is answered with a line saying chat isn't available, and nothing is charged; a message with an attachment, a character or a link is still taken.", method: "GET", path: "/agent-models/availability", output: "ChatAvailability", public: true, input: object({}), run: async ({ chatAvailability }) => chatAvailability() },
   { name: "list_capability_labels", description: "List the readable name of each capability on offer and each model the agent can run on, as the interface shows it, with the model that does the work when known.", method: "GET", path: "/offerings/labels", output: ["CapabilityLabel"], public: true, input: object({}), run: async ({ labels }) => labels() },
   { name: "list_capabilities", description: "List the capabilities discovered on the network that this instance offers.", method: "GET", path: "/offerings", output: ["Offering"], public: true, input: object({}), run: async ({ client }) => (await client.listOfferings()).data },
-  { name: "run_capability", description: "Run any discovered capability with a request body of your own.", method: "POST", path: "/run", output: "CapabilityRun", input: object({ app: text("Capability name from list_capabilities"), request: { type: "object", description: "The request body for the capability" } }, ["app"]), run: async ({ client }, input) => (await client.runCapability(str(input, "app"), input.request ?? {})).data },
+  { name: "run_capability", unpriced: true, description: "Run any discovered capability with a request body of your own.", method: "POST", path: "/run", output: "CapabilityRun", input: object({ app: text("Capability name from list_capabilities"), request: { type: "object", description: "The request body for the capability" } }, ["app"]), run: async ({ client }, input) => (await client.runCapability(str(input, "app"), input.request ?? {})).data },
   { name: "list_studio_mediums", description: "List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.", method: "GET", path: "/studio", output: ["StudioMedium"], public: true, input: object({}), run: async ({ studioMediums }) => studioMediums() },
   {
     name: "quote_generation",
@@ -713,6 +742,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "extract_memories",
+    unpriced: true,
     description: `Write short memories from the end of a conversation, for the person's device to keep: what they like and what they are working on. Send the last few messages, at most ${MEMORY_LIMITS.window}, and what the device already keeps that is near them so nothing is written twice. Answers with at most ${MEMORY_LIMITS.drafts}, often none. The instance keeps none of it. It runs on the agent's language model and is charged like a reply.`,
     method: "POST",
     path: "/memories/extract",
@@ -750,6 +780,7 @@ export const OPERATIONS: Operation[] = [
   { name: "list_conversations", description: "List the user's conversations with the agent, newest first.", method: "GET", path: "/conversations", output: ["ConversationSummary"], input: object({}), run: async ({ client }) => (await client.listConversations()).data },
   {
     name: "create_conversation",
+    unpriced: true,
     description: "Start a conversation with the agent. It plans the job, calls capabilities and reports each step.",
     method: "POST",
     path: "/conversations",
@@ -758,7 +789,7 @@ export const OPERATIONS: Operation[] = [
     run: async ({ client }, input) => (await client.createConversation(message(input))).data,
   },
   { name: "get_conversation", description: "Read a conversation, including the agent's steps, results and any video analysis.", method: "GET", path: "/conversations/{id}", output: "Conversation", input: object({ id: text("Conversation id") }, ["id"]), run: async ({ client }, input) => found((await client.getConversation(str(input, "id"))).data, "Conversation") },
-  { name: "send_message", description: "Send a follow-up message in a conversation.", method: "POST", path: "/conversations/{id}/messages", output: "Conversation", input: object({ id: text("Conversation id"), text: text("The message"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" } }, agent_model: text("Language model to run the agent; leave out to let the agent choose"), character_slug: text("A character to put on screen"), history: { type: "array", items: { type: "object", properties: { id: { type: "string" }, role: { enum: ["user", "agent"] }, text: { type: "string" }, created_at: { type: "string" } }, required: ["id", "role", "text", "created_at"] }, description: "What was said so far, as the device kept it, oldest first. Read only when the instance no longer has the conversation, which it then carries on under the same id" }, memories: MEMORIES }, ["id", "text"]), run: async ({ client }, input) => found((await client.sendMessage(str(input, "id"), { ...message(input), ...history(input) })).data, "Conversation") },
+  { name: "send_message", unpriced: true, description: "Send a follow-up message in a conversation.", method: "POST", path: "/conversations/{id}/messages", output: "Conversation", input: object({ id: text("Conversation id"), text: text("The message"), app: text("Optional capability to use"), aspect, duration_seconds: { type: "number", default: 5 }, attachment_ids: { type: "array", items: { type: "string" } }, agent_model: text("Language model to run the agent; leave out to let the agent choose"), character_slug: text("A character to put on screen"), history: { type: "array", items: { type: "object", properties: { id: { type: "string" }, role: { enum: ["user", "agent"] }, text: { type: "string" }, created_at: { type: "string" } }, required: ["id", "role", "text", "created_at"] }, description: "What was said so far, as the device kept it, oldest first. Read only when the instance no longer has the conversation, which it then carries on under the same id" }, memories: MEMORIES }, ["id", "text"]), run: async ({ client }, input) => found((await client.sendMessage(str(input, "id"), { ...message(input), ...history(input) })).data, "Conversation") },
   { name: "delete_conversation", description: "Delete a conversation. Its shots stay in the library. This can't be undone.", method: "DELETE", path: "/conversations/{id}", output: "Deleted", input: object({ id: text("Conversation id") }, ["id"]), run: async ({ client }, input) => {
       if (!(await client.deleteConversation(str(input, "id"))).data) throw new ApiError(404, "Conversation not found");
       return { deleted: true };
@@ -835,7 +866,7 @@ export const OPERATIONS: Operation[] = [
       }
     },
   },
-  { name: "understand_video", description: "Ask about a video: summarise it, find moments, answer a question.", method: "POST", path: "/understand", output: "VideoAnalysis", input: object({ source: text("A URL or a library item id"), question: text("What to find out") }, ["source", "question"]), run: async ({ client }, input) => (await client.analyseVideo({ source: str(input, "source"), question: str(input, "question") })).data },
+  { name: "understand_video", unpriced: true, description: "Ask about a video: summarise it, find moments, answer a question.", method: "POST", path: "/understand", output: "VideoAnalysis", input: object({ source: text("A URL or a library item id"), question: text("What to find out") }, ["source", "question"]), run: async ({ client }, input) => (await client.analyseVideo({ source: str(input, "source"), question: str(input, "question") })).data },
   {
     name: "list_characters",
     characters: true,
@@ -987,6 +1018,7 @@ export const OPERATIONS: Operation[] = [
   { name: "get_usage", description: "What the user has spent, by capability, and recent jobs.", method: "GET", path: "/usage", output: "Usage", input: object({}), run: async ({ client }) => (await client.getUsage()).data },
   {
     name: "open_session",
+    unpriced: true,
     description: "Open a real-time session, such as a live restyle of a camera. It stays open and is billed by the second until closed.",
     method: "POST",
     path: "/sessions",

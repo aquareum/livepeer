@@ -88,6 +88,8 @@ export const agentConnections = pgTable(
     lastUsedAt: time("last_used_at").notNull(),
     /** Set while the person is suspended. */
     heldAt: time("held_at"),
+    /** The most it may spend in a calendar month (UTC), in credits. Null: as much as its person's balance. */
+    limitCredits: integer("limit_credits"),
   },
   (table) => [
     uniqueIndex("agent_connections_code_hash").on(table.codeHash),
@@ -96,6 +98,25 @@ export const agentConnections = pgTable(
     index("agent_connections_user_id").on(table.userId),
     index("agent_connections_last_used_at").on(table.lastUsedAt),
   ],
+);
+
+/**
+ * What each thing an agent started counts for against its spending limit, in credits. It is not a balance: what a
+ * person has and what a job cost are the payment provider's. A row goes with its connection.
+ */
+export const agentSpending = pgTable(
+  "agent_spending",
+  {
+    agentId: text("agent_id").notNull().references(() => agentConnections.id, { onDelete: "cascade" }),
+    /** The `operation_ref` it was started under, so asking again counts once. */
+    ref: text("ref").notNull(),
+    /** Null until it has started. */
+    generationId: text("generation_id"),
+    /** The quoted price, and what it took once that is known. */
+    credits: integer("credits").notNull(),
+    createdAt: time("created_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.agentId, table.ref] }), index("agent_spending_agent_created").on(table.agentId, table.createdAt)],
 );
 
 /**

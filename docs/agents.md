@@ -48,10 +48,31 @@ until the code is listed.
 Many agents never read a skill, so the MCP server's `instructions` say the part that protects someone's money by
 themselves: quote, show the price, wait for a yes, create once. They stay under 2,000 characters.
 
-Both ask an agent to wait. Neither can make it: what limits an agent that doesn't is the person's balance.
+Both ask an agent to wait. Neither can make it: what limits an agent that doesn't is its spending limit.
 
 A tool that refuses answers with `isError`, the reason with its code at the end, and the same two in
 `structuredContent.error`. The codes are the REST API's.
+
+## What an agent may spend
+
+The approval page asks for the most the agent can spend in a calendar month (UTC), and starts at $5 or its worth in
+credits. Empty is no limit. A person changes it on Connect, which also shows what is used. Agents connected before
+limits existed have none.
+
+- **It is a limit and not a balance.** The provider still holds what a person has. `agent_spending` counts each thing
+  an agent starts, at the quoted price, and at what it took once the agent has read the finished generation.
+- **A price that is an estimate can end higher.** Then the month can pass the limit by the difference. Nothing more is
+  started after that.
+- **Only what has a price first.** With a limit, an agent is refused `run_capability`, `create_conversation`,
+  `send_message`, `understand_video`, `extract_memories` and `open_session` (`agent_limit_unpriced`), and isn't offered
+  them as tools. Their cost is known only afterwards. A new operation that costs money needs `unpriced` or a price.
+- **It holds under many requests at once.** The agent's row is locked while what it has spent is added up, so two
+  never both take the last of it. A repeat under one `operation_ref` counts once.
+- An agent reads it as `agent_limit` beside its balance and each quote. It can't change it.
+- Connecting an agent again asks for its limit again, and the count starts from nothing.
+- An API key has no limit of its own yet.
+
+The rules are in `apps/web/lib/agents/spending.ts`.
 
 ## How signing in works
 

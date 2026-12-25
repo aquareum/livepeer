@@ -1,10 +1,11 @@
-import { BrandSymbol, Button } from "@livepeer/ui";
+import { BrandSymbol, Button, Field, Input } from "@livepeer/ui";
 import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { destination } from "@/lib/agents/clients";
+import { limitText, usualLimit } from "@/lib/agents/limit";
 import { readRequest, ticketFor } from "@/lib/agents/request";
 import { getSession, sessionSecret } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
@@ -36,7 +37,8 @@ export default async function ApprovePage({ searchParams }: Props) {
   }
   const { client, redirectUri } = read.request;
   const { kind, name: place } = destination(redirectUri);
-  const { ownerPays } = moneyShown(config);
+  const money = moneyShown(config);
+  const { ownerPays } = money;
   const may = [`Make and edit video and images as you, with your ${ownerPays ? "budget" : "credits"}`, ...(config.surfaces.app ? ["See and change what’s in your library"] : [])];
   return (
     <Frame symbol={symbol} title={`Connect ${client.name} to ${config.name}?`}>
@@ -46,10 +48,15 @@ export default async function ApprovePage({ searchParams }: Props) {
           <li key={line} className="flex gap-2.5"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" /><span>{line}</span></li>
         ))}
       </ul>
-      <form action="/api/oauth/approve" method="post" className="mt-7 flex gap-2">
+      <form action="/api/oauth/approve" method="post" className="mt-6">
         <input type="hidden" name="ticket" value={ticketFor(read.request, session.userId, sessionSecret())} />
-        <Button type="submit" name="decision" value="deny" size="lg" className="flex-1">Cancel</Button>
-        <Button type="submit" name="decision" value="approve" variant="primary" size="lg" className="flex-1">Connect</Button>
+        <Field label={ownerPays ? "Most it can spend a month (USD)" : "Most it can spend a month (credits)"} hint={limitText}>
+          <Input type="number" name="limit" inputMode="decimal" min={ownerPays ? "0.01" : "1"} step={ownerPays ? "0.01" : "1"} defaultValue={usualLimit(money)} className="font-mono" />
+        </Field>
+        <div className="mt-6 flex gap-2">
+          <Button type="submit" name="decision" value="deny" formNoValidate size="lg" className="flex-1">Cancel</Button>
+          <Button type="submit" name="decision" value="approve" variant="primary" size="lg" className="flex-1">Connect</Button>
+        </div>
       </form>
       <p className="mt-5 text-center text-caption text-muted-foreground">
         Only connect if you just asked for this. {kind === "computer" ? "It connects a program on this computer." : <>You’ll go to <span className="break-all font-medium text-foreground">{place}</span> next.</>}

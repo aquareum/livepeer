@@ -21,7 +21,7 @@ extra defence.
 | Whoever holds the host (its environment and database) | Everything on that instance | |
 | Owner, member, viewer (console roles) | What `operatorCan` allows (`packages/api-client/src/operator/roles.ts`) | Anything above their role |
 | A signed-in person | Their own work, and spending their own credits | Anyone else's, and the console |
-| A connected agent, or an API key | The same as its person, through the API and MCP | The console, making keys, the account itself |
+| A connected agent, or an API key | The same as its person, through the API and MCP. An agent with a spending limit, only what has a price first, up to that much a month | The console, making keys, the account itself |
 | A guest | Looking around, where the instance allows it | Running anything |
 | A GPU operator | The content of the one job it runs | Who sent it, or anything else they did |
 | The internet | Nothing | |
@@ -71,6 +71,7 @@ extra defence.
 **Money**
 
 - Running anything needs a signed-in person, a key or an agent, and spends that person's allowance.
+- A new agent starts with a monthly spending limit, which only its person can change or take away. An API key has none.
 - Mock-only mode never reaches the engine. Tests, CI and checks use it. A paid job on a live engine needs the owner's
   yes first.
 

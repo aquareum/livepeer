@@ -4,7 +4,7 @@ import type { InstanceDescription } from "@livepeer/api-client";
 export const ownerPays = (instance: InstanceDescription): boolean => instance.payments_mode === "owner";
 
 /** The amounts held in credits, by field, and the dollars each is said as. */
-const DOLLARS: Record<string, string> = { credits: "usd", credits_charged: "charged_usd" };
+const DOLLARS: Record<string, string> = { credits: "usd", credits_charged: "charged_usd", limit_credits: "limit_usd", spent_credits: "spent_usd", left_credits: "left_usd" };
 /** What a caller sent and what a capability answered: theirs, whatever a field in it is called. */
 const NOT_OURS = new Set(["request", "response"]);
 

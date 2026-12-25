@@ -770,6 +770,10 @@ export interface ConnectedAgent {
   name: string;
   created_at: string;
   last_used_at: string;
+  /** The most it may spend in a calendar month (UTC). Null: no limit of its own. */
+  limit_credits: number | null;
+  /** What it has made this month counts for this much. */
+  spent_credits: number;
 }
 
 /** A new device session. The token is shown once; the instance keeps only a keyed hash of it. */

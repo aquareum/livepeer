@@ -1,6 +1,6 @@
 import { ConnectScreen, DataSourceBadge } from "@livepeer/user-app";
 
-import { disconnectAgentAction } from "@/lib/actions";
+import { disconnectAgentAction, setAgentLimitAction } from "@/lib/actions";
 import { agentConnections } from "@/lib/agents";
 import { api } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
@@ -24,7 +24,7 @@ export async function ConnectView() {
   const offered = new Set(offerings.data.map(({ app }) => app));
   return (
     <>
-      <ConnectScreen origin={from} instanceName={name} prompts={PROMPTS.filter(([app]) => offered.has(app)).map(([, prompt]) => prompt)} agents={session ? await agentConnections().list(session.userId) : []} disconnect={disconnectAgentAction} />
+      <ConnectScreen origin={from} instanceName={name} prompts={PROMPTS.filter(([app]) => offered.has(app)).map(([, prompt]) => prompt)} agents={session ? await agentConnections().list(session.userId) : []} disconnect={disconnectAgentAction} setLimit={setAgentLimitAction} />
       {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }, { name: "list_agents", source: "live" }]} /> : null}
     </>
   );

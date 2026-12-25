@@ -71,7 +71,7 @@ describe("/skill.md", () => {
       failed: true, no_capacity: true, not_available: true, result_lost: true, result_too_large: true, outcome_unknown: true, insufficient_credits: true, account_paused: true, cancelled: true,
     };
     const [refusals, failures] = (await served(on)).body.split("## When something is refused")[1]!.split("| Failure |");
-    for (const code of [...Object.keys(refused), "account_suspended", "rate_limited", "not_offered", "not_available", "missing_input", "account_required", "engine_error"]) expect(refusals).toContain(`\`${code}\``);
+    for (const code of [...Object.keys(refused), "account_suspended", "rate_limited", "not_offered", "not_available", "missing_input", "account_required", "engine_error", "agent_limit_reached", "agent_limit_unpriced"]) expect(refusals).toContain(`\`${code}\``);
     for (const code of Object.keys(failed)) expect(failures).toContain(`\`${code}\``);
   });
 });

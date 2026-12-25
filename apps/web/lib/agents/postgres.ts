@@ -1,10 +1,12 @@
 import "server-only";
 
-import { and, eq, isNotNull, isNull, lte, ne, or, schema, type Database } from "@livepeer/db";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or, schema, sql, type Database } from "@livepeer/db";
 
 import type { AgentRecord, AgentStore } from "./store";
 
-const { agentConnections: agents } = schema;
+const { agentConnections: agents, agentSpending: spending } = schema;
+
+const total = sql<number>`coalesce(sum(${spending.credits}), 0)`.mapWith(Number);
 
 const date = (value: string | null) => (value ? new Date(value) : null);
 
@@ -43,6 +45,40 @@ export function postgresAgentStore(db: Database): AgentStore {
     },
     async listForUser(userId) {
       return (await db.select().from(agents).where(and(eq(agents.userId, userId), isNotNull(agents.refreshHash)))).map(record);
+    },
+    async setLimit({ id, userId, credits }) {
+      return (await db.update(agents).set({ limitCredits: credits }).where(and(eq(agents.id, id), eq(agents.userId, userId))).returning({ id: agents.id })).length > 0;
+    },
+    async reserve({ id, ref, credits, since, at }) {
+      return db.transaction(async (tx) => {
+        // Holding the agent's row makes its other requests wait, so what is added up here is still so when it is written.
+        const [agent] = await tx.select({ limit: agents.limitCredits }).from(agents).where(eq(agents.id, id)).for("update");
+        if (!agent) return { room: false, left: 0 };
+        const [already] = await tx.select().from(spending).where(and(eq(spending.agentId, id), eq(spending.ref, ref)));
+        if (already?.generationId) return { room: true, added: false };
+        const [others] = await tx.select({ credits: total }).from(spending).where(and(eq(spending.agentId, id), ne(spending.ref, ref), gte(spending.createdAt, new Date(since))));
+        const spent = others?.credits ?? 0;
+        if (agent.limit !== null && spent + credits > agent.limit) return { room: false, left: Math.max(0, agent.limit - spent) };
+        await tx.insert(spending).values({ agentId: id, ref, credits, createdAt: new Date(at) }).onConflictDoUpdate({ target: [spending.agentId, spending.ref], set: { credits, createdAt: new Date(at) } });
+        return { room: true, added: !already };
+      });
+    },
+    async count({ id, ref, generationId, credits, at }) {
+      await db.insert(spending).values({ agentId: id, ref, generationId, credits, createdAt: new Date(at) }).onConflictDoUpdate({ target: [spending.agentId, spending.ref], set: { generationId, credits } });
+    },
+    async counted(id, ref) {
+      return (await db.select({ ref: spending.ref }).from(spending).where(and(eq(spending.agentId, id), eq(spending.ref, ref), isNotNull(spending.generationId)))).length > 0;
+    },
+    async release(id, ref) {
+      await db.delete(spending).where(and(eq(spending.agentId, id), eq(spending.ref, ref), isNull(spending.generationId)));
+    },
+    async settle(id, generationId, credits) {
+      await db.update(spending).set({ credits }).where(and(eq(spending.agentId, id), eq(spending.generationId, generationId)));
+    },
+    async spentSince(ids, since) {
+      if (ids.length === 0) return new Map();
+      const rows = await db.select({ id: spending.agentId, credits: total }).from(spending).where(and(inArray(spending.agentId, ids), gte(spending.createdAt, new Date(since)))).groupBy(spending.agentId);
+      return new Map(rows.map(({ id, credits }) => [id, credits]));
     },
     async setHeld(userId, at) {
       await db.update(agents).set({ heldAt: date(at) }).where(eq(agents.userId, userId));

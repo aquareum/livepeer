@@ -1,5 +1,6 @@
 import { OutcomeUnknown } from "@livepeer/api-client";
 
+import { runForAgent } from "../agents/spending";
 import { SIGN_IN_AGAIN } from "../auth/fresh";
 import { inDollars, ownerPays } from "./dollars";
 import { ApiError, roleRefused, type Context, type Operation } from "./operations";
@@ -24,6 +25,7 @@ const target = (input: Record<string, unknown>): string | null => (typeof input.
  * only); the caller's role on the team allows it; a read needs an unlocked session; a change needs its own unused proof for exactly this operation
  * and input. Refusals and changes are written to the audit log. The `operator(context)` guard inside each
  * operator operation stays as the second line.
+ * An agent someone signed in to is held to its spending limit (`runForAgent`).
  * Where the owner pays, what is sold there (plans) is refused and the answer carries dollars.
  */
 export async function runOperation(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
@@ -38,8 +40,9 @@ async function carryOut(operation: Operation, context: Context, input: Record<st
     if (!roleAllows(operation, context)) throw roleRefused();
     // A browser session lasts for as long as it is used, so an operator's change asks for a recent sign-in.
     if (context.signInStale && operation.operator && operation.needs && operation.needs !== "self") throw new ApiError(403, SIGN_IN_AGAIN, "sign_in_again");
+    const run = (operation: Operation, given: Record<string, unknown>) => operation.run(context, given);
     try {
-      return await operation.run(context, input);
+      return await (context.agent ? runForAgent(context.agent, operation, context, input, run) : run(operation, input));
     } catch (cause) {
       // A caller who named no reference is told the one that was used: it is the only safe one to repeat with.
       if (cause instanceof OutcomeUnknown) throw new ApiError(504, `It isn't known yet whether this was added. Repeat the request with operation_ref ${cause.operationRef}, and it is added once.`, "outcome_unknown");
