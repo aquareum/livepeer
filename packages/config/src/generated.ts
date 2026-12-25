@@ -206,6 +206,24 @@ export interface InstanceConfig {
       };
     };
   };
+  /**
+   * What the instance's API allows its callers.
+   */
+  api?: {
+    /**
+     * Limits for each shared key, which serves an app's many users. A person's own key has fixed, lower ones.
+     */
+    sharedKeys?: {
+      /**
+       * Requests one shared key may make in a minute, counted by each server on its own.
+       */
+      requestsPerMinute?: number;
+      /**
+       * Generations one shared key may have waiting or being made at once. The engine's own queue holds 1,000 for everyone.
+       */
+      atOnce?: number;
+    };
+  };
   content?: {
     /**
      * Characters and companions.

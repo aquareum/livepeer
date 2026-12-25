@@ -4,6 +4,7 @@ import { devices } from "../devices";
 import { env } from "../env";
 import { generationRound } from "../generations/round";
 import { instance } from "../instance";
+import { keyNoticeRound } from "../key-notices/round";
 import { media } from "../media";
 import { reportDesk } from "../moderation";
 import { waitingReports } from "../moderation/filing";
@@ -49,10 +50,13 @@ export async function runAlertRound(): Promise<boolean> {
   // Calls the webhook didn't take before. Beside the checks as well: its receiver may be slow to answer.
   const retried = alertWebhook().retry().catch((cause: unknown) => console.error(`[alerts] trying the webhook again failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
+  // Apps waiting to hear that something has ended. A server that stays running does this every few seconds itself.
+  const told = env("CRON_SECRET") ? keyNoticeRound().catch((cause: unknown) => console.error(`[key-notices] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`)) : null;
+
   try {
     await check(service, round, now);
   } finally {
-    await Promise.all([generations, retried]);
+    await Promise.all([generations, retried, told]);
   }
   return true;
 }

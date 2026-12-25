@@ -609,6 +609,22 @@ export const apiKeys = pgTable(
 );
 
 /**
+ * Where a shared key's app is told that a generation has ended (`docs/api-keys.md`, section 13). The address and
+ * what each notice is signed with are sealed: either can be a secret. `host` is all that is shown of the address.
+ */
+export const apiKeyNotices = pgTable("api_key_notices", {
+  keyId: text("key_id").primaryKey(),
+  /** The account of the key, whose generations are told of. */
+  accountId: text("account_id").notNull(),
+  host: text("host").notNull(),
+  addressSealed: text("address_sealed").notNull(),
+  /** When one was last sent, and why it didn't arrive. */
+  lastAt: time("last_at"),
+  problem: text("problem"),
+  testedAt: time("tested_at"),
+});
+
+/**
  * A file someone sent from a device, or one a job made: a ticket to send it while `pending`, an item in a
  * library once `stored`. A made file is written by the server and its `id` is its generation's.
  * The file itself is in object storage under `object_key`; nothing of it is here. A row that stays pending
@@ -681,8 +697,11 @@ export const generations = pgTable(
     /** When what a failed one cost is next looked at, to be given back. Null: nothing to look at. */
     settleAt: time("settle_at"),
     givenBackAt: time("given_back_at"),
+    /** When to next tell the app that started it that it has ended, which waits until it has. Null: nothing to tell. */
+    noticeAt: time("notice_at"),
+    noticeFailures: integer("notice_failures").notNull().default(0),
   },
-  (table) => [index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt), index("generations_job_id").on(table.jobId), index("generations_settle").on(table.settleAt), index("generations_given_back").on(table.userId, table.givenBackAt)],
+  (table) => [index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt), index("generations_job_id").on(table.jobId), index("generations_settle").on(table.settleAt), index("generations_given_back").on(table.userId, table.givenBackAt), index("generations_notice").on(table.userId, table.noticeAt)],
 );
 
 /**

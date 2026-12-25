@@ -11,6 +11,7 @@ import type { Session } from "../auth/types";
 import { env } from "../env";
 import { generationStore } from "../generations";
 import { instance } from "../instance";
+import { keyNotices } from "../key-notices";
 import { personInvitations } from "../invitations";
 import { instanceMedia } from "../media";
 import { operators } from "../operators";
@@ -108,6 +109,7 @@ async function build(readOnly: boolean): Promise<OperatorClient> {
     generations: generationStore() ?? undefined,
     media: instanceMedia,
     apiKeys: apiKeys() ?? undefined,
+    keyNotices: keyNotices() ?? undefined,
     builderKeys: builderKeyStore() ?? undefined,
     invitations: personInvitations(),
     ...(knowsSales(config, provider)

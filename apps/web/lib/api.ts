@@ -1,9 +1,9 @@
 import "server-only";
 
-import { createApiClient, mockProvider, type AccountSummary, type Accounts, type ApiClient } from "@livepeer/api-client";
+import { createApiClient, isSharedAccount, mockProvider, type AccountSummary, type Accounts, type ApiClient } from "@livepeer/api-client";
 import { after } from "next/server";
 import { cache } from "react";
-import { isCapabilityEnabled, pricingOf } from "@livepeer/config";
+import { isCapabilityEnabled, pricingOf, sharedKeyLimits } from "@livepeer/config";
 
 import { apiKeys, suspended } from "./api-keys";
 import { getSession } from "./auth/session";
@@ -11,6 +11,7 @@ import { characters } from "./characters";
 import { preferences } from "./preferences";
 import { conversationStore } from "./conversations";
 import { env } from "./env";
+import { keyNoticeStore } from "./key-notices";
 import { instance } from "./instance";
 import { instanceMedia } from "./media";
 import { moderation } from "./moderation";
@@ -84,6 +85,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     ...(generations ? { generations } : {}),
     // The keys people make are kept in the instance's database, and checked there.
     ...(keys ? { apiKeys: keys, apiKeysHeld: () => (user ? suspended(user.id) : Promise.resolve(false)), apiKeyId } : {}),
+    // A shared key serves an app's many users, and its app can be told when something is done.
+    ...(user && isSharedAccount(user.id) ? { openLimit: sharedKeyLimits(config).atOnce, noticeWanted: async () => (await keyNoticeStore()?.has(user.id)) ?? false } : {}),
     // The characters people make are kept in the instance's database too. One the operator took down is cast by nobody but its owner.
     ...(kept ? { characters: kept, charactersHeld: () => (user ? suspended(user.id) : Promise.resolve(false)), charactersTakenDown: () => moderation().takenDown() } : {}),
     // What a person set is kept in the instance's database, and follows them to every device.

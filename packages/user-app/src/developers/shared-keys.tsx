@@ -1,19 +1,24 @@
 "use client";
 
+import type { KeyNoticesState } from "@livepeer/api-client";
 import type { ApiKey } from "@livepeer/api-client/types";
 import { Badge, Button, Card, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { useLink } from "../shell/link";
+import { KeyNoticesSheet, type NoticeChanges } from "./key-notices";
 
 /** A key that belongs to the instance, with what it has spent of a budget of its own. */
 export interface SharedKeyRow extends ApiKey {
   /** In dollars. Null when the budget couldn't be read. */
   budget: { spent: number; granted: number } | null;
+  /** Where its app is told that a generation has ended. Null: nowhere. */
+  notices: KeyNoticesState | null;
   /** Where its jobs are listed. */
   jobs: string;
 }
 
+type Ask = "revoke" | "add" | "notices";
 type Change = { row: SharedKeyRow } | { refused: string };
 
 export interface SharedKeysProps {
@@ -26,7 +31,7 @@ export interface SharedKeysProps {
     revoke: (id: string) => Promise<Change>;
     /** `operationRef` names this one addition, so trying it again adds nothing more. */
     addBudget: (id: string, amountUsd: number, operationRef: string) => Promise<Change>;
-  } | null;
+  } & NoticeChanges | null;
 }
 
 const dollars = (value: number) => new Intl.NumberFormat("en", { style: "currency", currency: "USD" }).format(value);
@@ -52,12 +57,12 @@ export function BudgetField({ label, hint, value, onChange }: { label: string; h
 export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysProps, "instance"> & { onChange: (row: SharedKeyRow) => void; newKey: ReactNode }) {
   const Link = useLink();
   const refs = useOperationRefs();
-  const [asked, setAsked] = useState<{ about: SharedKeyRow; what: "revoke" | "add" } | null>(null);
+  const [asked, setAsked] = useState<{ about: SharedKeyRow; what: Ask } | null>(null);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const ask = (about: SharedKeyRow, what: "revoke" | "add") => {
+  const ask = (about: SharedKeyRow, what: Ask) => {
     setError(null);
     setAmount("");
     setAsked({ about, what });
@@ -103,7 +108,7 @@ export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysPr
                 <th scope="col" className="h-9 px-4 font-medium">Key</th>
                 <th scope="col" className="hidden h-9 px-4 font-medium sm:table-cell">Spent</th>
                 <th scope="col" className="hidden h-9 w-[140px] px-4 font-medium md:table-cell">Last used</th>
-                <th scope="col" className="h-9 w-[104px] px-4 sm:w-[200px]"><span className="sr-only">Change</span></th>
+                <th scope="col" className="h-9 w-[112px] px-4 sm:w-[280px]"><span className="sr-only">Change</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
@@ -119,6 +124,7 @@ export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysPr
                         {key.status === "revoked" ? <Badge tone="warn">Revoked</Badge> : null}
                       </span>
                       <span className="block truncate font-mono text-[11px] text-subtle-foreground">{key.prefix}…{key.created_by ? ` · made by ${key.created_by}` : ""}</span>
+                      {key.notices?.problem ? <span className="block text-caption text-destructive">The last notice didn’t arrive</span> : null}
                       <span className="block truncate text-caption text-muted-foreground sm:hidden">{jobs}</span>
                     </td>
                     <td className="hidden truncate px-4 tabular-nums sm:table-cell">{jobs}</td>
@@ -126,6 +132,7 @@ export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysPr
                     <td className="px-2 py-1 text-right">
                       {change && key.status !== "revoked" ? (
                         <span className="inline-flex flex-col items-end sm:flex-row">
+                          <Button variant="ghost" size="sm" onClick={() => ask(key, "notices")}>Notices</Button>
                           <Button variant="ghost" size="sm" onClick={() => ask(key, "add")}>Add budget</Button>
                           <Button variant="ghost" size="sm" onClick={() => ask(key, "revoke")}>Revoke</Button>
                         </span>
@@ -138,6 +145,8 @@ export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysPr
           </table>
         </Card>
       )}
+
+      {change ? <KeyNoticesSheet about={asked?.what === "notices" ? asked.about : null} change={change} onChange={onChange} onClose={() => setAsked(null)} /> : null}
 
       <Sheet open={asked?.what === "add"} onOpenChange={(open) => !open && setAsked(null)} title={`Add to ${asked?.about.label ?? ""}’s budget`} description="It comes out of your funding and can be spent straight away.">
         <form onSubmit={add} className="flex flex-col gap-4">

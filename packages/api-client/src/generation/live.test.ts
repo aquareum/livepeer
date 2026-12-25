@@ -335,6 +335,19 @@ describe("cancelling, limits and whose it is", () => {
     expect(submits).toHaveLength(4);
   });
 
+  it("lets a shared key have more open at once, and notes that its app wants to be told", async () => {
+    const { client, generations } = setup();
+    const noticeWanted = vi.fn(async () => true);
+    const app = client({ openLimit: 6, noticeWanted });
+    const made = (await app.createGeneration(request)).data;
+    for (let index = 1; index < 6; index += 1) await app.createGeneration(request);
+    await expect(app.createGeneration(request)).rejects.toMatchObject({ code: "too_many_in_progress", message: expect.stringContaining("6 things") as string });
+    expect((await generations.get(made.id))?.notice_at).not.toBeNull();
+    noticeWanted.mockResolvedValue(false);
+    const quiet = (await client({ openLimit: 7, noticeWanted }).createGeneration(request)).data;
+    expect((await generations.get(quiet.id))?.notice_at).toBeNull();
+  });
+
   it("counts nothing that has ended, though nobody has asked about it since", async () => {
     const { api, later, finish, jobs } = setup();
     const made = [];
