@@ -326,6 +326,8 @@ describe("connecting an agent by signing in", () => {
       expect((await refreshed(refresh, clientId)).status).toBe(400);
       // Shown as trusted, and answered after that ended.
       expect((await signedIn({ shownAs: app.id })).response.headers.get("location")).toBe(`${ORIGIN}/connect/approve?expired=1`);
+      vi.spyOn(trustedApps(), "at").mockResolvedValueOnce(app);
+      expect((await signedIn({ shownAs: app.id })).response.headers.get("location")).toBe(`${ORIGIN}/connect/approve?expired=1`);
       expect((await signedIn()).response.status).toBe(400);
       const stranger = await signedIn({ fields: { limit: "500" } });
       expect((await read("me", stranger.access)).status).toBe(403);

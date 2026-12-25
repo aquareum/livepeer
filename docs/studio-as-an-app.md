@@ -41,3 +41,6 @@ changing plan and making a workspace have no operation in the API.
 
 1. Move one Studio page to use only the public API, and see what else is missing.
 2. Then decide on moving the rest, and how setup starts a second service.
+
+Decided on 25 December 2026: once Studio is its own app, signing in to it skips the approval page, so a person signs in and is
+in Studio. Apps other teams build keep the page, because they get the person's name and email and can spend their credits.

@@ -64,10 +64,12 @@ export default async function ApprovePage({ searchParams }: Props) {
           <Button type="submit" name="decision" value="approve" variant="primary" size="lg" className="flex-1">{trusted ? "Continue" : "Connect"}</Button>
         </div>
       </form>
-      <p className="mt-5 text-center text-caption text-muted-foreground">
-        {trusted ? `${config.name} trusts this app, so it has no spending limit. You can disconnect it at any time.` : "Only connect if you just asked for this."}{" "}
-        {kind !== "computer" ? <>You’ll go to <span className="break-all font-medium text-foreground">{place}</span> next.</> : trusted ? null : "It connects a program on this computer."}
-      </p>
+      {/* What an owner decided about a trusted app is nothing its person has to weigh, so it is only a sign-in. */}
+      {trusted ? null : (
+        <p className="mt-5 text-center text-caption text-muted-foreground">
+          Only connect if you just asked for this. {kind === "computer" ? "It connects a program on this computer." : <>You’ll go to <span className="break-all font-medium text-foreground">{place}</span> next.</>}
+        </p>
+      )}
     </Frame>
   );
 }
