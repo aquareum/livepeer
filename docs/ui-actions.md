@@ -194,6 +194,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console · API | See the instance's shared keys, who made each, what it spent of its budget, and open its jobs | `listSharedApiKeys`, `provider.budgets.getAllocation`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
 | Console · API | Make a shared key with a budget, after answering what it is for | `createSharedApiKey` (`createSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | Add to a shared key's budget | `provider.budgets.topUpAllocation` (`addToSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | See where a shared key's app is told that something has ended, and whether the last notice arrived | `listKeyNotices` | Not on mobile |
+| Console · API | Give a shared key's app an address to be told at, or change it | `setKeyNotices` (`setKeyNoticesAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | Send that address a test, or stop notices | `testKeyNotices`, `removeKeyNotices` (`testKeyNoticesAction`, `removeKeyNoticesAction`; need `manage_keys`) | Not on mobile |
 | Console · API | Revoke a shared key, confirmed in a sheet | `revokeSharedApiKey` (`revokeSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | See the owner's own apps ("Your apps") | `operator_list_trusted_apps` (`trustedApps().list`) | Not on mobile |
 | Console · API | Add an app, whose people then go straight in | `operator_trust_app` (`trustAppAction`; needs `manage_keys`) | Not on mobile |

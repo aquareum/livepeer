@@ -11,7 +11,9 @@ import { ApiError, matchOperation } from "@/lib/public-api/operations";
 
 export const dynamic = "force-dynamic";
 
-const error = (status: number, message: string, code?: string) => NextResponse.json({ error: { status, message, ...(code ? { code } : {}) } }, { status });
+/** A refusal. One for asking too often says how many seconds are left of the minute it is counted in. */
+const error = (status: number, message: string, code?: string) =>
+  NextResponse.json({ error: { status, message, ...(code ? { code } : {}) } }, { status, ...(code === "rate_limited" ? { headers: { "Retry-After": String(60 - (Math.floor(Date.now() / 1000) % 60)) } } : {}) });
 
 /**
  * A read, with an ETag. A client following work in progress sends it back as If-None-Match and, while

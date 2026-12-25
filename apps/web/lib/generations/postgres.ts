@@ -31,6 +31,8 @@ const record = (row: typeof rows.$inferSelect): GenerationRecord => ({
   ended_at: iso(row.endedAt),
   settle_at: iso(row.settleAt),
   given_back_at: iso(row.givenBackAt),
+  notice_at: iso(row.noticeAt),
+  notice_failures: row.noticeFailures,
 });
 
 const changed = (change: GenerationChange): Partial<typeof rows.$inferInsert> => ({
@@ -46,6 +48,8 @@ const changed = (change: GenerationChange): Partial<typeof rows.$inferInsert> =>
   ...(change.ended_at !== undefined ? { endedAt: date(change.ended_at) } : {}),
   ...(change.settle_at !== undefined ? { settleAt: date(change.settle_at) } : {}),
   ...(change.given_back_at !== undefined ? { givenBackAt: date(change.given_back_at) } : {}),
+  ...(change.notice_at !== undefined ? { noticeAt: date(change.notice_at) } : {}),
+  ...(change.notice_failures !== undefined ? { noticeFailures: change.notice_failures } : {}),
 });
 
 const open = inArray(rows.state, ["queued", "running"]);
@@ -83,8 +87,17 @@ export function postgresGenerationStore(db: Database): GenerationStore {
       const free = or(isNull(rows.collectingUntil), lt(rows.collectingUntil, now));
       return (await db.update(rows).set({ collectingUntil: until }).where(and(eq(rows.id, id), open, free)).returning({ id: rows.id })).length > 0;
     },
-    async unattended(since, limit) {
-      return (await db.select().from(rows).where(and(open, or(isNull(rows.checkedAt), lt(rows.checkedAt, since)))).orderBy(sql`${rows.checkedAt} asc nulls first`).limit(limit)).map(record);
+    async unattended(since, limit, userIds) {
+      const whose = userIds ? and(isNull(rows.workspaceId), inArray(rows.userId, [...userIds])) : undefined;
+      return (await db.select().from(rows).where(and(open, whose, or(isNull(rows.checkedAt), lt(rows.checkedAt, since)))).orderBy(sql`${rows.checkedAt} asc nulls first`).limit(limit)).map(record);
+    },
+    async takeNotices(userId, { now, until, endedSince, limit }) {
+      // `skip locked`, so two servers taking at once share the work out and never take the same one.
+      const due = db.select({ id: rows.id }).from(rows).where(and(eq(rows.userId, userId), inArray(rows.state, ["succeeded", "failed"]), lte(rows.noticeAt, now), gte(rows.endedAt, endedSince))).orderBy(asc(rows.noticeAt)).limit(limit).for("update", { skipLocked: true });
+      return (await db.update(rows).set({ noticeAt: until }).where(inArray(rows.id, due)).returning()).map(record);
+    },
+    async noticed(id, change) {
+      await db.update(rows).set(changed(change)).where(eq(rows.id, id));
     },
     async toSettle(now, limit) {
       return (await db.select().from(rows).where(and(eq(rows.state, "failed"), lte(rows.settleAt, now))).orderBy(asc(rows.settleAt)).limit(limit)).map(record);

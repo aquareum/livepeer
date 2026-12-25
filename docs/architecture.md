@@ -53,6 +53,7 @@ capabilityOverrides { [app]: { surfaces?, enabled?, label? } }
 auth { provider: "mock" | "oidc", oidc { issuer, clientId, methodParam, operatorClaim { path, value } }, signUp: "open" | "invite" | "closed" }
 payments { provider: "batteries" | "pymthouse" | "mock" }
 pricing { markup: { default: number, perApp: { [app]: number } }, creditsPerUsd: number }
+api { sharedKeys { requestsPerMinute, atOnce } }                  a shared key's limits, 3000 and 100 when left out
 content { characters: boolean, adultContent: boolean }
 privacy { retainChats: boolean } (accepted, no longer read)
 ```

@@ -30,6 +30,8 @@ const made = (id: string, extra: Partial<GenerationRecord> = {}): GenerationReco
   ended_at: null,
   settle_at: null,
   given_back_at: null,
+  notice_at: null,
+  notice_failures: 0,
   api_key_id: null,
   ...extra,
 });
@@ -141,6 +143,33 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     await store.insert(made("gen_done", { state: "succeeded", checked_at: at(1) }), 9);
     expect((await store.unattended(new Date(at(10)), 9)).map((row) => row.id)).toEqual(["gen_never", "gen_late"]);
     expect(await store.unattended(new Date(at(10)), 1)).toHaveLength(1);
+  });
+
+  it("finds only some accounts' own open ones when they are named", async () => {
+    await store.insert(made("gen_mine"), 9);
+    await store.insert(made("gen_rae", { user_id: "usr_rae" }), 9);
+    await store.insert(made("gen_team", { workspace_id: "wsp_north" }), 9);
+    expect((await store.unattended(new Date(at(10)), 9, ["usr_adam"])).map((row) => row.id)).toEqual(["gen_mine"]);
+    expect(await store.unattended(new Date(at(10)), 9, [])).toEqual([]);
+  });
+
+  it("hands out what an app is to be told once it has ended, each to one caller at a time", async () => {
+    const due = { now: new Date(at(10)), until: new Date(at(11)), endedSince: new Date(at(2)), limit: 9 };
+    await store.insert(made("gen_1", { notice_at: at(0) }), 9);
+    await store.insert(made("gen_2", { notice_at: at(0) }), 9);
+    await store.insert(made("gen_open", { notice_at: at(0) }), 9);
+    await store.insert(made("gen_untold"), 9);
+    await store.insert(made("gen_stale", { notice_at: at(0) }), 9);
+    await store.insert(made("gen_rae", { user_id: "usr_rae", notice_at: at(0) }), 9);
+    for (const id of ["gen_1", "gen_2", "gen_untold", "gen_rae"]) await store.change(id, { state: "succeeded", ended_at: at(5) });
+    await store.change("gen_stale", { state: "failed", ended_at: at(1) });
+    const taken = (await Promise.all([1, 2, 3].map(() => store.takeNotices("usr_adam", due)))).flat();
+    expect(taken.map((row) => row.id).sort()).toEqual(["gen_1", "gen_2"]);
+    // One told is done with, and one that failed waits for its next try.
+    await store.noticed("gen_1", { notice_at: null, notice_failures: 0 });
+    await store.noticed("gen_2", { notice_at: at(20), notice_failures: 1 });
+    expect(await store.takeNotices("usr_adam", { ...due, now: new Date(at(15)) })).toEqual([]);
+    expect(await store.takeNotices("usr_adam", { ...due, now: new Date(at(21)), until: new Date(at(22)) })).toMatchObject([{ id: "gen_2", notice_failures: 1 }]);
   });
 
   it("keeps when a failure's cost is due a look, and what was given back", async () => {

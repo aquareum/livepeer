@@ -1,4 +1,5 @@
 import { createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeys } from "../api-keys";
+import { createKeyNotices, memoryKeyNoticeStore, type KeyNotices } from "../key-notices";
 import type { UsageEntry } from "../provider/types";
 import { sampleCost } from "./offerings";
 import { shared } from "./shared";
@@ -64,3 +65,6 @@ export const mockSharedKeys = (): ApiKeys =>
     });
     return createApiKeys({ store: memoryApiKeyStore(SEED.map(record)), hash: (token) => token });
   });
+
+/** Where the sample shared keys' apps are told. Nothing is ever sent: a test says it arrived. */
+export const mockKeyNotices = (): KeyNotices => createKeyNotices({ store: shared("key-notices", memoryKeyNoticeStore), send: async () => ({ sent: true }) });

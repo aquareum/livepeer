@@ -12,7 +12,7 @@ import { catalogue } from "@/lib/catalogue";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
 import { appModels } from "@/lib/models";
-import { addToSharedApiKeyAction, createSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction } from "@/lib/operator/actions";
+import { addToSharedApiKeyAction, createSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction, removeKeyNoticesAction, setKeyNoticesAction, testKeyNoticesAction } from "@/lib/operator/actions";
 import { operatorApi, operatorRoleOf, pricing } from "@/lib/operator/client";
 import { sharedKeyRows } from "@/lib/operator/shared-keys";
 import { teamKeys } from "@/lib/operator/team-keys";
@@ -56,10 +56,10 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
       shared: shared.data && {
         instance: config.name,
         keys: await sharedKeyRows(client, shared.data),
-        change: mayChange ? { create: createSharedApiKeyAction, revoke: revokeSharedApiKeyAction, addBudget: addToSharedApiKeyAction } : null,
+        change: mayChange ? { create: createSharedApiKeyAction, revoke: revokeSharedApiKeyAction, addBudget: addToSharedApiKeyAction, setNotices: setKeyNoticesAction, removeNotices: removeKeyNoticesAction, testNotices: testKeyNoticesAction } : null,
       },
     },
-    sources: [{ name: "listPeopleApiKeys", source: all.source }, { name: "listSharedApiKeys", source: shared.source }, { name: "budgets.getAllocation", source: shared.source }],
+    sources: [{ name: "listPeopleApiKeys", source: all.source }, { name: "listSharedApiKeys", source: shared.source }, { name: "listKeyNotices", source: shared.source }, { name: "budgets.getAllocation", source: shared.source }],
   };
 }
 

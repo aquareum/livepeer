@@ -13,7 +13,7 @@ import { postgresApiKeyStore } from "./postgres";
 
 const store = storeOver(postgresApiKeyStore);
 
-/** How many requests one key may make in a minute. */
+/** How many requests one key of a person, or one agent, may make in a minute. A shared key has its own limit (`sharedKeyLimits`). */
 export const API_KEY_REQUESTS_PER_MINUTE = 120;
 
 /**
@@ -64,7 +64,7 @@ const counts = new Map<string, { minute: number; count: number }>();
  * Counts a request against a key's limit for this minute. False once it is over. Counted in this process's
  * memory: a limit that keeps one script from crowding everyone out, not a ledger.
  */
-export function allowApiKey(keyId: string, now: number = Date.now()): boolean {
+export function allowApiKey(keyId: string, limit: number = API_KEY_REQUESTS_PER_MINUTE, now: number = Date.now()): boolean {
   const minute = Math.floor(now / 60_000);
   if (counts.size > 5000) for (const [id, entry] of counts) if (entry.minute !== minute) counts.delete(id);
   const entry = counts.get(keyId);
@@ -73,7 +73,7 @@ export function allowApiKey(keyId: string, now: number = Date.now()): boolean {
     return true;
   }
   entry.count += 1;
-  return entry.count <= API_KEY_REQUESTS_PER_MINUTE;
+  return entry.count <= limit;
 }
 
 const NAME_MS = 5 * 60_000;

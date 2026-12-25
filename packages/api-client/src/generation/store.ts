@@ -39,6 +39,10 @@ export interface GenerationRecord {
   settle_at: string | null;
   /** When what it cost was given back. */
   given_back_at: string | null;
+  /** When to next tell the app that started it that it has ended, which waits until it has. Null: nobody to tell, or told, or given up. */
+  notice_at: string | null;
+  /** How many times telling it has failed. */
+  notice_failures: number;
 }
 
 export type GenerationChange = Partial<Omit<GenerationRecord, "id" | "user_id" | "workspace_id" | "api_key_id" | "app" | "submission" | "profile" | "request" | "inputs" | "created_at">>;
@@ -60,8 +64,15 @@ export interface GenerationStore {
   change(id: string, change: GenerationChange): Promise<GenerationRecord | null>;
   /** Takes the result to copy until a moment, unless someone else has it or it has ended. */
   claim(id: string, now: Date, until: Date): Promise<boolean>;
-  /** Open ones nobody has asked about since a moment, the longest unasked first. */
-  unattended(since: Date, limit: number): Promise<GenerationRecord[]>;
+  /** Open ones nobody has asked about since a moment, the longest unasked first. With `userIds`, only those accounts' own. */
+  unattended(since: Date, limit: number, userIds?: ReadonlyArray<string>): Promise<GenerationRecord[]>;
+  /**
+   * Takes an account's ended ones that are due to be told of, the longest due first, each by one caller only until
+   * `until`. One that ended before `endedSince` is left: its news is too old.
+   */
+  takeNotices(userId: string, input: { now: Date; until: Date; endedSince: Date; limit: number }): Promise<GenerationRecord[]>;
+  /** Records what became of telling: when to try again, or null for never. */
+  noticed(id: string, change: { notice_at: string | null; notice_failures: number }): Promise<void>;
   /** Failed ones whose cost is due a look, the longest due first. */
   toSettle(now: Date, limit: number): Promise<GenerationRecord[]>;
   /** Records the look: when to look again, or null for never, and when it was given back. */
@@ -122,9 +133,19 @@ export function memoryGenerations(): GenerationStore {
       row.collecting_until = until.toISOString();
       return true;
     },
-    async unattended(since, limit) {
+    async unattended(since, limit, userIds) {
       const asked = (row: GenerationRecord): number => (row.checked_at === null ? 0 : Date.parse(row.checked_at));
-      return structuredClone([...rows.values()].filter((row) => open(row) && asked(row) < since.getTime()).sort((a, b) => asked(a) - asked(b)).slice(0, limit));
+      return structuredClone([...rows.values()].filter((row) => open(row) && asked(row) < since.getTime() && (!userIds || (row.workspace_id === null && userIds.includes(row.user_id)))).sort((a, b) => asked(a) - asked(b)).slice(0, limit));
+    },
+    async takeNotices(userId, { now, until, endedSince, limit }) {
+      const due = (row: GenerationRecord): number => (row.notice_at === null ? Infinity : Date.parse(row.notice_at));
+      const taken = [...rows.values()].filter((row) => row.user_id === userId && !open(row) && due(row) <= now.getTime() && Date.parse(row.ended_at ?? "") >= endedSince.getTime()).sort((a, b) => due(a) - due(b)).slice(0, limit);
+      for (const row of taken) row.notice_at = until.toISOString();
+      return structuredClone(taken);
+    },
+    async noticed(id, change) {
+      const row = rows.get(id);
+      if (row) Object.assign(row, change);
     },
     async toSettle(now, limit) {
       const due = (row: GenerationRecord): number => (row.settle_at === null ? Infinity : Date.parse(row.settle_at));

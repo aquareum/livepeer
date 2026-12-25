@@ -3,7 +3,8 @@ import "server-only";
 import { namedActors, namesOf } from "../operator/users";
 import { timingSafeEqual } from "node:crypto";
 
-import { OPERATOR_ROLE_COPY, operatorCan, type ApiClient, type OperatorClient, type OperatorRole } from "@livepeer/api-client";
+import { OPERATOR_ROLE_COPY, isSharedAccount, operatorCan, type ApiClient, type OperatorClient, type OperatorRole } from "@livepeer/api-client";
+import { sharedKeyLimits } from "@livepeer/config";
 import type { NextRequest } from "next/server";
 
 import { agentConnections } from "../agents";
@@ -23,6 +24,7 @@ import { DEVICE_TOKEN_PREFIX } from "../devices/sessions";
 import { env } from "../env";
 import { buildOperatorClient, buildReaderClient, operatorRoleOf } from "../operator/client";
 import { keptStanding } from "../operator/funding";
+import { instance } from "../instance";
 import { personInvitations } from "../invitations";
 import { operators } from "../operators";
 import { teamManagement } from "../operators/manage";
@@ -129,7 +131,7 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
     if (!key) return null;
     if (key.status === "suspended") throw new ApiError(403, "This account is suspended, so its API keys don't work for now. They work again when it is resumed.", "account_suspended");
     if (key.user_id) {
-      if (!allowApiKey(key.id)) throw new ApiError(429, "Too many requests with this key. Wait a minute.", "rate_limited");
+      if (!allowApiKey(key.id, isSharedAccount(key.user_id) ? sharedKeyLimits(await instance()).requestsPerMinute : undefined)) throw new ApiError(429, "Too many requests with this key. Wait a minute.", "rate_limited");
       // The key acts as the person who made it, in their own account, and what it runs is paid for with the
       // engine key the instance keeps for them. `account` stays null: a key manages nothing about the account.
       const user = { id: key.user_id, name: await nameBehindKey(key.user_id) };

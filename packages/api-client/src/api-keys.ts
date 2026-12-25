@@ -82,7 +82,7 @@ export interface SharedApiKey extends ApiKey {
   made_by: string | null;
 }
 
-export type ApiKeyRefusal = "too_many" | "label" | "budget" | "account";
+export type ApiKeyRefusal = "too_many" | "label" | "budget" | "account" | "address";
 
 export class ApiKeyRefused extends Error {
   readonly code: ApiKeyRefusal;

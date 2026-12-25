@@ -161,6 +161,8 @@ export { APP_INPUTS, InputRefused, madeFrom, resolveInputs, stillFrom } from "./
 export { createLiveGenerations, type LiveGenerations } from "./generation/live";
 export { appProfile, runnerProfile, type AppProfile } from "./generation/profiles";
 export { SESSION_MODELS, knownProfile, sessionAppProfile } from "./generation/session";
+export { followAwaited, sendNotices, NOTICE_RETRY_AFTER_MS, type FollowAwaitedOptions, type SendNoticesOptions } from "./generation/notices";
+export { createKeyNotices, memoryKeyNoticeStore, noticeAddress, type GenerationNotice, type KeyNoticeAddress, type KeyNoticeStore, type KeyNotices, type KeyNoticesState, type NoticeResult, type SendNotice } from "./key-notices";
 export { GIVE_BACKS_A_DAY, feeAmount, runGenerationRound, type GenerationRound, type GenerationRoundOptions } from "./generation/round";
 export { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
 export { TYPICAL_OF, memoryGenerations, middle, type GenerationAccount, type GenerationChange, type GenerationRecord, type GenerationStore } from "./generation/store";
@@ -400,6 +402,10 @@ export interface ApiClientOptions {
   apiKeysHeld?: () => Promise<boolean>;
   /** The API key the caller is, when it is one. Kept on each generation it starts. */
   apiKeyId?: string | null;
+  /** How many generations the account may have waiting or being made at once. `OPEN_GENERATIONS_LIMIT` when left out. */
+  openLimit?: number;
+  /** Whether the app behind the key wants to be told when a generation ends. */
+  noticeWanted?: () => Promise<boolean>;
   /**
    * Where the instance keeps the characters people make (`docs/characters.md`). With it the character
    * functions read and write real records. Without it, and always in mock-only mode, they are the mock's.
@@ -638,6 +644,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           engine: { url: engine.url, ...(options.builderKey ? { token: options.builderKey } : {}) },
           account: mediaAccount ?? { userId: user.id, workspaceId },
           apiKeyId: options.apiKeyId ?? null,
+          ...(options.openLimit ? { openLimit: options.openLimit } : {}),
+          ...(options.noticeWanted ? { noticeWanted: options.noticeWanted } : {}),
           store: options.generations,
           media,
           profileFor: options.describeProfile,
@@ -964,8 +972,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await mustSpend();
       if (live) return { data: await live.create(request, inputs, operationRef), source: "live" };
       if (onTheNetwork) mustBeAble(request.app);
-      if (generationsHere({ open: true }).length >= OPEN_GENERATIONS_LIMIT) {
-        throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
+      const openLimit = options.openLimit ?? OPEN_GENERATIONS_LIMIT;
+      if (generationsHere({ open: true }).length >= openLimit) {
+        throw new GenerationRefused("too_many_in_progress", `${openLimit} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }
       const credits = quoteCredits(request, pricing);
       // An account with no allocation at all is the engine's to refuse; one that is short is told the price.
