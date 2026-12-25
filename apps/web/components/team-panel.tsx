@@ -1,7 +1,7 @@
 "use client";
 
 import type { OperatorTeam } from "@livepeer/api-client";
-import { TeamView, type PersonInvitationRow, type TeamPerson } from "@livepeer/console";
+import { TeamView, type PeopleNames, type PersonInvitationRow, type SignInConsole, type TeamPerson } from "@livepeer/console";
 
 import { createPersonInvitationAction, inviteOperatorAction, removeOperatorAction, revokeInvitationAction, revokePersonInvitationAction, setOperatorRoleAction } from "@/lib/operator/actions";
 
@@ -12,11 +12,11 @@ import { ConsoleLink } from "./console";
  * the instance has one, to the developer console if that is what it has, or else to sign-in (leaving signed
  * them out), by a full page load so nothing of the console is left on screen.
  */
-export function TeamPanel({ team, people, me, origin, leftTo }: { team: OperatorTeam; people: { rows: TeamPerson[]; budgets: Record<string, TeamPerson>; invitations: PersonInvitationRow[]; signUp: "open" | "invite" | "closed" } | null; me: string; origin: string; leftTo: string | null }) {
+export function TeamPanel({ team, people, me, origin, leftTo }: { team: OperatorTeam; people: { rows: TeamPerson[]; budgets: Record<string, TeamPerson>; invitations: PersonInvitationRow[]; signUp: "open" | "invite" | "closed"; names: PeopleNames; signIn: SignInConsole | null } | null; me: string; origin: string; leftTo: string | null }) {
   return (
     <TeamView
       team={team}
-      {...(people ? { people: { rows: people.rows, budgets: people.budgets, invitations: { invitations: people.invitations, signUp: people.signUp, origin, create: createPersonInvitationAction, revoke: revokePersonInvitationAction } } } : {})}
+      {...(people ? { people: { rows: people.rows, budgets: people.budgets, names: people.names, signIn: people.signIn, invitations: { invitations: people.invitations, signUp: people.signUp, origin, create: createPersonInvitationAction, revoke: revokePersonInvitationAction } } } : {})}
       Link={ConsoleLink}
       me={me}
       origin={origin}

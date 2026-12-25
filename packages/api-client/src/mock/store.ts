@@ -1,6 +1,8 @@
 import { resolveInputs } from "../generation-inputs";
 import type { Generation, GenerationFailure, GenerationFilter, GenerationInput, GenerationRequest, MockArtwork } from "../types";
-import type { Owner } from "./shared";
+import { creditsFor, USUAL_PRICING, type MarkupRule } from "../provider/types";
+import { sampleCost } from "./offerings";
+import { shared, type Owner } from "./shared";
 
 /** Realistic latency for mocked calls. */
 export function latency(min = 180, max = 420): Promise<void> {
@@ -32,7 +34,7 @@ interface StoredGeneration {
   owner: Owner | null;
 }
 
-const generations = new Map<string, StoredGeneration>();
+const generations = shared("generations", () => new Map<string, StoredGeneration>());
 let sequence = 0;
 
 function artworkFor(prompt: string, variant: number): MockArtwork {
@@ -42,16 +44,17 @@ function artworkFor(prompt: string, variant: number): MockArtwork {
   return { hues: [base, (base + 48) % 360, (base + 200) % 360], seed: hash % 97 };
 }
 
-/**
- * Credits for a mocked generation. Video: 11 per second at 720p, 1.6x at 1080p. Audio: 1 per
- * second. Image: 4 each.
- */
-export function quoteCredits(request: GenerationRequest): number {
-  if (request.kind === "image") return 4;
-  const seconds = request.duration_seconds ?? 5;
-  if (request.kind === "audio") return Math.round(seconds);
-  return Math.round((request.resolution === "1080p" ? 17.6 : 11) * seconds);
+/** The length a sample video's price is for, in seconds. */
+const PRICED_SECONDS = 5;
+
+/** What the network is paid for a mocked generation, in dollars: its model's price, and for a video more when it is longer or at 1080p. */
+function generationCost(request: GenerationRequest): number {
+  const each = sampleCost(request.app);
+  return request.kind === "video" ? each * ((request.duration_seconds ?? PRICED_SECONDS) / PRICED_SECONDS) * (request.resolution === "1080p" ? 1.6 : 1) : each;
 }
+
+/** Credits for a mocked generation, at the instance's own rule. */
+export const quoteCredits = (request: GenerationRequest, pricing: MarkupRule = USUAL_PRICING): number => creditsFor(generationCost(request), request.app, pricing);
 
 /**
  * `startDelayMs` holds the job in the queue, for a generation an agent starts partway through a turn. `inputs`
@@ -114,6 +117,7 @@ export function generationOwner(id: string): Owner | null | undefined {
 /** Forgets every generation, so one test's work in flight doesn't count against the next. */
 export function forgetStoredGenerations(): void {
   generations.clear();
+  capabilityRuns.length = 0;
 }
 
 /** The id a finished generation has in the library. */
@@ -143,6 +147,48 @@ export function listStoredGenerations(scope: string | null, userId: string | nul
     .filter((generation) => !filter.open || generation.state === "queued" || generation.state === "running")
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
+
+/** A job someone ran on a sample instance, as its engine would know it. */
+export interface MadeJob {
+  id: string;
+  /** The account it was charged to: a person's, a shared key's or a workspace's. */
+  account: string;
+  app: string;
+  /** What the network is paid for it, in dollars. Nothing when no runner took it. */
+  cost: number;
+  state: "queued" | "running" | "succeeded" | "failed";
+  cancelled: boolean;
+  createdAt: number;
+  startedAt: number | null;
+  endedAt: number | null;
+}
+
+const capabilityRuns = shared("capability-runs", (): MadeJob[] => []);
+
+/** Notes a capability that was run and answered at once, so it is among the instance's jobs. */
+export function noteCapabilityRun(run: Pick<MadeJob, "account" | "app" | "cost"> & { elapsedMs: number }): void {
+  const endedAt = Date.now();
+  const startedAt = endedAt - run.elapsedMs;
+  capabilityRuns.push({ id: `run_${endedAt.toString(36)}${capabilityRuns.length.toString(36)}`, account: run.account, app: run.app, cost: run.cost, state: "succeeded", cancelled: false, createdAt: startedAt, startedAt, endedAt });
+}
+
+/** Every job run here since this process started, beside the sample ones. */
+export function madeJobs(): MadeJob[] {
+  const made = [...generations.values()].flatMap((stored): MadeJob[] => {
+    const account = stored.owner?.scope ?? stored.personal;
+    if (!account) return [];
+    const { id, request, state } = resolve(stored);
+    const createdAt = Date.parse(stored.generation.created_at);
+    const cancelled = stored.cancelledAt !== null;
+    const startedAt = state === "queued" || cancelled ? null : stored.startedAt + (WAITS.test(request.prompt) ? LONG_QUEUE_MS : QUEUE_MS);
+    const endedAt = cancelled ? stored.cancelledAt : startedAt !== null && state !== "running" ? startedAt + RENDER_MS[request.kind] : null;
+    return [{ id, account, app: request.app, cost: state === "running" || state === "succeeded" ? generationCost(request) : 0, state, cancelled, createdAt, startedAt, endedAt }];
+  });
+  return [...made, ...capabilityRuns];
+}
+
+/** What an account has spent on jobs run here, on top of what its sample budget says. */
+export const spentHere = (account: string): number => madeJobs().reduce((total, job) => total + (job.account === account && job.state === "succeeded" ? job.cost : 0), 0);
 
 /**
  * Cancels a generation that is still waiting. Answers with it as it now is, or with `"started"` when a

@@ -2,6 +2,7 @@ import { adminOpenToAll } from "@livepeer/config";
 import type { Metadata } from "next";
 
 import { TeamPanel } from "@/components/team-panel";
+import { signInConsole } from "@/lib/auth/people";
 import { instance } from "@/lib/instance";
 import { operatorApi, requireOperator } from "@/lib/operator/client";
 import { personInvitationRows } from "@/lib/operator/invitations";
@@ -21,7 +22,7 @@ export default async function TeamPage() {
 /** Those who belong and have no role, and everyone's budget. Where customers sign in, people are on Customers instead. */
 async function everyoneElse(signUp: "open" | "invite" | "closed") {
   const client = await operatorApi();
-  const [{ people }, invitations] = await Promise.all([userRows(client), personInvitationRows(client)]);
+  const [{ people, from }, invitations] = await Promise.all([userRows(client), personInvitationRows(client)]);
   const rows = people.map(({ id, name, email, status, spent, remaining }) => ({ id, name, email, status, spent, remaining }));
-  return { rows, budgets: Object.fromEntries(rows.map((row) => [row.id, row])), invitations, signUp };
+  return { rows, budgets: Object.fromEntries(rows.map((row) => [row.id, row])), invitations, signUp, names: from, signIn: from === "not_allowed" ? await signInConsole() : null };
 }

@@ -2,7 +2,7 @@
 
 import { OPERATOR_ROLE_COPY, type DataSource, type PersonApiKey, type Plan, type TeamOperator, type UsageEntry } from "@livepeer/api-client";
 import { Button, Chip, Sheet, cn, useOperationRefs } from "@livepeer/ui";
-import { ArrowLeft, TriangleAlert } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
@@ -12,7 +12,8 @@ import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../compone
 import { SearchField } from "../components/search-field";
 import { Table } from "../components/table";
 import { When } from "../components/when";
-import { useOperatorCan, useOperatorRole } from "../shell/role";
+import { useOperatorCan } from "../shell/role";
+import { NamesNote, type PeopleNames, type SignInConsole } from "../components/names-note";
 import { usePeopleInvitations, type PeopleInvitationsProps } from "./people-invitations";
 import { PeopleKeys } from "./people-keys";
 import { joined } from "./team";
@@ -35,9 +36,6 @@ export interface UserRow {
   madeByBackend?: boolean;
 }
 
-/** Where the people's names and emails came from, and if they couldn't be read, why. */
-export type PeopleNames = "provider" | "sign-in" | "not_allowed" | "unavailable" | "none";
-
 export interface UsersViewProps {
   users: UserRow[];
   /** What the list was searched for, or empty. */
@@ -59,58 +57,12 @@ export interface UsersViewProps {
   invitations: Omit<PeopleInvitationsProps, "Link">;
 }
 
-/** Where people sign in, for an owner who has to change something there. */
-export interface SignInConsole {
-  /** The realm people sign in to, and this instance's client in it. */
-  realm: string;
-  clientId: string;
-  /** Keycloak's own console, at that realm's clients. */
-  url: string;
-}
-
-/**
- * Said when sign-in won't let the instance read people. It needs someone to act, so it is a line of its own with
- * the way to fix it, for an owner. Anyone else is told who can.
- */
-function NamesRefused({ signIn }: { signIn: SignInConsole | null }) {
-  const owner = useOperatorRole() === "owner";
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-hairline bg-card px-4 py-2.5 text-[13px] leading-[18px]">
-        <TriangleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
-        <p className="min-w-0 flex-1 basis-[28ch]">
-          Names and emails aren’t showing, because Keycloak hasn’t let this instance read them.{owner ? "" : " An owner can fix this."}
-        </p>
-        {owner ? <Button size="sm" variant="outline" onClick={() => setOpen(true)}>How to fix</Button> : null}
-      </div>
-      <Sheet open={open} onOpenChange={setOpen} title="Let this instance read names and emails" description={`Three changes in Keycloak’s console${signIn ? `, in the ${signIn.realm} realm` : ""}. Open Clients, then ${signIn ? signIn.clientId : "this instance’s client"}.`}>
-        <ol className="mt-4 flex list-decimal flex-col gap-3 pl-5 text-[13px] leading-[19px] marker:text-subtle-foreground">
-          <li><span className="font-medium">Settings.</span> Under Capability config, tick Service account roles, and save. A tab of that name appears.</li>
-          <li><span className="font-medium">Service account roles.</span> Assign role, choose Client roles, search for <span className="font-mono text-[12px]">view-users</span>, tick it and assign.</li>
-          <li><span className="font-medium">Client scopes.</span> Add client scope, tick <span className="font-mono text-[12px]">kc-admin-api</span>, and add it as Optional.</li>
-        </ol>
-        <p className="mt-4 text-[13px] leading-[19px] text-muted-foreground">Then reload this page. The instance can read people after that and change nothing.</p>
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
-          {signIn ? (
-            <Button asChild variant="primary">
-              <a href={signIn.url} target="_blank" rel="noreferrer">Open Keycloak</a>
-            </Button>
-          ) : null}
-        </div>
-      </Sheet>
-    </>
-  );
-}
-
 export function UsersView({ users, search, shownAtMost, names, signIn = null, searching = false, onSearch, unlinkedAccounts, Link, sources, invitations }: UsersViewProps) {
   const invite = usePeopleInvitations({ ...invitations, Link });
   return (
     <ConsolePage title="Customers" description="Everyone this instance serves: people who signed up here, and those your own backend made." sources={sources} actions={invite.action}>
       <SearchField label="Search customers" search={search} placeholder={names === "provider" || names === "sign-in" ? "Search by name, email or id" : "Search by id"} searching={searching} onSearch={onSearch} />
-      {names === "not_allowed" ? <NamesRefused signIn={signIn} /> : null}
-      {names === "unavailable" ? <GapNote>Names and emails come from sign-in, and Keycloak didn’t answer just now, so people are listed by id.</GapNote> : null}
+      <NamesNote names={names} signIn={signIn} />
       <div aria-busy={searching} className={cn("transition-opacity duration-200", searching && "opacity-60")}>
         <Table
           caption="Customers"

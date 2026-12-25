@@ -44,7 +44,7 @@ import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore, type JobApps } from "./mock/conversations";
 import { sessionAppsServing } from "@livepeer/config/session-apps";
 import type { Owner } from "./mock/shared";
-import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, quoteCredits, readStoredGeneration } from "./mock/store";
+import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, noteCapabilityRun, quoteCredits, readStoredGeneration } from "./mock/store";
 import { createLiveGenerations } from "./generation/live";
 import type { AppProfile } from "./generation/profiles";
 import { GenerationRefused, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
@@ -57,6 +57,7 @@ import {
   amountWords,
   creditsFor,
   topUpCredits,
+  USUAL_PRICING,
   UnsupportedByProvider,
   type CreditPack,
   type MarkupRule,
@@ -454,25 +455,23 @@ export function processConversations(): ConversationStore {
 /** How long a conversation is kept after its last message where `keepConversations` is off. */
 export const CONVERSATION_IDLE_MS = 60 * 60_000;
 
-const DEFAULT_PRICING: MarkupRule = { creditsPerUsd: 100, default: 1.3 };
 /** The most of their own jobs a person is listed at once: each one's cost is a read of its own. */
 const OWN_JOBS_MAX = 100;
 const DEMO_USER = { id: "usr_demo_adam", name: "Adam Soffer" };
-let sharedMockProvider: PaymentProvider | null = null;
 
 /**
  * The one mock provider a process uses, so the operator console and the user app see the same users,
  * plans and packs: a pack the operator adds is the one users are offered.
  */
 export function mockProvider(): PaymentProvider {
-  return (sharedMockProvider ??= createMockProvider());
+  return shared("provider", createMockProvider);
 }
 
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const env = options.env ?? process.env;
   const engine = options.engine;
   const user = options.user ?? DEMO_USER;
-  const pricing = options.pricing ?? DEFAULT_PRICING;
+  const pricing = options.pricing ?? USUAL_PRICING;
   const provider = options.provider ?? mockProvider();
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
   const offers = options.offers ?? (() => true);
@@ -647,7 +646,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   /** The generations of the account being worked in, with each finished one saved to its library. */
   const generationsHere = (filter?: GenerationFilter): Generation[] => {
-    const all = listStoredGenerations(workspaceId, user.id, filter);
+    const all = listStoredGenerations(workspaceId, user.id, filter).map(priced);
     for (const generation of all) if (generation.state === "succeeded") addGenerationToLibrary(generation, generationOwner(generation.id) ?? null);
     return all;
   };
@@ -731,6 +730,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       },
     };
   };
+  /** A sample generation at this instance's own prices. One that cost nothing still does. */
+  const priced = (generation: Generation): Generation => (generation.credits_charged === 0 ? generation : { ...generation, credits_charged: quoteCredits(generation.request, pricing) });
   const creditsOf = async (id: string): Promise<number> => {
     const allocation = await provider.budgets.getAllocation(id);
     return allocation ? balanceInCredits(allocation, pricing) : 0;
@@ -793,7 +794,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const [workspace, members, usage, invitations] = await Promise.all([
         provider.workspaces.get(workspaceId),
         provider.workspaces.listMembers(workspaceId),
-        provider.usage.getUsageByMember(workspaceId),
+        provider.usage.getUsageByMember(workspaceId, pricing),
         can(mine, "manage_members") ? provider.workspaces.listInvitations(workspaceId) : [],
       ]);
       if (!workspace) return mock(null);
@@ -880,7 +881,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const id = inWorkspace();
       await allow("view_all_usage");
       await latency(120, 240);
-      const [rows, members, users] = await Promise.all([provider.usage.getUsageByMember(id), provider.workspaces.listMembers(id), provider.identity.listUsers()]);
+      const [rows, members, users] = await Promise.all([provider.usage.getUsageByMember(id, pricing), provider.workspaces.listMembers(id), provider.identity.listUsers()]);
       const keys = listStoredKeys(id, user.id);
       return mock(
         rows.map((row): MemberUsageRow => {
@@ -920,7 +921,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       await latency(500, 900);
       const rate = MOCK_OFFERINGS.find((offering) => offering.app === app)?.rate_low;
-      return mock(runStoredCapability(app, request, (seconds) => creditsFor(Number(rate?.price_usd ?? 0) * (rate?.unit === "seconds" ? seconds : 1), app, pricing)));
+      const cost = (seconds: number) => Number(rate?.price_usd ?? 0) * (rate?.unit === "seconds" ? seconds : 1);
+      const run = runStoredCapability(app, request, (seconds) => creditsFor(cost(seconds), app, pricing));
+      noteCapabilityRun({ account: accountId, app, cost: cost(run.elapsed_ms / 1000), elapsedMs: run.elapsed_ms });
+      return mock(run);
     },
     async listShowcase() {
       await latency();
@@ -942,14 +946,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (generationsHere({ open: true }).length >= OPEN_GENERATIONS_LIMIT) {
         throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }
-      const credits = quoteCredits(request);
+      const credits = quoteCredits(request, pricing);
       // An account with no allocation at all is the engine's to refuse; one that is short is told the price.
       const allocation = await provider.budgets.getAllocation(accountId);
       if (allocation && balanceInCredits(allocation, pricing) < credits) {
         throw new GenerationRefused("insufficient_credits", `This costs ${amountWords(credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
       }
       await latency(240, 480);
-      return mock(createStoredGeneration(request, 0, owner, inputs, user.id));
+      return mock(priced(createStoredGeneration(request, 0, owner, inputs, user.id)));
     },
     async getGeneration(id) {
       const real = live ? await live.get(id) : null;
@@ -960,7 +964,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const madeIn = generationOwner(id);
       const generation = madeIn !== undefined && (madeIn?.scope ?? null) === workspaceId ? readStoredGeneration(id) : null;
       if (generation?.state === "succeeded") addGenerationToLibrary(generation, madeIn ?? null);
-      return mock(generation);
+      return mock(generation && priced(generation));
     },
 
     async listGenerations(filter) {
@@ -976,13 +980,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (madeIn === undefined || (madeIn?.scope ?? null) !== workspaceId) return mock(null);
       const cancelled = cancelStoredGeneration(id);
       if (cancelled === "started") throw new GenerationRefused("already_started", "It's already being made, so it can't be stopped now.");
-      return mock(cancelled);
+      return mock(cancelled && priced(cancelled));
     },
     async quoteGeneration(request) {
       mustOffer(request.app);
       // A guest is told the price too, and that nothing covers it.
       if (network) return { data: await network.quote(request), source: "live" };
-      const credits = quoteCredits(request);
+      const credits = quoteCredits(request, pricing);
       const allocation = await provider.budgets.getAllocation(accountId);
       return mock({ credits, approximate: false, affordable: !allocation || balanceInCredits(allocation, pricing) >= credits });
     },
@@ -1175,7 +1179,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async getUsage() {
       await latency(160, 320);
       // In a workspace, a member sees what they used themselves; owners and admins see all of it.
-      const filter = { userId: accountId, ...(workspaceId && !can(await role(), "view_all_usage") ? { memberId: user.id } : {}) };
+      const filter = { userId: accountId, pricing, ...(workspaceId && !can(await role(), "view_all_usage") ? { memberId: user.id } : {}) };
       const [summary, entries] = await Promise.all([provider.usage.getUsageSummary(filter), provider.usage.listUsage({ ...filter, limit: 25 })]);
       return mock({ summary, entries });
     },
@@ -1222,7 +1226,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         return { data: key ? { ...key, workspace_id: null } : null, source: "live" };
       }
       const shared = await mockSharedKeys().verify(secret);
-      return mock(verifyStoredKey(secret) ?? (shared && { ...shared, workspace_id: null, user_id: null }));
+      return mock(verifyStoredKey(secret) ?? (shared && { ...shared, workspace_id: null }));
     },
 
     async deleteAccount() {

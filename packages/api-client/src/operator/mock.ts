@@ -1,4 +1,5 @@
 import { MOCK_OFFERINGS, sampleCost } from "../mock/offerings";
+import { cancelStoredGeneration, madeJobs, type MadeJob } from "../mock/store";
 import { mockSharedKeyRuns, mockSharedKeySpending } from "../mock/shared-keys";
 import { mockCustomerRuns } from "../provider/mock-customers";
 import type { UsageEntry } from "../provider/types";
@@ -55,8 +56,8 @@ function mockWaiting(now: number): EngineJob[] {
 export function mockCancelJob(id: string): JobCancellation {
   const job = mockJobs(ALL_SAMPLE_JOBS).find((entry) => entry.id === id) ?? null;
   if (job?.state !== "queued") return { cancelled: false, job };
-  cancelled.set(id, new Date().toISOString());
-  return { cancelled: true, job: mockWaiting(Date.now()).find((entry) => entry.id === id) ?? null };
+  if (!cancelStoredGeneration(id)) cancelled.set(id, new Date().toISOString());
+  return { cancelled: true, job: mockJobs(ALL_SAMPLE_JOBS).find((entry) => entry.id === id) ?? null };
 }
 
 /** The most jobs the engine lists, which is as far back as the sample ones are looked through. */
@@ -64,7 +65,56 @@ export const ALL_SAMPLE_JOBS = 500;
 
 export function mockJobs(limit = 60): EngineJob[] {
   const waiting = mockWaiting(Date.now());
-  return [...waiting, ...mockRun(limit), ...jobsOf(mockCustomerRuns()), ...jobsOf(mockSharedKeyRuns())].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
+  return [...madeJobs().map(jobMade), ...waiting, ...mockRun(limit), ...jobsOf(mockCustomerRuns()), ...jobsOf(mockSharedKeyRuns())].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
+}
+
+/** A job run on this instance since it started, as the engine lists it. */
+function jobMade(made: MadeJob, index: number): EngineJob {
+  const orchestrator = ORCHESTRATORS[index % ORCHESTRATORS.length] as string;
+  const at = (time: number | null): string | null => (time === null ? null : new Date(time).toISOString());
+  const taken = made.cost > 0;
+  const done = made.state === "succeeded";
+  const async = made.id.startsWith("gen_");
+  return {
+    id: made.id,
+    actor_id: made.account,
+    tenant_id: "default",
+    operation_ref: async ? made.id : null,
+    mode: async ? "async" : "immediate",
+    app: made.app,
+    capability: null,
+    model: null,
+    state: made.state,
+    attempts:
+      taken && made.startedAt !== null
+        ? [
+            {
+              job_id: made.id,
+              number: 1,
+              runner_url: `${orchestrator}/apps/${made.app}`,
+              orchestrator_url: orchestrator,
+              allocation_id: `alc_${made.account}`,
+              payment_sent: true,
+              outcome: done ? "succeeded" : "in_flight",
+              status_code: done ? 200 : null,
+              started_at: new Date(made.startedAt).toISOString(),
+              ended_at: at(made.endedAt),
+              timings: made.endedAt === null ? null : { challenge_ms: 41, signing_ms: 66, response_ms: made.endedAt - made.startedAt },
+            },
+          ]
+        : [],
+    failure: made.state !== "failed" ? null : made.cancelled ? { kind: "abandoned", message: "cancelled before it ran", status_code: null, body: null, payment_sent: false, reason: "cancelled" } : { kind: "unreachable", message: "No runner took the job.", status_code: null, body: null, payment_sent: false, reason: null },
+    result: !done ? null : async && made.endedAt !== null ? { storage: "stored", expires_at: new Date(made.endedAt + 7 * DAY).toISOString() } : { storage: "inline", expires_at: null },
+    created_at: new Date(made.createdAt).toISOString(),
+    started_at: async ? at(made.startedAt) : null,
+    completed_at: at(made.endedAt),
+  };
+}
+
+/** What the network was paid for a job on the sample list: its own cost for one run here, or its model's price. */
+function costsOf(): (job: Pick<EngineJob, "id" | "app">) => number {
+  const made = new Map(madeJobs().map((job) => [job.id, job.cost]));
+  return (job) => made.get(job.id) ?? sampleCost(job.app);
 }
 
 /** What the sample customers or shared keys ran, as the engine lists it: each under the account it ran in. */
@@ -261,7 +311,7 @@ export function mockJobDetail(id: string): OperatorJobDetail {
   if (!job) return { cost: null, outcome: null };
   const none = fees(0, 0);
   const paid = job.attempts.length > 0;
-  const total = paid ? fees(sampleCost(job.app)) : none;
+  const total = paid ? fees(costsOf()(job)) : none;
   const cls: CostClass = job.state === "running" || job.state === "queued" ? "pending" : job.state === "failed" ? "failed_after_payment" : job.state === "uncertain" ? "uncertain" : "delivered";
   const pending = cls === "pending";
   const cost: EngineJobCost = {
@@ -295,9 +345,10 @@ export function mockCostSummary(start: string, end: string, actorId?: string): C
   // Each class keeps its total and how many cost rows made it up, as the engine's `row_count` does.
   const totals = { usd: empty(), rows: empty() };
   const byApp = new Map<string, typeof totals>();
+  const costOf = costsOf();
   for (const job of jobs) {
     const cls: CostClass = job.state === "running" ? "pending" : job.state === "failed" ? "failed_after_payment" : job.state === "uncertain" ? "uncertain" : "delivered";
-    const usd = sampleCost(job.app);
+    const usd = costOf(job);
     const row = byApp.get(job.app) ?? { usd: empty(), rows: empty() };
     for (const sum of [totals, row]) {
       sum.usd[cls] += usd;
@@ -318,7 +369,8 @@ export function mockCostSummary(start: string, end: string, actorId?: string): C
 }
 
 export function mockHealth(): EngineHealth {
-  const waiting = mockWaiting(Date.now()).filter((job) => job.state === "queued");
+  const made = madeJobs().map(jobMade);
+  const waiting = [...made, ...mockWaiting(Date.now())].filter((job) => job.state === "queued");
   return {
     ready: true,
     discovery_fresh: true,
@@ -326,7 +378,7 @@ export function mockHealth(): EngineHealth {
     discovery_error: null,
     cost_sync_at: new Date(Date.now() - 140_000).toISOString(),
     cost_sync_error: null,
-    running_jobs: 1,
+    running_jobs: 1 + made.filter((job) => job.state === "running").length,
     queued_jobs: waiting.length,
     oldest_queued_s: waiting.length === 0 ? null : Math.max(...waiting.map((job) => (Date.now() - Date.parse(job.created_at)) / 1000)),
     cost_sync_set_aside: 0,

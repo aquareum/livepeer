@@ -1,5 +1,5 @@
 /**
- * Letting the instance read people's names and emails from Keycloak, for the console's Users list. The sign-in
+ * Letting the instance read people's names and emails from Keycloak, for the console's lists of people. The sign-in
  * client needs three things: a service account, the realm-management role `view-users` on it, and the optional
  * client scope `kc-admin-api`, which Keycloak's admin API has asked for since 26.8.2. A realm made from this
  * release's file has all three. One made earlier, or one that isn't the bundle's, is given them here.

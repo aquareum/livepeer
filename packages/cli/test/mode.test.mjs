@@ -19,6 +19,12 @@ test("a script is asked nothing, and a new instance isn't selling or open", () =
   assert.equal(said(run(headless, "--preset", "headless")).payments_mode, "owner");
 });
 
+test("setup makes the directory it is given", () => {
+  const dir = path.join(fresh(), "instances", "mine");
+  assert.equal(run(dir).status, 0);
+  assert.equal(config(dir).payments.mode, "owner");
+});
+
 test("selling from the first day still lets nobody in uninvited, unless sign-up is named too", () => {
   const made = said(run(fresh(), "--mode", "merchant"));
   assert.deepEqual([made.payments_mode, made.sign_up], ["merchant", "invite"]);

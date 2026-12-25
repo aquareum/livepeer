@@ -84,7 +84,7 @@ export async function runDoctor(): Promise<SystemCheck[]> {
     add("Alert checks", round.status !== "overdue", round.status === "running" && round.lastAt !== null ? `running (last round ${ago(Date.now() - round.lastAt)})` : round.status === "starting" ? "starting: the first round hasn't run yet" : "nothing has run them in the last five minutes", alertChecksFix());
   }
 
-  // The console's Users list reads names and emails from sign-in, where sign-in is Keycloak.
+  // The console's lists of people read names and emails from sign-in, where sign-in is Keycloak.
   const names = await peopleReadable().catch(() => "unavailable" as const);
   if (names) {
     add(
@@ -92,8 +92,8 @@ export async function runDoctor(): Promise<SystemCheck[]> {
       names === "yes",
       names === "yes" ? "read from sign-in (Keycloak)" : names === "not_allowed" ? "Keycloak refused" : "Keycloak didn't answer just now",
       names === "not_allowed"
-        ? "In Keycloak's console, give the sign-in client a service account with the realm-management role view-users, and the optional client scope kc-admin-api. The Users page has the steps under How to fix, and `livepeer grant-names` on the host does the same."
-        : "Check that Keycloak is running. Until it answers, the Users page lists people by id.",
+        ? "In Keycloak's console, give the sign-in client a service account with the realm-management role view-users, and the optional client scope kc-admin-api. The Team page (Customers, where you charge people) has the steps under How to fix, and `livepeer grant-names` on the host does the same."
+        : "Check that Keycloak is running. Until it answers, the console lists people by id.",
     );
   }
 

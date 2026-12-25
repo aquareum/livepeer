@@ -482,7 +482,7 @@ export interface VerifiedApiKey extends ApiKey {
   workspace_id: string | null;
   /**
    * Whose key it is, by their id at the identity provider: the person it acts as, and whose allowance it
-   * spends. Null in mock-only mode, where no person stands behind a key.
+   * spends. A shared key's is an account of its own. Null for a person's key in mock-only mode, where nobody stands behind it.
    */
   user_id: string | null;
 }
