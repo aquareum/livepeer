@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { Maker } from "@/components/maker";
 import { Still } from "@/components/still";
 import { APP_NAME, instanceUrl } from "@/lib/env";
-import { pictureApp, pictures, quote, signedOut, unfinished } from "@/lib/livepeer";
+import { person, pictureApp, pictures, quote, signedOut, unfinished } from "@/lib/livepeer";
 import { SESSION_COOKIE, tokensIn } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -23,19 +23,22 @@ export default async function Page({ searchParams }: Props) {
   if (!tokensIn((await cookies()).get(SESSION_COOKIE)?.value)) return <Welcome notice={said} />;
   let read;
   try {
-    const [app, library, open] = await Promise.all([pictureApp(), pictures(), unfinished()]);
-    read = { price: app ? await quote(app) : null, library, open };
+    const [who, app, library, open] = await Promise.all([person(), pictureApp(), pictures(), unfinished()]);
+    read = { who, price: app ? await quote(app) : null, library, open };
   } catch (cause) {
     // Disconnected on the instance while this app still held its cookie. Signing in again replaces it.
     if (signedOut(cause)) return <Welcome notice={NOTICES.ended} />;
     throw cause;
   }
-  const { price, library, open } = read;
+  const { who, price, library, open } = read;
   return (
     <>
       <header>
         <strong>{APP_NAME}</strong>
-        <form action="/sign-out" method="post"><button type="submit">Sign out</button></form>
+        <div className="who">
+          {who ? <span className="quiet">{who.name}</span> : null}
+          <form action="/sign-out" method="post"><button type="submit">Sign out</button></form>
+        </div>
       </header>
       <main>
         <Maker price={price} open={open} />

@@ -81,6 +81,9 @@ extra defence.
 - Agents sign in with PKCE. The approval page can't be framed, asks every time, and says where the answer goes, because
   an agent's name is only what it calls itself.
 - A token opens what its person approved, the MCP server or the API, and never the other.
+- Only an owner trusts an app, by the exact address its people are sent back to. A trusted app has no limit unless its
+  person sets one, and reads their name and email. It still gets nothing of the account or the console, and each person
+  still approves it.
 - The instance doesn't fetch an address a stranger gives it in order to register an agent.
 - The test sign-in lets anyone in as the operator, so a production build offers it only to private addresses, and
   never on an instance that names a public domain, unless `ALLOW_TEST_SIGN_IN` says so.

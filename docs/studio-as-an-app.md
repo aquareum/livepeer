@@ -23,10 +23,10 @@ also gives tokens for the API (`docs/agents.md`, "Apps").
 
 | # | Gap | What it means for Studio |
 |---|---|---|
-| 1 | An app can't learn who signed in. `get_me` refuses it (`account_required`) | No name, email or picture to show. Needed first |
-| 2 | The approval page is written for agents: it asks for a monthly limit and starts it at $5 | Right for a stranger's app. An instance's own Studio shouldn't ask |
-| 3 | With a limit, an app can't use chat, since its price is known only afterwards | Chat is Studio's home, so this blocks it |
-| 4 | An app registers itself, and its name is only its own word. Nothing lets an owner name an app they trust. Its id is new each time its server starts, so someone who signs in again is listed twice on Connect | 2 and 3 both need this |
+| 1 | An app can't learn who signed in. `get_me` refuses it (`account_required`) | **Closed for an app an owner trusts.** Still no picture |
+| 2 | The approval page is written for agents: it asks for a monthly limit and starts it at $5 | **Closed for an app an owner trusts**: one page, one button, no limit |
+| 3 | With a limit, an app can't use chat, since its price is known only afterwards | **Closed for an app an owner trusts** |
+| 4 | An app registers itself, and its name is only its own word. An owner can now name one they trust, by its return address (`docs/agents.md`). Its id is new each time its server starts, so someone who signs in again is listed twice on Connect | Two rows for one app until it keeps its id |
 | 5 | An app is listed among agents on Connect, and refusals say "this agent" | Wording, and a place to see connected apps |
 | 6 | Sign-in for apps needs the MCP server on, because Connect is where a person disconnects one | An API-only instance can't have a separate Studio |
 | 7 | A file's address comes back without its site (`/api/media/…`). MCP already makes it whole | Every app has to know to add it |
@@ -39,6 +39,5 @@ changing plan and making a workspace have no operation in the API.
 
 ## Next
 
-1. Let an owner name an app they trust (4). It skips the limit, and can use chat and read who signed in (1, 2, 3).
-2. Move one Studio page to use only the public API, and see what else is missing.
-3. Then decide on moving the rest, and how setup starts a second service.
+1. Move one Studio page to use only the public API, and see what else is missing.
+2. Then decide on moving the rest, and how setup starts a second service.

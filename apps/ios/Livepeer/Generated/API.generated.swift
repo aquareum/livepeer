@@ -24,7 +24,7 @@ struct API: Sendable {
         try await transport.send("DELETE", "/auth/device", query: [:], body: nil)
     }
 
-    /// The signed-in person: their name, email, balance and whether they run this instance.
+    /// The signed-in person: their name, email, balance and whether they run this instance. Of the apps people sign in to, only one an owner trusts may ask.
     func getMe() async throws -> Me {
         try await transport.send("GET", "/me", query: [:], body: nil)
     }

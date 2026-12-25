@@ -149,7 +149,7 @@
     "/me": {
       "get": {
         "operationId": "get_me",
-        "summary": "The signed-in person: their name, email, balance and whether they run this instance.",
+        "summary": "The signed-in person: their name, email, balance and whether they run this instance. Of the apps people sign in to, only one an owner trusts may ask.",
         "responses": {
           "200": {
             "description": "The result.",

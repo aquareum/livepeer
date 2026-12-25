@@ -24,6 +24,7 @@ const MAX_REDIRECTS_LENGTH = 900;
 const MAX_NAME = 60;
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export const onThisComputer = (url: URL): boolean => LOOPBACK.has(url.hostname);
 /** Editors that take the answer at an address of their own. Any other scheme could be claimed by any program. */
 const EDITORS: Readonly<Record<string, string>> = { "cursor:": "Grok Build", "vscode:": "VS Code", "vscode-insiders:": "VS Code Insiders", "windsurf:": "Windsurf" };
 

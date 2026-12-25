@@ -62,6 +62,16 @@ async function call<T>(method: "GET" | "POST", path: string, body?: object): Pro
   throw new Refused(response.status, answer.error.message, answer.error.code ?? null);
 }
 
+/** Who signed in, or null on an instance whose owner hasn't said they trust this app: it isn't told. */
+export async function person(): Promise<{ name: string; email: string | null } | null> {
+  try {
+    return await call("GET", "/me");
+  } catch (cause) {
+    if (cause instanceof Refused && cause.code === "account_required") return null;
+    throw cause;
+  }
+}
+
 /** What the instance makes a picture with, or null when nothing on offer can. */
 export async function pictureApp(): Promise<string | null> {
   const mediums = await call<Array<{ kind: string; modes: Array<{ value: string; app: string; available: boolean }> }>>("GET", "/studio");

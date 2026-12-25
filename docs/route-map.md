@@ -85,7 +85,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Operate | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |
 | Operate | `/console/reports/results/{id}/file` | A reported picture, video or audio clip, sent on to storage | a role that decides reports, and only while the report is open; otherwise 404 | instance |
 | Build | `/console/connect` | Connect: the same page as the app's | MCP on | instance |
-| Build | `/console/api` | API: keys (the team's with a role, else the person's own), and how to use one | API or MCP on | live + instance |
+| Build | `/console/api` | API: keys (the team's with a role, else the person's own), how to use one, and for the team the apps it trusts (with both on) | API or MCP on | live + instance |
 | Build | `/console/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
 | Money | `/console/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
 | Money | `/console/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |

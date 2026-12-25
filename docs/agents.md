@@ -113,6 +113,23 @@ A web app of someone else's signs a person in the same way, and calls the REST A
 - It may do what an agent may, within the same monthly limit, and is listed and disconnected on Connect.
 - It needs the API and the MCP server on: Connect, where it is disconnected, is there only with the MCP server.
 
+### Apps an owner trusts
+
+An owner names the apps they trust on the console's API page, by a name and the app's return address. Someone who signs
+in to one isn't asked for a limit, so chat works, and sees the owner's name for the app instead of the app's own. The
+app can read who signed in with `get_me`. Everything else stays as it is for any app.
+
+- **It is known by its return address**, compared character for character. A registration proves nothing about who is
+  asking, but the code that signs someone in is only ever sent to that address. Anything looser, such as the whole
+  site, would trust every page there that sends people on. It is https, or on this computer when the instance is too.
+- **The person still says yes**, on one page with one button.
+- **The connection keeps which app it was approved as** (`agent_connections.trusted_app_id`). Trusting an app changes
+  nothing for people already signed in to it until they sign in again. No longer trusting it deletes their connections.
+- **It is for the REST API only.** An agent on the MCP server always gets the limit.
+- The name and email are kept with the connection, only for a trusted app, and go with it.
+
+The rules are in `apps/web/lib/agents/trusted.ts`.
+
 What an app still can't do is in `docs/studio-as-an-app.md`.
 
 ## Each agent's steps
