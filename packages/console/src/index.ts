@@ -6,7 +6,8 @@ export { UNCONFIRMED_ADDITION, type AddMoneyResult } from "./components/add-mone
 export { HomeView, TeammateHomeView, type HomeProps, type SetupStep, type TeammateHomeProps } from "./views/home";
 export { OwnJobsView } from "./views/own-jobs";
 export { CustomerDetailView, CustomersView, type CustomerChanged, type CustomerDetailProps, type CustomersViewProps } from "./views/customers";
-export { UserDetailView, UsersView, type PeopleNames, type SignInConsole, type UserDetailProps, type UserRow, type UsersViewProps } from "./views/users";
+export type { PeopleNames, SignInConsole } from "./components/names-note";
+export { UserDetailView, UsersView, type UserDetailProps, type UserRow, type UsersViewProps } from "./views/users";
 export { WorkspaceDetailView, WorkspacesView, type WorkspaceDetailProps, type WorkspacesViewProps } from "./views/workspaces";
 export { ConsoleLoading } from "./components/loading";
 export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs";

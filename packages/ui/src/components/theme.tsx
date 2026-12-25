@@ -11,7 +11,7 @@ const STORAGE_KEY = "theme";
 const COOKIE = `${THEME_COOKIE}=`;
 const COOKIE_REST = ";path=/;max-age=31536000;samesite=lax";
 
-/** Inlined in <head> so the stored preference resolves before paint. Dark is the default. */
+/** Inlined first in <body>, so the stored preference resolves before anything is painted. Dark is the default. */
 export const THEME_INIT_SCRIPT = `(function(){var t='dark';try{var s=localStorage.getItem('${STORAGE_KEY}');if(s==='light'||s==='dark')t=s;else if(s==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}catch(e){}document.documentElement.dataset.theme=t;try{document.cookie='${COOKIE}'+t+'${COOKIE_REST}';}catch(e){}})();`;
 
 interface ThemeContextValue {
@@ -28,19 +28,22 @@ function resolve(preference: ThemePreference): Resolved {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>("dark");
+  // Null until what was stored has been read. Until then the page keeps the theme THEME_INIT_SCRIPT gave it.
+  const [preference, setPreferenceState] = useState<ThemePreference | null>(null);
   const [resolved, setResolved] = useState<Resolved>("dark");
 
   useEffect(() => {
+    let stored: string | null = null;
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored === "light" || stored === "dark" || stored === "system") setPreferenceState(stored);
+      stored = localStorage.getItem(STORAGE_KEY);
     } catch {
       // Storage unavailable: stay on the default.
     }
+    setPreferenceState(stored === "light" || stored === "system" ? stored : "dark");
   }, []);
 
   useEffect(() => {
+    if (preference === null) return;
     const apply = () => {
       const next = resolve(preference);
       document.documentElement.dataset.theme = next;
@@ -68,7 +71,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ preference, resolved, setPreference }}>
+    <ThemeContext.Provider value={{ preference: preference ?? "dark", resolved, setPreference }}>
       {children}
     </ThemeContext.Provider>
   );

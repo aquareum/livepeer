@@ -10,6 +10,7 @@ import { ConsolePage, Panel } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
+import { NamesNote, type PeopleNames, type SignInConsole } from "../components/names-note";
 import { usePeopleInvitations, type PeopleInvitationsProps } from "./people-invitations";
 
 type Changed = { ok: true; team: OperatorTeam } | { ok: false; error: string };
@@ -30,7 +31,7 @@ export interface TeamViewProps {
    * Everyone else who belongs, where the owner pays and nobody is a customer, and how more are let in. Left
    * out on an instance that sells, whose other people are on Customers.
    */
-  people?: { rows: TeamPerson[]; budgets: Readonly<Record<string, TeamPerson>>; invitations: Omit<PeopleInvitationsProps, "Link"> };
+  people?: { rows: TeamPerson[]; budgets: Readonly<Record<string, TeamPerson>>; invitations: Omit<PeopleInvitationsProps, "Link">; names: PeopleNames; /** As on Customers. */ signIn: SignInConsole | null };
   /** Each name opens that person's page, with their budget and what they used. */
   Link: PeopleInvitationsProps["Link"];
   /** The signed-in operator's id. */
@@ -171,6 +172,7 @@ export function TeamView({ team: initial, people, Link, me, origin, invite, revo
         places.length > 0 ? <Button size="sm" variant="primary" onClick={startInviting}><UserPlus />Invite</Button> : null
       }
     >
+      {people ? <NamesNote names={people.names} signIn={people.signIn} /> : null}
       <Panel title={`${people ? "People" : "Members"} (${rows.length})`}>
         <Table
           caption="Team"

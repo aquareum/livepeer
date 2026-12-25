@@ -8,7 +8,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createPrivateKey, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -310,7 +310,7 @@ async function ensureNames(env, say) {
   }
   say(
     granted.reason === "admin_refused"
-      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the console's Users page lists ids, it says how to fix it."
+      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the console lists people by id, its Team or Customers page says how to fix it."
       : `names and emails: not set up (${granted.detail}). Run: livepeer doctor`,
   );
   return { readable: false, reason: granted.reason };
@@ -406,6 +406,7 @@ async function setup(options) {
 
   const issues = await validate(config);
   if (issues.length > 0) fail(EXIT.config, `instance config is invalid:\n  ${issues.join("\n  ")}`, json);
+  mkdirSync(dir, { recursive: true });
   if (configAction !== "kept") writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   say(`instance.config.json ${configAction}`);
   say(sells(config) ? "selling: on. Customers pay for what they run, at your prices. Change it in the console, under Settings." : `selling: off. You pay for everything that runs here. ${mockOnly ? "Turn it on in the console, under Settings" : CANT_SELL}.`);
@@ -629,11 +630,11 @@ async function doctor(options) {
     }
     add("sign-in", ok, detail, ours ? "Start it: livepeer setup --identity. If it is running, IDENTITY_URL in .env and auth.oidc.issuer in the config must name the same address" : "Check auth.oidc.issuer in the config against the provider's own issuer address");
     if (ours || env.OIDC_CLIENT_SECRET) add("OIDC_CLIENT_SECRET", Boolean(env.OIDC_CLIENT_SECRET), env.OIDC_CLIENT_SECRET ? "set" : "missing", "Run: livepeer setup --identity (generates one)");
-    // The admin's Users list reads names and emails from Keycloak, with the sign-in client.
+    // The admin's lists of people read names and emails from Keycloak, with the sign-in client.
     const keycloak = keycloakIssuer(issuer);
     if (ok && keycloak && env.OIDC_CLIENT_SECRET) {
       const readable = await namesReadable({ base: ours ? identityHere(env.IDENTITY_PORT || 8180) : keycloak.base, realm: keycloak.realm, clientId: config.auth.oidc.clientId, clientSecret: env.OIDC_CLIENT_SECRET });
-      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the console's Users page");
+      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the console's Team or Customers page");
     }
   }
 
@@ -909,7 +910,7 @@ async function grantNamesCommand(options) {
   const password = env.IDENTITY_ADMIN_PASSWORD || env.KC_BOOTSTRAP_ADMIN_PASSWORD;
   if (!password) fail(EXIT.usage, "set IDENTITY_ADMIN_PASSWORD to a Keycloak admin's password, in the environment or in .env", json);
   const granted = await grantNames({ base, realm: named?.realm ?? IDENTITY_REALM, clientId: oidc?.clientId ?? IDENTITY_CLIENT, adminUser: options["admin-user"] ?? "admin", adminPassword: password });
-  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the console's Users page." : ""}`, json);
+  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the console's Team or Customers page." : ""}`, json);
   if (json) process.stdout.write(`${JSON.stringify({ ok: true, changed: granted.changed })}\n`);
   else process.stdout.write(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the console can already read names and emails from sign-in\n");
 }

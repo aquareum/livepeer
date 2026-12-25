@@ -122,18 +122,18 @@ The bundle runs its own identity provider, Keycloak, so this step needs no accou
 2. `./livepeer setup --identity --json`. It starts the service, points `auth` in the config at
    `https://<domain>/identity`, generates its secrets into `.env`, and waits for it.
 3. If only the team should get in for now, run `./livepeer setup --sign-up closed --json`. A headless
-   instance is closed already unless A4 changed it. While sign-up is open, whatever New accounts gives on the
-   admin's Grants page (A9) goes to anyone who signs in, and `doctor` warns about it. If the admin's
+   instance is closed already unless A4 changed it. While sign-up is open, whatever New people gives on the
+   admin's Funding page (A9) goes to anyone who signs in, and `doctor` warns about it. If the admin's
    Settings page has been saved, it decides who may sign in and `doctor` says so. Change it there.
 
 People sign in with an email address and a password, or a passkey. For Google as well, the person makes a
 Google OAuth client first and its three values go in `.env` before step 2 (`deploy/README.md`).
 
 Check: `./livepeer doctor --json` has `sign-in` and `names and emails` passing. The second says the admin's
-Users page can show who people are. Setup grants that itself, and so does `./livepeer upgrade` for an instance
+Team and Customers pages can show who people are. Setup grants that itself, and so does `./livepeer upgrade` for an instance
 made by an earlier release. If it fails, run `./livepeer grant-names --json` and check again. If that says
 Keycloak didn't accept its admin, the person has replaced the first admin with their own: they follow How to
-fix on the console's Users page, three changes in Keycloak's console. The address itself answers once the instance is
+fix on the console's Team page (Customers, where you charge people), three changes in Keycloak's console. The address itself answers once the instance is
 published in A6, at `https://<domain>/identity/realms/livepeer/.well-known/openid-configuration`.
 
 Tell the person that Keycloak has a console of its own at `https://<domain>/identity/admin`, user `admin`,
@@ -142,13 +142,13 @@ print it.
 
 **With another provider instead (Person, then Agent).** The person creates the provider's client with
 redirect address `https://<domain>/auth/callback` and gives you the issuer and client id. Set
-`"auth": { "provider": "oidc", "oidc": { "issuer": "<issuer>", "clientId": "<client id>" }, "signUp": "open" }`
+`"auth": { "provider": "oidc", "oidc": { "issuer": "<issuer>", "clientId": "<client id>" }, "signUp": "invite" }`
 with only the `"methods"` the provider's login page offers. The person pastes the client secret after
 `OIDC_CLIENT_SECRET=` in `.env`, on that one line. Then `./livepeer setup --json`. When that provider is a
-Keycloak of their own, the admin's Users page lists people by id until its client may read them:
+Keycloak of their own, the admin lists people by id until its client may read them:
 `./livepeer doctor --json` then has `names and emails` failing. The person puts a Keycloak admin's password
 after `IDENTITY_ADMIN_PASSWORD=` in `.env` and you run `./livepeer grant-names --admin-user <their admin> --json`,
-or they follow How to fix on the Users page. With any other provider the page lists ids, and nothing reads names yet. If the provider keeps
+or they follow How to fix on the Team page (Customers, where you charge people). With any other provider those pages list ids, and nothing reads names yet. If the provider keeps
 roles somewhere other than a `roles` or `groups` claim, see `auth.oidc.operatorClaim` in `deploy/README.md`.
 
 Check: `curl -s -o /dev/null -w '%{redirect_url}\n' 'http://127.0.0.1:3000/auth/start?method=email'`
@@ -210,7 +210,7 @@ signer, and from then on jobs cost real money.
 - **Give people a way to pay for what they run (Person decides the amounts).** Each person gets an engine
   key of their own the first time they sign in, and an allowance to start from. You set
   `"payments": { "provider": "batteries" }` in `instance.config.json` and run `./livepeer setup --json`. The
-  person then opens Grants in the admin, and under New accounts chooses the grant and sets what each
+  person then opens Funding in the admin, and under New people chooses the fund and sets what each
   new person starts with. That is real money per sign-up, so it is theirs to decide. `doctor` then has
   a row "keys for new sign-ins" that must pass. Without it people can sign in and look around, but nothing
   they ask for runs on the network. Nobody creates or pastes a builder key by hand: `BUILDER_API_KEY` is

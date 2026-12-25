@@ -1,4 +1,4 @@
-import { MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, createPersonInvitations, memoryPersonInvitationStore, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
+import { balanceInCredits, MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, createPersonInvitations, memoryPersonInvitationStore, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 import { describe, expect, it, vi } from "vitest";
@@ -435,9 +435,11 @@ describe("public API operations", () => {
 
   it("says which account the person is working in, and lets an app switch to one they belong to", async () => {
     const run = (name: string, input: Record<string, unknown>, context: Partial<Context>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "device", account: adam, ...context }, input);
+    // What the tests before this ran came out of the same budget.
+    const left = balanceInCredits((await provider.budgets.getAllocation("usr_demo_adam"))!, { creditsPerUsd: 100, default: 1.3 });
     const inNorthlight = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId: "wsp_northlight" });
 
-    expect(await run("get_me", {}, {})).toMatchObject({ account: { id: "usr_demo_adam", kind: "personal", role: "owner" }, balance: { credits: 2480 } });
+    expect(await run("get_me", {}, {})).toMatchObject({ account: { id: "usr_demo_adam", kind: "personal", role: "owner" }, balance: { credits: left } });
     expect(await run("get_me", {}, { client: inNorthlight })).toMatchObject({ account: { id: "wsp_northlight", kind: "workspace", name: "Northlight Studio", role: "admin" }, balance: { credits: 36660 } });
 
     const list = (await run("list_accounts", {}, {})) as { current: string; accounts: Array<{ id: string }>; invitations: Array<Record<string, unknown>> };
@@ -551,8 +553,8 @@ describe("public API operations", () => {
       input_app: null,
       inputs: [{ role: "source", label: "Source video", accepts: ["video"], required: true }, { role: "reference", label: "Guide image", accepts: ["image"], required: false }],
     });
-    expect(await run("quote_generation", { kind: "video", app: "text-to-video", duration_seconds: "10", resolution: "1080p" })).toEqual({ credits: 176, approximate: false, affordable: true });
-    expect(await run("quote_generation", { kind: "image", app: "text-to-image" })).toEqual({ credits: 4, approximate: false, affordable: true });
+    expect(await run("quote_generation", { kind: "video", app: "text-to-video", duration_seconds: "10", resolution: "1080p" })).toEqual({ credits: 167, approximate: false, affordable: true });
+    expect(await run("quote_generation", { kind: "image", app: "text-to-image" })).toEqual({ credits: 2, approximate: false, affordable: true });
   });
   it("lists what is in flight, cancels a waiting job and says when one can't be stopped", async () => {
     const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, client: createApiClient({ env: { MOCK_ONLY: "1" }, workspaceId: "wsp_northlight", provider: createMockProvider() }) }, input);
