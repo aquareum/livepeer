@@ -66,7 +66,7 @@ export function JobFacts({ job, detail, again }: { job: EngineJob; detail: Detai
   return (
     <>
       <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2.5 sm:flex sm:flex-wrap sm:gap-x-10" aria-busy={detail.state === "loading"}>
-        <Fact term="Run">{job.mode === "async" ? "async" : "at once"}</Fact>
+        <Fact term="Run">{job.mode === "immediate" ? "at once" : job.mode}</Fact>
         {job.mode === "async" ? <Fact term="Waited">{job.state === "queued" ? <Waited since={job.created_at} /> : waited === null ? "—" : span(waited)}</Fact> : null}
         {ran === null ? null : <Fact term="Ran">{span(ran)}</Fact>}
         {job.state === "queued" || job.state === "running" ? null : <Fact term="Result"><Result job={job} /></Fact>}

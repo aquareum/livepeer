@@ -1,13 +1,12 @@
 import { SESSION_APPS, isSessionApp, type SessionApp } from "@livepeer/config/session-apps";
 
+import { callSession, type AsyncJobBody, type EngineConfig, type SessionBody } from "../live/engine";
 import type { GenerationRequest, MediaKind } from "../types";
 import { UnreadableAnswer, WIRE_PROFILES, appProfile, type AppProfile, type MadeFile, type WireProfile } from "./profiles";
 
 /**
- * Asking a model that an orchestrator serves only as a session (docs/generation.md, section 17). The engine's
- * job opens the session and answers with its addresses; the request to the model follows on the session's own
- * address, which the engine at the pin does not send. This file is that second half, and goes when the engine
- * sends it.
+ * Asking a model that an orchestrator serves only as a session (docs/generation.md, section 17). The engine
+ * opens the session, pays for it and passes requests on to it. This file is what those requests are.
  */
 
 /** How one session app is asked: the model its runners serve, and a request as that model's own input. */
@@ -58,15 +57,26 @@ export function sessionRequest(app: string, request: GenerationRequest): Record<
 }
 
 const unread = (): never => {
-  throw new UnreadableAnswer("A session's result is read from its own address.");
+  throw new UnreadableAnswer("A session's result is read through the session.");
 };
 
-/** Opening a session is one quick paid call, whatever the model then takes to make something. */
+/**
+ * How long a session may stay open: room for a slow model, and the end of one nobody closed. It is paid for
+ * once, so a longer one costs no more, but it holds one of the few sessions the engine allows a person.
+ */
+export const SESSION_FOR_S = 15 * 60;
+
+/** What opens a session for a generation. The same id again is the same session. */
+export const sessionOpening = (app: string, id: string): SessionBody => ({ app, operation_ref: id, max_duration_s: SESSION_FOR_S, idle_timeout_s: 60, keepalive_path: "/status" });
+
+/** Whether a generation was sent as a session, rather than as one job. */
+export const opensSession = (submission: AsyncJobBody | SessionBody): submission is SessionBody => "max_duration_s" in submission;
+
 const sessionProfile = (kind: MediaKind): WireProfile => ({
   id: `session.${kind}.v1`,
   kind,
   path: "",
-  timeoutSeconds: 60,
+  timeoutSeconds: SESSION_FOR_S,
   session: true,
   payload: () => ({}),
   read: unread,
@@ -95,7 +105,6 @@ export type SessionStep = { state: "making" } | { state: "made"; file: MadeFile 
 
 /** The most of a made file that is copied. A longer video than the models here make. */
 const FILE_MAX_BYTES = 200 * 1024 * 1024;
-const CALL_MS = 20_000;
 const COPY_MS = 60_000;
 const MAKING = new Set(["reserved", "submitting", "running"]);
 
@@ -165,55 +174,49 @@ async function copy(url: URL, kind: MediaKind): Promise<MadeFile> {
   return { bytes, contentType };
 }
 
-/**
- * Moves one session on: sends its request (again, which changes nothing once sent), and when its model has
- * made something copies the file and closes the session. `opened` is the engine's stored answer to the job
- * that opened it. Throws only when an address didn't answer, so the caller asks again later.
- */
-export async function askSession(opened: Uint8Array, body: Record<string, unknown>, kind: MediaKind): Promise<SessionStep> {
-  let addresses: Record<string, unknown> | null;
-  try {
-    addresses = record(JSON.parse(new TextDecoder().decode(opened)));
-  } catch {
-    return { state: "failed" };
-  }
-  const app = callable(addresses?.app_url);
-  const control = callable(addresses?.control_url);
-  if (!app) return { state: "failed" };
-  const at = (path: string): URL => new URL(`${app.pathname.replace(/\/$/, "")}${path}`, app);
-  const stop = async (): Promise<void> => {
-    if (control) await fetch(new URL(`${control.pathname.replace(/\/$/, "")}/stop`, control), { method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(CALL_MS) }).catch(() => undefined);
-  };
+/** Which job an app's runner is being asked about: 32 bytes in hex, the same for every request of a generation. */
+async function appJobId(generationId: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(`app-job:${generationId}`));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
-  // Without this the runner's hold on the session lapses about 70 seconds after it opened, whether or not its
-  // model has answered. One that is lost is sent again on the next ask.
-  await fetch(at("/heartbeat"), { method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(CALL_MS) }).catch(() => undefined);
-  const asked = await fetch(at("/generate"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(CALL_MS) });
-  // A session that has closed, or that refuses the request, will never make it.
-  if (asked.status >= 400 && asked.status < 500 && asked.status !== 408 && asked.status !== 429) {
-    await stop();
-    return { state: "failed" };
-  }
+export interface SessionAsk {
+  /** The engine, as the person whose session it is. */
+  engine: EngineConfig;
+  sessionId: string;
+  generationId: string;
+  body: Record<string, unknown>;
+  kind: MediaKind;
+}
+
+/** A refusal that asking again won't change, as opposed to a busy app, a lost answer or a key the engine turned away. */
+const refuses = (status: number): boolean => status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status);
+
+/**
+ * Moves an open session on: sends its request (again, which changes nothing once sent), and when its model has
+ * made something copies the file. The caller closes the session once it has kept the file, or when it ended
+ * with nothing. Throws `UnreadableAnswer` for a file that can't be kept, and anything else when nobody
+ * answered, so the caller asks again later.
+ */
+export async function askSession({ engine, sessionId, generationId, body, kind }: SessionAsk): Promise<SessionStep> {
+  const headers = { "App-Job-Id": await appJobId(generationId) };
+  const call = (method: "GET" | "POST", path: string, sent?: unknown): Promise<Response> => callSession(engine, sessionId, method, path, headers, sent);
+
+  // Without this the runner's hold on the session lapses, whether or not its model has answered. One that is
+  // lost is sent again on the next ask.
+  await call("POST", "/heartbeat").catch(() => undefined);
+  const asked = await call("POST", "/generate", body);
+  if (refuses(asked.status)) return { state: "failed" };
   if (!asked.ok) throw new Error(`The session answered ${asked.status}.`);
   const state = (await json(asked))?.state;
   if (typeof state === "string" && MAKING.has(state)) return { state: "making" };
-  if (state !== "completed") {
-    await stop();
-    return { state: "failed" };
-  }
+  if (state !== "completed") return { state: "failed" };
 
-  const result = await fetch(at("/result"), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(CALL_MS) });
+  const result = await call("GET", "/result");
   if (result.status === 202) return { state: "making" };
+  if (refuses(result.status)) return { state: "failed" };
   if (!result.ok) throw new Error(`The session answered ${result.status} for its result.`);
   const made = callable((await json(result))?.url);
-  try {
-    if (!made) throw new UnreadableAnswer("The result names no file.");
-    const file = await copy(made, kind);
-    await stop();
-    return { state: "made", file };
-  } catch (cause) {
-    // A file that can't be kept never will be. One whose host didn't answer is asked for again.
-    if (cause instanceof UnreadableAnswer) await stop();
-    throw cause;
-  }
+  if (!made) throw new UnreadableAnswer("The result names no file.");
+  return { state: "made", file: await copy(made, kind) };
 }

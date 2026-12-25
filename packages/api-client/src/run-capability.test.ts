@@ -5,7 +5,7 @@ import { readAnswer, runCapabilityLive } from "./live/run-capability";
 
 const ENGINE = { url: "http://engine.test", token: "lpk_person" };
 const PRICING = { creditsPerUsd: 100, default: 1.3 };
-const OFFERING = { app: "storyboard/fal-flux-schnell", modes: ["persistent"], rate_low: null, rate_high: null, rate_status: "ok", stale: false, runner_count: 1, ready_count: 1, observed_at: "2026-12-02T00:00:00Z" };
+const OFFERING = { app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "ok", stale: false, runner_count: 1, ready_count: 1, observed_at: "2026-12-02T00:00:00Z" };
 
 interface Call {
   url: string;
@@ -15,7 +15,7 @@ interface Call {
 }
 
 /** An engine that answers the job with `job`, its cost with `cost`, and the catalogue with one offering. */
-function engine(job: () => Response, cost: unknown = { status: "observed", fees: { fee_usd: "0.00075" } }): Call[] {
+function engine(job: () => Response, cost: unknown = { status: "observed", fees: { fee_usd: "0.00075" } }, offering: object = OFFERING): Call[] {
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -24,7 +24,7 @@ function engine(job: () => Response, cost: unknown = { status: "observed", fees:
       calls.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null, authorization: new Headers(init?.headers).get("authorization") });
       if (url.endsWith("/v1/jobs")) return job();
       if (url.includes("/cost")) return Response.json(cost);
-      if (url.includes("/v1/offerings")) return Response.json([OFFERING]);
+      if (url.includes("/v1/offerings")) return Response.json([offering]);
       return new Response(null, { status: 404 });
     }),
   );
@@ -98,5 +98,13 @@ describe("runCapability on the network", () => {
     const api = createApiClient({ engine: { url: ENGINE.url }, builderKey: ENGINE.token, env: {}, provider: createMockProvider() });
     await expect(api.runCapability(OFFERING.app, ["x"])).rejects.toBeInstanceOf(NotAvailable);
     expect(calls.some((call) => call.url.endsWith("/v1/jobs"))).toBe(false);
+  });
+
+  it("refuses a model that is only sold as a session, which one request can't open", async () => {
+    const app = "storyboard/fal-flux-schnell";
+    const calls = engine(() => Response.json({}), undefined, { ...OFFERING, app: `${app}--8mp`, modes: ["persistent"], rate_high: { amount: "1", currency: "wei", unit: "fixed", price_usd: "0.024", source: "orchestrator", observed_at: "", observed_by: "" } });
+    const api = createApiClient({ engine: { url: ENGINE.url }, builderKey: ENGINE.token, env: {}, provider: createMockProvider() });
+    await expect(api.runCapability(app, { prompt: "x" })).rejects.toThrow(/make a picture or a video with it instead/);
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
   });
 });

@@ -11,12 +11,15 @@ export class EngineError extends Error {
   readonly status: number;
   /** The engine's own name for the refusal, where it gives one, such as `operation_in_progress`. */
   readonly code: string | null;
+  /** The job the refusal is about, where the engine names one. */
+  readonly jobId: string | null;
 
-  constructor(status: number, message: string, code: string | null = null) {
+  constructor(status: number, message: string, code: string | null = null, jobId: string | null = null) {
     super(message);
     this.name = "EngineError";
     this.status = status;
     this.code = code;
+    this.jobId = jobId;
   }
 }
 
@@ -205,7 +208,7 @@ async function ask(config: EngineConfig, method: "GET" | "POST", path: string, b
   if (!response.ok) {
     const code = codeOf(await response.json().catch(() => null));
     // The engine says when to come back only when it is full and has kept nothing. Any other 503 may not be its own.
-    throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`, code ?? (response.status === 503 && response.headers.has("retry-after") ? "busy" : null));
+    throw new EngineError(response.status, `Engine answered ${response.status} for ${method} ${path}`, code ?? (response.status === 503 && response.headers.has("retry-after") ? "busy" : null), response.headers.get("livepeer-job-id"));
   }
   return response;
 }
@@ -216,6 +219,70 @@ async function ask(config: EngineConfig, method: "GET" | "POST", path: string, b
  */
 export async function submitJob(config: EngineConfig, body: AsyncJobBody): Promise<AsyncJob> {
   return (await (await ask(config, "POST", "/v1/jobs", body)).json()) as AsyncJob;
+}
+
+/** What `POST /v1/sessions` takes: one paid hold on a runner that is then asked through the engine. */
+export interface SessionBody {
+  app: string;
+  /** The retry key, as a job's is: a repeat answers with the session it already opened. */
+  operation_ref: string;
+  /** When the engine ends the session, whatever is happening in it. */
+  max_duration_s: number;
+  /** How long the engine keeps it with nothing asked, where nothing else holds it. */
+  idle_timeout_s: number;
+  /** What the engine itself asks for every few seconds, so the orchestrator doesn't let the session go. */
+  keepalive_path: string;
+}
+
+/** The part of the engine's `Session` a generation is followed by. Its id is its job's. */
+export interface EngineSession {
+  id: string;
+  state: "opening" | "open" | "closed" | "failed";
+}
+
+/** Opening one reserves a runner and pays it, on another operator if the first refuses. */
+const OPEN_SESSION_MS = 45_000;
+
+/**
+ * POST /v1/sessions. Paid. Answers with the job that holds the session, whether or not the session opened:
+ * the job says which, and whether anyone was paid. `replayed` is true when the reference had already named
+ * one. Throws when the engine started nothing, or when its answer was lost.
+ */
+export async function openSession(config: EngineConfig, body: SessionBody): Promise<{ job_id: string; replayed: boolean }> {
+  try {
+    const response = await ask(config, "POST", "/v1/sessions", body, OPEN_SESSION_MS);
+    return { job_id: ((await response.json()) as EngineSession).id, replayed: response.headers.get("idempotent-replayed") === "true" };
+  } catch (cause) {
+    if (cause instanceof EngineError && cause.jobId && cause.code === "job_failed") return { job_id: cause.jobId, replayed: false };
+    if (cause instanceof EngineError && cause.jobId && (cause.code === "operation_in_progress" || cause.code === "operation_exists")) return { job_id: cause.jobId, replayed: true };
+    throw cause;
+  }
+}
+
+/** GET /v1/sessions/{id} */
+export async function readSession(config: EngineConfig, id: string): Promise<EngineSession> {
+  return (await (await ask(config, "GET", `/v1/sessions/${encodeURIComponent(id)}`)).json()) as EngineSession;
+}
+
+/** POST /v1/sessions/{id}/close. Closing one that has ended changes nothing. */
+export async function closeSession(config: EngineConfig, id: string): Promise<void> {
+  await ask(config, "POST", `/v1/sessions/${encodeURIComponent(id)}/close`, undefined, 20_000);
+}
+
+/**
+ * One request to a session's app, through the engine. The app's own answer comes back whatever its status,
+ * and so does the engine's when it couldn't pass the request on: 404 for a session that isn't open, 502 for
+ * an app it couldn't reach.
+ */
+export async function callSession(config: EngineConfig, id: string, method: "GET" | "POST", path: string, headers: Record<string, string>, body?: unknown): Promise<Response> {
+  if (!config.token) throw new EngineError(401, "A session needs a builder key.");
+  return fetch(new URL(`/v1/sessions/${encodeURIComponent(id)}/app${path}`, config.url), {
+    method,
+    headers: { ...headers, Authorization: `Bearer ${config.token}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    cache: "no-store",
+    signal: AbortSignal.timeout(20_000),
+  });
 }
 
 /** GET /v1/jobs/{id} */

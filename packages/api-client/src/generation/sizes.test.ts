@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Offering } from "../types";
-import { listedOnce, needsOf, offeringFor } from "./sizes";
+import { listedOnce, offeringFor } from "./sizes";
 
 const GROK = "storyboard/fal-grok-imagine-lite-t2v";
 const FLUX = "storyboard/fal-flux-schnell";
@@ -65,13 +65,5 @@ describe("listedOnce", () => {
 
   it("leaves out a model that has no size it can use", () => {
     expect(listedOnce([sold(`${GROK}--1080p5s`, "0.70")])).toEqual([]);
-  });
-});
-
-describe("needsOf", () => {
-  it("reads a length and resolution from a request body", () => {
-    expect(needsOf({ duration: "5s", resolution: "720p" })).toEqual({ resolution: "720p", seconds: 5 });
-    expect(needsOf({ duration: 8 })).toEqual({ resolution: null, seconds: 8 });
-    expect(needsOf({ prompt: "x" })).toEqual({ resolution: null, seconds: null });
   });
 });

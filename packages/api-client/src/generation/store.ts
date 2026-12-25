@@ -1,4 +1,4 @@
-import type { AsyncJobBody } from "../live/engine";
+import type { AsyncJobBody, SessionBody } from "../live/engine";
 import type { JobOutcome } from "../operator/types";
 import type { GenerationFailureCode, GenerationInput, GenerationRequest, GenerationState } from "../types";
 
@@ -20,7 +20,7 @@ export interface GenerationRecord {
   /** Null until the engine has answered. */
   job_id: string | null;
   /** Exactly what was sent, so that sending it again is the same request. */
-  submission: AsyncJobBody;
+  submission: AsyncJobBody | SessionBody;
   profile: string;
   request: GenerationRequest;
   inputs: GenerationInput[];

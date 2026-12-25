@@ -1,4 +1,4 @@
-import { EngineError, cancelJob, readAllowance, readJobCost, submitJob, type AsyncJobBody, type EngineConfig } from "../live/engine";
+import { EngineError, cancelJob, openSession, readAllowance, readJob, readJobCost, submitJob, type EngineConfig, type SessionBody } from "../live/engine";
 import type { MediaStore } from "../media";
 import { amountWords, type MarkupRule } from "../provider/types";
 import type { Generation, GenerationFailure, GenerationFailureCode, GenerationFilter, GenerationInput, GenerationRequest, MediaItem, Offering, Quote } from "../types";
@@ -6,16 +6,17 @@ import { createFollower, ended, refusedOutright } from "./follow";
 import type { AppProfile } from "./profiles";
 import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./refusals";
 import { mustBeSameRequest, referencedId } from "./reference";
+import { SESSION_FOR_S, opensSession, sessionOpening } from "./session";
 import { offeringFor } from "./sizes";
 import type { GenerationAccount, GenerationRecord, GenerationStore, Placed } from "./store";
 
 /** How many generations are listed. */
 const LIST = 100;
 /**
- * How long the server moves a new session on by itself, asking about it every second: longer than a session
- * lasts, with the copy after it. Later, whoever reads it and the generation round carry on.
+ * How long the server moves a new session on by itself, asking about it every second: as long as a session
+ * may last, with the copy after it. Its runner lets go of it when nobody asks for about a minute.
  */
-const DRIVE_MS = 3 * 60_000;
+const DRIVE_MS = (SESSION_FOR_S + 60) * 1000;
 const DRIVE_EVERY_MS = 1000;
 
 export interface LiveGenerationsOptions {
@@ -33,8 +34,8 @@ export interface LiveGenerationsOptions {
   pricing: MarkupRule;
   artworkFor: (prompt: string) => MediaItem["artwork"];
   /**
-   * Work that goes on after a call has answered. Given, a job that opens a session is moved on by the server
-   * from the moment it starts: the session's time is running and paid for, so its model is asked at once,
+   * Work that goes on after a call has answered. Given, a session is moved on by the server
+   * from the moment it opens: the session's time is running and paid for, so its model is asked at once,
    * whether or not anyone is reading.
    */
   background?: (work: Promise<void>) => void;
@@ -112,7 +113,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   };
 
   const owns = (record: GenerationRecord): boolean => (account.workspaceId ? record.workspace_id === account.workspaceId : record.workspace_id === null && record.user_id === account.userId);
-  const { fail, follow } = createFollower({ engine, store, media: options.media, now });
+  const { apply, fail, follow } = createFollower({ engine, store, media: options.media, now });
   /** Asks about one of the person's own. A job is its own person's to read, so another member of the workspace sees what was last recorded. */
   const refresh = async (record: GenerationRecord): Promise<GenerationRecord> => (record.user_id === account.userId ? follow(record) : record);
 
@@ -130,9 +131,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       await new Promise<void>((resolve) => setTimeout(resolve, DRIVE_EVERY_MS));
     }
   };
-  const driveIfSession = (id: string, profile: AppProfile): void => {
-    if (profile.profile.session && options.background) options.background(drive(id));
-  };
+  const driveOn = (id: string): void => options.background?.(drive(id));
 
   const view = async (record: GenerationRecord, withCost: boolean): Promise<Generation> => {
     const [quoted, typical] = await Promise.all([offering({ ...record.request, app: record.submission.app }).then((from) => price(record.app, from)).catch(() => null), ended(record) ? null : store.typicalMs(record.app).catch(() => null)]);
@@ -175,6 +174,21 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     return record && owns(record) ? record : null;
   };
 
+  /**
+   * Opens a new one's session and asks its model at once: the engine ends a session nobody has used within
+   * ten seconds. One that didn't open is a generation that failed, and says why.
+   */
+  const openedNow = async (record: GenerationRecord, submission: SessionBody): Promise<Generation> => {
+    const opened = await openSession(engine, submission);
+    const job = await readJob(engine, opened.job_id).catch(() => null);
+    // Made under the same reference before, and what it made has since been deleted here.
+    if (opened.replayed && job && job.state !== "running" && (await store.discard(record.id))) throw new GenerationRefused("operation_ref_conflict", USED_UP);
+    const held = (await store.change(record.id, { job_id: opened.job_id })) ?? record;
+    const latest = job ? await apply(held, job).catch(() => held) : held;
+    if (!ended(latest)) driveOn(record.id);
+    return view(latest, false);
+  };
+
   /** Answers with one started earlier under the same reference, as it is now. */
   const again = async (record: GenerationRecord, request: GenerationRequest): Promise<Generation> => {
     mustBeSameRequest(record, request);
@@ -198,7 +212,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       if (!held || held.credits < quoted.credits) throw new GenerationRefused("insufficient_credits", `This costs ${amountWords(quoted.credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
 
       const id = operationRef === undefined ? `gen_${token()}` : await referencedId(account, operationRef);
-      const submission: AsyncJobBody = { app: from.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
+      const submission: GenerationRecord["submission"] = profile.profile.session ? sessionOpening(from.app, id) : { app: from.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
       const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null };
       const placed = await place(record);
       if (placed === "taken") {
@@ -211,16 +225,16 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
         throw new GenerationRefused("too_many_in_progress", `${OPEN_GENERATIONS_LIMIT} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }
       try {
+        if (opensSession(submission)) return await openedNow(record, submission);
         const job = await submitJob(engine, submission);
         // A job that is new hasn't ended. This one was made under the same reference before, and what it made has
         // since been deleted here: it isn't copied back, and its cost isn't looked at again.
         if (job.state !== "queued" && job.state !== "running" && (await store.discard(id))) throw new GenerationRefused("operation_ref_conflict", USED_UP);
-        const started = (await store.change(id, { job_id: job.id, state: job.state === "running" ? "running" : "queued" })) ?? record;
-        driveIfSession(id, profile);
-        return await view(started, false);
+        return await view((await store.change(id, { job_id: job.id, state: job.state === "running" ? "running" : "queued" })) ?? record, false);
       } catch (cause) {
         if (cause instanceof GenerationRefused) throw cause;
-        if (cause instanceof EngineError && cause.code === "busy" && (await store.discard(id))) {
+        // `no_capacity` with no job is the engine at its own limit, on the sessions it holds for one person or in all.
+        if (cause instanceof EngineError && (cause.code === "busy" || (cause.code === "no_capacity" && cause.jobId === null)) && (await store.discard(id))) {
           throw new GenerationRefused("busy", "Busy right now. Try again in a moment. Nothing was started.");
         }
         if (refusedOutright(cause) && (await store.discard(id))) {
@@ -230,7 +244,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
         }
         // The answer was lost, and the job may be there. The next read sends the same request again, which the
         // engine answers with the job it made, so it is never made twice.
-        driveIfSession(id, profile);
+        if (opensSession(submission)) driveOn(id);
         return view((await store.get(id)) ?? record, false);
       }
     },
@@ -253,6 +267,8 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       const started = new GenerationRefused("already_started", "It's already being made, so it can't be stopped now.");
       if (ended(record)) throw started;
       if (record.user_id !== account.userId) throw new GenerationRefused("not_yours", "Only the person who started this can cancel it.");
+      // A session is paid for as it opens, so there is nothing left to stop.
+      if (opensSession(record.submission)) throw started;
       const jobId = record.job_id ?? (await submitJob(engine, record.submission)).id;
       try {
         const job = await cancelJob(engine, jobId);
