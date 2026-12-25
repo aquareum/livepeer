@@ -1,11 +1,11 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CharacterReport, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
+import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
-import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type WebhookChanged } from "@livepeer/console";
+import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type WebhookChanged } from "@livepeer/console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
@@ -18,7 +18,7 @@ import { holdCharacters } from "../characters";
 import { instance } from "../instance";
 import { afterLeavingTeam } from "../surfaces";
 import { devices } from "../devices";
-import { moderation } from "../moderation";
+import { moderation, resultReports } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { kindsOf, ownEmail, webhookState } from "./alert-views";
@@ -342,9 +342,17 @@ export const revokePersonInvitationAction = change("revokePersonInvitation", { d
 });
 
 /** The operator's decision on a report; answers with every report, as the queue shows them. */
-export const resolveReportAction = change("resolveReport", { doing: "Settling the report", done: (_id, outcome) => (outcome === "hidden" ? "Character hidden." : "Report dismissed.") }, async (id: string, outcome: "dismissed" | "hidden"): Promise<CharacterReport[]> => {
+export const resolveReportAction = change("resolveReport", { doing: "Settling the report", done: (_id, outcome) => (outcome === "hidden" ? "Character hidden." : "Report dismissed.") }, async (id: string, outcome: "dismissed" | "hidden"): Promise<ReportQueue> => {
   await requireOperator("resolve_report");
   await moderation().resolve(id, outcome);
+  return reportsForConsole();
+});
+
+/** The operator's decision on a report of something made here. Removing deletes it from the library it is in, so it is written to the audit log. */
+export const resolveResultReportAction = change("resolveResultReport", { doing: "Settling the report", done: (_id, outcome) => (outcome === "removed" ? "Result deleted." : "Report dismissed.") }, async (id: string, outcome: "dismissed" | "removed"): Promise<ReportQueue> => {
+  const { session } = await requireOperator("resolve_report");
+  if (outcome !== "dismissed" && outcome !== "removed") throw new Error("A report is dismissed, or its result removed.");
+  if (await resultReports().resolve(String(id), outcome)) await operatorAudit().write("change", actorOf(session), { operation: "operator_resolve_result_report", target: String(id), detail: outcome });
   return reportsForConsole();
 });
 

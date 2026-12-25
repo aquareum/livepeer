@@ -171,6 +171,10 @@ class Api(private val transport: ApiTransport) {
     suspend fun deleteMedia(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/library/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
+    /** Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided, and are not told who sent the report. */
+    suspend fun reportResult(id: String, reason: String, note: String? = null): ResultReport =
+        transport.send(ResultReport.serializer(), "POST", "/library/${ApiTransport.escape(id)}/report", query = emptyMap(), body = mapOf("reason" to JsonPrimitive(reason), "note" to note?.let { JsonPrimitive(it) }))
+
     /** Ask to add a photo or video from the device to the library. Answers with where to send the file: send its bytes to `url` with `method` and exactly the `headers` given, and no sign-in, since the address is its own permission and may be on another host. An address starting with `/` is on this instance. Then call complete_upload. */
     suspend fun requestUpload(kind: String, name: String, contentType: String, sizeBytes: Double, aspect: String? = null, purpose: String? = null): UploadTicket =
         transport.send(UploadTicket.serializer(), "POST", "/uploads", query = emptyMap(), body = mapOf("kind" to JsonPrimitive(kind), "name" to JsonPrimitive(name), "content_type" to JsonPrimitive(contentType), "size_bytes" to JsonPrimitive(sizeBytes), "aspect" to aspect?.let { JsonPrimitive(it) }, "purpose" to purpose?.let { JsonPrimitive(it) }))

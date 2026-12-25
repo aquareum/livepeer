@@ -53,6 +53,9 @@ extra defence.
   `needs`. A test reads the source for ones that don't.
 - A page someone may not see answers 404, as if it weren't there.
 - REST and MCP requests reach an operation only through `runOperation` (`apps/web/lib/public-api/dispatch.ts`).
+- What someone makes is private, and the console opens it only when it is reported: that one item, to a role that
+  decides reports, until the report is decided. Whoever reports is told so first. The console never gets the library's
+  own address, never names who reported or whose it is, and every decision is in the audit log.
 - Someone removed from the team loses the console on their next request, not at their next sign-in.
 
 **How recent a sign-in must be**

@@ -439,7 +439,7 @@ export interface PrivacyDescription {
   tiers: PrivacyTier[];
 }
 
-/** Why someone reported a character. */
+/** Why someone reported a character, or something they made. */
 export type ReportReason = "sexual" | "hateful" | "violent" | "impersonation" | "spam" | "other";
 
 /** A report of a public character, as the operator reviews it. Who reported it is kept, never shown. */
@@ -454,6 +454,38 @@ export interface CharacterReport {
   created_at: string;
   /** Open until the operator acts: dismissed leaves the character up; hidden takes it off the instance. */
   state: "open" | "dismissed" | "hidden";
+}
+
+/** A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown. */
+export interface ResultReport {
+  id: string;
+  /** What was made. */
+  kind: MediaKind;
+  /** What made it. */
+  app: string | null;
+  reason: ReportReason;
+  /** What the person added in their own words. */
+  note: string | null;
+  created_at: string;
+  /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
+  state: "open" | "dismissed" | "removed";
+}
+
+/**
+ * The same report as the operator reviews it. A result is private to whoever made it, so the operator can open
+ * it only while its report is open, and only with a role that decides reports.
+ */
+export interface ReportedResult extends ResultReport {
+  /** Whether it can be opened now. False once the report is decided, or its owner has deleted it. */
+  there: boolean;
+  /** The words it was made from, while it can be opened. */
+  prompt: string | null;
+  /** Where the picture is, or a still of a video that has no file here, for a browser signed in to the console. */
+  image: string | null;
+  /** Where the video is, for a browser signed in to the console. */
+  video: string | null;
+  /** Where the sound is, for a browser signed in to the console. */
+  audio: string | null;
 }
 
 /** A character someone blocked: it, and everything else by its author, is hidden from them. */

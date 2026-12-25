@@ -18,7 +18,7 @@ const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
-  "/console", "/console/jobs", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console", "/console/jobs", "/console/reports", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/alerts", "/console/system",
 ];
 const THEMES = ["dark", "light"];
@@ -164,6 +164,37 @@ const FLOWS = [
       await page.getByRole("textbox", { name: "Prompt" }).fill("A slow push along a harbour at first light");
       await page.getByRole("button", { name: /^Generate/ }).click();
       await page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Reuse these settings" }).first().waitFor({ state: "attached", timeout: 45_000 });
+    },
+  },
+  {
+    name: "a reported picture is reviewed and deleted",
+    role: "user",
+    async run(page) {
+      const words = `Reported by verify ${Date.now()}`;
+      await page.goto(`${base}/studio/library`);
+      await page.getByRole("group", { name: "Media type" }).getByRole("button", { name: "Image" }).click();
+      const pictures = page.locator("main li button");
+      await page.waitForTimeout(600);
+      const before = await pictures.count();
+      // Each run deletes one of the sample library's, and restarting the app puts them back.
+      if (before === 0) throw new Error("the library has no picture left to report: restart the app");
+      await pictures.first().click();
+      await page.getByRole("button", { name: "Report this picture" }).click();
+      await page.getByRole("radio", { name: "Something else" }).click();
+      await page.getByRole("textbox", { name: "Anything to add" }).fill(words);
+      await page.getByRole("button", { name: "Send report" }).click();
+      await page.getByRole("button", { name: "Done" }).click();
+
+      const console_ = await openAs(page.context().browser(), "operator");
+      await console_.page.goto(`${base}/console/reports`);
+      await settle(console_.page);
+      const row = console_.page.getByRole("row", { name: words });
+      await row.getByRole("button", { name: "Review" }).click();
+      await console_.page.getByText("Made from", { exact: true }).waitFor();
+      await console_.page.getByRole("button", { name: "Delete it" }).click();
+      await console_.page.getByRole("button", { name: "Delete it" }).click();
+      await row.waitFor({ state: "hidden", timeout: 15_000 });
+      await console_.context.close();
     },
   },
   {

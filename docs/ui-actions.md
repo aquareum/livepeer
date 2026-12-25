@@ -58,6 +58,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Create | Improve prompt, download, open in chat | Not wired in the sample; `enhancePrompt`, `getMediaUrl`, `createConversation` in slices (b)–(c). | Not on mobile |
 | Library | List, search by content, filter by type | `listMedia` | Built (slice 4) |
 | Library | Delete | `deleteMedia` | Built (slice 4) |
+| Create, Chat, Library | Report a picture, video or audio clip made here, with a reason | `report_result` (instance-owned, `apps/web/lib/moderation`); on the web `reportResultAction` | Not on mobile yet (#217) |
 | Library | Open in Create | Navigation with the item's prompt | Built (slice 4) |
 | Library | Ask about it | `createConversation` with the item in `attachment_ids` | Built (slice 4) |
 | Library | Convert or export | Opens the playground on it → `runCapability` | Not on phones: it opens the API pages, which stay on the web |
@@ -184,6 +185,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Settings | Name, domain, logo and symbol (upload, replace, remove; previewed in both themes; checked and cleaned on save by `lib/operator/logo.ts`), colours, sign-up, privacy, what's on (app, API and MCP, and the app and admin on phones where the config names a phone app; reviewed before any is switched off), content policy | Writes the instance config (`@livepeer/config` `validateConfig`) | Not on mobile |
 | Operator · Reports | List reports of shared characters, open first | `operator_list_reports` (`moderation().reports()`) | Not on mobile |
 | Operator · Reports | Keep a character up, or take it down for everyone | `operator_resolve_report` (`moderation().resolve()`) | Not on mobile |
+| Operator · Reports | Review something reported that was made here; leave it, or delete it from the library it is in | `operator_list_result_reports`, `operator_resolve_result_report` (`resultReports()`); the file at `/console/reports/results/{id}/file` | Not on mobile |
 | Operator · System | List, issue, revoke engine keys | `listAccessKeys`, `issueAccessKey`, `revokeAccessKey` | Not on mobile |
 | Console · API | See the API keys people made, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
 | Console · API, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |

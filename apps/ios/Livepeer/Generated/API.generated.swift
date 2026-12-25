@@ -213,6 +213,11 @@ struct API: Sendable {
         try await transport.send("DELETE", "/library/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
+    /// Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided, and are not told who sent the report.
+    func reportResult(id: String, reason: String, note: String? = nil) async throws -> ResultReport {
+        try await transport.send("POST", "/library/\(APITransport.escape(id))/report", query: [:], body: ["reason": .string(reason), "note": note.map { .string($0) }])
+    }
+
     /// Ask to add a photo or video from the device to the library. Answers with where to send the file: send its bytes to `url` with `method` and exactly the `headers` given, and no sign-in, since the address is its own permission and may be on another host. An address starting with `/` is on this instance. Then call complete_upload.
     func requestUpload(kind: String, name: String, contentType: String, sizeBytes: Double, aspect: String? = nil, purpose: String? = nil) async throws -> UploadTicket {
         try await transport.send("POST", "/uploads", query: [:], body: ["kind": .string(kind), "name": .string(name), "content_type": .string(contentType), "size_bytes": .number(sizeBytes), "aspect": aspect.map { .string($0) }, "purpose": purpose.map { .string($0) }])

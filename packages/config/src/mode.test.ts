@@ -46,19 +46,13 @@ describe("what a mode serves in the admin", () => {
     expect([...adminPages(config)].sort()).toEqual([...common, ...extra].sort());
   });
 
-  it("has Reports while characters are on and Studio is on, on the web or on phones", () => {
-    const on = (app: boolean, phones: { mobile?: boolean }, content: { characters?: boolean }): InstanceConfig => {
+  it("has Reports wherever Studio is, on the web or on phones, with characters or without", () => {
+    const reports = (app: boolean, mobile: boolean | undefined, characters: boolean) => {
       const config = make(app, "closed", "owner");
-      return { ...config, surfaces: { ...config.surfaces, ...phones }, content };
+      return adminPages({ ...config, surfaces: { ...config.surfaces, ...(mobile === undefined ? {} : { mobile }) }, content: { characters } }).includes("reports");
     };
-    const reports = (config: InstanceConfig) => adminPages(config).includes("reports");
-    expect(reports(on(true, { mobile: false }, { characters: true }))).toBe(true);
-    expect(reports(on(false, { mobile: true }, { characters: true }))).toBe(true);
-    // A config that doesn't say has characters.
-    expect(reports(on(false, { mobile: true }, {}))).toBe(true);
-    expect(reports(on(false, { mobile: false }, { characters: true }))).toBe(false);
-    expect(reports(on(false, {}, { characters: true }))).toBe(false);
-    expect(reports(on(true, { mobile: true }, { characters: false }))).toBe(false);
+    expect([reports(true, false, true), reports(true, undefined, false), reports(false, true, true), reports(false, true, false)]).toEqual([true, true, true, true]);
+    expect([reports(false, false, true), reports(false, undefined, true)]).toEqual([false, false]);
   });
 
   it("gives someone with no role the pages about themselves and what they can call, and a customer nothing", () => {

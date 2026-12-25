@@ -10,6 +10,7 @@ import { historyOf, mergeConversation } from "./chat-history";
 import { keepChat } from "./device-chats";
 import { browserMemories } from "../memory/device-memories";
 import { firstRemembered, recall, rememberFrom, type MemoryCalls, type MemoryChoices } from "../memory/device-memory";
+import type { ResultReporting } from "../reporting/result-report";
 
 export interface ChatScreenProps {
   conversation: Conversation;
@@ -39,6 +40,8 @@ export interface ChatScreenProps {
   initialGenerations?: Record<string, Generation>;
   /** The shape and length the composer starts at, and what Enter does. The person's own, when they have any. */
   defaults?: ComposerDefaults;
+  /** How something the agent made is reported. */
+  reporting?: ResultReporting;
   /**
    * What this device remembers across conversations (`docs/memory.md`): the person's choices, and how the
    * instance is asked to write a memory and make its vector. Absent, nothing is remembered or recalled.
@@ -60,7 +63,7 @@ function CastLabel({ cast }: { cast: CharacterCast }) {
     </span>
   );
 }
-export function ChatScreen({ conversation: initial, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations, defaults = COMPOSER_DEFAULTS, memory }: ChatScreenProps) {
+export function ChatScreen({ conversation: initial, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations, defaults = COMPOSER_DEFAULTS, reporting, memory }: ChatScreenProps) {
   const [empty] = useState(() => emptyComposer(defaults));
   const [conversation, setConversation] = useState(initial);
   // Steps name the model that did each piece of work, the agent's own model included.
@@ -230,6 +233,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
                 onOpenInStudio={onOpenInStudio}
                 {...(cancel ? { onCancel: cancel } : {})}
                 onOpenMoment={onOpenMoment}
+                reporting={reporting}
                 {...(sent[message.id] ? { told: sent[message.id] } : {})}
                 {...(remembered?.messageId === message.id ? { remembered: remembered.texts } : {})}
               />

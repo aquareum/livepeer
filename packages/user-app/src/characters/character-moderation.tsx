@@ -1,12 +1,12 @@
 "use client";
 
 import type { Character, ReportReason } from "@livepeer/api-client/types";
-import { Button, cn, Popover, PopoverClose, PopoverContent, PopoverTrigger, Sheet, Textarea } from "@livepeer/ui";
+import { Button, cn, Popover, PopoverClose, PopoverContent, PopoverTrigger, Sheet } from "@livepeer/ui";
 import { Ban, Flag, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 
+import { ReportForm } from "../reporting/report-form";
 import { useLink } from "../shell/link";
-import { REPORT_NOTE_LIMIT, REPORT_REASONS } from "./report-reasons";
 
 export interface CharacterModerationProps {
   character: Character;
@@ -57,63 +57,14 @@ export function CharacterModeration({ character, instanceName, signInHref, repor
 }
 
 function ReportSheet({ open, onOpenChange, character, instanceName, report }: { open: boolean; onOpenChange: (open: boolean) => void; character: Character; instanceName: string; report: CharacterModerationProps["report"] }) {
-  const [reason, setReason] = useState<ReportReason | null>(null);
-  const [note, setNote] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const change = (next: boolean) => {
-    onOpenChange(next);
-    if (!next) {
-      setReason(null);
-      setNote("");
-      setSent(false);
-      setError(null);
-    }
-  };
-  const send = async () => {
-    if (!reason) return;
-    setSending(true);
-    setError(null);
-    try {
-      await report(reason, note.trim() || null);
-      setSent(true);
-    } catch {
-      setError("That didn't send. Check your connection and try again.");
-    }
-    setSending(false);
-  };
-
   return (
-    <Sheet open={open} onOpenChange={change} title={`Report ${character.name}`} description={sent ? undefined : `The people who run ${instanceName} will see it. They won't see who sent it.`}>
-      {sent ? (
-        <div className="flex flex-col gap-4">
-          <p className="text-body text-foreground">Thanks. The people who run {instanceName} will look at it. You can also block {character.name} so you don't see them again.</p>
-          <Button variant="primary" onClick={() => change(false)}>Done</Button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          <div role="radiogroup" aria-label="Why are you reporting this character?" className="flex flex-col divide-y divide-hairline">
-            {REPORT_REASONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={reason === option.value}
-                onClick={() => setReason(option.value)}
-                className="flex h-11 items-center justify-between text-left text-body text-foreground outline-none focus-visible:bg-hover"
-              >
-                {option.label}
-                <span aria-hidden className={cn("size-4 rounded-full border transition-[border-width,border-color]", reason === option.value ? "border-[5px] border-foreground" : "border-input")} />
-              </button>
-            ))}
-          </div>
-          <Textarea rows={2} value={note} maxLength={REPORT_NOTE_LIMIT} onChange={(event) => setNote(event.target.value)} placeholder="Anything to add (optional)" aria-label="Anything to add" />
-          {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-          <Button variant="primary" disabled={!reason || sending} onClick={send}>{sending ? "Sending…" : "Send report"}</Button>
-        </div>
-      )}
+    <Sheet open={open} onOpenChange={onOpenChange} title={`Report ${character.name}`} description={`The people who run ${instanceName} will see it. They won't see who sent it.`}>
+      <ReportForm
+        question="Why are you reporting this character?"
+        thanks={`Thanks. The people who run ${instanceName} will look at it. You can also block ${character.name} so you don't see them again.`}
+        report={report}
+        onDone={() => onOpenChange(false)}
+      />
     </Sheet>
   );
 }

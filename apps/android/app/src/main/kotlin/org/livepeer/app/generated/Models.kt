@@ -270,7 +270,7 @@ data class CharacterReport(
     @SerialName("state") val state: CharacterReportState,
 )
 
-/** Why someone reported a character. */
+/** Why someone reported a character, or something they made. */
 @Serializable(with = ReportReason.Serializer::class)
 enum class ReportReason(val value: String) {
     Sexual("sexual"),
@@ -1780,6 +1780,39 @@ data class Quote(
     @SerialName("approximate") val approximate: Boolean,
     /** Whether the account's balance covers it now. */
     @SerialName("affordable") val affordable: Boolean,
+)
+
+/** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
+@Serializable(with = ResultReportState.Serializer::class)
+enum class ResultReportState(val value: String) {
+    Open("open"),
+    Dismissed("dismissed"),
+    Removed("removed"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<ResultReportState> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ResultReportState", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): ResultReportState = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: ResultReportState) = encoder.encodeString(value.value)
+    }
+}
+
+/** A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown. */
+@Serializable
+data class ResultReport(
+    @SerialName("id") val id: String,
+    /** What was made. */
+    @SerialName("kind") val kind: MediaKind,
+    /** What made it. */
+    @SerialName("app") val app: String? = null,
+    @SerialName("reason") val reason: ReportReason,
+    /** What the person added in their own words. */
+    @SerialName("note") val note: String? = null,
+    @SerialName("created_at") val createdAt: String,
+    /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
+    @SerialName("state") val state: ResultReportState,
 )
 
 @Serializable(with = ShowcaseItemAspect.Serializer::class)

@@ -11,6 +11,7 @@ import type {
   CharacterCall,
   CharacterInput,
   CharacterReport,
+  ResultReport,
   Conversation,
   CreatedApiKey,
   CreditBalance,
@@ -45,6 +46,7 @@ import { redirect } from "next/navigation";
 
 import { ACCOUNT_PATH, settingsPath } from "./admin-paths";
 import { api } from "./api";
+import { alerts } from "./alerts";
 import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
 import { agentConnections } from "./agents";
@@ -54,7 +56,8 @@ import { forgetApiKeys } from "./api-keys";
 import { personInvitations } from "./invitations";
 import { forgetBuilderKey } from "./builder-keys";
 import { devices } from "./devices";
-import { moderation } from "./moderation";
+import { moderation, reportDesk, resultReports } from "./moderation";
+import { fileReport, reportableResult, wordsOf } from "./moderation/filing";
 
 /** Every action is a signed-in user's call to one API client function. A guest is sent to sign in. */
 async function client() {
@@ -220,7 +223,20 @@ async function sharedCharacter(slug: string): Promise<{ userId: string; characte
 /** Sends a report of a shared character to the instance's operator (`report_character`). */
 export async function reportCharacterAction(slug: string, reason: ReportReason, note: string | null): Promise<CharacterReport> {
   const { userId, character } = await sharedCharacter(slug);
-  return moderation().report(userId, character, reason, note?.trim().slice(0, 500) || null);
+  const words = wordsOf(reason, note);
+  if (!words) throw new Error("Unknown reason");
+  return fileReport(reportDesk(), await instance(), alerts(), () => moderation().report(userId, character, words.reason, words.note));
+}
+
+/** Sends a report of something the person made, or their workspace did, to the instance's operator (`report_result`). */
+export async function reportResultAction(mediaId: string, reason: ReportReason, note: string | null): Promise<ResultReport> {
+  const session = await getSession();
+  if (!session) redirect("/sign-in");
+  const found = await reportableResult(await api(), session.userId, mediaId);
+  if (!found) throw new Error("Result not found");
+  const words = wordsOf(reason, note);
+  if (!words) throw new Error("Unknown reason");
+  return fileReport(reportDesk(), await instance(), alerts(), () => resultReports().report({ userId: session.userId, workspaceId: found.workspaceId }, found.item, words.reason, words.note));
 }
 
 /** Hides a shared character and everything by its author from the person (`block_character`). */
@@ -239,6 +255,7 @@ export async function deleteAccountAction(): Promise<void> {
   await devices().revokeAll(session.userId);
   await browserSessions().endAll(session.userId);
   await moderation().forget(session.userId);
+  await resultReports().forget(session.userId);
   await forgetBuilderKey(session.userId);
   await forgetApiKeys(session.userId);
   await agentConnections().endAll(session.userId);

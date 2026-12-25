@@ -2243,6 +2243,86 @@
         }
       }
     },
+    "/library/{id}/report": {
+      "post": {
+        "operationId": "report_result",
+        "summary": "Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided, and are not told who sent the report.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Library item id: a finished generation's `media_id`"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "enum": [
+                      "sexual",
+                      "hateful",
+                      "violent",
+                      "impersonation",
+                      "spam",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Anything to add, in your own words"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/uploads": {
       "post": {
         "operationId": "request_upload",
@@ -4774,7 +4854,7 @@
           "spam",
           "other"
         ],
-        "description": "Why someone reported a character."
+        "description": "Why someone reported a character, or something they made."
       },
       "ChatAvailability": {
         "type": "object",
@@ -7828,6 +7908,58 @@
         ],
         "additionalProperties": false,
         "description": "What one result of a draft would cost."
+      },
+      "ResultReport": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind",
+            "description": "What was made."
+          },
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What made it."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReportReason"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the person added in their own words."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "dismissed",
+              "removed"
+            ],
+            "description": "Open until the operator acts: dismissed leaves the result where it is; removed deletes it."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "app",
+          "reason",
+          "note",
+          "created_at",
+          "state"
+        ],
+        "additionalProperties": false,
+        "description": "A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown."
       },
       "ShowcaseItem": {
         "type": "object",

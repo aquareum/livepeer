@@ -243,11 +243,17 @@ sign-in when it is read. Who reported is kept, so a second report from the same
 person updates the first, and is never sent to anyone. `list_characters`, `get_character`, the web's
 characters pages and Home's cast all leave out what the operator took down and what the person blocked.
 
+**Reports of results** are kept beside them (`result_reports`, `ResultReportStore`): the library item's id, the
+workspace whose library it is in, and never a copy of the words or the file. Both kinds are filed through
+`fileReport` (`apps/web/lib/moderation/filing.ts`), from the web and the API alike, which alerts the team to a new one.
+
 | Operation | Does | Token |
 |-----------|------|-------|
 | `report_character` | Files a report of a shared character with a reason and a note | a device or browser session |
 | `block_character` | Hides a character and everything by its author from the person | a device or browser session |
 | `operator_list_reports`, `operator_resolve_report` | The console's queue; keep a character up or take it down | the operator role |
+| `report_result` | Files a report of something made here, from the library the person is working in, with a reason and a note. An upload can't be reported | a device or browser session |
+| `operator_list_result_reports`, `operator_resolve_result_report` | The same queue's results; leave one, or delete it from its library. The words and the file are there only while the report is open | the operator role; opening and deciding need `resolve_report` |
 
 A mock-only instance still accepts one documented key, `MOCK_ONLY_DEMO_KEY`, for tests and scripts;
 `verifyApiKey` refuses it unless `MOCK_ONLY=1`. The apps no longer send it: they sign in.

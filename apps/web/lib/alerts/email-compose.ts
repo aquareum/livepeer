@@ -22,7 +22,7 @@ export function alertDetails(alert: Alert): { about: string; page: string; open:
         open: "Open Funding",
       };
     case "reports_waiting":
-      return { about: "Someone has reported something that was shared here.", page: ADMIN_PATHS.reports, open: "Open Reports" };
+      return { about: "Someone has reported something that was made or shared here.", page: ADMIN_PATHS.reports, open: "Open Reports" };
     // Told to the phones that were already enrolled, and to nobody else.
     case "phone_added":
       return null;

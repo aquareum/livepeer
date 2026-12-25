@@ -90,6 +90,7 @@ each calling one existing API client function unless marked **new**.
 | `create_character` | `POST /characters` | `createCharacter` | | 5 |
 | `update_character`, `delete_character` | `PATCH`, `DELETE /characters/{slug}` | `updateCharacter`, `deleteCharacter` | | 5 (`docs/characters.md`, slice 5) |
 | `report_character`, `block_character` | `POST /characters/{slug}/report`, `…/block` | **new** (section 12) | | 5 |
+| `report_result` | `POST /library/{id}/report` | **new**, December 2026. On the web; the apps' screens for it are not built (#217) | | |
 | `get_account` | `GET /account` (answers with `PlanAndCredits`) | `getAccount` | | 6 |
 | `get_preferences`, `update_preferences` | `GET`, `PATCH /preferences` | `getPreferences`, `updatePreferences` | | 6 |
 | `delete_account` | `DELETE /me` | **new**, provider identity (section 12, question Q14) | | 6 |
@@ -1467,7 +1468,8 @@ Decided while building, where 18.9 left room:
 - **The test alert's limit is kept in memory**, so it is per server process, like the request limit.
 - **`operator_list_devices` answers with a new type, `OperatorPhone`.** The token answer's
   `OperatorDeviceSession` is unchanged, so the apps' enrolment models didn't move.
-- **A new report is recognised by counting** the open ones before and after, in `report_character`.
+- **A new report is recognised by counting** the open ones before and after, in `fileReport`. Phones are alerted to,
+  and count, only reports of characters, until their consoles can show a reported result (#217).
 
 Run for real, against a mock-only instance on this machine:
 

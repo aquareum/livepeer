@@ -24,7 +24,8 @@ export interface PrivacyAccount {
   here: { lead: string; instance: string; compute: string; rows: PrivacyRow[]; caution: string };
 }
 
-const LIBRARY = "Keeps what you make and upload in your library, with the prompts you used, until you delete them.";
+const REPORTED = "If you report something you made, the people who run it can open that one until they've decided.";
+const LIBRARY = `Keeps what you make and upload in your library, with the prompts you used, until you delete them. ${REPORTED}`;
 
 /** What the instance does where people use the app. It keeps conversations: there is no setting that stops it. */
 const APP_ON_SERVER = [
@@ -96,7 +97,7 @@ function rows(app: boolean): PrivacyRow[] {
           "sees",
           "sees",
         ),
-        row("Your library", "What you make and upload, until you delete it", "The instance keeps what you make and upload, with the prompts you used, until you delete them. A GPU operator has seen the one result it made, and none of the rest."),
+        row("Your library", "What you make and upload, until you delete it", "The instance keeps what you make and upload, with the prompts you used, until you delete them. If you report something you made, the people who run the instance can open that one until they've decided. A GPU operator has seen the one result it made, and none of the rest."),
       ]
     : [
         row("Who you are", "Your API key identifies you", `The instance operator knows who you are, because your API key identifies you. ${stripped}`),

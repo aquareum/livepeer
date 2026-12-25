@@ -1,19 +1,28 @@
 "use client";
 
-import type { CharacterReport, ReportReason } from "@livepeer/api-client";
-import { Button, Sheet } from "@livepeer/ui";
+import type { CharacterReport, MediaKind, ReportedResult, ReportReason } from "@livepeer/api-client";
+import { Button, Sheet, VideoPlayer } from "@livepeer/ui";
 import { useState } from "react";
 
-
+import { label } from "../components/format";
 import { ConsolePage, Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { Ago, When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
-export interface ReportsViewProps {
-  reports: CharacterReport[];
-  resolve: (id: string, outcome: "dismissed" | "hidden") => Promise<CharacterReport[]>;
+/** Every report, of each kind. */
+export interface ReportQueue {
+  characters: CharacterReport[];
+  results: ReportedResult[];
 }
+
+export interface ReportsViewProps {
+  reports: ReportQueue;
+  resolveCharacter: (id: string, outcome: "dismissed" | "hidden") => Promise<ReportQueue>;
+  resolveResult: (id: string, outcome: "dismissed" | "removed") => Promise<ReportQueue>;
+}
+
+type Entry = { about: "character"; report: CharacterReport } | { about: "result"; report: ReportedResult };
 
 const REASON_LABEL: Record<ReportReason, string> = {
   sexual: "Sexual content",
@@ -24,74 +33,88 @@ const REASON_LABEL: Record<ReportReason, string> = {
   other: "Something else",
 };
 
-const STATE_LABEL: Record<CharacterReport["state"], string> = { open: "open", dismissed: "kept up", hidden: "taken down" };
+const STATE_LABEL: Record<Entry["report"]["state"], string> = { open: "open", dismissed: "kept", hidden: "taken down", removed: "deleted" };
+const KIND_LABEL: Record<MediaKind, string> = { image: "Picture", video: "Video", audio: "Audio clip" };
 
-/** Reports of shared characters. The app stores require that each one gets a decision. */
-export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
+const nameOf = (entry: Entry): string => (entry.about === "character" ? entry.report.character_name : KIND_LABEL[entry.report.kind]);
+/** What kind of thing it is about, and who or what is behind it. */
+const about = (entry: Entry): string => {
+  if (entry.about === "character") return entry.report.author ? `Character by ${entry.report.author}` : "Character";
+  return entry.report.app ? `Made with ${label(entry.report.app)}` : "Made here";
+};
+
+/** Reports of what people made and of the characters they share, in one queue. The app stores require that each one gets a decision. */
+export function ReportsView({ reports: initial, resolveCharacter, resolveResult }: ReportsViewProps) {
   const can = useOperatorCan();
   const [reports, setReports] = useState(initial);
   const [removing, setRemoving] = useState<CharacterReport | null>(null);
+  const [reviewing, setReviewing] = useState<ReportedResult | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const open = reports.filter((report) => report.state === "open");
-  const decided = reports.filter((report) => report.state !== "open");
+  const all: Entry[] = [
+    ...reports.characters.map((report) => ({ about: "character" as const, report })),
+    ...reports.results.map((report) => ({ about: "result" as const, report })),
+  ].sort((a, b) => b.report.created_at.localeCompare(a.report.created_at));
+  const open = all.filter((entry) => entry.report.state === "open");
+  const decided = all.filter((entry) => entry.report.state !== "open");
 
-  const decide = async (report: CharacterReport, outcome: "dismissed" | "hidden") => {
-    setBusy(report.id);
+  const decide = async (id: string, act: () => Promise<ReportQueue>) => {
+    setBusy(id);
     setError(null);
     try {
-      setReports(await resolve(report.id, outcome));
+      setReports(await act());
     } catch {
       setError("That didn't go through. Nothing was changed.");
     }
     setBusy(null);
     setRemoving(null);
+    setReviewing(null);
   };
 
-  // On a phone's width the reason, the words and the age sit under the character, so a row is two columns and nothing scrolls sideways.
-  const character = (report: CharacterReport) => (
+  // On a phone's width the reason, the words and the age sit under the name, so a row is two columns and nothing scrolls sideways.
+  const what = (entry: Entry) => (
     <span className="flex flex-col">
-      <span className="font-medium">{report.character_name}</span>
-      {report.author ? <span className="font-mono text-[11px] text-subtle-foreground">by {report.author}</span> : null}
-      <span className="mt-1 md:hidden">{REASON_LABEL[report.reason]}</span>
-      {report.state === "open" && report.note ? <span className="text-muted-foreground md:hidden">“{report.note}”</span> : null}
-      {report.state === "open" ? <span className="mt-1 font-mono text-[11px] text-subtle-foreground md:hidden"><Ago at={report.created_at} /></span> : null}
+      <span className="font-medium">{nameOf(entry)}</span>
+      <span className="text-[12px] text-subtle-foreground">{about(entry)}</span>
+      <span className="mt-1 md:hidden">{REASON_LABEL[entry.report.reason]}</span>
+      {entry.report.state === "open" && entry.report.note ? <span className="text-muted-foreground md:hidden">“{entry.report.note}”</span> : null}
+      {entry.report.state === "open" ? <span className="mt-1 font-mono text-[11px] text-subtle-foreground md:hidden"><Ago at={entry.report.created_at} /></span> : null}
     </span>
   );
 
   // How long it has waited first: the stores hold the operator to a time, and the date alone doesn't say how much is left.
-  const reported = (report: CharacterReport) => (
+  const reported = (entry: Entry) => (
     <span className="flex flex-col items-end">
-      <span className="text-foreground"><Ago at={report.created_at} /></span>
-      <span className="text-[11px] text-subtle-foreground"><When at={report.created_at} /></span>
+      <span className="text-foreground"><Ago at={entry.report.created_at} /></span>
+      <span className="text-[11px] text-subtle-foreground"><When at={entry.report.created_at} /></span>
     </span>
   );
 
+  const actions = (entry: Entry) =>
+    entry.about === "result" ? (
+      <Button size="sm" disabled={busy === entry.report.id} onClick={() => setReviewing(entry.report)}>Review</Button>
+    ) : (
+      <span className="flex justify-end gap-1.5 max-md:flex-col max-md:items-end">
+        <Button size="sm" variant="ghost" disabled={busy === entry.report.id} onClick={() => decide(entry.report.id, () => resolveCharacter(entry.report.id, "dismissed"))}>Keep it up</Button>
+        <Button size="sm" variant="destructive" disabled={busy === entry.report.id} onClick={() => setRemoving(entry.report)}>Take it down</Button>
+      </span>
+    );
+
   return (
-    <ConsolePage title="Reports" description="Shared characters people reported. Keep a character up, or take it off the instance for everyone.">
+    <ConsolePage title="Reports" description="What people here made or shared, and someone reported. Leave it as it is, or take it away.">
       {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
       <Panel title={open.length === 0 ? "Open" : `Open (${open.length})`} description={open.length === 0 ? undefined : "People who report are never named."}>
         <Table
           caption="Open reports"
           rows={open}
-          rowKey={(report) => report.id}
+          rowKey={(entry) => entry.report.id}
           empty="Nothing waiting. New reports appear here, and the App Store and Google Play expect each one decided within the time in your terms."
           columns={[
-            { key: "character", header: "Character", cell: character },
-            { key: "reason", header: "Reason", cell: (report) => REASON_LABEL[report.reason], wide: true },
-            { key: "note", header: "Their words", cell: (report) => report.note ?? <span className="text-subtle-foreground">—</span>, wide: true },
-            { key: "created", header: "Reported", cell: reported, mono: true, align: "right", wide: true },
-            ...(can("resolve_report") ? [{
-              key: "act",
-              header: "",
-              align: "right" as const,
-              cell: (report: CharacterReport) => (
-                <span className="flex justify-end gap-1.5 max-md:flex-col max-md:items-end">
-                  <Button size="sm" variant="ghost" disabled={busy === report.id} onClick={() => decide(report, "dismissed")}>Keep it up</Button>
-                  <Button size="sm" variant="destructive" disabled={busy === report.id} onClick={() => setRemoving(report)}>Take it down</Button>
-                </span>
-              ),
-            }] : []),
+            { key: "what", header: "Reported", cell: what },
+            { key: "reason", header: "Reason", cell: (entry) => REASON_LABEL[entry.report.reason], wide: true },
+            { key: "note", header: "Their words", cell: (entry) => entry.report.note ?? <span className="text-subtle-foreground">—</span>, wide: true },
+            { key: "created", header: "Waiting", cell: reported, mono: true, align: "right", wide: true },
+            ...(can("resolve_report") ? [{ key: "act", header: "", align: "right" as const, cell: actions }] : []),
           ]}
         />
       </Panel>
@@ -100,13 +123,13 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
           <Table
             caption="Decided reports"
             rows={decided}
-            rowKey={(report) => report.id}
+            rowKey={(entry) => entry.report.id}
             empty=""
             columns={[
-              { key: "character", header: "Character", cell: character },
-              { key: "reason", header: "Reason", cell: (report) => REASON_LABEL[report.reason], wide: true },
-              { key: "created", header: "Reported", cell: (report) => <When at={report.created_at} />, mono: true, wide: true },
-              { key: "state", header: "Decision", align: "right", cell: (report) => <Status value={STATE_LABEL[report.state]} /> },
+              { key: "what", header: "Reported", cell: what },
+              { key: "reason", header: "Reason", cell: (entry) => REASON_LABEL[entry.report.reason], wide: true },
+              { key: "created", header: "When", cell: (entry) => <When at={entry.report.created_at} />, mono: true, wide: true },
+              { key: "state", header: "Decision", align: "right", cell: (entry) => <Status value={STATE_LABEL[entry.report.state]} /> },
             ]}
           />
         </Panel>
@@ -115,9 +138,67 @@ export function ReportsView({ reports: initial, resolve }: ReportsViewProps) {
       <Sheet open={removing !== null} onOpenChange={(value) => !value && setRemoving(null)} title={`Take “${removing?.character_name ?? ""}” down?`} description="No one on this instance will see it again, and its other open reports close. Its author keeps their other characters.">
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setRemoving(null)}>Keep it up</Button>
-          <Button variant="destructive" className="flex-1" disabled={busy !== null} onClick={() => removing && decide(removing, "hidden")}>Take it down</Button>
+          <Button variant="destructive" className="flex-1" disabled={busy !== null} onClick={() => removing && decide(removing.id, () => resolveCharacter(removing.id, "hidden"))}>Take it down</Button>
         </div>
       </Sheet>
+      {reviewing ? (
+        <ResultReview
+          key={reviewing.id}
+          report={reviewing}
+          busy={busy !== null}
+          onClose={() => setReviewing(null)}
+          onDecide={(outcome) => decide(reviewing.id, () => resolveResult(reviewing.id, outcome))}
+        />
+      ) : null}
     </ConsolePage>
   );
 }
+
+/** One reported result, opened on purpose: nothing of it is loaded in the list. Deleting asks once more, since it can't be undone. */
+function ResultReview({ report, busy, onClose, onDecide }: { report: ReportedResult; busy: boolean; onClose: () => void; onDecide: (outcome: "dismissed" | "removed") => void }) {
+  const [deleting, setDeleting] = useState(false);
+  const thing = KIND_LABEL[report.kind].toLowerCase();
+  if (deleting) {
+    return (
+      <Sheet open onOpenChange={(value) => !value && onClose()} title={`Delete this ${thing}?`} description="It goes from the library it was made in, for everyone who uses that library, and can't be brought back. Its other open reports close.">
+        <div className="flex gap-2">
+          <Button className="flex-1" onClick={() => setDeleting(false)}>Go back</Button>
+          <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => onDecide("removed")}>Delete it</Button>
+        </div>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet open onOpenChange={(value) => !value && onClose()} title={`Reported ${thing}`} description={report.there ? "This is private to whoever made it. You can open it until you decide." : "Whoever made it has deleted it since, so there is nothing left to open."}>
+      <div className="flex flex-col gap-4">
+        {report.video ? (
+          <div className="relative aspect-video w-full overflow-hidden rounded-media ring-1 ring-hairline"><VideoPlayer src={report.video} className="absolute inset-0" /></div>
+        ) : report.image ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a private file behind a short-lived address, which an image optimiser must not keep
+          <img src={report.image} alt={`The reported ${thing}`} className="max-h-[50dvh] w-full rounded-media bg-muted object-contain ring-1 ring-hairline" />
+        ) : report.audio ? (
+          <audio src={report.audio} controls preload="metadata" aria-label="The reported audio clip" className="w-full" />
+        ) : report.there ? (
+          <p className="rounded-media bg-muted px-4 py-6 text-center text-body text-muted-foreground">This {thing} has no file that can be shown here. The words it was made from are below.</p>
+        ) : null}
+        <dl className="flex flex-col gap-3 text-body">
+          {report.prompt ? <Fact term="Made from" value={report.prompt} /> : null}
+          {report.app ? <Fact term="Made with" value={label(report.app)} /> : null}
+          <Fact term="Reported as" value={REASON_LABEL[report.reason]} />
+          {report.note ? <Fact term="Their words" value={report.note} /> : null}
+        </dl>
+        <div className="flex gap-2">
+          <Button className="flex-1" disabled={busy} onClick={() => onDecide("dismissed")}>{report.there ? "Leave it" : "Close the report"}</Button>
+          {report.there ? <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => setDeleting(true)}>Delete it</Button> : null}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+const Fact = ({ term, value }: { term: string; value: string }) => (
+  <div>
+    <dt className="text-caption text-subtle-foreground">{term}</dt>
+    <dd className="mt-0.5 break-words text-foreground">{value}</dd>
+  </div>
+);

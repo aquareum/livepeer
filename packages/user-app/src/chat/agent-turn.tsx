@@ -9,6 +9,7 @@ import { ThinkingOrb } from "thinking-orbs";
 
 import { agentOrbState } from "../lib/agent-orb";
 import { workLabel } from "../lib/capability-menu";
+import type { ResultReporting } from "../reporting/result-report";
 import { useLink } from "../shell/link";
 import { GenerationTile } from "../studio/generation-tile";
 
@@ -20,6 +21,8 @@ export interface AgentTurnProps {
   onOpenInStudio: (generation: Generation) => void;
   onCancel?: (generation: Generation) => void;
   onOpenMoment: (moment: VideoMoment) => void;
+  /** How something it made is reported. */
+  reporting?: ResultReporting | undefined;
   /** What the agent was told from earlier conversations when it wrote this reply. Kept by this device alone. */
   told?: ReadonlyArray<string>;
   /** What this reply's conversation gave the device to remember, the first time it remembers anything. */
@@ -101,7 +104,7 @@ function MemoryNote({ label, texts, startOpen = false }: { label: string; texts:
  * One agent turn. While it works, each tool call shows as a step; when it finishes the steps fold
  * into a one-line summary that opens again in place.
  */
-export function AgentTurn({ message, generations, models, onOpenInStudio, onCancel, onOpenMoment, told, remembered }: AgentTurnProps) {
+export function AgentTurn({ message, generations, models, onOpenInStudio, onCancel, onOpenMoment, reporting, told, remembered }: AgentTurnProps) {
   const working = message.state === "working";
   const [expanded, setExpanded] = useState(false);
   const open = working || expanded;
@@ -154,7 +157,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
         {generations.length > 0 ? (
           <ul className={cn("mt-3 grid gap-3", generations.length > 1 ? "grid-cols-1 sm:grid-cols-3" : "max-w-[460px] grid-cols-1")}>
             {generations.map((generation) => (
-              <GenerationTile key={generation.id} generation={generation} caption={false} onOpenInStudio={onOpenInStudio} {...(onCancel ? { onCancel } : {})} />
+              <GenerationTile key={generation.id} generation={generation} caption={false} onOpenInStudio={onOpenInStudio} reporting={reporting} {...(onCancel ? { onCancel } : {})} />
             ))}
           </ul>
         ) : null}
