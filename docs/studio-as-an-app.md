@@ -39,13 +39,23 @@ people in with their account is `apps/example` at commit `911f354`, and is where
 | 10 | An app works only in the person's own account, never a workspace | Studio switches between them |
 | 11 | A shared key takes 120 requests a minute for the whole app. Following one picture takes 24, so five people at once use it up | Nothing for Studio, whose people each have their own. Any app on a key has to ask rarely |
 
+Moving Library, on 25 December 2026, found three more:
+
+| # | Gap | What it means for Studio |
+|---|---|---|
+| 12 | The API doesn't say which capabilities convert or export something. That is worked out inside `apps/web` from rules and the operator's settings | The new Library has no "Convert or export" |
+| 13 | Signing out of an app doesn't sign out of the instance, nor the other way round | After signing out of Studio, "Sign in" lets the same person straight back in, which is wrong on a shared computer |
+| 14 | Light or dark is kept for each address | Someone who chose light on the instance gets dark in Studio until it can ask |
+
 Found by reading, and not tried: Live's saved looks, destinations and stream health, character calls, buying credits,
 changing plan and making a workspace have no operation in the API.
 
 ## Next
 
-1. Move one Studio page to use only the public API, and see what else is missing.
-2. Then decide on moving the rest, and how setup starts a second service.
+1. **Built: Library**, in `apps/studio`. It is the same screen as before, with everything it does going through the public
+   API. The instance still serves its own at `/studio/library`, nothing links to the new one, and no setup starts it.
+2. Close gaps 12 to 14, and 10 (workspaces), before anyone is sent to it.
+3. Then decide on moving the rest, and how setup starts a second service.
 
 Decided on 25 December 2026, and built: signing in to an app the owner runs, as Studio would be, skips the approval page, so a
 person signs in to "Livepeer Studio" and is in it. No other app can sign people in.

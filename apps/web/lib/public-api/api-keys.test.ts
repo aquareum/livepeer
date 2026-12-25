@@ -158,6 +158,19 @@ describe("a person's API key", () => {
     }
   });
 
+  it("has a far higher limit when an app shares it among its users, and is told when to come back", async () => {
+    const shared = await apiKeys()!.createShared({ accountId: "shared-key-1", label: "Backend", madeBy: ADAM });
+    vi.useFakeTimers({ now: Date.parse("2026-12-04T09:00:10Z"), toFake: ["Date"] });
+    try {
+      for (let index = 0; index < 2999; index += 1) allowApiKey(shared.id, 3000);
+      expect((await get("generations", shared.secret)).status).toBe(200);
+      const refused = await route(new NextRequest("http://localhost/api/v1/generations", { headers: { authorization: `Bearer ${shared.secret}` } }), { params: Promise.resolve({ path: ["generations"] }) });
+      expect([refused.status, refused.headers.get("retry-after")]).toEqual([429, "50"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps nothing that could be used as a key", async () => {
     const key = await make();
     await get("generations", key.secret);

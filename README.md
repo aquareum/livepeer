@@ -124,6 +124,7 @@ the plan and what is built.
 
 ```
 apps/web                  Next.js host: routes, sessions, role guard, /api/v1, /api/mcp, /api/health
+apps/studio               Studio as an app of its own, on /api/v1 alone. Library so far; the rest is in apps/web
 apps/example              Postcard, a small app built from outside on /api/v1 alone
 apps/ios                  Native iOS app (Swift, SwiftUI): a client of an instance's /api/v1
 apps/android              Native Android app (Kotlin, Compose): a client of an instance's /api/v1
@@ -193,7 +194,7 @@ An instance is one file, `instance.config.json`, validated against
 [`packages/config/schema/instance.schema.json`](packages/config/schema/instance.schema.json), plus
 environment variables for secrets (see [.env.example](.env.example)). It covers the name, logo and colours,
 the engine URL, which surfaces are served (Studio, which is `surfaces.app`, the console, API, MCP), capability allow and block
-rules, the auth and payment provider, pricing markup and content policy.
+rules, the auth and payment provider, pricing markup, what a shared key may do (`api.sharedKeys`) and content policy.
 
 Two presets ship in `packages/config/presets/`:
 

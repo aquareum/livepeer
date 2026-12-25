@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./capability-menu": "./src/lib/capability-menu.ts",
+    "./library": "./src/library/library-screen.tsx",
     "./connect-skill": "./src/connect/skill.ts",
     "./studio-mediums": "./src/studio/mediums.ts",
     "./privacy": "./src/settings/privacy-tiers.ts"
