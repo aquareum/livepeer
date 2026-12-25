@@ -23,9 +23,10 @@ import { browserSessions } from "../browser-sessions";
 import { emptyDatabase, everythingKept, useTestDatabase } from "../data/testing";
 import { authenticate } from "../public-api/auth";
 import { agentConnections } from "./index";
+import { registerClient } from "./clients";
 import { readRequest, requestIn, ticketFor } from "./request";
 import { straightIn } from "./straight-in";
-import { TrustedAppRefused, appBeyond, trustedApps } from "./trusted";
+import { TrustedAppRefused, appAt, appBeyond, trustedApps } from "./trusted";
 
 /** An agent connecting by having its person sign in, through the routes themselves. */
 const ORIGIN = "http://localhost:3100";
@@ -275,6 +276,22 @@ describe("connecting an agent by signing in", () => {
       expect(await appBeyond(next(), ORIGIN)).toMatchObject({ name: "Studio" });
       // An agent that happens to answer at the same address is still an agent.
       for (const other of [next({ resource: `${ORIGIN}/api/mcp` }), next({ redirect_uri: "https://elsewhere.example/callback" }), next({ resource: "https://elsewhere.example/api/v1" }), next({ resource: "nonsense" }), "/studio", "/"]) expect(await appBeyond(other, ORIGIN), other).toBeNull();
+    });
+
+    it("can be the instance's own Studio, which no owner has to add and none can remove", async () => {
+      const own = `${ORIGIN}/studio/callback`;
+      expect(await appAt(own, ORIGIN)).toBeNull();
+      vi.stubEnv("STUDIO_URL", "http://127.0.0.1:3301");
+      const studio = await appAt(own, ORIGIN);
+      expect(studio).toMatchObject({ id: "app_studio", name: "Test" });
+      expect(await trustedApps().list()).toEqual([]);
+      expect(await trustedApps().remove(owner, "app_studio")).toBe(false);
+      for (const other of ["https://elsewhere.example/studio/callback", `${ORIGIN}/studio/callback/more`]) expect(await appAt(other, ORIGIN)).toBeNull();
+      // An instance on a home network is at an address no app from outside could register. Its own Studio can.
+      const lan = "http://192.168.1.20:3000/studio/callback";
+      expect(registerClient({ redirect_uris: [lan] }, SECRET, lan)).toMatchObject({ client: { redirectUris: [lan] } });
+      expect(() => registerClient({ redirect_uris: [lan] }, SECRET, null)).toThrow();
+      vi.stubEnv("STUDIO_URL", "");
     });
 
     it("makes things as its person", async () => {

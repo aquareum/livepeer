@@ -53,18 +53,35 @@ offered them, and an API key can't buy, change a plan or touch a workspace.
 
 An app the owner runs works while the API is off for everyone else, as the phone apps do, as long as Studio is on.
 
+## How it runs now
+
+`apps/studio` has every Studio page, on `/api/v1` alone. `lib/apart.test.ts` fails if it takes anything from the instance
+but how things look and the API's types.
+
+An instance passes `/studio` on to it when it is told where it is (`apps/web/lib/studio-app.ts`). People open Studio where
+it always was, and see one site.
+
+| | Beside the instance | Somewhere else |
+|---|---|---|
+| Who starts it | The image does, with `STUDIO_APP=1` (`apps/web/start.mjs`) | You do, from `apps/studio` |
+| Settings | None. It works out its addresses from what the instance passes on | `LIVEPEER_URL`, `APP_URL`, `APP_SECRET` |
+| Letting it sign people in | Built in, and not in the console's list | Add it to "Your apps" on the console's API page |
+| Chats and memories kept in a browser | Still there, since the address is the same | Left behind at the instance's address |
+
+Beside the instance it is a process of its own. It is given no credential, database address or config the instance holds,
+never receives the instance's cookies, and only this machine can reach it. If it stops it is started again, and the console and the API go on
+meanwhile.
+
+**It is off unless `STUDIO_APP` is 1.** Without it an instance serves its own Studio pages, as before.
+
 ## Next
 
-1. **Built: Library**, in `apps/studio`. The instance still serves its own at `/studio/library`, nothing links to the
-   new one, and no setup starts it.
-2. **Built: what the API was missing** (gaps 10, 12 and 13, and the operations above).
-3. Move every other page. Studio keeps its addresses, all under `/studio`, so a link that worked goes on working.
-4. Start it by default with every setup, compare the two side by side, and ask the owner before people are switched over
-   and the instance's own Studio pages are removed.
+1. Ask the owner before people are switched over.
+2. Then make it the default, delete the instance's own Studio pages and what only they used, and drop the switch.
+3. For a Studio at an address of its own: files on the instance's own disk are refused to another site's pages, and
+   what a browser kept at the old address needs a way across.
 
-What a browser keeps for an address, which is chats and memories where they are kept on the device, stays with that
-address. Serving Studio on the instance's own address keeps them. Moving it to another leaves them behind, so that needs an
-answer first.
+## Decided
 
-Decided on 25 December 2026, and built: signing in to an app the owner runs, as Studio would be, skips the approval page, so a
-person signs in to "Livepeer Studio" and is in it. No other app can sign people in.
+On 25 December 2026, and built: signing in to an app the owner runs, as Studio is, skips the approval page, so a person
+signs in to "Livepeer Studio" and is in it. No other app can sign people in.

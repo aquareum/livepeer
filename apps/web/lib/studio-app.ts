@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { SESSION_COOKIE } from "./auth/session";
 import { env } from "./env";
 
 /**
@@ -42,5 +43,8 @@ export function passToStudio(request: NextRequest, address: string, origin: stri
   else headers.delete("cookie");
   headers.delete("authorization");
   headers.set("x-livepeer-origin", origin);
-  return NextResponse.rewrite(new URL(`${address}${pathname}${search}`), { request: { headers } });
+  const response = NextResponse.rewrite(new URL(`${address}${pathname}${search}`), { request: { headers } });
+  // Signing out of Studio ends the session here too, so its cookie goes with it. Studio refuses the same request from another site.
+  if (pathname === "/studio/sign-out" && request.method === "POST" && request.headers.get("origin") === origin) response.cookies.delete(SESSION_COOKIE);
+  return response;
 }
