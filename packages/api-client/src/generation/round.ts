@@ -2,6 +2,7 @@ import { EngineError, readJobCost, type EngineConfig } from "../live/engine";
 import type { MediaStore } from "../media";
 import { OutcomeUnknown, type PaymentProvider } from "../provider/types";
 import { createFollower, ended } from "./follow";
+import { opensSession } from "./session";
 import type { GenerationRecord, GenerationStore } from "./store";
 
 /** One someone has asked about this recently is being watched, and left to them. */
@@ -102,8 +103,9 @@ export async function runGenerationRound(options: GenerationRoundOptions): Promi
     }
     if (cost.status === "none") return stop();
     if (cost.status === "pending") return store.settle(record.id, { settle_at: soon(COST_AGAIN_MS) });
-    // A job that delivered is owed nothing, unless what it delivered never reached the person.
-    const lost = record.failure_code === "result_lost" || record.failure_code === "result_too_large";
+    // A job that delivered is owed nothing, unless what it delivered never reached the person. The engine calls a
+    // session delivered once it was open, whatever its model then made.
+    const lost = opensSession(record.submission) || record.failure_code === "result_lost" || record.failure_code === "result_too_large";
     if (!lost && feeAmount(cost.billable?.fee_usd) !== null) return stop();
     const amount = feeAmount(cost.fees.fee_usd);
     if (amount === null) return stop();

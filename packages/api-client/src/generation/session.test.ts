@@ -5,38 +5,40 @@ import { createMediaStore, memoryGenerations, memoryUploadRecords } from "../ind
 import type { GenerationRequest } from "../types";
 import { createFollower } from "./follow";
 import { UnreadableAnswer } from "./profiles";
-import { askSession, callable, knownProfile, sessionRequest } from "./session";
+import { askSession, callable, knownProfile, sessionOpening, sessionRequest } from "./session";
 import type { GenerationRecord } from "./store";
 
 const APP = "storyboard/fal-flux-schnell";
 const VIDEO = "storyboard/fal-grok-imagine-lite-t2v";
 const picture: GenerationRequest = { kind: "image", app: APP, prompt: "A lighthouse at dusk", aspect: "16:9", duration_seconds: null, resolution: null };
-const OPENED = { app_url: "https://abc.orch.example", control_url: "https://api.orch.example/apps/r-1/session/session_1", session_id: "session_1" };
-const opened = (value: unknown = OPENED) => new TextEncoder().encode(JSON.stringify(value));
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
 const MP4 = Uint8Array.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 1, 2, 3, 4]);
 
 type Answer = { status: number; body?: unknown; bytes?: Uint8Array } | "lost";
+const ENGINE = { url: "https://engine.example", token: "lpk_adam" };
+const APP_AT = "engine.example/v1/sessions/job-1/app";
+const CLOSE = "POST engine.example/v1/sessions/job-1/close";
 
-/** A session as the control center's runners answer, and the host its file is on. */
+/** The engine holding one session open, the app behind it, and the host its file is on. */
 function session(start: { state: string; file?: Uint8Array } = { state: "reserved" }) {
   const state = { ...start, file: start.file ?? JPEG, override: null as ((call: string) => Answer | null) | null };
-  const calls: Array<{ call: string; body: unknown }> = [];
+  const calls: Array<{ call: string; body: unknown; headers: Headers }> = [];
   vi.stubGlobal("fetch", vi.fn(async (input: URL | string, init?: RequestInit) => {
     const url = new URL(String(input));
     const call = `${init?.method ?? "GET"} ${url.host}${url.pathname}`;
-    calls.push({ call, body: init?.body ? JSON.parse(String(init.body)) : null });
+    calls.push({ call, body: init?.body ? JSON.parse(String(init.body)) : null, headers: new Headers(init?.headers) });
     const forced = state.override?.(call) ?? null;
     if (forced === "lost") throw new TypeError("fetch failed");
     const answer: Answer = forced ?? (() => {
-      if (call === "POST abc.orch.example/generate") {
+      if (call === `POST ${APP_AT}/heartbeat`) return { status: 200, body: { state: state.state } };
+      if (call === `POST ${APP_AT}/generate`) {
         if (state.state === "reserved") state.state = "submitting";
-        return { status: 202, body: { session_id: "session_1", state: state.state } };
+        return { status: 202, body: { session_id: "s", state: state.state } };
       }
-      if (call === "GET abc.orch.example/result") return state.state === "completed" ? { status: 200, body: { url: "https://cdn.example/files/a.jpg", model_id: "m" } } : { status: 202, body: { state: state.state } };
+      if (call === `GET ${APP_AT}/result`) return state.state === "completed" ? { status: 200, body: { url: "https://cdn.example/files/a.jpg", model_id: "m" } } : { status: 202, body: { state: state.state } };
       if (call === "GET cdn.example/files/a.jpg") return { status: 200, bytes: state.file };
-      if (call.endsWith("/stop")) return { status: 200, body: { ok: true } };
-      return { status: 404, body: { error: "proxy not found" } };
+      if (call === CLOSE) return { status: 200, body: { id: "job-1", state: "closed" } };
+      return { status: 404, body: { code: "not_found" } };
     })();
     return new Response(answer.bytes ? Buffer.from(answer.bytes) : JSON.stringify(answer.body), { status: answer.status });
   }));
@@ -85,120 +87,154 @@ describe("an address a runner gave", () => {
 
 describe("asking a session", () => {
   const body = { model_id: "fal-ai/flux/schnell", prompt: "x" };
+  const ask = (kind: "image" | "video" = "image", generationId = "gen_1") => askSession({ engine: ENGINE, sessionId: "job-1", generationId, body, kind });
 
-  it("sends the request and says it is being made", async () => {
+  it("sends the request through the engine, as the person, and says it is being made", async () => {
     const { calls } = session();
-    expect(await askSession(opened(), body, "image")).toEqual({ state: "making" });
-    expect(calls.slice(1)).toEqual([{ call: "POST abc.orch.example/generate", body }]);
+    expect(await ask()).toEqual({ state: "making" });
+    expect(calls.at(-1)).toMatchObject({ call: `POST ${APP_AT}/generate`, body });
+    expect(calls.map(({ headers }) => headers.get("authorization"))).toEqual(["Bearer lpk_adam", "Bearer lpk_adam"]);
   });
 
-  it("copies the file and closes the session once it is made", async () => {
-    const { called } = session({ state: "completed" });
-    const step = await askSession(opened(), body, "image");
+  it("names the runner's job the same way on every request, and differently for another generation", async () => {
+    const { calls } = session({ state: "completed" });
+    await ask();
+    await ask();
+    const toApp = calls.filter(({ call }) => call.includes(APP_AT)).map(({ headers }) => headers.get("app-job-id"));
+    expect(new Set(toApp).size).toBe(1);
+    expect(toApp[0]).toMatch(/^[0-9a-f]{64}$/);
+    await ask("image", "gen_2");
+    expect(calls.at(-2)?.headers.get("app-job-id")).not.toBe(toApp[0]);
+  });
+
+  it("copies the file once it is made, without the person's key", async () => {
+    const { called, calls } = session({ state: "completed" });
+    const step = await ask();
     expect(step).toMatchObject({ state: "made", file: { contentType: "image/jpeg" } });
     expect(step.state === "made" ? [...step.file.bytes] : []).toEqual([...JPEG]);
-    expect(called()).toEqual(["POST abc.orch.example/heartbeat", "POST abc.orch.example/generate", "GET abc.orch.example/result", "GET cdn.example/files/a.jpg", "POST api.orch.example/apps/r-1/session/session_1/stop"]);
+    expect(called()).toEqual([`POST ${APP_AT}/heartbeat`, `POST ${APP_AT}/generate`, `GET ${APP_AT}/result`, "GET cdn.example/files/a.jpg"]);
+    expect(calls.at(-1)?.headers.get("authorization")).toBeNull();
   });
 
-  it("keeps the session alive on every ask, and goes on when that call is lost", async () => {
+  it("goes on when a heartbeat is lost", async () => {
     const fake = session({ state: "running" });
     fake.state.override = (call) => (call.endsWith("/heartbeat") ? "lost" : null);
-    expect(await askSession(opened(), body, "image")).toEqual({ state: "making" });
-    expect(fake.called()).toEqual(["POST abc.orch.example/heartbeat", "POST abc.orch.example/generate"]);
+    expect(await ask()).toEqual({ state: "making" });
+    expect(fake.called()).toEqual([`POST ${APP_AT}/heartbeat`, `POST ${APP_AT}/generate`]);
   });
 
   it("names a video by what it is", async () => {
     session({ state: "completed", file: MP4 });
-    expect(await askSession(opened(), body, "video")).toMatchObject({ state: "made", file: { contentType: "video/mp4" } });
+    expect(await ask("video")).toMatchObject({ state: "made", file: { contentType: "video/mp4" } });
   });
 
-  it("refuses a file that isn't what was asked for, and closes the session", async () => {
-    const { called } = session({ state: "completed", file: new TextEncoder().encode("<svg onload=alert(1)>") });
-    await expect(askSession(opened(), body, "image")).rejects.toBeInstanceOf(UnreadableAnswer);
-    expect(called().at(-1)).toContain("/stop");
+  it("refuses a file that isn't what was asked for, or is where this server may not go", async () => {
+    session({ state: "completed", file: new TextEncoder().encode("<svg onload=alert(1)>") });
+    await expect(ask()).rejects.toBeInstanceOf(UnreadableAnswer);
+    const fake = session({ state: "completed" });
+    fake.state.override = (call) => (call.endsWith("/result") ? { status: 200, body: { url: "http://10.0.0.5/a.jpg" } } : null);
+    await expect(ask()).rejects.toBeInstanceOf(UnreadableAnswer);
   });
 
   it("ends with nothing when the session refuses, has closed, or says a state nobody knows", async () => {
-    for (const refusal of [{ status: 400, body: "model_id does not match the reserved offering" }, { status: 409, body: "session already has different generation parameters" }, { status: 404, body: { error: "proxy not found" } }, { status: 202, body: { state: "errored" } }]) {
+    for (const refusal of [{ status: 400, body: "model_id does not match the reserved offering" }, { status: 409, body: "other parameters" }, { status: 410, body: "lease expired" }, { status: 413, body: "costs more" }, { status: 404, body: { code: "not_found" } }, { status: 202, body: { state: "failed" } }]) {
       const fake = session();
       fake.state.override = (call) => (call.endsWith("/generate") ? refusal : null);
-      expect(await askSession(opened(), body, "image")).toEqual({ state: "failed" });
-      expect(fake.called().at(-1)).toContain("/stop");
-    }
-  });
-
-  it("ends with nothing when the job's answer names no address this server may call", async () => {
-    const { calls } = session();
-    for (const bad of [opened({ app_url: "http://10.0.0.5" }), opened({}), new TextEncoder().encode("not json")]) expect(await askSession(bad, body, "image")).toEqual({ state: "failed" });
-    expect(calls).toEqual([]);
-  });
-
-  it("throws when an address doesn't answer, so it is asked again, and leaves the session open", async () => {
-    for (const down of ["POST abc.orch.example/generate", "GET abc.orch.example/result", "GET cdn.example/files/a.jpg"]) {
-      const fake = session({ state: "completed" });
-      fake.state.override = (call) => (call === down ? "lost" : null);
-      await expect(askSession(opened(), body, "image")).rejects.toBeInstanceOf(TypeError);
-      expect(fake.called().some((call) => call.endsWith("/stop"))).toBe(false);
+      expect(await ask()).toEqual({ state: "failed" });
     }
     const fake = session({ state: "completed" });
-    fake.state.override = (call) => (call === "GET cdn.example/files/a.jpg" ? { status: 503 } : null);
-    await expect(askSession(opened(), body, "image")).rejects.not.toBeInstanceOf(UnreadableAnswer);
+    fake.state.override = (call) => (call.endsWith("/result") ? { status: 422, body: { error: "refused" } } : null);
+    expect(await ask()).toEqual({ state: "failed" });
+  });
+
+  it("throws when nobody answers, so it is asked again", async () => {
+    for (const down of [`POST ${APP_AT}/generate`, `GET ${APP_AT}/result`, "GET cdn.example/files/a.jpg"]) {
+      for (const answer of ["lost", { status: 502, body: { code: "session_app_unavailable" } }] as const) {
+        const fake = session({ state: "completed" });
+        fake.state.override = (call) => (call === down ? answer : null);
+        await expect(ask()).rejects.not.toBeInstanceOf(UnreadableAnswer);
+      }
+    }
   });
 });
 
 describe("following a generation that runs in a session", () => {
-  const JOB = { id: "job-1", state: "succeeded", attempts: [{ payment_sent: true }], failure: null, result: { storage: "stored", expires_at: null }, created_at: "", started_at: "2026-12-03T12:00:01.000Z", completed_at: "2026-12-03T12:00:02.000Z" };
+  const JOB = { id: "job-1", state: "running", attempts: [{ payment_sent: true }], failure: null as object | null, result: null, created_at: "", started_at: null, completed_at: null };
 
-  async function following(start: { state: string }) {
+  async function following(start: { state: string; file?: Uint8Array }) {
     const fake = session(start);
-    const inner = fake.state.override;
+    const engine = { job: { ...JOB }, session: "open", app: null as ((call: string) => Answer | null) | null };
     fake.state.override = (call) => {
-      if (call === "GET engine.example/v1/jobs/job-1") return { status: 200, body: JOB };
-      if (call === "GET engine.example/v1/jobs/job-1/result") return { status: 200, body: OPENED };
-      return inner?.(call) ?? null;
+      if (call === "GET engine.example/v1/jobs/job-1") return { status: 200, body: engine.job };
+      if (call === "GET engine.example/v1/sessions/job-1") return { status: 200, body: { id: "job-1", state: engine.session } };
+      if (call === "POST engine.example/v1/sessions") return { status: 200, body: { id: "job-1", state: engine.session } };
+      return engine.app?.(call) ?? null;
     };
     const store = memoryGenerations();
-    const storage = memoryStorage();
-    const clock = { at: Date.parse("2026-12-03T12:00:03Z") };
-    const record: GenerationRecord = { id: "gen_1", api_key_id: null, user_id: "usr_1", workspace_id: null, app: APP, job_id: "job-1", submission: { app: APP, path: "", method: "POST", mode: "async", payload: {}, timeout_s: 60, max_attempts: 2, operation_ref: "gen_1" }, profile: "session.image.v1", request: picture, inputs: [], state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: null, collecting_until: null, created_at: "2026-12-03T12:00:00.000Z", started_at: null, ended_at: null, settle_at: null, given_back_at: null };
+    const clock = { at: Date.parse("2026-12-25T12:00:03Z") };
+    const record: GenerationRecord = { id: "gen_1", api_key_id: null, user_id: "usr_1", workspace_id: null, app: APP, job_id: "job-1", submission: sessionOpening(`${APP}--8mp`, "gen_1"), profile: "session.image.v1", request: picture, inputs: [], state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: null, collecting_until: null, created_at: "2026-12-25T12:00:00.000Z", started_at: null, ended_at: null, settle_at: null, given_back_at: null };
     await store.insert(record, 4);
-    const { follow } = createFollower({ engine: { url: "https://engine.example", token: "lpk_adam" }, store, media: createMediaStore({ records: memoryUploadRecords(), storage }), now: () => clock.at });
+    const { follow } = createFollower({ engine: ENGINE, store, media: createMediaStore({ records: memoryUploadRecords(), storage: memoryStorage() }), now: () => clock.at });
     const again = async (afterMs = 2000) => {
       clock.at += afterMs;
       return follow((await store.get("gen_1")) as GenerationRecord);
     };
-    return { ...fake, again, storage };
+    return { ...fake, again, engine, store, clock };
   }
 
-  it("sends the request, waits while it is made, then keeps the file", async () => {
+  it("sends the request, waits while it is made, then keeps the file and closes the session", async () => {
     const { state, again, called } = await following({ state: "reserved" });
-    expect(await again()).toMatchObject({ state: "running", media_id: null, collecting_until: null });
+    expect(await again()).toMatchObject({ state: "running", media_id: null, collecting_until: null, started_at: "2026-12-25T12:00:05.000Z" });
     state.state = "running";
     expect(await again()).toMatchObject({ state: "running" });
+    expect(called()).not.toContain(CLOSE);
     state.state = "completed";
     const done = await again();
-    expect(done).toMatchObject({ state: "succeeded", paid: true, failure_code: null, ended_at: "2026-12-03T12:00:09.000Z" });
+    expect(done).toMatchObject({ state: "succeeded", paid: true, failure_code: null, ended_at: "2026-12-25T12:00:09.000Z" });
     expect(done.media_id).toMatch(/^med_/);
-    expect(called().filter((call) => call.endsWith("/generate"))).toHaveLength(3);
-    expect(called().at(-1)).toContain("/stop");
+    expect(called().at(-1)).toBe(CLOSE);
   });
 
-  it("fails as paid for when the session refuses the request", async () => {
-    const fake = await following({ state: "reserved" });
-    const inner = fake.state.override;
-    fake.state.override = (call) => (call.endsWith("/generate") ? { status: 400, body: "no" } : (inner?.(call) ?? null));
-    expect(await fake.again()).toMatchObject({ state: "failed", failure_code: "failed", paid: true });
+  it("asks nothing of a session that is still opening", async () => {
+    const { again, engine, called } = await following({ state: "reserved" });
+    engine.session = "opening";
+    expect(await again()).toMatchObject({ state: "queued", collecting_until: null });
+    expect(called().some((call) => call.includes("/app/"))).toBe(false);
   });
 
-  it("stops waiting on a session that never makes anything", async () => {
-    const { again } = await following({ state: "reserved" });
-    expect(await again()).toMatchObject({ state: "running" });
-    expect(await again(31 * 60_000)).toMatchObject({ state: "failed", failure_code: "outcome_unknown", paid: true });
+  it("fails as paid for when the session refuses the request, and closes it", async () => {
+    const { again, engine, called } = await following({ state: "reserved" });
+    engine.app = (call) => (call.endsWith("/generate") ? { status: 400, body: "no" } : null);
+    expect(await again()).toMatchObject({ state: "failed", failure_code: "failed", paid: true, settle_at: expect.any(String) });
+    expect(called().at(-1)).toBe(CLOSE);
+  });
+
+  it("fails when the session ended with nothing kept, but not while someone is still copying what it made", async () => {
+    const { again, engine, store, clock } = await following({ state: "completed" });
+    engine.job.state = "succeeded";
+    await store.claim("gen_1", new Date(clock.at), new Date(clock.at + 90_000));
+    expect(await again()).toMatchObject({ state: "queued", failure_code: null });
+    expect(await again(120_000)).toMatchObject({ state: "failed", failure_code: "failed", paid: true });
+  });
+
+  it("says why a session never opened, and that nothing was paid", async () => {
+    const { again, engine } = await following({ state: "reserved" });
+    Object.assign(engine.job, { state: "failed", attempts: [], failure: { kind: "no_capacity", message: "" } });
+    expect(await again()).toMatchObject({ state: "failed", failure_code: "no_capacity", paid: false, settle_at: null });
+  });
+
+  it("keeps the session open when nobody answered, and asks again", async () => {
+    const { again, engine, called } = await following({ state: "completed" });
+    engine.app = (call) => (call.startsWith("GET cdn") ? "lost" : null);
+    expect(await again()).toMatchObject({ state: "running", collecting_until: null });
+    expect(called()).not.toContain(CLOSE);
+    engine.app = null;
+    expect(await again()).toMatchObject({ state: "succeeded" });
   });
 
   it("loses the result when the file isn't what was asked for", async () => {
-    const fake = await following({ state: "completed" });
-    fake.state.file = new TextEncoder().encode("<html>");
-    expect(await fake.again()).toMatchObject({ state: "failed", failure_code: "result_lost", paid: true });
+    const { again, called } = await following({ state: "completed", file: new TextEncoder().encode("<html>") });
+    expect(await again()).toMatchObject({ state: "failed", failure_code: "result_lost", paid: true });
+    expect(called().at(-1)).toBe(CLOSE);
   });
 });

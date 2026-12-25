@@ -177,6 +177,8 @@ services:
       LPB_DISCOVERY_URL: http://discovery:8939/discovery
       LPB_SIGNER_URL: http://clearinghouse:8937
       LPB_BATTERIES_URL: http://clearinghouse:8081
+      # As many of the control center's models at once as the app lets one person make (OPEN_GENERATIONS_LIMIT).
+      LPB_MAX_SESSIONS_PER_ACTOR: "4"
     ports: ["127.0.0.1:${ENGINE_PORT:-8090}:8080"]
     volumes: [engine-data:/data]
     depends_on: [signer, discovery]

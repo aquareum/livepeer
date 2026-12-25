@@ -5762,8 +5762,10 @@
             "type": "string",
             "enum": [
               "immediate",
-              "async"
-            ]
+              "async",
+              "session"
+            ],
+            "description": "`session`: a paid hold on a runner that was asked through the engine while it was open."
           },
           "app": {
             "type": "string"

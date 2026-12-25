@@ -5,7 +5,6 @@ import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, type 
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { listOwnJobs, ownJob } from "./live/own-jobs";
-import { needsOf, offeringFor } from "./generation/sizes";
 import { runCapabilityLive } from "./live/run-capability";
 import { mockJobDetail, mockJobs } from "./operator/mock";
 import { mockSharedKeys } from "./mock/shared-keys";
@@ -43,7 +42,7 @@ import { MOCK_AGENT_MODELS } from "./mock/agent-models";
 import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore, type JobApps } from "./mock/conversations";
-import { sessionAppsServing } from "@livepeer/config/session-apps";
+import { isSessionApp, sessionAppsServing } from "@livepeer/config/session-apps";
 import type { Owner } from "./mock/shared";
 import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, noteCapabilityRun, quoteCredits, readStoredGeneration } from "./mock/store";
 import { createLiveGenerations } from "./generation/live";
@@ -926,10 +925,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         if (!(await onNetwork(app))) throw new NotAvailable(app, "No compute operator is offering this right now, so nothing was sent or charged.");
         if (typeof request !== "object" || request === null || Array.isArray(request)) throw new NotAvailable(app, "The request body has to be a JSON object, so nothing was sent or charged.");
         const body = request as Record<string, unknown>;
-        const from = offeringFor(app, needsOf(body), await networkOfferingsLive(engine));
-        if (!from) throw new NotAvailable(app, "Nobody offers this at that length and resolution right now, so nothing was sent or charged.");
-        const run = await runCapabilityLive({ url: engine.url, token: options.builderKey }, from.app, body, pricing);
-        return { data: { ...run, app }, source: "live" };
+        if (isSessionApp(app)) throw new NotAvailable(app, "This model takes more than one request, so it can’t be run directly: make a picture or a video with it instead. Nothing was sent or charged.");
+        const run = await runCapabilityLive({ url: engine.url, token: options.builderKey }, app, body, pricing);
+        return { data: run, source: "live" };
       }
       await latency(500, 900);
       const rate = MOCK_OFFERINGS.find((offering) => offering.app === app)?.rate_low;

@@ -552,13 +552,40 @@ fault looks to be the runner's, and its operator has been written a report to se
   slow refusal can't remove one that a second request got started.
 - The apps and the web studio send no reference yet. Their Generate starts another each time, as before.
 
-## 17. The control center's models, before the engine has sessions
+## 17. The control center's models, which run in sessions
 
-3 December 2026. Approved by the project owner as a stopgap. Paid tests are in R12 of `docs/engine-requests.md`.
+Paid tests are in R12 of `docs/engine-requests.md`.
 
-The control center lists 192 apps, every one `persistent`. A paid `POST /v1/jobs` to one opens a session and
-answers with `app_url` and `control_url`. The request to the model follows on `app_url`, and the engine at the
-pin does not make that call. Until it does, the instance makes it.
+The control center lists its apps as `persistent`: a runner is reserved and paid for once, and asked for as
+long as the session lasts. Since engine v0.5.0 the engine holds the session. `POST /v1/sessions` opens and pays
+for it, `/v1/sessions/{id}/app/…` passes a request on to the runner, and `POST /v1/sessions/{id}/close` ends
+it. An ordinary job for one of these apps is never run: it waits in the engine's queue, unpaid.
+
+### How a generation runs in one (25 December 2026)
+
+1. `createGeneration` opens a session with the generation's id as `operation_ref`, so a repeat is the same
+   session. The session's id is its job's, which is what the generation keeps and what its cost is read by.
+2. The model is asked at once, since the engine ends a session nobody has used within 10 seconds. Every ask
+   is a heartbeat, then the same `POST /generate`, which answers with where the model has got to. All carry one
+   `App-Job-Id`, made from the generation's id.
+3. The server asks every second until the session ends, for up to 15 minutes (`SESSION_FOR_S`). Reads and
+   the generation round do the same, and only one caller at a time copies the result.
+4. The file is copied into the library, the generation is recorded as made, and then the session is closed.
+
+A session that never opened is a generation that failed, with the engine's reason and nothing charged. One that
+ended with nothing made is given back: the engine calls its job delivered once the session was open, so
+`round.ts` doesn't go by that. A session can't be cancelled, because it is paid for as it opens. The engine
+allows a person two sessions at once by default. The bundle sets `LPB_MAX_SESSIONS_PER_ACTOR` to 4, the
+app's own limit, and one past the engine's limit is refused as busy with nothing started. `runCapability`
+refuses these models, since one request can't open and ask one.
+
+**Checked** against engine v0.5.0 with a stand-in orchestrator and hosted app on one machine: a picture made and
+its session closed, a request the app refused, one that took 45 seconds, one past the limit, a file whose
+host was down twice, a session that couldn't be paid for, and the same reference again. The stand-in took no
+payment, so a **paid** session through this path is **not checked** yet.
+
+The rest of this section is how it was first built, on 3 December 2026, when the instance called a session's
+own address itself. What each call to a runner answers, below, still holds.
 
 ### What a session takes
 
@@ -703,6 +730,9 @@ What a generation that failed is called is not known, so any other state is read
   request no size covers, or whose size costs more than one payment can carry (about $0.46), is refused
   before anything starts, so 1080p is refused for now. Luma Ray 3.2, Wan 2.2 5B and the full Grok Imagine
   text-to-video models are not listed under any name. They stay in `SESSION_APPS` and show again if they return.
+- **Through the engine (25 December 2026).** Engine v0.5.0 stopped running ordinary jobs on these runners, so
+  the first picture after the upgrade never started. Sessions now go through the engine, as the top of this
+  section says, and the instance no longer sees a runner's address.
 - **Heartbeats (25 December 2026).** The runners now publish an OpenAPI document (`openapi_url` on `/v1/runners`)
   that says a session's hold has to be renewed at `POST {app_url}/heartbeat` until its result is collected.
   `askSession` now sends one on every ask. That may be why sessions ended after 70 seconds. It has not been

@@ -51,7 +51,8 @@ export interface EngineJob {
   actor_id: string;
   tenant_id: string;
   operation_ref: string | null;
-  mode: "immediate" | "async";
+  /** `session`: a paid hold on a runner that was asked through the engine while it was open. */
+  mode: "immediate" | "async" | "session";
   app: string;
   capability: string | null;
   model: string | null;
