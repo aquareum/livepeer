@@ -1,6 +1,22 @@
-import { redirect } from "next/navigation";
+import { DevelopersLayout, offeringLabel } from "@livepeer/user-app";
+import type { Metadata } from "next";
 
-/** A model's own page is now the playground, opened on it. */
-export default async function ModelPage({ params }: { params: Promise<{ app: string[] }> }) {
-  redirect(`/developers/playground?model=${(await params).app.join("/")}`);
+import { ModelPage, modelIn } from "@/components/api-view";
+import { instance } from "@/lib/instance";
+
+interface Props {
+  params: Promise<{ app: string[] }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  return { title: offeringLabel(modelIn((await params).app)) };
+}
+
+export default async function Page({ params }: Props) {
+  const { surfaces } = await instance();
+  return (
+    <DevelopersLayout current="/models" surfaces={surfaces}>
+      <ModelPage app={modelIn((await params).app)} />
+    </DevelopersLayout>
+  );
 }

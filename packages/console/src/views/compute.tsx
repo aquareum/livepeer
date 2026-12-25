@@ -4,7 +4,8 @@ import type { ComputeOperator, DataSource } from "@livepeer/api-client";
 import { Button } from "@livepeer/ui";
 import { useState } from "react";
 
-import { count, host, label } from "../components/format";
+import { label } from "../components/format";
+import { OPERATOR, PERFORMANCE } from "../components/operator-columns";
 import { ConsolePage, Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { useOperatorCan } from "../shell/role";
@@ -38,11 +39,9 @@ export function ComputeView({ operators: initial, setBlocked, sources }: Compute
           rowKey={(operator) => operator.orchestrator_url}
           empty="No jobs have been served yet, so there are no operators to show."
           columns={[
-            { key: "host", header: "Operator", cell: (operator) => <span className="font-mono text-[12px]">{host(operator.orchestrator_url)}</span> },
+            OPERATOR,
             { key: "apps", header: "Served", cell: (operator) => <span className="line-clamp-1 text-muted-foreground">{operator.apps.map(label).join(", ")}</span>, wide: true },
-            { key: "jobs", header: "Jobs", cell: (operator) => count(operator.jobs), mono: true, align: "right" },
-            { key: "fail", header: "Failed", cell: (operator) => `${operator.jobs ? ((operator.failures / operator.jobs) * 100).toFixed(1) : "0.0"}%`, mono: true, align: "right" },
-            { key: "time", header: "Median response", cell: (operator) => (operator.median_response_ms ? `${(operator.median_response_ms / 1000).toFixed(1)} s` : "—"), mono: true, align: "right", wide: true },
+            ...PERFORMANCE,
             { key: "status", header: "Routing", cell: (operator) => <Status value={operator.status} /> },
             ...(can("block_compute") ? [{ key: "act", header: "", align: "right" as const, cell: (operator: ComputeOperator) => <Button size="sm" variant="ghost" disabled={busy === operator.orchestrator_url} onClick={() => toggle(operator)}>{operator.status === "blocked" ? "Allow" : "Block"}</Button> }] : []),
           ]}

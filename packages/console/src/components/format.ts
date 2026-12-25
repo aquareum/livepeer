@@ -1,8 +1,18 @@
+import type { Offering } from "@livepeer/api-client";
+
 export const usd = (value: number | string | null | undefined, digits = 2): string => {
   const amount = Number(value ?? 0);
   if (amount !== 0 && Math.abs(amount) < 0.01) return `${amount < 0 ? "-" : ""}$${Math.abs(amount).toPrecision(2)}`;
   return new Intl.NumberFormat("en", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount);
 };
+
+/** What the network asks for a model: "$0.04" a run, or "$1.20/hr" for one billed by the time it takes. */
+export function networkPrice({ rate_low: low }: Pick<Offering, "rate_low">): string {
+  if (!low?.price_usd) return "—";
+  const perSecond = low.unit === "seconds";
+  const amount = Number(low.price_usd) * (perSecond ? 3600 : 1);
+  return `$${amount < 0.01 ? amount.toPrecision(1) : amount.toFixed(2)}${perSecond ? "/hr" : ""}`;
+}
 
 export const count = (value: number): string => new Intl.NumberFormat("en").format(value);
 

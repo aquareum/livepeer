@@ -111,6 +111,7 @@ Reads use `ENGINE_READER_TOKEN`; writes use `ENGINE_ADMIN_TOKEN`.
 | `setActorStatus` | live | `POST …/allocation/status` | admin | Not verified, same reason. |
 | `getOverview` | mock (derived) | jobs + cost summary | reader | Counts and network cost are live, one cost summary per day of the chart (the engine has no figures per day). Where the instance sells, revenue and the people counted are its customers', and the cost is everyone's (`getSales`), which adds a read a day for each account of its own that ran something. Today starts at midnight where the server runs. Home, Funding and the console's sidebar also work out from its days how long the funding lasts (`spendStanding`); the sidebar's is kept for a minute. Revenue is delivered work's cost at the default markup until a provider reports charges. |
 | `listComputeOperators` | derived from `listJobs` | — | reader | Live when jobs are live. |
+| `getModelRecord` | derived from `listJobs` | `GET /v1/jobs` | reader | One model's part of the latest 200 jobs. The engine can't filter jobs by app, so a model used rarely may have none among them. Live when jobs are live. |
 | `setComputeOperatorBlocked` | mock | — | — | The engine has no allow or block list for routing. |
 | `retryJob` | mock | — | — | No retry route. |
 | `listPayments`, `refundPayment`, `getBillingSettings`, `updateBillingSettings` | mock | provider or card processor | — | Who collects payment is open question Q2. |

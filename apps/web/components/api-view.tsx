@@ -1,6 +1,8 @@
-import { can, operatorCan } from "@livepeer/api-client";
-import { ApiScreen, DataSourceBadge, ModelsScreen, Playground, callFor, type KeyList } from "@livepeer/user-app";
-import { adminOpenToAll } from "@livepeer/config";
+import { can, operatorCan, type OperatorClient } from "@livepeer/api-client";
+import { ModelRecordView, networkPrice } from "@livepeer/console";
+import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, callFor, offeringDescription, offeringLabel, type KeyList } from "@livepeer/user-app";
+import { adminOpenToAll, modeOf } from "@livepeer/config";
+import { notFound } from "next/navigation";
 
 import { createApiKeyAction, getGenerationAction, makeInPlaygroundAction, quoteInPlaygroundAction, revokeApiKeyAction, runCapabilityAction } from "@/lib/actions";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
@@ -9,6 +11,7 @@ import { getSession } from "@/lib/auth/session";
 import { catalogue } from "@/lib/catalogue";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
+import { appModels } from "@/lib/models";
 import { addToSharedApiKeyAction, createSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction } from "@/lib/operator/actions";
 import { operatorApi, operatorRoleOf, pricing } from "@/lib/operator/client";
 import { sharedKeyRows } from "@/lib/operator/shared-keys";
@@ -82,6 +85,40 @@ export async function Catalogue() {
     <>
       <ModelsScreen entries={entries.map(({ offering, kind, placement }) => ({ offering, kind, placement, price: runPrice(offering, rule), playable: playable.has(offering.app) }))} />
       {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }]} /> : null}
+    </>
+  );
+}
+
+/** The model an address names, which is written as it is: `blueclaw/chat/qwen3.8-27b`. */
+export const modelIn = (segments: ReadonlyArray<string>): string => segments.map(decodeURIComponent).join("/");
+
+/**
+ * One model. `operator` is for those who run the instance: they also see how it has done here, what the network
+ * asks, and one that isn't on offer. To anyone else, one that isn't on offer doesn't exist.
+ */
+export async function ModelPage({ app, operator = null }: { app: string; operator?: OperatorClient | null }) {
+  const [config, offerings, rule, from] = await Promise.all([instance(), (operator ?? (await api())).listOfferings(), pricing(), origin()]);
+  const offering = offerings.data.find((entry) => entry.app === app);
+  if (!offering) notFound();
+  const [[entry], [run], models, done] = await Promise.all([catalogue([offering]), playgroundModels([offering]), appModels([offering]), operator?.getModelRecord(app) ?? null]);
+  if (!entry && !operator) notFound();
+  const sources = [{ name: "listOfferings", source: offerings.source }, { name: "listRunners", source: models.source }, ...(done ? [{ name: "getModelRecord (from listJobs)", source: done.source }] : [])];
+  return (
+    <>
+      <ModelScreen
+        offering={offering}
+        name={offeringLabel(app)}
+        description={offeringDescription(offering, models.data[0])}
+        price={runPrice(offering, rule)}
+        placement={entry?.placement ?? null}
+        run={run ?? null}
+        origin={from}
+        api={config.surfaces.api}
+        networkPrice={done && modeOf(config) === "merchant" ? networkPrice(offering) : null}
+      >
+        {done ? <ModelRecordView record={done.data} /> : null}
+      </ModelScreen>
+      {isDev ? <DataSourceBadge sources={sources} /> : null}
     </>
   );
 }

@@ -18,6 +18,14 @@ function offering(app: string, ready = 1): Offering {
 }
 
 describe("capability entries", () => {
+  it("says what kind of work an app it doesn't know does, and admits when the name doesn't tell", () => {
+    const says = (app: string) => capabilityEntry(offering(app)).description;
+    expect(says("video-transcode")).toBe("Converts, cuts or joins media by fixed rules");
+    expect(says("live-avatar")).toBe("Makes video from your request");
+    expect(says("someone/new-thing")).toBe("Runs on the network, which doesn't say what it does");
+    expect(says("blueclaw/chat/qwen3.8-27b")).toBe("Writes and answers");
+  });
+
   it("describes known apps and falls back on the shape of the name", () => {
     expect(capabilityEntry(offering("text-to-video"))).toMatchObject({ name: "Text to video", description: "A shot from a description", busy: false });
     expect(capabilityEntry(offering("media/ffmpeg-metadata"))).toMatchObject({ name: "Media details" });

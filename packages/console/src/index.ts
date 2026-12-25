@@ -15,6 +15,7 @@ export { PricingView, type PricingViewProps } from "./views/pricing";
 export { BillingView, type BillingViewProps } from "./views/billing";
 export { FundingView, type FundingViewProps } from "./views/funding";
 export { ModelsView, type CapabilityRow, type ModelsViewProps } from "./views/models";
+export { ModelRecordView } from "./views/model-record";
 export { ComputeView, type ComputeViewProps } from "./views/compute";
 export { SettingsView, type InstanceSettings, type SettingsViewProps } from "./views/settings";
 export { type EngineKeysProps } from "./views/engine-keys";
@@ -29,5 +30,5 @@ export { SystemView, type SystemCheck, type SystemViewProps } from "./views/syst
 export { TeamView, type TeamPerson, type TeamViewProps } from "./views/team";
 export { JoinTeam, type JoinTeamInvitation, type JoinTeamProps } from "./views/join-team";
 export { ClaimInstance, type ClaimInstanceProps } from "./views/claim-instance";
-export { label } from "./components/format";
+export { label, networkPrice } from "./components/format";
 export { ConsolePage } from "./components/parts";

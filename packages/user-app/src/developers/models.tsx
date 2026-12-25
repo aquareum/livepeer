@@ -24,7 +24,7 @@ export interface ModelsEntry {
   playable: boolean;
 }
 
-/** What can be run here. One the playground can run opens there. */
+/** What can be run here. Each opens its own page. */
 export function ModelsScreen({ entries }: { entries: ModelsEntry[] }) {
   const Link = useLink();
   const app = useAppAvailable();
@@ -74,8 +74,7 @@ export function ModelsScreen({ entries }: { entries: ModelsEntry[] }) {
                     </>
                   );
                   const key = `${offering.app}:${offering.rate_low?.unit ?? ""}`;
-                  const row = "flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3";
-                  return playable ? <Link key={key} href={`${base}/playground?model=${offering.app}`} className={`${row} transition-colors hover:bg-hover`}>{line}</Link> : <div key={key} className={row}>{line}</div>;
+                  return <Link key={key} href={`${base}/models/${offering.app}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-hover">{line}</Link>;
                 })}
               </Card>
             </section>
