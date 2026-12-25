@@ -618,6 +618,11 @@ data class EngineHealth(
     @SerialName("oldest_queued_s") val oldestQueuedS: Double? = null,
     /** Cost rows the last sync could not place. */
     @SerialName("cost_sync_set_aside") val costSyncSetAside: Double? = null,
+    /** Ended jobs whose cost stayed pending past the engine's patience, and how long ago the oldest ended. */
+    @SerialName("costs_pending_too_long") val costsPendingTooLong: Double? = null,
+    @SerialName("oldest_pending_cost_s") val oldestPendingCostS: Double? = null,
+    /** Payments signed since this process started that named no payment session, so their cost is uncertain. */
+    @SerialName("payments_without_id") val paymentsWithoutId: Double,
     /** Which half of the engine this deployment serves: `both`, `work` or `clearinghouse`. */
     @SerialName("role") val role: String,
     @SerialName("version") val version: String,
@@ -638,6 +643,46 @@ enum class EngineJobMode(val value: String) {
     }
 }
 
+/** What the failure is about, where the job has failed. Null for one that has not. */
+@Serializable(with = EngineJobCategory.Serializer::class)
+enum class EngineJobCategory(val value: String) {
+    Validation("validation"),
+    Access("access"),
+    Capacity("capacity"),
+    Execution("execution"),
+    Payment("payment"),
+    Reporting("reporting"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<EngineJobCategory> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("EngineJobCategory", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): EngineJobCategory = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: EngineJobCategory) = encoder.encodeString(value.value)
+    }
+}
+
+/** What is safe next, where the engine has one. `resume` for a queued job; null for one running or succeeded. */
+@Serializable(with = EngineJobRecovery.Serializer::class)
+enum class EngineJobRecovery(val value: String) {
+    Retry("retry"),
+    Resume("resume"),
+    Check("check"),
+    FixRequest("fix_request"),
+    Admin("admin"),
+    Final("final"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<EngineJobRecovery> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("EngineJobRecovery", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): EngineJobRecovery = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: EngineJobRecovery) = encoder.encodeString(value.value)
+    }
+}
+
 /** `GET /v1/jobs` item. */
 @Serializable
 data class EngineJob(
@@ -650,6 +695,10 @@ data class EngineJob(
     @SerialName("capability") val capability: String? = null,
     @SerialName("model") val model: String? = null,
     @SerialName("state") val state: JobState,
+    /** What the failure is about, where the job has failed. Null for one that has not. */
+    @SerialName("category") val category: EngineJobCategory? = null,
+    /** What is safe next, where the engine has one. `resume` for a queued job; null for one running or succeeded. */
+    @SerialName("recovery") val recovery: EngineJobRecovery? = null,
     @SerialName("attempts") val attempts: List<JobAttempt>,
     @SerialName("failure") val failure: JobFailure? = null,
     @SerialName("result") val result: JobResultHold? = null,
