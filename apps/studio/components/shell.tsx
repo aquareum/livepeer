@@ -1,0 +1,73 @@
+"use client";
+
+import type { ConversationSummary, InstanceDescription, AccountList, Me } from "@livepeer/api-client/types";
+import { AppShell, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
+import NextLink from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+
+import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
+import { isOurs, signInHref } from "@/lib/paths";
+
+const RECENTS = 12;
+const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/developers"];
+
+export interface ShellProps {
+  instance: InstanceDescription;
+  /** Where the pages that aren't Studio's are: the console and the API's. */
+  instanceUrl: string;
+  /** The signed-in person, or null for a guest. */
+  person: Pick<Me, "name" | "email" | "role"> | null;
+  accounts: AccountList | null;
+  recents: ConversationSummary[];
+  /** Whose conversations kept on this device to list beside the instance's. Null for a guest. */
+  deviceAccount: string | null;
+  /** From the sidebar cookie, so the first paint matches how the person left it. */
+  sidebarOpen: boolean;
+  children: ReactNode;
+}
+
+export function Shell({ instance: { name, logo, surfaces, content, payments_mode, credits_per_usd = 100, own_brand = false, console_for_everyone: everyone = false }, instanceUrl, person, accounts, recents, deviceAccount, sidebarOpen, children }: ShellProps) {
+  const pathname = usePathname();
+  // Studio's own pages open in place. Any other page is the instance's, wherever that is.
+  const Link = useMemo(
+    () =>
+      function StudioLink({ href, ...props }: LinkProps) {
+        if (href === "/" || isOurs(href)) return <NextLink href={href === "/" ? "/studio" : href} {...props} />;
+        return <a href={new URL(href, instanceUrl).toString()} {...props} />;
+      },
+    [instanceUrl],
+  );
+  // The instance lists what it still has; this device keeps the rest, so both are listed.
+  const [onDevice, setOnDevice] = useState<ConversationSummary[]>([]);
+  useEffect(() => {
+    if (!deviceAccount) return;
+    let current = true;
+    void listChats(deviceAccount).then((found) => current && setOnDevice(found));
+    return () => {
+      current = false;
+    };
+  }, [deviceAccount, pathname]);
+  // Shared accounts are something customers buy into. Where the owner pays there are none.
+  const shared = accounts?.workspaces_supported && payments_mode !== "owner" ? accounts : null;
+  return (
+    <AppShell
+      brand={{ name, symbol: logo.symbol ?? undefined, wordmark: logo.wordmark ?? undefined, tint: logo.tint }}
+      badge={own_brand ? null : "Studio"}
+      pathname={pathname}
+      Link={Link}
+      availableRoutes={AVAILABLE_ROUTES}
+      features={{ app: true, characters: content.characters, connect: surfaces.mcp, developers: surfaces.api || surfaces.mcp, admin: everyone && person !== null, phones: surfaces.mobile }}
+      money={{ ownerPays: payments_mode === "owner", creditsPerUsd: credits_per_usd, usageInAdmin: everyone }}
+      account={person}
+      switching={shared ? { accounts: shared, invitations: shared.invitations.map(({ id, workspace_name, invited_by_name }) => ({ id, workspace_name, invited_by_name, href: `/studio/join/${id}` })), switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
+      consoleAvailable={everyone || (surfaces.console && person?.role === "operator")}
+      initialOpen={sidebarOpen}
+      signOutAction="/studio/sign-out"
+      signInHref={signInHref(pathname)}
+      recents={mergeRecents(recents, onDevice, RECENTS).map(({ id, title }) => ({ href: `/studio/chat/${id}`, title }))}
+    >
+      {children}
+    </AppShell>
+  );
+}

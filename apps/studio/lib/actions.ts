@@ -1,0 +1,356 @@
+"use server";
+
+import type { PlanAndCredits } from "@livepeer/api-client";
+import type {
+  Character,
+  CharacterCall,
+  CharacterInput,
+  ConnectedAgent,
+  Conversation,
+  CreditBalance,
+  Embeddings,
+  Generation,
+  GenerationRequest,
+  LiveDestination,
+  LiveDestinationInput,
+  LiveHealth,
+  LiveLook,
+  LiveSession,
+  LiveSessionInput,
+  MediaItem,
+  MediaKind,
+  MemoryDraft,
+  MemoryWindowEntry,
+  Preferences,
+  Quote,
+  ReportReason,
+  SendMessageInput,
+  UploadRequest,
+  UploadTicket,
+} from "@livepeer/api-client/types";
+import type { Money, WorkspaceInvitation, WorkspaceRole } from "@livepeer/api-client/provider";
+import type { Outcome } from "@livepeer/user-app";
+import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+
+import * as api from "./api";
+import { limitFrom } from "./limit";
+import { SESSION_COOKIE } from "./session";
+
+/** What the screens can do: one call each to the instance's public API. */
+
+type Refusal = { refused: string };
+type Role = Exclude<WorkspaceRole, "owner">;
+
+/** Someone the instance no longer knows is told so, instead of seeing what they asked for fail. A guest is asked to sign in. */
+async function forPerson<T>(work: Promise<T>): Promise<T> {
+  const done = await work.then((value) => ({ value }), (cause: unknown) => ({ cause }));
+  if ("value" in done) return done.value;
+  if (!api.signedOut(done.cause)) throw done.cause;
+  const jar = await cookies();
+  const was = jar.has(SESSION_COOKIE);
+  jar.delete(SESSION_COOKIE);
+  redirect(`/studio/signed-out?notice=${was ? "ended" : "guest"}`);
+}
+
+/** A refusal comes back as words to show. A thrown error's message doesn't reach the browser in production. */
+async function orRefusal<T extends object>(work: Promise<T>): Promise<T | Refusal> {
+  try {
+    return await forPerson(work);
+  } catch (cause) {
+    const refused = api.wordsFor(cause);
+    if (refused === null) throw cause;
+    return { refused };
+  }
+}
+
+export async function createGenerationAction(request: GenerationRequest): Promise<{ generation: Generation } | Refusal> {
+  return orRefusal(api.createGeneration(request).then((generation) => ({ generation })));
+}
+
+/** What a draft costs, for a guest too. Null when nobody is saying. */
+export async function quoteGenerationAction(request: GenerationRequest): Promise<Quote | null> {
+  return api.quote(request).catch(() => null);
+}
+
+export async function getGenerationAction(id: string): Promise<Generation | null> {
+  return forPerson(api.generation(id));
+}
+
+/** What the account has waiting or being made, so a page opened again finds its work. */
+export async function listOpenGenerationsAction(): Promise<Generation[]> {
+  return forPerson(api.openGenerations());
+}
+
+export async function cancelGenerationAction(id: string): Promise<{ generation: Generation } | Refusal | null> {
+  const done = await orRefusal(api.cancelGeneration(id).then((generation) => ({ generation })));
+  return "refused" in done ? done : done.generation && { generation: done.generation };
+}
+
+/** Checks a file before the browser sends it, and answers with where to. */
+export async function requestUploadAction(request: UploadRequest): Promise<{ ticket: UploadTicket } | Refusal> {
+  return orRefusal(api.requestUpload(request).then((ticket) => ({ ticket })));
+}
+
+/** Confirms a file the browser sent to storage has arrived, and answers with its library item. */
+export async function completeUploadAction(id: string): Promise<{ item: MediaItem } | Refusal> {
+  const done = await orRefusal(api.completeUpload(id).then((item) => ({ item })));
+  if ("refused" in done) return done;
+  if (!done.item) return { refused: "That upload took too long. Choose the file again." };
+  revalidatePath("/studio/library");
+  return { item: done.item };
+}
+
+export async function createConversationAction(input: SendMessageInput): Promise<Conversation> {
+  const conversation = await forPerson(api.createConversation(input));
+  revalidatePath("/", "layout");
+  return conversation;
+}
+
+export async function getConversationAction(id: string): Promise<Conversation | null> {
+  return forPerson(api.conversation(id));
+}
+
+export async function sendMessageAction(id: string, input: SendMessageInput): Promise<Conversation | null> {
+  return forPerson(api.sendMessage(id, input));
+}
+
+/** Writes memories from the end of a conversation, for the device to keep. Null when it can't be done right now, and the device keeps nothing. */
+export async function extractMemoriesAction(input: { messages: MemoryWindowEntry[]; known: string[] }): Promise<MemoryDraft[] | null> {
+  return forPerson(api.extractMemories(input)).catch(unlessRefused);
+}
+
+/** Vectors for a device's memories and messages. Null when they couldn't be made, and the device searches by keyword. */
+export async function embedTextsAction(texts: string[]): Promise<Embeddings | null> {
+  return forPerson(api.embedTexts(texts)).catch(unlessRefused);
+}
+
+function unlessRefused(cause: unknown): null {
+  if (cause instanceof api.Refused) return null;
+  throw cause;
+}
+
+export async function listMediaAction(): Promise<MediaItem[]> {
+  return forPerson(api.library());
+}
+
+export async function searchMediaAction(filter: { query: string; kind?: MediaKind }): Promise<MediaItem[]> {
+  return forPerson(api.library(filter));
+}
+
+export async function deleteMediaAction(id: string): Promise<boolean> {
+  return forPerson(api.remove(id));
+}
+
+/** Sends a report of something the person made, or their workspace did, to whoever runs the instance. */
+export async function reportResultAction(mediaId: string, reason: ReportReason, note: string | null): Promise<void> {
+  await forPerson(api.report(mediaId, reason, note));
+}
+
+/** The characters a person can put in a video: their own first, then the shared ones. */
+export async function listCastableCharactersAction(): Promise<Character[]> {
+  const [mine, shared] = await forPerson(Promise.all([api.characters("mine"), api.characters("public")]));
+  const own = new Set(mine.map((entry) => entry.slug));
+  return [...mine, ...shared.filter((entry) => !own.has(entry.slug))];
+}
+
+export async function createCharacterAction(input: CharacterInput): Promise<{ character: Character } | Refusal> {
+  const made = await orRefusal(api.createCharacter(input).then((character) => ({ character })));
+  revalidatePath("/studio/characters");
+  return made;
+}
+
+export async function updateCharacterAction(slug: string, change: Partial<CharacterInput>): Promise<{ character: Character } | Refusal> {
+  const changed = await orRefusal(api.updateCharacter(slug, change).then((character) => ({ character })));
+  revalidatePath("/studio/characters", "layout");
+  return changed;
+}
+
+export async function deleteCharacterAction(slug: string): Promise<void> {
+  await forPerson(api.deleteCharacter(slug));
+  revalidatePath("/studio/characters");
+}
+
+/** Sends a report of a shared character to whoever runs the instance. */
+export async function reportCharacterAction(slug: string, reason: ReportReason, note: string | null): Promise<void> {
+  await forPerson(api.reportCharacter(slug, reason, note));
+}
+
+/** Hides a shared character and everything by its author from the person. */
+export async function blockCharacterAction(slug: string): Promise<void> {
+  await forPerson(api.blockCharacter(slug));
+  revalidatePath("/studio/characters");
+}
+
+export async function startCallAction(slug: string, mode: CharacterCall["mode"]): Promise<CharacterCall> {
+  return forPerson(api.startCall(slug, mode));
+}
+
+export async function endCallAction(id: string): Promise<CharacterCall | null> {
+  return forPerson(api.endCall(id));
+}
+
+export async function saveLiveLookAction(input: { name: string; prompt: string }): Promise<LiveLook> {
+  return forPerson(api.saveLook(input));
+}
+
+export async function addLiveDestinationAction(input: LiveDestinationInput): Promise<LiveDestination> {
+  return forPerson(api.addDestination(input));
+}
+
+export async function removeLiveDestinationAction(id: string): Promise<boolean> {
+  return forPerson(api.removeDestination(id));
+}
+
+export async function startLiveSessionAction(input: LiveSessionInput): Promise<LiveSession> {
+  return forPerson(api.openSession(input));
+}
+
+export async function updateLiveSessionAction(id: string, prompt: string): Promise<LiveSession | null> {
+  return forPerson(api.updateSession(id, prompt));
+}
+
+export async function stopLiveSessionAction(id: string): Promise<LiveSession | null> {
+  return forPerson(api.closeSession(id));
+}
+
+export async function getLiveHealthAction(id: string): Promise<LiveHealth | null> {
+  return forPerson(api.sessionHealth(id));
+}
+
+export async function updatePreferencesAction(patch: Partial<Preferences>): Promise<Preferences> {
+  return forPerson(api.updatePreferences(patch));
+}
+
+export async function buyCreditPackAction(packId: string, operationRef: string): Promise<CreditBalance> {
+  return forPerson(api.buyPack(packId, operationRef));
+}
+
+export async function buyCreditsAction(amount: Money, operationRef: string): Promise<CreditBalance> {
+  return forPerson(api.buyCredits(amount, operationRef));
+}
+
+export async function changePlanAction(planId: string | null): Promise<PlanAndCredits["plan"]> {
+  return (await forPerson(api.changePlan(planId))).plan;
+}
+
+/** Signs one of the person's phones or tablets out. */
+export async function revokeDeviceAction(id: string): Promise<boolean> {
+  return forPerson(api.signOutPhone(id));
+}
+
+/** Signs one of the person's other browsers out. */
+export async function revokeBrowserAction(id: string): Promise<boolean> {
+  return forPerson(api.signOutBrowser(id));
+}
+
+/** Signs the person out of every browser but this one. Answers whether it was done. */
+export async function revokeOtherBrowsersAction(): Promise<boolean> {
+  await forPerson(api.signOutOtherBrowsers());
+  return true;
+}
+
+export async function disconnectAgentAction(id: string): Promise<boolean> {
+  return forPerson(api.disconnectAgent(id));
+}
+
+/** Sets the most one of the person's agents may spend in a month, as typed. Null when it couldn't be. */
+export async function setAgentLimitAction(id: string, typed: string): Promise<ConnectedAgent | null> {
+  const credits = limitFrom(typed, await api.instance());
+  if (credits === undefined) return null;
+  return forPerson(api.limitAgent(id, credits)).catch(unlessRefused);
+}
+
+/** Deletes the person's account and everything the instance holds for it, and signs them out here. */
+export async function deleteAccountAction(): Promise<void> {
+  await forPerson(api.deleteAccount());
+  (await cookies()).delete(SESSION_COOKIE);
+  redirect("/studio/signed-out?notice=deleted");
+}
+
+/** Workspace actions answer with an `Outcome`, the shape their screens read. */
+async function outcome<T>(work: Promise<T>): Promise<Outcome<T>> {
+  try {
+    return { ok: true, data: await forPerson(work) };
+  } catch (cause) {
+    const error = api.wordsFor(cause);
+    if (error === null) throw cause;
+    return { ok: false, error };
+  }
+}
+
+const WORKSPACE_PAGE = "/studio/settings/workspace";
+
+/** Moves the person to another account they belong to. Everything on every page is that account's, so all of it is read again. */
+export async function switchAccountAction(accountId: string): Promise<void> {
+  await forPerson(api.switchAccount(accountId));
+  revalidatePath("/", "layout");
+  redirect("/studio");
+}
+
+/** Creates a workspace and starts working in it. */
+export async function createWorkspaceAction(name: string): Promise<Outcome> {
+  const created = await outcome(api.createWorkspace(name));
+  if (!created.ok) return created;
+  revalidatePath("/", "layout");
+  redirect(WORKSPACE_PAGE);
+}
+
+/** Joins the workspace an invitation is for and starts working in it. */
+export async function acceptInvitationAction(id: string): Promise<Outcome> {
+  const joined = await outcome(api.acceptInvitation(id));
+  if (!joined.ok) return joined;
+  revalidatePath("/", "layout");
+  redirect(WORKSPACE_PAGE);
+}
+
+export async function declineInvitationAction(id: string): Promise<Outcome<boolean>> {
+  const declined = await outcome(api.declineInvitation(id).then(() => true));
+  if (declined.ok) revalidatePath("/", "layout");
+  return declined;
+}
+
+export async function renameWorkspaceAction(name: string): Promise<Outcome<string>> {
+  const renamed = await outcome(api.renameWorkspace(name).then((workspace) => workspace.name));
+  if (renamed.ok) revalidatePath("/", "layout");
+  return renamed;
+}
+
+export async function inviteMemberAction(input: { email: string; role: Role }): Promise<Outcome<WorkspaceInvitation>> {
+  const invited = await outcome(api.inviteMember(input));
+  if (invited.ok) revalidatePath(WORKSPACE_PAGE);
+  return invited;
+}
+
+export async function revokeInvitationAction(id: string): Promise<Outcome<boolean>> {
+  const revoked = await outcome(api.revokeInvitation(id));
+  if (revoked.ok) revalidatePath(WORKSPACE_PAGE);
+  return revoked;
+}
+
+export async function setMemberRoleAction(userId: string, role: Role): Promise<Outcome<WorkspaceRole>> {
+  const changed = await outcome(api.setMemberRole(userId, role).then((member) => member.role));
+  if (changed.ok) revalidatePath(WORKSPACE_PAGE);
+  return changed;
+}
+
+export async function removeMemberAction(userId: string): Promise<Outcome<boolean>> {
+  const removed = await outcome(api.removeMember(userId));
+  if (removed.ok) revalidatePath(WORKSPACE_PAGE);
+  return removed;
+}
+
+/** Leaves the current workspace and goes back to the personal account. */
+export async function leaveWorkspaceAction(): Promise<Outcome> {
+  const left = await outcome(api.leaveWorkspace());
+  if (!left.ok) return left;
+  revalidatePath("/", "layout");
+  redirect("/studio");
+}
+
+export async function transferOwnershipAction(userId: string): Promise<Outcome<string>> {
+  const moved = await outcome(api.transferWorkspace(userId).then((workspace) => workspace.owner_id));
+  if (moved.ok) revalidatePath("/", "layout");
+  return moved;
+}

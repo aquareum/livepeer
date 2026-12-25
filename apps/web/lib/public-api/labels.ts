@@ -9,6 +9,7 @@ import { apiFor } from "../api";
 import { chatUnavailable, composerOfferings, liveOfferings, mediaActions, studioOfferings } from "../catalogue";
 import { adultContentShown } from "../content";
 import { developerTabs } from "../developers";
+import release from "../../../../release.config.json";
 import { instance } from "../instance";
 import { appModels } from "../models";
 import type { Account, CapabilityPlace } from "./operations";
@@ -58,7 +59,7 @@ export async function studioMediums(): Promise<StudioMedium[]> {
 /** Who can see a job on this instance, as Settings ▸ Privacy says it. */
 export async function privacyDescription(): Promise<PrivacyDescription> {
   const { surfaces } = await instance();
-  return describePrivacy(surfaces.app);
+  return { ...describePrivacy(surfaces.app), source: `https://github.com/${release.org}/${release.repo}#readme` };
 }
 
 /** What the instance offers in one part of its interface, by the rules its own pages use. */

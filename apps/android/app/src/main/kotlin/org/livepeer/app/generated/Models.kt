@@ -1134,6 +1134,8 @@ data class InstanceDescriptionSignIn(
 data class InstanceDescriptionContent(
     @SerialName("characters") val characters: Boolean,
     @SerialName("adult_content") val adultContent: Boolean,
+    /** How many characters a person may make. Absent where there is no limit. */
+    @SerialName("character_limit") val characterLimit: Double? = null,
 )
 
 @Serializable
@@ -1162,6 +1164,10 @@ data class InstanceDescription(
     @SerialName("mobile") val mobile: InstanceDescriptionMobile,
     @SerialName("sign_in") val signIn: InstanceDescriptionSignIn,
     @SerialName("content") val content: InstanceDescriptionContent,
+    /** Whether the instance has a name or marks of its own, rather than the ones the software comes with. */
+    @SerialName("own_brand") val ownBrand: Boolean? = null,
+    /** Whether everyone who signs in may open the console, rather than only the people who run the instance. */
+    @SerialName("console_for_everyone") val consoleForEveryone: Boolean? = null,
     @SerialName("home") val home: InstanceDescriptionHome,
 )
 
@@ -1940,6 +1946,8 @@ data class PrivacyDescription(
     /** Whether the instance keeps prompts and outputs on its servers. */
     @SerialName("retains_chats") val retainsChats: Boolean,
     @SerialName("tiers") val tiers: List<PrivacyTier>,
+    /** Where to read the code that does what the tiers say. Absent from an instance of an earlier version. */
+    @SerialName("source") val source: String? = null,
 )
 
 /** Who can see a job, per way of running the instance. The same words on every surface. */

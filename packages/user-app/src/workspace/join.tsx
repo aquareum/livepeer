@@ -10,7 +10,7 @@ import { PersonMark, ROLE_FOR_YOU, WorkspaceMark, type Outcome } from "./shared"
 
 export interface JoinWorkspaceProps {
   /** Null when the link isn't a real invitation. */
-  invitation: WorkspaceInvitation | null;
+  invitation: Pick<WorkspaceInvitation, "token" | "workspace_name" | "invited_by_name" | "role" | "status" | "expires_at"> | null;
   /** Whether the person already belongs to the workspace. */
   alreadyMember: boolean;
   accept: (token: string) => Promise<Outcome>;
@@ -38,7 +38,7 @@ function Fact({ icon: Icon, title, children }: { icon: LucideIcon; title: string
   );
 }
 
-function daysLeft(invitation: WorkspaceInvitation): string {
+function daysLeft(invitation: Pick<WorkspaceInvitation, "expires_at">): string {
   const days = Math.ceil((Date.parse(invitation.expires_at) - Date.now()) / 86_400_000);
   return days <= 1 ? "This invitation ends today." : `This invitation is open for ${days} more days.`;
 }

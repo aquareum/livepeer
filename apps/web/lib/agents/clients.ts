@@ -37,11 +37,12 @@ export class RegistrationRefused extends Error {
   }
 }
 
-function parsed(uri: string): URL | null {
+/** `own` is the return address of the instance's own Studio, which is wherever the instance is, on a home network too. */
+function parsed(uri: string, own: string | null = null): URL | null {
   try {
     const url = new URL(uri);
     if (url.hash || url.username || url.password) return null;
-    const allowed = url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname)) || url.protocol in EDITORS;
+    const allowed = uri === own || url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname)) || url.protocol in EDITORS;
     return allowed ? url : null;
   } catch {
     return null;
@@ -55,9 +56,9 @@ export function destination(redirectUri: string): { kind: "computer" | "editor" 
   return LOOPBACK.has(url.hostname) ? { kind: "computer", name: "this computer" } : { kind: "site", name: url.host };
 }
 
-export function registerClient(input: unknown, secret: string): { clientId: string; client: AgentClient } {
+export function registerClient(input: unknown, secret: string, own: string | null = null): { clientId: string; client: AgentClient } {
   const { client_name: name, redirect_uris: uris } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
-  if (!Array.isArray(uris) || uris.length === 0 || uris.some((uri) => typeof uri !== "string" || !parsed(uri))) {
+  if (!Array.isArray(uris) || uris.length === 0 || uris.some((uri) => typeof uri !== "string" || !parsed(uri, own))) {
     throw new RegistrationRefused("invalid_redirect_uri", "redirect_uris needs at least one address, each https, or http on this computer.");
   }
   if (JSON.stringify(uris).length > MAX_REDIRECTS_LENGTH) throw new RegistrationRefused("invalid_client_metadata", "Too many redirect_uris, or ones that are too long.");
@@ -81,10 +82,9 @@ export function clientOf(clientId: string, secret: string): AgentClient | null {
  * person's own computer the port may differ, since a program takes whichever is free (RFC 8252, 7.3).
  */
 export function redirectAllowed(client: AgentClient, redirectUri: string): boolean {
-  const asked = parsed(redirectUri);
-  if (!asked) return false;
   if (client.redirectUris.includes(redirectUri)) return true;
-  if (asked.protocol !== "http:") return false;
+  const asked = parsed(redirectUri);
+  if (asked?.protocol !== "http:") return false;
   return client.redirectUris.some((registered) => {
     const url = parsed(registered);
     return url?.protocol === "http:" && url.hostname === asked.hostname && url.pathname === asked.pathname && url.search === asked.search;

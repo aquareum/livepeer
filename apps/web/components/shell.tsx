@@ -81,7 +81,7 @@ export function Shell({
       features={{ app: appAvailable, characters, connect, developers, admin: admin && account !== null, phones: phonesAvailable }}
       money={money}
       account={account}
-      switching={accounts ? { accounts, switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
+      switching={accounts ? { accounts, invitations: accounts.invitations.map(({ id, workspace_name, invited_by_name, token }) => ({ id, workspace_name, invited_by_name, href: `/join/${token}` })), switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
       consoleAvailable={admin || (consoleAvailable && account?.role === "operator")}
       initialOpen={sidebarOpen}
       signOutAction="/auth/sign-out"

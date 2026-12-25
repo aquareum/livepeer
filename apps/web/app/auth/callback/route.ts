@@ -17,6 +17,7 @@ import { mobileConsoleEnabled, operatorDevices } from "@/lib/operator-devices";
 import { pausedChanges } from "@/lib/operator/paused-changes";
 import { operators } from "@/lib/operators";
 import { publicOrigin } from "@/lib/public-api/instance";
+import { STUDIO_COOKIE } from "@/lib/studio-app";
 
 interface Flow {
   state: string;
@@ -130,5 +131,7 @@ export async function GET(request: NextRequest) {
   if (replaced) await pausedChanges().signedIn({ from: replaced.id, to: session.id, userId: identity.userId, authenticatedAt });
   response.cookies.set(SESSION_COOKIE, token, SESSION_COOKIE_OPTIONS);
   response.cookies.delete(SIGNED_OUT_COOKIE);
+  // Whoever was in Studio on this browser before isn't who is in it now.
+  if (replaced?.userId !== identity.userId) response.cookies.delete(STUDIO_COOKIE);
   return finish(response);
 }

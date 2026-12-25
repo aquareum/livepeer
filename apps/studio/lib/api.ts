@@ -1,64 +1,223 @@
-import type { Conversation, InstanceDescription, MediaItem, MediaKind, ReportReason } from "@livepeer/api-client/types";
+import type { Embeddings, MemberUsageRow, MemoryDraft, MemoryWindowEntry, PlanAndCredits, Usage, WorkspaceDetail } from "@livepeer/api-client";
+import type { Money, Workspace, WorkspaceInvitation, WorkspaceMember } from "@livepeer/api-client/provider";
+import type {
+  AccountList,
+  AgentModel,
+  AppModel,
+  BrowserSession,
+  Character,
+  CharacterCall,
+  CharacterInput,
+  ChatAvailability,
+  ConnectedAgent,
+  Conversation,
+  ConversationSummary,
+  CreditBalance,
+  DeviceSession,
+  Generation,
+  GenerationRequest,
+  InstanceDescription,
+  InstanceOwner,
+  LiveDestination,
+  LiveDestinationInput,
+  LiveHealth,
+  LiveLook,
+  LiveSession,
+  LiveSessionInput,
+  Me,
+  MediaItem,
+  MediaKind,
+  Offering,
+  Preferences,
+  PrivacyDescription,
+  PromptStarter,
+  Quote,
+  ReportReason,
+  SendMessageInput,
+  StudioMedium,
+  UploadRequest,
+  UploadTicket,
+} from "@livepeer/api-client/types";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
-import { instanceUrl } from "./env";
+import { addresses } from "./addresses";
+import { reach } from "./env";
 import { SESSION_COOKIE, tokensIn } from "./session";
 
-/** The instance's public API, for whoever is signed in. Every call Studio makes is here. */
+/** The instance's public API, for whoever is signed in, or for a guest. Every call Studio makes is here. */
 
 /** The instance refused, in its own words. */
 export class Refused extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly code: string | null;
+  constructor(status: number, message: string, code: string | null = null) {
     super(message);
     this.name = "Refused";
     this.status = status;
+    this.code = code;
   }
 }
 
 /** Whether a refusal means the person has to sign in again. */
 export const signedOut = (cause: unknown): boolean => cause instanceof Refused && cause.status === 401;
 
+/** The instance's words, where they were written for the person. Null for a fault, whose words are for whoever fixes it. */
+export const wordsFor = (cause: unknown): string | null =>
+  cause instanceof Refused && !signedOut(cause) && cause.code !== "engine_error" && (cause.status < 500 || cause.code === "not_available") ? cause.message : null;
+
 /** Someone's access token, or null when nobody is signed in here. */
 export const accessToken = async (): Promise<string | null> => tokensIn((await cookies()).get(SESSION_COOKIE)?.value)?.access ?? null;
 
-async function answered<T>(response: Response): Promise<T> {
-  const answer = (await response.json().catch(() => null)) as { error?: { message: string } } | null;
-  if (response.ok) return answer as T;
+/** The fields that hold a file's address. The instance gives one of its own without saying which site it is on. */
+const ADDRESSES = new Set(["image", "video", "audio", "url", "poster"]);
+const wholeAt = (site: string) => (key: string, value: unknown): unknown => (typeof value === "string" && value.startsWith("/") && ADDRESSES.has(key) ? new URL(value, site).toString() : value);
+
+/** Null when something between here and the instance answered for it. */
+function parsed(text: string, site: string): { error?: { message: string; code?: string } } | null {
+  try {
+    return JSON.parse(text, wholeAt(site)) as ReturnType<typeof parsed>;
+  } catch {
+    return null;
+  }
+}
+
+async function asked<T>(path: string, init: RequestInit): Promise<T> {
+  const at = await addresses();
+  const response = await reach(at, path, init);
+  const answer = parsed(await response.text(), at.instance);
+  if (response.ok && answer !== null) return answer as T;
   if (!answer?.error) throw new Error(`The instance answered ${response.status}.`);
-  throw new Refused(response.status, answer.error.message);
+  throw new Refused(response.status, answer.error.message, answer.error.code ?? null);
 }
 
-async function call<T>(method: "GET" | "POST" | "DELETE", path: string, body?: object): Promise<T> {
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** `guest` is for what anyone may ask. The rest isn't sent without a person. */
+async function call<T>(method: Method, path: string, { body, guest = false }: { body?: object; guest?: boolean } = {}): Promise<T> {
   const token = await accessToken();
-  if (!token) throw new Refused(401, "Sign in first.");
-  return answered(
-    await fetch(`${instanceUrl()}/api/v1${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-      cache: "no-store",
-    }),
-  );
+  if (!token && !guest) throw new Refused(401, "Sign in first.", "signed_out");
+  return asked(`/api/v1${path}`, {
+    method,
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    cache: "no-store",
+  });
 }
 
-/** Its name and marks. The same for everyone, and asked for again after five minutes. */
-export const instance = async (): Promise<InstanceDescription> => answered(await fetch(`${instanceUrl()}/api/v1/instance`, { next: { revalidate: 300 } }));
+const read = <T>(path: string): Promise<T> => call<T>("GET", path);
+const look = <T>(path: string): Promise<T> => call<T>("GET", path, { guest: true });
+const at = (id: string): string => encodeURIComponent(id);
+const deleted = async (path: string): Promise<boolean> => (await call<{ deleted: boolean }>("DELETE", path)).deleted;
 
-export const me = (): Promise<{ name: string; email: string | null }> => call("GET", "/me");
-
-/** The instance gives a file's address without saying which site it is on. */
-const whole = (address: string | null): string | null => address && new URL(address, instanceUrl()).toString();
-
-export async function library({ query = "", kind }: { query?: string; kind?: MediaKind } = {}): Promise<MediaItem[]> {
-  const asked = new URLSearchParams({ ...(query.trim() ? { query } : {}), ...(kind ? { kind } : {}) });
-  const items = await call<MediaItem[]>("GET", `/library${asked.size > 0 ? `?${asked}` : ""}`);
-  return items.map((item) => ({ ...item, image: whole(item.image), video: whole(item.video) }));
+/** Null for something that isn't there, or isn't this person's. */
+async function maybe<T>(work: Promise<T>): Promise<T | null> {
+  try {
+    return await work;
+  } catch (cause) {
+    if (cause instanceof Refused && cause.status === 404) return null;
+    throw cause;
+  }
 }
 
-export const remove = async (id: string): Promise<boolean> => (await call<{ deleted: boolean }>("DELETE", `/library/${encodeURIComponent(id)}`)).deleted;
+/** Its name, marks and what it serves. The same for everyone, and asked for again after a minute. */
+export const instance = cache(async (): Promise<InstanceDescription> => asked("/api/v1/instance", { next: { revalidate: 60 } }));
+/** Whether the instance runs on sample data, for the label that says so in development. */
+export const onSampleData = async (): Promise<boolean> => (await asked<{ mode: string }>("/api/health", { cache: "no-store" })).mode === "mock-only";
 
-export const report = (id: string, reason: ReportReason, note: string | null): Promise<unknown> => call("POST", `/library/${encodeURIComponent(id)}/report`, { reason, ...(note ? { note } : {}) });
+// The person and their accounts. What several parts of a page ask is asked once for it.
+export const me = cache((): Promise<Me> => read("/me"));
+export const accounts = cache((): Promise<AccountList> => read("/accounts"));
+export const switchAccount = (accountId: string): Promise<AccountList> => call("POST", "/accounts/current", { body: { account_id: accountId } });
+export const acceptInvitation = (id: string): Promise<AccountList> => call("POST", `/invitations/${at(id)}/accept`);
+export const declineInvitation = (id: string): Promise<AccountList> => call("POST", `/invitations/${at(id)}/decline`);
+export const deleteAccount = (): Promise<boolean> => deleted("/me");
+export const preferences = cache((): Promise<Preferences> => read("/preferences"));
+export const updatePreferences = (patch: Partial<Preferences>): Promise<Preferences> => call("PATCH", "/preferences", { body: patch });
+export const privacy = (): Promise<PrivacyDescription> => look("/privacy");
+export const phones = (): Promise<DeviceSession[]> => read("/devices");
+export const signOutPhone = (id: string): Promise<boolean> => deleted(`/devices/${at(id)}`);
+export const browsers = (): Promise<BrowserSession[]> => read("/browsers");
+export const signOutBrowser = (id: string): Promise<boolean> => deleted(`/browsers/${at(id)}`);
+export const signOutOtherBrowsers = (): Promise<boolean> => deleted("/browsers");
+export const agents = (): Promise<ConnectedAgent[]> => read("/agents");
+export const disconnectAgent = (id: string): Promise<boolean> => deleted(`/agents/${at(id)}`);
+export const limitAgent = (id: string, credits: number | null): Promise<ConnectedAgent> => call("PATCH", `/agents/${at(id)}`, { body: { limit_credits: credits } });
 
-export const ask = (text: string, about: Pick<MediaItem, "id" | "aspect" | "duration_seconds">): Promise<Conversation> =>
-  call("POST", "/conversations", { text, attachment_ids: [about.id], aspect: about.aspect, duration_seconds: about.duration_seconds ?? 5 });
+// What it costs, and paying for it.
+export const balance = (): Promise<CreditBalance> => read("/balance");
+export const plan = (): Promise<PlanAndCredits> => read("/account");
+export const usage = (): Promise<Usage> => read("/usage");
+export const owners = (): Promise<InstanceOwner[]> => read("/owners");
+export const buyPack = (packId: string, operationRef: string): Promise<CreditBalance> => call("POST", "/account/packs", { body: { pack_id: packId, operation_ref: operationRef } });
+export const buyCredits = ({ amount, currency }: Money, operationRef: string): Promise<CreditBalance> => call("POST", "/account/credits", { body: { amount, currency, operation_ref: operationRef } });
+export const changePlan = (planId: string | null): Promise<PlanAndCredits> => call("PUT", "/account/plan", { body: { plan_id: planId } });
+
+// The workspace the person is working in.
+export const workspace = (): Promise<WorkspaceDetail | null> => maybe(read<WorkspaceDetail>("/workspace"));
+export const createWorkspace = (name: string): Promise<AccountList> => call("POST", "/workspaces", { body: { name } });
+export const renameWorkspace = (name: string): Promise<Workspace> => call("PATCH", "/workspace", { body: { name } });
+export const inviteMember = (input: { email: string; role: "admin" | "member" }): Promise<WorkspaceInvitation> => call("POST", "/workspace/invitations", { body: input });
+export const revokeInvitation = (id: string): Promise<boolean> => deleted(`/workspace/invitations/${at(id)}`);
+export const setMemberRole = (id: string, role: "admin" | "member"): Promise<WorkspaceMember> => call("PATCH", `/workspace/members/${at(id)}`, { body: { role } });
+export const removeMember = (id: string): Promise<boolean> => deleted(`/workspace/members/${at(id)}`);
+export const transferWorkspace = (userId: string): Promise<Workspace> => call("POST", "/workspace/transfer", { body: { user_id: userId } });
+export const leaveWorkspace = (): Promise<AccountList> => call("POST", "/workspace/leave");
+export const memberUsage = (): Promise<MemberUsageRow[]> => read("/workspace/usage");
+
+// What is on offer.
+export const starters = (): Promise<PromptStarter[]> => look("/starters");
+export const offerings = (place?: "chat" | "create" | "live" | "library"): Promise<Offering[]> => look(`/offerings${place ? `?place=${place}` : ""}`);
+export const models = (): Promise<AppModel[]> => look("/offerings/models");
+export const agentModels = (): Promise<AgentModel[]> => look("/agent-models");
+export const chatAvailability = (): Promise<ChatAvailability> => look("/agent-models/availability");
+export const mediums = (): Promise<StudioMedium[]> => look("/studio");
+
+// Making something.
+export const createGeneration = (request: GenerationRequest): Promise<Generation> => call("POST", "/generations", { body: request });
+export const generation = (id: string): Promise<Generation | null> => maybe(read<Generation>(`/generations/${at(id)}`));
+export const openGenerations = (): Promise<Generation[]> => read("/generations?open=true");
+export const cancelGeneration = (id: string): Promise<Generation | null> => maybe(call<Generation>("POST", `/generations/${at(id)}/cancel`));
+export const quote = ({ kind, app, duration_seconds, resolution }: GenerationRequest): Promise<Quote> =>
+  look(`/generations/quote?${new URLSearchParams({ kind, app, ...(duration_seconds === null ? {} : { duration_seconds: String(duration_seconds) }), ...(resolution === null ? {} : { resolution }) })}`);
+
+// Chat.
+const message = ({ app, ...input }: SendMessageInput) => ({ ...input, ...(app === null ? {} : { app }) });
+export const conversations = (): Promise<ConversationSummary[]> => read("/conversations");
+export const conversation = cache((id: string): Promise<Conversation | null> => maybe(read<Conversation>(`/conversations/${at(id)}`)));
+export const createConversation = (input: SendMessageInput): Promise<Conversation> => call("POST", "/conversations", { body: message(input) });
+export const sendMessage = (id: string, input: SendMessageInput): Promise<Conversation | null> => maybe(call<Conversation>("POST", `/conversations/${at(id)}/messages`, { body: message(input) }));
+export const extractMemories = (input: { messages: MemoryWindowEntry[]; known: string[] }): Promise<MemoryDraft[]> => call("POST", "/memories/extract", { body: input });
+export const embedTexts = (texts: string[]): Promise<Embeddings> => call("POST", "/embeddings", { body: { texts } });
+
+// The library.
+export const library = ({ query = "", kind }: { query?: string; kind?: MediaKind } = {}): Promise<MediaItem[]> => {
+  const search = new URLSearchParams({ ...(query.trim() ? { query } : {}), ...(kind ? { kind } : {}) });
+  return read(`/library${search.size > 0 ? `?${search}` : ""}`);
+};
+export const remove = (id: string): Promise<boolean> => deleted(`/library/${at(id)}`);
+export const report = (id: string, reason: ReportReason, note: string | null): Promise<unknown> => call("POST", `/library/${at(id)}/report`, { body: { reason, ...(note ? { note } : {}) } });
+export const requestUpload = (request: UploadRequest): Promise<UploadTicket> => call("POST", "/uploads", { body: request });
+export const completeUpload = (id: string): Promise<MediaItem | null> => maybe(call<MediaItem>("POST", `/uploads/${at(id)}/complete`));
+
+// Characters.
+export const characters = (scope?: "mine" | "public"): Promise<Character[]> => look(`/characters${scope ? `?scope=${scope}` : ""}`);
+export const character = cache((slug: string): Promise<Character | null> => maybe(look<Character>(`/characters/${at(slug)}`)));
+export const createCharacter = (input: CharacterInput): Promise<Character> => call("POST", "/characters", { body: input });
+export const updateCharacter = (slug: string, change: Partial<CharacterInput>): Promise<Character> => call("PATCH", `/characters/${at(slug)}`, { body: change });
+export const deleteCharacter = (slug: string): Promise<boolean> => deleted(`/characters/${at(slug)}`);
+export const reportCharacter = (slug: string, reason: ReportReason, note: string | null): Promise<unknown> => call("POST", `/characters/${at(slug)}/report`, { body: { reason, ...(note ? { note } : {}) } });
+export const blockCharacter = (slug: string): Promise<unknown> => call("POST", `/characters/${at(slug)}/block`);
+export const startCall = (slug: string, mode: CharacterCall["mode"]): Promise<CharacterCall> => call("POST", `/characters/${at(slug)}/calls`, { body: { mode } });
+export const endCall = (id: string): Promise<CharacterCall | null> => maybe(call<CharacterCall>("DELETE", `/calls/${at(id)}`));
+
+// Live.
+export const looks = (): Promise<LiveLook[]> => read("/live/looks");
+export const saveLook = (input: { name: string; prompt: string }): Promise<LiveLook> => call("POST", "/live/looks", { body: input });
+export const destinations = (): Promise<LiveDestination[]> => read("/live/destinations");
+export const addDestination = (input: LiveDestinationInput): Promise<LiveDestination> => call("POST", "/live/destinations", { body: input });
+export const removeDestination = (id: string): Promise<boolean> => deleted(`/live/destinations/${at(id)}`);
+export const openSession = (input: LiveSessionInput): Promise<LiveSession> => call("POST", "/sessions", { body: input });
+export const updateSession = (id: string, prompt: string): Promise<LiveSession | null> => maybe(call<LiveSession>("PATCH", `/sessions/${at(id)}`, { body: { prompt } }));
+export const closeSession = (id: string): Promise<LiveSession | null> => maybe(call<LiveSession>("DELETE", `/sessions/${at(id)}`));
+export const sessionHealth = (id: string): Promise<LiveHealth | null> => maybe(read<LiveHealth>(`/sessions/${at(id)}/health`));

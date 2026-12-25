@@ -1268,10 +1268,13 @@ struct InstanceDescriptionSignIn: Codable, Sendable, Hashable {
 struct InstanceDescriptionContent: Codable, Sendable, Hashable {
     var characters: Bool
     var adultContent: Bool
+    /// How many characters a person may make. Absent where there is no limit.
+    var characterLimit: Double?
 
     enum CodingKeys: String, CodingKey {
         case characters
         case adultContent = "adult_content"
+        case characterLimit = "character_limit"
     }
 }
 
@@ -1306,6 +1309,10 @@ struct InstanceDescription: Codable, Sendable, Hashable {
     var mobile: InstanceDescriptionMobile
     var signIn: InstanceDescriptionSignIn
     var content: InstanceDescriptionContent
+    /// Whether the instance has a name or marks of its own, rather than the ones the software comes with.
+    var ownBrand: Bool?
+    /// Whether everyone who signs in may open the console, rather than only the people who run the instance.
+    var consoleForEveryone: Bool?
     var home: InstanceDescriptionHome
 
     enum CodingKeys: String, CodingKey {
@@ -1319,6 +1326,8 @@ struct InstanceDescription: Codable, Sendable, Hashable {
         case mobile
         case signIn = "sign_in"
         case content
+        case ownBrand = "own_brand"
+        case consoleForEveryone = "console_for_everyone"
         case home
     }
 }
@@ -2235,10 +2244,13 @@ struct PrivacyDescription: Codable, Sendable, Hashable {
     /// Whether the instance keeps prompts and outputs on its servers.
     var retainsChats: Bool
     var tiers: [PrivacyTier]
+    /// Where to read the code that does what the tiers say. Absent from an instance of an earlier version.
+    var source: String?
 
     enum CodingKeys: String, CodingKey {
         case retainsChats = "retains_chats"
         case tiers
+        case source
     }
 }
 

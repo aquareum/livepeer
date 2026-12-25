@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const jar = vi.hoisted(() => new Map<string, string>());
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }) }));
 
-import { ask, library, remove, report, signedOut } from "./api";
+import { Refused, characters, conversation, createConversation, library, quote, remove, report, signedOut, updateCharacter, wordsFor } from "./api";
 import { SESSION_COOKIE, sealed } from "./session";
 
 let answer: () => Response;
@@ -31,11 +31,11 @@ describe("what Studio asks the public API", () => {
     expect(sent.at(-1)!.path).toBe("/library");
   });
 
-  it("deletes, reports and asks about an item by its id", async () => {
+  it("deletes and reports an item, and starts a conversation, by the ids it was given", async () => {
     answer = () => Response.json({ deleted: true, id: "c1" });
     expect(await remove("m/1")).toBe(true);
     await report("m1", "other", null);
-    await ask("What happens?", { id: "m1", aspect: "16:9", duration_seconds: null });
+    await createConversation({ text: "What happens?", app: null, attachment_ids: ["m1"], aspect: "16:9", duration_seconds: 5 });
     expect(sent.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
       { method: "DELETE", path: "/library/m%2F1", body: null },
       { method: "POST", path: "/library/m1/report", body: { reason: "other" } },
@@ -55,5 +55,28 @@ describe("what Studio asks the public API", () => {
     sent = [];
     expect(signedOut(await failing())).toBe(true);
     expect(sent).toEqual([]);
+  });
+
+  it("asks as a guest only what anyone may", async () => {
+    jar.clear();
+    await characters("public");
+    await quote({ kind: "video", app: "text-to-video", prompt: "x", aspect: "16:9", duration_seconds: 5, resolution: "720p" });
+    expect(sent).toEqual([
+      { method: "GET", path: "/characters?scope=public", token: null, body: null },
+      { method: "GET", path: "/generations/quote?kind=video&app=text-to-video&duration_seconds=5&resolution=720p", token: null, body: null },
+    ]);
+  });
+
+  it("reads something that isn't there as nothing, and says which site a picture inside an answer is on", async () => {
+    answer = () => Response.json({ error: { message: "Conversation not found" } }, { status: 404 });
+    expect(await conversation("gone")).toBeNull();
+    answer = () => Response.json({ slug: "wren", image: "/api/media/m9", pictures: [{ id: "m9", url: "/api/media/m9" }], greeting: "/not an address" });
+    expect(await updateCharacter("wren", { name: "Wren" })).toMatchObject({ image: "https://video.example/api/media/m9", pictures: [{ url: "https://video.example/api/media/m9" }], greeting: "/not an address" });
+  });
+
+  it("shows a refusal in the instance's words, and never a fault's", () => {
+    expect(wordsFor(new Refused(403, "Your role doesn't allow that.", "role"))).toBe("Your role doesn't allow that.");
+    expect(wordsFor(new Refused(503, "Nobody offers that right now.", "not_available"))).toBe("Nobody offers that right now.");
+    for (const fault of [new Refused(500, "null is not an object"), new Refused(400, "The engine refused or failed this request.", "engine_error"), new Refused(401, "Sign in first.", "signed_out"), new Error("socket hang up")]) expect(wordsFor(fault)).toBeNull();
   });
 });

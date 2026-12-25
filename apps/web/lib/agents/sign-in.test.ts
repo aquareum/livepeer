@@ -244,7 +244,7 @@ describe("connecting an agent by signing in", () => {
       const { verifier, challenge } = pkce();
       const params = readRequest(asking(body.client_id, challenge, { resource: API }), ORIGIN, SECRET, { api: true, mcp: true });
       if (!("request" in params)) throw new Error("The request wasn't read.");
-      const code = await straightIn(params.request, { id, ...person });
+      const code = await straightIn(params.request, { id, ...person }, ORIGIN);
       if (code === null) return null;
       const given = (await (await token(form("/api/oauth/token", { grant_type: "authorization_code", code, code_verifier: verifier, client_id: body.client_id, redirect_uri: CALLBACK }))).json()) as { access_token: string; refresh_token: string };
       return { access: given.access_token, refresh: given.refresh_token, clientId: body.client_id };

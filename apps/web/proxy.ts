@@ -6,6 +6,8 @@ import { SESSION_COOKIE, SIGNED_OUT_COOKIE, SIGNED_OUT_COOKIE_OPTIONS, current, 
 import { instance } from "@/lib/instance";
 import { firstOwnerOpen } from "@/lib/operators/first-owner";
 import { SETUP_PATH } from "@/lib/operators/links";
+import { publicOrigin } from "@/lib/public-api/instance";
+import { isStudioPath, passToStudio, studioAddress } from "@/lib/studio-app";
 import { developerConsole, guestsMayLook, homePath, surfacePathServed } from "@/lib/surfaces";
 
 /**
@@ -32,6 +34,9 @@ export async function proxy(request: NextRequest) {
   if (moved) return NextResponse.redirect(new URL(`${moved}${request.nextUrl.search}`, request.url));
   if (!surfacePathServed(pathname, surfaces)) return new NextResponse("Not found", { status: 404 });
   if (isApi) return NextResponse.next();
+  const studio = isStudioPath(pathname) ? studioAddress() : null;
+  // Studio has its own guard, and reads everything through the API, which checks who is asking.
+  if (studio) return passToStudio(request, studio, await publicOrigin(request), session !== null);
 
   const inAdmin = pathname === "/console" || pathname.startsWith("/console/");
   // A page the mode doesn't serve answers like one that was never there, whoever asks.
@@ -69,5 +74,6 @@ export const config = {
   // Static files in public/ (images, video, fonts) are served to everyone, signed in or not.
   // Nor does a file on its way to or from the instance's own disk pass through here: its address is its
   // permission, and this would hold a copy of the body in memory.
-  matcher: ["/((?!_next/|api/storage/|favicon.ico|.*\\.(?:svg|png|jpe?g|gif|ico|webp|avif|mp4|webm|mov|woff2?)$).*)"],
+  // Studio's own scripts, styles and fonts are passed on to it, whatever they are called.
+  matcher: ["/studio/_next/:path*", "/((?!_next/|api/storage/|favicon.ico|.*\\.(?:svg|png|jpe?g|gif|ico|webp|avif|mp4|webm|mov|woff2?)$).*)"],
 };

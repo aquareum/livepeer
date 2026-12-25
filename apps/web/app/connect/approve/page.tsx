@@ -41,7 +41,7 @@ export default async function ApprovePage({ searchParams }: Props) {
     );
   }
   if (read.request.audience === "api") {
-    const code = await straightIn(read.request, session);
+    const code = await straightIn(read.request, session, at);
     if (code) redirect(answerTo(read.request, at, { code }));
     return (
       <Frame symbol={symbol} title="This app can’t sign you in yet">

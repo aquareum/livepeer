@@ -7919,6 +7919,10 @@
               },
               "adult_content": {
                 "type": "boolean"
+              },
+              "character_limit": {
+                "type": "number",
+                "description": "How many characters a person may make. Absent where there is no limit."
               }
             },
             "required": [
@@ -7926,6 +7930,14 @@
               "adult_content"
             ],
             "additionalProperties": false
+          },
+          "own_brand": {
+            "type": "boolean",
+            "description": "Whether the instance has a name or marks of its own, rather than the ones the software comes with."
+          },
+          "console_for_everyone": {
+            "type": "boolean",
+            "description": "Whether everyone who signs in may open the console, rather than only the people who run the instance."
           },
           "home": {
             "type": "object",
@@ -9507,6 +9519,10 @@
             "items": {
               "$ref": "#/components/schemas/PrivacyTier"
             }
+          },
+          "source": {
+            "type": "string",
+            "description": "Where to read the code that does what the tiers say. Absent from an instance of an earlier version."
           }
         },
         "required": [
