@@ -2,7 +2,7 @@ import "server-only";
 
 import type { OperatorClient } from "@livepeer/api-client";
 import { isCapabilityEnabled, placeCapability } from "@livepeer/config";
-import type { CapabilityRow } from "@livepeer/operator-console";
+import type { CapabilityRow } from "@livepeer/console";
 
 import { instance } from "../instance";
 

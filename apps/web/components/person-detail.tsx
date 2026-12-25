@@ -1,5 +1,5 @@
 import { modeOf } from "@livepeer/config";
-import { UserDetailView } from "@livepeer/operator-console";
+import { UserDetailView } from "@livepeer/console";
 import { notFound } from "next/navigation";
 
 import { ConsoleLink } from "@/components/console";

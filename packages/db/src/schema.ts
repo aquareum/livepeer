@@ -262,6 +262,13 @@ export const operators = pgTable("operators", {
   grantedBy: text("granted_by"),
   invitationId: text("invitation_id"),
   createdAt: time("created_at").notNull(),
+  /** The alerts they chose to be emailed. Null until they choose, which is what their role is told by default. */
+  emailAlerts: text("email_alerts").array(),
+  /** What became of the last email to them: when, and what went wrong if anything did. No address and no words of it. */
+  emailedAt: time("emailed_at"),
+  emailProblem: text("email_problem"),
+  /** When they last asked for a test, so one can't be asked for over and over. */
+  emailTestedAt: time("email_tested_at"),
 });
 
 /**
@@ -308,6 +315,36 @@ export const characterReports = pgTable(
     uniqueIndex("character_reports_one_open").on(table.reporterId, table.characterSlug).where(sql`${table.state} = 'open'`),
     index("character_reports_state_created_at").on(table.state, table.createdAt),
     index("character_reports_character_slug").on(table.characterSlug),
+  ],
+);
+
+/** A report of something made here, for the operator to decide. The words and the file stay in the library and are never copied. */
+export const resultReports = pgTable(
+  "result_reports",
+  {
+    id: text("id").primaryKey(),
+    /** The library item's id (`media_files.media_id`). */
+    mediaId: text("media_id").notNull(),
+    /** The workspace whose library it is in. Null: the reporter's own. */
+    workspaceId: text("workspace_id"),
+    kind: text("kind", { enum: ["video", "image", "audio"] }).notNull(),
+    app: text("app"),
+    reason: text("reason").notNull(),
+    note: text("note"),
+    state: text("state", { enum: ["open", "dismissed", "removed"] }).notNull(),
+    /** Whose account sent it. Null once that account is deleted. Shown only for a report that came with an API key. */
+    reporterId: text("reporter_id"),
+    /** What the API key it came with is called. Null when a person reported it themselves. */
+    keyName: text("key_name"),
+    /** The app's own id for whichever of its users reported it. Empty when there is none, so the index below still holds. */
+    endUser: text("end_user").notNull().default(""),
+    createdAt: time("created_at").notNull(),
+  },
+  (table) => [
+    // One person has at most one open report of a result; a second changes the first. An app's users count one by one.
+    uniqueIndex("result_reports_one_open").on(table.reporterId, table.mediaId, table.endUser).where(sql`${table.state} = 'open'`),
+    index("result_reports_state_created_at").on(table.state, table.createdAt),
+    index("result_reports_media_id").on(table.mediaId),
   ],
 );
 
@@ -407,7 +444,7 @@ export const alertState = pgTable("alert_state", {
   engineDown: boolean("engine_down").notNull().default(false),
   /** Checks in a row that disagree with `engine_down`. */
   engineStreak: integer("engine_streak").notNull().default(0),
-  /** The sessions that were told, so "ready again" goes to them and nobody else. */
+  /** The phones' sessions and the people emailed (`email:` and their id) that were told, so "ready again" goes to them and nobody else. */
   engineTold: text("engine_told").array().notNull().default(sql`'{}'::text[]`),
   jobsFailing: boolean("jobs_failing").notNull().default(false),
   jobsLastSeenAt: time("jobs_last_seen_at"),
@@ -416,10 +453,36 @@ export const alertState = pgTable("alert_state", {
   /** Whether phones have been told the oldest waiting job has waited too long, and when that was last so. */
   queueWaiting: boolean("queue_waiting").notNull().default(false),
   queueLastSeenAt: time("queue_last_seen_at"),
+  /** What phones were last told of the instance's funds, with what had been put in altogether when they were last seen low or gone. */
+  fundsLevel: text("funds_level", { enum: ["enough", "low", "out"] }).notNull().default("enough"),
+  fundsFundedCents: bigint("funds_funded_cents", { mode: "number" }).notNull().default(0),
+  fundsLastSeenAt: time("funds_last_seen_at"),
+  /** Who was told, as in `engine_told`, so "topped up" goes to them and nobody else. */
+  fundsTold: text("funds_told").array().notNull().default(sql`'{}'::text[]`),
   reportsLastSentAt: time("reports_last_sent_at"),
   reportsUnannounced: boolean("reports_unannounced").notNull().default(false),
   /** When a round of checks was last started. Whoever moves this forward runs the round; nobody else does. */
   roundClaimedAt: time("round_claimed_at"),
+  /** The alerts the instance's webhook is told of. Null until an owner chooses, which is all of them. */
+  webhookAlerts: text("webhook_alerts").array(),
+  webhookTestedAt: time("webhook_tested_at"),
+});
+
+/** The latest calls to the instance's webhook. One that didn't arrive waits here to be tried again. */
+export const webhookDeliveries = pgTable("webhook_deliveries", {
+  seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  /** Sent with every try, so a receiver can tell it has it already. */
+  id: text("id").notNull().unique(),
+  /** Which alert. Null for a test. */
+  kind: text("kind"),
+  message: jsonb("message").notNull(),
+  /** When it was last tried. */
+  at: time("at").notNull(),
+  failures: integer("failures").notNull().default(0),
+  /** Why the last try didn't arrive. */
+  problem: text("problem"),
+  /** When to try next. Null once it has arrived, was given up, or was made out of date by a newer one. */
+  nextAt: time("next_at"),
 });
 
 /** When Apple or Google last refused the instance's own credentials. Cleared by a send they accept. */
@@ -437,6 +500,14 @@ export const pushOutbox = pgTable("push_outbox", {
   environment: text("environment", { enum: ["production", "development"] }).notNull(),
   /** The payload as it would have been handed over, less the push token. */
   payload: jsonb("payload").notNull(),
+});
+
+/** What a mock-only instance would have emailed, less who to. The newest few, like `push_outbox`. */
+export const emailOutbox = pgTable("email_outbox", {
+  seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  at: time("at").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
 });
 
 /**

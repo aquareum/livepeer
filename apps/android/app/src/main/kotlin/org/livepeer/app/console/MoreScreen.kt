@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.livepeer.app.BuildConfig
+import org.livepeer.app.account.LocalMoney
 import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.pressable
@@ -80,8 +81,10 @@ fun MoreScreen(onBack: (() -> Unit)?, alerts: String, open: (MorePage) -> Unit) 
                 PageLink(MorePage.Costs, open)
                 RowRule()
                 PageLink(MorePage.Grants, open)
-                RowRule()
-                PageLink(MorePage.Plans, open)
+                if (!LocalMoney.current.ownerPays) {
+                    RowRule()
+                    PageLink(MorePage.Plans, open)
+                }
             }
             ConsoleSection("Network") {
                 PageLink(MorePage.Compute, open)

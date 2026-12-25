@@ -1,10 +1,10 @@
 "use client";
 
-import { byModelGroup } from "@livepeer/api-client/makes";
+import { byModelGroup, makes } from "@livepeer/api-client/makes";
 import type { CapabilityRun, Generation, Quote } from "@livepeer/api-client/types";
-import { Button, Card, EmptyState, Segmented, Textarea, VideoPlayer } from "@livepeer/ui";
+import { Button, Card, EmptyState, MakesIcon, Segmented, Select, Textarea, VideoPlayer } from "@livepeer/ui";
 import { Blocks, Play } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { MockArtwork } from "../media/mock-artwork";
 import { useLink } from "../shell/link";
@@ -56,6 +56,10 @@ export function Playground({ models, initial, origin, api, run, make, quote, get
   const Link = useLink();
   const money = useMoney();
   const [model, setModel] = useState(() => models.find(({ app }) => app === initial) ?? models[0]);
+  const groups = useMemo(
+    () => byModelGroup(models, ({ app }) => app).map(({ group, items }) => ({ label: group, options: items.map(({ app, name }) => ({ value: app, label: name, keywords: app, icon: <MakesIcon makes={makes(app)} /> })) })),
+    [models],
+  );
   const [text, setText] = useState(() => (model ? asText(model.request) : ""));
   const [pane, setPane] = useState<"result" | "code">("result");
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -142,13 +146,7 @@ export function Playground({ models, initial, origin, api, run, make, quote, get
       <Card className="flex min-w-0 flex-col gap-4 p-5">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="playground-model" className="text-caption font-medium">Model</label>
-          <select id="playground-model" value={model.app} onChange={(event) => choose(event.target.value)} className="h-10 w-full rounded-field border border-input bg-transparent px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {byModelGroup(models, ({ app }) => app).map(({ group, items }) => (
-              <optgroup key={group} label={group}>
-                {items.map(({ app, name }) => <option key={app} value={app}>{name}</option>)}
-              </optgroup>
-            ))}
-          </select>
+          <Select id="playground-model" searchLabel="Find a model" groups={groups} value={model.app} onValueChange={choose} />
           <p className="truncate font-mono text-[11px] text-subtle-foreground">{model.app}</p>
         </div>
         <div className="flex flex-col gap-1.5">

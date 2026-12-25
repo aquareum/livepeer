@@ -10,7 +10,7 @@ import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
 import { useApiViewBase } from "./api-view";
-import { CodeBlock } from "./code-block";
+import { CodeBlock, CopyButton } from "./code-block";
 import type { DeveloperSurfaces } from "./describe";
 import { BudgetField, SharedKeys, dollarsOf, type SharedKeysProps } from "./shared-keys";
 import { UseAKey, type UseAKeyProps } from "./use-a-key";
@@ -58,7 +58,7 @@ export interface ApiScreenProps {
 const date = (value: string | null) => (value ? new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value)) : "Never");
 
 /**
- * Everything it takes to call the instance: a key, and a call that works with it. A key that was just made is
+ * Everything it takes to call the instance: its address, a key, and a call that works with it. A key that was just made is
  * shown in that call, since it is never shown again.
  */
 export function ApiScreen({ list, signInHref, surfaces, use }: ApiScreenProps) {
@@ -76,6 +76,7 @@ export function ApiScreen({ list, signInHref, surfaces, use }: ApiScreenProps) {
           <Link href="/settings/usage" className="text-body text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground">See what you’ve used</Link>
         </Card>
       ) : null}
+      {surfaces.api ? <Address of={use.origin} /> : null}
       {list ? <Keys list={list} use={surfaces.api ? use : null} /> : <EmptyState icon={KeyRound} title="Sign in to make a key" body="A key lets your own code or an agent call this instance as you." action={<Button asChild variant="primary"><a href={signInHref}>Sign in</a></Button>} />}
       {surfaces.mcp ? (
         <p className={cn("text-caption text-muted-foreground", surfaces.api && "order-last")}>
@@ -92,6 +93,21 @@ export function ApiScreen({ list, signInHref, surfaces, use }: ApiScreenProps) {
         ) : null}
       </section> : null}
     </div>
+  );
+}
+
+/** Where calls to the instance go: the other half, with a key, of connecting an app to it. */
+function Address({ of: origin }: { of: string }) {
+  const address = `${origin}/api/v1`;
+  return (
+    <section>
+      <h2 className="text-body font-semibold">API address</h2>
+      <p className="mt-0.5 text-caption text-muted-foreground">Your app sends its requests here, with a key.</p>
+      <Card className="mt-3 flex items-center gap-2 py-1.5 pl-4 pr-2">
+        <code className="min-w-0 flex-1 select-all font-mono text-[12.5px] leading-5 [overflow-wrap:anywhere]">{address}</code>
+        <CopyButton text={address} what="the API address" />
+      </Card>
+    </section>
   );
 }
 

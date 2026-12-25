@@ -1,4 +1,4 @@
-import { WorkspaceDetailView } from "@livepeer/operator-console";
+import { WorkspaceDetailView } from "@livepeer/console";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 

@@ -135,6 +135,12 @@ and giving back a failed job's fee all apply unchanged, because they live in the
 **Uploads and the library.** A personal key has a person behind it now, so `request_upload` and
 `search_library` work for it and the `account_required` refusal for a personal key goes.
 
+**Reports.** An app passes on what its own users report with `report_result` (`POST /library/{id}/report`), where the id
+is the generation's `media_id`. `end_user` is the app's own id for that user, so two of them count as two reports; it
+should not be a name or an email. The report is in the console's Reports, with the key's name and whose it is, and the
+team is alerted. `get_result_report` answers `open`, `dismissed` or `removed`; when it is `removed` the app deletes its
+own copy. The app has to tell its users that the people who run the instance will see what they report.
+
 **When the kept engine key is missing or dead.** A person with no kept key (the provider can't open a budget,
 or `SESSION_SECRET` changed) reads and lists with their API key, and anything paid is refused the way it is
 for a signed-in person with no key. If the engine no longer accepts the kept key, paid calls fail until the
@@ -413,10 +419,10 @@ Not checked on live.
 - This repo at `c697136`. `packages/api-client/src/index.ts`, `mock/account.ts`, `builder-access.ts`,
   `operator/live.ts`; `apps/web/lib/public-api/auth.ts`, `operations.ts`; `apps/web/lib/builder-keys`;
   `apps/web/lib/devices/sessions.ts`; `apps/web/app/api/mcp/route.ts`;
-  `packages/user-app/src/developers/keys.tsx`; `packages/operator-console/src/views/keys.tsx`.
+  `packages/user-app/src/developers/keys.tsx`; `packages/console/src/views/keys.tsx`.
 
 **One list on the API page, 15 December 2026.** The admin's Keys page is gone. The keys people made are on
 the API page, above how to use one. With a role the list is the team's, with whose each is, and a customer's
 keys are on that customer's page; without one it is
 the person's own. The engine's keys moved to System, since nobody calls the instance with them
-(`packages/user-app/src/developers/api-screen.tsx`, `packages/operator-console/src/views/engine-keys.tsx`).
+(`packages/user-app/src/developers/api-screen.tsx`, `packages/console/src/views/engine-keys.tsx`).

@@ -1,6 +1,7 @@
 import { OutcomeUnknown } from "@livepeer/api-client";
 
 import { SIGN_IN_AGAIN } from "../auth/fresh";
+import { inDollars, ownerPays } from "./dollars";
 import { ApiError, roleRefused, type Context, type Operation } from "./operations";
 
 /**
@@ -9,6 +10,9 @@ import { ApiError, roleRefused, type Context, type Operation } from "./operation
  * console's session can never run a job or spend credit.
  */
 export const OPEN_TO_OPERATOR_DEVICES: readonly string[] = ["get_instance", "get_me", "create_operator_challenge", "unlock_operator_device_session", "delete_operator_device_session"];
+
+/** Why something about plans is refused where the owner pays. */
+export const NO_PLANS = "This instance doesn't sell anything, so it has no plans.";
 
 /** What a change acted on, for the audit log. */
 const target = (input: Record<string, unknown>): string | null => (typeof input.id === "string" ? input.id : null);
@@ -20,9 +24,17 @@ const target = (input: Record<string, unknown>): string | null => (typeof input.
  * only); the caller's role on the team allows it; a read needs an unlocked session; a change needs its own unused proof for exactly this operation
  * and input. Refusals and changes are written to the audit log. The `operator(context)` guard inside each
  * operator operation stays as the second line.
+ * Where the owner pays, what is sold there (plans) is refused and the answer carries dollars.
  */
 export async function runOperation(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
+  const answer = await carryOut(operation, context, input, proof);
+  return ownerPays(context.instance) ? inDollars(answer, context.instance.credits_per_usd ?? 100, { only: false }) : answer;
+}
+
+async function carryOut(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
   if (context.via !== "operator_device") {
+    if (operation.characters && !context.instance.content.characters) throw new ApiError(403, "This instance doesn't offer characters.", "characters_off");
+    if (operation.plans === "refused" && ownerPays(context.instance)) throw new ApiError(403, NO_PLANS, "selling_off");
     if (!roleAllows(operation, context)) throw roleRefused();
     // A browser session lasts for as long as it is used, so an operator's change asks for a recent sign-in.
     if (context.signInStale && operation.operator && operation.needs && operation.needs !== "self") throw new ApiError(403, SIGN_IN_AGAIN, "sign_in_again");
@@ -52,6 +64,7 @@ export async function runOperation(operation: Operation, context: Context, input
     if (!OPEN_TO_OPERATOR_DEVICES.includes(operation.name)) throw await refusal(403, "The console's session can't do this. Use the app itself.", "operator_session");
     return operation.run(context, input);
   }
+  if (operation.plans === "refused" && ownerPays(context.instance)) throw await refusal(403, NO_PLANS, "selling_off");
   if (!operation.mobile) throw await refusal(403, "This is done on the web console, not on a phone.", "web_only");
 
   if (!roleAllows(operation, context)) throw await refusal(403, "Your role on this team doesn't allow that. An owner can do it, or change your role.", "role");

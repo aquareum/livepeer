@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, ReportReason, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -6,7 +6,10 @@ import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
 import { MEMORY_LIMITS, MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 
+// The extension is for the phones' generator, which runs this file in Node as it is.
+import { REPORT_REASONS, fileReport, reportableResult, waitingReports, wordsOf, type ReportDesk, type WaitingReports } from "../moderation/filing.ts";
 import type { Moderation } from "../moderation/moderation";
+import type { ReportSender, ResultReports } from "../moderation/results";
 import type { AuditLog } from "../operator-devices/audit";
 import type { OperatorDeviceSessions, PhoneAlertState } from "../operator-devices/sessions";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
@@ -64,8 +67,8 @@ export interface AlertsAccess {
   offered(platform: "ios" | "android"): Promise<boolean>;
   /** Whether a push token looks like one of that platform's. */
   accepts(platform: "ios" | "android", pushToken: string): boolean;
-  /** A new report was filed, and this many are waiting now. Phones are told without holding up the answer. */
-  reportFiled(waiting: number): void;
+  /** A new report was filed, and this many are waiting now. The team is told without holding up the answer. */
+  reportFiled(waiting: WaitingReports): void;
   /** A phone was enrolled for the console. The other phones are told without holding up the answer. */
   phoneAdded(sessionId: string): void;
   /** Sends one phone a test. */
@@ -111,12 +114,18 @@ export interface Context {
   team: TeamAccess;
   /** Reports, blocks and characters taken down. */
   moderation: Moderation;
+  /** Who a report from this caller is from. Null for one who makes nothing here: a guest, or the instance's own token. */
+  sender: ReportSender | null;
+  /** Reports of what people made here. */
+  results: ResultReports;
   /** A role on the team in words: its name and what it allows, as the console says them. */
   describeRole: (role: OperatorRole) => { name: string; can: string };
   /** The engine's accounts with their people's names from sign-in, narrowed by a search of names, emails, labels and ids. */
   nameActors: (actors: ReadonlyArray<EngineActor>, query: string) => Promise<EngineActor[]>;
   /** What a new person's account starts with, and whether this instance gives keys out at all. */
   newAccounts: () => Promise<{ start: NewAccounts | null; live: boolean }>;
+  /** What the instance has left to pay the network with. Null when it can't be read. */
+  funds: () => Promise<SpendStanding | null>;
   /** Forgets the engine key the instance keeps for a person, revoking it on the engine where it can. */
   forgetBuilderKey: (userId: string) => Promise<void>;
   /** Stops a suspended person's API keys (`held`), or lets them work again. */
@@ -176,6 +185,13 @@ export interface Operation {
   public?: boolean;
   /** Left out of the MCP server: sign-in plumbing for the native apps, which agents have no use for. */
   mcp?: false;
+  /** Refused, and not offered as a tool, where the instance has characters switched off (`runOperation`). */
+  characters?: true;
+  /**
+   * About plans, which an instance whose owner pays doesn't have. There it isn't offered as a tool, and it is
+   * "refused" (`runOperation`) or, where the phone apps read it, answers with "none".
+   */
+  plans?: "refused" | "none";
   run: (context: Context, input: Record<string, unknown>) => Promise<unknown>;
 }
 
@@ -211,7 +227,14 @@ const text = (description: string): Schema => ({ type: "string", description });
 const str = (input: Record<string, unknown>, key: string): string => String(input[key] ?? "");
 /** How a caller names one addition of money: what `isOperationRef` takes, as a pattern the schema can carry. */
 const OPERATION_REF = "^[\\x21-\\x7e]{1,200}$";
-const REPORT_REASONS: readonly ReportReason[] = ["sexual", "hateful", "violent", "impersonation", "spam", "other"];
+/** What every report says, whatever it is about. */
+const REPORT_WORDS: Schema = { reason: { enum: [...REPORT_REASONS] }, note: { type: "string", maxLength: 500, description: "Anything to add, in your own words" } };
+const reportWords = (input: Record<string, unknown>) => {
+  const words = wordsOf(input.reason, input.note);
+  if (!words) throw new ApiError(400, `reason is one of ${REPORT_REASONS.join(", ")}.`);
+  return words;
+};
+const desk = ({ moderation, results }: Context): ReportDesk => ({ moderation, results });
 const aspect = { enum: ["16:9", "9:16", "1:1"], default: "16:9" };
 const JOB_STATES = ["queued", "running", "succeeded", "failed", "uncertain"] as const;
 /** How far back a filtered or paged list of jobs can reach: the most the engine's list is asked for. */
@@ -249,6 +272,7 @@ export const ALERT_CHOICES: ReadonlyArray<{ kind: OperatorAlertKind; label: stri
   { kind: "engine_not_ready", label: "The engine stops being ready" },
   { kind: "jobs_failing", label: "Jobs are failing" },
   { kind: "jobs_waiting", label: "A job is left waiting" },
+  { kind: "funds_low", label: "Funds are running low" },
   { kind: "reports_waiting", label: "A report is waiting" },
 ];
 
@@ -297,6 +321,11 @@ const accountList = (list: Accounts): AccountList => ({
 const signedIn = (context: Context): Account => {
   if (!context.account) throw new ApiError(403, "This needs a signed-in person, not an API key.", "account_required");
   return context.account;
+};
+
+const sender = (context: Context): ReportSender => {
+  if (!context.sender) throw new ApiError(403, "This needs a signed-in person or an API key.", "account_required");
+  return context.sender;
 };
 
 const found = <T>(value: T | null, what: string): T => {
@@ -422,7 +451,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "get_me",
-    description: "The signed-in person: their name, email, credit balance and whether they run this instance.",
+    description: "The signed-in person: their name, email, balance and whether they run this instance.",
     method: "GET",
     path: "/me",
     output: "Me",
@@ -621,7 +650,7 @@ export const OPERATIONS: Operation[] = [
   { name: "list_studio_mediums", description: "List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.", method: "GET", path: "/studio", output: ["StudioMedium"], public: true, input: object({}), run: async ({ studioMediums }) => studioMediums() },
   {
     name: "quote_generation",
-    description: "What one result of a generation would cost in credits, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
+    description: "What one result of a generation would cost, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
     method: "GET",
     path: "/generations/quote",
     output: "Quote",
@@ -641,7 +670,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "create_generation",
-    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused with insufficient_credits when the balance doesn't cover it and too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
     method: "POST",
     path: "/generations",
     output: "Generation",
@@ -729,6 +758,29 @@ export const OPERATIONS: Operation[] = [
   { name: "search_library", description: "Search the user's media by what is in it: subjects, places, actions, tags.", method: "GET", path: "/library", output: ["MediaItem"], input: object({ query: text("What to look for"), kind: { enum: ["video", "image", "audio"] } }), run: async ({ client }, input) => (await client.listMedia({ ...(input.query ? { query: str(input, "query") } : {}), ...(input.kind ? { kind: input.kind as "video" | "image" | "audio" } : {}) })).data },
   { name: "delete_media", description: "Delete an item from the library. This can't be undone.", method: "DELETE", path: "/library/{id}", output: "Deleted", input: object({ id: text("Library item id") }, ["id"]), run: async ({ client }, input) => ({ deleted: (await client.deleteMedia(str(input, "id"))).data }) },
   {
+    name: "report_result",
+    description: "Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks.",
+    method: "POST",
+    path: "/library/{id}/report",
+    output: "ResultReport",
+    input: object({ id: text("Library item id: a finished generation's `media_id`"), ...REPORT_WORDS, end_user: { type: "string", maxLength: 128, description: "With an API key: your own id for whichever of your users reported it, so that two of them count as two reports. An id, not a name or an email: the people who run the instance see it" } }, ["id", "reason"]),
+    run: async (context, input) => {
+      const from = sender(context);
+      const words = { ...reportWords(input), endUser: str(input, "end_user").trim().slice(0, 128) || null };
+      const item = found(await reportableResult(context.client, str(input, "id")), "Result");
+      return fileReport(desk(context), context.instance, context.alerts, () => context.results.report(from, item, words));
+    },
+  },
+  {
+    name: "get_result_report",
+    description: "Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.",
+    method: "GET",
+    path: "/reports/{id}",
+    output: "ResultReport",
+    input: object({ id: text("Report id, from report_result") }, ["id"]),
+    run: async (context, input) => found(await context.results.sent(str(input, "id"), sender(context)), "Report"),
+  },
+  {
     name: "request_upload",
     description: "Ask to add a photo or video from the device to the library. Answers with where to send the file: send its bytes to `url` with `method` and exactly the `headers` given, and no sign-in, since the address is its own permission and may be on another host. An address starting with `/` is on this instance. Then call complete_upload.",
     method: "POST",
@@ -778,6 +830,7 @@ export const OPERATIONS: Operation[] = [
   { name: "understand_video", description: "Ask about a video: summarise it, find moments, answer a question.", method: "POST", path: "/understand", output: "VideoAnalysis", input: object({ source: text("A URL or a library item id"), question: text("What to find out") }, ["source", "question"]), run: async ({ client }, input) => (await client.analyseVideo({ source: str(input, "source"), question: str(input, "question") })).data },
   {
     name: "list_characters",
+    characters: true,
     description: "List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only aren't listed.",
     method: "GET",
     path: "/characters",
@@ -789,9 +842,10 @@ export const OPERATIONS: Operation[] = [
       return (await context.client.listCharacters(input.query ? { query: str(input, "query") } : {})).data.filter(visible);
     },
   },
-  { name: "get_character", description: "One character: who they are, how they open and who made them.", method: "GET", path: "/characters/{slug}", output: "Character", public: true, input: object({ slug: text("The character's slug") }, ["slug"]), run: async (context, input) => character(context, str(input, "slug")) },
+  { name: "get_character", characters: true, description: "One character: who they are, how they open and who made them.", method: "GET", path: "/characters/{slug}", output: "Character", public: true, input: object({ slug: text("The character's slug") }, ["slug"]), run: async (context, input) => character(context, str(input, "slug")) },
   {
     name: "create_character",
+    characters: true,
     description: "Create a character to cast in scenes. It is private unless shared with everyone on the instance.",
     method: "POST",
     path: "/characters",
@@ -809,6 +863,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "update_character",
+    characters: true,
     description: "Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working.",
     method: "PATCH",
     path: "/characters/{slug}",
@@ -837,27 +892,22 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "report_character",
+    characters: true,
     description: "Report a shared character to the instance's operator, with a reason.",
     method: "POST",
     path: "/characters/{slug}/report",
     output: "CharacterReport",
-    input: object({ slug: text("The character's slug"), reason: { enum: [...REPORT_REASONS] }, note: { type: "string", maxLength: 500, description: "Anything to add, in your own words" } }, ["slug", "reason"]),
+    input: object({ slug: text("The character's slug"), ...REPORT_WORDS }, ["slug", "reason"]),
     run: async (context, input) => {
       const { user } = signedIn(context);
       const found = await shared(context, str(input, "slug"));
-      const reason = REPORT_REASONS.find((entry) => entry === input.reason);
-      if (!reason) throw new ApiError(400, `reason is one of ${REPORT_REASONS.join(", ")}.`);
-      const waiting = async () => (await context.moderation.reports()).filter((entry) => entry.state === "open").length;
-      const before = await waiting();
-      const report = await context.moderation.report(user.id, found, reason, str(input, "note").trim().slice(0, 500) || null);
-      // Changing one's own open report is not a new report, and tells nobody.
-      const after = await waiting();
-      if (after > before) context.alerts.reportFiled(after);
-      return report;
+      const { reason, note } = reportWords(input);
+      return fileReport(desk(context), context.instance, context.alerts, () => context.moderation.report(user.id, found, reason, note));
     },
   },
   {
     name: "block_character",
+    characters: true,
     description: "Block a shared character: it, and everything else by its author, is hidden from the person from now on.",
     method: "POST",
     path: "/characters/{slug}/block",
@@ -865,7 +915,10 @@ export const OPERATIONS: Operation[] = [
     input: object({ slug: text("The character's slug") }, ["slug"]),
     run: async (context, input) => context.moderation.block(signedIn(context).user.id, await shared(context, str(input, "slug"))),
   },
-  { name: "get_account", description: "The user's plan, the plans and credit packs on offer, and what the payment provider supports.", method: "GET", path: "/account", output: "PlanAndCredits", input: object({}), run: async ({ client }) => (await client.getAccount()).data },
+  { name: "get_account", description: "The user's plan, the plans and credit packs on offer, and what the payment provider supports.", method: "GET", path: "/account", output: "PlanAndCredits", input: object({}), plans: "none", run: async ({ client, instance }) => {
+    const { data } = await client.getAccount();
+    return instance.payments_mode === "owner" ? { ...data, plan: null, plans: [], packs: [], top_up: null } : data;
+  } },
   { name: "get_preferences", description: "The user's settings: asking before spending, default shape and length, Enter to send, memory, and adult content.", method: "GET", path: "/preferences", output: "Preferences", input: object({}), run: async ({ client }) => (await client.getPreferences()).data },
   {
     name: "update_preferences",
@@ -874,7 +927,7 @@ export const OPERATIONS: Operation[] = [
     path: "/preferences",
     output: "Preferences",
     input: object({
-      confirmBeforeSpending: { type: "boolean", description: "Ask before spending credits in chat" },
+      confirmBeforeSpending: { type: "boolean", description: "Ask before spending in chat" },
       enterSends: { type: "boolean", description: "Enter sends a message on the web" },
       defaultAspect: { enum: [...PREFERENCE_ASPECTS] },
       defaultDuration: { type: "number", description: `Default length in seconds: ${PREFERENCE_DURATIONS.join(", ")}` },
@@ -904,6 +957,7 @@ export const OPERATIONS: Operation[] = [
       await context.browsers.endAll(user.id);
       await context.operatorDevices.revokeUser(user.id, "account deleted");
       await context.moderation.forget(user.id);
+      await context.results.forget(user.id);
       await context.forgetBuilderKey(user.id);
       await context.forgetApiKeys(user.id);
       await context.agents.endAll(user.id);
@@ -912,7 +966,7 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "get_privacy", description: "Who can see a job on this instance: the instance operator and the compute operator, for each way of running it.", method: "GET", path: "/privacy", output: "PrivacyDescription", public: true, input: object({}), run: async ({ privacy }) => privacy() },
-  { name: "get_balance", description: "The user's credit balance and budget.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
+  { name: "get_balance", description: "The user's balance and budget: what they were given, what they have used and what is left.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
   {
     name: "list_jobs",
     description: "The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100.",
@@ -952,7 +1006,7 @@ export const OPERATIONS: Operation[] = [
       if (!context.operatorRole) throw new ApiError(403, "This operation needs the operator role.");
       const person = context.account?.user ?? null;
       const role = context.describeRole(context.operatorRole);
-      return status(client, context.operatorRole, context.moderation, person && { name: person.name, email: person.email, role_name: role.name, role_can: role.can });
+      return status(client, context.operatorRole, await waitingReports(desk(context), context.instance).then((waiting) => (context.operatorDevice ? waiting.onPhones : waiting.all)), context.funds, person && { name: person.name, email: person.email, role_name: role.name, role_can: role.can });
     },
   },
   { name: "operator_overview", description: "Operator: active users, jobs today, revenue, wholesale cost and margin.", method: "GET", path: "/operator/overview", output: "OverviewStats", input: object({}), operator: true, mobile: "read", run: async (context) => (await operator(context).getOverview()).data },
@@ -1003,7 +1057,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_top_up_user",
-    description: "Operator: add credit to a user's allocation, as a one-off adjustment. Send your own operation_ref to make a retry safe: the same one is added once.",
+    description: "Operator: add to a user's budget, as a one-off adjustment. Send your own operation_ref to make a retry safe: the same one is added once.",
     method: "POST",
     path: "/operator/users/{id}/top-up",
     input: object({ id: text("User id"), amount_usd: { type: "number", exclusiveMinimum: 0 }, operation_ref: { ...text("Your reference for this one addition, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference, never a new one"), pattern: OPERATION_REF } }, ["id", "amount_usd"]),
@@ -1015,7 +1069,7 @@ export const OPERATIONS: Operation[] = [
       return operator(context).provider.budgets.topUpAllocation(str(input, "id"), { amount: Number(input.amount_usd).toFixed(2), currency: "USD" }, operationRef);
     },
   },
-  { name: "operator_assign_plan", description: "Operator: assign a plan to a user, or remove it with a null plan_id.", method: "POST", path: "/operator/users/{id}/plan", input: object({ id: text("User id"), plan_id: { type: ["string", "null"] } }, ["id"]), operator: true, needs: "adjust_account", run: async (context, input) => ({ plan: await operator(context).provider.plans.assignPlan(str(input, "id"), typeof input.plan_id === "string" ? input.plan_id : null) }) },
+  { name: "operator_assign_plan", description: "Operator: assign a plan to a user, or remove it with a null plan_id.", method: "POST", path: "/operator/users/{id}/plan", plans: "refused", input: object({ id: text("User id"), plan_id: { type: ["string", "null"] } }, ["id"]), operator: true, needs: "adjust_account", run: async (context, input) => ({ plan: await operator(context).provider.plans.assignPlan(str(input, "id"), typeof input.plan_id === "string" ? input.plan_id : null) }) },
   {
     name: "operator_list_jobs",
     description: "Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), and page back with the created_at of the last job seen.",
@@ -1054,6 +1108,22 @@ export const OPERATIONS: Operation[] = [
       return found(await context.moderation.resolve(str(input, "id"), input.outcome === "hidden" ? "hidden" : "dismissed"), "Report");
     },
   },
+  { name: "operator_list_result_reports", description: "Operator: reports of what people made here, open ones first. While a report is open it carries the words the result was made from, for a role that decides reports.", method: "GET", path: "/operator/reports/results", input: object({}), output: ["ReportedResult"], operator: true, run: async (context) => { operator(context); return context.results.list(context.can("resolve_report"), context.namesOf); } },
+  {
+    name: "operator_resolve_result_report",
+    description: "Operator: decide a report of a result. Dismiss leaves it where it is; remove deletes it from the library it is in, for good.",
+    method: "POST",
+    path: "/operator/reports/results/{id}",
+    output: "ResultReport",
+    input: object({ id: text("Report id"), outcome: { enum: ["dismissed", "removed"] } }, ["id", "outcome"]),
+    operator: true,
+    needs: "resolve_report",
+    run: async (context, input) => {
+      operator(context);
+      if (input.outcome !== "dismissed" && input.outcome !== "removed") throw new ApiError(400, "outcome is dismissed or removed.");
+      return found(await context.results.resolve(str(input, "id"), input.outcome), "Report");
+    },
+  },
   { name: "operator_list_grants", description: "Operator: grants and their funding.", method: "GET", path: "/operator/grants", output: ["Grant"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.budgets.listGrants() },
   {
     name: "operator_new_accounts",
@@ -1070,7 +1140,7 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "operator_create_grant", description: "Operator: create a grant with initial funding. Refused where the payment provider gives an instance one grant, as Clearinghouse Batteries does.", method: "POST", path: "/operator/grants", input: object({ label: text("Grant name"), amount_usd: { type: "number", exclusiveMinimum: 0 } }, ["label", "amount_usd"]), operator: true, needs: "manage_grants", run: async (context, input) => operator(context).provider.budgets.createGrant({ label: str(input, "label"), amount: { amount: Number(input.amount_usd).toFixed(2), currency: "USD" } }) },
-  { name: "operator_list_plans", description: "Operator: the provider's plans and allowances.", method: "GET", path: "/operator/plans", output: ["Plan"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.plans.listPlans() },
+  { name: "operator_list_plans", description: "Operator: the provider's plans and allowances.", method: "GET", path: "/operator/plans", plans: "refused", output: ["Plan"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.plans.listPlans() },
   { name: "operator_list_keys", description: "Operator: engine access keys.", method: "GET", path: "/operator/keys", input: object({}), operator: true, run: async (context) => (await operator(context).listAccessKeys()).data },
   { name: "operator_set_capability", description: "Operator: set a capability's markup, and whether it is offered. Owners only; a member switches one on or off with operator_set_capability_enabled.", method: "PATCH", path: "/operator/capabilities", input: object({ app: text("Capability name"), enabled: { type: "boolean" }, markup: { type: ["number", "null"] } }, ["app"]), operator: true, needs: "set_pricing", run: async (context, input) => (await operator(context).updateCapabilitySetting(str(input, "app"), { ...(typeof input.enabled === "boolean" ? { enabled: input.enabled } : {}), ...(input.markup === null || typeof input.markup === "number" ? { markup: input.markup } : {}) })).data },
   {
@@ -1357,6 +1427,8 @@ export const ATTENTION = {
   engineNotReady: "The engine isn't ready",
   jobsFailing: (failed: number) => `${plural(failed, "job", "jobs")} failed in the last hour`,
   jobsWaiting: (minutes: number) => `The oldest job has waited ${plural(minutes, "minute", "minutes")}`,
+  fundsLow: "Funds are running low",
+  fundsOut: "Funds have run out and jobs have stopped",
   reportsWaiting: (waiting: number) => (waiting === 1 ? "1 report is waiting" : `${waiting} reports are waiting`),
 } as const;
 
@@ -1367,11 +1439,10 @@ export const failedInLastHour = (jobs: EngineJob[], now: number): number => jobs
 export const FAILURES_WINDOW = JOBS_WINDOW;
 
 /** What the Status screen shows. What counts as wrong is decided here, so the web and phones agree. */
-async function status(client: OperatorClient, role: OperatorRole, moderation: Moderation, operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
-  const [health, overview, jobs] = await Promise.all([client.getEngineHealth(), client.getOverview(1), client.listJobs(JOBS_WINDOW)]);
+async function status(client: OperatorClient, role: OperatorRole, waiting: number, readFunds: Context["funds"], operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
+  const [health, overview, jobs, funds] = await Promise.all([client.getEngineHealth(), client.getOverview(1), client.listJobs(JOBS_WINDOW), readFunds()]);
   const service = health.data;
   const failedLastHour = failedInLastHour(jobs.data, now);
-  const waiting = (await moderation.reports()).filter((report) => report.state === "open").length;
   const syncedAgo = service.cost_sync_at ? now - Date.parse(service.cost_sync_at) : null;
   const attention: OperatorAttention[] = [];
   if (!service.ready) attention.push({ kind: "engine_not_ready", message: ATTENTION.engineNotReady, count: null, opens: "status" });
@@ -1385,6 +1456,8 @@ async function status(client: OperatorClient, role: OperatorRole, moderation: Mo
     const minutes = Math.floor(service.oldest_queued_s / 60);
     attention.push({ kind: "jobs_waiting", message: ATTENTION.jobsWaiting(minutes), count: minutes, opens: "jobs" });
   }
+  // Before anything is put in nothing has run out: adding the first funds is asked for on the web.
+  if (funds && funds.funded_usd > 0 && funds.state !== "active") attention.push({ kind: "funds_low", message: funds.state === "blocked" ? ATTENTION.fundsOut : ATTENTION.fundsLow, count: null, opens: "status" });
   if (waiting > 0) attention.push({ kind: "reports_waiting", message: ATTENTION.reportsWaiting(waiting), count: waiting, opens: "reports" });
   return {
     checked_at: new Date(now).toISOString(),

@@ -559,7 +559,7 @@ This repo at `85d99c2`. `packages/config/schema/instance.schema.json`, `presets/
 `auth/guard.ts`, `auth/sign-up.ts`, `public-api/auth.ts`, `public-api/instance.ts`; `apps/web/proxy.ts`;
 `apps/web/app/(app)/layout.tsx`, `app/sign-in/page.tsx`, `app/auth/callback/route.ts`;
 `packages/user-app/src/shell/`, `src/developers/`, `src/settings/`;
-`packages/operator-console/src/views/settings.tsx`; `packages/cli/bin/livepeer.mjs`;
+`packages/console/src/views/settings.tsx`; `packages/cli/bin/livepeer.mjs`;
 `apps/ios/Livepeer/App/InstanceStore.swift`, `apps/android/.../LivepeerApplication.kt`;
 `docs/api-keys.md`, `docs/operator-invitations.md`, `docs/agent-runbook.md`, and `docs/usage.md` on
 `docs/usage-plan`.

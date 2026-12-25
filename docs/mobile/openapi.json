@@ -149,7 +149,7 @@
     "/me": {
       "get": {
         "operationId": "get_me",
-        "summary": "The signed-in person: their name, email, credit balance and whether they run this instance.",
+        "summary": "The signed-in person: their name, email, balance and whether they run this instance.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -1273,7 +1273,7 @@
     "/generations/quote": {
       "get": {
         "operationId": "quote_generation",
-        "summary": "What one result of a generation would cost in credits, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
+        "summary": "What one result of a generation would cost, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
         "security": [],
         "parameters": [
           {
@@ -1348,7 +1348,7 @@
     "/generations": {
       "post": {
         "operationId": "create_generation",
-        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused with insufficient_credits when the balance doesn't cover it and too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2243,6 +2243,140 @@
         }
       }
     },
+    "/library/{id}/report": {
+      "post": {
+        "operationId": "report_result",
+        "summary": "Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Library item id: a finished generation's `media_id`"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "enum": [
+                      "sexual",
+                      "hateful",
+                      "violent",
+                      "impersonation",
+                      "spam",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Anything to add, in your own words"
+                  },
+                  "end_user": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "With an API key: your own id for whichever of your users reported it, so that two of them count as two reports. An id, not a name or an email: the people who run the instance see it"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/{id}": {
+      "get": {
+        "operationId": "get_result_report",
+        "summary": "Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Report id, from report_result"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/uploads": {
       "post": {
         "operationId": "request_upload",
@@ -2993,7 +3127,7 @@
                 "properties": {
                   "confirmBeforeSpending": {
                     "type": "boolean",
-                    "description": "Ask before spending credits in chat"
+                    "description": "Ask before spending in chat"
                   },
                   "enterSends": {
                     "type": "boolean",
@@ -3099,7 +3233,7 @@
     "/balance": {
       "get": {
         "operationId": "get_balance",
-        "summary": "The user's credit balance and budget.",
+        "summary": "The user's balance and budget: what they were given, what they have used and what is left.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -4176,6 +4310,7 @@
                         "engine_not_ready",
                         "jobs_failing",
                         "jobs_waiting",
+                        "funds_low",
                         "reports_waiting"
                       ]
                     },
@@ -4773,7 +4908,7 @@
           "spam",
           "other"
         ],
-        "description": "Why someone reported a character."
+        "description": "Why someone reported a character, or something they made."
       },
       "ChatAvailability": {
         "type": "object",
@@ -6258,6 +6393,10 @@
             ],
             "description": "Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version."
           },
+          "credits_per_usd": {
+            "type": "number",
+            "description": "How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version."
+          },
           "mobile": {
             "type": "object",
             "properties": {
@@ -7027,6 +7166,7 @@
           "engine_not_ready",
           "jobs_failing",
           "jobs_waiting",
+          "funds_low",
           "reports_waiting"
         ],
         "description": "Something an operator's phone can choose to be told about. The names are the ones Status uses."
@@ -7298,6 +7438,7 @@
               "costs_not_synced",
               "jobs_failing",
               "jobs_waiting",
+              "funds_low",
               "reports_waiting"
             ]
           },
@@ -7875,6 +8016,66 @@
         ],
         "additionalProperties": false,
         "description": "What one result of a draft would cost."
+      },
+      "ResultReport": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind",
+            "description": "What was made."
+          },
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What made it."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReportReason"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the person added in their own words."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "dismissed",
+              "removed"
+            ],
+            "description": "Open until the operator acts: dismissed leaves the result where it is; removed deletes it."
+          },
+          "end_user": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a report an app sent with an API key: that app's own id for whichever of its users reported it."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "app",
+          "reason",
+          "note",
+          "created_at",
+          "state",
+          "end_user"
+        ],
+        "additionalProperties": false,
+        "description": "A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown."
       },
       "ShowcaseItem": {
         "type": "object",

@@ -90,6 +90,7 @@ each calling one existing API client function unless marked **new**.
 | `create_character` | `POST /characters` | `createCharacter` | | 5 |
 | `update_character`, `delete_character` | `PATCH`, `DELETE /characters/{slug}` | `updateCharacter`, `deleteCharacter` | | 5 (`docs/characters.md`, slice 5) |
 | `report_character`, `block_character` | `POST /characters/{slug}/report`, `…/block` | **new** (section 12) | | 5 |
+| `report_result` | `POST /library/{id}/report` | **new**, December 2026. On the web and Android (section 23); the iOS screens are not built (#217) | | |
 | `get_account` | `GET /account` (answers with `PlanAndCredits`) | `getAccount` | | 6 |
 | `get_preferences`, `update_preferences` | `GET`, `PATCH /preferences` | `getPreferences`, `updatePreferences` | | 6 |
 | `delete_account` | `DELETE /me` | **new**, provider identity (section 12, question Q14) | | 6 |
@@ -424,7 +425,7 @@ choice is the default in the template.
 - **User-generated content.** Apple (guideline 1.2) and Google (the UGC policy) both require: terms the
   user accepts, a way to **report** content, a way to **block** an abusive user or their content, action
   on reports within a stated time, and published contact details. Google's policy on generated content
-  also requires in-app reporting of offensive generated results.
+  also requires in-app reporting of offensive generated results. *Built on Android* (section 23), not yet on iOS.
 - **Mature content.** Neither store accepts an app whose purpose is pornographic material. Apple allows
   incidental mature content in a user-generated-content app only if it is hidden by default and the user
   turns it on **on the website**, not in the app.
@@ -600,14 +601,16 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
   or marked ready, and when asked: add the `run-ios` or `run-android` label (remove and add it again for another
   run) or start Mobile iOS or Mobile Android by hand. Not on every push, since changes are built and tested on a
   simulator and an emulator locally first, and not after merging. Android takes 8 to 10 minutes and caches
-  Gradle and a booted emulator between runs. Mobile iOS also runs daily on main, to keep its prepared simulator.
+  Gradle and a booted emulator between runs. Both also run daily on main,
+  since a pull request can only reuse what a run on main has cached.
 - **How the iOS run is kept short, and likely to run at all.** GitHub is often short of Macs and cancels a job that gets
   none for 15 minutes, so the run asks for one, not the three it used to. The instance is a production build made on
   Linux. The Mac then builds the app, boots a simulator and tests, in that order: with anything else running beside
   the simulator, every step takes several times longer. The simulator starts from a cached copy with the services no
   test uses switched off, which is why the daily run on main matters. Without a copy, after the runner image changes, a
   pull request tests on the device as it comes until the next daily or manual run prepares one, which adds about five
-  minutes to that run. A job cancelled with no steps got no Mac: re-run it.
+  minutes to that run. A job that got no Mac is started again, up to four times, by
+  `.github/workflows/mobile-ios-retry.yml`. Any other failure is left for someone to read.
 
 ### Slice 6: Settings (20 November 2026)
 
@@ -630,6 +633,9 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
   `docs/screenshots/mobile/{ios,android}-settings{,-plan,-usage,-preferences,-devices,-privacy,-delete}-{dark,light}.jpg`.
 - **Found while running it.** On iOS the switches were white on white in the dark theme: they took the
   foreground colour as their tint. On Android the delete dialog closed when the activity was recreated.
+
+- **Later, where the instance's owner pays (24 December 2026).** Plan and credits is Budget, and every amount in the
+  apps is in dollars (`MoneyShown` in each app, from `payments_mode` and `credits_per_usd`). Decision 273.
 
 Not done in slice 6, and why:
 
@@ -1462,7 +1468,8 @@ Decided while building, where 18.9 left room:
 - **The test alert's limit is kept in memory**, so it is per server process, like the request limit.
 - **`operator_list_devices` answers with a new type, `OperatorPhone`.** The token answer's
   `OperatorDeviceSession` is unchanged, so the apps' enrolment models didn't move.
-- **A new report is recognised by counting** the open ones before and after, in `report_character`.
+- **A new report is recognised by counting** the open ones before and after, in `fileReport`. Phones are alerted to,
+  and count, only reports of characters, until their consoles can show a reported result (#217).
 
 Run for real, against a mock-only instance on this machine:
 
@@ -1837,7 +1844,7 @@ or can't reach Apple or Google, says nothing. An operator who needs to know the 
 needs a monitor outside it, and the Alerts page says so. It is not notifications for users ("Your video is
 ready", section 6), which wait on R2; they will share the sender and the credentials below, and nothing
 else. There are no actions on a notification, no badge on the app's icon, no quiet hours of our own (the
-phone's Focus and Do Not Disturb do that), and no email or webhook (decision 22 below).
+phone's Focus and Do Not Disturb do that), and no webhook (decision 22 below; the same alerts go by email since 25 December 2026, `docs/architecture.md`).
 
 **What triggers an alert.** Each kind uses the name and the sentence `operator_status` already gives it
 (`OperatorAttention.kind` and `message`), and an alert is sent when a kind *starts*, not for as long as it
@@ -1848,6 +1855,7 @@ lasts.
 | `engine_not_ready` | The engine answers not ready, or can't be reached, on two checks a minute apart | Not while it lasts | It answers ready on two checks | "The engine isn't ready". When it ends: "The engine is ready again" (decision 15 below) |
 | `jobs_failing` | Status's own rule holds: 5 or more jobs failed in the last hour (`FAILING_JOBS`) | Not while it lasts | Status hasn't listed it for 30 minutes | "14 jobs failed in the last hour" |
 | `jobs_waiting` (added 1 December 2026) | The oldest job in the engine's queue has waited ten minutes (`LONG_WAIT_S`) | Not while it lasts | None has waited that long for 30 minutes | "The oldest job has waited 12 minutes" |
+| `funds_low` (added 25 December 2026) | The console says funds are running low (`spendStanding`), read every five minutes with recent jobs | When they are gone, and when a top-up leaves them low | More money has been put in and there is enough; then those told hear so. If there is enough only because less is being spent, it ends quietly after 24 hours | "Funds are running low", "Funds have run out and jobs have stopped". When it ends: "Funds have been topped up" |
 | `reports_waiting` | A report is filed and the queue was empty | While the queue isn't empty: only when more have been filed, and at most once an hour | The queue is empty | "1 report is waiting", "4 reports are waiting" |
 | `phone_added` | A phone enrols for the console (decision 12 below) | Each time | — | "A phone was added to the console" |
 
@@ -2589,3 +2597,42 @@ phones, and all three were built on 4 December.
 ### 22.4 Still owed from section 20.3
 
 Nothing there changed.
+
+## 23. Reporting a result (25 December 2026)
+
+Issue #217. Google Play requires that an app which generates content lets a person report an offensive result
+without leaving the app. The web has had it since pull request 243; this is the same for the phones, Android first.
+
+### 23.1 What was built on Android
+
+- **A flag on a finished tile** in Create and in a chat, beside Save. It is there once the result is in the library
+  (`Generation.media_id`), for whoever is signed in, and goes while a video plays, as Save does.
+- **A flag in a library item's tray**, between Ask about it and Delete. The tray turns into the report. Something a
+  person added themselves has none: the instance refuses it too.
+- **One form** (`reporting/ReportForm.kt`) for a character and a result, with the web's reasons and words. For a
+  result it opens by saying that the people who run the instance will be able to open it, and read the words it was
+  made from, until they've decided.
+- `report_result` with `reason` and `note`. A phone never sends `end_user`, which is for apps with an API key, and
+  doesn't call `get_result_report`: a person isn't told of the decision, on the web either.
+- A tray that changes its title starts at its top, so the report is never opened halfway down.
+
+### 23.2 What was run, and what was not
+
+- **Run** on 25 December against a mock-only instance with the dev config, in an emulator without hardware
+  acceleration: Android 13, at 720 by 1560. In the app itself, by taps: a report from a chat with a note, and one from
+  the library sent with the connection cut (it says so and keeps the choice) and again once it was back. The tray kept
+  its choice through a change of theme. The report was read at twice the text size. By an instrumented walk, on
+  Android 11: reports from Create, the library and a character, and an upload, which has no flag. All of them were
+  in the console's Reports queue afterwards, with their notes.
+- **Tests.** 135 unit tests pass, five of them new (`ReportingTest.kt`). `MainFlowsTest` has a new flow that reports a
+  library item; it needs Android 17, so only the Mobile Android workflow runs it.
+- **Not seen.** The flag beside Save: a mock instance makes no files, so its tiles have no Save. The flag going while a
+  video plays. A real phone, TalkBack, and a live instance.
+- **Captures.** `docs/screenshots/mobile/android-{chat,studio}-report-flag-*`, `-library-item-*` and
+  `-result-report-*`.
+
+### 23.3 Still to do for #217
+
+- The same on iOS, from this spec.
+- The consoles on both phones show and count only reports of characters.
+- Text replies in a chat can't be reported anywhere yet.

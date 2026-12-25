@@ -111,7 +111,7 @@ Read on `main` at `9a691da`. Nothing was run against an engine or a PymtHouse ac
 
 ### 2.2 The console
 
-Fifteen pages in four groups (`packages/operator-console/src/shell/console-shell.tsx`), under a badge that
+Fifteen pages in four groups (`packages/console/src/shell/console-shell.tsx`), under a badge that
 reads "Operator":
 
 | Group | Pages |
@@ -195,7 +195,7 @@ code we could read.
 | H2 | Where is it chosen? | `./livepeer setup --mode owner` or `--mode merchant`. Run in a terminal without the flag, setup asks its one question (section 4). Run by a script, it takes the preset's answer and says so in a line: a new `headless` instance is `owner` and a new `full` one is `merchant`, which is what each preset's sign-up already implies. It can be changed later on the admin's Settings page, in a row above the surfaces. |
 | H3 | Which combinations are refused? | Two, and both are about sign-up. `owner` with sign-up `open`, because anyone who signed in would spend the owner's money; an `owner` instance is for the owner and people they invite. And the app off with sign-up `open`, in either mode, because with no app there is nothing for a stranger to sign in to: that is the retired portal (H25). `merchant` with the app off and sign-up closed or by invitation is use case 4 and is allowed (H22). Setup refuses both for a new instance and says why. For an instance already running, see H25. |
 | H4 | What does `owner` do to prices? | Jobs cost what the network charges. `pricing.markup` stays in the config and is not applied, so switching to `merchant` brings it back. |
-| H5 | Which pages are not served on an `owner` instance? | Pricing and plans, Payments and Finance (H7), and Workspaces. Reports is left as it is: it is about what people make, not about selling. |
+| H5 | Which pages are not served on an `owner` instance? | Pricing and plans, Payments and Finance (H7), and Workspaces. **Changed for Workspaces on 25 December 2026: an `owner` instance will have them, starting with one that everyone shares (`docs/workspaces.md`, section 10). Not built.** Reports is left as it is: it is about what people make, not about selling. |
 | H6 | Which figures go? | Revenue and margin on the Overview and Costs, a person's plan on today's Users page, and the retail price on Capabilities. The pages stay. |
 | H7 | What are the money pages called? | **Decided by the owner on 15 December 2026: as Shopify names them.** **Billing** is what you pay for the service, which here is the network: on every instance, in Settings. It takes over from Grants, which is the engine's word. **Payments** is how you accept your customers' money: the processor, tax and currency. It is in Settings, on a `merchant` instance only. Shopify's label for it is "Payment providers". **Finance** is what you earned and what you spent in one place: revenue against network cost, payments received, invoices, refunds and failed payments. It is in the sidebar, on a `merchant` instance only, and takes over from Costs and from the lists on today's Billing page. So today's Billing page is divided between Payments and Finance, and its name goes to the other side. Two earlier namings are set aside: "Billing" and "Customer billing", and "Funding" and "Billing". |
 | H8 | What does Billing show? | It is shaped on PymtHouse's owner wallet and spend state: what is left, adding more, a state of active, at risk or blocked with the reason and what to do next, and what each person, key or customer may spend. Bills and payments in are shown only where the provider gives them. On Clearinghouse Batteries that is the escrow balance and settlements, if the engine passes them on (Q47); until then the page says in one line where the money itself is paid in. No bill is invented. |
@@ -205,7 +205,7 @@ code we could read.
 | H12 | Keys, Jobs, Costs and the Overview each exist twice, once as a person's own and once as the admin's. | In the admin, one page for each on every instance, with a "Mine / Everyone" filter shown to those who run the instance, and Costs folded into Usage. Keys is a tab of the API view (H26) and carries its filter there. For a solo owner the two are the same list. This needs an operation for a person's own jobs (section 6). On a `merchant` instance revenue against cost is in Finance (H7), and Usage keeps to what was used. Where customers have the app, they see their own keys and usage there, from the same views with no filter. |
 | H13 | How many shells does an instance have, and how is the admin laid out? | **Decided by the owner on 15 December 2026: as in Shopify, the app is always kept apart from the admin, even on an instance with no customers.** The admin is the product and is the same on every instance, whether the app is on or off, with the pages for selling added on a `merchant` one. The app, when its channel is on, is a shell of its own with a link to the admin. So the app's switch decides the number of shells: one with it off, two with it on, in either mode. **On an `owner` instance** the app has Chat, Studio, Characters and Library, and the link stands where Developers is today; the API view (H26) is in the admin. **On a `merchant` instance** the app has the API view as a section too, because customers sign in to the app and never to the admin, and they have one account and one balance. **The admin's sidebar follows Shopify's**, with what is used daily in the list and what is set up once under Settings at its foot. On every instance: Home, API, Usage, Jobs and Customers, then Settings, which holds General, Team, Billing and System, with Compute inside System. A `merchant` instance adds Pricing and plans and Finance to the list and Payments under Settings, and Workspaces where the app is on. An earlier draft kept a different list for a `merchant` instance with the app, with Overview for Home and no API view, which would have sent staff into the customers' app to make a key or try a model. Customers and Settings are shown only to those with a role, and Reports is in the list where shared characters are on. A person's own profile and preferences stay in the account menu of whichever shell they are in. Earlier drafts had the admin's pages behind one entry called "Admin"; with the admin as the product, an entry of that name inside it says nothing. Set aside: one shell on an `owner` instance with the app on, which the owner chose for a time that day because nobody there is a customer. One rule for every instance, and a studio that is the same thing whoever it is for, were judged worth a second place to sign in to. Also set aside: a console that customers of a `merchant` instance without the app signed in to (H25). The app and the admin of an `owner` instance are built from one shell component today (`packages/user-app/src/shell`); that is an implementation detail and does not make them one place. |
 | H14 | Is "operator" the right word? | No. The console is "the admin" on every instance: the badge, the navigation's label, page copy, the CLI's output and the docs. Three reasons. An operator runs a service for someone else, and a developer with a key does not think of themselves as one. On this network an operator is whoever runs GPUs, and the Privacy page already has to tell the two apart. And "admin" reads correctly for one person, a team of five and a merchant with customers. |
-| H15 | Does the address change with the name? | Yes. `/operator` becomes `/admin`, and the old address is sent to the new one. The address bar is the one place an owner would still read the old word. The `operator` role, `packages/operator-console` and the `operator_*` operations keep their names: they are not shown to anyone, and renaming operations would break the phone apps. |
+| H15 | Does the address change with the name? | Yes. `/operator` becomes `/admin`, and the old address is sent to the new one. The address bar is the one place an owner would still read the old word. The `operator` role, `packages/console` and the `operator_*` operations keep their names: they are not shown to anyone, and renaming operations would break the phone apps. |
 | H16 | A backend's key is a person's and dies with the person. | Add a key that belongs to the instance, as PymtHouse gives a backend its own machine client. Made on the Keys page by those who run the instance, with limits of its own, set when it is made. Removing or suspending whoever made it changes nothing. Only an instance key may make and manage customers (H17). |
 | H17 | How does an owner whose product has its own sign-up see and manage its users? | As customers, in PymtHouse's shape, in either mode. The owner's backend makes a customer under its own id, with an optional email; runs jobs on its behalf or gives it a key; reads its usage; limits what it may spend; and sets it inactive. They are listed on the admin's Customers page (H11), with each customer's id, status, spend, limit and keys. A customer never signs in to the instance. The page appears once the instance has an instance key, so a team with no product never sees an empty list. On an `owner` instance the owner pays for a customer's usage. On a `merchant` instance without the app the customer does (H22), and until slice 13 is built the owner pays there too. |
 | H18 | Where do customers and their balances live? | **Decided by the owner on 14 December 2026: balances stay in the clearinghouse.** It already holds the ledger and already decides, for each payment, whether a budget can cover it, so a second set of balances here would have to be kept in step with it. A customer with a limit is therefore an allocation out of the instance's grant, which is what a signed-in person already gets, and its balance, top-ups and spend are that allocation's. A customer with no limit has no balance at all (H23). This app adds only what the clearinghouse lacks: the record that says whose customer it is, under the owner's id, with its optional email and status. That record is reached through the provider interface, which gains a customers area beside identity, budgets, plans and usage, mocked in PymtHouse's documented shape first. Whether the engine lets the instance make an allocation with no person behind it is Q48. |
@@ -263,7 +263,7 @@ Choose 1 or 2:
 | Sign-up | Closed or by invitation | Any with the app; closed or by invitation without it |
 | The people pages | Team, and Customers once there is an instance key | Team and Customers |
 | Keys, Jobs, Usage | One page each in the admin, with a filter | The same; a customer's own are in the app |
-| Workspaces | Not served | Served with the app on |
+| Workspaces | Not served today. Planned: one shared workspace to start with (`docs/workspaces.md`, section 10) | Served with the app on |
 | The app | Optional, for the team's own use | Optional: on for customers who sign in, off for an owner with their own app |
 | Who signs in | The owner and people they invite | With the app, customers to the app and those who run it to the admin; without it, only those who run it |
 | Shells | The admin, and the app if its channel is on | The admin, and the app if its channel is on |
@@ -274,7 +274,7 @@ Choose 1 or 2:
 
 The admin's sidebar is Home, API, Usage, Jobs and Customers, with Settings at its foot, on every instance
 and whether the app is on or off. A `merchant` instance adds Pricing and plans, Finance and, with the app
-on, Workspaces. Reports is in the list where shared characters are on. API opens Overview, Keys, Models and
+on, Workspaces. Reports is in the list wherever something can be made: in Studio, over the API or by an agent. API opens Overview, Keys, Models and
 services, Playground and Examples as tabs. Someone with no role sees neither Customers nor Settings. The
 app's sidebar is Chat, Studio, Characters and Library, and then a link to the admin on an `owner` instance
 or API on a `merchant` one.
@@ -312,7 +312,7 @@ app. In the admin the view is told whether the person may change what is on and 
 those controls call the admin's existing functions for capabilities, which still check the role. In the
 app it is never told so.
 
-**Home.** The admin's `OverviewView` (`packages/operator-console/src/views/overview.tsx`), told which
+**Home.** The admin's `OverviewView` (`packages/console/src/views/overview.tsx`), told which
 figures to show and whose. Its chart takes one series, spend, where revenue is not shown. The
 getting-started list is worked out on each load from what the instance already knows, the engine's
 readiness, the grant's balance, whether any API key exists and whether any job has run, so nothing is
@@ -331,11 +331,11 @@ builder key, the function is mocked in the engine's shape and the gap written up
 **The shells.** There is one admin shell for every instance. It starts from the shell an instance without
 the app already has (`docs/developer-only-instance.md`, slice 3), and its navigation is built from what the
 mode serves and the person's role, as H13 lists it. Settings shows its pages as tabs. It takes the place of
-`packages/operator-console/src/shell/console-shell.tsx`, and keeps everything that does: the role check, the
+`packages/console/src/shell/console-shell.tsx`, and keeps everything that does: the role check, the
 new-phone notice and a change waiting on a fresh sign-in. The operator console's views are mounted in it
 unchanged but for where they sit. With the app on, the app's navigation
 (`packages/user-app/src/shell/nav.ts`) ends with a link to the admin on an `owner` instance and with API on
-a `merchant` one, in place of Developers. `packages/user-app` does not import `packages/operator-console`;
+a `merchant` one, in place of Developers. `packages/user-app` does not import `packages/console`;
 the host puts the two together.
 
 **Who may open the admin.** Today everything under `/operator` needs a role. On an `owner` instance
@@ -364,8 +364,10 @@ none. The same operations take an optional `label` (H24). A customer's id and a 
 and the docs say to send nothing personal in either.
 
 **The public API.** `get_instance` gains the mode. The operations for plans, credit packs and buying
-credits refuse on an `owner` instance with a sentence that says why. Every change to an operation means
-`corepack pnpm mobile:generate`; the phone apps ignore the new fields for now.
+credits refuse on an `owner` instance with a sentence that says why. `get_account` is the exception over REST:
+it answers with no plan, plans or packs, so an installed phone app shows no error. Every change to an operation means
+`corepack pnpm mobile:generate`. The phone apps show dollars and a budget from the mode and
+`credits_per_usd`.
 
 `docs/ui-actions.md`, `docs/data-sources.md`, `docs/route-map.md` and `docs/architecture.md` are brought up
 to date in the slice that changes what they describe.
@@ -444,7 +446,8 @@ Everything runs against mocks. Nothing here needs a paid job.
 13. A `merchant` instance without the app (H22): the admin's layout for it, a customer's jobs at the markup
     from their own allocation, and the checkout link, payments and invoices for a customer, in the provider
     interface and as operations, simulated.
-14. Dollars on an `owner` instance (H9).
+14. Dollars on an `owner` instance (H9). Built on the web, then in the API, for agents and on phones
+    (decisions 224 and 273).
 15. README: the presets table becomes the two modes and their cases from section 1. Screenshots in dark
     and light and at phone width, and the design decisions log.
 
@@ -476,7 +479,8 @@ built against the mock and do not wait for it. Real money for slice 13 arrives w
   origins.
 - It does not change the native apps, beyond the fields they can read.
 - It keeps nothing like Workspaces on an `owner` instance. A team that wants production and staging apart
-  uses separate keys. If that proves too little, it is a later piece of work.
+  uses separate keys. If that proves too little, it is a later piece of work. (Planned since 25 December 2026, in
+  `docs/workspaces.md`, section 10.)
 
 ## 10. What was built, and where it differs
 
@@ -506,7 +510,7 @@ pages in H7, and the parts of H12, H26 and H27 that put Keys and Models and serv
 
 | Group | Every instance | Added on a `merchant` one |
 | --- | --- | --- |
-| Operate | Home, Jobs, Reports with the app on | Customers, and Workspaces with the app on |
+| Operate | Home, Jobs, Reports | Customers, and Workspaces with the app on |
 | Build | API: keys, and how to use one. Playground | |
 | Money | Costs, Funding | Pricing and plans, Billing |
 | Network | Models, Compute | |

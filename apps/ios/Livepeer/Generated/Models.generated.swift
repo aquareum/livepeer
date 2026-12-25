@@ -284,7 +284,7 @@ struct CharacterReport: Codable, Sendable, Hashable {
     }
 }
 
-/// Why someone reported a character.
+/// Why someone reported a character, or something they made.
 enum ReportReason: String, Codable, Sendable, Hashable, CaseIterable {
     case sexual = "sexual"
     case hateful = "hateful"
@@ -1238,6 +1238,8 @@ struct InstanceDescription: Codable, Sendable, Hashable {
     var surfaces: InstanceDescriptionSurfaces
     /// Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version.
     var paymentsMode: InstanceDescriptionPaymentsMode?
+    /// How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version.
+    var creditsPerUsd: Double?
     /// The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in.
     var mobile: InstanceDescriptionMobile
     var signIn: InstanceDescriptionSignIn
@@ -1251,6 +1253,7 @@ struct InstanceDescription: Codable, Sendable, Hashable {
         case theme
         case surfaces
         case paymentsMode = "payments_mode"
+        case creditsPerUsd = "credits_per_usd"
         case mobile
         case signIn = "sign_in"
         case content
@@ -1622,6 +1625,7 @@ enum OperatorAlertKind: String, Codable, Sendable, Hashable, CaseIterable {
     case engineNotReady = "engine_not_ready"
     case jobsFailing = "jobs_failing"
     case jobsWaiting = "jobs_waiting"
+    case fundsLow = "funds_low"
     case reportsWaiting = "reports_waiting"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
@@ -1788,6 +1792,7 @@ enum OperatorAttentionKind: String, Codable, Sendable, Hashable, CaseIterable {
     case costsNotSynced = "costs_not_synced"
     case jobsFailing = "jobs_failing"
     case jobsWaiting = "jobs_waiting"
+    case fundsLow = "funds_low"
     case reportsWaiting = "reports_waiting"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
@@ -2109,6 +2114,47 @@ struct Quote: Codable, Sendable, Hashable {
     var approximate: Bool
     /// Whether the account's balance covers it now.
     var affordable: Bool
+}
+
+/// Open until the operator acts: dismissed leaves the result where it is; removed deletes it.
+enum ResultReportState: String, Codable, Sendable, Hashable, CaseIterable {
+    case open = "open"
+    case dismissed = "dismissed"
+    case removed = "removed"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown.
+struct ResultReport: Codable, Sendable, Hashable {
+    var id: String
+    /// What was made.
+    var kind: MediaKind
+    /// What made it.
+    var app: String?
+    var reason: ReportReason
+    /// What the person added in their own words.
+    var note: String?
+    var createdAt: String
+    /// Open until the operator acts: dismissed leaves the result where it is; removed deletes it.
+    var state: ResultReportState
+    /// For a report an app sent with an API key: that app's own id for whichever of its users reported it.
+    var endUser: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case kind
+        case app
+        case reason
+        case note
+        case createdAt = "created_at"
+        case state
+        case endUser = "end_user"
+    }
 }
 
 enum ShowcaseItemAspect: String, Codable, Sendable, Hashable, CaseIterable {

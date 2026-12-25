@@ -1,4 +1,4 @@
-import { ComputeView } from "@livepeer/operator-console";
+import { ComputeView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { setOperatorBlockedAction } from "@/lib/operator/actions";

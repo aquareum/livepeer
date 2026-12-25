@@ -36,7 +36,7 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/studio/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
 | `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent sends the browser. Signs the person in first. | built |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
-| `/developers/models/[...app]` | Opens the playground on that model | — (ours) | Kept for links to a model. | d |
+| `/developers/models/[...app]` | One model: what it does, its price, how many runners are ready, and a call to copy | — (ours) | A model that only opens a live session says so in place of a call. One that isn't offered here is not found. | d |
 | `/developers` | API: your keys, and how to use one in cURL, TypeScript or Python | `/settings/api` | A key that was just made is shown inside a call that is ready to run. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off (`lib/developers.ts`). A guest sees how to use a key, and signs in to make one. It is the front door of an instance with no app. `/developers/keys` and `/developers/examples` are sent here. | d |
 | `/developers/playground`, `?model=` | Playground: run any model that answers a single request, then copy the code that does the same | ▸ Playground | The request is JSON, since the network doesn't say what each model takes (engine request R1). The price is shown before a run, and the time and cost after it. | d |
 | `/studio/settings/*` | Profile, General, Privacy, Plan and credits, Usage, Chat, Image, Video, Storage | Settings modal | Routes rather than a modal, so they are linkable; same groups. The same pages are in the console's shell at `/console/account/*`, as "Your account", for whoever can open the console. `/settings/*`, where they were, is sent to Studio's, or to the console's with no Studio. Only a developer portal from before there were modes still has them there. **Privacy** adds the "who can see what" table. Plan and balance come from the provider. Adult content is behind an age confirmation and off by default. | d |
@@ -82,7 +82,8 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Operate | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
 | Operate | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
 | Operate | `/console/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
-| Operate | `/console/reports` | Reports of characters | a role, app and characters on | instance |
+| Operate | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |
+| Operate | `/console/reports/results/{id}/file` | A reported picture, video or audio clip, sent on to storage | a role that decides reports, and only while the report is open; otherwise 404 | instance |
 | Build | `/console/connect` | Connect: the same page as the app's | MCP on | instance |
 | Build | `/console/api` | API: keys (the team's with a role, else the person's own), and how to use one | API or MCP on | live + instance |
 | Build | `/console/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
@@ -91,9 +92,11 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Money | `/console/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
 | Money | `/console/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
 | Network | `/console/models` | Models: what is offered and at what markup, grouped by type. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
+| Network | `/console/models/[...app]` | One model: as in the app, and for a role what the network asks, how often it worked, how long it took and who ran it. A role also sees one that isn't offered | as Models | live (discovery, jobs) |
 | Network | `/console/compute` | Compute | a role | live (runners) + mock |
 | Instance | `/console/settings` | Settings, including whether the instance sells | a role | config |
 | Instance | `/console/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
+| Instance | `/console/alerts` | Alerts: what the person signed in is emailed, what the instance's webhook is told of, a test of each, and how to connect them | a role | instance (Postgres) |
 | Instance | `/console/system` | System | a role | live |
 
 **Where we differ from builder-core-console, flagged:**

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { mockSharedKeys } from "./mock/shared-keys";
 import { forgetStoredGenerations } from "./mock/store";
-import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT, createApiClient, createMockProvider, type GenerationRequest } from "./index";
+import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT, createApiClient, createMockProvider, createOperatorClient, mockProvider, type GenerationRequest } from "./index";
 
 const adam = { id: "usr_demo_adam", name: "Adam Soffer" };
 const picture = (prompt = "A lighthouse at dusk"): GenerationRequest => ({ kind: "image", app: "text-to-image", prompt, aspect: "1:1", duration_seconds: null, resolution: null });
@@ -22,7 +23,7 @@ describe("a generation, start to finish", () => {
   it("waits, is made, and becomes a library item, with no percentage made up along the way", async () => {
     const api = mockOnly();
     const made = (await api.createGeneration(picture())).data;
-    expect(made).toMatchObject({ state: "queued", progress: null, typical_seconds: 3, credits_charged: 4, credits_final: false, failure: null, media_id: null });
+    expect(made).toMatchObject({ state: "queued", progress: null, typical_seconds: 3, credits_charged: 2, credits_final: false, failure: null, media_id: null });
 
     vi.advanceTimersByTime(2000);
     expect((await api.getGeneration(made.id)).data).toMatchObject({ state: "running", progress: null });
@@ -132,16 +133,68 @@ describe("what is in flight", () => {
 
 describe("the price, before anything starts", () => {
   it("quotes a draft and says the balance covers it", async () => {
-    expect((await mockOnly().quoteGeneration(picture())).data).toEqual({ credits: 4, approximate: false, affordable: true });
+    expect((await mockOnly().quoteGeneration(picture())).data).toEqual({ credits: 2, approximate: false, affordable: true });
   });
 
   it("says when the balance doesn't cover it, and starts nothing", async () => {
-    // Adam has $24.80 left of his allowance, which at ten credits a dollar is 248. Thirty seconds at 1080p is 528.
-    const api = mockOnly({ pricing: { creditsPerUsd: 10, default: 1.3 } });
+    // Adam has $24.80 left of his allowance, which at ten credits a dollar is 248. Thirty seconds at 1080p, at ten times what the network charges, is 384.
+    const api = mockOnly({ pricing: { creditsPerUsd: 10, default: 10 } });
     const long = { ...video(30), resolution: "1080p" as const };
-    expect((await api.quoteGeneration(long)).data).toMatchObject({ credits: 528, affordable: false });
+    expect((await api.quoteGeneration(long)).data).toMatchObject({ credits: 384, affordable: false });
     await expect(api.createGeneration(long)).rejects.toEqual(refused("insufficient_credits"));
     expect((await api.listGenerations()).data).toEqual([]);
+  });
+});
+
+describe("a job on sample data, to the people who run the instance", () => {
+  const cost = { creditsPerUsd: 100, default: 1, inDollars: true };
+
+  it("is priced at what the network charges where nothing is sold, and at the markup where it is", async () => {
+    expect((await mockOnly({ pricing: cost }).quoteGeneration(video())).data.credits).toBe(40);
+    expect((await mockOnly().quoteGeneration(video())).data.credits).toBe(52);
+    const { summary } = (await mockOnly({ pricing: cost }).getUsage()).data;
+    expect(summary.credits).toBe(Math.round(Number(summary.wholesale.amount) * 100));
+  });
+
+  it("is among the jobs and costs, and comes out of the budget of whoever ran it", async () => {
+    const provider = createMockProvider();
+    const operator = createOperatorClient({ provider, env: { MOCK_ONLY: "1" }, pricing: cost });
+    const grant = (await provider.budgets.listGrants())[0]!;
+    await provider.budgets.provisionAllocation({ userId: "shared-key-mine", grantId: grant.id, amount: { amount: "5.00", currency: "USD" } });
+    const api = mockOnly({ provider, pricing: cost, user: { id: "shared-key-mine", name: "Mine" } });
+    const made = (await api.createGeneration(video())).data;
+    expect((await operator.listJobs(5)).data[0]).toMatchObject({ id: made.id, actor_id: "shared-key-mine", app: "text-to-video", state: "queued", attempts: [] });
+    expect((await provider.budgets.getAllocation("shared-key-mine"))!.spent.amount).toBe("0.00");
+
+    vi.advanceTimersByTime(12_000);
+    expect((await operator.listJobs(5)).data[0]).toMatchObject({ id: made.id, state: "succeeded" });
+    expect((await provider.budgets.getAllocation("shared-key-mine"))).toMatchObject({ spent: { amount: "0.40" }, available: { amount: "4.60" } });
+    expect(Number((await provider.budgets.listGrants())[0]!.spent.amount)).toBeCloseTo(Number(grant.spent.amount) + 0.4);
+    expect((await api.listJobs()).data).toMatchObject([{ id: made.id, cost_usd: "0.400000" }]);
+  });
+
+  it("is a shared key's own when a shared key ran it, not anybody's", async () => {
+    const { id, secret } = await mockSharedKeys().createShared({ label: "Website", madeBy: adam.id, accountId: "shared-key-website" });
+    expect((await mockOnly().verifyApiKey(secret)).data).toMatchObject({ id, user_id: "shared-key-website", workspace_id: null });
+  });
+
+  it("is held to a budget set by another copy of this package, as a server framework loads one for pages and one for its API", async () => {
+    vi.resetModules();
+    const pages = await import("./index");
+    expect(pages.mockProvider).not.toBe(mockProvider);
+    expect(pages.mockProvider()).toBe(mockProvider());
+  });
+
+  it("costs nothing when it failed or was cancelled", async () => {
+    const provider = createMockProvider();
+    const api = mockOnly({ provider });
+    await api.createGeneration(picture("A lighthouse #fail"));
+    const waiting = (await api.createGeneration(picture("A lighthouse #wait"))).data;
+    await api.cancelGeneration(waiting.id);
+    vi.advanceTimersByTime(6000);
+    expect((await provider.budgets.getAllocation(adam.id))!.spent.amount).toBe("25.20");
+    const jobs = (await createOperatorClient({ provider, env: { MOCK_ONLY: "1" }, pricing: cost }).listJobs(5)).data.filter((job) => job.id.startsWith("gen_"));
+    expect(jobs.map((job) => [job.state, job.attempts.length, job.failure?.reason ?? null])).toEqual(expect.arrayContaining([["failed", 0, "cancelled"], ["failed", 0, null]]));
   });
 });
 

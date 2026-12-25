@@ -157,10 +157,62 @@ A fresh install needs nothing.
 **Status:** the `app` service is tested end to end in both presets. The `network` profile is modelled on
 builder-core-console's stack and has not been run here, because it needs a funded key.
 
+## Alerts by email (optional)
+
+With a mail server connected, every owner is emailed when funds run low, run out or are topped up, when the
+engine stops being ready, and when jobs are failing. Everyone on the team chooses their own on the console's
+Alerts page, which also sends a test and says whether the last one went.
+
+- Any mail service with SMTP works: Resend, Postmark, Amazon SES, or your company's own. Put what it gives you in
+  `.env` as `SMTP_HOST`, `SMTP_USERNAME` and `SMTP_PASSWORD`, with `EMAIL_FROM` as the address alerts come from,
+  and restart. `SMTP_PORT` is 587 unless you set it. The service has to allow `EMAIL_FROM`, which usually means
+  adding your domain there first.
+- A password is only sent over an encrypted connection, and the server's certificate has to be a trusted one.
+- Set `domain` in the config, or the emails can't link to the console.
+- The same round of checks runs these and the phones' alerts (below), so on Vercel they need `CRON_SECRET` too.
+- `./livepeer doctor` says what is missing. The System page also asks the mail server whether it accepts the
+  sign-in.
+
+## Alerts to a webhook (optional)
+
+The same alerts can call one address, for Slack, a pager or a script. Owners choose which on the Alerts page,
+and send a test there.
+
+- **Slack.** Make an incoming webhook in Slack, put its address in `.env` as `ALERT_WEBHOOK_URL`, and restart.
+- **Anything else.** Set `ALERT_WEBHOOK_URL`, and `ALERT_WEBHOOK_SECRET` to what
+  `echo "whsec_$(openssl rand -base64 32)"` prints. Give the receiver the same secret.
+- The address has to be `https`, unless it is on this server or its own network, such as `http://n8n:5678/alerts`.
+
+Each call is a `POST` of JSON:
+
+```json
+{
+  "type": "alert",
+  "timestamp": "2026-12-25T09:30:00.000Z",
+  "data": {
+    "instance": "Acme Video",
+    "kind": "funds_low",
+    "over": false,
+    "title": "Funds are running low",
+    "about": "Jobs stop when the money runs out. Funding shows what is left and how to add more.",
+    "url": "https://video.acme.com/console/funding"
+  }
+}
+```
+
+`type` is `test` for a test, with `kind` null. `kind` is `engine_not_ready`, `jobs_failing`, `jobs_waiting`,
+`funds_low` or `reports_waiting`. `over` is true when what an earlier call told of has ended.
+`url` is null until `domain` is set in the config. As with email, on Vercel these need `CRON_SECRET`.
+
+Calls are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, in the `webhook-id`,
+`webhook-timestamp` and `webhook-signature` headers, and its libraries check them. Answer with any 2xx status
+within 10 seconds. A call that fails is tried again after 1, 5 and 30 minutes, then 2 and 6 hours, with the same
+`webhook-id`, so a receiver can ignore one it already has.
+
 ## Alerts to operators' phones (optional)
 
-With `surfaces.mobileConsole` on, an operator's phone can be told when the engine isn't ready, jobs are failing
-or a report is waiting (`docs/mobile/plan.md` §18.9). The instance sends these itself, straight to Apple and
+With `surfaces.mobileConsole` on, an operator's phone can be told when the engine isn't ready, jobs are failing,
+funds are running low or a report is waiting (`docs/mobile/plan.md` §18.9). The instance sends these itself, straight to Apple and
 Google, with credentials from the developer accounts that publish your app. There is no relay, and without
 credentials the console on phones works as before and says alerts aren't set up.
 
@@ -260,11 +312,11 @@ admin can read people's names and emails from it.
 
 ### Names and emails in the console
 
-The console's Users page shows who people are by asking Keycloak when the page is opened. The instance keeps no
+The console's Team and Customers pages show who people are by asking Keycloak when the page is opened. The instance keeps no
 copy. The sign-in client reads them with a service account that may view users and nothing else. A realm made by
 this release is set up for it. `./livepeer setup` and `./livepeer upgrade` give an older one what it lacks, and
 `./livepeer grant-names` does that on its own. If you replaced Keycloak's first admin with your own, those can't
-sign in to it: the Users page then lists ids, with How to fix for an owner, three changes in Keycloak's console.
+sign in to it: those pages then list ids, with How to fix for an owner, three changes in Keycloak's console.
 
 ### Optional: a named admin for Keycloak
 
@@ -304,9 +356,9 @@ keeps roles somewhere else, name the place:
 }
 ```
 
-With a Keycloak of your own, the console's Users page lists people by id until the client may read them. Put an
+With a Keycloak of your own, the console lists people by id until the client may read them. Put an
 admin's password in `IDENTITY_ADMIN_PASSWORD` and run `./livepeer grant-names --admin-user <name>`, or follow How
-to fix on that page. With another provider it lists ids.
+to fix on the Team page (Customers, where you charge people). With another provider it lists ids.
 
 `realm_access.roles` is where Keycloak puts realm roles unless a mapper says otherwise. They are in the
 access token by default, so add them to the ID token or userinfo (the `roles` client scope's "realm roles"
@@ -318,7 +370,7 @@ An instance starts with nobody running it. How its first owner gets in depends o
 
 - **This bundle.** `./livepeer setup` prints a link. Open it, sign in, and the console is yours. It works
   once, for 72 hours; `./livepeer invite-operator` prints another.
-- **Any other host, before the engine's admin token is set.** Sign in and open `/operator`. The instance
+- **Any other host, before the engine's admin token is set.** Sign in and open `/console`. The instance
   says nobody runs it yet and offers to make you its owner. It offers this once, and only while
   `ENGINE_ADMIN_TOKEN` is empty and sign-in is a real identity provider, so being first gains a stranger
   nothing they could spend. Set the instance up, then add the engine's tokens.
@@ -345,5 +397,5 @@ A serverless host (Vercel) keeps no server between requests and no disk, and tha
 | The instance's own state (sessions, team, reports, settings, alerts state) | In Postgres | In Postgres, the same |
 | Features still on mock data (generations, library, conversations, characters, API keys, plans, credit, workspaces: `docs/data-sources.md`) | Work, and are lost on restart | Unreliable: the data is in one process's memory and requests land on several. Not fixed until each goes live |
 | Uploaded files | The bundle's own storage, a service of yours (`S3_*`), or the disk | A storage service of yours (`S3_*`): there is no disk. Without it, uploads are refused and say why |
-| Alerts to operators' phones | The server's own timer | A scheduler calling `/api/cron/alerts` each minute: Vercel Cron on the Pro plan, or one of your own on Hobby |
+| Alerts, by email and to operators' phones | The server's own timer | A scheduler calling `/api/cron/alerts` each minute: Vercel Cron on the Pro plan, or one of your own on Hobby |
 | Engine, payment provider, signer | The `network` profile | Elsewhere, always |

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./mode": "./src/mode.ts",
     "./surfaces": "./src/surfaces.ts",
     "./session-apps": "./src/session-apps.ts",
     "./schema.json": "./schema/instance.schema.json"

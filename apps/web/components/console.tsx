@@ -1,6 +1,6 @@
 "use client";
 
-import { ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/operator-console";
+import { ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";

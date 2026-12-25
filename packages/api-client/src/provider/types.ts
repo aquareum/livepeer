@@ -271,12 +271,13 @@ export interface PaymentProvider {
     updateTopUpRange(patch: Partial<TopUpRange>): Promise<TopUpRange>;
   };
 
+  /** `pricing` is what a job is charged at, for a provider that keeps only what the network was paid. */
   usage: {
     /** `userId` is the account charged; `memberId` narrows a workspace's usage to one person's. */
-    listUsage(filter: { userId?: string; memberId?: string; limit?: number }): Promise<UsageEntry[]>;
-    getUsageSummary(filter: { userId?: string; memberId?: string }): Promise<UsageSummary>;
+    listUsage(filter: { userId?: string; memberId?: string; limit?: number; pricing?: MarkupRule }): Promise<UsageEntry[]>;
+    getUsageSummary(filter: { userId?: string; memberId?: string; pricing?: MarkupRule }): Promise<UsageSummary>;
     /** A workspace's usage by who caused it: one row per member and per API key, most used first. */
-    getUsageByMember(accountId: string): Promise<MemberUsage[]>;
+    getUsageByMember(accountId: string, pricing?: MarkupRule): Promise<MemberUsage[]>;
   };
 
   /** An owner's customers. `id` is the provider's, and `external_id` the owner's. Only their record is kept apart from budgets. */
@@ -333,6 +334,17 @@ export interface MarkupRule {
   creditsPerUsd: number;
   default: number;
   perApp?: Record<string, number>;
+  /** Say amounts in dollars, not credits: the instance's owner pays, and nobody buys credits there. */
+  inDollars?: boolean;
+}
+
+/** The rule an instance starts with, for whoever isn't told another. */
+export const USUAL_PRICING: MarkupRule = { creditsPerUsd: 100, default: 1.3 };
+
+/** An amount held in credits, as a sentence says it: "42 credits", or "$0.42" where the owner pays. */
+export function amountWords(credits: number, rule: Pick<MarkupRule, "creditsPerUsd" | "inDollars">): string {
+  if (rule.inDollars) return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(credits / rule.creditsPerUsd);
+  return credits === 1 ? "1 credit" : `${credits} credits`;
 }
 
 /** A retail price: wholesale cost in USD, marked up, converted to credits and rounded up. */

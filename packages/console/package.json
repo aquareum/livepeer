@@ -1,0 +1,16 @@
+{
+  "name": "@livepeer/console",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@livepeer/api-client": "workspace:*",
+    "@livepeer/ui": "workspace:*",
+    "lucide-react": "catalog:",
+    "motion": "catalog:"
+  },
+  "peerDependencies": { "react": "^19.2.1", "react-dom": "^19.2.1" },
+  "devDependencies": { "@types/node": "catalog:", "@types/react": "catalog:", "@types/react-dom": "catalog:", "typescript": "catalog:" }
+}

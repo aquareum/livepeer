@@ -7,6 +7,14 @@ import { ABSOLUTE_DAYS, ALERTS_WARNING_DAYS, operatorDeviceSessions } from "../o
 import { emptyDatabase, everythingKept, testDatabase, useTestDatabase } from "../data/testing";
 import { TEST_CHALLENGE, TEST_SECRET, TEST_VERIFIER, testAudit, testOperatorDevices, testPhone } from "../operator-devices/testing";
 import type { PushNotification, PushResult, PushSender, PushTarget } from "../push/types";
+import type { EmailMessage, EmailSender } from "../email/types";
+import { operatorTeam } from "../operators/team";
+import { postgresOperatorTeamStore } from "../operators/postgres";
+import { emailAlerts, TEST_EVERY_MS } from "./email";
+import { postgresEmailChoiceStore } from "./email-postgres";
+import { RETRY_AFTER_MS, webhookAlerts } from "./webhook";
+import { postgresWebhookStore } from "./webhook-postgres";
+import type { WebhookMessage } from "../webhook/send";
 import { postgresAlertsStore } from "./postgres";
 import { ROUND_EVERY_MS, TESTS_PER_HOUR, alertsService } from "./service";
 
@@ -16,7 +24,7 @@ beforeEach(emptyDatabase);
 const DAY = 86_400_000;
 const sam = { userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator" as const };
 const rae = { userId: "usr_demo_rae", name: "Rae Lindqvist", email: "rae@example.test", role: "operator" as const };
-const ALL = ["engine_not_ready", "jobs_failing", "jobs_waiting", "reports_waiting"] as const;
+const ALL = ["engine_not_ready", "jobs_failing", "jobs_waiting", "funds_low", "reports_waiting"] as const;
 
 /** An instance with a sender that hands over what it is given, or answers as it is told to for a push token. */
 function setup() {
@@ -37,7 +45,30 @@ function setup() {
     },
   };
   const flags = { enabled: true };
-  const alerts = alertsService({ store, sessions: () => sessions, audit: () => audit, sender: async () => sender, enabled: async () => flags.enabled, name: async () => "Livepeer", now });
+  // Who runs the instance, as the team list has them: their rows are where their choices are kept.
+  const team = operatorTeam(postgresOperatorTeamStore(testDatabase(), TEST_SECRET), TEST_SECRET, now);
+  const emailed: Array<{ to: string; message: EmailMessage }> = [];
+  const mail = { connected: false, problem: null as string | null };
+  const mailer: EmailSender = {
+    async send(to, message) {
+      emailed.push({ to, message });
+      return mail.problem ? { sent: false, problem: mail.problem } : { sent: true };
+    },
+  };
+  const emails = emailAlerts({ store: postgresEmailChoiceStore(testDatabase()), team: () => team.operators(), sender: () => (mail.connected ? mailer : null), name: async () => "Livepeer", base: async () => "https://video.example.test", now });
+  const subjects = (to: string) => emailed.filter((entry) => entry.to === to).map((entry) => entry.message.subject.replace("Livepeer: ", ""));
+  // The instance's webhook: what it was called with, and whether it answers.
+  const calls: Array<{ id: string; message: WebhookMessage }> = [];
+  const receiver = { connected: false, problem: null as string | null };
+  const webhook = webhookAlerts({
+    store: postgresWebhookStore(testDatabase()),
+    sender: () => (receiver.connected ? { send: async (id, message) => (calls.push({ id, message }), receiver.problem ? { sent: false, problem: receiver.problem } : { sent: true }) } : null),
+    name: async () => "Livepeer",
+    base: async () => "https://video.example.test",
+    now,
+  });
+  const called = () => calls.map((call) => call.message.data.title);
+  const alerts = alertsService({ store, sessions: () => sessions, audit: () => audit, sender: async () => sender, emails: () => emails, webhook: () => webhook, enabled: async () => flags.enabled, name: async () => "Livepeer", now });
 
   let phones = 0;
   const enrol = async (identity: typeof sam, deviceName: string, kinds: readonly (typeof ALL)[number][] | null = ALL, platform: "ios" | "android" = "ios") => {
@@ -52,7 +83,7 @@ function setup() {
   const bodies = () => sent.map((entry) => entry.notification.body);
   const to = (pushToken: string) => sent.filter((entry) => entry.target.token === pushToken).map((entry) => entry.notification.body);
   const events = async () => (await audit.list(200)).filter((entry) => entry.event === "alert");
-  return { clock, sessions, store, alerts, sent, answers, offers, flags, enrol, bodies, to, events };
+  return { webhook, calls, called, receiver, team, emails, emailed, mail, subjects, clock, sessions, store, alerts, sent, answers, offers, flags, enrol, bodies, to, events };
 }
 
 const engineDown = async (alerts: ReturnType<typeof setup>["alerts"]) => {
@@ -73,10 +104,20 @@ describe("who is told", () => {
     await engineDown(alerts);
     await alerts.observe({ type: "jobs", failed: 14 });
     await alerts.observe({ type: "queue", oldest: 725 });
-    await alerts.observe({ type: "report_filed", waiting: 3 });
+    await alerts.observe({ type: "report_filed", waiting: 3, onPhones: 3 });
     expect(to(everything.pushToken)).toEqual(["The engine isn't ready", "14 jobs failed in the last hour", "The oldest job has waited 12 minutes", "3 reports are waiting"]);
     expect(to(reportsOnly.pushToken)).toEqual(["3 reports are waiting"]);
     expect(to(none.pushToken)).toEqual([]);
+  });
+
+  it("no phone of a report it can't open yet, and of the rest only as many as it can", async () => {
+    const { alerts, enrol, to, clock } = setup();
+    const phone = await enrol(sam, "Sam's iPhone");
+    await alerts.observe({ type: "report_filed", waiting: 1, onPhones: 0 });
+    expect(to(phone.pushToken)).toEqual([]);
+    clock.now += 3600_000;
+    await alerts.observe({ type: "report_filed", waiting: 3, onPhones: 2 });
+    expect(to(phone.pushToken)).toEqual(["2 reports are waiting"]);
   });
 
   it('"ready again" only the phones that were told it wasn\'t, and never a phone with the engine switched off', async () => {
@@ -98,6 +139,21 @@ describe("who is told", () => {
     expect(to(told.pushToken)).toEqual(["The engine isn't ready", "The engine is ready again", "The engine isn't ready"]);
   });
 
+  it('"topped up" the phones told that funds were low or gone, whichever they heard, and nobody else', async () => {
+    const { alerts, enrol, to } = setup();
+    const funds = (state: "active" | "at_risk" | "blocked", fundedUsd = 100) => alerts.observe({ type: "funds", state, fundedUsd });
+    const first = await enrol(sam, "Sam's iPhone");
+    await funds("at_risk");
+    const second = await enrol(rae, "Rae's iPhone");
+    await funds("blocked");
+    const late = await enrol(rae, "Rae's Pixel", ["funds_low"], "android");
+    const other = await enrol(rae, "Rae's iPad", ["reports_waiting"]);
+    await funds("active", 300);
+    expect(to(first.pushToken)).toEqual(["Funds are running low", "Funds have run out and jobs have stopped", "Funds have been topped up"]);
+    expect(to(second.pushToken)).toEqual(["Funds have run out and jobs have stopped", "Funds have been topped up"]);
+    expect([to(late.pushToken), to(other.pushToken)]).toEqual([[], []]);
+  });
+
   it("every other phone when a phone is added, whatever each chose, and not the phone itself", async () => {
     const { alerts, enrol, to } = setup();
     const reportsOnly = await enrol(sam, "Sam's iPhone", ["reports_waiting"]);
@@ -113,7 +169,7 @@ describe("who is told", () => {
     const phone = await enrol(sam, "Sam's iPhone");
     flags.enabled = false;
     await engineDown(alerts);
-    alerts.reportFiled(2);
+    alerts.reportFiled({ all: 2, onPhones: 2 });
     alerts.phoneAdded("opd_other");
     await alerts.settled();
     await alerts.endings();
@@ -121,7 +177,7 @@ describe("who is told", () => {
     expect(bodies()).toEqual([]);
     // Switched back on, a report is news again.
     flags.enabled = true;
-    alerts.reportFiled(3);
+    alerts.reportFiled({ all: 3, onPhones: 3 });
     await alerts.settled();
     expect(bodies()).toEqual(["3 reports are waiting"]);
   });
@@ -144,7 +200,7 @@ describe("what happens to a send", () => {
     const { alerts, sessions, answers, enrol, events, bodies } = setup();
     const phone = await enrol(sam, "Sam's iPhone");
     answers.set(phone.pushToken, { outcome: "gone", detail: "Unregistered" });
-    alerts.reportFiled(1);
+    alerts.reportFiled({ all: 1, onPhones: 1 });
     await alerts.settled();
     expect(sessions.alerts(await phone.session())).toMatchObject({ state: "not_reaching", lastAlertAt: null });
     expect((await events())[0]?.detail).toBe("reports_waiting: phone not reachable (Unregistered)");
@@ -158,7 +214,7 @@ describe("what happens to a send", () => {
     const iphone = await enrol(sam, "Sam's iPhone");
     const pixel = await enrol(rae, "Rae's Pixel", ALL, "android");
     answers.set(iphone.pushToken, { outcome: "refused", detail: "InvalidProviderToken" });
-    alerts.reportFiled(1);
+    alerts.reportFiled({ all: 1, onPhones: 1 });
     await alerts.settled();
     expect(await alerts.refusals()).toEqual({ ios: { at: "2026-11-21T09:00:00.000Z", detail: "InvalidProviderToken" } });
     expect((await events()).map((entry) => entry.detail).sort()).toEqual(["reports_waiting: refused (InvalidProviderToken)", "reports_waiting: sent"]);
@@ -175,7 +231,7 @@ describe("what happens to a send", () => {
     const world = setup();
     const phone = await world.enrol(sam, "Sam's iPhone");
     world.answers.set(phone.pushToken, { outcome: "failed", detail: "unreachable" });
-    world.alerts.reportFiled(1);
+    world.alerts.reportFiled({ all: 1, onPhones: 1 });
     await world.alerts.settled();
     expect((await world.events())[0]?.detail).toBe("reports_waiting: failed (unreachable)");
     expect(world.sessions.alerts(await phone.session()).state).toBe("on");
@@ -287,4 +343,198 @@ it("says whether a platform can be sent to, and whether a push token is that pla
   expect([await alerts.offered("ios"), await alerts.offered("android")]).toEqual([true, false]);
   expect(alerts.accepts("ios", "ab".repeat(32))).toBe(true);
   expect(alerts.accepts("ios", "not hex")).toBe(false);
+});
+
+describe("by email", () => {
+  const funds = (state: "active" | "at_risk" | "blocked", fundedUsd = 100) => ({ type: "funds" as const, state, fundedUsd });
+  /** An instance with a mail server, an owner, a member and no phones. */
+  const office = async () => {
+    const made = setup();
+    made.mail.connected = true;
+    made.flags.enabled = false;
+    await made.team.add(sam, "owner", "setup");
+    await made.team.add(rae, "member", sam.userId);
+    return made;
+  };
+
+  it("tells owners what matters most without being asked, with the console off on phones", async () => {
+    const { alerts, subjects, emailed, sent } = await office();
+    await alerts.observe(funds("at_risk"));
+    await alerts.observe(funds("blocked"));
+    await alerts.observe({ type: "jobs", failed: 14 });
+    // Not among the ones an owner starts with.
+    await alerts.observe({ type: "queue", oldest: 725 });
+    await engineDown(alerts);
+    expect(subjects(sam.email)).toEqual(["Funds are running low", "Funds have run out and jobs have stopped", "14 jobs failed in the last hour", "The engine isn't ready"]);
+    expect(subjects(rae.email)).toEqual([]);
+    expect(sent).toEqual([]);
+    expect(emailed[0]!.message.text).toContain("Open Funding: https://video.example.test/console/funding");
+  });
+
+  it("tells each person what they chose, and somebody who chose nothing, nothing", async () => {
+    const { alerts, emails, subjects } = await office();
+    await emails.choose(sam.userId, []);
+    await emails.choose(rae.userId, ["jobs_waiting", "funds_low"]);
+    await alerts.observe(funds("at_risk"));
+    await alerts.observe({ type: "queue", oldest: 725 });
+    expect(subjects(sam.email)).toEqual([]);
+    expect(subjects(rae.email)).toEqual(["Funds are running low", "The oldest job has waited 12 minutes"]);
+  });
+
+  it("says it is over only to those told it began, beside the phones that were", async () => {
+    const { alerts, emails, flags, enrol, subjects, to } = await office();
+    flags.enabled = true;
+    const phone = await enrol(sam, "Sam's iPhone");
+    await alerts.observe(funds("at_risk"));
+    await emails.choose(rae.userId, ["funds_low"]);
+    await alerts.observe(funds("active", 300));
+    expect(subjects(sam.email)).toEqual(["Funds are running low", "Funds have been topped up"]);
+    expect(subjects(rae.email)).toEqual([]);
+    expect(to(phone.pushToken)).toEqual(["Funds are running low", "Funds have been topped up"]);
+  });
+
+  it("stops for someone taken off the team, and forgets what they chose", async () => {
+    const { alerts, emails, team, subjects } = await office();
+    await emails.choose(rae.userId, ["funds_low"]);
+    await team.remove(rae.userId);
+    await alerts.observe(funds("at_risk"));
+    expect(subjects(rae.email)).toEqual([]);
+    await team.add(rae, "member", sam.userId);
+    expect((await emails.own(rae.userId)).kinds).toEqual([]);
+  });
+
+  it("starts someone who becomes an owner with an owner's alerts, unless they had chosen", async () => {
+    const { emails, team } = await office();
+    await team.setRole(rae.userId, "owner");
+    expect((await emails.own(rae.userId)).kinds).toEqual(["engine_not_ready", "jobs_failing", "funds_low"]);
+    await emails.choose(rae.userId, ["reports_waiting"]);
+    expect((await emails.own(rae.userId)).kinds).toEqual(["reports_waiting"]);
+  });
+
+  it("keeps why the last one didn't go, and says nothing is over to someone who never heard", async () => {
+    const { alerts, emails, mail, subjects, clock } = await office();
+    mail.problem = "the mail server refused the address";
+    await alerts.observe(funds("at_risk"));
+    expect((await emails.own(sam.userId)).last).toEqual({ at: new Date(clock.now).toISOString(), problem: "the mail server refused the address" });
+    mail.problem = null;
+    await alerts.observe(funds("active", 300));
+    expect(subjects(sam.email)).toEqual(["Funds are running low"]);
+  });
+
+  it("sends a test to its own person, once a minute", async () => {
+    const { emails, emailed, clock } = await office();
+    expect(await emails.test(rae.userId)).toEqual({ sent: true });
+    expect(await emails.test(rae.userId)).toEqual({ sent: false, problem: "one was sent in the last minute" });
+    // One person's test doesn't use up another's.
+    expect(await emails.test(sam.userId)).toEqual({ sent: true });
+    clock.now += TEST_EVERY_MS;
+    expect(await emails.test(rae.userId)).toEqual({ sent: true });
+    expect(emailed.map((entry) => entry.to)).toEqual([rae.email, sam.email, rae.email]);
+  });
+
+  it("notices nothing with no mail server and no console on phones, so the first one connected is told", async () => {
+    const { alerts, emails, mail, subjects } = await office();
+    mail.connected = false;
+    expect(await emails.anyone()).toBe(false);
+    await alerts.observe(funds("at_risk"));
+    expect(await emails.test(sam.userId)).toEqual({ sent: false, problem: "no mail server is connected" });
+    mail.connected = true;
+    expect(await emails.anyone()).toBe(true);
+    await alerts.observe(funds("at_risk"));
+    expect(subjects(sam.email)).toEqual(["Funds are running low"]);
+  });
+
+  it("keeps no address where a copy of the database would show it", async () => {
+    const { alerts, emails } = await office();
+    await emails.test(sam.userId);
+    await alerts.observe(funds("at_risk"));
+    expect(await everythingKept()).not.toContain(sam.email);
+  });
+});
+
+describe("to a webhook", () => {
+  const connected = (problem: string | null = null) => {
+    const all = setup();
+    all.flags.enabled = false;
+    Object.assign(all.receiver, { connected: true, problem });
+    return all;
+  };
+  const LOW = { type: "funds", state: "at_risk", fundedUsd: 100 } as const;
+
+  it("is told of everything until an owner chooses, with nobody on a phone or emailed", async () => {
+    const { alerts, webhook, calls, called } = connected();
+    await alerts.observe(LOW);
+    await alerts.observe({ type: "queue", oldest: 12 * 60 });
+    expect(calls[0]!.message).toEqual({ type: "alert", timestamp: expect.any(String), data: { instance: "Livepeer", kind: "funds_low", over: false, title: "Funds are running low", about: expect.stringContaining("Jobs stop when the money runs out."), url: "https://video.example.test/console/funding" } });
+    await webhook.choose(["reports_waiting"]);
+    await alerts.observe({ type: "jobs", failed: 14 });
+    expect(called()).toEqual(["Funds are running low", "The oldest job has waited 12 minutes"]);
+    expect((await webhook.view()).last).toEqual({ at: expect.any(String), problem: null, again: false });
+  });
+
+  it("is told something is over only if it was told it began", async () => {
+    const { alerts, receiver, called, flags } = connected();
+    // Phones are told, so it is noticed while no webhook is connected.
+    flags.enabled = true;
+    receiver.connected = false;
+    await alerts.observe(LOW);
+    receiver.connected = true;
+    await alerts.observe({ type: "funds", state: "active", fundedUsd: 600 });
+    expect(called()).toEqual([]);
+    await alerts.observe({ ...LOW, fundedUsd: 600 });
+    await alerts.observe({ type: "funds", state: "active", fundedUsd: 900 });
+    expect(called()).toEqual(["Funds are running low", "Funds have been topped up"]);
+  });
+
+  it("is tried again until it answers, as the same call, and by one caller at a time", async () => {
+    const { alerts, webhook, receiver, calls, clock } = connected("the receiver answered 503");
+    await alerts.observe(LOW);
+    expect((await webhook.view()).last).toMatchObject({ problem: "the receiver answered 503", again: true });
+    await webhook.retry();
+    expect(calls).toHaveLength(1);
+    clock.now += RETRY_AFTER_MS[0]!;
+    await Promise.all([webhook.retry(), webhook.retry()]);
+    expect(calls).toHaveLength(2);
+    receiver.problem = null;
+    clock.now += RETRY_AFTER_MS[1]!;
+    await webhook.retry();
+    expect(new Set(calls.map((call) => call.id)).size).toBe(1);
+    expect((await webhook.view()).last).toMatchObject({ problem: null, again: false });
+    clock.now += 24 * 3600_000;
+    await webhook.retry();
+    expect(calls).toHaveLength(3);
+  });
+
+  it("is given up after the last try", async () => {
+    const { alerts, webhook, calls, clock } = connected("the receiver couldn't be reached");
+    await alerts.observe(LOW);
+    for (const wait of [...RETRY_AFTER_MS, 24 * 3600_000]) {
+      clock.now += wait;
+      await webhook.retry();
+    }
+    expect(calls).toHaveLength(RETRY_AFTER_MS.length + 1);
+    expect((await webhook.view()).last).toMatchObject({ problem: "the receiver couldn't be reached", again: false });
+  });
+
+  it("never says funds are low after saying they were topped up", async () => {
+    const { alerts, webhook, receiver, called, clock } = connected("the receiver answered 503");
+    await alerts.observe(LOW);
+    receiver.problem = null;
+    await alerts.observe({ type: "funds", state: "active", fundedUsd: 600 });
+    clock.now += 24 * 3600_000;
+    await webhook.retry();
+    expect(called()).toEqual(["Funds are running low", "Funds have been topped up"]);
+  });
+
+  it("is sent a test once a minute, which is not tried again", async () => {
+    const { webhook, receiver, calls, clock } = connected("the receiver answered 404");
+    expect(await webhook.test()).toEqual({ sent: false, problem: "the receiver answered 404" });
+    expect(await webhook.test()).toEqual({ sent: false, problem: "one was sent in the last minute" });
+    clock.now += 60_000;
+    await webhook.retry();
+    expect(calls).toHaveLength(1);
+    receiver.problem = null;
+    expect(await webhook.test()).toEqual({ sent: true });
+    expect(calls[1]!.message).toMatchObject({ type: "test", data: { kind: null } });
+  });
 });

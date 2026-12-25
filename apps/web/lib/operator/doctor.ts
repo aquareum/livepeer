@@ -1,11 +1,13 @@
 import "server-only";
 
 import { isRetiredPortal } from "@livepeer/config";
-import type { SystemCheck } from "@livepeer/operator-console";
+import type { SystemCheck } from "@livepeer/console";
 
 import { roundStatus } from "../alerts/round";
 import { peopleReadable } from "../auth/people";
 import { builderAccess } from "../builder-keys";
+import { checkedEmailSetup } from "../email";
+import { webhookSetup } from "../webhook";
 import { env } from "../env";
 import { instance } from "../instance";
 import { storageStatus } from "../media/storage";
@@ -19,6 +21,9 @@ const alertChecksFix = () =>
   env("CRON_SECRET")
     ? "CRON_SECRET is set, so a scheduler has to call /api/cron/alerts every minute with it as a bearer token (on Vercel, a cron in vercel.json; every minute needs the Pro plan). Or unset CRON_SECRET on a host whose server stays running, and it runs them itself."
     : "This host isn't keeping a server running between requests, so nothing runs the checks. Set CRON_SECRET and have a scheduler call /api/cron/alerts every minute with it as a bearer token.";
+
+const WEBHOOK_FIX = "Set ALERT_WEBHOOK_URL in .env and, unless it is Slack's, ALERT_WEBHOOK_SECRET: whsec_ followed by what openssl rand -base64 32 prints, then restart";
+const EMAIL_FIX = "Set SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD and EMAIL_FROM in .env as your mail service gives them, and SMTP_PORT if it isn't 587, then restart";
 
 async function probe(url: URL, token?: string): Promise<number> {
   try {
@@ -63,12 +68,23 @@ export async function runDoctor(): Promise<SystemCheck[]> {
     const setup = await pushSetup();
     add("Alerts to iPhone", setup.ios.state !== "problem", setup.ios.state === "none" ? "not set up (optional)" : setup.ios.detail, "Set APNS_KEY (the .p8 file as base64 on one line), APNS_KEY_ID and APNS_TEAM_ID in .env, and mobile.ios.bundleId in the config");
     add("Alerts to Android", setup.android.state !== "problem", setup.android.state === "none" ? "not set up (optional)" : setup.android.detail, "Set FCM_SERVICE_ACCOUNT (the service account's JSON as base64 on one line) in .env, and mobile.android.firebase in the config from the same Firebase project");
-    // Alerts are only sent by the rounds of checks. With nothing running them, phones are told nothing and nothing says so.
-    const round = await roundStatus();
+  }
+
+  // Email is optional too. Asked of the mail server itself, since a wrong password looks the same as a right one here.
+  const email = await checkedEmailSetup();
+  add("Email", email.state !== "problem", email.state === "none" ? "not set up (optional), so alerts aren't emailed" : email.detail, EMAIL_FIX);
+
+  // The receiver isn't called: a call is an alert. The Alerts page sends a test.
+  const webhook = webhookSetup();
+  add("Alert webhook", webhook.state !== "problem", webhook.state === "none" ? "not set up (optional)" : webhook.detail, WEBHOOK_FIX);
+
+  // Alerts are only sent by the rounds of checks. With nothing running them, nobody is told anything and nothing says so.
+  const round = await roundStatus();
+  if (round.status !== "off") {
     add("Alert checks", round.status !== "overdue", round.status === "running" && round.lastAt !== null ? `running (last round ${ago(Date.now() - round.lastAt)})` : round.status === "starting" ? "starting: the first round hasn't run yet" : "nothing has run them in the last five minutes", alertChecksFix());
   }
 
-  // The console's Users list reads names and emails from sign-in, where sign-in is Keycloak.
+  // The console's lists of people read names and emails from sign-in, where sign-in is Keycloak.
   const names = await peopleReadable().catch(() => "unavailable" as const);
   if (names) {
     add(
@@ -76,8 +92,8 @@ export async function runDoctor(): Promise<SystemCheck[]> {
       names === "yes",
       names === "yes" ? "read from sign-in (Keycloak)" : names === "not_allowed" ? "Keycloak refused" : "Keycloak didn't answer just now",
       names === "not_allowed"
-        ? "In Keycloak's console, give the sign-in client a service account with the realm-management role view-users, and the optional client scope kc-admin-api. The Users page has the steps under How to fix, and `livepeer grant-names` on the host does the same."
-        : "Check that Keycloak is running. Until it answers, the Users page lists people by id.",
+        ? "In Keycloak's console, give the sign-in client a service account with the realm-management role view-users, and the optional client scope kc-admin-api. The Team page (Customers, where you charge people) has the steps under How to fix, and `livepeer grant-names` on the host does the same."
+        : "Check that Keycloak is running. Until it answers, the console lists people by id.",
     );
   }
 

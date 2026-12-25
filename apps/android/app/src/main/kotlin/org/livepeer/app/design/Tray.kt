@@ -28,6 +28,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -57,6 +58,8 @@ fun Tray(title: String, onDismiss: () -> Unit, destructive: Boolean = false, loc
     val held by rememberUpdatedState(locked)
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !held() })
     val scope = rememberCoroutineScope()
+    // A tray that turns to something else, under a new title, is read from its top.
+    val scroll = key(title) { rememberScrollState() }
     val close: () -> Unit = { if (!held()) scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } }
 
     ModalBottomSheet(
@@ -74,7 +77,7 @@ fun Tray(title: String, onDismiss: () -> Unit, destructive: Boolean = false, loc
             }
         }
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 20.dp).navigationBarsPadding(),
+            Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 20.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) { content(close) }
     }

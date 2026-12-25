@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings, opened from the account tray: who you are, then plan and credits, usage, preferences, devices
+/// Settings, opened from the account tray: who you are, then plan and credits (a budget where the owner pays), usage, preferences, devices
 /// and privacy, and deleting the account.
 struct SettingsView: View {
     @State private var model: SettingsModel
@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var deleting = false
     @State private var deleteFailed = false
     @Environment(Account.self) private var account
+    @Environment(InstanceStore.self) private var instance
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
 
@@ -36,10 +37,10 @@ struct SettingsView: View {
                         .accessibilityElement(children: .combine)
                     }
                 } footer: {
-                    if account.workspace != nil { Text("Plan, credits and usage below are the workspace's. Members, roles and invitations are on the web.") }
+                    if account.workspace != nil { Text("\(instance.money.ownerPays ? "Budget" : "Plan, credits") and usage below are the workspace's. Members, roles and invitations are on the web.") }
                 }
                 Section {
-                    row(.plan, "Plan and credits", symbol: "creditcard", detail: account.me.map { "\(Int($0.balance.credits).formatted()) credits" })
+                    row(.plan, instance.money.ownerPays ? "Budget" : "Plan and credits", symbol: instance.money.ownerPays ? "wallet.bifold" : "creditcard", detail: account.me.map { instance.money.amount($0.balance.credits) })
                     row(.usage, "Usage", symbol: "chart.bar")
                     row(.preferences, "Preferences", symbol: "slider.horizontal.3")
                     row(.devices, "Devices", symbol: "iphone")
@@ -60,7 +61,7 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .navigationDestination(for: Page.self) { page in
                 switch page {
-                case .plan: PlanSettingsView()
+                case .plan: if instance.money.ownerPays { BudgetSettingsView() } else { PlanSettingsView() }
                 case .usage: UsageSettingsView()
                 case .preferences: PreferencesSettingsView()
                 case .devices: DevicesSettingsView()
@@ -77,7 +78,7 @@ struct SettingsView: View {
                     }
                 }
             } message: {
-                Text("Your characters, conversations and library go, every device is signed out, and credits left on the account are lost. This can't be undone.")
+                Text("Your characters, conversations and library go, every device is signed out, and \(instance.money.ownerPays ? "what's left of your budget is" : "credits left on the account are") lost. This can't be undone.")
             }
             .alert("Your account wasn't deleted", isPresented: $deleteFailed) {
                 Button("OK", role: .cancel) {}
@@ -122,6 +123,54 @@ private struct SettingsPage<Value, Content: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+    }
+}
+
+/// A person's budget where the instance's owner pays: what is left, what they were given and have used, and who
+/// to ask for more. There is no plan and nothing to buy.
+private struct BudgetSettingsView: View {
+    @Environment(Account.self) private var account
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Group {
+            if let me = account.me {
+                let budget = Budget(me.balance.allowance)
+                let runsIt = me.role == .operator
+                if budget.granted <= 0 {
+                    EmptyState(symbol: "wallet.bifold", title: "No budget yet", message: "Nothing can run until you have one. \(runsIt ? "Give yourself one on the Team page of the web console." : "Ask whoever runs this service.")")
+                } else {
+                    List {
+                        Section {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Left to spend").text(.caption).foregroundStyle(palette.subtleForeground)
+                                Text(MoneyShown.usd(budget.available)).font(.custom(Typeface.monoMedium, size: TypeSize.title.size, relativeTo: .title)).foregroundStyle(palette.foreground)
+                                GeometryReader { size in
+                                    Capsule().fill(palette.foreground.opacity(0.7)).frame(width: size.size.width * budget.used)
+                                }
+                                .frame(height: 6)
+                                .background(palette.secondary, in: Capsule())
+                                .padding(.top, 8)
+                                .accessibilityHidden(true)
+                                Text("\(MoneyShown.usd(budget.spent)) of \(MoneyShown.usd(budget.granted)) used").text(.caption, mono: true).foregroundStyle(palette.subtleForeground)
+                            }
+                            .padding(.vertical, 4)
+                            .accessibilityElement(children: .combine)
+                        } footer: {
+                            Text("Each job costs what the network charges for it. \(runsIt ? "You run this service: add to a budget on the Team page of the web console." : "For more, ask whoever runs this service.")")
+                        }
+                    }
+                    .scrollContentBackground(.hidden)
+                    .refreshable { await account.refresh() }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityLabel("Loading")
+            }
+        }
+        .background(palette.background)
+        .navigationTitle("Budget")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await account.refresh() }
     }
 }
 
@@ -182,6 +231,7 @@ private struct PlanSettingsView: View {
 private struct UsageSettingsView: View {
     @Environment(SettingsModel.self) private var model
     @Environment(Account.self) private var account
+    @Environment(InstanceStore.self) private var instance
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -192,8 +242,8 @@ private struct UsageSettingsView: View {
                 List {
                     Section {
                         HStack(spacing: 12) {
-                            total("Credits used", usage.summary.credits)
-                            total("Jobs run", usage.summary.jobs)
+                            total(instance.money.ownerPays ? "Spent" : "Credits used", instance.money.figure(usage.summary.credits))
+                            total("Jobs run", Int(usage.summary.jobs).formatted())
                         }
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
@@ -209,7 +259,7 @@ private struct UsageSettingsView: View {
                                 HStack(alignment: .firstTextBaseline) {
                                     Text(model.label(row.app)).text(.body, weight: .medium).foregroundStyle(palette.foreground)
                                     Spacer()
-                                    Text("\(Int(row.credits).formatted()) · \(Int(row.jobs)) jobs").text(.caption, mono: true).foregroundStyle(palette.mutedForeground)
+                                    Text("\(instance.money.figure(row.credits)) · \(Int(row.jobs)) jobs").text(.caption, mono: true).foregroundStyle(palette.mutedForeground)
                                 }
                                 GeometryReader { size in
                                     Capsule().fill(palette.foreground.opacity(0.7)).frame(width: max(4, size.size.width * row.credits / max(top, 1)))
@@ -231,8 +281,8 @@ private struct UsageSettingsView: View {
                                         .text(.caption, mono: true).foregroundStyle(entry.status == .failedAfterPayment ? palette.destructive : palette.subtleForeground)
                                 }
                                 Spacer()
-                                Text(Int(entry.credits).formatted()).text(.body, mono: true).foregroundStyle(palette.foreground)
-                                    .accessibilityLabel("\(Int(entry.credits)) credits")
+                                Text(instance.money.figure(entry.credits)).text(.body, mono: true).foregroundStyle(palette.foreground)
+                                    .accessibilityLabel(instance.money.amount(entry.credits))
                             }
                             .accessibilityElement(children: .combine)
                         }
@@ -244,10 +294,10 @@ private struct UsageSettingsView: View {
         }
     }
 
-    private func total(_ label: String, _ value: Double) -> some View {
+    private func total(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).text(.caption).foregroundStyle(palette.subtleForeground)
-            Text(Int(value).formatted()).font(.custom(Typeface.monoMedium, size: TypeSize.title.size, relativeTo: .title)).foregroundStyle(palette.foreground)
+            Text(value).font(.custom(Typeface.monoMedium, size: TypeSize.title.size, relativeTo: .title)).foregroundStyle(palette.foreground)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -285,7 +335,7 @@ private struct PreferencesSettingsView: View {
                     Text("Saved to your account, for new video requests.")
                 }
                 Section {
-                    Toggle("Ask before spending credits", isOn: Binding(get: { preferences.confirmBeforeSpending }, set: { value in Task { await model.update { $0.confirmBeforeSpending = value } } }))
+                    Toggle("Ask before spending \(instance.money.ownerPays ? "money" : "credits")", isOn: Binding(get: { preferences.confirmBeforeSpending }, set: { value in Task { await model.update { $0.confirmBeforeSpending = value } } }))
                 } footer: {
                     Text("Asking first, the agent shows the cost and waits for you before it generates video.")
                 }

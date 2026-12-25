@@ -1,4 +1,5 @@
 import { mockSharedKeySpending } from "../mock/shared-keys";
+import { spentHere } from "../mock/store";
 import type {
   Allocation,
   CreditPack,
@@ -17,9 +18,12 @@ import type {
   WorkspaceRole,
 } from "./types";
 import { mockCustomers } from "./mock-customers";
+import { creditsFor, USUAL_PRICING, type MarkupRule } from "./types";
 
 const usd = (amount: number): Money => ({ amount: amount.toFixed(2), currency: "USD" });
 const num = (money: Money) => Number(money.amount);
+/** An amount that can have less than a cent in it, as what jobs cost does. */
+const exact = (amount: number): Money => ({ amount: Number(amount.toFixed(6)).toFixed(Math.abs(amount * 100 - Math.round(amount * 100)) < 1e-4 ? 2 : 6), currency: "USD" });
 
 interface State {
   users: ProviderUser[];
@@ -89,7 +93,7 @@ function seed(): State {
       key_id: null,
       app,
       wholesale: { amount: wholesale.toFixed(4), currency: "USD" },
-      credits: Math.ceil(wholesale * 1.3 * 100),
+      credits: creditsFor(wholesale, app, USUAL_PRICING),
       status: index % 11 === 7 ? "failed_after_payment" : index < 2 ? "pending" : "delivered",
       created_at: new Date(Date.UTC(2026, 10, 17, 20) - index * 5.3 * 3600_000).toISOString(),
     };
@@ -176,8 +180,15 @@ export function createMockProvider(): PaymentProvider {
   const state = seed();
   const id = (prefix: string) => `${prefix}_${(++state.sequence + 4096).toString(36)}`;
   const allocationOf = (userId: string) => state.allocations.find((entry) => entry.user_id === userId);
-  const usageOf = (filter: { userId?: string; memberId?: string }) =>
-    state.usage.filter((entry) => (!filter.userId || entry.user_id === filter.userId) && (!filter.memberId || entry.member_id === filter.memberId));
+  /** A budget as it stands, with what was spent on jobs run here since. */
+  const standing = (allocation: Allocation): Allocation => {
+    const spent = allocation.status === "revoked" ? 0 : Math.min(num(allocation.available), spentHere(allocation.user_id));
+    return spent === 0 ? { ...allocation } : { ...allocation, spent: exact(num(allocation.spent) + spent), available: exact(num(allocation.available) - spent) };
+  };
+  const usageOf = ({ pricing = USUAL_PRICING, ...filter }: { userId?: string; memberId?: string; pricing?: MarkupRule }) =>
+    state.usage
+      .filter((entry) => (!filter.userId || entry.user_id === filter.userId) && (!filter.memberId || entry.member_id === filter.memberId))
+      .map((entry) => ({ ...entry, credits: creditsFor(num(entry.wholesale), entry.app, pricing) }));
 
   /** The additions made, by reference, with what each one was: a repeat adds nothing, and a reused reference is refused. */
   const added = new Map<string, string>();
@@ -252,7 +263,10 @@ export function createMockProvider(): PaymentProvider {
 
     budgets: {
       async listGrants() {
-        return state.grants.map((grant) => ({ ...grant }));
+        return state.grants.map((grant) => {
+          const spent = state.allocations.reduce((total, entry) => total + (entry.grant_id === grant.id ? num(standing(entry).spent) - num(entry.spent) : 0), 0);
+          return spent === 0 ? { ...grant } : { ...grant, spent: exact(num(grant.spent) + spent) };
+        });
       },
       async createGrant({ label, amount }) {
         const grant: Grant = { id: id("grt"), label, funded: amount, allocated: usd(0), spent: usd(0), created_at: new Date().toISOString() };
@@ -268,7 +282,7 @@ export function createMockProvider(): PaymentProvider {
       },
       async getAllocation(userId) {
         const allocation = allocationOf(userId);
-        return allocation ? { ...allocation } : null;
+        return allocation ? standing(allocation) : null;
       },
       async provisionAllocation({ userId, grantId, amount }) {
         const grant = must(state.grants.find((entry) => entry.id === grantId), "grant");
@@ -284,14 +298,14 @@ export function createMockProvider(): PaymentProvider {
           allocation.granted = usd(num(allocation.granted) + num(amount));
           allocation.available = usd(num(allocation.available) + num(amount));
         });
-        return { ...allocation };
+        return standing(allocation);
       },
       async closeAllocation(userId) {
         const allocation = must(allocationOf(userId), "allocation");
         if (allocation.status === "revoked") return;
         const grant = state.grants.find((entry) => entry.id === allocation.grant_id);
-        if (grant) grant.allocated = usd(num(grant.allocated) - num(allocation.available));
-        Object.assign(allocation, { status: "revoked", available: usd(0) });
+        if (grant) grant.allocated = usd(num(grant.allocated) - num(standing(allocation).available));
+        Object.assign(allocation, { spent: standing(allocation).spent, status: "revoked", available: usd(0) });
       },
     },
 
@@ -374,11 +388,11 @@ export function createMockProvider(): PaymentProvider {
           by_app: [...byApp.values()].sort((a, b) => b.credits - a.credits),
         };
       },
-      async getUsageByMember(accountId) {
+      async getUsageByMember(accountId, pricing = USUAL_PRICING) {
         const rows = new Map<string, MemberUsage>();
         // Every member has a row, used or not, so the list of people is complete.
         for (const member of membersOf(accountId)) rows.set(`m:${member.user_id}`, { member_id: member.user_id, key_id: null, credits: 0, jobs: 0, last_used_at: null });
-        for (const entry of usageOf({ userId: accountId })) {
+        for (const entry of usageOf({ userId: accountId, pricing })) {
           const key = entry.key_id ? `k:${entry.key_id}` : `m:${entry.member_id}`;
           const row = rows.get(key) ?? { member_id: entry.key_id ? null : entry.member_id, key_id: entry.key_id, credits: 0, jobs: 0, last_used_at: null };
           row.credits += entry.credits;

@@ -15,6 +15,7 @@ export { recall, rememberFrom, type MemoryCalls, type MemoryChoices } from "./me
 export type { KeptMemory } from "./memory/kept-memory";
 export { MEDIUM_ORDER, isMedium, type Medium } from "./studio/mediums";
 export { LibraryScreen, type LibraryScreenProps } from "./library/library-screen";
+export type { ResultReporting } from "./reporting/result-report";
 export { CharactersScreen, type CharactersScreenProps } from "./characters/characters-screen";
 export { CharacterScreen, type CharacterScreenProps } from "./characters/character-screen";
 export { CharacterForm, type CharacterFormProps } from "./characters/character-form";
@@ -26,8 +27,9 @@ export { ConnectScreen, type ConnectScreenProps } from "./connect/connect-screen
 export { ApiScreen, type ApiScreenProps, type KeyList, type KeyRow } from "./developers/api-screen";
 export { type SharedKeyRow } from "./developers/shared-keys";
 export { ModelsScreen, type ModelsEntry } from "./developers/models";
+export { ModelScreen, type ModelScreenProps } from "./developers/model-screen";
 export { CodeBlock } from "./developers/code-block";
-export { offeringLabel } from "./lib/offering";
+export { offeringDescription, offeringLabel } from "./lib/offering";
 export { AccountBaseProvider, type AccountBase } from "./settings/account-base";
 export { SettingsLayout } from "./settings/settings-layout";
 export { ProfileSettings, type ProfileSettingsProps } from "./settings/profile";

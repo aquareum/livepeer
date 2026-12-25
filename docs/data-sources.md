@@ -22,6 +22,10 @@ To switch a function from mock to live: implement it in `packages/api-client/src
 | `embedTexts` | live, made by the instance itself | None. A small sentence model (`all-MiniLM-L6-v2`, 8-bit) run in a worker thread of the web app, handed to the client as its `embedder` (`apps/web/lib/embeddings`) | none. The signed-in person, for the limit | Up to 16 texts to vectors, each scaled to unit length and packed to one signed byte a number. Nothing is sent to the engine and nothing is kept. Each person is held to 120 texts a minute. On an instance without the model's files it answers `model: null` and no vectors, and a device searches by keyword. Asked for no texts it names the model and runs nothing, which is how `get_chat_availability` knows. In `MOCK_ONLY` the vectors are hashed from the words, so alike texts land near each other and search works with no model. | Not built, as above |
 | `listConversations`, `getConversation`, `deleteConversation` | instance-owned store | The instance's database (`conversations`, through `ConversationStore`); in `MOCK_ONLY` this process's memory, since nothing made up goes into the database | builder key | Live storage, not mocked. Conversations are kept until deleted, on every device; no setting stops it. The web also keeps a copy in the browser (IndexedDB, `packages/user-app/src/chat/device-chats.ts`) and a message carries the recent history (`history` on `SendMessageInput`), so the instance carries on from it if it no longer has the conversation. Each conversation belongs to one person in one account. A request that names only the kind of thing ("make a video") gets a question back and no generation; the mock agent reads the next message as the rest of that request, which the live agent does from the conversation itself. A scene described with no word on picture or video ("a lighthouse at dusk") gets "picture or video?" back, since a video costs far more. A message's `agent_model` names the language model that runs the agent. A message's `character_slug` casts a character: the agent starts an `image-to-video` shot with the portrait as `first_frame` and echoes the cast on the user message; the real agent will pass the portrait as the job's image input, as an absolute URL or an upload, since the engine cannot read the app's relative paths. | Built (slice 2): send with attachments, a cast and a model; list and delete. iOS and Android keep each conversation on the phone too (one file a conversation, per person and account, gone at sign-out) and send `history` with every message, as the web does (plan §20) |
 
+On sample data a job is priced from the sample offerings, at the instance's own markup (none where the owner pays).
+It is listed in Jobs and Costs beside the sample ones, and what it cost comes out of the budget of the person or key
+that ran it, until the process restarts.
+
 This table covers what is built so far. The full client is specified in `docs/architecture.md`.
 
 ## Added in slice (d)
@@ -111,6 +115,7 @@ Reads use `ENGINE_READER_TOKEN`; writes use `ENGINE_ADMIN_TOKEN`.
 | `setActorStatus` | live | `POST …/allocation/status` | admin | Not verified, same reason. |
 | `getOverview` | mock (derived) | jobs + cost summary | reader | Counts and network cost are live, one cost summary per day of the chart (the engine has no figures per day). Where the instance sells, revenue and the people counted are its customers', and the cost is everyone's (`getSales`), which adds a read a day for each account of its own that ran something. Today starts at midnight where the server runs. Home, Funding and the console's sidebar also work out from its days how long the funding lasts (`spendStanding`); the sidebar's is kept for a minute. Revenue is delivered work's cost at the default markup until a provider reports charges. |
 | `listComputeOperators` | derived from `listJobs` | — | reader | Live when jobs are live. |
+| `getModelRecord` | derived from `listJobs` | `GET /v1/jobs` | reader | One model's part of the latest 200 jobs. The engine can't filter jobs by app, so a model used rarely may have none among them. Live when jobs are live. |
 | `setComputeOperatorBlocked` | mock | — | — | The engine has no allow or block list for routing. |
 | `retryJob` | mock | — | — | No retry route. |
 | `listPayments`, `refundPayment`, `getBillingSettings`, `updateBillingSettings` | mock | provider or card processor | — | Who collects payment is open question Q2. |
@@ -207,7 +212,7 @@ console. A phone sends its `aqo_` token and, for a change, an `X-Operator-Proof`
 | `delete_operator_device_session` | Signs the phone out of the console | its operator device session | iOS and Android |
 | `create_operator_challenge` | A single-use, 60-second nonce: to unlock, or for one named change and the hash of its input | its operator device session | iOS and Android, to unlock and for each change |
 | `unlock_operator_device_session` | Opens reads for 5 minutes, for the phone key's signature over an unlock nonce | its operator device session | iOS and Android |
-| `operator_status` | Health (`getEngineHealth`), today's figures (`getOverview`), failures in the last hour (`listJobs`, without cancelled ones), how long the oldest job has waited and open reports, with the list of what needs attention | the operator role; on a phone, unlocked | iOS and Android: the Status screen |
+| `operator_status` | Health (`getEngineHealth`), today's figures (`getOverview`), failures in the last hour (`listJobs`, without cancelled ones), how long the oldest job has waited, whether funds are low or gone (`provider.budgets.listGrants` and `getOverview`, up to a minute old) and open reports, with the list of what needs attention | the operator role; on a phone, unlocked | iOS and Android: the Status screen |
 | `operator_overview`, `operator_health`, `operator_list_jobs`, `operator_list_users`, `operator_list_reports` | The console's reads a phone may make. Jobs take `status` (`queued` for those waiting) and `before`; users take `query` | the operator role; on a phone, unlocked | iOS and Android use `operator_list_jobs` (Jobs and a job's page), `operator_list_users` (Users, a user's page) and `operator_list_reports` (Reports, a report's page). Stage 2 also uses `operator_overview` (Revenue and margin) and `operator_health` (System); |
 | `operator_costs`, `operator_list_grants`, `operator_list_plans`, `operator_list_compute`, `operator_list_capabilities` | Stage 2's reads: network cost by outcome and capability (`getCostSummary`), grants (`provider.budgets.listGrants`), plans (`provider.plans.listPlans`), compute operators from recent jobs (`listComputeOperators`, mocked), and every discovered capability with whether the instance offers it (`listOfferings` with `getCapabilitySetting` and the capability labels) | the operator role; on a phone, unlocked | iOS and Android stage 2 (More) |
 | `operator_new_accounts` | What a new account starts with, in one sentence, and the grant it comes from (`provider.budgets.listGrants` and the console's saved choice, the same two the web's Funding page reads). Read only: choosing is `setNewAccountsAction` on the web | the operator role; on a phone, unlocked | iOS and Android: the top of More ▸ Grants |
@@ -238,11 +243,19 @@ sign-in when it is read. Who reported is kept, so a second report from the same
 person updates the first, and is never sent to anyone. `list_characters`, `get_character`, the web's
 characters pages and Home's cast all leave out what the operator took down and what the person blocked.
 
+**Reports of results** are kept beside them (`result_reports`, `ResultReportStore`): the library item's id, the
+workspace whose library it is in, and never a copy of the words or the file. One sent with an API key keeps the
+key's name and the app's id for its user as well. Both kinds are filed through
+`fileReport` (`apps/web/lib/moderation/filing.ts`), from the web and the API alike, which alerts the team to a new one.
+
 | Operation | Does | Token |
 |-----------|------|-------|
 | `report_character` | Files a report of a shared character with a reason and a note | a device or browser session |
 | `block_character` | Hides a character and everything by its author from the person | a device or browser session |
 | `operator_list_reports`, `operator_resolve_report` | The console's queue; keep a character up or take it down | the operator role |
+| `report_result` | Files a report of something made here, from the caller's own library (or the workspace they are working in), with a reason and a note. An app adds `end_user`, its own id for whichever of its users reported it. An upload can't be reported, nor what `run_capability` answered, which is not kept | a person, their agent, or an API key |
+| `get_result_report` | How a report the caller sent was decided, so an app can delete its own copy | the same account |
+| `operator_list_result_reports`, `operator_resolve_result_report` | The same queue's results; leave one, or delete it from its library. The words and the file are there only while the report is open | the operator role; opening and deciding need `resolve_report` |
 
 A mock-only instance still accepts one documented key, `MOCK_ONLY_DEMO_KEY`, for tests and scripts;
 `verifyApiKey` refuses it unless `MOCK_ONLY=1`. The apps no longer send it: they sign in.

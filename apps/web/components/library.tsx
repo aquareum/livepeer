@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 
 import { createConversationAction, deleteMediaAction, searchMediaAction } from "@/lib/actions";
 
-export function Library({ items, actions }: { items: MediaItem[]; actions: Offering[] }) {
+import { resultReporting } from "./reporting";
+
+export function Library({ items, actions, reportTo }: { items: MediaItem[]; actions: Offering[]; reportTo: string | null }) {
   const router = useRouter();
   return (
     <LibraryScreen
@@ -24,6 +26,7 @@ export function Library({ items, actions }: { items: MediaItem[]; actions: Offer
         });
         router.push(`/studio/chat/${conversation.id}`);
       }}
+      {...(reportTo === null ? {} : { reporting: resultReporting(reportTo) })}
       onRunAction={(_item, app) => router.push(`/developers/playground?model=${app}`)}
     />
   );

@@ -3,9 +3,7 @@ package org.livepeer.app
 import org.livepeer.app.api.ApiTransport
 import org.livepeer.app.characters.CharacterDraft
 import org.livepeer.app.characters.CharactersState
-import org.livepeer.app.characters.REPORT_REASONS
 import org.livepeer.app.characters.compactCount
-import org.livepeer.app.characters.label
 import org.livepeer.app.generated.Character
 import org.livepeer.app.generated.CharacterBlock
 import org.livepeer.app.generated.CharacterPicture
@@ -100,7 +98,6 @@ class CharactersTest {
         assertEquals(CharacterReportState.Open, report.state)
         assertEquals("relay-club", fixture("block_character", CharacterBlock.serializer()).author)
         assertEquals("Mara", fixture("get_character", Character.serializer()).name)
-        assertEquals(6, REPORT_REASONS.map { it.label }.toSet().size)
     }
 
     @Test

@@ -22,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import org.livepeer.app.account.LocalMoney
+import org.livepeer.app.account.MoneyShown
 import org.livepeer.app.alerts.Alert
 import org.livepeer.app.alerts.AlertNotifications
 import org.livepeer.app.console.ConsoleSession
@@ -85,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 onPauseOrDispose {}
             }
 
-            CompositionLocalProvider(LocalPalette provides palette, LocalDarkTheme provides dark) {
+            CompositionLocalProvider(LocalMoney provides MoneyShown.of(instance), LocalPalette provides palette, LocalDarkTheme provides dark) {
                 LivepeerRoot(container) { uri -> AuthTabIntent.Builder().build().launch(signIn, uri, BuildConfig.APPLICATION_ID) }
             }
         }

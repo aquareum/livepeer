@@ -183,19 +183,6 @@ class CharactersModel(private val api: Api) {
     }
 }
 
-/** The reasons a person can choose, in the order the report tray lists them. */
-val REPORT_REASONS = listOf(ReportReason.Sexual, ReportReason.Hateful, ReportReason.Violent, ReportReason.Impersonation, ReportReason.Spam, ReportReason.Other)
-
-val ReportReason.label: String
-    get() = when (this) {
-        ReportReason.Sexual -> "Sexual content"
-        ReportReason.Hateful -> "Hateful or harassing"
-        ReportReason.Violent -> "Violent or dangerous"
-        ReportReason.Impersonation -> "Pretends to be a real person"
-        ReportReason.Spam -> "Spam or a scam"
-        ReportReason.Other, ReportReason.Unknown -> "Something else"
-    }
-
 /** A count as people say it, to two figures: 940, 5.4K, 18K, 1.2M. */
 fun compactCount(count: Double): String {
     val (scaled, unit) = when {

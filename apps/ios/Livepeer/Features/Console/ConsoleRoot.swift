@@ -152,6 +152,7 @@ private struct ConsoleSignIn: View {
 /// The console's own tab bar: is anything wrong, what ran, what was reported, who uses it, and the numbers.
 struct ConsoleTabs: View {
     @Environment(ConsoleSession.self) private var session
+    @Environment(InstanceStore.self) private var instance
     @State private var tab = Destination.status
     @State private var models: Models?
     /// What is pushed on More, held here so Status and a tapped alert can lead to a page of it.
@@ -185,12 +186,14 @@ struct ConsoleTabs: View {
                     if let models { JobsView(model: models.jobs) }
                 }
             }
-            Tab("Reports", systemImage: "flag", value: Destination.reports) {
-                NavigationStack {
-                    if let models { ReportsView(model: models.reports) }
+            if instance.takesReports {
+                Tab("Reports", systemImage: "flag", value: Destination.reports) {
+                    NavigationStack {
+                        if let models { ReportsView(model: models.reports) }
+                    }
                 }
+                .badge(models?.reports.waiting.count ?? 0)
             }
-            .badge(models?.reports.waiting.count ?? 0)
             Tab("Users", systemImage: "person.2", value: Destination.users) {
                 NavigationStack {
                     if let models { UsersView(model: models.users) }
@@ -274,6 +277,10 @@ struct ConsoleTabs: View {
             guard let models, let reported, reported != models.reports.waiting.count else { return }
             Task { await models.reports.load() }
         }
+        // Reports can go while it is open, when Studio or characters are switched off.
+        .onChange(of: instance.takesReports) { _, takes in
+            if !takes, tab == .reports { tab = .status }
+        }
         // A decision changes what Status says is waiting, so it is read again once the instance has made one.
         .onChange(of: models?.reports.changes) {
             Task { await models?.status.load() }
@@ -297,7 +304,8 @@ struct ConsoleTabs: View {
             tab = .jobs
             Task { await models?.jobs.show(.failed) }
         case .reports:
-            tab = .reports
+            // An alert from before Reports went still opens the console.
+            tab = instance.takesReports ? .reports : .status
         case .status, .unknown:
             break
         }

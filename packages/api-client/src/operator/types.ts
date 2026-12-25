@@ -245,6 +245,19 @@ export interface ComputeOperator {
   status: "allowed" | "blocked";
 }
 
+/** How one model has done for this instance, derived from its recent jobs. */
+export interface ModelRecord {
+  /** How many of the instance's latest jobs were looked through, whichever model they ran. */
+  looked_through: number;
+  /** Those that ran this model and have ended. One cancelled while it waited isn't counted. */
+  jobs: number;
+  succeeded: number;
+  /** Half of those that succeeded were done within this. Null when none say how long they ran. */
+  median_run_ms: number | null;
+  /** Who ran them, the one that ran most first. */
+  operators: ComputeOperator[];
+}
+
 export interface Payment {
   id: string;
   user_id: string;

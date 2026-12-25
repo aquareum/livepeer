@@ -27,7 +27,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun endDeviceSession(): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/auth/device", query = emptyMap(), body = null)
 
-    /** The signed-in person: their name, email, credit balance and whether they run this instance. */
+    /** The signed-in person: their name, email, balance and whether they run this instance. */
     suspend fun getMe(): Me =
         transport.send(Me.serializer(), "GET", "/me", query = emptyMap(), body = null)
 
@@ -115,11 +115,11 @@ class Api(private val transport: ApiTransport) {
     suspend fun listStudioMediums(): List<StudioMedium> =
         transport.send(ListSerializer(StudioMedium.serializer()), "GET", "/studio", query = emptyMap(), body = null)
 
-    /** What one result of a generation would cost in credits, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes. Open to guests. */
+    /** What one result of a generation would cost, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes. Open to guests. */
     suspend fun quoteGeneration(kind: String, app: String, durationSeconds: Double? = null, resolution: String? = null): Quote =
         transport.send(Quote.serializer(), "GET", "/generations/quote", query = mapOf("kind" to JsonPrimitive(kind), "app" to JsonPrimitive(app), "duration_seconds" to durationSeconds?.let { JsonPrimitive(it) }, "resolution" to resolution?.let { JsonPrimitive(it) }), body = null)
 
-    /** Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused with insufficient_credits when the balance doesn't cover it and too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference. */
+    /** Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when four are already in flight; nothing is charged for a refusal. A capability that works from an input takes it as a library item id (from list_media): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference. */
     suspend fun createGeneration(kind: String, app: String, prompt: String, aspect: String? = null, durationSeconds: Double? = null, resolution: String? = null, negativePrompt: String? = null, firstFrame: String? = null, lastFrame: String? = null, references: List<String>? = null, source: String? = null): Generation =
         transport.send(Generation.serializer(), "POST", "/generations", query = emptyMap(), body = mapOf("kind" to JsonPrimitive(kind), "app" to JsonPrimitive(app), "prompt" to JsonPrimitive(prompt), "aspect" to aspect?.let { JsonPrimitive(it) }, "duration_seconds" to durationSeconds?.let { JsonPrimitive(it) }, "resolution" to resolution?.let { JsonPrimitive(it) }, "negative_prompt" to negativePrompt?.let { JsonPrimitive(it) }, "first_frame" to firstFrame?.let { JsonPrimitive(it) }, "last_frame" to lastFrame?.let { JsonPrimitive(it) }, "references" to references?.let { JsonArray(it.map(::JsonPrimitive)) }, "source" to source?.let { JsonPrimitive(it) }))
 
@@ -170,6 +170,14 @@ class Api(private val transport: ApiTransport) {
     /** Delete an item from the library. This can't be undone. */
     suspend fun deleteMedia(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/library/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
+
+    /** Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks. */
+    suspend fun reportResult(id: String, reason: String, note: String? = null, endUser: String? = null): ResultReport =
+        transport.send(ResultReport.serializer(), "POST", "/library/${ApiTransport.escape(id)}/report", query = emptyMap(), body = mapOf("reason" to JsonPrimitive(reason), "note" to note?.let { JsonPrimitive(it) }, "end_user" to endUser?.let { JsonPrimitive(it) }))
+
+    /** Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too. */
+    suspend fun getResultReport(id: String): ResultReport =
+        transport.send(ResultReport.serializer(), "GET", "/reports/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
     /** Ask to add a photo or video from the device to the library. Answers with where to send the file: send its bytes to `url` with `method` and exactly the `headers` given, and no sign-in, since the address is its own permission and may be on another host. An address starting with `/` is on this instance. Then call complete_upload. */
     suspend fun requestUpload(kind: String, name: String, contentType: String, sizeBytes: Double, aspect: String? = null, purpose: String? = null): UploadTicket =
@@ -227,7 +235,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun getPrivacy(): PrivacyDescription =
         transport.send(PrivacyDescription.serializer(), "GET", "/privacy", query = emptyMap(), body = null)
 
-    /** The user's credit balance and budget. */
+    /** The user's balance and budget: what they were given, what they have used and what is left. */
     suspend fun getBalance(): CreditBalance =
         transport.send(CreditBalance.serializer(), "GET", "/balance", query = emptyMap(), body = null)
 

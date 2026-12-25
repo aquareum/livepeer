@@ -439,7 +439,7 @@ export interface PrivacyDescription {
   tiers: PrivacyTier[];
 }
 
-/** Why someone reported a character. */
+/** Why someone reported a character, or something they made. */
 export type ReportReason = "sexual" | "hateful" | "violent" | "impersonation" | "spam" | "other";
 
 /** A report of a public character, as the operator reviews it. Who reported it is kept, never shown. */
@@ -454,6 +454,52 @@ export interface CharacterReport {
   created_at: string;
   /** Open until the operator acts: dismissed leaves the character up; hidden takes it off the instance. */
   state: "open" | "dismissed" | "hidden";
+}
+
+/** A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown. */
+export interface ResultReport {
+  id: string;
+  /** What was made. */
+  kind: MediaKind;
+  /** What made it. */
+  app: string | null;
+  reason: ReportReason;
+  /** What the person added in their own words. */
+  note: string | null;
+  created_at: string;
+  /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
+  state: "open" | "dismissed" | "removed";
+  /** For a report an app sent with an API key: that app's own id for whichever of its users reported it. */
+  end_user: string | null;
+}
+
+/** The API key a report came with. */
+export interface ReportKey {
+  /** What the key is called. */
+  name: string;
+  /** Whose key it is, by id. Null for a shared key, which is no one person's. */
+  account_id: string | null;
+  /** Their name, where sign-in has one. */
+  account_name: string | null;
+}
+
+/**
+ * The same report as the operator reviews it. A result is private to whoever made it, so the operator can open
+ * it only while its report is open, and only with a role that decides reports.
+ */
+export interface ReportedResult extends ResultReport {
+  /** Whether it can be opened now. False once the report is decided, or its owner has deleted it. */
+  there: boolean;
+  /** The words it was made from, while it can be opened. */
+  prompt: string | null;
+  /** Where the picture is, or a still of a video that has no file here, for a browser signed in to the console. */
+  image: string | null;
+  /** Where the video is, for a browser signed in to the console. */
+  video: string | null;
+  /** Where the sound is, for a browser signed in to the console. */
+  audio: string | null;
+  /** The API key an app sent it with, and whose key it is. Null when a person reported it themselves, who is never named. */
+  sent_with: ReportKey | null;
 }
 
 /** A character someone blocked: it, and everything else by its author, is hidden from them. */
@@ -482,7 +528,7 @@ export interface VerifiedApiKey extends ApiKey {
   workspace_id: string | null;
   /**
    * Whose key it is, by their id at the identity provider: the person it acts as, and whose allowance it
-   * spends. Null in mock-only mode, where no person stands behind a key.
+   * spends. A shared key's is an account of its own. Null for a person's key in mock-only mode, where nobody stands behind it.
    */
   user_id: string | null;
 }
@@ -617,6 +663,8 @@ export interface InstanceDescription {
   surfaces: { app: boolean; console: boolean; api: boolean; mcp: boolean; mobile: boolean; mobile_console: boolean };
   /** Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version. */
   payments_mode?: "owner" | "merchant";
+  /** How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version. */
+  credits_per_usd?: number;
   /** The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in. */
   mobile: {
     ios: { bundle_id: string; minimum_version: string | null } | null;
@@ -758,7 +806,7 @@ export interface OperatorPhone extends OperatorDeviceSession {
 }
 
 /** Something an operator's phone can choose to be told about. The names are the ones Status uses. */
-export type OperatorAlertKind = "engine_not_ready" | "jobs_failing" | "jobs_waiting" | "reports_waiting";
+export type OperatorAlertKind = "engine_not_ready" | "jobs_failing" | "jobs_waiting" | "funds_low" | "reports_waiting";
 
 /** One choice on a phone's Alerts page, with the words for its switch. */
 export interface OperatorAlertChoice {
@@ -858,7 +906,7 @@ export interface OperatorAuditEntry {
 
 /** Something that needs the operator, as the Status screen lists it. */
 export interface OperatorAttention {
-  kind: "engine_not_ready" | "discovery_stale" | "costs_not_synced" | "jobs_failing" | "jobs_waiting" | "reports_waiting";
+  kind: "engine_not_ready" | "discovery_stale" | "costs_not_synced" | "jobs_failing" | "jobs_waiting" | "funds_low" | "reports_waiting";
   /** The line to show: "3 reports are waiting". */
   message: string;
   count: number | null;

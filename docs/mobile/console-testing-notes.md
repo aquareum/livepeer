@@ -58,7 +58,7 @@ rule: `CLAUDE.md` and the plan hold those.
 - **Then:** file a report (above) to see "1 report is waiting" in the outbox; enrol a second phone to see "A
   phone was added to the console"; `operator_test_alert` for "Alerts reach this phone." The mock engine is
   always ready, so "The engine isn't ready" is only seen in the tests.
-- **States on the web's Operator phones panel** can be staged in the database:
+- **States on the web's Console phones panel** can be staged in the database:
   `update operator_device_sessions set last_used_at = now() - interval '8 days' where id = '<session id>';`
   shows "Signed out · alerts until …"; `update operator_push_tokens set push_sealed = null where session_id =
   '<session id>';` shows "not reaching".

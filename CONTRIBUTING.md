@@ -38,7 +38,7 @@ A check on every pull request (`.github/workflows/pr-title.yml`) fails a title t
 | Scope | Area |
 |---|---|
 | `web` | The user app on the web (`apps/web`, `packages/user-app`) |
-| `console` | The console (`packages/operator-console`, `/console`) |
+| `console` | The console (`packages/console`, `/console`) |
 | `api` | The API client, the public `/api/v1` and MCP |
 | `config` | The instance config, its schema and presets |
 | `ios` | The iOS app |
@@ -48,3 +48,18 @@ A check on every pull request (`.github/workflows/pr-title.yml`) fails a title t
 | `deploy` | Docker Compose, images and self-hosting |
 | `engine` | The pinned engine, provider and signer, and requests upstream |
 | `design` | Tokens and shared components |
+
+## Claude review
+
+Claude reads every pull request that isn't a draft or from a fork, each time it changes
+(`.github/workflows/claude-review.yml`).
+
+- **What would break** is a comment on the line, or on the file if the diff doesn't show the line, and **Claude review**
+  fails until it is fixed. Resolve the thread once it is, because `main` takes no pull request with an open thread. If
+  you disagree, reply on the thread to say why and resolve it, then run the check again.
+- **Who merges** is on its summary comment. Documents, tests and small interface changes are routine; everything else
+  needs a person. The rule is `needsPerson` in `.github/scripts/claude-review.mjs`. It is advice: nothing merges by
+  itself.
+
+It runs on a Claude subscription, through the repository secret `CLAUDE_CODE_OAUTH_TOKEN`. Make or renew the token with
+`claude setup-token`.

@@ -2,7 +2,7 @@ import "server-only";
 
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { ChangeOutcome, ChangeShown, PendingChange } from "@livepeer/operator-console";
+import type { ChangeOutcome, ChangeShown, PendingChange } from "@livepeer/console";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 

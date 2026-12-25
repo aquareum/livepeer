@@ -12,9 +12,9 @@ const NAME = "Livepeer";
 
 /** Every notification the instance can send, over a spread of counts. */
 function everything(): PushNotification[] {
-  const kinds: Alert["kind"][] = ["engine_not_ready", "jobs_failing", "jobs_waiting", "reports_waiting", "phone_added"];
+  const kinds: Alert["kind"][] = ["engine_not_ready", "jobs_failing", "jobs_waiting", "funds_low", "reports_waiting", "phone_added"];
   const counts = [null, 0, 1, 2, 14, 1500, -3, 2.7, Number.NaN];
-  const alerts = kinds.flatMap((kind) => counts.flatMap((count) => [false, true].map((over): Alert => ({ kind, over, count, except: "opd_Xk2-secret-looking-id" }))));
+  const alerts = kinds.flatMap((kind) => counts.flatMap((count) => [false, true].flatMap((over) => [false, true].map((out): Alert => ({ kind, over, out, count, except: "opd_Xk2-secret-looking-id" })))));
   return [...alerts.map((alert) => alertNotification(NAME, alert)), testNotification(NAME), endingNotification(NAME, null), ...[1, 2, 3, 0, -1, 2.5].map((days) => endingNotification(NAME, days))];
 }
 
@@ -24,6 +24,9 @@ const SENTENCES = [
   /^The engine is ready again$/,
   /^(1 job|[1-9]\d* jobs) failed in the last hour$/,
   /^The oldest job has waited (1 minute|[1-9]\d* minutes)$/,
+  /^Funds are running low$/,
+  /^Funds have run out and jobs have stopped$/,
+  /^Funds have been topped up$/,
   /^(1 report is|[1-9]\d* reports are) waiting$/,
   /^A phone was added to the console$/,
   /^Alerts reach this phone\.$/,
@@ -66,18 +69,18 @@ describe("what a notification may contain", () => {
     expect(text).not.toMatch(/@|\$|usr_|rep_|job_|\d+\.\d+\.\d+\.\d+/);
   });
 
-  it("lets only the engine being down break through, and keeps one line per kind", () => {
+  it("lets only what stops every job break through, and keeps one line per kind", () => {
     const urgent = everything().filter((notification) => notification.urgent);
-    expect(new Set(urgent.map((notification) => notification.body))).toEqual(new Set(["The engine isn't ready"]));
-    const down = alertNotification(NAME, { kind: "engine_not_ready", over: false, count: null, except: null });
-    const up = alertNotification(NAME, { kind: "engine_not_ready", over: true, count: null, except: null });
+    expect(new Set(urgent.map((notification) => notification.body))).toEqual(new Set(["The engine isn't ready", "Funds have run out and jobs have stopped"]));
+    const down = alertNotification(NAME, { kind: "engine_not_ready", over: false, out: false, count: null, except: null });
+    const up = alertNotification(NAME, { kind: "engine_not_ready", over: true, out: false, count: null, except: null });
     // "Ready again" replaces "isn't ready" on the phone rather than sitting under it.
     expect(up.collapse).toBe(down.collapse);
-    expect([down.lifeSeconds, alertNotification(NAME, { kind: "reports_waiting", over: false, count: 2, except: null }).lifeSeconds]).toEqual([3600, 12 * 3600]);
+    expect([down.lifeSeconds, alertNotification(NAME, { kind: "reports_waiting", over: false, out: false, count: 2, except: null }).lifeSeconds]).toEqual([3600, 12 * 3600]);
   });
 
   it("puts each kind in the Android channel a person would look for it in", () => {
-    const channel = (kind: Alert["kind"]) => alertNotification(NAME, { kind, over: false, count: 1, except: null }).channel;
-    expect([channel("engine_not_ready"), channel("jobs_failing"), channel("jobs_waiting"), channel("reports_waiting"), channel("phone_added")]).toEqual(["console_service", "console_service", "console_service", "console_reports", "console_sign_ins"]);
+    const channel = (kind: Alert["kind"]) => alertNotification(NAME, { kind, over: false, out: false, count: 1, except: null }).channel;
+    expect([channel("engine_not_ready"), channel("jobs_failing"), channel("jobs_waiting"), channel("funds_low"), channel("reports_waiting"), channel("phone_added")]).toEqual(["console_service", "console_service", "console_service", "console_service", "console_reports", "console_sign_ins"]);
   });
 });

@@ -1,4 +1,4 @@
-import { NewPhoneNotice, PausedChange } from "@livepeer/operator-console";
+import { NewPhoneNotice, PausedChange } from "@livepeer/console";
 import { adminOpenToAll } from "@livepeer/config";
 import { AccountBaseProvider, ApiViewProvider, CreditsProvider } from "@livepeer/user-app";
 import { notFound, redirect } from "next/navigation";

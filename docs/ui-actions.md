@@ -58,6 +58,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Create | Improve prompt, download, open in chat | Not wired in the sample; `enhancePrompt`, `getMediaUrl`, `createConversation` in slices (b)–(c). | Not on mobile |
 | Library | List, search by content, filter by type | `listMedia` | Built (slice 4) |
 | Library | Delete | `deleteMedia` | Built (slice 4) |
+| Create, Chat, Library | Report a picture, video or audio clip made here, with a reason | `report_result`, which apps and agents call too, and `get_result_report`, which is theirs alone (instance-owned, `apps/web/lib/moderation`); on the web `reportResultAction` | Android: a flag on a finished tile in Create and Chat, and in a library item's tray (`reporting/`). iOS: not yet (#217) |
 | Library | Open in Create | Navigation with the item's prompt | Built (slice 4) |
 | Library | Ask about it | `createConversation` with the item in `attachment_ids` | Built (slice 4) |
 | Library | Convert or export | Opens the playground on it → `runCapability` | Not on phones: it opens the API pages, which stay on the web |
@@ -72,6 +73,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Characters | Report a shared character, with a reason | `report_character` (instance-owned, `apps/web/lib/moderation`); on the web `reportCharacterAction` | Built (slice 5) |
 | Characters | Block a shared character and its author | `block_character` (instance-owned); on the web `blockCharacterAction` | Built (slice 5) |
 | Developers | List capabilities | `listOfferings` | Not on mobile |
+| API · Models, Operator · Models | Open one model: what it does, its price, a call to copy, and a way to the Playground (navigation) | `listOfferings`, `listRunners` for the model behind it | Not on mobile |
+| Operator · Models | See how often a model worked here, how long it took and who ran it | `getModelRecord` | Not on mobile |
 | API · Playground | Run any other model (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
 | Developers | List, create, revoke keys. A new key is shown once. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
 | Settings | Change a preference, confirm age, switch adult content | `updatePreferences` | Built (slice 6): shape, length and asking before spending. A setting that doesn't exist or a value one can't take is refused (`invalid_preference`, `docs/preferences.md`). Adult content is shown, never switched: the API refuses it from a device session (`web_only`) |
@@ -119,6 +122,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | API · Playground | See what a picture or a video costs before it is run | `quoteGeneration` (`quoteInPlaygroundAction`) | Not on mobile |
 | API · Playground | Make a picture or a video, and follow it until it is made | `createGeneration`, `getGeneration` (`makeInPlaygroundAction`) | Not on mobile |
 | API | See your keys, or the team's with a role, and copy a call that works | `listApiKeys`, `listPeopleApiKeys`, `listOfferings` | Not on mobile |
+| API | Copy the instance's API address | Client only: the address the page is served from, with `/api/v1` | Not on mobile |
 | Developers | With no user app: see the credit balance on the first page, with a link to Usage | `getCreditBalance` | Not on mobile |
 | Operator · Overview | See users, jobs, revenue, cost, margin, engine status | `getOverview`, `getEngineHealth`, `listJobs` | iOS and Android: Status reads `operator_status` (plan §18.8). iOS and Android stage 2: More ▸ Revenue and margin reads `operator_overview` (today, and a bar a day), and More ▸ System reads `operator_health`. |
 | Operator · Users | List users with email, budget, spent, remaining, plan | `provider.identity.listUsers`, `listActors`, `provider.budgets.getAllocation`, `provider.plans.getUserPlan` | iOS and Android: Users, searched on the instance by name or id (`operator_list_users` with `query`): name, standing, last seen, ids. Email, budget and plan aren't in that answer and aren't shown. |
@@ -152,14 +156,18 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console · Funding | Choose the grant new accounts start from and what each one gets (New accounts, owners and whoever may manage grants) | `setNewAccountsAction` (`provider.budgets.listGrants` to check the grant, then the console's saved settings); read at sign-in by `createBuilderAccess().keyFor` | Not on mobile |
 | Console · every page | See what is left to pay the network, on Funding's line in the sidebar, for anyone who runs the instance | `provider.budgets.listGrants` and `getOverview`, through `keptStanding` (kept for a minute) at `/console/funding/left` | Not on mobile |
 | Console · Funding | List, create, add funding. With Clearinghouse Batteries an instance has one grant: create is hidden (`features.create_grants`), and add funding is offered only where the instance holds a clearinghouse admin token (`features.fund_grants`), and is added once however often it is tried | `provider.budgets.listGrants`, `createGrant`, `fundGrant` | iOS and Android stage 2, read only: More ▸ Grants reads `operator_list_grants`, and `operator_new_accounts` for the sentence on what new accounts start with and which grant it is. Creating, funding and choosing stay on the web |
-| Operator · Plans (phone) | See the provider's plans as users are offered them | `operator_list_plans` (`provider.plans.listPlans`) | iOS and Android stage 2, read only: More ▸ Plans |
-| Operator · Reports (phone) | See the queue; keep a character up or take it down | `operator_list_reports`, `operator_resolve_report` (a proof from the phone each time) | iOS and Android: Reports, with a count on its tab; a report's page; Keep it up or Take it down in a tray, confirmed with a face or fingerprint |
+| Operator · Plans (phone) | See the provider's plans as users are offered them | `operator_list_plans` (`provider.plans.listPlans`) | iOS and Android stage 2, read only: More ▸ Plans. Not there on an owner instance, where the operation is refused |
+| Operator · Reports (phone) | See the queue; keep a character up or take it down | `operator_list_reports`, `operator_resolve_report` (a proof from the phone each time) | iOS and Android: Reports, with a count on its tab, there while characters are on and Studio is, on the web or on phones; a report's page; Keep it up or Take it down in a tray, confirmed with a face or fingerprint |
 | Operator · Settings | Switch the console on phones on or off | `saveInstanceSettingsAction` (`surfaces.mobileConsole`, kept by the instance over its deployed config) | Not on mobile |
 | Operator · Settings | Reset the page to the deployed config | `resetInstanceSettingsAction` (forgets what the page saved; `apps/web/lib/operator/settings.ts`) | Not on mobile |
 | Operator · Capabilities | Reset every capability to the deployed config | `resetCapabilitySettings` (`operator_reset_capabilities`; on the web `resetCapabilitiesAction`) | Not on mobile: web only, like every change to capabilities |
 | Operator · System | See the phones enrolled for the console, and whether alerts reach each (on, off, not reaching, or signed out with alerts until a date) | `operator_list_devices` (`operatorDevices().list()`) | Not on mobile |
-| Operator · System | Revoke one operator phone, or all of them | `operator_revoke_device`, `operator_revoke_all_devices`; on the web `revokeOperatorPhoneAction`, `revokeAllOperatorPhonesAction` | Not on mobile |
-| Operator · System | Open System after closing a new-phone notice: the dot on System goes, for yourself only | `seeNewPhonesAction` (`operatorDevices().seeNewPhones`), sent by the Operator phones list when it is on screen. Web console only | Not on mobile |
+| Operator · System | Revoke one console phone, or all of them | `operator_revoke_device`, `operator_revoke_all_devices`; on the web `revokeOperatorPhoneAction`, `revokeAllOperatorPhonesAction` | Not on mobile |
+| Operator · Alerts | Choose what you are emailed | `chooseEmailAlertsAction` (`alertEmails().choose`). For yourself only, any role | Not on mobile: a phone's own alerts are on its Alerts page |
+| Operator · Alerts | Send yourself a test email | `testEmailAlertAction` (`alertEmails().test`), once a minute, to the address you sign in with | Not on mobile |
+| Operator · Alerts | Choose what the webhook is told of | `chooseWebhookAlertsAction` (`alertWebhook().choose`). An owner's, since it is the whole team's | Not on mobile |
+| Operator · Alerts | Send the webhook a test, and see whether the last call arrived | `testWebhookAction` (`alertWebhook().test`), once a minute. An owner's to send; anyone on the team sees how the last one went | Not on mobile |
+| Operator · System | Open System after closing a new-phone notice: the dot on System goes, for yourself only | `seeNewPhonesAction` (`operatorDevices().seeNewPhones`), sent by the Console phones list when it is on screen. Web console only | Not on mobile |
 | Operator · every console page | Dismiss the notice that a phone was added, for yourself only; System then carries a dot until you open it | `dismissNewPhonesAction` (`operatorDevices().dismissNewPhones`; what to show is `operatorDevices().newPhones`). Web console only: no public API operation | Not on mobile |
 | Operator · System | Read what operators' phones did and were refused, and each alert sent to one | `operator_list_audit` (`operatorAudit().list()`) | Not on mobile |
 | Console on a phone · Status | See that alerts have stopped on this phone, and go to mend it | `operator_get_alerts`, and what the phone itself knows (its push token changed, or notifications are off in its settings) | iOS: seen in the simulator, and it leads to Alerts. Android: built; not seen on screen yet |
@@ -177,6 +185,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Settings | Name, domain, logo and symbol (upload, replace, remove; previewed in both themes; checked and cleaned on save by `lib/operator/logo.ts`), colours, sign-up, privacy, what's on (app, API and MCP, and the app and admin on phones where the config names a phone app; reviewed before any is switched off), content policy | Writes the instance config (`@livepeer/config` `validateConfig`) | Not on mobile |
 | Operator · Reports | List reports of shared characters, open first | `operator_list_reports` (`moderation().reports()`) | Not on mobile |
 | Operator · Reports | Keep a character up, or take it down for everyone | `operator_resolve_report` (`moderation().resolve()`) | Not on mobile |
+| Operator · Reports | Review something reported that was made here; leave it, or delete it from the library it is in | `operator_list_result_reports`, `operator_resolve_result_report` (`resultReports()`); the file at `/console/reports/results/{id}/file` | Not on mobile |
 | Operator · System | List, issue, revoke engine keys | `listAccessKeys`, `issueAccessKey`, `revokeAccessKey` | Not on mobile |
 | Console · API | See the API keys people made, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
 | Console · API, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
@@ -222,5 +231,5 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console · Customer | Set or remove a spending limit, or a balance where the instance sells | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |
 | Console · Customer | Make or revoke a key | `createCustomerKey`, `revokeCustomerKey` → `provider.customers` | Not on mobile |
 | Console · Settings | Start or stop selling | `saveInstanceSettingsAction` (`mode`, `signUp`) | Not on mobile |
-| Settings · Budget (owner) | See what you were given and have used | `getAccount`, `getUsage` | Not on mobile |
+| Settings · Budget (owner) | See what you were given, have used and have left, and who to ask for more | `getCreditBalance` | iOS and Android: Budget (`get_me`), in place of Plan and credits |
 | Settings · Plan and credits (merchant) | Buy credits or change plan. Refused on an owner instance | `buyCredits`, `buyCreditPack`, `changePlan` | Not on mobile |

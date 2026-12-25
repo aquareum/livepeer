@@ -173,7 +173,7 @@ from. Rows an hour past their end are deleted whenever a new one is written.
 | `builder_keys` | `user_id`, `key_id` (the engine's id for the key), `key_sealed` (the key, sealed with `SESSION_SECRET`), `issued_at` | PK `user_id` |
 | `api_keys` | `id`, `user_id`, `workspace_id` null, `label`, `prefix` (the key's first characters, to show), `token_hash`, `created_at`, `last_used_at` null, `revoked_at` null, `revoked_by` null (`owner`, `operator`), `held_at` null (set while the person is suspended), `made_by` null (who made a shared key, whose `user_id` is an account of its own; migration `0023_shared_keys`) | PK `id`; unique `token_hash`; (`user_id`, `created_at`); `created_at`. An API key someone made on the Developers page (`docs/api-keys.md`, migration `0014_api_keys`). The key itself is never kept |
 | `agent_connections` | `id`, `user_id`, `client_hash` (which registration of the agent), `name` (what it calls itself), `redirect_uri`, `code_hash` null, `code_challenge` null, `code_expires_at` null, `refresh_hash` null (until the code is redeemed), `previous_hash` null, `rotated_at` null, `created_at`, `last_used_at`, `held_at` null (set while the person is suspended) | PK `id`; unique `code_hash`; unique `refresh_hash`; `previous_hash`; `user_id`; `last_used_at`. An agent someone signed in to (`docs/agents.md`, migration `0024_agent_connections`). Codes and tokens are kept as hashes, and an access token not at all |
-| `operators` | `user_id`, `role` (`owner`, `member`, `viewer`), `source` (`grant`, `claim`), `identity_sealed`, `granted_by` null, `invitation_id` null, `created_at` | PK `user_id` |
+| `operators` | `user_id`, `role` (`owner`, `member`, `viewer`), `source` (`grant`, `claim`), `identity_sealed`, `granted_by` null, `invitation_id` null, `created_at`, `email_alerts` text[] null (their role's defaults), `emailed_at` null, `email_problem` null, `email_tested_at` null | PK `user_id` |
 | `operator_invitations` | `id`, `role`, `token_hash` null (null for a link signed by the command line, recorded when used), `invited_by` null, `created_at`, `expires_at`, `revoked_at` null, `accepted_by` null, `accepted_at` null | PK `id`; unique `token_hash` |
 | `person_invitations` | `id`, `label` (the operator's own name for it), `token_hash`, `max_uses`, `used`, `invited_by` null, `created_at`, `expires_at`, `revoked_at` null | PK `id`; unique `token_hash`. Links for new people (`docs/developer-only-instance.md`, S10, migration `0019_person_invitations`) |
 | `person_invitation_joins` | `invitation_id`, `user_id`, `joined_at` | PK (`invitation_id`, `user_id`); index on `user_id`. Who came through a link, by id only. Deleted with the account, while the place they took stays counted |
@@ -191,6 +191,7 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
 | `character_reports` | `id`, `character_slug`, `character_name`, `author`, `reason`, `note` null, `state`, `reporter_id`, `created_at` | PK `id`; unique (`reporter_id`, `character_slug`) where `state = 'open'`; index (`state`, `created_at`) |
+| `result_reports` | `id`, `media_id`, `workspace_id` null (the reporter's own library), `kind`, `app` null, `reason`, `note` null, `state`, `reporter_id` null once their account is deleted, `key_name` null (what the API key it came with is called), `end_user` (an app's own id for its user, or empty), `created_at` | PK `id`; unique (`reporter_id`, `media_id`, `end_user`) where `state = 'open'`; index (`state`, `created_at`). Migration `0028_result_reports` |
 | `character_blocks` | `user_id`, `character_slug`, `author` | PK (`user_id`, `character_slug`) |
 | `hidden_characters` | `character_slug`, `hidden_at` | PK `character_slug` |
 | `characters` | `id`, `slug`, `owner_id`, `workspace_id` null, `name`, `tagline`, `description`, `greeting`, `look`, `visibility`, `mature`, `picture_ids` (the `media_files.media_id` of its pictures, in order), `rights_confirmed_at` null, `held_at` null (set while the owner is suspended), `created_at`, `updated_at` | PK `id`; unique `slug`; (`owner_id`, `created_at`); (`visibility`, `created_at`). A character someone made (`docs/characters.md`, migration `0016_characters`, which also adds a nullable `author_id` to `character_reports` and `character_blocks`). The owner is an opaque id and no person's name is kept. Migration `0017_character_pictures` adds the two picture columns. A file sent to be a character's picture is a `media_files` row whose `source` is `character`, which keeps it out of the library |
@@ -199,9 +200,11 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
-| `alert_state` | One row: `engine_down`, `engine_streak`, `jobs_failing`, `jobs_last_seen_at`, `jobs_read_at`, `queue_waiting`, `queue_last_seen_at`, `reports_last_sent_at`, `reports_unannounced`, `round_claimed_at` | PK a constant |
+| `alert_state` | One row: `engine_down`, `engine_streak`, `jobs_failing`, `jobs_last_seen_at`, `jobs_read_at`, `queue_waiting`, `queue_last_seen_at`, `reports_last_sent_at`, `reports_unannounced`, `round_claimed_at`, `webhook_alerts` text[] null (every kind), `webhook_tested_at` | PK a constant |
 | `push_refusals` | `platform`, `at`, `detail` | PK `platform` |
 | `push_outbox` | `id`, `at`, `platform`, `environment`, `payload` jsonb | PK `id`. Mock-only; newest 50 kept |
+| `email_outbox` | `seq`, `at`, `subject`, `body` | PK `seq`. Mock-only; newest 50 kept, without who each was to |
+| `webhook_deliveries` | `seq`, `id`, `kind` null, `message` jsonb, `at`, `failures`, `problem` null, `next_at` null | PK `seq`, unique `id`. The calls to the instance's webhook, kept before they are made; `next_at` is when one that failed is tried again. Newest 50 kept |
 
 **Settings**
 

@@ -17,9 +17,9 @@ Exit code: 0 all passed, 1 something broke, 2 it could not run.`;
 const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
-  "/developers", "/developers/models",
-  "/console", "/console/jobs", "/console/costs", "/console/funding", "/console/models", "/console/compute",
-  "/console/settings", "/console/team", "/console/system",
+  "/developers", "/developers/models", "/developers/models/text-to-video",
+  "/console", "/console/jobs", "/console/reports", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console/settings", "/console/team", "/console/alerts", "/console/system",
 ];
 const THEMES = ["dark", "light"];
 const SIZES = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844 } };
@@ -164,6 +164,40 @@ const FLOWS = [
       await page.getByRole("textbox", { name: "Prompt" }).fill("A slow push along a harbour at first light");
       await page.getByRole("button", { name: /^Generate/ }).click();
       await page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Reuse these settings" }).first().waitFor({ state: "attached", timeout: 45_000 });
+    },
+  },
+  {
+    name: "a reported picture is reviewed and deleted",
+    role: "user",
+    async run(page) {
+      const words = `Reported by verify ${Date.now()}`;
+      // Its own picture, so it can run again without using up the sample library.
+      await page.goto(`${base}/studio/create/image`);
+      await page.getByRole("textbox", { name: "Prompt" }).fill("A paper boat on a still pond");
+      await page.getByRole("button", { name: /^Generate/ }).click();
+      const flag = page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Report this picture" }).first();
+      await flag.waitFor({ state: "attached", timeout: 45_000 });
+      await flag.click();
+      await page.getByRole("radio", { name: "Something else" }).click();
+      await page.getByRole("textbox", { name: "Anything to add" }).fill(words);
+      await page.getByRole("button", { name: "Send report" }).click();
+      await page.getByRole("button", { name: "Done" }).click();
+
+      const console_ = await openAs(page.context().browser(), "operator");
+      await console_.page.goto(`${base}/console/reports`);
+      await settle(console_.page);
+      const row = console_.page.getByRole("row", { name: words });
+      await row.getByRole("button", { name: "Review" }).click();
+      await console_.page.getByText("Made from", { exact: true }).waitFor();
+      await console_.page.getByRole("button", { name: "Delete it" }).click();
+      await console_.page.getByRole("button", { name: "Delete it" }).click();
+      // The page behind an open sheet is hidden from roles, so the sheet closes first and then the row has to be gone.
+      await console_.page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 });
+      if (await row.count()) throw new Error("the report is still open after its picture was deleted");
+      await page.goto(`${base}/studio/library`);
+      await settle(page);
+      if (await page.getByText("A paper boat on a still pond").count()) throw new Error("the deleted picture is still in the library");
+      await console_.context.close();
     },
   },
   {

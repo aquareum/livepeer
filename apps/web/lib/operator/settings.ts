@@ -2,7 +2,7 @@ import "server-only";
 
 import { ConfigError, modeOf, validateConfig, type InstanceConfig } from "@livepeer/config";
 import type { CapabilityStore } from "@livepeer/api-client";
-import type { InstanceSettings } from "@livepeer/operator-console";
+import type { InstanceSettings } from "@livepeer/console";
 
 import { effectiveInstance, forgetInstance, type EffectiveInstance } from "../instance";
 import { capabilityOf, settingsOf, withCapabilities, withSettings, type SavedCapability } from "../instance-overrides";

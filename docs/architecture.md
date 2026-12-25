@@ -10,7 +10,7 @@ packages/db                 The instance's Postgres: Drizzle schema, connection 
 packages/storage            Object storage behind one interface: S3 API, disk (development), memory (tests)
 packages/ui                 Tokens, primitives, motion, the video player
 packages/user-app           User-app screens (chat, Create in `src/studio`, characters, library, models, developers, settings)
-packages/operator-console   Operator screens
+packages/console            The console's screens
 packages/cli                `livepeer setup | doctor | upgrade`
 deploy/                     Compose bundle, platform templates
 release.config.json         { org, repo, engine: { repo, ref } } — the one place the org and engine pin live
@@ -271,9 +271,9 @@ a phone that something needs its operator and where to look. Nothing can be done
   Whoever asks, a round starts at most once in a little under a minute: it is claimed by one statement that
   moves `alert_state.round_claimed_at` forward, so two servers, a timer and a scheduler, or one call tried
   twice run it once. A round keeps nothing in memory. It tidies lapsed sign-ins and sessions; then, while
-  the console is offered on phones and some phone has alerts on, it reads the engine's health, and every
+  the console is offered on phones and some phone has alerts on, or someone would be emailed, it reads the engine's health, and every
   five minutes recent jobs, through `buildReaderClient()`: the operator client with the reader token and no
-  admin token. Reports and enrolments are raised where they happen (`report_character`,
+  admin token. Reports and enrolments are raised where they happen (`fileReport`,
   `create_operator_device_session`) and sent after the request is answered (`after()`), so a function isn't
   stopped before the send is done. `/api/health`, `doctor` and the System page say when no round has run in
   five minutes.
@@ -288,6 +288,15 @@ a phone that something needs its operator and where to look. Nothing can be done
   `FCM_SERVICE_ACCOUNT`); the Android app's public Firebase values are config (`mobile.android.firebase`) and
   are served in `get_instance`. A dead push token is dropped and the phone shows as not reached; refused
   credentials are remembered for the System page; every send is an `alert` entry in the audit log.
+
+**The same alerts by email.** `apps/web/lib/alerts/email.ts` tells the people who run the instance, through the
+mail server in `SMTP_*` (`apps/web/lib/email`, over nodemailer). The rules, the round and the sentences are the
+phones'; `email-compose.ts` adds a line on what it means and a link. An owner starts with the engine, failing
+jobs and funds, and anyone else with nothing, until they choose. A choice is kept on the person's `operators`
+row, and the address is read from it, unsealed, at the moment of sending, so leaving the team ends both.
+`engine_told` and `funds_told` name people emailed (`email:` and their id) beside phones' sessions. A send is
+tried three times and what became of it is kept on the row, in our own words. Mock-only mode records to
+`email_outbox`, without the address. The round runs while a phone has alerts on or someone would be emailed.
 
 Everything the instance keeps is in Postgres, on every host (`packages/db`, plan and progress in
 `docs/database.md`). `DATABASE_URL` names the server; with none set, the app runs a Postgres inside its own

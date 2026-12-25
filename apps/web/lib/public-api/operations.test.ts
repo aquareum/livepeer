@@ -1,4 +1,4 @@
-import { MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, createPersonInvitations, memoryPersonInvitationStore, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
+import { balanceInCredits, MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, createPersonInvitations, memoryPersonInvitationStore, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 import { describe, expect, it, vi } from "vitest";
@@ -10,6 +10,8 @@ import { browserSessions } from "../browser-sessions/sessions";
 import { openTestDatabase, testDatabase } from "../data/testing";
 import { moderation } from "../moderation/moderation";
 import { postgresModerationStore } from "../moderation/postgres";
+import { resultReports } from "../moderation/results";
+import { postgresResultReportStore } from "../moderation/results-postgres";
 import { auditLog } from "../operator-devices/audit";
 import { operatorDeviceSessions } from "../operator-devices/sessions";
 import { TEST_SECRET, testAudit, testOperatorDevices } from "../operator-devices/testing";
@@ -49,6 +51,8 @@ const chatAvailability = async () => ({ available: true, memory: { extract: true
 const studioMediums = async () => describeStudio([]);
 await openTestDatabase();
 const desk = moderation(postgresModerationStore(testDatabase()));
+const removeResult = vi.fn(async () => {});
+const results = resultReports(postgresResultReportStore(testDatabase()), { open: async () => ({ prompt: "What it was made from", file: { kind: "image", address: "/file" } }), remove: removeResult }, (id) => `/console/${id}`);
 const audit = auditLog(testAudit());
 const alerts: AlertsAccess = { offered: async () => true, accepts: () => true, reportFiled: vi.fn(), phoneAdded: vi.fn(), test: async () => "sent" };
 const holdApiKeys = vi.fn(async () => {});
@@ -57,7 +61,7 @@ const forgetInvitation = vi.fn(async () => {});
 const holdCharacters = vi.fn(async () => {});
 const browsers = browserSessions(postgresBrowserSessionStore(testDatabase(), TEST_SECRET), TEST_SECRET);
 const agents = { list: vi.fn(async () => []), revoke: vi.fn(async () => false), hold: vi.fn(async () => {}), endAll: vi.fn(async () => 0) };
-const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
+const base: Context = { via: "api_key", client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -83,6 +87,29 @@ describe("public API operations", () => {
     expect(matchOperation("POST", ["conversations", "cnv_1", "messages"])).toMatchObject({ operation: { name: "send_message" }, params: { id: "cnv_1" } });
     expect(matchOperation("GET", ["nope"])).toBeNull();
     expect(matchOperation("DELETE", ["offerings"])).toBeNull();
+  });
+
+  it("refuses characters where they are switched off, but lets a person delete their own", async () => {
+    const off: Context = { ...base, instance: { ...instance, content: { ...instance.content, characters: false } } };
+    const named = (name: string) => OPERATIONS.find((operation) => operation.name === name)!;
+    for (const name of ["list_characters", "get_character", "create_character", "update_character", "report_character", "block_character"]) {
+      await expect(runOperation(named(name), off, { slug: "lumen" }, null), name).rejects.toMatchObject({ status: 403, code: "characters_off" });
+    }
+    await expect(runOperation(named("delete_character"), off, { slug: "missing" }, null)).rejects.toMatchObject({ status: 404 });
+    expect(await runOperation(named("list_characters"), base, {}, null)).toEqual(expect.any(Array));
+  });
+
+  it("says dollars and has no plans where the owner pays", async () => {
+    const owned: Context = { ...base, instance: { ...instance, payments_mode: "owner", credits_per_usd: 100 } };
+    const named = (name: string) => OPERATIONS.find((operation) => operation.name === name)!;
+    expect(await runOperation(named("quote_generation"), owned, { kind: "video", app: "text-to-video", duration_seconds: 5 }, null)).toMatchObject({ credits: expect.any(Number), usd: expect.stringMatching(/^\d+\.\d{2}$/) });
+    expect(await runOperation(named("get_account"), owned, {}, null)).toMatchObject({ plan: null, plans: [], packs: [], top_up: null });
+    for (const name of ["operator_list_plans", "operator_assign_plan"]) {
+      await expect(runOperation(named(name), { ...owned, ...owner }, { id: "usr_demo_adam", plan_id: null }, null), name).rejects.toMatchObject({ status: 403, code: "selling_off" });
+    }
+    // Where people buy credits, nothing changes.
+    expect(await runOperation(named("get_balance"), base, {}, null)).not.toHaveProperty("usd");
+    expect(await runOperation(named("operator_list_plans"), { ...base, ...owner }, {}, null)).not.toHaveLength(0);
   });
 
   it("runs the main flow: generate, then poll", async () => {
@@ -309,6 +336,11 @@ describe("public API operations", () => {
     await desk.report("usr_demo_priya", { slug: "juno-live", name: "Juno", author: "relay-club" } as never, "spam", null);
     const after = (await run("operator_status")) as typeof status;
     expect(after.attention).toContainEqual({ kind: "reports_waiting", message: "1 report is waiting", count: 1, opens: "reports" });
+    // With Studio off everywhere, or characters off, there is no Reports page for it to open.
+    const where = async (change: Partial<InstanceDescription>) => ((await OPERATIONS.find((operation) => operation.name === "operator_status")!.run({ ...base, ...owner, instance: { ...instance, ...change } }, {})) as typeof status).attention.some((entry) => entry.kind === "reports_waiting");
+    expect(await where({ surfaces: { ...instance.surfaces, app: false, mobile: true }, content: { ...instance.content, characters: true } })).toBe(true);
+    expect(await where({ surfaces: { ...instance.surfaces, app: false, mobile: false } })).toBe(false);
+    expect(await where({ content: { ...instance.content, characters: false } })).toBe(false);
   });
 
   it("says when the oldest job has waited ten minutes, and doesn't count a cancelled job as a failure", async () => {
@@ -323,6 +355,17 @@ describe("public API operations", () => {
     expect((await status(1439)).attention).toContainEqual({ kind: "jobs_waiting", message: "The oldest job has waited 23 minutes", count: 23, opens: "jobs" });
     expect((await status(1439)).service).toMatchObject({ queued_jobs: 2, oldest_queued_s: 1439 });
     for (const oldest of [null, 599]) expect((await status(oldest)).attention.filter((entry) => entry.kind.startsWith("jobs_"))).toEqual([]);
+  });
+
+  it("says when funds are low or gone, and nothing before any are added or when they can't be read", async () => {
+    const kinds = async (funds: Awaited<ReturnType<Context["funds"]>>) =>
+      ((await OPERATIONS.find((operation) => operation.name === "operator_status")!.run({ ...base, ...owner, funds: async () => funds }, {})) as { attention: Array<{ kind: string }> }).attention.filter((entry) => entry.kind === "funds_low");
+    const standing = { left_usd: 40, funded_usd: 100, state: "at_risk" as const, risk: "pace" as const, days_left: 3 };
+    expect(await kinds(standing)).toEqual([{ kind: "funds_low", message: "Funds are running low", count: null, opens: "status" }]);
+    expect(await kinds({ ...standing, left_usd: 0, state: "blocked", risk: null, days_left: null })).toEqual([{ kind: "funds_low", message: "Funds have run out and jobs have stopped", count: null, opens: "status" }]);
+    expect(await kinds({ ...standing, state: "active", risk: null })).toEqual([]);
+    expect(await kinds({ left_usd: 0, funded_usd: 0, state: "blocked", risk: null, days_left: null })).toEqual([]);
+    expect(await kinds(null)).toEqual([]);
   });
 
   it("filters and pages the operator's jobs, and searches users, on the server", async () => {
@@ -396,9 +439,11 @@ describe("public API operations", () => {
 
   it("says which account the person is working in, and lets an app switch to one they belong to", async () => {
     const run = (name: string, input: Record<string, unknown>, context: Partial<Context>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "device", account: adam, ...context }, input);
+    // What the tests before this ran came out of the same budget.
+    const left = balanceInCredits((await provider.budgets.getAllocation("usr_demo_adam"))!, { creditsPerUsd: 100, default: 1.3 });
     const inNorthlight = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId: "wsp_northlight" });
 
-    expect(await run("get_me", {}, {})).toMatchObject({ account: { id: "usr_demo_adam", kind: "personal", role: "owner" }, balance: { credits: 2480 } });
+    expect(await run("get_me", {}, {})).toMatchObject({ account: { id: "usr_demo_adam", kind: "personal", role: "owner" }, balance: { credits: left } });
     expect(await run("get_me", {}, { client: inNorthlight })).toMatchObject({ account: { id: "wsp_northlight", kind: "workspace", name: "Northlight Studio", role: "admin" }, balance: { credits: 36660 } });
 
     const list = (await run("list_accounts", {}, {})) as { current: string; accounts: Array<{ id: string }>; invitations: Array<Record<string, unknown>> };
@@ -512,8 +557,8 @@ describe("public API operations", () => {
       input_app: null,
       inputs: [{ role: "source", label: "Source video", accepts: ["video"], required: true }, { role: "reference", label: "Guide image", accepts: ["image"], required: false }],
     });
-    expect(await run("quote_generation", { kind: "video", app: "text-to-video", duration_seconds: "10", resolution: "1080p" })).toEqual({ credits: 176, approximate: false, affordable: true });
-    expect(await run("quote_generation", { kind: "image", app: "text-to-image" })).toEqual({ credits: 4, approximate: false, affordable: true });
+    expect(await run("quote_generation", { kind: "video", app: "text-to-video", duration_seconds: "10", resolution: "1080p" })).toEqual({ credits: 167, approximate: false, affordable: true });
+    expect(await run("quote_generation", { kind: "image", app: "text-to-image" })).toEqual({ credits: 2, approximate: false, affordable: true });
   });
   it("lists what is in flight, cancels a waiting job and says when one can't be stopped", async () => {
     const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, client: createApiClient({ env: { MOCK_ONLY: "1" }, workspaceId: "wsp_northlight", provider: createMockProvider() }) }, input);
@@ -552,6 +597,39 @@ describe("public API operations", () => {
     const [report] = (await reports.run({ ...base, ...owner }, {})) as Array<{ id: string }>;
     await OPERATIONS.find((operation) => operation.name === "operator_resolve_report")!.run({ ...base, ...owner }, { id: report!.id, outcome: "hidden" });
     await expect(run("get_character", { slug: "lumen" }, null)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("lets a person report what they made, and those who decide open it until they have", async () => {
+    const run = (name: string, input: Record<string, unknown>, as: Partial<Context> = { account: adam, sender: { id: adam.user.id, workspaceId: null, key: null } }) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, ...as }, input);
+    const [made] = (await run("search_library", { kind: "image" })) as Array<{ id: string }>;
+    await expect(run("report_result", { id: made!.id, reason: "sexual" }, { sender: null })).rejects.toMatchObject({ status: 403, code: "account_required" });
+    await expect(run("report_result", { id: made!.id, reason: "rude" })).rejects.toMatchObject({ status: 400 });
+    await expect(run("report_result", { id: "med_nobody", reason: "sexual" })).rejects.toMatchObject({ status: 404 });
+    const report = (await run("report_result", { id: made!.id, reason: "sexual", note: "  Not what I asked for " })) as { id: string };
+    expect(report).toMatchObject({ kind: "image", reason: "sexual", note: "Not what I asked for", state: "open" });
+    expect(report).not.toHaveProperty("prompt");
+
+    // The console on a phone has no page for it yet, so there it isn't counted.
+    const waiting = async (as: Partial<Context>) => ((await run("operator_status", {}, { ...owner, ...as })) as { attention: Array<{ kind: string; count: number | null }> }).attention.find((entry) => entry.kind === "reports_waiting")?.count ?? 0;
+    expect((await waiting({})) - (await waiting({ operatorDevice: { id: "opd_1" } as never }))).toBe(1);
+
+    await expect(run("operator_list_result_reports", {})).rejects.toMatchObject({ status: 403 });
+    expect(await run("operator_list_result_reports", {}, seat("viewer"))).toEqual([expect.objectContaining({ id: report.id, prompt: null, image: null })]);
+    expect(await run("operator_list_result_reports", {}, seat("member"))).toEqual([expect.objectContaining({ id: report.id, prompt: "What it was made from", image: `/console/${report.id}` })]);
+    await expect(run("operator_resolve_result_report", { id: report.id, outcome: "hidden" }, owner)).rejects.toMatchObject({ status: 400 });
+    expect(await run("operator_resolve_result_report", { id: report.id, outcome: "removed" }, owner)).toMatchObject({ state: "removed" });
+    expect(removeResult).toHaveBeenCalledOnce();
+  });
+
+  it("takes a report from an app with its key, for its own user, and lets it follow the decision", async () => {
+    const run = (name: string, input: Record<string, unknown>, as: Partial<Context> = {}) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, ...as }, input);
+    const [made] = (await run("search_library", { kind: "video" })) as Array<{ id: string }>;
+    const report = (await run("report_result", { id: made!.id, reason: "violent", end_user: " cust_81 " })) as { id: string };
+    expect(report).toMatchObject({ state: "open", end_user: "cust_81" });
+    expect(await run("operator_list_result_reports", {}, { ...owner, namesOf: async () => new Map([["usr_key", "Priya"]]) })).toEqual(expect.arrayContaining([expect.objectContaining({ id: report.id, end_user: "cust_81", sent_with: { name: "Card app", account_id: "usr_key", account_name: "Priya" } })]));
+    await run("operator_resolve_result_report", { id: report.id, outcome: "dismissed" }, owner);
+    expect(await run("get_result_report", { id: report.id })).toMatchObject({ state: "dismissed" });
+    await expect(run("get_result_report", { id: report.id }, { sender: { id: adam.user.id, workspaceId: null, key: null } })).rejects.toMatchObject({ status: 404 });
   });
 
   it("creates a private character unless it's shared, and never one for adults only", async () => {

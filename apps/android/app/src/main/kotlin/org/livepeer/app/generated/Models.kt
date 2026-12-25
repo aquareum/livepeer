@@ -270,7 +270,7 @@ data class CharacterReport(
     @SerialName("state") val state: CharacterReportState,
 )
 
-/** Why someone reported a character. */
+/** Why someone reported a character, or something they made. */
 @Serializable(with = ReportReason.Serializer::class)
 enum class ReportReason(val value: String) {
     Sexual("sexual"),
@@ -1100,6 +1100,8 @@ data class InstanceDescription(
     @SerialName("surfaces") val surfaces: InstanceDescriptionSurfaces,
     /** Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version. */
     @SerialName("payments_mode") val paymentsMode: InstanceDescriptionPaymentsMode? = null,
+    /** How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version. */
+    @SerialName("credits_per_usd") val creditsPerUsd: Double? = null,
     /** The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in. */
     @SerialName("mobile") val mobile: InstanceDescriptionMobile,
     @SerialName("sign_in") val signIn: InstanceDescriptionSignIn,
@@ -1414,6 +1416,7 @@ enum class OperatorAlertKind(val value: String) {
     EngineNotReady("engine_not_ready"),
     JobsFailing("jobs_failing"),
     JobsWaiting("jobs_waiting"),
+    FundsLow("funds_low"),
     ReportsWaiting("reports_waiting"),
 
     /** A value this build doesn't know, from a newer instance. */
@@ -1544,6 +1547,7 @@ enum class OperatorAttentionKind(val value: String) {
     CostsNotSynced("costs_not_synced"),
     JobsFailing("jobs_failing"),
     JobsWaiting("jobs_waiting"),
+    FundsLow("funds_low"),
     ReportsWaiting("reports_waiting"),
 
     /** A value this build doesn't know, from a newer instance. */
@@ -1825,6 +1829,41 @@ data class Quote(
     @SerialName("approximate") val approximate: Boolean,
     /** Whether the account's balance covers it now. */
     @SerialName("affordable") val affordable: Boolean,
+)
+
+/** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
+@Serializable(with = ResultReportState.Serializer::class)
+enum class ResultReportState(val value: String) {
+    Open("open"),
+    Dismissed("dismissed"),
+    Removed("removed"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<ResultReportState> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ResultReportState", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): ResultReportState = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: ResultReportState) = encoder.encodeString(value.value)
+    }
+}
+
+/** A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown. */
+@Serializable
+data class ResultReport(
+    @SerialName("id") val id: String,
+    /** What was made. */
+    @SerialName("kind") val kind: MediaKind,
+    /** What made it. */
+    @SerialName("app") val app: String? = null,
+    @SerialName("reason") val reason: ReportReason,
+    /** What the person added in their own words. */
+    @SerialName("note") val note: String? = null,
+    @SerialName("created_at") val createdAt: String,
+    /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
+    @SerialName("state") val state: ResultReportState,
+    /** For a report an app sent with an API key: that app's own id for whichever of its users reported it. */
+    @SerialName("end_user") val endUser: String? = null,
 )
 
 @Serializable(with = ShowcaseItemAspect.Serializer::class)

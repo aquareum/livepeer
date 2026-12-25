@@ -1,8 +1,26 @@
-import { redirect } from "next/navigation";
+import { ConsolePage } from "@livepeer/console";
+import { offeringLabel } from "@livepeer/user-app";
+import type { Metadata } from "next";
 
-import { ADMIN_PATHS } from "@/lib/admin-paths";
+import { ModelPage, modelIn } from "@/components/api-view";
+import { operatorApi } from "@/lib/operator/client";
+import { adminViewer } from "@/lib/operator/standing";
 
-/** A model's own page is now the playground, opened on it. */
-export default async function ModelPage({ params }: { params: Promise<{ app: string[] }> }) {
-  redirect(`${ADMIN_PATHS.playground}?model=${(await params).app.join("/")}`);
+interface Props {
+  params: Promise<{ app: string[] }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  return { title: offeringLabel(modelIn((await params).app)) };
+}
+
+export default async function Page({ params }: Props) {
+  const app = modelIn((await params).app);
+  // How it has done on the instance is for those who run it.
+  const { role } = await adminViewer();
+  return (
+    <ConsolePage title={offeringLabel(app)}>
+      <ModelPage app={app} operator={role ? await operatorApi() : null} />
+    </ConsolePage>
+  );
 }

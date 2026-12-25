@@ -8,7 +8,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createPrivateKey, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -310,7 +310,7 @@ async function ensureNames(env, say) {
   }
   say(
     granted.reason === "admin_refused"
-      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the console's Users page lists ids, it says how to fix it."
+      ? "names and emails: Keycloak's first admin is no longer accepted, so this wasn't checked. If the console lists people by id, its Team or Customers page says how to fix it."
       : `names and emails: not set up (${granted.detail}). Run: livepeer doctor`,
   );
   return { readable: false, reason: granted.reason };
@@ -406,6 +406,7 @@ async function setup(options) {
 
   const issues = await validate(config);
   if (issues.length > 0) fail(EXIT.config, `instance config is invalid:\n  ${issues.join("\n  ")}`, json);
+  mkdirSync(dir, { recursive: true });
   if (configAction !== "kept") writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   say(`instance.config.json ${configAction}`);
   say(sells(config) ? "selling: on. Customers pay for what they run, at your prices. Change it in the console, under Settings." : `selling: off. You pay for everything that runs here. ${mockOnly ? "Turn it on in the console, under Settings" : CANT_SELL}.`);
@@ -519,6 +520,38 @@ function alertsToIphone(env, config) {
   return { ok: true, detail: `key ${keyId} for ${config.mobile.ios.bundleId}` };
 }
 
+/**
+ * The mail server alerts are emailed through, as the app reads it. Whether it accepts the instance is checked by
+ * the app, on the console's System page; this says what is missing or can't be right. Never prints a value.
+ */
+function emailSettings(env) {
+  const [host, port, user, password, from] = ["SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "EMAIL_FROM"].map((name) => env[name]?.trim());
+  if (!host && !port && !user && !password && !from) return { ok: true, detail: "not set up (optional), so alerts aren't emailed" };
+  const missing = [!host && "SMTP_HOST", !from && "EMAIL_FROM", user && !password && "SMTP_PASSWORD", password && !user && "SMTP_USERNAME"].filter(Boolean);
+  if (missing.length > 0) return { ok: false, detail: `${missing.join(" and ")} missing` };
+  if (!/^[A-Za-z0-9.:-]+$/.test(host)) return { ok: false, detail: "SMTP_HOST isn't a host name" };
+  if (port && !(Number.isInteger(Number(port)) && Number(port) >= 1 && Number(port) <= 65535)) return { ok: false, detail: "SMTP_PORT isn't a port" };
+  if (!/^[^\s@<>(),;:"\\[\]]+@[^\s@<>(),;:"\\[\]]+\.[^\s@<>(),;:"\\[\]]+$/.test(from)) return { ok: false, detail: "EMAIL_FROM isn't an email address" };
+  return { ok: true, detail: `through ${host}` };
+}
+
+/** The webhook alerts are sent to, as the app reads it. Never prints a value. */
+function webhookSettings(env) {
+  const [address, secret] = [env.ALERT_WEBHOOK_URL?.trim(), env.ALERT_WEBHOOK_SECRET?.trim()];
+  if (!address && !secret) return { ok: true, detail: "not set up (optional)" };
+  if (!address) return { ok: false, detail: "ALERT_WEBHOOK_URL missing" };
+  if (!URL.canParse(address) || !/^https?:$/.test(new URL(address).protocol)) return { ok: false, detail: "ALERT_WEBHOOK_URL isn't a web address" };
+  const { host, hostname, protocol } = new URL(address);
+  // Encrypted, unless it stays on this server or its own network. The app has the whole rule.
+  const near = !hostname.includes(".") || /^(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))(\.\d+)+$/.test(hostname);
+  if (protocol === "http:" && !near) return { ok: false, detail: "ALERT_WEBHOOK_URL has to start with https" };
+  if (hostname === "hooks.slack.com") return { ok: true, detail: "to Slack" };
+  if (!secret) return { ok: false, detail: "ALERT_WEBHOOK_SECRET missing" };
+  const bytes = Buffer.from(/^whsec_([A-Za-z0-9+/]+={0,2})$/.exec(secret)?.[1] ?? "", "base64").length;
+  if (bytes < 24 || bytes > 64) return { ok: false, detail: "ALERT_WEBHOOK_SECRET isn't whsec_ followed by 24 to 64 bytes in base64" };
+  return { ok: true, detail: `to ${host}` };
+}
+
 /** The same for Android phones: the Firebase service account, and the project's public values in the config. */
 function alertsToAndroid(env, config) {
   if (!env.FCM_SERVICE_ACCOUNT) return { ok: true, detail: "not set up (optional)" };
@@ -569,7 +602,7 @@ async function doctor(options) {
   if (config?.surfaces?.mobileConsole === true) {
     const named = Boolean(config.mobile?.ios?.bundleId || config.mobile?.android?.applicationId);
     const web = config.surfaces.console === true;
-    add("console on phones", named && web, named && web ? "on; operators' phones are listed and revoked on the web console's System page" : !named ? "surfaces.mobileConsole is on but no phone app is named" : "surfaces.mobileConsole is on but the web console is off, so phones couldn't be revoked", !named ? `Set mobile.ios.bundleId or mobile.android.applicationId in ${configFile}, or set surfaces.mobileConsole to false` : `Set surfaces.console to true in ${configFile}, or set surfaces.mobileConsole to false`);
+    add("console on phones", named && web, named && web ? "on; the team's phones are listed and revoked on the web console's System page" : !named ? "surfaces.mobileConsole is on but no phone app is named" : "surfaces.mobileConsole is on but the web console is off, so phones couldn't be revoked", !named ? `Set mobile.ios.bundleId or mobile.android.applicationId in ${configFile}, or set surfaces.mobileConsole to false` : `Set surfaces.console to true in ${configFile}, or set surfaces.mobileConsole to false`);
   }
 
   // Keys
@@ -597,11 +630,11 @@ async function doctor(options) {
     }
     add("sign-in", ok, detail, ours ? "Start it: livepeer setup --identity. If it is running, IDENTITY_URL in .env and auth.oidc.issuer in the config must name the same address" : "Check auth.oidc.issuer in the config against the provider's own issuer address");
     if (ours || env.OIDC_CLIENT_SECRET) add("OIDC_CLIENT_SECRET", Boolean(env.OIDC_CLIENT_SECRET), env.OIDC_CLIENT_SECRET ? "set" : "missing", "Run: livepeer setup --identity (generates one)");
-    // The admin's Users list reads names and emails from Keycloak, with the sign-in client.
+    // The admin's lists of people read names and emails from Keycloak, with the sign-in client.
     const keycloak = keycloakIssuer(issuer);
     if (ok && keycloak && env.OIDC_CLIENT_SECRET) {
       const readable = await namesReadable({ base: ours ? identityHere(env.IDENTITY_PORT || 8180) : keycloak.base, realm: keycloak.realm, clientId: config.auth.oidc.clientId, clientSecret: env.OIDC_CLIENT_SECRET });
-      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the console's Users page");
+      add("names and emails", readable.ok, readable.detail, ours ? "Run: livepeer grant-names" : "Run: livepeer grant-names with IDENTITY_ADMIN_PASSWORD set to a Keycloak admin's password, or follow How to fix on the console's Team or Customers page");
     }
   }
 
@@ -612,6 +645,10 @@ async function doctor(options) {
     add("alerts to iPhone", iphone.ok, iphone.detail, "Set APNS_KEY (the .p8 file as base64 on one line: base64 -i AuthKey_XXXXXXXXXX.p8), APNS_KEY_ID and APNS_TEAM_ID in .env, and mobile.ios.bundleId in the config");
     add("alerts to Android", android.ok, android.detail, "Set FCM_SERVICE_ACCOUNT (the service account's JSON as base64 on one line) in .env, and mobile.android.firebase in the config from the same Firebase project");
   }
+  const email = mockOnly ? { ok: true, detail: "recorded, not sent (mock-only mode)" } : emailSettings(env);
+  add("email", email.ok, email.detail, "Set SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD and EMAIL_FROM in .env as your mail service gives them, and SMTP_PORT if it isn't 587");
+  const webhook = mockOnly ? { ok: true, detail: "recorded, not sent (mock-only mode)" } : webhookSettings(env);
+  add("alert webhook", webhook.ok, webhook.detail, "Set ALERT_WEBHOOK_URL in .env and, unless it is Slack's, ALERT_WEBHOOK_SECRET: whsec_ followed by what openssl rand -base64 32 prints");
   if (mockOnly) {
     add("engine keys", true, "not needed in mock-only mode");
   } else {
@@ -873,7 +910,7 @@ async function grantNamesCommand(options) {
   const password = env.IDENTITY_ADMIN_PASSWORD || env.KC_BOOTSTRAP_ADMIN_PASSWORD;
   if (!password) fail(EXIT.usage, "set IDENTITY_ADMIN_PASSWORD to a Keycloak admin's password, in the environment or in .env", json);
   const granted = await grantNames({ base, realm: named?.realm ?? IDENTITY_REALM, clientId: oidc?.clientId ?? IDENTITY_CLIENT, adminUser: options["admin-user"] ?? "admin", adminPassword: password });
-  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the console's Users page." : ""}`, json);
+  if (!granted.ok) fail(EXIT.problems, `${granted.detail}${granted.reason === "admin_refused" ? ". Pass --admin-user with an admin's name and set IDENTITY_ADMIN_PASSWORD to their password, or follow How to fix on the console's Team or Customers page." : ""}`, json);
   if (json) process.stdout.write(`${JSON.stringify({ ok: true, changed: granted.changed })}\n`);
   else process.stdout.write(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the console can already read names and emails from sign-in\n");
 }

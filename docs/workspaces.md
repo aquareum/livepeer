@@ -2,7 +2,9 @@
 
 Status: **approved by the project owner on 23 November 2026. The first build (section 8, slices 1 to 5) is
 done on mocked data: the web user app and the web operator console.** Section 9 says what was built and where
-it differs from the plan.
+it differs from the plan. **Section 10, agreed on 25 December 2026, is the plan from here and isn't built.** It adds
+instances that don't sell, and changes who makes keys, what happens to them when someone leaves, limits and
+invitations. Where it differs from an earlier section, section 10 wins.
 
 A workspace is a shared account that several people belong to, each with a role, spending from one credit
 balance. This plan settles what it is, then lists what gets built and in what order. It replaces the sketch in
@@ -39,7 +41,7 @@ behind a provider feature flag (`features.workspaces`); with Batteries, which ha
 |-------|------------------------------|-------|
 | Credit balance | Workspace | The workspace's allocation. Every member's work draws on it. |
 | Plan | Workspace | One plan for the workspace. A member's personal plan is untouched and unused while they work here. |
-| API keys | Workspace | A key spends the workspace's credit. It records who made it and outlives that person's membership. |
+| API keys | Workspace | A key spends the workspace's credit. It records who made it and outlives that person's membership. Changes in section 10.3. |
 | Usage | Workspace | Each entry also records which member, or which API key, caused it. |
 | Library | Workspace | Everything made here is shared with all members. Each item shows who made it. |
 | Characters | Workspace | Private characters made here are the workspace's. Published characters stay public, as now. |
@@ -70,7 +72,8 @@ different thing and do not change.
 | Leave | after transferring | yes | yes |
 
 The line is simple to say: **the owner handles money, admins handle people and keys, members make things.**
-Members cannot make API keys because a key spends shared credit with no person behind it.
+Members cannot make API keys because a key spends shared credit with no person behind it. (Section 10.3 gives a
+key a person, so members can.)
 
 The rules live in one pure function in the API client (`can(role, action)`). The API client refuses with it,
 the screens hide with it, and it has its own tests. The role is read from the provider on every action, never
@@ -82,8 +85,8 @@ trusted from the session cookie.
   "By member" table: person, role, credits used this period, jobs, last active, with one row per API key
   ("Render agent, API key"). Members see only their own figures and entries.
 - The same per-member figures appear beside each person on the members list.
-- **Member limits: not in the first build.** A limit only works if whoever debits the balance enforces it,
-  and that is the provider. An app-side check would be a ledger by another name and would not cover API keys.
+- **Member limits: not in the first build, and planned in section 10.2.** A limit only works if whoever debits
+  the balance enforces it, and that is the provider. An app-side check would be a ledger by another name and would not cover API keys.
   A nullable `monthly_credit_limit` on a member is added only once John confirms PymtHouse can enforce it
   (Q22). Until then an admin's tools are the usage table and removing someone.
 
@@ -241,3 +244,94 @@ Differences from the plan, and things worth knowing:
   `UsageEntry.member_id` and `key_id`, `MediaItem.made_by`, `ApiKey.created_by`, and
   `ProviderFeatures.workspaces`. The apps read none of them yet.
 
+## 10. Both kinds of instance (agreed 25 December 2026, not built)
+
+Sections 1 to 9 describe workspaces on an instance that sells, where each one is a customer's team. People also run
+an instance only for their own company. They need the same thing for a different reason, so the one feature covers
+both, and whether the instance sells (`payments.mode`) decides how it behaves. Nobody is asked to choose a kind of
+workspace.
+
+### 10.1 What differs
+
+| | Selling off: a company's own instance | Selling on: a business with customers |
+|---|---|---|
+| A workspace is | The company, and later a team in it | A customer's team |
+| Who creates one | Whoever runs the instance | Any signed-in customer |
+| What a new person starts in | The company's one shared workspace | Their own personal account |
+| Personal account | None: there is no personal money to spend | Yes, beside any workspaces |
+| Where the money comes from | The company's funds | The customer |
+| Who sees spending | Whoever runs the instance, for every workspace. A member, their own | A workspace's owner and admins, for theirs. Whoever runs the instance, for all |
+
+**A company starts with one workspace, and everyone invited joins it.** With only one there is no switcher, and
+nothing in the interface needs to say "workspace". Whoever runs the instance can add more when teams need separate
+money.
+
+This settles how a team shares an instance with selling off: they share one workspace. It replaces the part of H5 in
+`docs/owner-and-merchant.md` that kept Workspaces off those instances.
+
+### 10.2 One balance, with limits inside it
+
+- A workspace has one balance, and everyone in it spends from that.
+- A person can have a limit inside it, by day, week or month. It counts everything they run, in the interface or with
+  any key of theirs, revoked ones included. A new key is not a new limit.
+- A shared key can have a limit of the same kind, so a script that goes wrong can't empty the balance.
+- No limit is set unless someone sets one. Owners and admins set them.
+- A job past a limit is refused before it is paid for. The message says which limit was reached and when it starts
+  again, and the API gives both as fields.
+
+**The clearinghouse enforces limits, not the app.** The app keeping count would be a second ledger, and would miss
+whatever doesn't come through it. It needs three things, which build on each other (Q52 in
+`docs/engine-requests.md`):
+
+1. Each job on a shared balance is recorded against the person or key that ran it.
+2. A limit for a person or a key inside a shared balance, checked before a job is paid for.
+3. Limits that start again on a schedule.
+
+### 10.3 Keys
+
+| | Personal key | Shared key |
+|---|---|---|
+| For | Someone's own tools and agents | An app or a backend |
+| Who makes one | Any member | Owners and admins |
+| Counts toward | That person's limit | Its own limit |
+| When its maker leaves | It stops | It keeps working |
+
+The API page already separates the two. Today a key keeps working after its maker leaves until an admin revokes it.
+That is right for a backend and wrong for a person, who could go on spending. Removing someone says which of their
+keys will stop, and which shared keys they made will carry on.
+
+### 10.4 Invitations
+
+- Whoever invites gets a link to send however they like. An email address is optional, so joining doesn't wait on a
+  provider that sends email.
+- A link works once and lasts 7 days. It is shown when it is made, and can be withdrawn while it is waiting.
+- An invitation says which workspace it is for and the role. When a company has several workspaces, one invitation can
+  cover more than one.
+
+This changes section 5, where the provider sends the email and "Copy link" is beside it.
+
+### 10.5 Who sees what
+
+- **In a company's workspace, what someone makes is private to them until they share it with the workspace.** With one
+  workspace for everyone, sharing by default would show each person's tries to the whole company. The library says
+  which things are shared, and sharing can be undone. A customer's workspace keeps to section 2, where the team shares
+  one library.
+- When someone leaves, what they shared stays. What they never shared is not shown to anyone else. Whether it is
+  deleted then or after a while is still to settle.
+- **Whoever runs the instance sees a workspace's members and spending, and not its library or conversations,** unless
+  they are a member of it. This is what the interface and the API show. It is no promise about someone with access to
+  the instance's database or storage, and the interface shouldn't make one.
+
+### 10.6 Order
+
+1. Selling off: one shared workspace, invitations by link, and the two kinds of key.
+2. Limits for a person and a shared key, as the clearinghouse can enforce them.
+3. Selling off: more than one workspace.
+4. Selling on: a customer's workspace, which also needs customers to be able to pay.
+
+### 10.7 Still to settle
+
+- **An instance already running with selling off.** Each person there has a budget and things of their own. What moves
+  into the shared workspace, and what happens to an unspent budget, needs a plan.
+- **Whether this can change without restarting the engine.**
+- **What happens to things a person never shared, after they leave** (10.5).

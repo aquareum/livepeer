@@ -24,7 +24,7 @@ export default async function StudioPage({
 }) {
   const [{ medium }, { prompt }] = await Promise.all([params, searchParams]);
   if (!isMedium(medium)) notFound();
-  const [offerings, session, defaults, { content }] = await Promise.all([(await apiFor(null, "network")).listOfferings(), getSession(), personalComposerDefaults(), instance()]);
+  const [offerings, session, defaults, { content, name }] = await Promise.all([(await apiFor(null, "network")).listOfferings(), getSession(), personalComposerDefaults(), instance()]);
   // What the network offers, and of that what this instance offers in Create.
   const offered = await studioOfferings(offerings.data);
   const withdrawn = withdrawnModes(offerings.data, offered);
@@ -37,7 +37,7 @@ export default async function StudioPage({
   const models = await appModels(offered);
   return (
     <>
-      <Studio medium={medium} offerings={offered} withdrawn={withdrawn} models={models.data} initialPrompt={prompt ?? ""} signedIn={session !== null} defaults={defaults} characters={content?.characters ?? true} />
+      <Studio medium={medium} offerings={offered} withdrawn={withdrawn} models={models.data} initialPrompt={prompt ?? ""} signedIn={session !== null} instanceName={name} defaults={defaults} characters={content?.characters ?? true} />
       {isDev ? (
         <DataSourceBadge
           sources={[

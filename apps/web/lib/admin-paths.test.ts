@@ -1,4 +1,4 @@
-import { grouped, isCurrent } from "../../../packages/operator-console/src/shell/admin-nav";
+import { grouped, isCurrent } from "../../../packages/console/src/shell/admin-nav";
 import type { InstanceConfig } from "@livepeer/config";
 import { describe, expect, it } from "vitest";
 
@@ -13,10 +13,10 @@ const groups = (preview: PreviewCase) => Object.fromEntries(grouped(adminNav(as(
 
 describe("the admin's pages", () => {
   it("lists every page under the same groups on every instance, and leaves out selling where nothing is sold", () => {
-    const same = { Network: ["models", "compute"], Instance: ["settings", "team", "system"], Build: ["connect", "api", "playground"] };
-    expect(groups("owner")).toEqual({ ...same, Operate: ["home", "jobs"], Money: ["costs", "funding"] });
+    const same = { Network: ["models", "compute"], Instance: ["settings", "team", "alerts", "system"], Build: ["connect", "api", "playground"] };
+    expect(groups("owner")).toEqual({ ...same, Operate: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
     expect(groups("owner-app")).toEqual({ ...same, Operate: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
-    expect(groups("merchant")).toEqual({ ...same, Operate: ["home", "customers", "jobs"], Money: ["pricing", "billing", "costs", "funding"] });
+    expect(groups("merchant")).toEqual({ ...same, Operate: ["home", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
     expect(groups("merchant-app")).toEqual({ ...same, Operate: ["home", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
   });
 

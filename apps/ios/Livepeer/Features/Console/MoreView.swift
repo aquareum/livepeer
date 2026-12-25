@@ -51,8 +51,10 @@ struct MoreView: View {
                     link("Network cost", to: .costs)
                     RowRule()
                     link("Grants", to: .grants)
-                    RowRule()
-                    link("Plans", to: .plans)
+                    if !instance.money.ownerPays {
+                        RowRule()
+                        link("Plans", to: .plans)
+                    }
                 }
                 ConsoleSection(title: "Network") {
                     link("Compute operators", to: .compute)

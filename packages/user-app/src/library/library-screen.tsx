@@ -2,11 +2,12 @@
 
 import type { MediaItem, MediaKind, Offering } from "@livepeer/api-client/types";
 import { Badge, Button, Chip, EmptyState, Input, Page, Sheet, VideoPlayer, cn } from "@livepeer/ui";
-import { AudioLines, Clapperboard, FolderOpen, Image as ImageIcon, MessageCircle, Play, Search, Trash2, Wrench } from "lucide-react";
+import { AudioLines, Clapperboard, Flag, FolderOpen, Image as ImageIcon, MessageCircle, Play, Search, Trash2, Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { offeringLabel } from "../lib/offering";
 import { MediaStill } from "../media/media-still";
+import { ResultReportForm, resultReportNote, resultReportTitle, type ResultReporting } from "../reporting/result-report";
 import { useAccount } from "../shell/account";
 
 export interface LibraryScreenProps {
@@ -18,6 +19,8 @@ export interface LibraryScreenProps {
   onOpenInStudio: (item: MediaItem) => void;
   onUseInChat: (item: MediaItem) => void;
   onRunAction: (item: MediaItem, app: string) => void;
+  /** How something made here is reported. Absent for a guest. */
+  reporting?: ResultReporting;
 }
 
 const KINDS: Array<{ value: MediaKind | "all"; label: string }> = [
@@ -29,7 +32,7 @@ const KINDS: Array<{ value: MediaKind | "all"; label: string }> = [
 const KIND_ICON = { video: Play, image: ImageIcon, audio: AudioLines } as const;
 const ASPECT = { "16:9": "aspect-video", "9:16": "aspect-[9/16]", "1:1": "aspect-square" } as const;
 
-export function LibraryScreen({ initialItems, mediaActions, search, remove, onOpenInStudio, onUseInChat, onRunAction }: LibraryScreenProps) {
+export function LibraryScreen({ initialItems, mediaActions, search, remove, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryScreenProps) {
   const account = useAccount();
   // In a workspace the library is everyone's there, and the words say so.
   const workspace = account?.kind === "workspace" ? account.name : null;
@@ -40,6 +43,7 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<MediaItem | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const first = useRef(true);
   const searchRef = useRef(search);
   searchRef.current = search;
@@ -73,6 +77,7 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
   const close = () => {
     setSelected(null);
     setConfirming(false);
+    setReportOpen(false);
   };
   const filtered = query.trim() !== "" || kind !== "all";
 
@@ -135,8 +140,10 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
         </ul>
       )}
 
-      <Sheet open={selected !== null} onOpenChange={(open) => !open && close()} title={selected?.title ?? ""}>
-        {selected ? (
+      <Sheet open={selected !== null} onOpenChange={(open) => !open && close()} title={selected ? (reportOpen ? resultReportTitle(selected.kind) : selected.title) : ""} description={selected && reportOpen && reporting ? resultReportNote(selected.kind, reporting.instanceName) : undefined}>
+        {selected && reportOpen && reporting ? (
+          <ResultReportForm mediaId={selected.id} kind={selected.kind} reporting={reporting} onDone={close} />
+        ) : selected ? (
           <div className="flex flex-col gap-4">
             <div className={cn("relative w-full overflow-hidden rounded-media ring-1 ring-hairline", selected.kind === "audio" ? "aspect-[16/7]" : "aspect-video")}>
               {selected.video ? (
@@ -179,6 +186,7 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
                   <Button variant="primary" onClick={() => onOpenInStudio(selected)}><Clapperboard />Open in Create</Button>
                   <Button onClick={() => onUseInChat(selected)}><MessageCircle />Ask about it</Button>
                   <Button variant="ghost" size="icon" aria-label="Delete" onClick={() => setConfirming(true)}><Trash2 /></Button>
+                  {reporting && selected.source !== "upload" ? <Button variant="ghost" size="icon" aria-label={resultReportTitle(selected.kind)} title={resultReportTitle(selected.kind)} onClick={() => setReportOpen(true)}><Flag /></Button> : null}
                 </div>
                 {mediaActions.length > 0 && selected.kind !== "image" ? (
                   <div>

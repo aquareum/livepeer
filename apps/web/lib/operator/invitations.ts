@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { OperatorClient } from "@livepeer/api-client";
-import type { PersonInvitationRow } from "@livepeer/operator-console";
+import type { PersonInvitationRow } from "@livepeer/console";
 
 import { namesOf } from "./users";
 

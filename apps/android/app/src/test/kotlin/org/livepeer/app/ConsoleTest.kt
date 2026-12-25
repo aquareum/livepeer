@@ -326,6 +326,18 @@ class ConsoleTest {
     }
 
     @Test
+    fun reportsAreThereWhileCharactersAndStudioAreOnAnywhere() {
+        val instance = fixture("get_instance", InstanceDescription.serializer())
+        fun takes(app: Boolean, mobile: Boolean, characters: Boolean = true) =
+            InstanceStore.takesReports(instance.copy(surfaces = instance.surfaces.copy(app = app, mobile = mobile), content = instance.content.copy(characters = characters)))
+        assertTrue(takes(app = true, mobile = false))
+        assertTrue(takes(app = false, mobile = true))
+        assertFalse(takes(app = false, mobile = false))
+        assertFalse(takes(app = true, mobile = true, characters = false))
+        assertTrue(InstanceStore.takesReports(null))
+    }
+
+    @Test
     fun signingInEnrolsTheKeyThenUnlocks() = runBlocking {
         val instance = Instance()
         val phone = Phone(instance)
@@ -842,7 +854,7 @@ class ConsoleTest {
         assertEquals(adam.actorId, adam.copy(label = "").displayName)
         assertEquals("Active", adam.standing)
         assertEquals("No allocation", adam.copy(allocation = null).standing)
-        assertEquals("Out of credit", adam.copy(allocation = adam.allocation!!.copy(status = KnownActorAllocationStatus.Exhausted)).standing)
+        assertEquals("Out of funds", adam.copy(allocation = adam.allocation!!.copy(status = KnownActorAllocationStatus.Exhausted)).standing)
         assertFalse(adam.copy(allocation = null).canSuspend || adam.copy(allocation = null).canResume)
         assertEquals("Suspend Adam Soffer", UserStatus.Paused.prompt(adam))
         assertEquals("Resume Adam Soffer", UserStatus.Active.prompt(adam))

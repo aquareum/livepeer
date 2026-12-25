@@ -3,11 +3,12 @@
 import { stillFrom } from "@livepeer/api-client/generation-inputs";
 import type { Generation } from "@livepeer/api-client/types";
 import { EASE_OUT_EXPO, VideoPlayer, cn } from "@livepeer/ui";
-import { Clapperboard, Download, Play, RotateCcw, X } from "lucide-react";
+import { Clapperboard, Download, Flag, Play, RotateCcw, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { MediaStill } from "../media/media-still";
+import { ResultReportSheet, resultReportTitle, type ResultReporting } from "../reporting/result-report";
 
 export interface GenerationTileProps {
   generation: Generation;
@@ -17,6 +18,8 @@ export interface GenerationTileProps {
   onCancel?: (generation: Generation) => void;
   /** Makes it again after it failed. */
   onRetry?: (generation: Generation) => void;
+  /** How a finished one is reported. Left out, it has no Report. */
+  reporting?: ResultReporting | undefined;
   /** Show the prompt under the tile. */
   caption?: boolean;
 }
@@ -79,7 +82,7 @@ function TileAction({ label, children, onClick }: { label: string; children: Rea
  * One tile from request to result. The frame is there from the start, out of focus and breathing;
  * as the job renders it sharpens into the finished shot. Nothing is swapped out.
  */
-export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, onRetry, caption = true }: GenerationTileProps) {
+export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, onRetry, reporting, caption = true }: GenerationTileProps) {
   const done = generation.state === "succeeded";
   const failed = generation.state === "failed";
   const working = !done && !failed;
@@ -95,6 +98,7 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
   // A shot that is already finished when it first appears (a reloaded page) has nothing to announce.
   const [arrivedDone] = useState(done);
   const [playing, setPlaying] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const file = generation.image ?? generation.video;
 
   return (
@@ -166,6 +170,9 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
                   <Download className="size-4" />
                 </a>
               ) : null}
+              {reporting && generation.media_id ? (
+                <TileAction label={resultReportTitle(kind)} onClick={() => setReportOpen(true)}><Flag className="size-4" /></TileAction>
+              ) : null}
             </div>
             {playing ? null : (
               <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/45 px-2 py-0.5 font-mono text-[11px] text-white backdrop-blur-md">
@@ -218,6 +225,7 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
         )}
       </div>
       {caption ? <p className="line-clamp-2 px-0.5 text-caption text-muted-foreground">{generation.request.prompt}</p> : null}
+      {reporting && generation.media_id ? <ResultReportSheet open={reportOpen} onOpenChange={setReportOpen} mediaId={generation.media_id} kind={kind} reporting={reporting} /> : null}
     </motion.li>
   );
 }

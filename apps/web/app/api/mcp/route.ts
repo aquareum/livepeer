@@ -1,8 +1,11 @@
+import { modeOf } from "@livepeer/config";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { charactersEnabled } from "@/lib/content";
 import { instance } from "@/lib/instance";
 import { authenticate, requestContext, type Caller } from "@/lib/public-api/auth";
-import { runOperation } from "@/lib/public-api/dispatch";
+import { inDollars, ownerPays } from "@/lib/public-api/dollars";
+import { NO_PLANS, runOperation } from "@/lib/public-api/dispatch";
 import { publicOrigin } from "@/lib/public-api/instance";
 import { withOpenableMedia } from "@/lib/agents/media";
 import { ApiError, OPERATIONS } from "@/lib/public-api/operations";
@@ -68,18 +71,24 @@ export async function POST(request: NextRequest) {
       );
     case "ping":
       return NextResponse.json(result(rpc.id, {}));
-    case "tools/list":
+    case "tools/list": {
+      const [characters, buysPlans] = [await charactersEnabled(), modeOf(await instance()) === "merchant"];
       return NextResponse.json(
         result(rpc.id, {
-          tools: TOOLS.filter((operation) => !operation.operator || caller.operator).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
+          tools: TOOLS.filter((operation) => (!operation.operator || caller.operator) && (!operation.characters || characters) && (!operation.plans || buysPlans)).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
         }),
       );
+    }
     case "tools/call": {
       const operation = TOOLS.find((entry) => entry.name === rpc.params?.name);
       if (!operation) return NextResponse.json(failure(rpc.id, -32602, `Unknown tool: ${String(rpc.params?.name)}`));
       try {
-        const answer = await runOperation(operation, await requestContext(request, caller), (rpc.params?.arguments as Record<string, unknown> | undefined) ?? {}, null);
-        const value = withOpenableMedia(answer, await publicOrigin(request));
+        const context = await requestContext(request, caller);
+        if (operation.plans && ownerPays(context.instance)) throw new ApiError(403, NO_PLANS, "selling_off");
+        const answer = await runOperation(operation, context, (rpc.params?.arguments as Record<string, unknown> | undefined) ?? {}, null);
+        // A person hears this from their agent, so where the owner pays it is in dollars alone.
+        const said = ownerPays(context.instance) ? inDollars(answer, context.instance.credits_per_usd ?? 100, { only: true }) : answer;
+        const value = withOpenableMedia(said, await publicOrigin(request));
         return NextResponse.json(result(rpc.id, { content: [{ type: "text", text: JSON.stringify(value, null, 2) }], structuredContent: Array.isArray(value) ? { items: value } : value }));
       } catch (cause) {
         return NextResponse.json(result(rpc.id, { isError: true, content: [{ type: "text", text: cause instanceof Error ? cause.message : "The tool failed." }] }));

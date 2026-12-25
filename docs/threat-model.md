@@ -38,6 +38,13 @@ extra defence.
 - Tokens we issue are stored as an HMAC keyed with `SESSION_SECRET`. What we must be able to read back (builder keys,
   names and emails, push tokens) is sealed with the same secret. A copied database without the secret signs nobody in
   and names nobody.
+- The mail server in `SMTP_*` is given the addresses of the people alerts are emailed to, and what the alert says:
+  a sentence with at most a count, the instance's name and a link, never an amount, an error or someone's name. Its
+  password is sent only over an encrypted connection to a trusted certificate. A test goes only to the address of
+  whoever asked for it, once a minute.
+- The webhook in `ALERT_WEBHOOK_URL` is given the same sentence and link. Its address is a credential, so only its
+  host is shown, and it is set where the instance runs, never in the console. Calls are signed, redirects aren't
+  followed, and nothing the receiver answers is kept or shown but its status.
 
 **Who may do what**
 
@@ -46,6 +53,11 @@ extra defence.
   `needs`. A test reads the source for ones that don't.
 - A page someone may not see answers 404, as if it weren't there.
 - REST and MCP requests reach an operation only through `runOperation` (`apps/web/lib/public-api/dispatch.ts`).
+- What someone makes is private, and the console opens it only when it is reported: that one item, to a role that
+  decides reports, until the report is decided. Whoever reports in Studio is told so first; an app that reports with an
+  API key has to tell its own users. The console never gets the library's own address and never names a person who
+  reported. For an app it shows the key, whose it is, and the app's own id for its user. Every decision is in the audit
+  log. A key or an agent reports only from its own account, and follows only its own reports.
 - Someone removed from the team loses the console on their next request, not at their next sign-in.
 
 **How recent a sign-in must be**

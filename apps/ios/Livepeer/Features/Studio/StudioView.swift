@@ -6,6 +6,7 @@ struct StudioView: View {
     let openAccount: () -> Void
     @Environment(StudioModel.self) private var studio
     @Environment(Account.self) private var account
+    @Environment(InstanceStore.self) private var instance
     @Environment(\.palette) private var palette
     @Environment(\.motion) private var motion
     @Environment(\.scenePhase) private var scenePhase
@@ -109,9 +110,9 @@ struct StudioView: View {
                 HStack(spacing: 8) {
                     Text(studio.generating ? "Starting…" : "Generate")
                     if let cost = studio.cost {
-                        Text("\(cost)").font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)).opacity(0.7)
+                        Text(instance.money.figure(Double(cost))).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)).opacity(0.7)
                             .contentTransition(.numericText(value: Double(cost)))
-                            .accessibilityLabel("\(cost) credits")
+                            .accessibilityLabel(instance.money.amount(Double(cost)))
                     }
                 }
                 .text(.lead, weight: .semibold)
@@ -126,7 +127,7 @@ struct StudioView: View {
 
             // Said beside the price, so it reads as being about the next one and not the one being made.
             if short {
-                Text(shortfallWords(credits: account.me?.balance.credits, cost: studio.cost))
+                Text(shortfallWords(credits: account.me?.balance.credits, cost: studio.cost, money: instance.money))
                     .text(.caption)
                     .foregroundStyle(palette.mutedForeground)
             }

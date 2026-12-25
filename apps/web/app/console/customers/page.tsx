@@ -1,5 +1,5 @@
 import { modeOf } from "@livepeer/config";
-import { CustomersView } from "@livepeer/operator-console";
+import { CustomersView } from "@livepeer/console";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
