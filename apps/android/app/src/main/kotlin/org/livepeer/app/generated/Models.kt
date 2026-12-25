@@ -141,6 +141,16 @@ data class AgentModelEntry(
     @SerialName("busy") val busy: Boolean,
 )
 
+/** The model behind an app, read from its runners' descriptions. Media tools and other apps without a model have none. */
+@Serializable
+data class AppModel(
+    @SerialName("app") val app: String,
+    /** The model's id as its runners report it, e.g. `qwen3.8-27b`. Several runners with different models are joined with " or ". */
+    @SerialName("model") val model: String,
+    /** The largest context any of its runners allows, in tokens; `null` when none say. */
+    @SerialName("context_tokens") val contextTokens: Double? = null,
+)
+
 /** A browser signed in to the instance on the web, with its own session that can be ended from anywhere. */
 @Serializable
 data class BrowserSession(
@@ -236,6 +246,45 @@ data class MockArtwork(
 data class CharacterBlock(
     @SerialName("character_slug") val characterSlug: String,
     @SerialName("author") val author: String,
+)
+
+@Serializable(with = CharacterCallMode.Serializer::class)
+enum class CharacterCallMode(val value: String) {
+    Voice("voice"),
+    Video("video"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<CharacterCallMode> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("CharacterCallMode", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): CharacterCallMode = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: CharacterCallMode) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable(with = CharacterCallState.Serializer::class)
+enum class CharacterCallState(val value: String) {
+    Connected("connected"),
+    Ended("ended"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<CharacterCallState> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("CharacterCallState", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): CharacterCallState = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: CharacterCallState) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable
+data class CharacterCall(
+    @SerialName("id") val id: String,
+    @SerialName("character_slug") val characterSlug: String,
+    @SerialName("mode") val mode: CharacterCallMode,
+    @SerialName("state") val state: CharacterCallState,
+    @SerialName("started_at") val startedAt: String,
 )
 
 /** Open until the operator acts: dismissed leaves the character up; hidden takes it off the instance. */
@@ -1146,6 +1195,13 @@ enum class SignInMethodName(val value: String) {
     }
 }
 
+/** Someone who runs the instance, for the people who use it to ask. */
+@Serializable
+data class InstanceOwner(
+    @SerialName("name") val name: String,
+    @SerialName("email") val email: String? = null,
+)
+
 @Serializable(with = KnownActorAllocationStatus.Serializer::class)
 enum class KnownActorAllocationStatus(val value: String) {
     Active("active"),
@@ -1186,6 +1242,54 @@ data class KnownActor(
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
     /** Whether the actor has been given an allocation. */
     @SerialName("allotted") val allotted: Boolean,
+)
+
+@Serializable(with = LiveDestinationPlatform.Serializer::class)
+enum class LiveDestinationPlatform(val value: String) {
+    Youtube("youtube"),
+    Twitch("twitch"),
+    Custom("custom"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<LiveDestinationPlatform> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LiveDestinationPlatform", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): LiveDestinationPlatform = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: LiveDestinationPlatform) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable
+data class LiveDestination(
+    @SerialName("id") val id: String,
+    @SerialName("platform") val platform: LiveDestinationPlatform,
+    @SerialName("label") val label: String,
+    /** RTMP ingest URL. */
+    @SerialName("url") val url: String,
+    /** Last four characters of the stream key; the key itself is never returned. */
+    @SerialName("key_hint") val keyHint: String,
+    @SerialName("enabled") val enabled: Boolean,
+)
+
+/** One reading of a live session's output stream. */
+@Serializable
+data class LiveHealth(
+    @SerialName("at") val at: String,
+    @SerialName("bitrate_kbps") val bitrateKbps: Double,
+    @SerialName("fps") val fps: Double,
+    @SerialName("dropped_frames") val droppedFrames: Double,
+    /** Camera to restyled output. */
+    @SerialName("latency_ms") val latencyMs: Double,
+)
+
+/** A saved restyle for Live mode: a named prompt to switch to while on air. */
+@Serializable
+data class LiveLook(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String,
+    @SerialName("prompt") val prompt: String,
+    @SerialName("artwork") val artwork: MockArtwork,
 )
 
 @Serializable(with = LiveSessionState.Serializer::class)
@@ -1299,6 +1403,35 @@ data class MediaItem(
     @SerialName("artwork") val artwork: MockArtwork,
     /** In a workspace's library, the name of the member who made or added it. Null in a personal library. */
     @SerialName("made_by") val madeBy: String? = null,
+)
+
+@Serializable(with = MemberUsageRowKind.Serializer::class)
+enum class MemberUsageRowKind(val value: String) {
+    Member("member"),
+    FormerMember("former_member"),
+    Key("key"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<MemberUsageRowKind> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("MemberUsageRowKind", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): MemberUsageRowKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: MemberUsageRowKind) = encoder.encodeString(value.value)
+    }
+}
+
+/** One line of a workspace's usage by who caused it: a member, someone who has left, or an API key. */
+@Serializable
+data class MemberUsageRow(
+    @SerialName("kind") val kind: MemberUsageRowKind,
+    @SerialName("id") val id: String,
+    /** The person's name, or the key's label. */
+    @SerialName("name") val name: String,
+    @SerialName("role") val role: WorkspaceRole? = null,
+    @SerialName("credits") val credits: Double,
+    @SerialName("jobs") val jobs: Double,
+    @SerialName("last_used_at") val lastUsedAt: String? = null,
 )
 
 /** A memory as the instance writes it, for the device to keep: one plain sentence about the person. */
@@ -2069,4 +2202,120 @@ data class UsageEntry(
     @SerialName("credits") val credits: Double,
     @SerialName("status") val status: UsageEntryStatus,
     @SerialName("created_at") val createdAt: String,
+)
+
+/** Paused by the operator: nobody can spend from it. Its members' own accounts are untouched. */
+@Serializable(with = WorkspaceStatus.Serializer::class)
+enum class WorkspaceStatus(val value: String) {
+    Active("active"),
+    Paused("paused"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<WorkspaceStatus> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("WorkspaceStatus", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): WorkspaceStatus = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: WorkspaceStatus) = encoder.encodeString(value.value)
+    }
+}
+
+/** A shared account several people belong to. Its id is an account id: it has an allocation, a plan and usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged. */
+@Serializable
+data class Workspace(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String,
+    /** Paused by the operator: nobody can spend from it. Its members' own accounts are untouched. */
+    @SerialName("status") val status: WorkspaceStatus,
+    @SerialName("owner_id") val ownerId: String,
+    @SerialName("member_count") val memberCount: Double,
+    @SerialName("created_at") val createdAt: String,
+)
+
+/** The workspace the person is working in, as their role lets them see it. */
+@Serializable
+data class WorkspaceDetail(
+    @SerialName("workspace") val workspace: Workspace,
+    @SerialName("role") val role: WorkspaceRole,
+    /** The reader's own user id, so a screen can mark "you". */
+    @SerialName("viewer_id") val viewerId: String,
+    @SerialName("members") val members: List<WorkspaceMemberRow>,
+    /** Invitations waiting for an answer. Empty for someone who can't manage members. */
+    @SerialName("invitations") val invitations: List<WorkspaceInvitation>,
+)
+
+/** A member with what they used. The figures are null for other people when the reader may see only their own. */
+@Serializable
+data class WorkspaceMemberRow(
+    @SerialName("workspace_id") val workspaceId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("name") val name: String,
+    @SerialName("email") val email: String? = null,
+    @SerialName("role") val role: WorkspaceRole,
+    @SerialName("joined_at") val joinedAt: String,
+    @SerialName("credits") val credits: Double? = null,
+    @SerialName("jobs") val jobs: Double? = null,
+    @SerialName("last_used_at") val lastUsedAt: String? = null,
+)
+
+/** The role the person joins with. Ownership is transferred, never invited. */
+@Serializable(with = WorkspaceInvitationRole.Serializer::class)
+enum class WorkspaceInvitationRole(val value: String) {
+    Admin("admin"),
+    Member("member"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<WorkspaceInvitationRole> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("WorkspaceInvitationRole", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): WorkspaceInvitationRole = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: WorkspaceInvitationRole) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable(with = WorkspaceInvitationStatus.Serializer::class)
+enum class WorkspaceInvitationStatus(val value: String) {
+    Pending("pending"),
+    Accepted("accepted"),
+    Declined("declined"),
+    Revoked("revoked"),
+    Expired("expired"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<WorkspaceInvitationStatus> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("WorkspaceInvitationStatus", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): WorkspaceInvitationStatus = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: WorkspaceInvitationStatus) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable
+data class WorkspaceInvitation(
+    @SerialName("id") val id: String,
+    @SerialName("workspace_id") val workspaceId: String,
+    @SerialName("workspace_name") val workspaceName: String,
+    @SerialName("email") val email: String,
+    /** The role the person joins with. Ownership is transferred, never invited. */
+    @SerialName("role") val role: WorkspaceInvitationRole,
+    /** The inviting member's id and name. */
+    @SerialName("invited_by") val invitedBy: String,
+    @SerialName("invited_by_name") val invitedByName: String,
+    /** What the invitation link carries. Whoever holds it can answer the invitation. */
+    @SerialName("token") val token: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("expires_at") val expiresAt: String,
+    @SerialName("status") val status: WorkspaceInvitationStatus,
+)
+
+@Serializable
+data class WorkspaceMember(
+    @SerialName("workspace_id") val workspaceId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("name") val name: String,
+    @SerialName("email") val email: String? = null,
+    @SerialName("role") val role: WorkspaceRole,
+    @SerialName("joined_at") val joinedAt: String,
 )

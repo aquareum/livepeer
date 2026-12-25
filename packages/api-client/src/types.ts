@@ -728,6 +728,12 @@ export interface AccountList {
   workspaces_supported: boolean;
 }
 
+/** Someone who runs the instance, for the people who use it to ask. */
+export interface InstanceOwner {
+  name: string;
+  email: string | null;
+}
+
 export interface Me {
   id: string;
   name: string;

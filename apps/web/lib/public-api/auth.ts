@@ -35,8 +35,11 @@ import { mobileConsoleEnabled, operatorAudit, operatorDevices } from "../operato
 import { OPERATOR_DEVICE_TOKEN_PREFIX } from "../operator-devices/sessions";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
 import { describeInstance, publicOrigin, requestOrigin } from "./instance";
-import { agentModelMenu, capabilityLabels, chatAvailability, privacyDescription, studioMediums } from "./labels";
+import { adultShown, agentModelMenu, capabilityLabels, chatAvailability, offeredIn, offeredModels, privacyDescription, studioMediums } from "./labels";
 import { ApiError, type Account, type CallingAgent, type Context, type Via } from "./operations";
+
+/** A page of an app is several requests, and following what is being made is more. A person can't use this up by hand. */
+const OWN_APP_REQUESTS_PER_MINUTE = 600;
 
 export interface Caller {
   via: Via;
@@ -122,10 +125,18 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       const agent = await agentConnections().find(token);
       if (agent?.audience !== audience) return null;
       if (agent.held) throw new ApiError(403, "This account is suspended, so its agents are too for now. They work again when it is resumed.", "account_suspended");
-      if (!allowApiKey(agent.id)) throw new ApiError(429, "Too many requests from this agent. Wait a minute.", "rate_limited");
+      if (!allowApiKey(agent.id, agent.person ? OWN_APP_REQUESTS_PER_MINUTE : undefined)) throw new ApiError(429, `Too many requests${agent.person ? "" : " from this agent"}. Wait a minute.`, "rate_limited");
+      if (agent.person) {
+        // An app the owner runs is the instance's own interface to its people, as the phone apps are: it does what they could do
+        // in the browser they signed in from, in the account it was pointed at, and never an operator's work.
+        const user = { id: agent.userId, ...agent.person };
+        const workspaceId = await workspaceOf({ userId: agent.userId, workspaceId: agent.workspaceId });
+        const role = (await operators().role(agent.userId)) ? "operator" : "user";
+        return { via: "app", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", workspaceId, false, await keptBuilderKey(agent.userId)), operator: null, operatorRole: null, account: { user, role, deviceId: null, browserId: agent.browserSessionId }, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
+      }
       // As with a key: it acts as its person, in their own account, and manages nothing about the account.
       const user = { id: agent.userId, name: await nameBehindKey(agent.userId) };
-      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits, person: agent.person && { user: { id: agent.userId, ...agent.person }, role: (await operators().role(agent.userId)) ? "operator" : "user" } }, client: await apiFor(user, "offered", null, false, await keptBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
+      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", null, false, await keptBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
@@ -159,6 +170,9 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
   };
 }
 
+/** Whether a request carries the token of someone who signed in to an app the owner runs, which `authenticate` then checks. Studio is one, and works with the API off for everyone else. */
+export const carriesAppToken = (request: NextRequest): boolean => (request.headers.get("authorization") ?? "").slice(7).trim().startsWith(AGENT_TOKEN_PREFIX);
+
 /** Whether a request carries a device session of either kind, so the API can serve it while the API surface itself is off. */
 export function carriesDeviceToken(request: NextRequest): boolean {
   const token = (request.headers.get("authorization") ?? "").slice(7).trim();
@@ -167,5 +181,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, agent: caller.agent ?? null, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), trustedApps: { ...trustedApps(), add: async (actor, input) => trustedApps().add(actor, input, await publicOrigin(request)) }, holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
+  return { ...caller, agent: caller.agent ?? null, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), trustedApps: { ...trustedApps(), add: async (actor, input) => trustedApps().add(actor, input, await publicOrigin(request)) }, holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), owners: async () => (await operators().operators()).filter(({ role }) => role === "owner").map(({ name, email }) => ({ name, email })), offeredIn: (place) => offeredIn(caller.client, place), models: () => offeredModels(caller.client), adultShown: () => adultShown(caller.client, caller.account), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }

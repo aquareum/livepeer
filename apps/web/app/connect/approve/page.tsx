@@ -30,7 +30,7 @@ export default async function ApprovePage({ searchParams }: Props) {
   if (!session) redirect(`/sign-in?next=${encodeURIComponent(`/connect/approve?${params}`)}`);
   const config = await instance();
   const at = await origin();
-  const read = readRequest(params, at, sessionSecret(), { api: config.surfaces.api });
+  const read = readRequest(params, at, sessionSecret(), { mcp: config.surfaces.mcp, api: config.surfaces.api || config.surfaces.app });
   if ("answer" in read) redirect(read.answer);
   const symbol = <BrandSymbol brand={brandOf(config)} className="h-7 w-auto" />;
   if ("refused" in read) {

@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { appBeyond } from "@/lib/agents/trusted";
 import { returnPath } from "@/lib/auth/return-path";
 import { seal } from "@/lib/auth/seal";
-import { FLOW_COOKIE, SESSION_COOKIE, authProvider, readSessionValue, sessionSecret, signInAtProvider } from "@/lib/auth/session";
+import { FLOW_COOKIE, SESSION_COOKIE, SIGNED_OUT_COOKIE, authProvider, readSessionValue, sessionSecret, signInAtProvider } from "@/lib/auth/session";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import type { SignInMethod } from "@/lib/auth/types";
 import { signInMethods } from "@/lib/auth/methods";
@@ -43,7 +43,11 @@ export async function GET(request: NextRequest) {
   const fresh = params.get("fresh") === "1";
   // Someone signed in who is asked to confirm it is them, as before a change in the console, is named to the
   // provider, so its page asks only for their password or passkey.
-  const confirming = !native && fresh && params.get("method") === null ? await readSessionValue(request.cookies.get(SESSION_COOKIE)?.value) : null;
+  const cookie = native ? undefined : request.cookies.get(SESSION_COOKIE)?.value;
+  const standing = await readSessionValue(cookie);
+  const confirming = fresh && params.get("method") === null ? standing : null;
+  // Signed out here, or from one of the owner's apps, which leaves a cookie that opens nothing.
+  const signedOut = !native && !standing && (cookie !== undefined || request.cookies.has(SIGNED_OUT_COOKIE));
   // The development sign-in has no page to pick on: a confirmation comes straight back as the same person.
   const atProvider = !native && params.get("method") === null && ((await signInAtProvider()) || (confirming !== null && (await authProvider()).id === "mock"));
   if (!atProvider && (!method || !allowed)) {
@@ -70,7 +74,7 @@ export async function GET(request: NextRequest) {
   const theme = asked === "light" || asked === "dark" ? asked : undefined;
   const next = returnPath(params.get("next"));
   const app = await appBeyond(next, origin);
-  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(theme ? { theme } : {}), ...(app ? { app: app.name } : {}) });
+  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh || signedOut ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(theme ? { theme } : {}), ...(app ? { app: app.name } : {}) });
   const response = NextResponse.redirect(new URL(target, origin));
   const invitation = invitationIn(next);
   const personInvitation = personInvitationIn(next);

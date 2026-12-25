@@ -6,13 +6,15 @@ import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost" }) }));
 
 import { GET as callback } from "../../app/auth/callback/route";
+import { POST as signOut } from "../../app/auth/sign-out/route";
 import { GET as start } from "../../app/auth/start/route";
 import { emptyDatabase, useTestDatabase } from "../data/testing";
 import { personInvitations } from "../invitations";
 import { operators } from "../operators";
-import { current, readSessionValue } from "./session";
+import { authProvider, current, readSessionValue } from "./session";
 import type { Session } from "./types";
 
 /** Signing in on the web, through the sign-in routes themselves: who becomes an operator, and who is let in at all. */
@@ -90,6 +92,35 @@ describe("who a sign-in makes an operator", () => {
     const { session } = await signIn({ method: "operator" });
     expect(await current(session)).toBe(session);
     expect(await current(null)).toBeNull();
+  });
+});
+
+describe("signing in after signing out", () => {
+  /** What the provider is asked for by a browser holding these cookies. */
+  async function asked(cookie: string, query: Record<string, string> = { method: "google" }) {
+    const provider = await authProvider();
+    const spy = vi.spyOn(provider, "authorizationUrl");
+    await start(new NextRequest(`http://localhost/auth/start?${new URLSearchParams(query)}`, { headers: { cookie } }));
+    const [given] = spy.mock.calls.at(-1)!;
+    spy.mockRestore();
+    return given;
+  }
+
+  it("has the provider ask again, so whoever sits down next isn't let in as the last person", async () => {
+    const begun = await start(new NextRequest("http://localhost/auth/start?method=google"));
+    const done = await callback(new NextRequest(begun.headers.get("location")!, { headers: { cookie: `aq_auth_flow=${begun.cookies.get("aq_auth_flow")!.value}` } }));
+    const cookie = `aq_session=${done.cookies.get("aq_session")!.value}`;
+    expect(await asked(cookie)).not.toHaveProperty("fresh");
+    // An owner's app signed them out: this browser still holds the cookie, which opens nothing.
+    const left = await signOut(new NextRequest("http://localhost/auth/sign-out", { method: "POST", headers: { cookie } }));
+    expect(await asked(cookie)).toMatchObject({ fresh: true });
+    expect(left.cookies.get("aq_session")!.value).toBe("");
+    expect(await asked(`aq_signed_out=${left.cookies.get("aq_signed_out")!.value}`)).toMatchObject({ fresh: true });
+    expect(done.cookies.get("aq_signed_out")!.value).toBe("");
+  });
+
+  it("asks nothing more of someone who was never signed in", async () => {
+    expect(await asked("")).not.toHaveProperty("fresh");
   });
 });
 

@@ -261,7 +261,7 @@
     "/invitations/{id}/accept": {
       "post": {
         "operationId": "accept_invitation",
-        "summary": "Join the workspace an invitation waiting for the person is for. A native app starts working in it at once. Answers with their accounts as they now stand.",
+        "summary": "Join the workspace an invitation waiting for the person is for. A native app, or an app the owner runs, starts working in it at once. Answers with their accounts as they now stand.",
         "parameters": [
           {
             "name": "id",
@@ -359,7 +359,7 @@
     "/accounts/current": {
       "post": {
         "operationId": "switch_account",
-        "summary": "From a native app: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's.",
+        "summary": "From a native app or an app the owner runs: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1217,8 +1217,23 @@
     "/offerings": {
       "get": {
         "operationId": "list_capabilities",
-        "summary": "List the capabilities discovered on the network that this instance offers.",
+        "summary": "List the capabilities discovered on the network that this instance offers. With `place`, only those it offers in one part of its interface: what the agent can use in chat, what Create makes things with, real-time sessions for Live, or what can convert or export something in the library.",
         "security": [],
+        "parameters": [
+          {
+            "name": "place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "chat",
+                "create",
+                "live",
+                "library"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The result.",
@@ -1228,6 +1243,38 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/Offering"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/offerings/models": {
+      "get": {
+        "operationId": "list_models",
+        "summary": "List the model behind each capability on offer, with the most context it takes, where its runners say.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppModel"
                   }
                 }
               }
@@ -2657,7 +2704,7 @@
     "/characters": {
       "get": {
         "operationId": "list_characters",
-        "summary": "List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only aren't listed.",
+        "summary": "List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only are listed only to someone on the web who switched adult content on.",
         "security": [],
         "parameters": [
           {
@@ -2667,6 +2714,18 @@
             "schema": {
               "type": "string",
               "description": "Filter by name, role or subject"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "mine",
+                "public"
+              ],
+              "description": "Only the person's own, or only the shared ones"
             }
           }
         ],
@@ -2737,6 +2796,10 @@
                       "public"
                     ],
                     "default": "private"
+                  },
+                  "mature": {
+                    "type": "boolean",
+                    "description": "For adults only. Needs adult content switched on by the person, which is done on the web"
                   },
                   "picture_ids": {
                     "type": "array",
@@ -2885,6 +2948,10 @@
                       "private",
                       "public"
                     ]
+                  },
+                  "mature": {
+                    "type": "boolean",
+                    "description": "For adults only. Needs adult content switched on by the person, which is done on the web"
                   },
                   "picture_ids": {
                     "type": "array",
@@ -3115,6 +3182,125 @@
         }
       }
     },
+    "/characters/{slug}/calls": {
+      "post": {
+        "operationId": "start_call",
+        "summary": "Call a character, by voice or on video. It is billed by the second until it is ended.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The character's slug"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "voice",
+                      "video"
+                    ],
+                    "default": "voice"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterCall"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calls/{id}": {
+      "delete": {
+        "operationId": "end_call",
+        "summary": "End a call with a character.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Call id, from start_call"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterCall"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account": {
       "get": {
         "operationId": "get_account",
@@ -3126,6 +3312,761 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PlanAndCredits"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/packs": {
+      "post": {
+        "operationId": "buy_credit_pack",
+        "summary": "Buy a credit pack, from get_account, for the account the person is working in. In a workspace only its owner may.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pack_id": {
+                    "type": "string",
+                    "description": "Pack id, from get_account"
+                  },
+                  "operation_ref": {
+                    "type": "string",
+                    "description": "Your reference for this one purchase, 1 to 200 printable characters without spaces. Repeat a purchase that got no clear answer with the same one, and it is made once",
+                    "pattern": "^[\\x21-\\x7e]{1,200}$"
+                  }
+                },
+                "required": [
+                  "pack_id",
+                  "operation_ref"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditBalance"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/credits": {
+      "post": {
+        "operationId": "buy_credits",
+        "summary": "Buy an amount of credit of the person's own choosing, within the range get_account gives.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}(\\.\\d{1,2})?$",
+                    "description": "How much, as a decimal"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "Its currency, such as USD"
+                  },
+                  "operation_ref": {
+                    "type": "string",
+                    "description": "Your reference for this one purchase, 1 to 200 printable characters without spaces. Repeat a purchase that got no clear answer with the same one, and it is made once",
+                    "pattern": "^[\\x21-\\x7e]{1,200}$"
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency",
+                  "operation_ref"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditBalance"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/plan": {
+      "put": {
+        "operationId": "change_plan",
+        "summary": "Choose or switch the plan of the account the person is working in, or cancel it with null. Answers with the account as it then stands.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Plan id, from get_account, or null for none"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanAndCredits"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/owners": {
+      "get": {
+        "operationId": "list_owners",
+        "summary": "Who to ask for a larger budget, where the instance's owner pays. Nobody on an instance that sells, or for someone on the team that runs it.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InstanceOwner"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces": {
+      "post": {
+        "operationId": "create_workspace",
+        "summary": "Make a workspace, which the person then owns. An app starts working in it at once. Answers with their accounts as they now stand.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The workspace's name"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspace": {
+      "get": {
+        "operationId": "get_workspace",
+        "summary": "The workspace the person is working in: its members, each with their role and what they used, and invitations waiting, as the person's role lets them see it.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "rename_workspace",
+        "summary": "Rename the workspace the person is working in.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The new name"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspace/invitations": {
+      "post": {
+        "operationId": "invite_member",
+        "summary": "Invite someone to the workspace by email. Inviting an address that is already waiting renews its invitation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "Their email address"
+                  },
+                  "role": {
+                    "enum": [
+                      "admin",
+                      "member"
+                    ]
+                  }
+                },
+                "required": [
+                  "email",
+                  "role"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceInvitation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspace/invitations/{id}": {
+      "delete": {
+        "operationId": "revoke_invitation",
+        "summary": "Withdraw an invitation to the workspace.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Invitation id, from get_workspace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspace/members/{id}": {
+      "patch": {
+        "operationId": "set_member_role",
+        "summary": "Make a member of the workspace an admin, or an admin a member.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The member's user id, from get_workspace"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "enum": [
+                      "admin",
+                      "member"
+                    ]
+                  }
+                },
+                "required": [
+                  "role"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceMember"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "remove_member",
+        "summary": "Remove someone from the workspace.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The member's user id, from get_workspace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspace/transfer": {
+      "post": {
+        "operationId": "transfer_workspace",
+        "summary": "Make another member the workspace's owner. The person becomes an admin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user_id": {
+                    "type": "string",
+                    "description": "The new owner's user id, from get_workspace"
+                  }
+                },
+                "required": [
+                  "user_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspace/leave": {
+      "post": {
+        "operationId": "leave_workspace",
+        "summary": "Leave the workspace the person is working in. An app goes back to their own account. Answers with their accounts as they now stand.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspace/usage": {
+      "get": {
+        "operationId": "get_member_usage",
+        "summary": "What the workspace used, by member and by API key. For its owner and admins.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemberUsageRow"
+                  }
                 }
               }
             }
@@ -3454,6 +4395,13 @@
                     "type": "string",
                     "description": "The look or instruction"
                   },
+                  "source": {
+                    "enum": [
+                      "camera",
+                      "screen"
+                    ],
+                    "default": "camera"
+                  },
                   "destination_ids": {
                     "type": "array",
                     "items": {
@@ -3597,6 +4545,321 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LiveSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{id}/health": {
+      "get": {
+        "operationId": "get_session_health",
+        "summary": "The latest reading of a running session's output: its bitrate, frames and delay.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Session id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveHealth"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/looks": {
+      "get": {
+        "operationId": "list_live_looks",
+        "summary": "List the looks the person saved for Live.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LiveLook"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "save_live_look",
+        "summary": "Save a look for Live, to switch to while on air.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "What to call it"
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "description": "The look, in words"
+                  }
+                },
+                "required": [
+                  "name",
+                  "prompt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveLook"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/destinations": {
+      "get": {
+        "operationId": "list_live_destinations",
+        "summary": "List where the person's streams can be sent. A stream key is never given back, only its last four characters.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LiveDestination"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "add_live_destination",
+        "summary": "Add somewhere to send a stream.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "platform": {
+                    "enum": [
+                      "youtube",
+                      "twitch",
+                      "custom"
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "What to call it"
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "The address to stream to"
+                  },
+                  "stream_key": {
+                    "type": "string",
+                    "description": "Its stream key"
+                  }
+                },
+                "required": [
+                  "platform",
+                  "label",
+                  "url",
+                  "stream_key"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveDestination"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/destinations/{id}": {
+      "delete": {
+        "operationId": "remove_live_destination",
+        "summary": "Remove somewhere streams can be sent.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Destination id, from list_live_destinations"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
                 }
               }
             }
@@ -4684,6 +5947,32 @@
         "additionalProperties": false,
         "description": "One row of the agent's model menu: a language model, however many apps serve it. Named by the same rules as the web's menu, so every client lists models the same way."
       },
+      "AppModel": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "description": "The model's id as its runners report it, e.g. `qwen3.8-27b`. Several runners with different models are joined with \" or \"."
+          },
+          "context_tokens": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The largest context any of its runners allows, in tokens; `null` when none say."
+          }
+        },
+        "required": [
+          "app",
+          "model",
+          "context_tokens"
+        ],
+        "additionalProperties": false,
+        "description": "The model behind an app, read from its runners' descriptions. Media tools and other apps without a model have none."
+      },
       "BrowserSession": {
         "type": "object",
         "properties": {
@@ -4921,6 +6210,42 @@
         ],
         "additionalProperties": false,
         "description": "A character someone blocked: it, and everything else by its author, is hidden from them."
+      },
+      "CharacterCall": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "character_slug": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "video"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "ended"
+            ]
+          },
+          "started_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "character_slug",
+          "mode",
+          "state",
+          "started_at"
+        ],
+        "additionalProperties": false
       },
       "CharacterReport": {
         "type": "object",
@@ -6689,6 +8014,26 @@
         ],
         "description": "A way to sign in that an instance can offer."
       },
+      "InstanceOwner": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "email"
+        ],
+        "additionalProperties": false,
+        "description": "Someone who runs the instance, for the people who use it to ask."
+      },
       "KnownActor": {
         "type": "object",
         "properties": {
@@ -6785,6 +8130,100 @@
         ],
         "additionalProperties": false,
         "description": "`GET /v1/clearinghouse/actors` item: the tenant's allotted actors and the people an identity provider signed in."
+      },
+      "LiveDestination": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "youtube",
+              "twitch",
+              "custom"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "RTMP ingest URL."
+          },
+          "key_hint": {
+            "type": "string",
+            "description": "Last four characters of the stream key; the key itself is never returned."
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "platform",
+          "label",
+          "url",
+          "key_hint",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "LiveHealth": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "bitrate_kbps": {
+            "type": "number"
+          },
+          "fps": {
+            "type": "number"
+          },
+          "dropped_frames": {
+            "type": "number"
+          },
+          "latency_ms": {
+            "type": "number",
+            "description": "Camera to restyled output."
+          }
+        },
+        "required": [
+          "at",
+          "bitrate_kbps",
+          "fps",
+          "dropped_frames",
+          "latency_ms"
+        ],
+        "additionalProperties": false,
+        "description": "One reading of a live session's output stream."
+      },
+      "LiveLook": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "artwork": {
+            "$ref": "#/components/schemas/MockArtwork"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prompt",
+          "artwork"
+        ],
+        "additionalProperties": false,
+        "description": "A saved restyle for Live mode: a named prompt to switch to while on air."
       },
       "LiveSession": {
         "type": "object",
@@ -6982,6 +8421,59 @@
         ],
         "additionalProperties": false,
         "description": "Something in the user's library: an upload or a generation, with what the product understood about it."
+      },
+      "MemberUsageRow": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "member",
+              "former_member",
+              "key"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The person's name, or the key's label."
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credits": {
+            "type": "number"
+          },
+          "jobs": {
+            "type": "number"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "role",
+          "credits",
+          "jobs",
+          "last_used_at"
+        ],
+        "additionalProperties": false,
+        "description": "One line of a workspace's usage by who caused it: a member, someone who has left, or an API key."
       },
       "MemoryDraft": {
         "type": "object",
@@ -8576,6 +10068,239 @@
           "credits",
           "status",
           "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "Workspace": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ],
+            "description": "Paused by the operator: nobody can spend from it. Its members' own accounts are untouched."
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "member_count": {
+            "type": "number"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "owner_id",
+          "member_count",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "description": "A shared account several people belong to. Its id is an account id: it has an allocation, a plan and usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged."
+      },
+      "WorkspaceDetail": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/Workspace"
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceRole"
+          },
+          "viewer_id": {
+            "type": "string",
+            "description": "The reader's own user id, so a screen can mark \"you\"."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceMemberRow"
+            }
+          },
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceInvitation"
+            },
+            "description": "Invitations waiting for an answer. Empty for someone who can't manage members."
+          }
+        },
+        "required": [
+          "workspace",
+          "role",
+          "viewer_id",
+          "members",
+          "invitations"
+        ],
+        "additionalProperties": false,
+        "description": "The workspace the person is working in, as their role lets them see it."
+      },
+      "WorkspaceMemberRow": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceRole"
+          },
+          "joined_at": {
+            "type": "string"
+          },
+          "credits": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "jobs": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "credits",
+          "email",
+          "jobs",
+          "joined_at",
+          "last_used_at",
+          "name",
+          "role",
+          "user_id",
+          "workspace_id"
+        ],
+        "additionalProperties": false,
+        "description": "A member with what they used. The figures are null for other people when the reader may see only their own."
+      },
+      "WorkspaceInvitation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "workspace_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "description": "The role the person joins with. Ownership is transferred, never invited."
+          },
+          "invited_by": {
+            "type": "string",
+            "description": "The inviting member's id and name."
+          },
+          "invited_by_name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "description": "What the invitation link carries. Whoever holds it can answer the invitation."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "declined",
+              "revoked",
+              "expired"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "workspace_name",
+          "email",
+          "role",
+          "invited_by",
+          "invited_by_name",
+          "token",
+          "created_at",
+          "expires_at",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "WorkspaceMember": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/WorkspaceRole"
+          },
+          "joined_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "user_id",
+          "name",
+          "email",
+          "role",
+          "joined_at"
         ],
         "additionalProperties": false
       },

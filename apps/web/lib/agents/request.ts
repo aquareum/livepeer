@@ -24,8 +24,8 @@ export function answerTo({ redirectUri, state }: Pick<AgentRequest, "redirectUri
   return url.toString();
 }
 
-/** `api` is whether the instance serves its REST API. With it off there is nothing for an app's token to open. */
-export function readRequest(params: URLSearchParams, origin: string, secret: string, { api }: { api: boolean }): ReadRequest {
+/** Which of the two addresses the instance serves. A token for one that is off would open nothing. */
+export function readRequest(params: URLSearchParams, origin: string, secret: string, on: Readonly<Record<Audience, boolean>>): ReadRequest {
   const clientId = params.get("client_id") ?? "";
   const redirectUri = params.get("redirect_uri") ?? "";
   const client = clientOf(clientId, secret);
@@ -38,7 +38,8 @@ export function readRequest(params: URLSearchParams, origin: string, secret: str
   const resource = params.get("resource");
   // Agents from before there was a choice name nothing, and can only mean the MCP server.
   const audience = resource === null ? "mcp" : audienceOf(resource, origin);
-  if (audience === null || (audience === "api" && !api)) return no("invalid_target", `Tokens are only given for ${audienceAddress("mcp", origin)}${api ? ` or ${audienceAddress("api", origin)}` : ""}.`);
+  const served = (["mcp", "api"] as const).filter((which) => on[which]).map((which) => audienceAddress(which, origin));
+  if (audience === null || !on[audience]) return no("invalid_target", `Tokens are only given for ${served.join(" or ")}.`);
   return { request: { clientId, client, redirectUri, state, codeChallenge, audience } };
 }
 

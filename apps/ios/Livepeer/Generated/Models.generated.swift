@@ -137,6 +137,21 @@ struct AgentModelEntry: Codable, Sendable, Hashable {
     var busy: Bool
 }
 
+/// The model behind an app, read from its runners' descriptions. Media tools and other apps without a model have none.
+struct AppModel: Codable, Sendable, Hashable {
+    var app: String
+    /// The model's id as its runners report it, e.g. `qwen3.8-27b`. Several runners with different models are joined with " or ".
+    var model: String
+    /// The largest context any of its runners allows, in tokens; `null` when none say.
+    var contextTokens: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case app
+        case model
+        case contextTokens = "context_tokens"
+    }
+}
+
 /// A browser signed in to the instance on the web, with its own session that can be ended from anywhere.
 struct BrowserSession: Codable, Sendable, Hashable {
     var id: String
@@ -243,6 +258,44 @@ struct CharacterBlock: Codable, Sendable, Hashable {
     enum CodingKeys: String, CodingKey {
         case characterSlug = "character_slug"
         case author
+    }
+}
+
+enum CharacterCallMode: String, Codable, Sendable, Hashable, CaseIterable {
+    case voice = "voice"
+    case video = "video"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+enum CharacterCallState: String, Codable, Sendable, Hashable, CaseIterable {
+    case connected = "connected"
+    case ended = "ended"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+struct CharacterCall: Codable, Sendable, Hashable {
+    var id: String
+    var characterSlug: String
+    var mode: CharacterCallMode
+    var state: CharacterCallState
+    var startedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case characterSlug = "character_slug"
+        case mode
+        case state
+        case startedAt = "started_at"
     }
 }
 
@@ -1302,6 +1355,12 @@ enum SignInMethodName: String, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
+/// Someone who runs the instance, for the people who use it to ask.
+struct InstanceOwner: Codable, Sendable, Hashable {
+    var name: String
+    var email: String?
+}
+
 enum KnownActorAllocationStatus: String, Codable, Sendable, Hashable, CaseIterable {
     case active = "active"
     case paused = "paused"
@@ -1357,6 +1416,64 @@ struct KnownActor: Codable, Sendable, Hashable {
         case lastSeenAt = "last_seen_at"
         case allotted
     }
+}
+
+enum LiveDestinationPlatform: String, Codable, Sendable, Hashable, CaseIterable {
+    case youtube = "youtube"
+    case twitch = "twitch"
+    case custom = "custom"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+struct LiveDestination: Codable, Sendable, Hashable {
+    var id: String
+    var platform: LiveDestinationPlatform
+    var label: String
+    /// RTMP ingest URL.
+    var url: String
+    /// Last four characters of the stream key; the key itself is never returned.
+    var keyHint: String
+    var enabled: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case platform
+        case label
+        case url
+        case keyHint = "key_hint"
+        case enabled
+    }
+}
+
+/// One reading of a live session's output stream.
+struct LiveHealth: Codable, Sendable, Hashable {
+    var at: String
+    var bitrateKbps: Double
+    var fps: Double
+    var droppedFrames: Double
+    /// Camera to restyled output.
+    var latencyMs: Double
+
+    enum CodingKeys: String, CodingKey {
+        case at
+        case bitrateKbps = "bitrate_kbps"
+        case fps
+        case droppedFrames = "dropped_frames"
+        case latencyMs = "latency_ms"
+    }
+}
+
+/// A saved restyle for Live mode: a named prompt to switch to while on air.
+struct LiveLook: Codable, Sendable, Hashable {
+    var id: String
+    var name: String
+    var prompt: String
+    var artwork: MockArtwork
 }
 
 enum LiveSessionState: String, Codable, Sendable, Hashable, CaseIterable {
@@ -1479,6 +1596,40 @@ struct MediaItem: Codable, Sendable, Hashable {
         case video
         case artwork
         case madeBy = "made_by"
+    }
+}
+
+enum MemberUsageRowKind: String, Codable, Sendable, Hashable, CaseIterable {
+    case member = "member"
+    case formerMember = "former_member"
+    case key = "key"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// One line of a workspace's usage by who caused it: a member, someone who has left, or an API key.
+struct MemberUsageRow: Codable, Sendable, Hashable {
+    var kind: MemberUsageRowKind
+    var id: String
+    /// The person's name, or the key's label.
+    var name: String
+    var role: WorkspaceRole?
+    var credits: Double
+    var jobs: Double
+    var lastUsedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case name
+        case role
+        case credits
+        case jobs
+        case lastUsedAt = "last_used_at"
     }
 }
 
@@ -2395,5 +2546,156 @@ struct UsageEntry: Codable, Sendable, Hashable {
         case credits
         case status
         case createdAt = "created_at"
+    }
+}
+
+/// Paused by the operator: nobody can spend from it. Its members' own accounts are untouched.
+enum WorkspaceStatus: String, Codable, Sendable, Hashable, CaseIterable {
+    case active = "active"
+    case paused = "paused"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// A shared account several people belong to. Its id is an account id: it has an allocation, a plan and usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged.
+struct Workspace: Codable, Sendable, Hashable {
+    var id: String
+    var name: String
+    /// Paused by the operator: nobody can spend from it. Its members' own accounts are untouched.
+    var status: WorkspaceStatus
+    var ownerId: String
+    var memberCount: Double
+    var createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case status
+        case ownerId = "owner_id"
+        case memberCount = "member_count"
+        case createdAt = "created_at"
+    }
+}
+
+/// The workspace the person is working in, as their role lets them see it.
+struct WorkspaceDetail: Codable, Sendable, Hashable {
+    var workspace: Workspace
+    var role: WorkspaceRole
+    /// The reader's own user id, so a screen can mark "you".
+    var viewerId: String
+    var members: [WorkspaceMemberRow]
+    /// Invitations waiting for an answer. Empty for someone who can't manage members.
+    var invitations: [WorkspaceInvitation]
+
+    enum CodingKeys: String, CodingKey {
+        case workspace
+        case role
+        case viewerId = "viewer_id"
+        case members
+        case invitations
+    }
+}
+
+/// A member with what they used. The figures are null for other people when the reader may see only their own.
+struct WorkspaceMemberRow: Codable, Sendable, Hashable {
+    var workspaceId: String
+    var userId: String
+    var name: String
+    var email: String?
+    var role: WorkspaceRole
+    var joinedAt: String
+    var credits: Double?
+    var jobs: Double?
+    var lastUsedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case workspaceId = "workspace_id"
+        case userId = "user_id"
+        case name
+        case email
+        case role
+        case joinedAt = "joined_at"
+        case credits
+        case jobs
+        case lastUsedAt = "last_used_at"
+    }
+}
+
+/// The role the person joins with. Ownership is transferred, never invited.
+enum WorkspaceInvitationRole: String, Codable, Sendable, Hashable, CaseIterable {
+    case admin = "admin"
+    case member = "member"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+enum WorkspaceInvitationStatus: String, Codable, Sendable, Hashable, CaseIterable {
+    case pending = "pending"
+    case accepted = "accepted"
+    case declined = "declined"
+    case revoked = "revoked"
+    case expired = "expired"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+struct WorkspaceInvitation: Codable, Sendable, Hashable {
+    var id: String
+    var workspaceId: String
+    var workspaceName: String
+    var email: String
+    /// The role the person joins with. Ownership is transferred, never invited.
+    var role: WorkspaceInvitationRole
+    /// The inviting member's id and name.
+    var invitedBy: String
+    var invitedByName: String
+    /// What the invitation link carries. Whoever holds it can answer the invitation.
+    var token: String
+    var createdAt: String
+    var expiresAt: String
+    var status: WorkspaceInvitationStatus
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case workspaceId = "workspace_id"
+        case workspaceName = "workspace_name"
+        case email
+        case role
+        case invitedBy = "invited_by"
+        case invitedByName = "invited_by_name"
+        case token
+        case createdAt = "created_at"
+        case expiresAt = "expires_at"
+        case status
+    }
+}
+
+struct WorkspaceMember: Codable, Sendable, Hashable {
+    var workspaceId: String
+    var userId: String
+    var name: String
+    var email: String?
+    var role: WorkspaceRole
+    var joinedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case workspaceId = "workspace_id"
+        case userId = "user_id"
+        case name
+        case email
+        case role
+        case joinedAt = "joined_at"
     }
 }

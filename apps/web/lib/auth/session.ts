@@ -14,6 +14,11 @@ import type { AuthProvider, Identity, Session } from "./types";
 export { mockMode, sessionSecret };
 
 export const SESSION_COOKIE = "aq_session";
+/**
+ * Left in a browser that was signed out. The identity provider may still have a session of its own there, and would let
+ * whoever sits down next straight back in, so the next sign-in asks it to ask again (`/auth/start`). It names nobody.
+ */
+export const SIGNED_OUT_COOKIE = "aq_signed_out";
 export const FLOW_COOKIE = "aq_auth_flow";
 
 /** The mock provider is available in development and mock-only mode, never to real end users. */
@@ -46,6 +51,7 @@ export const SESSION_COOKIE_OPTIONS = {
   path: "/",
   maxAge: 400 * 86_400,
 } as const;
+export const SIGNED_OUT_COOKIE_OPTIONS = { ...SESSION_COOKIE_OPTIONS, maxAge: 30 * 86_400 } as const;
 
 /**
  * A new session for someone who has just signed in, and the token for their cookie. `operatorSource` says on

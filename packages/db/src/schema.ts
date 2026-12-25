@@ -109,6 +109,10 @@ export const agentConnections = pgTable(
     trustedAppId: text("trusted_app_id").references(() => trustedApps.id, { onDelete: "cascade" }),
     /** The person's name and email as they were when they signed in, for a trusted app to read. Null for any other. */
     identitySealed: text("identity_sealed"),
+    /** The browser a person signed in to a trusted app from. Signing out of one signs them out of the other. Null for any other. */
+    browserSessionId: text("browser_session_id").references(() => browserSessions.id, { onDelete: "cascade" }),
+    /** The workspace a trusted app is working in. Null for the person's own account. */
+    workspaceId: text("workspace_id"),
   },
   (table) => [
     uniqueIndex("agent_connections_code_hash").on(table.codeHash),
@@ -117,6 +121,7 @@ export const agentConnections = pgTable(
     index("agent_connections_user_id").on(table.userId),
     index("agent_connections_last_used_at").on(table.lastUsedAt),
     index("agent_connections_trusted_app_id").on(table.trustedAppId),
+    index("agent_connections_browser_session_id").on(table.browserSessionId),
   ],
 );
 

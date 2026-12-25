@@ -5,7 +5,7 @@ import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or, schema, sql, typ
 import { identitySeal } from "../data/identity";
 import type { AgentRecord, AgentStore } from "./store";
 
-const { agentConnections: agents, agentSpending: spending } = schema;
+const { agentConnections: agents, agentSpending: spending, browserSessions: browsers } = schema;
 
 const total = sql<number>`coalesce(sum(${spending.credits}), 0)`.mapWith(Number);
 
@@ -27,6 +27,10 @@ export function postgresAgentStore(db: Database, secret: string): AgentStore {
     const [row] = await db.select().from(agents).where(where).limit(1);
     return row ? record(row) : null;
   };
+  /** Someone using an owner's app is using the browser they signed in from, though it never opens the instance. */
+  const browserUsed = async (id: string | null | undefined, at: string) => {
+    if (id) await db.update(browsers).set({ lastUsedAt: new Date(at) }).where(eq(browsers.id, id));
+  };
   return {
     async create({ person, ...agent }) {
       await db.insert(agents).values({ ...agent, identitySealed: person && identity.seal(person), codeExpiresAt: date(agent.codeExpiresAt), rotatedAt: date(agent.rotatedAt), createdAt: new Date(agent.createdAt), lastUsedAt: new Date(agent.lastUsedAt), heldAt: date(agent.heldAt) });
@@ -39,14 +43,22 @@ export function postgresAgentStore(db: Database, secret: string): AgentStore {
       return rows.length > 0;
     },
     async rotate(id, { from, to, at }) {
-      const rows = await db.update(agents).set({ refreshHash: to, previousHash: from, rotatedAt: new Date(at), lastUsedAt: new Date(at) }).where(and(eq(agents.id, id), eq(agents.refreshHash, from))).returning({ id: agents.id });
+      const rows = await db.update(agents).set({ refreshHash: to, previousHash: from, rotatedAt: new Date(at), lastUsedAt: new Date(at) }).where(and(eq(agents.id, id), eq(agents.refreshHash, from))).returning({ browser: agents.browserSessionId });
+      await browserUsed(rows[0]?.browser, at);
       return rows.length > 0;
     },
     async touch(id, at) {
-      await db.update(agents).set({ lastUsedAt: new Date(at) }).where(eq(agents.id, id));
+      const [row] = await db.update(agents).set({ lastUsedAt: new Date(at) }).where(eq(agents.id, id)).returning({ browser: agents.browserSessionId });
+      await browserUsed(row?.browser, at);
+    },
+    async setWorkspace(id, workspaceId) {
+      return (await db.update(agents).set({ workspaceId }).where(eq(agents.id, id)).returning({ id: agents.id })).length > 0;
+    },
+    async moveBrowser(from, to) {
+      await db.update(agents).set({ browserSessionId: to }).where(eq(agents.browserSessionId, from));
     },
     async listForUser(userId) {
-      return (await db.select().from(agents).where(and(eq(agents.userId, userId), isNotNull(agents.refreshHash)))).map(record);
+      return (await db.select().from(agents).where(and(eq(agents.userId, userId), isNotNull(agents.refreshHash), isNull(agents.trustedAppId)))).map(record);
     },
     async setLimit({ id, userId, credits }) {
       return (await db.update(agents).set({ limitCredits: credits }).where(and(eq(agents.id, id), eq(agents.userId, userId))).returning({ id: agents.id })).length > 0;
@@ -86,7 +98,7 @@ export function postgresAgentStore(db: Database, secret: string): AgentStore {
       await db.update(agents).set({ heldAt: date(at) }).where(eq(agents.userId, userId));
     },
     async remove(by) {
-      const which = "clientHash" in by ? and(eq(agents.userId, by.userId), eq(agents.clientHash, by.clientHash), ne(agents.id, by.exceptId)) : "id" in by ? and(eq(agents.id, by.id), by.userId ? eq(agents.userId, by.userId) : undefined) : eq(agents.userId, by.userId);
+      const which = "clientHash" in by ? and(eq(agents.userId, by.userId), eq(agents.clientHash, by.clientHash), by.browserSessionId === null ? isNull(agents.browserSessionId) : eq(agents.browserSessionId, by.browserSessionId), ne(agents.id, by.exceptId)) : "id" in by ? and(eq(agents.id, by.id), by.userId ? eq(agents.userId, by.userId) : undefined) : eq(agents.userId, by.userId);
       return (await db.delete(agents).where(which).returning({ id: agents.id })).length;
     },
     async sweep({ idleSince, expiredBefore }) {

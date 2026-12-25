@@ -19,6 +19,7 @@ import { POST as token } from "../../app/api/oauth/token/route";
 import { GET as serverMetadata } from "../../app/.well-known/oauth-authorization-server/[[...path]]/route";
 import { GET as resourceMetadata } from "../../app/.well-known/oauth-protected-resource/[[...path]]/route";
 import { startSession } from "../auth/session";
+import { browserSessions } from "../browser-sessions";
 import { emptyDatabase, everythingKept, useTestDatabase } from "../data/testing";
 import { authenticate } from "../public-api/auth";
 import { agentConnections } from "./index";
@@ -68,7 +69,7 @@ const asking = (clientId: string, challenge: string, more: Record<string, string
 
 /** The page reads the request and gives its form a ticket; pressing the button posts it. */
 async function answered(params: URLSearchParams, decision: "approve" | "deny" = "approve", from = ORIGIN, limit = "", person = "usr_ines") {
-  const read = readRequest(params, ORIGIN, SECRET, { api: true });
+  const read = readRequest(params, ORIGIN, SECRET, { api: true, mcp: true });
   if (!("request" in read)) throw new Error("The request wasn't shown.");
   return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, person, SECRET), decision, limit }, { origin: from }));
 }
@@ -188,7 +189,7 @@ describe("connecting an agent by signing in", () => {
       const { body } = await registered();
       const params = asking(body.client_id, pkce().challenge);
       for (const limit of ["0", "-5", "ten", "1e9", "99999999999"]) expect((await answered(params, "approve", ORIGIN, limit)).status, limit).toBe(400);
-      const read = readRequest(params, ORIGIN, SECRET, { api: true });
+      const read = readRequest(params, ORIGIN, SECRET, { api: true, mcp: true });
       if (!("request" in read)) throw new Error("The request wasn't shown.");
       expect((await approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, "usr_ines", SECRET), decision: "approve" }, { origin: ORIGIN }))).status).toBe(400);
     });
@@ -237,12 +238,13 @@ describe("connecting an agent by signing in", () => {
     const picture = (ref: string) => ({ kind: "image", app: "text-to-image", prompt: "A pier", operation_ref: ref });
 
     /** Signs in as the page does. Null when the app isn't one the owner trusts, which the page refuses. */
-    async function signedIn(person = { userId: "usr_ines", name: "Inés", email: "ines@example.test" }) {
+    async function signedIn(person = { userId: "usr_ines", name: "Inés", email: "ines@example.test" }, browser?: { id: string }) {
+      const { id } = browser ?? (await startSession({ ...person, role: "user" }, { builderKey: null })).session;
       const { body } = await registered([CALLBACK], "Anything it likes");
       const { verifier, challenge } = pkce();
-      const params = readRequest(asking(body.client_id, challenge, { resource: API }), ORIGIN, SECRET, { api: true });
+      const params = readRequest(asking(body.client_id, challenge, { resource: API }), ORIGIN, SECRET, { api: true, mcp: true });
       if (!("request" in params)) throw new Error("The request wasn't read.");
-      const code = await straightIn(params.request, person);
+      const code = await straightIn(params.request, { id, ...person });
       if (code === null) return null;
       const given = (await (await token(form("/api/oauth/token", { grant_type: "authorization_code", code, code_verifier: verifier, client_id: body.client_id, redirect_uri: CALLBACK }))).json()) as { access_token: string; refresh_token: string };
       return { access: given.access_token, refresh: given.refresh_token, clientId: body.client_id };
@@ -260,8 +262,10 @@ describe("connecting an agent by signing in", () => {
       expect(await signedIn()).toBeNull();
       expect(await agentConnections().list("usr_ines")).toEqual([]);
       const { body } = await registered();
-      const off = readRequest(asking(body.client_id, pkce().challenge, { resource: API }), ORIGIN, SECRET, { api: false });
+      const off = readRequest(asking(body.client_id, pkce().challenge, { resource: API }), ORIGIN, SECRET, { api: false, mcp: true });
       expect("answer" in off && new URL(off.answer).searchParams.get("error")).toBe("invalid_target");
+      const noAgents = readRequest(asking(body.client_id, pkce().challenge), ORIGIN, SECRET, { api: true, mcp: false });
+      expect("answer" in noAgents && new URL(noAgents.answer).searchParams.get("error")).toBe("invalid_target");
     });
 
     it("is what the sign-in page says someone is signing in to", async () => {
@@ -294,33 +298,83 @@ describe("connecting an agent by signing in", () => {
       expect((await renew(`${ORIGIN}/api/mcp`)).status).toBe(200);
     });
 
-    it("stops when its person disconnects it", async () => {
-      await trust();
-      const { access } = (await signedIn())!;
-      const [app] = await agentConnections().list("usr_ines");
-      await agentConnections().revoke("usr_ines", app!.id);
-      expect((await read("balance", access)).status).toBe(401);
+    describe("and the browser someone signed in to it from", () => {
+      const ines = { userId: "usr_ines", name: "Inés", email: "ines@example.test" };
+      const browser = () => startSession({ ...ines, role: "user" }, { builderKey: null });
+
+      it("are signed out of together, whichever is asked", async () => {
+        await trust();
+        const [laptop, phone] = [await browser(), await browser()];
+        const [onLaptop, onPhone] = [(await signedIn(ines, laptop.session))!, (await signedIn(ines, phone.session))!];
+        await revoke(form("/api/oauth/revoke", { token: onLaptop.refresh }));
+        expect(await browserSessions().find(laptop.token)).toBeNull();
+        expect((await read("me", onLaptop.access)).status).toBe(401);
+        expect((await read("me", onPhone.access)).status).toBe(200);
+        await browserSessions().end(phone.token);
+        expect((await read("me", onPhone.access)).status).toBe(401);
+      });
+
+      it("stay signed in when a new sign-in takes the browser's session over", async () => {
+        await trust();
+        const [before, after] = [await browser(), await browser()];
+        const { access } = (await signedIn(ines, before.session))!;
+        await agentConnections().moveBrowser(before.session.id, after.session.id);
+        await browserSessions().end(before.token);
+        expect((await read("me", access)).status).toBe(200);
+      });
+
+      it("both last while the app is used, though nobody opens the instance", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        try {
+          await trust();
+          const at = await browser();
+          let { refresh, clientId } = (await signedIn(ines, at.session))!;
+          for (let week = 0; week < 8; week += 1) {
+            vi.advanceTimersByTime(7 * 86_400_000);
+            const next = (await (await refreshed(refresh, clientId)).json()) as { access_token: string; refresh_token: string };
+            refresh = next.refresh_token;
+            expect((await read("me", next.access_token)).status, `week ${week}`).toBe(200);
+          }
+          expect(await browserSessions().find(at.token)).not.toBeNull();
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("are the one entry in the person's browsers, and the app is not among their agents", async () => {
+        await trust();
+        const at = await browser();
+        const { access } = (await signedIn(ines, at.session))!;
+        expect((await read("browsers", access)).body).toContainEqual(expect.objectContaining({ id: at.session.id, current: true }));
+        expect(await agentConnections().list("usr_ines")).toEqual([]);
+      });
     });
 
-    it("has no limit and is told who signed in, under the owner's name for it, and nothing more", async () => {
+    it("works in the account its person switches it to", async () => {
+      await trust();
+      const { access } = (await signedIn({ userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" }))!;
+      const accounts = (await read("accounts", access)).body as unknown as { current: string; accounts: Array<{ id: string; kind: string }> };
+      const workspace = accounts.accounts.find(({ kind }) => kind === "workspace")!;
+      const switched = await apiPost(new NextRequest(`${API}/accounts/current`, { method: "POST", headers: headers(access), body: JSON.stringify({ account_id: workspace.id }) }), { params: Promise.resolve({ path: ["accounts", "current"] }) });
+      expect(switched.status).toBe(200);
+      expect(((await read("me", access)).body as { account: { id: string } }).account.id).toBe(workspace.id);
+      expect(accounts.current).not.toBe(workspace.id);
+    });
+
+    it("is told who signed in and does what they could, and nothing of an operator's", async () => {
       await trust();
       const { access } = (await signedIn())!;
       expect(await read("me", access)).toMatchObject({ status: 200, body: { id: "usr_ines", name: "Inés", email: "ines@example.test", role: "user" } });
-      expect(await agentConnections().list("usr_ines")).toMatchObject([{ name: "Studio", limit_credits: null }]);
       // Kept for the app to read, and not for someone with a copy of the database.
       expect(await everythingKept()).not.toContain("ines@example.test");
-      for (const at of ["accounts", "agents", "devices", "operator/users", "operator/trusted-apps"]) expect((await read(at, access)).status, at).toBe(403);
+      for (const at of ["accounts", "agents", "devices", "browsers"]) expect((await read(at, access)).status, at).toBe(200);
+      for (const at of ["operator/users", "operator/trusted-apps"]) expect((await read(at, access)).status, at).toBe(403);
     });
 
-    it("can use chat, unless its person gives it a limit, which it is then held to", async () => {
+    it("can use chat, whose price is known only afterwards", async () => {
       await trust();
       const { access } = (await signedIn())!;
       expect((await send("conversations", access, { text: "Hello" })).status).toBe(200);
-      const [app] = await agentConnections().list("usr_ines");
-      await agentConnections().setLimit("usr_ines", app!.id, 1);
-      expect((await send("conversations", access, { text: "Hello" })).body.error?.code).toBe("agent_limit_unpriced");
-      const refused = await send("generations", access, picture("app-2"));
-      expect([refused.status, refused.body.error?.code]).toEqual([402, "agent_limit_reached"]);
     });
 
     it("is signed out everywhere when it is no longer trusted, and can't sign anyone in after", async () => {
@@ -409,7 +463,7 @@ describe("the approval", () => {
     const { body } = await registered();
     const params = asking(body.client_id, pkce().challenge);
     expect((await answered(params, "approve", "https://elsewhere.example")).status).toBe(403);
-    const read = readRequest(params, ORIGIN, SECRET, { api: true });
+    const read = readRequest(params, ORIGIN, SECRET, { api: true, mcp: true });
     if (!("request" in read)) throw new Error("unreachable");
     expect(requestIn(ticketFor(read.request, "usr_sam", SECRET), "usr_ines", SECRET)).toBeNull();
     expect(requestIn(ticketFor(read.request, "usr_ines", SECRET, Date.now() - 11 * 60_000), "usr_ines", SECRET)).toBeNull();
@@ -427,7 +481,7 @@ describe("the approval", () => {
 
   it("never sends an answer to an address the agent didn't register", async () => {
     const { body } = await registered();
-    const read = (more: Record<string, string>) => readRequest(asking(body.client_id, pkce().challenge, more), ORIGIN, SECRET, { api: true });
+    const read = (more: Record<string, string>) => readRequest(asking(body.client_id, pkce().challenge, more), ORIGIN, SECRET, { api: true, mcp: true });
     expect(read({ redirect_uri: "https://elsewhere.example/callback" })).toEqual({ refused: true });
     expect(read({ redirect_uri: "http://localhost:4100/other" })).toEqual({ refused: true });
     expect(read({ client_id: "aqa_made-up" })).toEqual({ refused: true });

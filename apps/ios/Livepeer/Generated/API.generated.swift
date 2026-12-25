@@ -39,7 +39,7 @@ struct API: Sendable {
         try await transport.send("GET", "/accounts", query: [:], body: nil)
     }
 
-    /// Join the workspace an invitation waiting for the person is for. A native app starts working in it at once. Answers with their accounts as they now stand.
+    /// Join the workspace an invitation waiting for the person is for. A native app, or an app the owner runs, starts working in it at once. Answers with their accounts as they now stand.
     func acceptInvitation(id: String) async throws -> AccountList {
         try await transport.send("POST", "/invitations/\(APITransport.escape(id))/accept", query: [:], body: nil)
     }
@@ -49,7 +49,7 @@ struct API: Sendable {
         try await transport.send("POST", "/invitations/\(APITransport.escape(id))/decline", query: [:], body: nil)
     }
 
-    /// From a native app: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's.
+    /// From a native app or an app the owner runs: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's.
     func switchAccount(accountId: String) async throws -> AccountList {
         try await transport.send("POST", "/accounts/current", query: [:], body: ["account_id": .string(accountId)])
     }
@@ -130,10 +130,16 @@ struct API: Sendable {
         try await transport.send("GET", "/offerings/labels", query: [:], body: nil)
     }
 
-    /// List the capabilities discovered on the network that this instance offers.
+    /// List the capabilities discovered on the network that this instance offers. With `place`, only those it offers in one part of its interface: what the agent can use in chat, what Create makes things with, real-time sessions for Live, or what can convert or export something in the library.
     /// Open to guests.
-    func listCapabilities() async throws -> [Offering] {
-        try await transport.send("GET", "/offerings", query: [:], body: nil)
+    func listCapabilities(place: String? = nil) async throws -> [Offering] {
+        try await transport.send("GET", "/offerings", query: ["place": place.map { .string($0) }], body: nil)
+    }
+
+    /// List the model behind each capability on offer, with the most context it takes, where its runners say.
+    /// Open to guests.
+    func listModels() async throws -> [AppModel] {
+        try await transport.send("GET", "/offerings/models", query: [:], body: nil)
     }
 
     /// Run any discovered capability with a request body of your own.
@@ -243,15 +249,15 @@ struct API: Sendable {
         try await transport.send("POST", "/understand", query: [:], body: ["source": .string(source), "question": .string(question)])
     }
 
-    /// List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only aren't listed.
+    /// List characters to cast in a scene: the person's own, then those shared on the instance. Characters for adults only are listed only to someone on the web who switched adult content on.
     /// Open to guests.
-    func listCharacters(query: String? = nil) async throws -> [Character] {
-        try await transport.send("GET", "/characters", query: ["query": query.map { .string($0) }], body: nil)
+    func listCharacters(query: String? = nil, scope: String? = nil) async throws -> [Character] {
+        try await transport.send("GET", "/characters", query: ["query": query.map { .string($0) }, "scope": scope.map { .string($0) }], body: nil)
     }
 
     /// Create a character to cast in scenes. It is private unless shared with everyone on the instance.
-    func createCharacter(name: String, description: String, greeting: String, tagline: String? = nil, look: String? = nil, visibility: String? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
-        try await transport.send("POST", "/characters", query: [:], body: ["name": .string(name), "description": .string(description), "greeting": .string(greeting), "tagline": tagline.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
+    func createCharacter(name: String, description: String, greeting: String, tagline: String? = nil, look: String? = nil, visibility: String? = nil, mature: Bool? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
+        try await transport.send("POST", "/characters", query: [:], body: ["name": .string(name), "description": .string(description), "greeting": .string(greeting), "tagline": tagline.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "mature": mature.map { .bool($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
     }
 
     /// One character: who they are, how they open and who made them.
@@ -261,8 +267,8 @@ struct API: Sendable {
     }
 
     /// Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working.
-    func updateCharacter(slug: String, name: String? = nil, tagline: String? = nil, description: String? = nil, greeting: String? = nil, look: String? = nil, visibility: String? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
-        try await transport.send("PATCH", "/characters/\(APITransport.escape(slug))", query: [:], body: ["name": name.map { .string($0) }, "tagline": tagline.map { .string($0) }, "description": description.map { .string($0) }, "greeting": greeting.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
+    func updateCharacter(slug: String, name: String? = nil, tagline: String? = nil, description: String? = nil, greeting: String? = nil, look: String? = nil, visibility: String? = nil, mature: Bool? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
+        try await transport.send("PATCH", "/characters/\(APITransport.escape(slug))", query: [:], body: ["name": name.map { .string($0) }, "tagline": tagline.map { .string($0) }, "description": description.map { .string($0) }, "greeting": greeting.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "mature": mature.map { .bool($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
     }
 
     /// Delete one of the person's own characters. What was made with it stays in the library. This can't be undone.
@@ -280,9 +286,89 @@ struct API: Sendable {
         try await transport.send("POST", "/characters/\(APITransport.escape(slug))/block", query: [:], body: nil)
     }
 
+    /// Call a character, by voice or on video. It is billed by the second until it is ended.
+    func startCall(slug: String, mode: String? = nil) async throws -> CharacterCall {
+        try await transport.send("POST", "/characters/\(APITransport.escape(slug))/calls", query: [:], body: ["mode": mode.map { .string($0) }])
+    }
+
+    /// End a call with a character.
+    func endCall(id: String) async throws -> CharacterCall {
+        try await transport.send("DELETE", "/calls/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
     /// The user's plan, the plans and credit packs on offer, and what the payment provider supports.
     func getAccount() async throws -> PlanAndCredits {
         try await transport.send("GET", "/account", query: [:], body: nil)
+    }
+
+    /// Buy a credit pack, from get_account, for the account the person is working in. In a workspace only its owner may.
+    func buyCreditPack(packId: String, operationRef: String) async throws -> CreditBalance {
+        try await transport.send("POST", "/account/packs", query: [:], body: ["pack_id": .string(packId), "operation_ref": .string(operationRef)])
+    }
+
+    /// Buy an amount of credit of the person's own choosing, within the range get_account gives.
+    func buyCredits(amount: String, currency: String, operationRef: String) async throws -> CreditBalance {
+        try await transport.send("POST", "/account/credits", query: [:], body: ["amount": .string(amount), "currency": .string(currency), "operation_ref": .string(operationRef)])
+    }
+
+    /// Choose or switch the plan of the account the person is working in, or cancel it with null. Answers with the account as it then stands.
+    func changePlan(planId: String? = nil) async throws -> PlanAndCredits {
+        try await transport.send("PUT", "/account/plan", query: [:], body: ["plan_id": planId.map { .string($0) }])
+    }
+
+    /// Who to ask for a larger budget, where the instance's owner pays. Nobody on an instance that sells, or for someone on the team that runs it.
+    func listOwners() async throws -> [InstanceOwner] {
+        try await transport.send("GET", "/owners", query: [:], body: nil)
+    }
+
+    /// Make a workspace, which the person then owns. An app starts working in it at once. Answers with their accounts as they now stand.
+    func createWorkspace(name: String) async throws -> AccountList {
+        try await transport.send("POST", "/workspaces", query: [:], body: ["name": .string(name)])
+    }
+
+    /// The workspace the person is working in: its members, each with their role and what they used, and invitations waiting, as the person's role lets them see it.
+    func getWorkspace() async throws -> WorkspaceDetail {
+        try await transport.send("GET", "/workspace", query: [:], body: nil)
+    }
+
+    /// Rename the workspace the person is working in.
+    func renameWorkspace(name: String) async throws -> Workspace {
+        try await transport.send("PATCH", "/workspace", query: [:], body: ["name": .string(name)])
+    }
+
+    /// Invite someone to the workspace by email. Inviting an address that is already waiting renews its invitation.
+    func inviteMember(email: String, role: String) async throws -> WorkspaceInvitation {
+        try await transport.send("POST", "/workspace/invitations", query: [:], body: ["email": .string(email), "role": .string(role)])
+    }
+
+    /// Withdraw an invitation to the workspace.
+    func revokeInvitation(id: String) async throws -> Deleted {
+        try await transport.send("DELETE", "/workspace/invitations/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
+    /// Make a member of the workspace an admin, or an admin a member.
+    func setMemberRole(id: String, role: String) async throws -> WorkspaceMember {
+        try await transport.send("PATCH", "/workspace/members/\(APITransport.escape(id))", query: [:], body: ["role": .string(role)])
+    }
+
+    /// Remove someone from the workspace.
+    func removeMember(id: String) async throws -> Deleted {
+        try await transport.send("DELETE", "/workspace/members/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
+    /// Make another member the workspace's owner. The person becomes an admin.
+    func transferWorkspace(userId: String) async throws -> Workspace {
+        try await transport.send("POST", "/workspace/transfer", query: [:], body: ["user_id": .string(userId)])
+    }
+
+    /// Leave the workspace the person is working in. An app goes back to their own account. Answers with their accounts as they now stand.
+    func leaveWorkspace() async throws -> AccountList {
+        try await transport.send("POST", "/workspace/leave", query: [:], body: nil)
+    }
+
+    /// What the workspace used, by member and by API key. For its owner and admins.
+    func getMemberUsage() async throws -> [MemberUsageRow] {
+        try await transport.send("GET", "/workspace/usage", query: [:], body: nil)
     }
 
     /// The user's settings: asking before spending, default shape and length, Enter to send, memory, and adult content.
@@ -317,8 +403,8 @@ struct API: Sendable {
     }
 
     /// Open a real-time session, such as a live restyle of a camera. It stays open and is billed by the second until closed.
-    func openSession(app: String, prompt: String, destinationIds: [String]? = nil, record: Bool? = nil) async throws -> LiveSession {
-        try await transport.send("POST", "/sessions", query: [:], body: ["app": .string(app), "prompt": .string(prompt), "destination_ids": destinationIds.map { .array($0.map { .string($0) }) }, "record": record.map { .bool($0) }])
+    func openSession(app: String, prompt: String, source: String? = nil, destinationIds: [String]? = nil, record: Bool? = nil) async throws -> LiveSession {
+        try await transport.send("POST", "/sessions", query: [:], body: ["app": .string(app), "prompt": .string(prompt), "source": source.map { .string($0) }, "destination_ids": destinationIds.map { .array($0.map { .string($0) }) }, "record": record.map { .bool($0) }])
     }
 
     /// Change a running session's prompt without closing it.
@@ -329,5 +415,35 @@ struct API: Sendable {
     /// Close a real-time session.
     func closeSession(id: String) async throws -> LiveSession {
         try await transport.send("DELETE", "/sessions/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
+    /// The latest reading of a running session's output: its bitrate, frames and delay.
+    func getSessionHealth(id: String) async throws -> LiveHealth {
+        try await transport.send("GET", "/sessions/\(APITransport.escape(id))/health", query: [:], body: nil)
+    }
+
+    /// List the looks the person saved for Live.
+    func listLiveLooks() async throws -> [LiveLook] {
+        try await transport.send("GET", "/live/looks", query: [:], body: nil)
+    }
+
+    /// Save a look for Live, to switch to while on air.
+    func saveLiveLook(name: String, prompt: String) async throws -> LiveLook {
+        try await transport.send("POST", "/live/looks", query: [:], body: ["name": .string(name), "prompt": .string(prompt)])
+    }
+
+    /// List where the person's streams can be sent. A stream key is never given back, only its last four characters.
+    func listLiveDestinations() async throws -> [LiveDestination] {
+        try await transport.send("GET", "/live/destinations", query: [:], body: nil)
+    }
+
+    /// Add somewhere to send a stream.
+    func addLiveDestination(platform: String, label: String, url: String, streamKey: String) async throws -> LiveDestination {
+        try await transport.send("POST", "/live/destinations", query: [:], body: ["platform": .string(platform), "label": .string(label), "url": .string(url), "stream_key": .string(streamKey)])
+    }
+
+    /// Remove somewhere streams can be sent.
+    func removeLiveDestination(id: String) async throws -> Deleted {
+        try await transport.send("DELETE", "/live/destinations/\(APITransport.escape(id))", query: [:], body: nil)
     }
 }

@@ -50,15 +50,22 @@ export class GrantRefused extends Error {
 
 export interface AgentConnections {
   /** A person said yes. Answers with the code their agent trades for its tokens. */
-  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; audience: Audience; trusted?: { appId: string; person: { name: string; email: string | null } } }): Promise<string>;
+  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; audience: Audience; trusted?: { appId: string; person: { name: string; email: string | null }; browserSessionId: string } }): Promise<string>;
   /** Trades a code for tokens, once. Replaces what the same registration of the agent had before. */
   /** `audience` is what the request named, or null when it named nothing. It has to be what the person approved. */
   redeem(input: { code: string; verifier: string; clientId: string; redirectUri: string; audience: Audience | null }): Promise<AgentTokens>;
   refresh(input: { refreshToken: string; clientId: string | null; audience: Audience | null }): Promise<AgentTokens>;
   /** Whose agent an access token belongs to, while it is still connected. Marks it used. */
-  find(accessToken: string): Promise<Pick<AgentRecord, "id" | "userId" | "limitCredits" | "audience" | "person"> & { held: boolean } | null>;
-  /** An agent disconnects itself, by either of its tokens. Any other token does nothing. */
-  end(token: string): Promise<void>;
+  find(accessToken: string): Promise<Pick<AgentRecord, "id" | "userId" | "limitCredits" | "audience" | "person" | "browserSessionId" | "workspaceId"> & { held: boolean } | null>;
+  /**
+   * An agent disconnects itself, by either of its tokens. Any other token does nothing. Answers with the browser session
+   * its person signed in from, when it was an owner's own app: signing out of that is signing out of the instance too.
+   */
+  end(token: string): Promise<{ userId: string; browserSessionId: string } | null>;
+  /** Points a trusted app at a workspace, or at the person's own account with null. */
+  setWorkspace(id: string, workspaceId: string | null): Promise<boolean>;
+  /** Someone signed in again in the same browser, which replaced its session. */
+  moveBrowser(from: string, to: string): Promise<void>;
   list(userId: string): Promise<ConnectedAgent[]>;
   revoke(userId: string, id: string): Promise<boolean>;
   /** The most an agent may spend in a month, in credits, or null for no limit. Null when the person has no such agent. */
@@ -119,7 +126,7 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       await store.sweep({ idleSince: iso(now() - AGENT_IDLE_DAYS * DAY_MS), expiredBefore: iso(now()) });
       const code = token(CODE_PREFIX);
       const at = iso(now());
-      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, audience, trustedAppId: trusted?.appId ?? null, person: trusted?.person ?? null });
+      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, audience, trustedAppId: trusted?.appId ?? null, person: trusted?.person ?? null, browserSessionId: trusted?.browserSessionId ?? null, workspaceId: null });
       return code;
     },
 
@@ -133,7 +140,7 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       if (audience !== null && audience !== record.audience) throw new WrongAudience();
       const refreshToken = token(REFRESH_PREFIX);
       if (!(await store.redeem(record.id, { codeHash, refreshHash: hash(refreshToken), at: iso(now()) }))) throw refused;
-      await store.remove({ userId: record.userId, clientHash: record.clientHash, exceptId: record.id });
+      await store.remove({ userId: record.userId, clientHash: record.clientHash, browserSessionId: record.browserSessionId, exceptId: record.id });
       return tokens(record.id, refreshToken);
     },
 
@@ -167,13 +174,19 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       // From when any app could ask a person for their account. Only one the owner trusts can now.
       if (record.audience === "api" && record.trustedAppId === null) return null;
       if (now() - Date.parse(record.lastUsedAt) >= TOUCH_MS) await store.touch(record.id, iso(now()));
-      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, audience: record.audience, person: record.person };
+      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, audience: record.audience, person: record.person, browserSessionId: record.browserSessionId, workspaceId: record.workspaceId };
     },
 
     async end(value) {
-      const id = opened(value)?.c ?? (value.startsWith(REFRESH_PREFIX) ? (await store.findByRefresh(hash(value)))?.id : undefined);
-      if (id) await store.remove({ id });
+      const id = opened(value)?.c;
+      const record = id ? await store.find(id) : value.startsWith(REFRESH_PREFIX) ? await store.findByRefresh(hash(value)) : null;
+      if (!record) return null;
+      await store.remove({ id: record.id });
+      return record.browserSessionId === null ? null : { userId: record.userId, browserSessionId: record.browserSessionId };
     },
+
+    setWorkspace: (id, workspaceId) => store.setWorkspace(id, workspaceId),
+    moveBrowser: (from, to) => store.moveBrowser(from, to),
 
     list,
 

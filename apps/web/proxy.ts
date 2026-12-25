@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { adminPageAt, mayOpenAdmin, movedTo } from "@/lib/admin-paths";
 import { checkAccess } from "@/lib/auth/guard";
-import { SESSION_COOKIE, current, readSessionValue } from "@/lib/auth/session";
+import { SESSION_COOKIE, SIGNED_OUT_COOKIE, SIGNED_OUT_COOKIE_OPTIONS, current, readSessionValue } from "@/lib/auth/session";
 import { instance } from "@/lib/instance";
 import { firstOwnerOpen } from "@/lib/operators/first-owner";
 import { SETUP_PATH } from "@/lib/operators/links";
@@ -48,6 +48,7 @@ export async function proxy(request: NextRequest) {
     url.searchParams.set("notice", "signed_out");
     const response = NextResponse.redirect(url);
     response.cookies.delete(SESSION_COOKIE);
+    response.cookies.set(SIGNED_OUT_COOKIE, "1", SIGNED_OUT_COOKIE_OPTIONS);
     return response;
   }
   // Where nobody runs the instance yet, the admin's front door is where whoever is signed in may become its owner.

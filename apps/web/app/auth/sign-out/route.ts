@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { returnPath } from "@/lib/auth/return-path";
-import { SESSION_COOKIE } from "@/lib/auth/session";
+import { SESSION_COOKIE, SIGNED_OUT_COOKIE, SIGNED_OUT_COOKIE_OPTIONS } from "@/lib/auth/session";
 import { browserSessions } from "@/lib/browser-sessions";
 import { origin } from "@/lib/origin";
 
@@ -16,5 +16,6 @@ export async function POST(request: NextRequest) {
   if (value) await browserSessions().end(value);
   const response = NextResponse.redirect(new URL(path, await origin()), 303);
   response.cookies.delete(SESSION_COOKIE);
+  response.cookies.set(SIGNED_OUT_COOKIE, "1", SIGNED_OUT_COOKIE_OPTIONS);
   return response;
 }

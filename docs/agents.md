@@ -93,7 +93,7 @@ The instance signs agents in itself, following the MCP authorization specificati
 |-|-|
 | Access token | one hour. Sealed, and checked against the connection on every call, so disconnecting works at once |
 | Refresh token | replaced on each use. Using an old one again ends the connection, after 60 seconds' grace for a lost answer |
-| Connection | ends after 90 days without use. Connecting the same agent again replaces it |
+| Connection | ends after 90 days without use (an owner's app: 30, with the browser). Connecting the same agent again replaces it |
 | Kept | `agent_connections`: hashes, never a token (`docs/database.md`) |
 | Approval | asked every time. The page can't be shown inside another site, and its form is answered only from this one |
 
@@ -119,9 +119,16 @@ instance sees no page at all.
   token with the address that says so, `/.well-known/oauth-protected-resource/api/v1`.
 - The connection keeps which of the two it was (`agent_connections.audience`), a token opens only that one, and renewing
   can't change it. Naming neither means the MCP server.
-- It may do what an agent may, and read who signed in with `get_me`. There is no limit unless its person sets one on
-  Connect, where it is listed and disconnected, so chat works.
-- It needs the API and the MCP server on: Connect is there only with the MCP server.
+- It does what its person could do in the browser, as the phone apps do: their accounts, their workspaces, their devices.
+  It has no spending limit, so chat works, and it isn't on Connect, which is for agents. It never does an operator's work,
+  whoever signed in.
+- **It is signed in for as long as the browser is.** The connection belongs to the browser session it began in
+  (`agent_connections.browser_session_id`) and goes with it, and an app that revokes its token ends that session. So signing
+  out of the app, of the instance, or of that browser under Settings ▸ Devices is one thing. Using the app keeps both alive.
+- **After signing out, the provider is asked to ask again** (`prompt=login`), for the instance too. It may have a session of
+  its own in that browser, which would let the next person straight in.
+- It works in one of its person's accounts at a time, kept with the connection and changed with `switch_account`.
+- It works with the API and the MCP server off, as the phone apps do, as long as Studio is on.
 - **It is known by its return address**, compared character for character. A registration proves nothing about who is
   asking, but the code that signs someone in is only ever sent to that address. Anything looser, such as the whole
   site, would trust every page there that sends people on. It is https, or on this computer when the instance is too.

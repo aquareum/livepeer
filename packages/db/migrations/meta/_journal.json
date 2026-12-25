@@ -232,6 +232,13 @@
       "when": 1798226324781,
       "tag": "0032_key_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798237237396,
+      "tag": "0033_app_browser",
+      "breakpoints": true
     }
   ]
 }

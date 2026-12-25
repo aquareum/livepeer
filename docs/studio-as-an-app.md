@@ -1,7 +1,7 @@
 # Studio as a separate app
 
 On 25 December 2026 the owner agreed to treat Studio as if another team had built it, and to start with a small test
-app. Moving Studio itself is not decided. This records the direction, and what the test app found.
+app. Later that day the owner approved moving all of it. This records the direction, and what was found on the way.
 
 ## Where this is going
 
@@ -36,26 +36,35 @@ people in with their account is `apps/example` at commit `911f354`, and is where
 | 7 | A file's address comes back without its site (`/api/media/…`). MCP already makes it whole | Every app has to know to add it |
 | 8 | On sample data a new picture has no file, only colours in a field called `artwork` | A team trying the API can't tell whether pictures work |
 | 9 | There is no published client or types. The app wrote its own by hand | Every team repeats this |
-| 10 | An app works only in the person's own account, never a workspace | Studio switches between them |
+| 10 | An app works only in the person's own account, never a workspace | **Closed for an app the owner runs**: `switch_account`, and an operation for everything a workspace's people can do |
 | 11 | A shared key takes 120 requests a minute for the whole app. Following one picture takes 24, so five people at once use it up | Nothing for Studio, whose people each have their own. Any app on a key has to ask rarely |
 
 Moving Library, on 25 December 2026, found three more:
 
 | # | Gap | What it means for Studio |
 |---|---|---|
-| 12 | The API doesn't say which capabilities convert or export something. That is worked out inside `apps/web` from rules and the operator's settings | The new Library has no "Convert or export" |
-| 13 | Signing out of an app doesn't sign out of the instance, nor the other way round | After signing out of Studio, "Sign in" lets the same person straight back in, which is wrong on a shared computer |
+| 12 | The API doesn't say which capabilities convert or export something. That is worked out inside `apps/web` from rules and the operator's settings | **Closed**: `list_capabilities` takes a `place` |
+| 13 | Signing out of an app doesn't sign out of the instance, nor the other way round | After signing out of Studio, "Sign in" lets the same person straight back in, which is wrong on a shared computer. **Closed**: they are one sign-in (`docs/web-sessions.md`, W8) |
 | 14 | Light or dark is kept for each address | Someone who chose light on the instance gets dark in Studio until it can ask |
 
-Found by reading, and not tried: Live's saved looks, destinations and stream health, character calls, buying credits,
-changing plan and making a workspace have no operation in the API.
+Found by reading: Live's saved looks, destinations and stream health, character calls, buying credits, changing plan and
+running a workspace had no operation in the API. Each has one now. They are for a signed-in person's own app: no agent is
+offered them, and an API key can't buy, change a plan or touch a workspace.
+
+An app the owner runs works while the API is off for everyone else, as the phone apps do, as long as Studio is on.
 
 ## Next
 
-1. **Built: Library**, in `apps/studio`. It is the same screen as before, with everything it does going through the public
-   API. The instance still serves its own at `/studio/library`, nothing links to the new one, and no setup starts it.
-2. Close gaps 12 to 14, and 10 (workspaces), before anyone is sent to it.
-3. Then decide on moving the rest, and how setup starts a second service.
+1. **Built: Library**, in `apps/studio`. The instance still serves its own at `/studio/library`, nothing links to the
+   new one, and no setup starts it.
+2. **Built: what the API was missing** (gaps 10, 12 and 13, and the operations above).
+3. Move every other page. Studio keeps its addresses, all under `/studio`, so a link that worked goes on working.
+4. Start it by default with every setup, compare the two side by side, and ask the owner before people are switched over
+   and the instance's own Studio pages are removed.
+
+What a browser keeps for an address, which is chats and memories where they are kept on the device, stays with that
+address. Serving Studio on the instance's own address keeps them. Moving it to another leaves them behind, so that needs an
+answer first.
 
 Decided on 25 December 2026, and built: signing in to an app the owner runs, as Studio would be, skips the approval page, so a
 person signs in to "Livepeer Studio" and is in it. No other app can sign people in.
