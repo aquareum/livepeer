@@ -38,6 +38,7 @@ describe("surfaces", () => {
     ["/studio/settings/plan", [true, true, false, false]],
     ["/studio/connect", [true, false, true, false]],
     ["/connect/approve", [true, false, true, false]],
+    ["/skill.md", [true, false, true, false]],
     ["/.well-known/oauth-protected-resource/api/mcp", [true, false, true, false]],
     ["/api/oauth/token", [true, false, true, false]],
     ["/developers", [true, false, true, false]],

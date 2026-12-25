@@ -33,7 +33,7 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/studio/characters/new`, `/studio/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
 | `/studio/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
 | `/studio/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in Create / chat). | d, e |
-| `/studio/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
+| `/studio/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, one line that has the agent do it, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
 | `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent sends the browser. Signs the person in first. | built |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
 | `/developers/models/[...app]` | One model: what it does, its price, how many runners are ready, and a call to copy | — (ours) | A model that only opens a live session says so in place of a call. One that isn't offered here is not found. | d |
@@ -119,6 +119,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | `/api/v1` | Index of every operation, readable without a key |
 | `/api/v1/*` | The instance's REST API: 85 operations (49 for users, 36 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. |
 | `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools. Takes an API key, or the sign-in of an agent |
+| `/skill.md` | What an agent reads to connect to this instance and to make video with it, in its own name and address. Readable signed out, while the MCP server is on (`docs/agents.md`) |
 | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/api/oauth/*` | How an agent signs someone in (`docs/agents.md`) |
 
 The REST API and the MCP tools are generated from one list, `apps/web/lib/public-api/operations.ts`.

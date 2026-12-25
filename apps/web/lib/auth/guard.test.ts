@@ -14,6 +14,12 @@ describe("role guard", () => {
     }
   });
 
+  it("lets an agent read how to connect before anyone has signed in, and nothing under it", () => {
+    expect(checkAccess("/skill.md", null)).toBe("allow");
+    expect(checkAccess("/skill.md", null, { guests: false })).toBe("allow");
+    expect(checkAccess("/skill.md/more", null)).toBe("sign-in");
+  });
+
   it("lets anyone read an invitation to the team, and nothing else under it", () => {
     expect(checkAccess("/join/operator/opi_abc", null)).toBe("allow");
     expect(checkAccess("/join/operator/opi_abc", user)).toBe("allow");

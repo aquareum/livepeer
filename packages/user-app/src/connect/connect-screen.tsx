@@ -8,6 +8,7 @@ import { useState } from "react";
 import { CodeBlock } from "../developers/code-block";
 import { AgentMark } from "./agent-mark";
 import { agentSetups, onTheInternet } from "./setups";
+import { SKILL_PATH, setupLine } from "./skill";
 
 export interface ConnectScreenProps {
   origin: string;
@@ -22,14 +23,23 @@ export interface ConnectScreenProps {
 
 const date = (value: string) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value));
 
-/** Putting the instance in the agent someone already works in: pick it, do its two or three steps, and ask for something. */
+/** Putting the instance in the agent someone already works in: paste one line and let it do the rest, or pick it and do its two or three steps. */
 export function ConnectScreen({ origin, instanceName, prompts, agents, disconnect }: ConnectScreenProps) {
   const setups = agentSetups({ server: `${origin}/api/mcp`, instanceName });
   const [chosen, setChosen] = useState(setups[0]?.id ?? "");
   const setup = setups.find(({ id }) => id === chosen);
   return (
     <div className="flex flex-col gap-8">
-      <section aria-label="Set up">
+      <section>
+        <h2 className="mb-1 text-body font-semibold">Ask your agent to set it up</h2>
+        <p className="mb-3 text-body text-muted-foreground">
+          Paste this into it. It connects, or walks you through it, and you sign in. The <a href={SKILL_PATH} className="text-foreground underline underline-offset-4">guide it reads</a> also has it show you the price and wait for a yes before it makes anything.
+        </p>
+        <CodeBlock code={setupLine(origin, instanceName)} fold="words" />
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-body font-semibold">Or set it up yourself</h2>
         <Segmented label="Your agent" size="sm" options={setups.map(({ id, name }) => ({ value: id, label: name, icon: <AgentMark name={name} /> }))} value={chosen} onValueChange={setChosen} className="mb-4 max-w-full overflow-x-auto [scrollbar-width:none]" />
         {setup?.fromTheInternet && !onTheInternet(origin) ? (
           <p role="status" className="mb-4 rounded-md border border-hairline px-4 py-3 text-caption text-muted-foreground">

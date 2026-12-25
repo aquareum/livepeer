@@ -40,6 +40,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Shell (mobile) | Choose the theme (system, dark, light) | Kept on the device; no API function | Built (slice 1) |
 | History (mobile) | Delete a conversation (swipe, then confirm); the phone's copy goes too, and all of them go at sign-out | `deleteConversation` (`delete_conversation`) | Built (slice 2) |
 | Connect | See how to connect an agent, and copy a command, an address or something to ask for | Client only: the steps are in `packages/user-app/src/connect/setups.ts`, and what can be asked for follows `listOfferings` | Not on mobile |
+| Connect | Copy one line that has an agent set itself up, and open the guide it reads | Client only: `setupLine` and `/skill.md`, both from `packages/user-app/src/connect/skill.ts` | Not on mobile |
 | Connect | List the agents connected to the account | `list_agents` (`agentConnections().list`) | Not on mobile |
 | Connect | Disconnect one | `disconnect_agent` (`agentConnections().revoke`); on the web `disconnectAgentAction` | Not on mobile |
 | Connect · Approve | Let an agent in, or cancel | `agentConnections().approve`, from `/api/oauth/approve` (`docs/agents.md`) | Not on mobile |
