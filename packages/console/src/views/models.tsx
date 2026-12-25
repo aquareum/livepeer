@@ -5,7 +5,7 @@ import { byModelGroup } from "@livepeer/api-client/makes";
 import { Badge, Button, Input, Sheet, Switch } from "@livepeer/ui";
 import { useState, type ComponentType, type ReactNode } from "react";
 
-import { label } from "../components/format";
+import { label, networkPrice } from "../components/format";
 import { ConsolePage, ModelName } from "../components/parts";
 import { useOperatorCan } from "../shell/role";
 
@@ -21,10 +21,6 @@ export interface ModelsViewProps {
   rows: CapabilityRow[];
   /** The markup one has unless it has its own. Null where nothing is sold, so there is no price but the network's. */
   defaultMarkup: number | null;
-  /** Where a model is run: the playground, opened on it. */
-  playground: string;
-  /** The apps the playground can run. The rest only open a session. */
-  playable: ReadonlySet<string>;
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   update: (app: string, patch: Partial<Omit<CapabilitySetting, "app">>) => Promise<CapabilitySetting>;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
@@ -36,15 +32,7 @@ export interface ModelsViewProps {
   reset: () => Promise<CapabilityRow[]>;
 }
 
-function networkPrice(offering: Offering): string {
-  const low = offering.rate_low?.price_usd;
-  if (!low) return "—";
-  const perSecond = offering.rate_low?.unit === "seconds";
-  const amount = Number(low) * (perSecond ? 3600 : 1);
-  return `$${amount < 0.01 ? amount.toPrecision(1) : amount.toFixed(2)}${perSecond ? "/hr" : ""}`;
-}
-
-export function ModelsView({ rows: initial, defaultMarkup, playground, playable, Link, update, sources, overridden, ignored, reset }: ModelsViewProps) {
+export function ModelsView({ rows: initial, defaultMarkup, Link, update, sources, overridden, ignored, reset }: ModelsViewProps) {
   const can = useOperatorCan();
   // Offering a capability is a member's to switch; what it costs is an owner's.
   const prices = can("set_pricing");
@@ -120,7 +108,7 @@ export function ModelsView({ rows: initial, defaultMarkup, playground, playable,
                       <td className="py-2 pl-4 pr-1 sm:pr-3">
                         <ModelName app={offering.app}>
                           <span className="flex flex-wrap items-center gap-1.5 font-medium">
-                            {playable.has(offering.app) ? <Link href={`${playground}?model=${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link> : label(offering.app)}
+                            <Link href={`/console/models/${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link>
                             {session ? <span className="hidden sm:inline-flex">{session}</span> : null}
                             {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
                           </span>

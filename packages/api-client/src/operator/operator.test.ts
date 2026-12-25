@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { OPERATOR_DATA_SOURCES, createApiKeys, createMockProvider, createOperatorClient, createPersonInvitations, memoryApiKeyStore, memoryCapabilityStore, memoryPersonInvitationStore } from "../index";
+import { OPERATOR_DATA_SOURCES, createApiKeys, createMockProvider, createOperatorClient, createPersonInvitations, memoryApiKeyStore, memoryCapabilityStore, memoryPersonInvitationStore, wasCancelled } from "../index";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -141,6 +141,19 @@ describe("operator client, mock data", () => {
     expect(operators.reduce((total, entry) => total + entry.jobs, 0)).toBe((await client.listJobs(200)).data.reduce((total, job) => total + job.attempts.length, 0));
     await client.setComputeOperatorBlocked(operators[0]!.orchestrator_url, true);
     expect((await client.listComputeOperators()).data[0]?.status).toBe("blocked");
+  });
+
+  it("says how one model has done from the same jobs", async () => {
+    const client = mockClient();
+    const jobs = (await client.listJobs(200)).data;
+    const app = jobs.find((job) => job.state === "succeeded")!.app;
+    const { data: record } = await client.getModelRecord(app);
+    const ended = jobs.filter((job) => job.app === app && job.completed_at !== null && !wasCancelled(job));
+    expect(record).toMatchObject({ looked_through: jobs.length, jobs: ended.length, succeeded: ended.filter((job) => job.state === "succeeded").length });
+    expect(record.median_run_ms).toBeGreaterThan(0);
+    expect(record.operators.every((operator) => operator.apps.join() === app)).toBe(true);
+    // One nothing has run has no record, rather than a perfect or a failing one.
+    expect((await client.getModelRecord("never-run")).data).toEqual({ looked_through: jobs.length, jobs: 0, succeeded: 0, median_run_ms: null, operators: [] });
   });
 
   it("refunds a paid payment once", async () => {

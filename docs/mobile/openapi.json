@@ -4176,6 +4176,7 @@
                         "engine_not_ready",
                         "jobs_failing",
                         "jobs_waiting",
+                        "funds_low",
                         "reports_waiting"
                       ]
                     },
@@ -6977,6 +6978,7 @@
           "engine_not_ready",
           "jobs_failing",
           "jobs_waiting",
+          "funds_low",
           "reports_waiting"
         ],
         "description": "Something an operator's phone can choose to be told about. The names are the ones Status uses."
@@ -7248,6 +7250,7 @@
               "costs_not_synced",
               "jobs_failing",
               "jobs_waiting",
+              "funds_low",
               "reports_waiting"
             ]
           },

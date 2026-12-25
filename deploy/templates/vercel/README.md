@@ -77,7 +77,7 @@ Each is described in `.env.example`.
 | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_ENDPOINT` | Your bucket, for uploads. `.env.example` says what each holds. |
 | `INSTANCE_CONFIG_JSON` | Your instance config as JSON on one line. There is no file to mount, so `INSTANCE_CONFIG` and `instance.config.json` are not read here. Empty: the built-in `full` preset. |
 | `ENGINE_URL`, `ENGINE_READER_TOKEN`, `ENGINE_ADMIN_TOKEN` | The engine you run elsewhere. Or `MOCK_ONLY=1` and none of the three. |
-| `OIDC_CLIENT_SECRET`, `OPERATOR_API_TOKEN`, `APNS_*`, `FCM_SERVICE_ACCOUNT` | As anywhere else, if you use them. |
+| `OIDC_CLIENT_SECRET`, `OPERATOR_API_TOKEN`, `SMTP_*`, `EMAIL_FROM`, `APNS_*`, `FCM_SERVICE_ACCOUNT` | As anywhere else, if you use them. |
 
 Leave `DATA_DIR`, `POSTGRES_PASSWORD`, `APP_PORT` and the image variables unset: they belong to the Compose
 bundle.

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LONG_WAIT_S } from "@livepeer/api-client";
 
 import { FAILING_JOBS, LONG_WAIT_S as STATUS_WAIT_S } from "../public-api/operations";
-import { ENGINE_CHECKS, JOBS_CLEAR_MS, QUEUE_CLEAR_MS, REPORTS_EVERY_MS, decide, quietState, type AlertState, type Observation } from "./decide";
+import { ENGINE_CHECKS, FUNDS_CLEAR_MS, JOBS_CLEAR_MS, QUEUE_CLEAR_MS, REPORTS_EVERY_MS, decide, quietState, type AlertState, type Observation } from "./decide";
 
 const MINUTE = 60_000;
 const start = Date.parse("2026-11-21T09:00:00Z");
@@ -14,7 +14,7 @@ function run(observations: Observation[], from: AlertState = quietState(), every
   const sent = observations.map((observation, index) => {
     const step = decide(state, observation, start + index * every);
     state = step.state;
-    return step.alerts.map((alert) => `${alert.kind}${alert.over ? ", over" : ""}${alert.count === null ? "" : ` ${alert.count}`}`);
+    return step.alerts.map((alert) => `${alert.kind}${alert.over ? ", over" : ""}${alert.out ? ", out" : ""}${alert.count === null ? "" : ` ${alert.count}`}`);
   });
   return { sent, state };
 }
@@ -88,6 +88,38 @@ describe("a job left waiting", () => {
   });
 });
 
+describe("funds", () => {
+  const funds = (state: "active" | "at_risk" | "blocked", fundedUsd = 100): Observation => ({ type: "funds", state, fundedUsd });
+
+  it("alerts once when they run low, again when they are gone, and once more when they are topped up", () => {
+    expect(run([funds("active"), funds("at_risk"), funds("at_risk"), funds("blocked"), funds("blocked"), funds("active", 200), funds("active", 200)]).sent).toEqual([[], ["funds_low"], [], ["funds_low, out"], [], ["funds_low, over"], []]);
+  });
+
+  it("goes straight to gone when nobody saw them low, and says low again after too small a top-up", () => {
+    expect(run([funds("blocked"), funds("at_risk", 105), funds("blocked", 105), funds("active", 500)]).sent.flat()).toEqual(["funds_low, out", "funds_low", "funds_low, out", "funds_low, over"]);
+  });
+
+  it("never says topped up when only the pace of spending changed", () => {
+    // A busy day goes out of the average, and another comes in.
+    expect(run([funds("at_risk"), funds("active"), funds("at_risk"), funds("active")]).sent.flat()).toEqual(["funds_low"]);
+    // Something was added while they were low, and wasn't what ended it.
+    expect(run([funds("at_risk"), funds("at_risk", 101), funds("active", 101)]).sent.flat()).toEqual(["funds_low"]);
+  });
+
+  it("can alert again once they have been enough for a day, and not before", () => {
+    const low = run([funds("at_risk")]).state;
+    const hours = FUNDS_CLEAR_MS / (60 * MINUTE);
+    const enough = (count: number) => Array.from({ length: count }, () => funds("active"));
+    // Each run starts at the same moment as the alert, so the last of these is an hour short of a day.
+    expect(run([...enough(hours), funds("at_risk")], low, 60 * MINUTE).sent.flat()).toEqual([]);
+    expect(run([...enough(hours + 1), funds("at_risk")], low, 60 * MINUTE).sent.flat()).toEqual(["funds_low"]);
+  });
+
+  it("says nothing of an instance that nothing has been put into yet", () => {
+    expect(run([funds("blocked", 0), funds("blocked", 0), funds("active", 50)]).sent.flat()).toEqual([]);
+  });
+});
+
 describe("reports", () => {
   it("alerts when one is filed and nobody has been told, with how many are waiting", () => {
     expect(run([{ type: "report_filed", waiting: 1 }]).sent).toEqual([["reports_waiting 1"]]);
@@ -118,7 +150,7 @@ describe("reports", () => {
 describe("a phone being added", () => {
   it("is told every time, to everyone but the phone itself", () => {
     const step = decide(quietState(), { type: "phone_added", sessionId: "opd_new" }, start);
-    expect(step.alerts).toEqual([{ kind: "phone_added", over: false, count: null, except: "opd_new" }]);
+    expect(step.alerts).toEqual([{ kind: "phone_added", over: false, out: false, count: null, except: "opd_new" }]);
     expect(step.state).toEqual(quietState());
   });
 });
@@ -128,6 +160,7 @@ it("never changes the state it was given", () => {
   decide(before, engine(false), start);
   decide(before, jobs(50), start);
   decide(before, { type: "queue", oldest: 5000 }, start);
+  decide(before, { type: "funds", state: "blocked", fundedUsd: 100 }, start);
   decide(before, { type: "report_filed", waiting: 3 }, start);
   expect(before).toEqual(quietState());
 });

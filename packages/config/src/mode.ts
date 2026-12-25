@@ -39,7 +39,7 @@ export type AdminPage =
   | "connect" | "api" | "playground"
   | "pricing" | "billing" | "costs" | "funding"
   | "models" | "compute"
-  | "settings" | "team" | "system";
+  | "settings" | "team" | "alerts" | "system";
 
 /** The pages someone who signs in but doesn't run the instance may open, where the admin is theirs too. */
 const EVERYONE: ReadonlyArray<AdminPage> = ["home", "jobs", "costs"];
@@ -73,7 +73,7 @@ export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">):
     ...(api || mcp ? (["api"] as const) : []),
     "playground",
     ...(merchant ? (["pricing", "billing"] as const) : []),
-    "costs", "funding", "models", "compute", "settings", "team", "system",
+    "costs", "funding", "models", "compute", "settings", "team", "alerts", "system",
   ];
 }
 

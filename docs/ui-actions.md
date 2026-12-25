@@ -72,6 +72,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Characters | Report a shared character, with a reason | `report_character` (instance-owned, `apps/web/lib/moderation`); on the web `reportCharacterAction` | Built (slice 5) |
 | Characters | Block a shared character and its author | `block_character` (instance-owned); on the web `blockCharacterAction` | Built (slice 5) |
 | Developers | List capabilities | `listOfferings` | Not on mobile |
+| API · Models, Operator · Models | Open one model: what it does, its price, a call to copy, and a way to the Playground (navigation) | `listOfferings`, `listRunners` for the model behind it | Not on mobile |
+| Operator · Models | See how often a model worked here, how long it took and who ran it | `getModelRecord` | Not on mobile |
 | API · Playground | Run any other model (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
 | Developers | List, create, revoke keys. A new key is shown once. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
 | Settings | Change a preference, confirm age, switch adult content | `updatePreferences` | Built (slice 6): shape, length and asking before spending. A setting that doesn't exist or a value one can't take is refused (`invalid_preference`, `docs/preferences.md`). Adult content is shown, never switched: the API refuses it from a device session (`web_only`) |
@@ -119,6 +121,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | API · Playground | See what a picture or a video costs before it is run | `quoteGeneration` (`quoteInPlaygroundAction`) | Not on mobile |
 | API · Playground | Make a picture or a video, and follow it until it is made | `createGeneration`, `getGeneration` (`makeInPlaygroundAction`) | Not on mobile |
 | API | See your keys, or the team's with a role, and copy a call that works | `listApiKeys`, `listPeopleApiKeys`, `listOfferings` | Not on mobile |
+| API | Copy the instance's API address | Client only: the address the page is served from, with `/api/v1` | Not on mobile |
 | Developers | With no user app: see the credit balance on the first page, with a link to Usage | `getCreditBalance` | Not on mobile |
 | Operator · Overview | See users, jobs, revenue, cost, margin, engine status | `getOverview`, `getEngineHealth`, `listJobs` | iOS and Android: Status reads `operator_status` (plan §18.8). iOS and Android stage 2: More ▸ Revenue and margin reads `operator_overview` (today, and a bar a day), and More ▸ System reads `operator_health`. |
 | Operator · Users | List users with email, budget, spent, remaining, plan | `provider.identity.listUsers`, `listActors`, `provider.budgets.getAllocation`, `provider.plans.getUserPlan` | iOS and Android: Users, searched on the instance by name or id (`operator_list_users` with `query`): name, standing, last seen, ids. Email, budget and plan aren't in that answer and aren't shown. |
@@ -159,6 +162,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Capabilities | Reset every capability to the deployed config | `resetCapabilitySettings` (`operator_reset_capabilities`; on the web `resetCapabilitiesAction`) | Not on mobile: web only, like every change to capabilities |
 | Operator · System | See the phones enrolled for the console, and whether alerts reach each (on, off, not reaching, or signed out with alerts until a date) | `operator_list_devices` (`operatorDevices().list()`) | Not on mobile |
 | Operator · System | Revoke one console phone, or all of them | `operator_revoke_device`, `operator_revoke_all_devices`; on the web `revokeOperatorPhoneAction`, `revokeAllOperatorPhonesAction` | Not on mobile |
+| Operator · Alerts | Choose what you are emailed | `chooseEmailAlertsAction` (`alertEmails().choose`). For yourself only, any role | Not on mobile: a phone's own alerts are on its Alerts page |
+| Operator · Alerts | Send yourself a test email | `testEmailAlertAction` (`alertEmails().test`), once a minute, to the address you sign in with | Not on mobile |
 | Operator · System | Open System after closing a new-phone notice: the dot on System goes, for yourself only | `seeNewPhonesAction` (`operatorDevices().seeNewPhones`), sent by the Console phones list when it is on screen. Web console only | Not on mobile |
 | Operator · every console page | Dismiss the notice that a phone was added, for yourself only; System then carries a dot until you open it | `dismissNewPhonesAction` (`operatorDevices().dismissNewPhones`; what to show is `operatorDevices().newPhones`). Web console only: no public API operation | Not on mobile |
 | Operator · System | Read what operators' phones did and were refused, and each alert sent to one | `operator_list_audit` (`operatorAudit().list()`) | Not on mobile |

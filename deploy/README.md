@@ -148,10 +148,26 @@ first run. The files in `deploy/config/` come from builder-core-console's stack.
 **Status:** the `app` service is tested end to end in both presets. The `network` profile is modelled on
 builder-core-console's stack and has not been run here, because it needs a funded key.
 
+## Alerts by email (optional)
+
+With a mail server connected, every owner is emailed when funds run low, run out or are topped up, when the
+engine stops being ready, and when jobs are failing. Everyone on the team chooses their own on the console's
+Alerts page, which also sends a test and says whether the last one went.
+
+- Any mail service with SMTP works: Resend, Postmark, Amazon SES, or your company's own. Put what it gives you in
+  `.env` as `SMTP_HOST`, `SMTP_USERNAME` and `SMTP_PASSWORD`, with `EMAIL_FROM` as the address alerts come from,
+  and restart. `SMTP_PORT` is 587 unless you set it. The service has to allow `EMAIL_FROM`, which usually means
+  adding your domain there first.
+- A password is only sent over an encrypted connection, and the server's certificate has to be a trusted one.
+- Set `domain` in the config, or the emails can't link to the console.
+- The same round of checks runs these and the phones' alerts (below), so on Vercel they need `CRON_SECRET` too.
+- `./livepeer doctor` says what is missing. The System page also asks the mail server whether it accepts the
+  sign-in.
+
 ## Alerts to operators' phones (optional)
 
-With `surfaces.mobileConsole` on, an operator's phone can be told when the engine isn't ready, jobs are failing
-or a report is waiting (`docs/mobile/plan.md` §18.9). The instance sends these itself, straight to Apple and
+With `surfaces.mobileConsole` on, an operator's phone can be told when the engine isn't ready, jobs are failing,
+funds are running low or a report is waiting (`docs/mobile/plan.md` §18.9). The instance sends these itself, straight to Apple and
 Google, with credentials from the developer accounts that publish your app. There is no relay, and without
 credentials the console on phones works as before and says alerts aren't set up.
 
@@ -336,5 +352,5 @@ A serverless host (Vercel) keeps no server between requests and no disk, and tha
 | The instance's own state (sessions, team, reports, settings, alerts state) | In Postgres | In Postgres, the same |
 | Features still on mock data (generations, library, conversations, characters, API keys, plans, credit, workspaces: `docs/data-sources.md`) | Work, and are lost on restart | Unreliable: the data is in one process's memory and requests land on several. Not fixed until each goes live |
 | Uploaded files | The bundle's own storage, a service of yours (`S3_*`), or the disk | A storage service of yours (`S3_*`): there is no disk. Without it, uploads are refused and say why |
-| Alerts to operators' phones | The server's own timer | A scheduler calling `/api/cron/alerts` each minute: Vercel Cron on the Pro plan, or one of your own on Hobby |
+| Alerts, by email and to operators' phones | The server's own timer | A scheduler calling `/api/cron/alerts` each minute: Vercel Cron on the Pro plan, or one of your own on Hobby |
 | Engine, payment provider, signer | The `network` profile | Elsewhere, always |

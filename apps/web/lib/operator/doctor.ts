@@ -6,6 +6,7 @@ import type { SystemCheck } from "@livepeer/console";
 import { roundStatus } from "../alerts/round";
 import { peopleReadable } from "../auth/people";
 import { builderAccess } from "../builder-keys";
+import { checkedEmailSetup } from "../email";
 import { env } from "../env";
 import { instance } from "../instance";
 import { storageStatus } from "../media/storage";
@@ -19,6 +20,8 @@ const alertChecksFix = () =>
   env("CRON_SECRET")
     ? "CRON_SECRET is set, so a scheduler has to call /api/cron/alerts every minute with it as a bearer token (on Vercel, a cron in vercel.json; every minute needs the Pro plan). Or unset CRON_SECRET on a host whose server stays running, and it runs them itself."
     : "This host isn't keeping a server running between requests, so nothing runs the checks. Set CRON_SECRET and have a scheduler call /api/cron/alerts every minute with it as a bearer token.";
+
+const EMAIL_FIX = "Set SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD and EMAIL_FROM in .env as your mail service gives them, and SMTP_PORT if it isn't 587, then restart";
 
 async function probe(url: URL, token?: string): Promise<number> {
   try {
@@ -63,8 +66,15 @@ export async function runDoctor(): Promise<SystemCheck[]> {
     const setup = await pushSetup();
     add("Alerts to iPhone", setup.ios.state !== "problem", setup.ios.state === "none" ? "not set up (optional)" : setup.ios.detail, "Set APNS_KEY (the .p8 file as base64 on one line), APNS_KEY_ID and APNS_TEAM_ID in .env, and mobile.ios.bundleId in the config");
     add("Alerts to Android", setup.android.state !== "problem", setup.android.state === "none" ? "not set up (optional)" : setup.android.detail, "Set FCM_SERVICE_ACCOUNT (the service account's JSON as base64 on one line) in .env, and mobile.android.firebase in the config from the same Firebase project");
-    // Alerts are only sent by the rounds of checks. With nothing running them, phones are told nothing and nothing says so.
-    const round = await roundStatus();
+  }
+
+  // Email is optional too. Asked of the mail server itself, since a wrong password looks the same as a right one here.
+  const email = await checkedEmailSetup();
+  add("Email", email.state !== "problem", email.state === "none" ? "not set up (optional), so alerts aren't emailed" : email.detail, EMAIL_FIX);
+
+  // Alerts are only sent by the rounds of checks. With nothing running them, nobody is told anything and nothing says so.
+  const round = await roundStatus();
+  if (round.status !== "off") {
     add("Alert checks", round.status !== "overdue", round.status === "running" && round.lastAt !== null ? `running (last round ${ago(Date.now() - round.lastAt)})` : round.status === "starting" ? "starting: the first round hasn't run yet" : "nothing has run them in the last five minutes", alertChecksFix());
   }
 

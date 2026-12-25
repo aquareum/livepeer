@@ -15,7 +15,7 @@ import type { MediaStore } from "../media";
 import type { Money, PaymentProvider, Workspace } from "../provider/types";
 import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { tellApart, type Customers } from "./costs";
-import { wasCancelled } from "./jobs";
+import { ranMs, wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
 import {
   ALL_SAMPLE_JOBS,
@@ -51,6 +51,7 @@ import type {
   IssuableKeyKind,
   JobCancellation,
   KnownActor,
+  ModelRecord,
   OperatorJobDetail,
   OperatorWorkspace,
   OperatorWorkspaceDetail,
@@ -99,6 +100,7 @@ export const OPERATOR_DATA_SOURCES = {
   setActorStatus: "live",
   getOverview: "mock",
   listComputeOperators: "mock",
+  getModelRecord: "live",
   setComputeOperatorBlocked: "mock",
   retryJob: "mock",
   listPayments: "mock",
@@ -177,6 +179,8 @@ export interface OperatorClient {
   /** Today, and a series of that many days ending today. Each day is one read of the engine's costs. */
   getOverview(days?: number): Promise<Sourced<OverviewStats>>;
   listComputeOperators(): Promise<Sourced<ComputeOperator[]>>;
+  /** How one model has done for this instance, from its recent jobs: how often it worked, how long it took and who ran it. */
+  getModelRecord(app: string): Promise<Sourced<ModelRecord>>;
   setComputeOperatorBlocked(orchestratorUrl: string, blocked: boolean): Promise<Sourced<boolean>>;
   listPayments(): Promise<Sourced<Payment[]>>;
   refundPayment(id: string): Promise<Sourced<Payment | null>>;
@@ -259,6 +263,36 @@ function median(values: number[]): number | null {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? null;
 }
+
+/** Who ran these jobs and how it went, the one that ran most first. */
+function operatorsOf(list: ReadonlyArray<EngineJob>): ComputeOperator[] {
+  const byOperator = new Map<string, { apps: Set<string>; runners: Set<string>; jobs: number; failures: number; times: number[] }>();
+  for (const job of list) {
+    for (const attempt of job.attempts) {
+      if (!attempt.orchestrator_url) continue;
+      const row = byOperator.get(attempt.orchestrator_url) ?? { apps: new Set(), runners: new Set(), jobs: 0, failures: 0, times: [] };
+      row.apps.add(job.app);
+      if (attempt.runner_url) row.runners.add(attempt.runner_url);
+      row.jobs += 1;
+      if (attempt.outcome !== "succeeded" && attempt.outcome !== "in_flight") row.failures += 1;
+      if (attempt.timings?.response_ms) row.times.push(attempt.timings.response_ms);
+      byOperator.set(attempt.orchestrator_url, row);
+    }
+  }
+  const operators: ComputeOperator[] = [...byOperator].map(([url, row]) => ({
+    orchestrator_url: url,
+    runners: row.runners.size,
+    apps: [...row.apps].sort(),
+    jobs: row.jobs,
+    failures: row.failures,
+    median_response_ms: median(row.times),
+    status: mockIsBlocked(url) ? "blocked" : "allowed",
+  }));
+  return operators.sort((a, b) => b.jobs - a.jobs);
+}
+
+/** How far back the engine's jobs are read to say who ran them and how it went. */
+const RECENT_JOBS = 200;
 
 /** The days Overview's chart shows. */
 const OVERVIEW_DAYS = 14;
@@ -587,30 +621,21 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     },
 
     async listComputeOperators() {
-      const list = await jobs(200);
-      const byOperator = new Map<string, { apps: Set<string>; runners: Set<string>; jobs: number; failures: number; times: number[] }>();
-      for (const job of list.data) {
-        for (const attempt of job.attempts) {
-          if (!attempt.orchestrator_url) continue;
-          const row = byOperator.get(attempt.orchestrator_url) ?? { apps: new Set(), runners: new Set(), jobs: 0, failures: 0, times: [] };
-          row.apps.add(job.app);
-          if (attempt.runner_url) row.runners.add(attempt.runner_url);
-          row.jobs += 1;
-          if (attempt.outcome !== "succeeded" && attempt.outcome !== "in_flight") row.failures += 1;
-          if (attempt.timings?.response_ms) row.times.push(attempt.timings.response_ms);
-          byOperator.set(attempt.orchestrator_url, row);
-        }
-      }
-      const operators: ComputeOperator[] = [...byOperator].map(([url, row]) => ({
-        orchestrator_url: url,
-        runners: row.runners.size,
-        apps: [...row.apps].sort(),
-        jobs: row.jobs,
-        failures: row.failures,
-        median_response_ms: median(row.times),
-        status: mockIsBlocked(url) ? "blocked" : "allowed",
-      }));
-      return { data: operators.sort((a, b) => b.jobs - a.jobs), source: list.source === "live" ? "live" : "mock" };
+      const list = await jobs(RECENT_JOBS);
+      return { data: operatorsOf(list.data), source: list.source };
+    },
+    async getModelRecord(app) {
+      const list = await jobs(RECENT_JOBS);
+      const ended = list.data.filter((job) => job.app === app && job.completed_at !== null && !wasCancelled(job));
+      const succeeded = ended.filter((job) => job.state === "succeeded");
+      const record: ModelRecord = {
+        looked_through: list.data.length,
+        jobs: ended.length,
+        succeeded: succeeded.length,
+        median_run_ms: median(succeeded.flatMap((job) => ranMs(job) ?? [])),
+        operators: operatorsOf(ended),
+      };
+      return { data: record, source: list.source };
     },
     async setComputeOperatorBlocked(orchestratorUrl, blocked) {
       await latency(200, 400);

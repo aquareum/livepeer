@@ -187,6 +187,7 @@ struct AlertsView: View {
         OperatorAlertChoice(kind: .engineNotReady, label: "The engine stops being ready", on: false),
         OperatorAlertChoice(kind: .jobsFailing, label: "Jobs are failing", on: false),
         OperatorAlertChoice(kind: .jobsWaiting, label: "A job is left waiting", on: false),
+        OperatorAlertChoice(kind: .fundsLow, label: "Funds are running low", on: false),
         OperatorAlertChoice(kind: .reportsWaiting, label: "A report is waiting", on: false),
     ]
 }

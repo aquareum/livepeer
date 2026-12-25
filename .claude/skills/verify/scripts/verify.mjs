@@ -17,9 +17,9 @@ Exit code: 0 all passed, 1 something broke, 2 it could not run.`;
 const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
-  "/developers", "/developers/models",
-  "/console", "/console/jobs", "/console/costs", "/console/funding", "/console/models", "/console/compute",
-  "/console/settings", "/console/team", "/console/system",
+  "/developers", "/developers/models", "/developers/models/text-to-video",
+  "/console", "/console/jobs", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console/settings", "/console/team", "/console/alerts", "/console/system",
 ];
 const THEMES = ["dark", "light"];
 const SIZES = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844 } };

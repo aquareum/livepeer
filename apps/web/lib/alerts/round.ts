@@ -9,12 +9,13 @@ import { instance } from "../instance";
 import { media } from "../media";
 import { moderation } from "../moderation";
 import { buildReaderClient } from "../operator/client";
+import { readStanding } from "../operator/funding";
 import { mobileConsoleEnabled, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
 import { FAILURES_WINDOW, failedInLastHour } from "../public-api/operations";
-import { alerts } from "./index";
+import { alertEmails, alerts } from "./index";
 
-/** How often recent jobs are read for failures. */
+/** How often recent jobs are read for failures, and what is left to pay the network with. */
 export const JOBS_EVERY_MS = 5 * 60_000;
 /** An engine that hasn't answered in this long counts as not ready. */
 const ANSWER_MS = 10_000;
@@ -54,10 +55,11 @@ export async function runAlertRound(): Promise<boolean> {
   return true;
 }
 
-/** What an operator's phone is told of. */
+/** What the people who run the instance are told of. */
 async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: number | null }, now: number): Promise<void> {
-  // With the console off on phones, or no phone listening, there is nobody to tell and nothing is asked.
-  if (!(await mobileConsoleEnabled()) || !(await operatorDevices().anyAlerts())) return;
+  // With no phone listening and nobody to email there is nobody to tell, and nothing is asked.
+  const listening = ((await mobileConsoleEnabled()) && (await operatorDevices().anyAlerts())) || (await alertEmails().anyone());
+  if (!listening) return;
   const client = await buildReaderClient();
 
   // An engine that can't be reached is not ready, whatever the reason.
@@ -67,11 +69,15 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
   if (health) await service.observe({ type: "queue", oldest: health.oldest_queued_s ?? null });
 
   if (round.jobsReadAt === null || now - round.jobsReadAt >= JOBS_EVERY_MS) {
-    const jobs = await answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null);
+    const [jobs, funds] = await Promise.all([
+      answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null),
+      answered(readStanding(client)).catch(() => null),
+    ]);
     if (jobs) {
       await service.jobsRead();
       await service.observe({ type: "jobs", failed: failedInLastHour(jobs, now) });
     }
+    if (funds?.sure) await service.observe({ type: "funds", state: funds.standing.state, fundedUsd: funds.standing.funded_usd });
   }
 
   // Where nobody can send a report there is no Reports page to open from an alert, so none is waiting.
@@ -84,13 +90,13 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
 export type RoundStatus = "off" | "running" | "starting" | "overdue";
 
 /**
- * Whether anything is running the rounds. They matter only while the console is offered on phones. Five
+ * Whether anything is running the rounds. They matter only while the console is offered on phones or a mail server is connected. Five
  * minutes without one means no timer is running and no scheduler is calling. A server that runs them itself
  * and has only just started is given a moment for its first; where a scheduler runs them (CRON_SECRET is
  * set) there is no such moment, since how long this process has been up says nothing about the scheduler.
  */
 export async function roundStatus(now: number = Date.now()): Promise<{ status: RoundStatus; lastAt: number | null }> {
-  if (!(await mobileConsoleEnabled())) return { status: "off", lastAt: null };
+  if (!(await mobileConsoleEnabled()) && !alertEmails().on()) return { status: "off", lastAt: null };
   const lastAt = await alerts().lastRoundAt();
   if (lastAt !== null && now - lastAt < ROUND_OVERDUE_MS) return { status: "running", lastAt };
   return { status: !env("CRON_SECRET") && process.uptime() * 1000 < STARTING_MS ? "starting" : "overdue", lastAt };

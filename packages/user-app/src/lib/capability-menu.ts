@@ -1,3 +1,4 @@
+import { makes, modelGroup } from "@livepeer/api-client/makes";
 import type { AgentModel, AppModel, Offering } from "@livepeer/api-client/types";
 import { SESSION_APPS, capabilityOf, isSessionApp } from "@livepeer/config/session-apps";
 
@@ -57,7 +58,8 @@ function fallbackDescription(app: string): string {
   if (/(^|-)3d$/.test(name)) return "Makes a 3D model from your request";
   if (/image|^flux|^sd/.test(name)) return "Makes images from your request";
   if (/speech|music|audio/.test(name)) return "Makes sound from your request";
-  return "Writes and answers";
+  if (modelGroup(app) === "Processing") return "Converts, cuts or joins media by fixed rules";
+  return makes(app) === "video" ? "Makes video from your request" : makes(app) === "other" ? "Runs on the network, which doesn't say what it does" : "Writes and answers";
 }
 
 /** One entry per app: discovery can list an app once per pricing unit. Busy only if no listing has a runner free. */

@@ -16,6 +16,8 @@ type LinkType = ComponentType<{ href: string; className?: string; children: Reac
 /** One thing a new instance needs before it is in use, worked out on each load from what is already there. */
 export interface SetupStep {
   done: boolean;
+  /** Worth doing and not needed: it is listed with the others, and left undone it doesn't keep the list on screen. */
+  optional?: boolean;
   title: string;
   about: string;
   href: string;
@@ -222,7 +224,7 @@ function Figure({ label: name, value, hint, meter, href, Link, wide = false }: {
 
 /** Home for the people who run the instance: whether it works, whether there is money left, and what ran lately. */
 export function HomeView({ stats, health, recent, names, standing, steps, selling, links, Link, sources }: HomeProps) {
-  const started = steps.every((step) => step.done);
+  const started = steps.every((step) => step.done || step.optional);
   const spent = stats.series.reduce((total, day) => total + day.wholesale_usd, 0);
   const estimate = stats.revenue_estimated ? "estimated" : undefined;
   const progress = stats.pending_usd > 0 ? `${usd(stats.pending_usd)} in progress` : undefined;

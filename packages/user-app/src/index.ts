@@ -26,8 +26,9 @@ export { ConnectScreen, type ConnectScreenProps } from "./connect/connect-screen
 export { ApiScreen, type ApiScreenProps, type KeyList, type KeyRow } from "./developers/api-screen";
 export { type SharedKeyRow } from "./developers/shared-keys";
 export { ModelsScreen, type ModelsEntry } from "./developers/models";
+export { ModelScreen, type ModelScreenProps } from "./developers/model-screen";
 export { CodeBlock } from "./developers/code-block";
-export { offeringLabel } from "./lib/offering";
+export { offeringDescription, offeringLabel } from "./lib/offering";
 export { AccountBaseProvider, type AccountBase } from "./settings/account-base";
 export { SettingsLayout } from "./settings/settings-layout";
 export { ProfileSettings, type ProfileSettingsProps } from "./settings/profile";

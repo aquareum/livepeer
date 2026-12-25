@@ -5,11 +5,12 @@ import type { NewOperatorInvitation, OperatorRole, OperatorTeam, AccessKey, Bill
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
-import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type PersonInvitationRow } from "@livepeer/console";
+import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow } from "@livepeer/console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
+import { alertEmails } from "../alerts";
 import { agentConnections } from "../agents";
 import { holdApiKeys } from "../api-keys";
 import { browserSessions } from "../browser-sessions";
@@ -21,6 +22,7 @@ import { moderation } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { capabilityRows } from "./capability-rows";
+import { kindsOf, ownEmail } from "./email-alerts";
 import { change, finishPausedChange, type AskAgain } from "./change";
 import { operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
@@ -384,6 +386,23 @@ export async function dismissNewPhonesAction(phoneIds: string[]): Promise<void> 
   const ids = Array.isArray(phoneIds) ? phoneIds.filter((id): id is string => typeof id === "string").slice(0, 100) : [];
   await operatorDevices().dismissNewPhones(session.userId, ids);
   revalidatePath("/console", "layout");
+}
+
+/** Chooses what the operator who asked is emailed. Their own, so any role. */
+export async function chooseEmailAlertsAction(kinds: string[]): Promise<EmailAlertsChanged> {
+  const { session } = await requireOperator();
+  await alertEmails().choose(session.userId, kindsOf(kinds));
+  revalidatePath("/console/alerts");
+  return { ok: true, email: await ownEmail(session.userId) };
+}
+
+/** Emails the operator who asked a test, to the address they sign in with and no other. */
+export async function testEmailAlertAction(): Promise<EmailAlertsChanged> {
+  const { session } = await requireOperator();
+  const result = await alertEmails().test(session.userId);
+  revalidatePath("/console/alerts");
+  const email = await ownEmail(session.userId);
+  return result.sent ? { ok: true, email } : { ok: false, error: `The test wasn't sent: ${result.problem}.`, email };
 }
 
 /** What a change to the team answers with: the team as it now is, or why nothing changed. */
