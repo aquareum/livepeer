@@ -95,14 +95,21 @@ git pull && ./livepeer upgrade --json
 The engine version is pinned per release in `release.config.json`, so the app and engine move together.
 
 **Upgrading to this release resets the engine's database.** The engine's migrations were consolidated into
-one first revision (`0100`): an engine built before engine v0.4.3 refuses a database this release made, and
-this release refuses one made before it. There is no upgrade path between them and no downgrade. An instance
-that already ran an older engine loses its engine records — jobs, costs, keys, allocations and its tenant —
-and starts fresh: `./livepeer upgrade` starts the new engine on the old volume, which fails its health
-check. Stop the bundle, remove the engine's volume (`docker volume rm <dir>_engine-data`), then upgrade
-again. The instance's own database (people, conversations, keys) is untouched. A new instance needs no
-reset. The engine's admin key is issued once per database, so after a reset run `./livepeer connect-engine`
-again; keep the old `ENGINE_CLEARINGHOUSE_TOKEN` only if you kept the old database.
+one first revision (`0100`): an engine from v0.4.3 onward refuses a database an older one made, and leaves it
+unchanged. There is no upgrade path and no downgrade. An instance that already ran an older engine loses its
+engine records: jobs, costs, keys, allocations and its tenant. The instance's own database (people,
+conversations) is untouched. A new instance needs no reset. An instance on the bundle moves like this:
+
+1. Remove the engine's container and its volume. Nothing brings the records back, so copy the volume first if
+   they matter: `docker rm -f livepeer-engine-1 && docker volume rm livepeer_engine-data`.
+2. Remove `ENGINE_ADMIN_TOKEN`, `ENGINE_READER_TOKEN` and `ENGINE_CLEARINGHOUSE_TOKEN` from `.env`, and delete
+   `.env.clearinghouse-admin` if there is one. The old database issued them, so the new engine refuses them,
+   and `connect-engine` uses the ones it finds.
+3. `git pull && ./livepeer upgrade --network --json`. Without `--network` the engine isn't started.
+4. `./livepeer connect-engine --grant-usd <amount> --json`, then `./livepeer setup --network --json` so the app
+   reads the new keys.
+5. In the console, on Grants, choose again what new people start with. The old choice names a grant the new
+   engine doesn't have, and until it is replaced nobody can be given an account.
 
 ## Exit codes
 
@@ -128,10 +135,8 @@ again; keep the old `ENGINE_CLEARINGHOUSE_TOKEN` only if you kept the old databa
   set for the engine in `deploy/network.env`.
 - **`engine … not ready`**: the engine isn't reachable at `ENGINE_URL` from where the app runs. Inside the
   bundle the engine is `http://engine:8080`; from the host it is `http://127.0.0.1:8090`.
-- **After upgrading, the engine won't start and its log says the database is not at the expected revision**:
-  the engine's database was made by an older release. This release's engine starts only on an empty database
-  (see Upgrade above): stop the bundle, `docker volume rm <dir>_engine-data`, upgrade again, then
-  `./livepeer connect-engine`.
+- **After upgrading, the engine won't start and its log says it doesn't know the database's schema revision**:
+  an older release made the engine's database. Follow the reset under Upgrade above.
 - **Sign-in ends on "Sign-in didn't complete"**: the app's log has a line starting `[auth] sign-in failed:`
   with the step and the identity provider's error code (`docker logs livepeer-app-1 2>&1 | grep '\[auth\]'`).
   `invalid_client` is a wrong `OIDC_CLIENT_SECRET`.

@@ -259,8 +259,7 @@ The engine, payment provider and signer never run on Vercel. For the real networ
 - **Dashboards that ask to verify identity or accept new terms.** Hand those to the person and wait.
 - **Uploads refused on a host with no disk.** `/api/health` says `"storage":{"status":"unavailable"}`
   until the `S3_*` values are set.
-- **After an upgrade the engine won't start, and its log names the database revision.** The engine's
-  database was made by an older release, and this release's engine starts only on an empty one (there is no
-  upgrade path between them). Stop the bundle, `docker volume rm <directory>_engine-data`, upgrade again,
-  then `./livepeer connect-engine` — the engine issues its admin key once per database. The instance's own
-  database is untouched. See `AGENTS.md`, "Upgrade".
+- **After an upgrade the engine won't start, and its log names the database's schema revision.** An older
+  release made the engine's database, and there is no upgrade path from it. The reset loses the engine's
+  records, so ask the person first, then follow `AGENTS.md`, "Upgrade". The instance's own database is
+  untouched.
