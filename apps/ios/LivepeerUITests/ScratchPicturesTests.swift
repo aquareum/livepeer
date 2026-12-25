@@ -10,7 +10,7 @@ final class ScratchPicturesTests: XCTestCase {
         continueAfterFailure = true
         app.launchEnvironment["LIVEPEER_UI_TEST_SESSION"] = try Instance.signIn()
         app.launchArguments = ["-theme", theme]
-        if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraLarge"] }
+        if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] }
         app.launch()
     }
 
@@ -35,10 +35,21 @@ final class ScratchPicturesTests: XCTestCase {
         tap("Harbour at first light, video")
         XCTAssertTrue(app.buttons["Report this video"].firstMatch.waitForExistence(timeout: patience))
         snap("library-item-\(suffix)")
+        if large {
+            app.scrollViews.containing(.button, identifier: "Open in Create").firstMatch.swipeUp()
+            snap("library-item-end-\(suffix)")
+        }
         tap("Report this video")
+        if large {
+            XCTAssertTrue(app.buttons["Send report"].waitForExistence(timeout: patience))
+            snap("result-report-top-\(suffix)")
+        }
         tap("Spam or a scam")
         snap("result-report-\(suffix)")
-        if large { app.swipeUp(); snap("result-report-end-\(suffix)") }
+        if large {
+            app.scrollViews.containing(.button, identifier: "Send report").firstMatch.swipeUp()
+            snap("result-report-end-\(suffix)")
+        }
         tap("Send report")
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: patience))
         snap("result-report-sent-\(suffix)")
@@ -76,6 +87,21 @@ final class ScratchPicturesTests: XCTestCase {
         tap("Send report")
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: patience))
         snap("chat-report-sent-\(theme)")
+    }
+
+    func testCharacter() throws {
+        try launch("dark")
+        tap("Characters")
+        let mara = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Mara")).firstMatch
+        XCTAssertTrue(mara.waitForExistence(timeout: patience))
+        mara.tap()
+        tap("More")
+        tap("Report Mara…")
+        tap("Spam or a scam")
+        snap("character-report-dark")
+        tap("Send report")
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: patience))
+        snap("character-report-sent-dark")
     }
 
     func testLibraryDark() throws { try library("dark") }
