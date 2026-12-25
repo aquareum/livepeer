@@ -195,7 +195,7 @@ code we could read.
 | H2 | Where is it chosen? | `./livepeer setup --mode owner` or `--mode merchant`. Run in a terminal without the flag, setup asks its one question (section 4). Run by a script, it takes the preset's answer and says so in a line: a new `headless` instance is `owner` and a new `full` one is `merchant`, which is what each preset's sign-up already implies. It can be changed later on the admin's Settings page, in a row above the surfaces. |
 | H3 | Which combinations are refused? | Two, and both are about sign-up. `owner` with sign-up `open`, because anyone who signed in would spend the owner's money; an `owner` instance is for the owner and people they invite. And the app off with sign-up `open`, in either mode, because with no app there is nothing for a stranger to sign in to: that is the retired portal (H25). `merchant` with the app off and sign-up closed or by invitation is use case 4 and is allowed (H22). Setup refuses both for a new instance and says why. For an instance already running, see H25. |
 | H4 | What does `owner` do to prices? | Jobs cost what the network charges. `pricing.markup` stays in the config and is not applied, so switching to `merchant` brings it back. |
-| H5 | Which pages are not served on an `owner` instance? | Pricing and plans, Payments and Finance (H7), and Workspaces. Reports is left as it is: it is about what people make, not about selling. |
+| H5 | Which pages are not served on an `owner` instance? | Pricing and plans, Payments and Finance (H7), and Workspaces. **Changed for Workspaces on 25 December 2026: an `owner` instance will have them, starting with one that everyone shares (`docs/workspaces.md`, section 10). Not built.** Reports is left as it is: it is about what people make, not about selling. |
 | H6 | Which figures go? | Revenue and margin on the Overview and Costs, a person's plan on today's Users page, and the retail price on Capabilities. The pages stay. |
 | H7 | What are the money pages called? | **Decided by the owner on 15 December 2026: as Shopify names them.** **Billing** is what you pay for the service, which here is the network: on every instance, in Settings. It takes over from Grants, which is the engine's word. **Payments** is how you accept your customers' money: the processor, tax and currency. It is in Settings, on a `merchant` instance only. Shopify's label for it is "Payment providers". **Finance** is what you earned and what you spent in one place: revenue against network cost, payments received, invoices, refunds and failed payments. It is in the sidebar, on a `merchant` instance only, and takes over from Costs and from the lists on today's Billing page. So today's Billing page is divided between Payments and Finance, and its name goes to the other side. Two earlier namings are set aside: "Billing" and "Customer billing", and "Funding" and "Billing". |
 | H8 | What does Billing show? | It is shaped on PymtHouse's owner wallet and spend state: what is left, adding more, a state of active, at risk or blocked with the reason and what to do next, and what each person, key or customer may spend. Bills and payments in are shown only where the provider gives them. On Clearinghouse Batteries that is the escrow balance and settlements, if the engine passes them on (Q47); until then the page says in one line where the money itself is paid in. No bill is invented. |
@@ -263,7 +263,7 @@ Choose 1 or 2:
 | Sign-up | Closed or by invitation | Any with the app; closed or by invitation without it |
 | The people pages | Team, and Customers once there is an instance key | Team and Customers |
 | Keys, Jobs, Usage | One page each in the admin, with a filter | The same; a customer's own are in the app |
-| Workspaces | Not served | Served with the app on |
+| Workspaces | Not served today. Planned: one shared workspace to start with (`docs/workspaces.md`, section 10) | Served with the app on |
 | The app | Optional, for the team's own use | Optional: on for customers who sign in, off for an owner with their own app |
 | Who signs in | The owner and people they invite | With the app, customers to the app and those who run it to the admin; without it, only those who run it |
 | Shells | The admin, and the app if its channel is on | The admin, and the app if its channel is on |
@@ -479,7 +479,8 @@ built against the mock and do not wait for it. Real money for slice 13 arrives w
   origins.
 - It does not change the native apps, beyond the fields they can read.
 - It keeps nothing like Workspaces on an `owner` instance. A team that wants production and staging apart
-  uses separate keys. If that proves too little, it is a later piece of work.
+  uses separate keys. If that proves too little, it is a later piece of work. (Planned since 25 December 2026, in
+  `docs/workspaces.md`, section 10.)
 
 ## 10. What was built, and where it differs
 
