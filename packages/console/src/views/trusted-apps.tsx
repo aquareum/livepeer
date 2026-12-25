@@ -57,7 +57,7 @@ export function TrustedApps({ apps: initial, add, remove }: TrustedAppsProps) {
         caption="Your apps"
         rows={apps}
         rowKey={(app) => app.id}
-        empty="None yet. An app someone else runs needs nothing here: it asks each person first, with a spending limit."
+        empty="None yet. An app with its own accounts doesn’t need to be here. It uses an API key."
         columns={[
           {
             key: "name", header: "App",
@@ -75,7 +75,7 @@ export function TrustedApps({ apps: initial, add, remove }: TrustedAppsProps) {
 
       <Sheet open={draft !== null} onOpenChange={(open) => !open && close()} title="Add an app" description="Only add one you run. It can use the account of anyone who signs in to it.">
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <Field label="Name" hint="People see this in their list of connected agents and apps.">
+          <Field label="Name" hint="The sign-in page says this, as in “Sign in to Livepeer Studio”.">
             <Input value={draft?.name ?? ""} onChange={(event) => setDraft((current) => current && { ...current, name: event.target.value })} maxLength={60} required autoFocus />
           </Field>
           <Field label="Return address" hint="The full address the app sends people back to after they sign in. Whoever built it can tell you.">
@@ -86,7 +86,7 @@ export function TrustedApps({ apps: initial, add, remove }: TrustedAppsProps) {
         </form>
       </Sheet>
 
-      <Sheet open={removing !== null} onOpenChange={(open) => !open && close()} title={`Remove “${removing?.name ?? ""}”?`} description="Everyone signed in to it is signed out of it now. If they sign in again, they’re asked first and set a spending limit.">
+      <Sheet open={removing !== null} onOpenChange={(open) => !open && close()} title={`Remove “${removing?.name ?? ""}”?`} description="Everyone signed in to it is signed out of it now. Nobody can sign in to it until you add it again.">
         {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
         <div className="flex gap-2">
           <Button className="flex-1" onClick={close}>Keep it</Button>

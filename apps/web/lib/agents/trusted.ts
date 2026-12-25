@@ -8,6 +8,7 @@ import { desc, eq, schema, type Database } from "@livepeer/db";
 import { storeOver } from "../data/database";
 import { operatorAudit } from "../operator-devices";
 import type { TrustedAppAccess } from "../public-api/operations";
+import { audienceOf } from "./audience";
 import { onThisComputer } from "./clients";
 
 const { trustedApps: apps } = schema;
@@ -71,6 +72,14 @@ function trustedAppsOver(db: Database): TrustedApps {
       return true;
     },
   };
+}
+
+/** The app someone is on their way to when they are asked to sign in, so the page can say its name. Null for the instance itself. */
+export async function appBeyond(next: string): Promise<TrustedApp | null> {
+  const { pathname, searchParams } = new URL(next, "http://instance.invalid");
+  const redirectUri = pathname === "/connect/approve" ? searchParams.get("redirect_uri") : null;
+  const resource = searchParams.get("resource");
+  return redirectUri && resource && URL.canParse(resource) && audienceOf(resource, resource) === "api" ? trustedApps().at(redirectUri) : null;
 }
 
 /** The apps an owner trusts to sign people in (`docs/agents.md`, "Apps an owner trusts"). */

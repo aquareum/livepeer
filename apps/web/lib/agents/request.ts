@@ -47,15 +47,15 @@ interface Ticket {
   /** The person it was shown to. */
   u: string;
   e: number;
-  q: Pick<AgentRequest, "clientId" | "redirectUri" | "state" | "codeChallenge" | "audience">;
+  q: Pick<AgentRequest, "clientId" | "redirectUri" | "state" | "codeChallenge">;
 }
 
 const TICKET_MS = 10 * 60_000;
 
-/** What the approval page's form carries: the request exactly as it was shown, for the person it was shown to. */
+/** What the approval page's form carries: an agent's request exactly as it was shown, for the person it was shown to. */
 export function ticketFor(request: AgentRequest, userId: string, secret: string, now: number = Date.now()): string {
-  const { clientId, redirectUri, state, codeChallenge, audience } = request;
-  const ticket: Ticket = { t: "agent-ticket", u: userId, e: now + TICKET_MS, q: { clientId, redirectUri, state, codeChallenge, audience } };
+  const { clientId, redirectUri, state, codeChallenge } = request;
+  const ticket: Ticket = { t: "agent-ticket", u: userId, e: now + TICKET_MS, q: { clientId, redirectUri, state, codeChallenge } };
   return seal(ticket, secret);
 }
 
@@ -63,5 +63,5 @@ export function requestIn(ticket: string, userId: string, secret: string, now: n
   const opened = unseal<Ticket>(ticket, secret);
   if (opened?.t !== "agent-ticket" || opened.u !== userId || opened.e <= now) return null;
   const client = clientOf(opened.q.clientId, secret);
-  return client ? { ...opened.q, client } : null;
+  return client ? { ...opened.q, client, audience: "mcp" } : null;
 }

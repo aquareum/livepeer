@@ -67,7 +67,7 @@ export const browserSessions = pgTable(
  */
 export const trustedApps = pgTable("trusted_apps", {
   id: text("id").primaryKey(),
-  /** The owner's name for it, which people see on Connect. */
+  /** The owner's name for it, which the sign-in page and Connect say. */
   name: text("name").notNull(),
   /** Compared character for character. */
   redirectUri: text("redirect_uri").notNull().unique(),

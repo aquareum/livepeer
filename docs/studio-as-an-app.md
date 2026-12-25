@@ -48,4 +48,4 @@ changing plan and making a workspace have no operation in the API.
 2. Then decide on moving the rest, and how setup starts a second service.
 
 Decided on 25 December 2026, and built: signing in to an app the owner runs, as Studio would be, skips the approval page, so a
-person signs in and is in it. An app another team runs that asks to use someone's account keeps the page.
+person signs in to "Livepeer Studio" and is in it. No other app can sign people in.

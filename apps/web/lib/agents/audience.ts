@@ -1,5 +1,5 @@
 /**
- * What a token is for: the MCP server, for an agent, or the REST API, for an app of someone else's. A token opens the
+ * What a token is for: the MCP server, for an agent, or the REST API, for an app the owner runs. A token opens the
  * one its person approved and not the other.
  */
 export type Audience = "mcp" | "api";

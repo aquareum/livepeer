@@ -82,7 +82,7 @@ export function oidcProvider(options: OidcOptions): AuthProvider {
 
   return {
     id: "oidc",
-    async authorizationUrl({ redirectUri, state, codeVerifier, method, email, fresh, confirming, theme }) {
+    async authorizationUrl({ redirectUri, state, codeVerifier, method, email, fresh, confirming, theme, app }) {
       const { authorization_endpoint } = await discover();
       const url = new URL(authorization_endpoint);
       url.search = new URLSearchParams({
@@ -100,6 +100,7 @@ export function oidcProvider(options: OidcOptions): AuthProvider {
         ...(fresh ? { prompt: "login", max_age: "0" } : {}),
         // The bundle's own sign-in pages read this and match the app (packages/identity). Others ignore it.
         ...(theme ? { ui_theme: theme } : {}),
+        ...(app ? { ui_app: app } : {}),
       }).toString();
       return url.toString();
     },

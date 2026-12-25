@@ -164,6 +164,8 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       if (!access || access.e * 1000 <= now()) return null;
       const record = await store.find(access.c);
       if (!record?.refreshHash || idle(record.lastUsedAt)) return null;
+      // From when any app could ask a person for their account. Only one the owner trusts can now.
+      if (record.audience === "api" && record.trustedAppId === null) return null;
       if (now() - Date.parse(record.lastUsedAt) >= TOUCH_MS) await store.touch(record.id, iso(now()));
       return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, audience: record.audience, person: record.person };
     },

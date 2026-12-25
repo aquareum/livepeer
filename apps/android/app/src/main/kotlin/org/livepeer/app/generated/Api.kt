@@ -27,7 +27,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun endDeviceSession(): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/auth/device", query = emptyMap(), body = null)
 
-    /** The signed-in person: their name, email, balance and whether they run this instance. Of the apps people sign in to, only one an owner trusts may ask. */
+    /** The signed-in person: their name, email, balance and whether they run this instance. An app the owner runs may ask this, and an agent may not. */
     suspend fun getMe(): Me =
         transport.send(Me.serializer(), "GET", "/me", query = emptyMap(), body = null)
 

@@ -20,8 +20,8 @@ export const metadata: Metadata = { title: "Connect", referrer: "same-origin" };
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 /**
- * Where a person lets an agent, or someone else's app, in. It is asked every time: its name is only what it says of
- * itself. An app the owner trusts is part of the instance to its people, so signing in to one shows nothing here.
+ * Where a person lets an agent in. It is asked every time: its name is only what it says of itself. An app the owner
+ * runs is part of the instance to its people, so signing in to one shows nothing here. No other app can sign people in.
  */
 export default async function ApprovePage({ searchParams }: Props) {
   const params = new URLSearchParams();
@@ -40,8 +40,16 @@ export default async function ApprovePage({ searchParams }: Props) {
       </Frame>
     );
   }
-  const code = await straightIn(read.request, session);
-  if (code) redirect(answerTo(read.request, at, { code }));
+  if (read.request.audience === "api") {
+    const code = await straightIn(read.request, session);
+    if (code) redirect(answerTo(read.request, at, { code }));
+    return (
+      <Frame symbol={symbol} title="This app can’t sign you in yet">
+        <p className="mt-3 text-center text-body text-muted-foreground">If you run {config.name}, add the app under Your apps on the console’s API page, with this return address:</p>
+        <p className="mt-3 break-all text-center font-mono text-caption">{read.request.redirectUri}</p>
+      </Frame>
+    );
+  }
   const { client, redirectUri } = read.request;
   const { kind, name: place } = destination(redirectUri);
   const money = moneyShown(config);

@@ -482,7 +482,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "get_me",
-    description: "The signed-in person: their name, email, balance and whether they run this instance. Of the apps people sign in to, only one an owner trusts may ask.",
+    description: "The signed-in person: their name, email, balance and whether they run this instance. An app the owner runs may ask this, and an agent may not.",
     method: "GET",
     path: "/me",
     output: "Me",
@@ -1419,11 +1419,11 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_trust_app",
-    description: "Operator: trust an app you run that signs people in with this instance. They go straight in without being asked, so never add one someone else runs. It is known by the full address its people are sent back to after they sign in. People already signed in to it sign in again for this to count.",
+    description: "Operator: trust an app you run that signs people in with this instance. No other app can sign people in. They go straight in without being asked, so never add one someone else runs. It is known by the full address its people are sent back to after they sign in. People already signed in to it sign in again for this to count.",
     method: "POST",
     path: "/operator/trusted-apps",
     output: "TrustedApp",
-    input: object({ name: text("What people see it called on Connect, 1 to 60 characters"), redirect_uri: text("Where the app has people sent back to, exactly as it asks for it") }, ["name", "redirect_uri"]),
+    input: object({ name: text("What the sign-in page calls it, 1 to 60 characters"), redirect_uri: text("Where the app has people sent back to, exactly as it asks for it") }, ["name", "redirect_uri"]),
     operator: true,
     needs: "manage_keys",
     run: async (context, input) => {
@@ -1438,7 +1438,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_stop_trusting_app",
-    description: "Operator: stop trusting an app. Everyone signed in to it is signed out of it at once, and can sign in again as with any other app.",
+    description: "Operator: stop trusting an app. Everyone signed in to it is signed out of it at once, and nobody can sign in to it until it is added again.",
     method: "DELETE",
     path: "/operator/trusted-apps/{id}",
     output: "Deleted",
