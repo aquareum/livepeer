@@ -32,7 +32,7 @@ import { OPERATOR_DEVICE_TOKEN_PREFIX } from "../operator-devices/sessions";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
 import { describeInstance, requestOrigin } from "./instance";
 import { agentModelMenu, capabilityLabels, chatAvailability, privacyDescription, studioMediums } from "./labels";
-import { ApiError, type Account, type Context, type Via } from "./operations";
+import { ApiError, type Account, type CallingAgent, type Context, type Via } from "./operations";
 
 export interface Caller {
   via: Via;
@@ -47,6 +47,8 @@ export interface Caller {
   operatorDevice: OperatorDeviceRecord | null;
   /** A browser whose sign-in is too old for an operator's change. */
   signInStale?: boolean;
+  /** The agent someone signed in to, when that is what is calling. */
+  agent?: CallingAgent;
 }
 
 function same(a: string, b: string): boolean {
@@ -119,7 +121,7 @@ export async function authenticate(request: NextRequest, { agents = false }: { a
       if (!allowApiKey(agent.id)) throw new ApiError(429, "Too many requests from this agent. Wait a minute.", "rate_limited");
       // As with a key: it acts as its person, in their own account, and manages nothing about the account.
       const user = { id: agent.userId, name: await nameBehindKey(agent.userId) };
-      return { via: "agent", client: await apiFor(user, "offered", null, false, await keptBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
+      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", null, false, await keptBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
@@ -161,5 +163,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
+  return { ...caller, agent: caller.agent ?? null, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }

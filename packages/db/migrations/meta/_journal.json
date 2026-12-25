@@ -204,6 +204,13 @@
       "when": 1798197307705,
       "tag": "0028_result_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798211584873,
+      "tag": "0029_agent_limits",
+      "breakpoints": true
     }
   ]
 }

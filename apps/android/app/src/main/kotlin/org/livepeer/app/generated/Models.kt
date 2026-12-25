@@ -343,6 +343,10 @@ data class ConnectedAgent(
     @SerialName("name") val name: String,
     @SerialName("created_at") val createdAt: String,
     @SerialName("last_used_at") val lastUsedAt: String,
+    /** The most it may spend in a calendar month (UTC). Null: no limit of its own. */
+    @SerialName("limit_credits") val limitCredits: Double? = null,
+    /** What it has made this month counts for this much. */
+    @SerialName("spent_credits") val spentCredits: Double,
 )
 
 @Serializable

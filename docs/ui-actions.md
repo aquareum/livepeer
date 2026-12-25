@@ -42,8 +42,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Connect | See how to connect an agent, and copy a command, an address or something to ask for | Client only: the steps are in `packages/user-app/src/connect/setups.ts`, and what can be asked for follows `listOfferings` | Not on mobile |
 | Connect | Copy one line that has an agent set itself up, and open the guide it reads | Client only: `setupLine` and `/skill.md`, both from `packages/user-app/src/connect/skill.ts` | Not on mobile |
 | Connect | List the agents connected to the account | `list_agents` (`agentConnections().list`) | Not on mobile |
+| Connect | Set the most an agent may spend in a month, or no limit | `set_agent_limit` (`agentConnections().setLimit`); on the web `setAgentLimitAction` | Not on mobile |
 | Connect | Disconnect one | `disconnect_agent` (`agentConnections().revoke`); on the web `disconnectAgentAction` | Not on mobile |
-| Connect · Approve | Let an agent in, or cancel | `agentConnections().approve`, from `/api/oauth/approve` (`docs/agents.md`) | Not on mobile |
+| Connect · Approve | Let an agent in with a monthly spending limit, or cancel | `agentConnections().approve`, from `/api/oauth/approve` (`docs/agents.md`) | Not on mobile |
 | Settings · Devices | List the browsers signed in on the web, sign one out, or sign out everywhere but this browser. The tab is on every instance | `list_browser_sessions`, `revoke_browser_session`, `revoke_other_browser_sessions` (browser sessions, `apps/web/lib/browser-sessions`); on the web `revokeBrowserAction`, `revokeOtherBrowsersAction` | Not on mobile |
 | Settings · Devices | List signed-in phones and tablets, sign one out. Shown where the instance serves the app on phones | `list_devices`, `revoke_device` (device sessions, `apps/web/lib/devices`); on the web `revokeDeviceAction` | Built (slice 6); this phone signs out from the account tray instead |
 | Shell | Show credit balance | `getCreditBalance` | Built (slice 1): the account tray, through `get_me` |

@@ -64,16 +64,16 @@ const asking = (clientId: string, challenge: string, more: Record<string, string
   new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: CALLBACK, state: "s1", code_challenge: challenge, code_challenge_method: "S256", resource: `${ORIGIN}/api/mcp`, ...more });
 
 /** The page reads the request and gives its form a ticket; pressing the button posts it. */
-async function answered(params: URLSearchParams, decision: "approve" | "deny" = "approve", from = ORIGIN) {
+async function answered(params: URLSearchParams, decision: "approve" | "deny" = "approve", from = ORIGIN, limit = "") {
   const read = readRequest(params, ORIGIN, SECRET);
   if (!("request" in read)) throw new Error("The request wasn't shown.");
-  return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, "usr_ines", SECRET), decision }, { origin: from }));
+  return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, "usr_ines", SECRET), decision, limit }, { origin: from }));
 }
 
-async function connected() {
+async function connected(limit = "") {
   const { body } = await registered();
   const { verifier, challenge } = pkce();
-  const location = new URL((await answered(asking(body.client_id, challenge))).headers.get("location")!);
+  const location = new URL((await answered(asking(body.client_id, challenge), "approve", ORIGIN, limit)).headers.get("location")!);
   const fields = { grant_type: "authorization_code", code: location.searchParams.get("code")!, code_verifier: verifier, client_id: body.client_id, redirect_uri: CALLBACK };
   const response = await token(form("/api/oauth/token", fields));
   return { location, fields, clientId: body.client_id, status: response.status, tokens: (await response.json()) as { access_token: string; refresh_token: string; expires_in: number } };
@@ -124,6 +124,71 @@ describe("connecting an agent by signing in", () => {
       expect(structuredContent.error.code).toBe(code);
       expect(content[0]!.text).toBe(`${structuredContent.error.message} (code: ${code})`);
     }
+  });
+
+  describe("with a spending limit", () => {
+    const tool = async (accessToken: string, name: string, args: object = {}) => ((await (await call(accessToken, "tools/call", { name, arguments: args })).json()) as { result: { isError?: boolean; content: Array<{ text: string }>; structuredContent: Record<string, unknown> & { error?: { code: string } } } }).result;
+    const clip = (ref: string, prompt = "A gull over a pier") => ({ kind: "video", app: "text-to-video", prompt, duration_seconds: 5, resolution: "720p", operation_ref: ref });
+    const price = async (accessToken: string) => (await tool(accessToken, "quote_generation", clip("any"))).structuredContent.credits as number;
+    const spent = async () => (await agentConnections().list("usr_ines"))[0]!.spent_credits;
+
+    it("starts what fits, counts it once, and refuses what doesn't", async () => {
+      const cost = await price((await connected()).tokens.access_token);
+      const { tokens } = await connected(String(cost + 1));
+      const made = await tool(tokens.access_token, "create_generation", clip("one"));
+      expect(made.structuredContent.id).toMatch(/^gen_/);
+      expect((await tool(tokens.access_token, "create_generation", clip("one"))).structuredContent.id).toBe(made.structuredContent.id);
+      expect((await tool(tokens.access_token, "quote_generation", clip("two"))).structuredContent).toMatchObject({ affordable: false, agent_limit: { limit_credits: cost + 1, left_credits: 1 } });
+      expect((await tool(tokens.access_token, "get_balance")).structuredContent).toMatchObject({ agent_limit: { left_credits: 1 } });
+      const refused = await tool(tokens.access_token, "create_generation", clip("two"));
+      expect(refused.structuredContent.error?.code).toBe("agent_limit_reached");
+      expect(refused.content[0]!.text).toContain("1 credit left");
+    });
+
+    it("never lets two at once both take the last of it", async () => {
+      const cost = await price((await connected()).tokens.access_token);
+      const { tokens } = await connected(String(cost));
+      const answers = await Promise.all(["a", "b", "c"].map((ref) => tool(tokens.access_token, "create_generation", clip(ref, `A gull ${ref}`))));
+      expect(answers.filter(({ isError }) => !isError)).toHaveLength(1);
+    });
+
+    it("doesn't count what never started", async () => {
+      const { tokens } = await connected("500");
+      expect((await tool(tokens.access_token, "create_generation", { ...clip("bad"), first_frame: "med_nothing" })).isError).toBe(true);
+      expect((await tool(tokens.access_token, "create_generation", clip("one"))).isError).toBeUndefined();
+      const once = (await tool(tokens.access_token, "get_balance")).structuredContent.agent_limit as { left_credits: number };
+      expect((await tool(tokens.access_token, "create_generation", clip("one", "Something else"))).structuredContent.error?.code).toBe("operation_ref_conflict");
+      expect((await tool(tokens.access_token, "get_balance")).structuredContent.agent_limit).toEqual(once);
+    });
+
+    it("isn't offered, and is refused, what has no price first", async () => {
+      const { tokens } = await connected("500");
+      const names = async (accessToken: string) => ((await (await call(accessToken)).json()) as { result: { tools: Array<{ name: string }> } }).result.tools.map(({ name }) => name);
+      expect(await names(tokens.access_token)).not.toContain("run_capability");
+      for (const [name, args] of [["run_capability", { app: "text-to-image" }], ["create_conversation", { text: "Make a clip" }], ["open_session", { app: "live-video-to-video", prompt: "Ink" }]] as const) {
+        expect((await tool(tokens.access_token, name, args)).structuredContent.error?.code, name).toBe("agent_limit_unpriced");
+      }
+      expect(await names((await connected()).tokens.access_token)).toContain("run_capability");
+    });
+
+    it("follows its person changing it, and nobody else", async () => {
+      const { tokens } = await connected("1");
+      expect((await tool(tokens.access_token, "create_generation", clip("one"))).structuredContent.error?.code).toBe("agent_limit_reached");
+      const [agent] = await agentConnections().list("usr_ines");
+      expect(await agentConnections().setLimit("usr_sam", agent!.id, null)).toBeNull();
+      expect(await agentConnections().setLimit("usr_ines", agent!.id, null)).toMatchObject({ limit_credits: null });
+      expect((await tool(tokens.access_token, "create_generation", clip("one"))).isError).toBeUndefined();
+      expect(await spent()).toBeGreaterThan(0);
+    });
+
+    it("isn't taken as no limit when the form's answer has none, or isn't an amount", async () => {
+      const { body } = await registered();
+      const params = asking(body.client_id, pkce().challenge);
+      for (const limit of ["0", "-5", "ten", "1e9", "99999999999"]) expect((await answered(params, "approve", ORIGIN, limit)).status, limit).toBe(400);
+      const read = readRequest(params, ORIGIN, SECRET);
+      if (!("request" in read)) throw new Error("The request wasn't shown.");
+      expect((await approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, "usr_ines", SECRET), decision: "approve" }, { origin: ORIGIN }))).status).toBe(400);
+    });
   });
 
   it("tells an agent how to work here as soon as it connects, with nothing else to read", async () => {

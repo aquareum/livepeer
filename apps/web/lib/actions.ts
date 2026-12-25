@@ -1,6 +1,7 @@
 "use server";
 
 import type {
+  ConnectedAgent,
   Embeddings,
   MemoryDraft,
   MemoryWindowEntry,
@@ -50,6 +51,8 @@ import { alerts } from "./alerts";
 import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
 import { agentConnections } from "./agents";
+import { limitFrom } from "./agents/limit";
+import { moneyShown } from "./money";
 import { browserSessions } from "./browser-sessions";
 import { adultContent, charactersEnabled } from "./content";
 import { forgetApiKeys } from "./api-keys";
@@ -277,6 +280,14 @@ export async function disconnectAgentAction(id: string): Promise<boolean> {
   const session = await getSession();
   if (!session) redirect("/sign-in?next=%2Fconnect");
   return agentConnections().revoke(session.userId, id);
+}
+
+/** Sets the most one of the person's agents may spend in a month (`set_agent_limit`), as typed. Null when it couldn't be. */
+export async function setAgentLimitAction(id: string, typed: string): Promise<ConnectedAgent | null> {
+  const session = await getSession();
+  if (!session) redirect("/sign-in?next=%2Fconnect");
+  const credits = limitFrom(typed, moneyShown(await instance()));
+  return credits === undefined ? null : agentConnections().setLimit(session.userId, id, credits);
 }
 
 /** Signs one of the person's other browsers out (`revoke_browser_session`). */

@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
       const [characters, buysPlans] = [await charactersEnabled(), modeOf(await instance()) === "merchant"];
       return NextResponse.json(
         result(rpc.id, {
-          tools: TOOLS.filter((operation) => (!operation.operator || caller.operator) && (!operation.characters || characters) && (!operation.plans || buysPlans)).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
+          tools: TOOLS.filter((operation) => (!operation.operator || caller.operator) && (!operation.characters || characters) && (!operation.plans || buysPlans) && !(operation.unpriced && caller.agent?.limitCredits != null)).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
         }),
       );
     }
