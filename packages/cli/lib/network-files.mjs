@@ -98,8 +98,9 @@ export function networkFiles(dir) {
     "webhook-headers": () => `Livepeer-Clearinghouse-Token:${need("signer")}`,
     "kafka-username": () => "producer",
     "kafka-password": () => need("producer"),
-    // Whether what arrives in the wallet is set aside for jobs. `livepeer clearinghouse withdraw` turns it off.
-    "set-aside": () => SETTING_ASIDE,
+    // Whether what arrives in the wallet is set aside for jobs. `livepeer clearinghouse withdraw` turns it off. A wallet that
+    // was here before this could has ETH its owner may have taken back, so only they turn it on, with `livepeer clearinghouse`.
+    "set-aside": () => (existsSync(file("keystore.json")) ? "off" : SETTING_ASIDE),
   };
   const need = (id) => {
     if (!secrets[id]) throw new Error(`${file("clearinghouse.toml")} has no credential "${id}". Add it, or remove the file to have a new set made`);

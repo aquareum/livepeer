@@ -48,6 +48,16 @@ test("what is there is kept, and what is missing is made to match it", () => {
   assert.deepEqual(lines(read(dir, "network.env")), lines(before.at(-1).replace("LPB_LOG_JSON=true", "LPB_LOG_JSON=false")));
 });
 
+test("ETH in a wallet that was already there isn't set aside until its owner says so", () => {
+  const dir = fresh();
+  networkFiles(dir);
+  assert.equal(read(dir, "secrets/set-aside"), "on");
+  rmSync(path.join(dir, "secrets/set-aside"));
+  writeFileSync(path.join(dir, "secrets/keystore.json"), "{}");
+  assert.deepEqual(networkFiles(dir).made, ["secrets/set-aside"]);
+  assert.equal(read(dir, "secrets/set-aside"), "off");
+});
+
 test("credentials whose other half is gone are refused, and nothing is written", () => {
   const dir = fresh();
   networkFiles(dir);

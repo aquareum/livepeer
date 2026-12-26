@@ -203,6 +203,8 @@ export async function installPayments({ folder, rpcUrl, ownSignIn, tools }) {
     } finally {
       questions.close();
     }
+    // They were told that what is in it is set aside.
+    writeFileSync(path.join(secrets, "set-aside"), SETTING_ASIDE, { mode: 0o600 });
     own();
   }
   const address = addressHere(secrets);
@@ -251,8 +253,8 @@ async function standing({ chain, rpc, address, terminal: ask, on, start }) {
   const [balance, held] = [await balanceOf(rpc, address), await escrowOf(chain, address)];
   if (!on) {
     const asked = held.withdrawRound !== 0n && held.deposit + held.reserve > 0n;
-    say(asked ? "You asked for your ETH back. Starting payments again stops that, once there is ETH to set aside." : "Payments are stopped, because you took your ETH back.");
-    if (/^n/i.test(await ask.ask("Start them again? (Y/n) "))) return;
+    say(asked ? "You asked for your ETH back. Starting payments again stops that, once there is ETH to set aside." : "ETH in this wallet isn't being set aside for jobs.");
+    if (/^n/i.test(await ask.ask("Set it aside from now on? (Y/n) "))) return;
     await start();
     tick("ETH in your wallet is set aside for jobs again");
   }

@@ -144,6 +144,9 @@ Then start it, and give the instance its place on the engine:
 ./livepeer setup --network
 ```
 
+ETH in a wallet that was already there is left where it is. To have what arrives in it set aside for jobs, run
+`./livepeer clearinghouse` and say yes.
+
 The first `setup --network` makes every other credential: what the payment provider, the signer and the engine know each
 other by, in `deploy/secrets/` and `deploy/network.env`. It says which files it made and never what is in them, keeps any
 that are there, and stops before starting anything while one of your three is missing. Git ignores both places. Back them
