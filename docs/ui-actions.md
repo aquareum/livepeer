@@ -225,10 +225,11 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · every console page | Not now in that sheet, and reading that a change wasn't made (not confirmed, or more than five minutes) | `dropPausedChangeAction` (`pausedChanges().drop`) | Not on mobile |
 | Operator · every console page | Sign out of the console | `POST /auth/sign-out`; lands on the app, or on `/sign-in?next=/console` where the instance has no app | `delete_operator_device_session` |
 | Operator · Team (API only) | Put someone who already has an account on the team | `operator_add_operator` (`teamManagement().add`); owners only. No screen offers it: the console invites by link | Not on mobile |
-| Operator · Team | See the agents on the team: who added each, whether it is paused, when it was last used and what it was last refused | `operator_list_team_agents` (`teamAgents().list`); any role | Not on mobile |
-| Operator · Team | Add an agent, and copy its key once | `operator_add_team_agent` (`addTeamAgentAction`); owners only | Not on mobile |
+| Operator · Team | See the agents on the team: who added each, whether it is paused, when its key expires, when it was last used and what it was last refused | `operator_list_team_agents` (`teamAgents().list`); any role | Not on mobile |
+| Operator · Team | Add an agent, choosing how long its key works, and copy the key once | `operator_add_team_agent` (`addTeamAgentAction`); owners only | Not on mobile |
 | Operator · Team | Pause an agent, or resume it | `operator_set_team_agent_status` (`setTeamAgentPausedAction`); owners only | Not on mobile |
-| Operator · Team | Give an agent a new key, confirmed in a sheet | `operator_replace_team_agent_key` (`replaceTeamAgentKeyAction`); owners only | Not on mobile |
+| Operator · Team | Give an agent a new key, choosing how long it works, confirmed in a sheet | `operator_replace_team_agent_key` (`replaceTeamAgentKeyAction`); owners only | Not on mobile |
+| Operator · Jobs | See which of the team's agents is looking into a job | `operator_list_job_claims` (`jobClaims().list`); any role | Not on mobile |
 | Operator · Team | Remove an agent, confirmed in a sheet | `operator_remove_team_agent` (`removeTeamAgentAction`); owners only | Not on mobile |
 | Console · every page | See behind the bell what is wrong now and what the agents on the team found | `operator_list_service_alerts` and `operator_list_findings`, through `openAlerts` at `/console/alerts/open`; any role | Status shows what is wrong now |
 | Operator · Alerts | See every open alert, and those of the last 90 days that are over | The same two, through `openAlerts` and `doneAlerts`; any role | Not on mobile |

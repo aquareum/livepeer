@@ -110,6 +110,7 @@ const STATUS_TONE: Record<string, "neutral" | "live" | "caution" | "warn"> = {
   queued: "neutral",
   pending: "neutral",
   paused: "caution",
+  expired: "warn",
   failed: "warn",
   uncertain: "warn",
   revoked: "warn",
