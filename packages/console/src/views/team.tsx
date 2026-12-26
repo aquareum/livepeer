@@ -1,17 +1,20 @@
 "use client";
 
-import { OPERATOR_ROLES, OPERATOR_ROLE_COPY, type NewOperatorInvitation, type OperatorInvitation, type OperatorRole, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
-import { Badge, Button, Sheet, cn } from "@livepeer/ui";
-import { Check, Copy, Link2, Plus } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { OPERATOR_ROLES, OPERATOR_ROLE_COPY, type OperatorInvitation, type OperatorRole, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
+import { Badge, Button, MakesRoom, Sheet, cn, lift } from "@livepeer/ui";
+import { Plus } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Entry, EntryList, Facts, Mark } from "../components/entry-list";
 import { day, usd } from "../components/format";
 import { ConsolePage, Panel } from "../components/parts";
-import { Expiring, When } from "../components/when";
+import { RolePicker, type Place } from "../components/role-picker";
+import { useArrivals } from "../components/use-arrivals";
+import { Ago, Expiring, When } from "../components/when";
 import { initials } from "../shell/account-menu";
 import { useOperatorCan } from "../shell/role";
 import { NamesNote, type PeopleNames, type SignInConsole } from "../components/names-note";
+import { InviteCard, type InviteCardProps } from "./invite-card";
 import { usePeopleInvitations, type PeopleInvitationsProps } from "./people-invitations";
 
 type Changed = { ok: true; team: OperatorTeam } | { ok: false; error: string };
@@ -41,7 +44,7 @@ export interface TeamViewProps {
   me: string;
   /** The instance's public address, which an invitation's link starts with. Blank to use the address the console is open at. */
   origin: string;
-  invite: (role: OperatorRole) => Promise<{ ok: true; invitation: NewOperatorInvitation; team: OperatorTeam } | { ok: false; error: string }>;
+  invite: InviteCardProps["invite"];
   revokeInvitation: (id: string) => Promise<Changed>;
   setRole: (userId: string, role: OperatorRole) => Promise<Changed>;
   /** Taking yourself off answers with `left`: there is no team to show someone who is no longer on it. */
@@ -86,42 +89,15 @@ export function joined(operator: Pick<TeamOperator, "via" | "added_by">): string
 /** The same after a date: "Dec 26, invited by Sam". */
 const came = (operator: TeamOperator): string => (operator.via === "setup" ? "as the first owner" : joined(operator).replace(/^./, (first) => first.toLowerCase()));
 
-/** What someone invited may do: run the instance in a role, or only use it. */
-type Place = OperatorRole | "none";
-/** Each in a line, to be read against the others. The whole of what a member may do is on their own page. */
-const PLACES: Record<Place, { name: string; line: string }> = {
-  none: { name: "None", line: "Uses the instance, and sees only what's theirs." },
-  owner: { name: OPERATOR_ROLE_COPY.owner.name, line: OPERATOR_ROLE_COPY.owner.can },
-  member: { name: OPERATOR_ROLE_COPY.member.name, line: "Runs the day to day: people, top-ups, jobs and reports." },
-  viewer: { name: OPERATOR_ROLE_COPY.viewer.name, line: OPERATOR_ROLE_COPY.viewer.can },
-};
-
-/** Every role with what it can do, so they can be compared before one is chosen. */
-function RolePicker<T extends Place>({ value, current, options, onChange }: { value: T; /** The role they have now, when it is being changed. */ current?: T; options: readonly T[]; onChange: (role: T) => void }) {
-  const name = useId();
-  return (
-    <div role="radiogroup" aria-label="Role" className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline">
-      {options.map((place) => (
-        <label key={place} className="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-hover has-[:focus-visible]:bg-hover">
-          <input type="radio" name={name} value={place} checked={place === value} onChange={() => onChange(place)} className="sr-only" />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2 text-[13px] font-medium leading-[18px]">{PLACES[place].name}{place === current ? <Badge>Current</Badge> : null}</span>
-            <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">{PLACES[place].line}</span>
-          </span>
-          <Check aria-hidden className={cn("size-4 shrink-0 transition-opacity duration-150", place === value ? "opacity-100" : "opacity-0")} />
-        </label>
-      ))}
-    </div>
-  );
-}
-
 /** The people who run this instance. Owners invite, change roles and remove; everyone else sees who is here and can leave. */
 export function TeamView({ team: initial, people, agents, Link, me, origin, invite, revokeInvitation, setRole, remove, onLeft }: TeamViewProps) {
   const [team, setTeam] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [inviting, setInviting] = useState<{ role: Place; made: NewOperatorInvitation | null } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasInviting = useRef(false);
+  const landing = useRef<{ id: string; land: (to: HTMLElement | null) => void } | null>(null);
   const [managing, setManaging] = useState<{ operator: TeamOperator; role: OperatorRole; step: "person" | "role" | "remove" } | null>(null);
   const [revoking, setRevoking] = useState<OperatorInvitation | null>(null);
   const owner = team.role === "owner";
@@ -129,12 +105,9 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
   const invitesPeople = useOperatorCan()("invite_people") && people !== undefined;
   const places: Place[] = [...(invitesPeople ? (["none"] as const) : []), ...(owner ? OPERATOR_ROLES : [])];
   const letIn = usePeopleInvitations(people ? { ...people.invitations, Link } : NO_INVITATIONS, "Invitations without a role");
-  const rows: Row[] = [
-    ...team.operators.map((operator) => ({ id: operator.user_id, name: operator.name, email: operator.email, operator, budget: people?.budgets[operator.user_id] ?? null })),
-    ...(people?.rows ?? []).filter((person) => !team.operators.some((operator) => operator.user_id === person.id)).map((person) => ({ id: person.id, name: person.name, email: person.email, operator: null, budget: person })),
-  ];
-  // Only read once a link exists, which is after a click, so the address is the browser's own.
-  const link = inviting?.made ? `${origin || window.location.origin}${inviting.made.path}` : "";
+  const operators: Row[] = team.operators.map((operator) => ({ id: operator.user_id, name: operator.name, email: operator.email, operator, budget: people?.budgets[operator.user_id] ?? null }));
+  const others: Row[] = (people?.rows ?? []).filter((person) => !team.operators.some((operator) => operator.user_id === person.id)).map((person) => ({ id: person.id, name: person.name, email: person.email, operator: null, budget: person }));
+  const arrived = useArrivals(me, [...operators, ...others].map(({ id, operator }) => ({ id, onTeam: operator !== null })));
 
   /** Runs a change and shows the team it answers with, or why nothing changed. */
   const run = async (change: () => Promise<Changed | { ok: true; left: true }>, done: () => void) => {
@@ -153,40 +126,21 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
     }
   };
 
-  const startInviting = () => {
-    const role = invitesPeople ? "none" : "member";
-    if (role === "none") letIn.form.start();
-    setInviting({ role, made: null });
-  };
-
-  const createInvitation = async () => {
-    if (!inviting || inviting.role === "none") return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await invite(inviting.role);
-      if (!result.ok) return setError(result.error);
-      setTeam(result.team);
-      setInviting({ role: inviting.role, made: result.invitation });
-    } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : "The invitation wasn't made.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const copy = async () => {
-    await navigator.clipboard.writeText(link);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const closeInvite = () => {
-    setInviting(null);
+  const closeInvite: InviteCardProps["close"] = (made, badge) => {
+    if (made && badge) landing.current = { id: made.id, land: lift(badge, badge.querySelector("[data-portrait]")) };
+    if (made) setTeam(made.team);
+    setInviting(false);
     letIn.form.close();
-    setCopied(false);
-    setError(null);
   };
+  useLayoutEffect(() => {
+    // The button is off while the card is open, so it can only be given the focus back afterwards.
+    if (wasInviting.current && !inviting) opener.current?.focus({ preventScroll: true });
+    wasInviting.current = inviting;
+    if (inviting || !landing.current) return;
+    const { id, land } = landing.current;
+    landing.current = null;
+    land(document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`));
+  }, [inviting]);
   const closeManage = () => {
     setManaging(null);
     setError(null);
@@ -194,70 +148,37 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
   const managed = managing?.operator ?? null;
   const leaving = managed?.user_id === me;
 
+  const entry = (row: Row) => {
+    const { operator } = row;
+    const arriving = arrived.has(row.id);
+    const detail = arriving ? <span className="text-brand">{operator ? <>Joined <Ago at={operator.since} /></> : "New since you were last here"}</span> : (row.email ?? (operator ? joined(operator) : "No email"));
+    const line = { mark: initials(row.name), name: row.name, arriving, badge: row.id === me ? <Badge>You</Badge> : undefined, detail, aside: <Standing role={operator?.role ?? null} left={people ? row.budget?.remaining : undefined} /> };
+    // Someone with no role has nothing to manage here, so their line leads straight to their page.
+    return operator ? <Entry key={row.id} {...line} onOpen={() => setManaging({ operator, role: operator.role, step: "person" })} /> : <Entry key={row.id} {...line} link={{ href: pageOf(row.id), Link }} />;
+  };
+
   return (
     <ConsolePage
       title="Team"
       narrow
       actions={
-        places.length > 0 ? <Button size="sm" variant="primary" onClick={startInviting}><Plus />Invite</Button> : null
+        places.length > 0 ? <Button size="sm" variant="primary" ref={opener} disabled={inviting} onClick={() => setInviting(true)}><Plus />Invite</Button> : null
       }
     >
       {people ? <NamesNote names={people.names} signIn={people.signIn} /> : null}
-      <Panel title="People">
-        <EntryList label="People">
-          {rows.map((row) => {
-            const line = { mark: initials(row.name), name: row.name, badge: row.id === me ? <Badge>You</Badge> : undefined, detail: row.email ?? (row.operator ? joined(row.operator) : "No email"), aside: <Standing role={row.operator?.role ?? null} left={people ? row.budget?.remaining : undefined} /> };
-            const { operator } = row;
-            // Someone with no role has nothing to manage here, so their line leads straight to their page.
-            return operator ? <Entry key={row.id} {...line} onOpen={() => setManaging({ operator, role: operator.role, step: "person" })} /> : <Entry key={row.id} {...line} link={{ href: pageOf(row.id), Link }} />;
-          })}
-          {owner ? team.invitations.map((invitation) => <Entry key={invitation.id} mark={<Link2 />} name="Invitation link" detail={<Expiring at={invitation.expires_at} />} aside={OPERATOR_ROLE_COPY[invitation.role].name} onOpen={() => setRevoking(invitation)} />) : null}
-        </EntryList>
-      </Panel>
+      <MakesRoom surface={inviting ? <InviteCard places={places} people={letIn.form} origin={origin} invite={invite} close={closeInvite} /> : null}>
+        <Panel title="People">
+          <EntryList label="People">
+            {operators.map(entry)}
+            {owner ? team.invitations.map((invitation) => <Entry key={invitation.id} id={invitation.id} mark={null} name="Waiting for them" detail={<Expiring at={invitation.expires_at} />} aside={OPERATOR_ROLE_COPY[invitation.role].name} onOpen={() => setRevoking(invitation)} />) : null}
+            {others.map(entry)}
+          </EntryList>
+        </Panel>
 
-      {people ? letIn.list : null}
+        {people ? letIn.list : null}
 
-      {agents}
-
-      <Sheet
-        open={inviting !== null && (inviting.role !== "none" || letIn.form.open)}
-        onOpenChange={(open) => !open && closeInvite()}
-        title={inviting?.made || letIn.form.made ? "Copy the link now" : "Invite to the team"}
-        description={inviting?.made || letIn.form.made ? "It's shown once. Send it to whoever you're inviting." : "You'll get a link to send. They sign in, or make an account, and join."}
-      >
-        {inviting?.made ? (
-          <div className="flex flex-col gap-3">
-            <p className="break-all rounded-field bg-muted px-3 py-2.5 font-mono text-[12px]">{link}</p>
-            <p className="text-caption text-muted-foreground">
-              Anyone with it can join as {inviting.made.role === "owner" ? "an owner" : `a ${inviting.made.role}`} until it's used or expires on <When at={inviting.made.expires_at} />.
-            </p>
-            <div className="flex gap-2">
-              <Button className="flex-1" onClick={() => void copy()}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy link"}</Button>
-              <Button variant="primary" className="flex-1" onClick={closeInvite}>Done</Button>
-            </div>
-          </div>
-        ) : inviting ? (
-          <div className="flex flex-col gap-4">
-            {letIn.form.made || places.length < 2 ? null : (
-              <RolePicker
-                value={inviting.role}
-                options={places}
-                onChange={(role) => {
-                  if (role === "none") letIn.form.start();
-                  setError(null);
-                  setInviting({ role, made: null });
-                }}
-              />
-            )}
-            {inviting.role === "none" ? letIn.form.body : (
-              <>
-                {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-                <Button variant="primary" disabled={busy} onClick={() => void createInvitation()}>{busy ? "Making the link…" : "Make link"}</Button>
-              </>
-            )}
-          </div>
-        ) : null}
-      </Sheet>
+        {agents}
+      </MakesRoom>
 
       <Sheet
         open={managing !== null}
