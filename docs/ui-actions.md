@@ -74,7 +74,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Characters | Start chatting | `createConversation` | Not on phones: conversations have no in-character mode yet, so the web's button starts an ordinary conversation (plan, slice 5) |
 | Characters | Report a shared character, with a reason | `report_character` (instance-owned, `apps/web/lib/moderation`); on the web `reportCharacterAction` | Built (slice 5) |
 | Characters | Block a shared character and its author | `block_character` (instance-owned); on the web `blockCharacterAction` | Built (slice 5) |
-| Developers | List capabilities | `listOfferings` | Not on mobile |
+| Developers | List capabilities, each model once with its sizes under it; search, and narrow by type | `listOfferings` | Not on mobile |
 | API · Models, Operator · Models | Open one model: what it does, its price, a call to copy, and a way to the Playground (navigation) | `listOfferings`, `listRunners` for the model behind it | Not on mobile |
 | Operator · Models | See how often a model worked here, how long it took and who ran it | `getModelRecord` | Not on mobile |
 | API · Playground | Run any other model (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
@@ -153,7 +153,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Jobs | List jobs nobody can say the end of, with the fee; open the account to give one back (navigation) | `listUncertainJobs` | Not on mobile: they are in the list, marked Uncertain, with no fee |
 | Operator · Jobs | Cancel a waiting job, confirmed in a sheet | `cancelJob` (`cancelJobAction`; needs `cancel_job`) | Not on mobile, by decision |
 | Operator · Jobs | Retry | `retryJob` | Not on mobile |
-| Operator · Capabilities | See discovery; enable, set markup | `listOfferings`, `getCapabilitySetting`, `updateCapabilitySetting` | iOS and Android stage 2, read only: More ▸ What's offered reads `operator_list_capabilities` (name, offered or not, runners ready, markup). Enabling and markup stay on the web |
+| Operator · Capabilities | See discovery, each model once with its sizes under it; search, and narrow by type or by what is offered; enable, set markup, for every size of a model at once | `listOfferings`, `getCapabilitySetting`, `updateCapabilitySetting` with the model's name | iOS and Android stage 2, read only: More ▸ What's offered reads `operator_list_capabilities` (name, offered or not, runners ready, markup). Enabling and markup stay on the web |
 | Operator · Compute | See operators that served jobs; allow or block | `listComputeOperators`, `setComputeOperatorBlocked` | iOS and Android stage 2, read only: More ▸ Compute operators reads `operator_list_compute`. Allow and block stay on the web |
 | Console · Funding | Choose the grant new accounts start from and what each one gets (New accounts, owners and whoever may manage grants) | `setNewAccountsAction` (`provider.budgets.listGrants` to check the grant, then the console's saved settings); read at sign-in by `createBuilderAccess().keyFor` | Not on mobile |
 | Console · every page | See what is left to pay the network, on Funding's line in the sidebar, for anyone who runs the instance | `provider.budgets.listGrants` and `getOverview`, through `keptStanding` (kept for a minute) at `/console/funding/left` | Not on mobile |

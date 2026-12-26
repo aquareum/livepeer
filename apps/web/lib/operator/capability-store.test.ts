@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { NotOffered } from "@livepeer/api-client";
+import { NotOffered, USUAL_PRICING, createMockProvider, createOperatorClient } from "@livepeer/api-client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -11,6 +11,7 @@ import { useTestDatabase } from "../data/testing";
 import { apiFor } from "../api";
 import { studioOfferings } from "../catalogue";
 import { instance } from "../instance";
+import { capabilityRows } from "./capability-rows";
 import { capabilityOverrides, configCapabilityStore, resetSettings } from "./settings";
 
 const dir = mkdtempSync(path.join(tmpdir(), "livepeer-capabilities-"));
@@ -69,6 +70,21 @@ describe("capability settings saved from the console", () => {
     const config = await instance();
     expect(config.pricing?.markup?.perApp).toMatchObject({ "text-to-video": 2 });
     expect(config.capabilities?.block).toContain("image-to-video");
+  });
+
+  it("sets a model with every size of it, and a size's own settings give way", async () => {
+    const size = (name: string) => `storyboard/fal-kling-o3-t2v--${name}`;
+    const capabilities = await store();
+    await capabilities.write(size("480p5s"), { enabled: false, markup: 3 });
+    await capabilities.write("storyboard/fal-kling-o3-t2v", { enabled: false, markup: 2 });
+    const listed = async () => (await capabilityRows(createOperatorClient({ provider: createMockProvider(), env: { MOCK_ONLY: "1" }, pricing: USUAL_PRICING, capabilities: await store() }))).rows.filter((row) => row.offering.app.startsWith("storyboard/fal-kling-o3-t2v--"));
+    expect((await listed()).length).toBeGreaterThan(1);
+    // Switched off here, which isn't being blocked by the deployed config: it can be switched on again.
+    for (const row of await listed()) expect(row).toMatchObject({ allowed: true, setting: { enabled: false, markup: 2 } });
+    expect((await (await apiFor(null)).listOfferings()).data.some((entry) => entry.app.startsWith("storyboard/fal-kling-o3-t2v"))).toBe(false);
+    await (await store()).write("storyboard/fal-kling-o3-t2v", { enabled: true, markup: null });
+    for (const row of await listed()) expect(row.setting).toMatchObject({ enabled: true, markup: null });
+    expect((await instance()).capabilities?.block).not.toContain(size("480p5s"));
   });
 
   it("never writes the config the instance was deployed with, and reset goes back to exactly it", async () => {

@@ -1,4 +1,5 @@
 import type { Offering } from "@livepeer/api-client";
+import { modelWords, sizeWords } from "@livepeer/api-client/makes";
 
 export const usd = (value: number | string | null | undefined, digits = 2): string => {
   const amount = Number(value ?? 0);
@@ -70,7 +71,5 @@ export const host = (url: string): string => {
   }
 };
 
-export const label = (app: string): string => {
-  const words = (app.split("/").pop() ?? app).replace(/[_-]+/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
+/** An app's name in words, with its size when it is one size of a model. */
+export const label = (app: string): string => [modelWords(app), sizeWords(app)].filter(Boolean).join(", ");

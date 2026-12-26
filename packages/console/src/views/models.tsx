@@ -1,12 +1,13 @@
 "use client";
 
 import type { CapabilitySetting, DataSource, Offering } from "@livepeer/api-client";
-import { byModelGroup } from "@livepeer/api-client/makes";
-import { Badge, Button, Input, Sheet, Switch } from "@livepeer/ui";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { byModel, modelMatches, modelOf, modelTabs, type ModelGroup } from "@livepeer/api-client/makes";
+import { Badge, Button, Input, Segmented, Sheet } from "@livepeer/ui";
+import { Search } from "lucide-react";
+import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 
-import { label, networkPrice } from "../components/format";
-import { ConsolePage, ModelName } from "../components/parts";
+import { ModelRows } from "../components/model-rows";
+import { ConsolePage } from "../components/parts";
 import { useOperatorCan } from "../shell/role";
 
 export interface CapabilityRow {
@@ -32,6 +33,14 @@ export interface ModelsViewProps {
   reset: () => Promise<CapabilityRow[]>;
 }
 
+/** How many models are drawn at first, and how many more each time. */
+const PAGE = 25;
+
+type Show = "all" | "offered" | "off";
+const SHOW: ReadonlyArray<{ value: Show; label: string }> = [{ value: "all", label: "All" }, { value: "offered", label: "Offered" }, { value: "off", label: "Off" }];
+
+const isOffered = ({ allowed, setting }: CapabilityRow): boolean => allowed && setting.enabled;
+
 export function ModelsView({ rows: initial, defaultMarkup, Link, update, sources, overridden, ignored, reset }: ModelsViewProps) {
   const can = useOperatorCan();
   // Offering a capability is a member's to switch; what it costs is an owner's.
@@ -43,6 +52,20 @@ export function ModelsView({ rows: initial, defaultMarkup, Link, update, sources
   const [resetting, setResetting] = useState(false);
   // Markup fields hold what was typed; a reset has to draw them again from what came back.
   const [drawn, setDrawn] = useState(0);
+
+  const [query, setQuery] = useState("");
+  const [group, setGroup] = useState<ModelGroup | "All">("All");
+  const [show, setShow] = useState<Show>("all");
+  const [limit, setLimit] = useState(PAGE);
+
+  const models = useMemo(() => byModel(rows, ({ offering }) => offering), [rows]);
+  const found = useMemo(() => models.filter((entry) => modelMatches(entry, query) && (show === "all" || entry.items.some(isOffered) === (show === "offered"))), [models, query, show]);
+  const listed = group === "All" ? found : found.filter((entry) => entry.group === group);
+  /** A different list starts from its top. */
+  const from = <T,>(set: (value: T) => void) => (value: T) => {
+    set(value);
+    setLimit(PAGE);
+  };
 
   const forget = async () => {
     setResetting(false);
@@ -56,13 +79,16 @@ export function ModelsView({ rows: initial, defaultMarkup, Link, update, sources
     }
   };
 
+  /** Saves for a model, and so for every size of it. */
   const save = async (app: string, patch: Partial<Omit<CapabilitySetting, "app">>) => {
     const previous = rows;
-    setRows((current) => current.map((row) => (row.offering.app === app ? { ...row, setting: { ...row.setting, ...patch } } : row)));
+    const change = (settings: Partial<CapabilitySetting>) => setRows((current) => current.map((row) => (modelOf(row.offering.app) === app ? { ...row, setting: { ...row.setting, ...settings } } : row)));
+    change(patch);
     setFailed(null);
     try {
-      const setting = await update(app, patch);
-      setRows((current) => current.map((row) => (row.offering.app === app ? { ...row, setting } : row)));
+      const saved = await update(app, patch);
+      // Only what was changed is the same for every size: one may still have a setting of its own beside it.
+      change({ ...("enabled" in patch ? { enabled: saved.enabled } : {}), ...("markup" in patch ? { markup: saved.markup } : {}) });
       setKept({ saved: true, ignored: false });
     } catch {
       setRows(previous);
@@ -84,70 +110,34 @@ export function ModelsView({ rows: initial, defaultMarkup, Link, update, sources
           Discovery returned nothing. Check the engine's discovery status on the System page.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-card border border-hairline bg-card">
-          <table className="w-full border-collapse text-[13px] leading-[18px]">
-            <caption className="sr-only">Models</caption>
-            <thead>
-              <tr className="border-b border-hairline text-left text-[11px] font-medium uppercase tracking-[0.04em] text-subtle-foreground">
-                <th scope="col" className="h-9 pl-4 pr-1 font-medium sm:pr-3">Model</th>
-                <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">Runners</th>
-                <th scope="col" className="hidden h-9 px-3 text-right font-medium sm:table-cell">{defaultMarkup === null ? "Price" : "Network price"}</th>
-                {defaultMarkup === null ? null : <th scope="col" className="h-9 px-1 text-right font-medium sm:px-3">Markup</th>}
-                <th scope="col" className="h-9 pl-1 pr-4 text-right font-medium sm:pl-3">Offered</th>
-              </tr>
-            </thead>
-            {byModelGroup(rows, ({ offering }) => offering.app).map(({ group, items }) => (
-              <tbody key={group} className="divide-y divide-hairline border-b border-hairline last:border-b-0">
-                <tr>
-                  <th scope="rowgroup" colSpan={defaultMarkup === null ? 4 : 5} className="px-4 pb-2 pt-4 text-left text-[13px] font-semibold">{group}</th>
-                </tr>
-                {items.map(({ offering, kind, allowed, setting }) => {
-                  const session = offering.modes.includes("persistent") ? <Badge>Session</Badge> : null;
-                  return (
-                    <tr key={`${offering.app}:${offering.rate_low?.unit ?? ""}:${drawn}`} className="transition-colors duration-150 hover:bg-hover">
-                      <td className="py-2 pl-4 pr-1 sm:pr-3">
-                        <ModelName app={offering.app}>
-                          <span className="flex flex-wrap items-center gap-1.5 font-medium">
-                            <Link href={`/console/models/${offering.app}`} className="underline-offset-2 hover:underline">{label(offering.app)}</Link>
-                            {session ? <span className="hidden sm:inline-flex">{session}</span> : null}
-                            {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
-                          </span>
-                          {/* A phone has no room for the price's own column, nor for the name the API calls it by. */}
-                          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[12px] text-muted-foreground sm:hidden">
-                            <span><span className="sr-only">{defaultMarkup === null ? "Price" : "Network price"} </span>{networkPrice(offering)}</span>
-                            {session}
-                          </span>
-                          <span className="hidden font-mono text-[11px] text-subtle-foreground sm:block">{offering.app} · {kind}</span>
-                        </ModelName>
-                      </td>
-                      <td className="hidden px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{offering.ready_count}/{offering.runner_count}</td>
-                      <td className="hidden px-3 text-right font-mono text-[12px] text-muted-foreground sm:table-cell">{networkPrice(offering)}</td>
-                      {defaultMarkup === null ? null : <td className="px-1 text-right sm:px-3">
-                        <Input
-                          type="number"
-                          min="1"
-                          step="0.05"
-                          aria-label={`Markup for ${offering.app}`}
-                          placeholder={defaultMarkup.toFixed(2)}
-                          defaultValue={setting.markup ?? ""}
-                          disabled={!prices}
-                          onBlur={(event) => {
-                            const value = event.target.value ? Math.max(1, Number(event.target.value)) : null;
-                            if (value !== setting.markup) void save(offering.app, { markup: value });
-                          }}
-                          className="ml-auto h-8 w-[60px] rounded-full px-3 sm:w-[76px] text-right font-mono text-[12px]"
-                        />
-                      </td>}
-                      <td className="pl-1 pr-4 text-right sm:pl-3">
-                        <Switch checked={allowed && setting.enabled} disabled={!allowed || !can("switch_capability")} onCheckedChange={(enabled) => save(offering.app, { enabled })} aria-label={`Offer ${offering.app}`} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            ))}
-          </table>
-        </div>
+        <>
+          <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:px-0">
+              <Segmented size="sm" label="Type" value={group} onValueChange={from(setGroup)} options={modelTabs(models, found)} />
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1 lg:w-[220px]">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-subtle-foreground" aria-hidden />
+                <Input type="search" aria-label="Search models" placeholder="Search models" value={query} onChange={(event) => from(setQuery)(event.target.value)} className="h-9 rounded-full pl-8 text-[13px]" />
+              </div>
+              <Segmented size="sm" label="Show" value={show} onValueChange={from(setShow)} options={SHOW} />
+            </div>
+          </div>
+          {listed.length === 0 ? (
+            <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+              <p>No models match.</p>
+              <Button variant="secondary" size="sm" className="mt-3" onClick={() => { from(setQuery)(""); setGroup("All"); setShow("all"); }}>Show all models</Button>
+            </div>
+          ) : (
+            <>
+              <ModelRows key={drawn} models={listed.slice(0, limit)} defaultMarkup={defaultMarkup} Link={Link} save={(app, patch) => void save(app, patch)} mayPrice={prices} maySwitch={can("switch_capability")} />
+              <div className="mt-3 flex min-h-8 items-center justify-between gap-3 text-[12px] text-muted-foreground">
+                <p role="status">Showing {Math.min(limit, listed.length)} of {listed.length} {listed.length === 1 ? "model" : "models"}</p>
+                {listed.length > limit ? <Button variant="secondary" size="sm" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, listed.length - limit)} more</Button> : null}
+              </div>
+            </>
+          )}
+        </>
       )}
       <Sheet open={resetting} onOpenChange={setResetting} title="Reset models to the deployed config?" description="Each one goes back to how the instance was deployed with it, within 10 seconds: what you switched off is offered again, and your markups are forgotten. That changes what people can use and what they are charged.">
         <div className="flex gap-2">

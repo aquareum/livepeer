@@ -30,7 +30,7 @@ DATA_DIR="$PWD/.data/verify-db" MOCK_ONLY=1 corepack pnpm dev
 node .claude/skills/verify/scripts/verify.mjs
 ```
 
-That takes about a minute: five flows, then 25 screens in two themes and two sizes. While working on one screen,
+That takes about a minute: six flows, then 25 screens in two themes and two sizes. While working on one screen,
 name it:
 
 ```bash

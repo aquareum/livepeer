@@ -127,6 +127,10 @@ describe("capability rules", () => {
 
   it("block wins over allow", () => {
     expect(isCapabilityEnabled("media/ffmpeg-live", { allow: ["media/*"], block: ["*-live"] })).toBe(false);
+    // A rule for a model holds for every size it is sold in, and one for a size only for that size.
+    expect(isCapabilityEnabled("x/fal-kling-t2v--720p5s", { allow: [], block: ["x/fal-kling-t2v"] })).toBe(false);
+    expect(isCapabilityEnabled("x/fal-kling-t2v--720p5s", { allow: ["*-t2v"], block: [] })).toBe(true);
+    expect(isCapabilityEnabled("x/fal-kling-t2v--1080p5s", { allow: [], block: ["x/fal-kling-t2v--720p5s"] })).toBe(true);
   });
 });
 

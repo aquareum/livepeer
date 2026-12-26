@@ -1,4 +1,4 @@
-import type { InstanceConfig } from "@livepeer/config";
+import { modelOf, type InstanceConfig } from "@livepeer/config";
 import type { InstanceSettings } from "@livepeer/console";
 
 /**
@@ -87,12 +87,24 @@ export function withSettings(base: InstanceConfig, settings: InstanceSettings): 
   return next;
 }
 
-/** A capability's settings as a config has them: where users are served and charged from. */
+/** A capability's own settings, as a config has them. */
 export function capabilityOf(config: InstanceConfig, app: string): SavedCapability {
   return {
     enabled: !(config.capabilities?.block ?? []).includes(app),
     markup: config.pricing?.markup?.perApp?.[app] ?? null,
   };
+}
+
+/** What holds for a capability, where users are served and charged from: one size of a model takes what is set for the model. */
+export function heldBy(config: InstanceConfig, app: string): SavedCapability {
+  const [own, model] = [capabilityOf(config, app), capabilityOf(config, modelOf(app))];
+  return { enabled: own.enabled && model.enabled, markup: own.markup ?? model.markup };
+}
+
+/** The sizes of a model that have settings of their own in a config. */
+export function sizesSet(config: InstanceConfig, model: string): string[] {
+  const named = [...(config.capabilities?.block ?? []), ...Object.keys(config.pricing?.markup?.perApp ?? {})];
+  return [...new Set(named)].filter((app) => app !== model && !app.includes("*") && modelOf(app) === model);
 }
 
 /**

@@ -16,12 +16,19 @@ export const SESSION_APPS = {
 export type SessionApp = keyof typeof SESSION_APPS;
 
 /**
+ * The model behind a name on the network. A hosted model is listed once for each size it sells, as
+ * `storyboard/fal-kling-o3-t2v--720p5s`, and the model is the name before the dashes. What is set for a model
+ * holds for every size of it, the ones listed later included.
+ */
+export const modelOf = (app: string): string => app.split("--", 1)[0] || app;
+
+/**
  * The app a name on the network belongs to. The network lists a hosted model once for each size it sells, as
  * `storyboard/fal-flux-schnell--8mp`, and this instance shows it once, under the name before the dashes. Any
  * other app is its own.
  */
 export function listedApp(app: string): string {
-  const base = app.split("--", 1)[0] ?? app;
+  const base = modelOf(app);
   return isSessionApp(base) ? base : app;
 }
 

@@ -48,7 +48,7 @@ name, logo { symbol, wordmark, tint }, theme { tokens... }            branding
 engine { url }                                                  (overridable by ENGINE_URL)
 surfaces { app, console, api, mcp, mobile }                     booleans; mobile is off in both presets
 mobile { ios { bundleId, minimumVersion }, android { applicationId, minimumVersion } }   the apps built for it
-capabilities { allow: string[], block: string[] }               glob rules on discovered app names
+capabilities { allow: string[], block: string[] }               glob rules on discovered app names; one for a model covers its sizes (`model--720p5s`)
 capabilityOverrides { [app]: { surfaces?, enabled?, label? } }
 auth { provider: "mock" | "oidc", oidc { issuer, clientId, methodParam, operatorClaim { path, value } }, signUp: "open" | "invite" | "closed" }
 payments { provider: "batteries" | "pymthouse" | "mock" }

@@ -1,11 +1,11 @@
 import "server-only";
 
 import { ConfigError, modeOf, validateConfig, type InstanceConfig } from "@livepeer/config";
-import type { CapabilityStore } from "@livepeer/api-client";
+import { giveWay, type CapabilityStore } from "@livepeer/api-client";
 import type { InstanceSettings } from "@livepeer/console";
 
 import { effectiveInstance, forgetInstance, type EffectiveInstance } from "../instance";
-import { capabilityOf, settingsOf, withCapabilities, withSettings, type SavedCapability } from "../instance-overrides";
+import { capabilityOf, heldBy, settingsOf, sizesSet, withCapabilities, withSettings, type SavedCapability } from "../instance-overrides";
 import { cleanLogo } from "./logo";
 import { settingsStore } from "./settings-store";
 
@@ -61,21 +61,23 @@ export async function resetSettings(section: SettingsSection): Promise<void> {
 export function configCapabilityStore(config: InstanceConfig): CapabilityStore {
   let current = config;
   return {
-    read: (app) => capabilityOf(current, app),
+    read: (app) => heldBy(current, app),
     async reset() {
       await resetSettings("capabilities");
       current = (await effectiveInstance()).config;
     },
     async write(app, patch) {
       if (patch.markup != null && !(patch.markup >= 1)) throw new Error("A markup can't be less than 1.");
-      const next: SavedCapability = { ...capabilityOf(current, app), ...patch };
+      const next: Record<string, SavedCapability> = { [app]: { ...capabilityOf(current, app), ...patch } };
+      // A model's sizes give up what they had of their own, so that what is set for it holds for all of them.
+      for (const size of sizesSet(current, app)) next[size] = giveWay(capabilityOf(current, size), patch);
       let changed: InstanceConfig;
       try {
-        changed = validateConfig(structuredClone(withCapabilities(current, { [app]: next })));
+        changed = validateConfig(structuredClone(withCapabilities(current, next)));
       } catch (error) {
         throw new Error(problems(error));
       }
-      await settingsStore().saveCapability(app, capabilityOf(changed, app));
+      for (const saved of Object.keys(next)) await settingsStore().saveCapability(saved, capabilityOf(changed, saved));
       forgetInstance();
       current = changed;
     },

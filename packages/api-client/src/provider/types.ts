@@ -1,3 +1,5 @@
+import { modelOf } from "@livepeer/config/session-apps";
+
 /**
  * The payment and identity provider behind the engine, in the engine's terms: grants fund
  * allocations, an allocation is a user's budget, usage is what was spent, a plan is the
@@ -347,10 +349,14 @@ export function amountWords(credits: number, rule: Pick<MarkupRule, "creditsPerU
   return credits === 1 ? "1 credit" : `${credits} credits`;
 }
 
+/** What an app's cost is multiplied by: its own markup, then its model's when it is one size of it, then everyone's. */
+export function markupFor(app: string, rule: Pick<MarkupRule, "default" | "perApp">): number {
+  return rule.perApp?.[app] ?? rule.perApp?.[modelOf(app)] ?? rule.default;
+}
+
 /** A retail price: wholesale cost in USD, marked up, converted to credits and rounded up. */
 export function creditsFor(wholesaleUsd: number, app: string, rule: MarkupRule): number {
-  const markup = rule.perApp?.[app] ?? rule.default;
-  return Math.ceil(wholesaleUsd * markup * rule.creditsPerUsd - 1e-9);
+  return Math.ceil(wholesaleUsd * markupFor(app, rule) * rule.creditsPerUsd - 1e-9);
 }
 
 /**
