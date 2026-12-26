@@ -179,7 +179,8 @@ const FLOWS = [
       await page.getByRole("button", { name: "Get the code" }).click();
       await page.getByLabel("Code", { exact: true }).filter({ hasText: "/api/v1/generations" }).waitFor();
       await page.getByRole("button", { name: "Close the code" }).click();
-      await page.getByRole("button", { name: "Run another" }).click();
+      // The step before may still be leaving. The new one is after it.
+      await page.getByRole("button", { name: "Run another" }).last().click();
       await run.click();
       await jobs.filter({ hasText: "a job is running" }).waitFor();
       await jobs.click();
