@@ -143,14 +143,20 @@ export async function deleteMediaAction(id: string): Promise<boolean> {
   return forPerson(api.remove(id));
 }
 
+/** What came of a report: null once the instance has it, or why it wouldn't take it. */
+async function reported(work: Promise<unknown>): Promise<Refusal | null> {
+  const sent = await orRefusal(work.then(() => ({})));
+  return "refused" in sent ? sent : null;
+}
+
 /** Sends a report of something the person made, or their workspace did, to whoever runs the instance. */
-export async function reportResultAction(mediaId: string, reason: ReportReason, note: string | null): Promise<void> {
-  await forPerson(api.report(mediaId, reason, note));
+export async function reportResultAction(mediaId: string, reason: ReportReason, note: string | null): Promise<Refusal | null> {
+  return reported(api.report(mediaId, reason, note));
 }
 
 /** Sends a report of one of the agent's replies to whoever runs the instance. */
-export async function reportReplyAction(reply: ReplyToReport, reason: ReportReason, note: string | null): Promise<void> {
-  await forPerson(api.reportReply(reply, reason, note));
+export async function reportReplyAction(reply: ReplyToReport, reason: ReportReason, note: string | null): Promise<Refusal | null> {
+  return reported(api.reportReply(reply, reason, note));
 }
 
 /** The characters a person can put in a video: their own first, then the shared ones. */
@@ -178,8 +184,8 @@ export async function deleteCharacterAction(slug: string): Promise<void> {
 }
 
 /** Sends a report of a shared character to whoever runs the instance. */
-export async function reportCharacterAction(slug: string, reason: ReportReason, note: string | null): Promise<void> {
-  await forPerson(api.reportCharacter(slug, reason, note));
+export async function reportCharacterAction(slug: string, reason: ReportReason, note: string | null): Promise<Refusal | null> {
+  return reported(api.reportCharacter(slug, reason, note));
 }
 
 /** Hides a shared character and everything by its author from the person. */

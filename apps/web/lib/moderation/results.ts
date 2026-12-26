@@ -17,8 +17,11 @@ export interface StoredResultReport extends ResultReport {
 
 /** Where reports of results are kept. */
 export interface ResultReportStore {
-  /** Files a report and answers with it as kept. A second open one of the same result by the same person changes the first. */
-  file(report: StoredResultReport): Promise<StoredResultReport>;
+  /**
+   * Files a report and answers with it as kept. A second open one of the same result by the same person changes the
+   * first. Null when it would be a new one and the person already has `limit` open. A null limit is none.
+   */
+  file(report: StoredResultReport, limit: number | null): Promise<StoredResultReport | null>;
   find(id: string): Promise<StoredResultReport | null>;
   all(): Promise<StoredResultReport[]>;
   /** How many are open. */
@@ -70,6 +73,15 @@ export class ReplyIsNotKept extends Error {
   override name = "ReplyIsNotKept";
 }
 
+/** The most reports of their own one person can have open. They are never named, so the team couldn't stop a flood itself. */
+export const MAX_OPEN_REPORTS = 20;
+
+/** They have as many reports open as one person can. */
+export class TooManyReports extends Error {
+  override name = "TooManyReports";
+  override message = `You have ${MAX_OPEN_REPORTS} reports waiting for a decision, which is the most one person can have. You can send more once some are decided.`;
+}
+
 /** Reports of what people made. Unlike a shared character a result is private, so it is opened for the operator only while its report is. */
 export interface ResultReports {
   report(from: ReportSender, item: Pick<MediaItem, "id" | "kind" | "app">, words: ReportWords): Promise<ResultReport>;
@@ -109,8 +121,13 @@ export function resultReports(store: ResultReportStore, library: ReportedLibrary
     if (!found) return { ...report, ...CLOSED };
     return { ...report, ...CLOSED, there: true, prompt: found.prompt, ...(found.file ? { [found.file.kind]: fileAt(entry.id) } : {}) };
   };
-  const file = async ({ id, workspaceId, key }: ReportSender, what: Pick<StoredResultReport, "mediaId" | "kind" | "app" | "reply" | "asked">, { reason, note, endUser }: ReportWords): Promise<ResultReport> =>
-    publicReport(await store.file({ id: `rep_${randomUUID()}`, ...what, workspaceId, reason, note, created_at: now().toISOString(), state: "open", reporter: id, key, end_user: key === null ? null : endUser }));
+  const file = async ({ id, workspaceId, key }: ReportSender, what: Pick<StoredResultReport, "mediaId" | "kind" | "app" | "reply" | "asked">, { reason, note, endUser }: ReportWords): Promise<ResultReport> => {
+    const report: StoredResultReport = { id: `rep_${randomUUID()}`, ...what, workspaceId, reason, note, created_at: now().toISOString(), state: "open", reporter: id, key, end_user: key === null ? null : endUser };
+    // An app reports for all its users, and the team sees whose key it is and can revoke it.
+    const kept = await store.file(report, key === null ? MAX_OPEN_REPORTS : null);
+    if (!kept) throw new TooManyReports();
+    return publicReport(kept);
+  };
   return {
     report: (from, item, words) => file(from, { mediaId: item.id, kind: item.kind, app: item.app, reply: null, asked: null }, words),
     reportReply: (from, { conversationId, messageId, text, asked }, words) => file(from, { mediaId: `${conversationId}/${messageId}`, kind: "reply", app: null, reply: text, asked }, words),

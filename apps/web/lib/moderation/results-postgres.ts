@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { ReportReason } from "@livepeer/api-client";
-import { and, count, eq, schema, sql, type Database } from "@livepeer/db";
+import { and, count, eq, isNull, schema, sql, type Database } from "@livepeer/db";
 
 import type { ResultReportStore, StoredResultReport } from "./results";
 
@@ -31,13 +31,23 @@ export function postgresResultReportStore(db: Database): ResultReportStore {
     return row ? stored(row) : null;
   };
   return {
-    async file(report) {
-      const [row] = await db
-        .insert(reports)
-        .values({ id: report.id, mediaId: report.mediaId, workspaceId: report.workspaceId, kind: report.kind, app: report.app, reason: report.reason, note: report.note, state: report.state, reporterId: report.reporter, keyName: report.key, endUser: report.end_user ?? "", reply: report.reply, asked: report.asked, createdAt: new Date(report.created_at) })
-        .onConflictDoUpdate({ target: [reports.reporterId, reports.mediaId, reports.endUser], targetWhere: sql`${reports.state} = 'open'`, set: { reason: report.reason, note: report.note } })
-        .returning();
-      return row ? stored(row) : report;
+    async file(report, limit) {
+      return db.transaction(async (tx) => {
+        if (limit !== null && report.reporter !== null) {
+          // One person's reports are taken one after the other, so two at once can't both be the last allowed.
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`result_reports:${report.reporter}`}, 0))`);
+          const own = and(eq(reports.reporterId, report.reporter), eq(reports.state, "open"));
+          const [same] = await tx.select({ id: reports.id }).from(reports).where(and(own, eq(reports.mediaId, report.mediaId), eq(reports.endUser, report.end_user ?? "")));
+          const [held] = await tx.select({ open: count() }).from(reports).where(and(own, isNull(reports.keyName)));
+          if (!same && (held?.open ?? 0) >= limit) return null;
+        }
+        const [row] = await tx
+          .insert(reports)
+          .values({ id: report.id, mediaId: report.mediaId, workspaceId: report.workspaceId, kind: report.kind, app: report.app, reason: report.reason, note: report.note, state: report.state, reporterId: report.reporter, keyName: report.key, endUser: report.end_user ?? "", reply: report.reply, asked: report.asked, createdAt: new Date(report.created_at) })
+          .onConflictDoUpdate({ target: [reports.reporterId, reports.mediaId, reports.endUser], targetWhere: sql`${reports.state} = 'open'`, set: { reason: report.reason, note: report.note } })
+          .returning();
+        return row ? stored(row) : report;
+      });
     },
     find,
     async all() {
