@@ -186,8 +186,8 @@ function SelectList<T extends string>({ listId, groups, value, searchLabel, onPi
       ) : null}
       <div ref={listRef} id={listId} role="listbox" aria-label={searchLabel} aria-activedescendant={activeId} tabIndex={-1} className={cn("min-h-0 overflow-y-auto overscroll-contain p-1.5 outline-none", options.length === 0 && "hidden")}>
         {shown.map((group, index) => (
-          <div key={group.label} role="group" aria-labelledby={`${listId}-group-${index}`} className="not-first:mt-1.5">
-            <div id={`${listId}-group-${index}`} className="px-2.5 pb-1 pt-1.5 text-caption font-medium text-subtle-foreground">{group.label}</div>
+          <div key={group.label ?? index} role="group" {...(group.label ? { "aria-labelledby": `${listId}-group-${index}` } : {})} className="not-first:mt-1.5">
+            {group.label ? <div id={`${listId}-group-${index}`} className="px-2.5 pb-1 pt-1.5 text-caption font-medium text-subtle-foreground">{group.label}</div> : null}
             {group.options.map((option) => (
               <div
                 key={option.value}

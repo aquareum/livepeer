@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { schema } from "@livepeer/db";
+import { PERMISSIONS, PERMISSION_KINDS, permissionsWith } from "@livepeer/api-client/proposals";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,11 +34,13 @@ afterAll(() => {
 
 const DAY_MS = 24 * 60 * 60_000;
 const priya = { userId: "usr_priya", name: "Priya Raman" };
-const add = (name = "Night watch") => teamAgents().add(priya, name, 90, 0);
+const add = (name = "Night watch") => teamAgents().add(priya, name, 90);
 
 /** One that only watches, and one an owner let cancel stuck jobs. */
-const WATCHING = { cancelsPerDay: 0 };
-const CANCELLING = { cancelsPerDay: 5 };
+const WATCHING = { permissions: permissionsWith([]) };
+const CANCELLING = { permissions: permissionsWith([{ kind: "jobs", mode: "own", per_day: 5 }]) };
+/** One with everything an owner can give, which is the longest its instructions get. */
+const TRUSTED = { permissions: permissionsWith(PERMISSION_KINDS.map((kind) => ({ kind, mode: "own", per_day: PERMISSIONS[kind].limits.at(-1) ?? null }))) };
 
 const request = (url: string, key: string, body?: unknown) => new NextRequest(`http://localhost:3100${url}`, { method: body === undefined ? "GET" : "POST", headers: { authorization: `Bearer ${key}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const rest = async (key: string, url: string, body?: unknown) => {
@@ -82,7 +85,7 @@ describe("an agent's key", () => {
   });
 
   it("stops when its time is up, says so, and works again with a new one", async () => {
-    const { id, key, key_expires_at } = await teamAgents().add(priya, "Night watch", 30, 0);
+    const { id, key, key_expires_at } = await teamAgents().add(priya, "Night watch", 30);
     expect(Date.parse(key_expires_at as string) - Date.now()).toBeGreaterThan(29.9 * DAY_MS);
     vi.setSystemTime(Date.parse(key_expires_at as string) - 1);
     expect((await rest(key, "operator/health")).status).toBe(200);
@@ -172,9 +175,9 @@ describe("what an agent on the team may do", () => {
     const tools = (await mcp(key, "tools/list")).body.result.tools as Array<{ name: string }>;
     expect(tools.map(({ name }) => name).sort()).toEqual([...Object.keys(TEAM_AGENT_READS), ...Object.keys(TEAM_AGENT_POSTS)].sort());
     const { instructions } = (await mcp(key, "initialize")).body.result as { instructions: string };
-    expect(instructions).toBe(teamAgentInstructions("Harbour Films", 0));
-    for (const agent of [WATCHING, { cancelsPerDay: 100 }]) {
-      const told = teamAgentInstructions("Harbour Films", agent.cancelsPerDay);
+    expect(instructions).toBe(teamAgentInstructions("Harbour Films", WATCHING.permissions));
+    for (const agent of [WATCHING, TRUSTED]) {
+      const told = teamAgentInstructions("Harbour Films", agent.permissions);
       expect(told.length).toBeLessThan(2000);
       for (const [name] of told.matchAll(/operator_\w+/g)) expect(openToTeamAgents(name, agent), name).toBe(true);
     }
@@ -192,24 +195,26 @@ describe("what an agent on the team may do", () => {
 
 describe("an agent let cancel stuck jobs", () => {
   it("has the one tool more, from when an owner lets it until they stop it", async () => {
-    const { id, key } = await teamAgents().add(priya, "Night watch", 90, 5);
+    const { id, key } = await add();
+    await teamAgents().setPermissions(priya, id, CANCELLING.permissions);
     const tools = async () => ((await mcp(key, "tools/list")).body.result.tools as Array<{ name: string }>).map(({ name }) => name);
     expect(Object.keys(TEAM_AGENT_CHANGES).every((name) => openToTeamAgents(name, CANCELLING))).toBe(true);
     expect(await tools()).toContain("operator_cancel_job");
-    expect((await mcp(key, "initialize")).body.result.instructions).toBe(teamAgentInstructions("Harbour Films", 5));
-    expect(await teamAgents().setCancels(priya, id, 0)).toMatchObject({ cancels_per_day: 0 });
+    expect((await mcp(key, "initialize")).body.result.instructions).toBe(teamAgentInstructions("Harbour Films", CANCELLING.permissions));
+    expect(await teamAgents().setPermissions(priya, id, [{ kind: "jobs", mode: "never", per_day: null }])).toMatchObject({ permissions: permissionsWith([{ kind: "jobs", mode: "never", per_day: null }]) });
     expect(await tools()).not.toContain("operator_cancel_job");
     expect(await rest(key, "operator/jobs/job_1/cancel", {})).toMatchObject({ status: 403, body: { error: { code: "not_for_agents" } } });
-    expect(await teamAgents().setCancels(priya, "tag_nobody", 5)).toBeNull();
-    expect((await operatorAudit().list(10, { only: "changes" })).map(({ detail }) => detail)).toEqual(["Night watch: may cancel nothing", "Night watch: key for 90 days, may cancel 5 stuck jobs a day"]);
+    expect(await teamAgents().setPermissions(priya, "tag_nobody", CANCELLING.permissions)).toBeNull();
+    expect((await operatorAudit().list(10, { only: "changes" })).map(({ detail }) => detail)).toEqual(["Night watch: cancel stuck jobs: never", "Night watch: cancel stuck jobs: on its own, 5 a day", "Night watch: key for 90 days"]);
   });
 
   it("is refused a job that hasn't waited long, and nothing is recorded", async () => {
-    const { key } = await teamAgents().add(priya, "Night watch", 90, 5);
+    const { id, key } = await add();
+    await teamAgents().setPermissions(priya, id, CANCELLING.permissions);
     const [job] = (await rest(key, "operator/jobs?status=queued")).body as Array<{ id: string }>;
     expect(await rest(key, `operator/jobs/${job?.id}/cancel`, {})).toMatchObject({ status: 409, body: { error: { code: "job_not_stuck" } } });
     expect((await rest(key, "operator/jobs/job_nowhere/cancel", {})).status).toBe(404);
-    expect(await operatorAudit().list(10, { only: "changes" })).toHaveLength(1);
+    expect(await operatorAudit().list(10, { only: "changes" })).toHaveLength(2);
   });
 });
 

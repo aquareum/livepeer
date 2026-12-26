@@ -1,6 +1,7 @@
 import "server-only";
 
 import { LONG_WAIT_S, type JobCancellation } from "@livepeer/api-client";
+import { onItsOwn, permissionsWith } from "@livepeer/api-client/proposals";
 import { and, count, eq, gt, lte, schema, sql, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
@@ -34,13 +35,14 @@ export function jobCancelsOver(db: Database, now: () => number, send: (jobId: st
       const taken = await db.transaction(async (tx) => {
         // Waits for the other agents' claims and cancels, so neither the job nor the last one of the day can go twice.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext('team_agent_claims'))`);
-        const [agent] = await tx.select({ limit: agents.cancelsPerDay }).from(agents).where(eq(agents.id, agentId));
+        const [agent] = await tx.select({ permissions: agents.permissions }).from(agents).where(eq(agents.id, agentId));
         if (!agent) return false;
+        const limit = onItsOwn(permissionsWith(agent.permissions), "jobs");
         const [claim] = await tx.select({ jobId: claims.jobId }).from(claims).where(and(eq(claims.jobId, job.id), eq(claims.agentId, agentId), gt(claims.until, at)));
         if (!claim) throw new CancelRefused("Take this job with operator_claim_job first.", "claim_first");
         await tx.delete(cancels).where(lte(cancels.at, new Date(at.getTime() - DAY_MS)));
         const [used] = await tx.select({ value: count() }).from(cancels).where(eq(cancels.agentId, agentId));
-        if ((used?.value ?? 0) >= agent.limit) throw new CancelRefused(`You have cancelled ${agent.limit} jobs in 24 hours, which is your limit. Tell the team with operator_post_finding.`, "cancel_limit");
+        if ((used?.value ?? 0) >= limit) throw new CancelRefused(`You have cancelled ${limit} jobs in 24 hours, which is your limit. Tell the team with operator_post_finding.`, "cancel_limit");
         await tx.insert(cancels).values({ jobId: job.id, agentId, at }).onConflictDoUpdate({ target: cancels.jobId, set: { agentId, at } });
         return true;
       });

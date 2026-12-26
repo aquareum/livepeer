@@ -349,7 +349,9 @@ export const teamAgents = pgTable("team_agents", {
   tokenHash: text("token_hash").notNull().unique(),
   /** When its key stops working. Null for one given out before keys ended, until it is replaced. */
   expiresAt: time("expires_at"),
-  /** How many stuck jobs it may cancel in 24 hours. 0: it only watches. */
+  /** What an owner chose for it, one for each kind of change. A kind that isn't here asks first. */
+  permissions: jsonb("permissions").$type<Array<{ kind: "models" | "prices" | "accounts" | "credit" | "jobs"; mode: "asks" | "own" | "never"; per_day: number | null }>>().notNull().default([]),
+  /** Not read since migration `0042_agent_permissions`, which moved it into `permissions`. */
   cancelsPerDay: integer("cancels_per_day").notNull().default(0),
   /** The owner who added it. */
   addedBy: text("added_by").notNull(),
@@ -409,7 +411,7 @@ export const teamAgentFindings = pgTable(
     target: text("target"),
     amount: doublePrecision("amount"),
     /** What became of the change. Null while it waits. */
-    decision: text("decision", { enum: ["approved", "declined", "expired"] }),
+    decision: text("decision", { enum: ["approved", "declined", "expired", "made"] }),
   },
   (table) => [index("team_agent_findings_agent").on(table.agentId, table.createdAt), index("team_agent_findings_open").on(table.closedAt)],
 );

@@ -80,14 +80,18 @@ extra defence.
   (`docs/team-agents.md`). Everyone with a role can read it. It never holds a key or a secret.
 - An agent on the team has its own key, which opens only what `apps/web/lib/team-agents/reads.ts` lists: how the service
   is doing, and no person's name, email, words or report. It holds no role, and all it can write is what it found and which job it
-  is looking into. Where an owner let it, it can also cancel jobs that have waited 10 minutes, up to 100 in 24 hours, which
-  costs nobody anything. Its key works for a year at most. An owner pauses it, gives it a new key or removes it, from its next
+  is looking into. Its key works for a year at most. An owner pauses it, gives it a new key or removes it, from its next
   request. What it reads can include text written by a stranger, such as a
-  failed job's message, so the worst it can do with bad advice is cancel its day's worth of waiting jobs and ask for a change
+  failed job's message, so an agent an owner left asking first can do no worse with bad advice than ask for a change
   nobody should approve.
+- An owner can let an agent make a kind of change itself, up to a daily limit (`docs/team-agents.md`, section 11). At the most
+  that is 100 stuck jobs cancelled, 20 models switched, 20 accounts suspended or resumed and $100 of credit in 24 hours, by
+  an agent given all of it. The limits are counted in the database under a lock, before the change is made. The same change to
+  the same thing asks the second time, so an agent can't undo what a person put back. It never sets a price. Each is on the record under the
+  agent's name, and only an owner with a recent sign-in can loosen a choice.
 - An agent can propose a change to a model, an account's status or credit, or a waiting job, and a person makes it. The
   change is said in our words with names we looked up, above the agent's own, so its reasons can't pass for what will
-  happen. Whoever approves it needs the role to make it themselves and a sign-in as recent as for any other change. It is
+  happen. Whoever approves it needs the role to make it themselves and a sign-in as recent as for any other change. Approved, it is
   made once, with their client and never with the agent's key. Keys, the team, funding, settings and what an agent may do can't be proposed, and
   nor can suspending someone on the team. Credit is at most $1,000 at a time. One nobody answers ends after 7 days.
 - What an agent posts may repeat that stranger's words. The console shows it as plain text under the agent's name, with

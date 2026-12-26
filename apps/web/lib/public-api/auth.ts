@@ -3,7 +3,7 @@ import "server-only";
 import { namedActors, namesOf } from "../operator/users";
 import { timingSafeEqual } from "node:crypto";
 
-import { OPERATOR_ROLE_COPY, isSharedAccount, operatorCan, type ApiClient, type OperatorClient, type OperatorRole } from "@livepeer/api-client";
+import { OPERATOR_ROLE_COPY, isSharedAccount, operatorCan, type AgentPermission, type ApiClient, type OperatorClient, type OperatorRole } from "@livepeer/api-client";
 import { sharedKeyLimits } from "@livepeer/config";
 import type { NextRequest } from "next/server";
 
@@ -62,7 +62,7 @@ export interface Caller {
   /** The agent someone signed in to, when that is what is calling. */
   agent?: CallingAgent;
   /** The agent on the team, when that is what is calling. */
-  teamAgent?: { id: string; name: string; cancelsPerDay: number };
+  teamAgent?: { id: string; name: string; permissions: AgentPermission[] };
 }
 
 function same(a: string, b: string): boolean {
@@ -125,7 +125,7 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       if (agent.status === "expired") throw new ApiError(401, "This agent's key has expired. An owner of this instance can give it a new one on Team.", "agent_key_expired");
       if (!allowApiKey(agent.id)) throw new ApiError(429, "Too many requests from this agent. Wait a minute.", "rate_limited");
       // It reads with the reader token, as a viewer does, and stands for nobody. What it may do is decided in `runOperation`.
-      return { via: "team_agent", teamAgent: { id: agent.id, name: agent.name, cancelsPerDay: agent.cancelsPerDay }, client: await apiFor(null), operator: await buildReaderClient(), operatorRole: "viewer", account: null, sender: null, operatorDevice: null };
+      return { via: "team_agent", teamAgent: { id: agent.id, name: agent.name, permissions: agent.permissions }, client: await apiFor(null), operator: await buildReaderClient(), operatorRole: "viewer", account: null, sender: null, operatorDevice: null };
     }
     if (token.startsWith(DEVICE_TOKEN_PREFIX)) {
       if (!await mobileEnabled()) throw new ApiError(403, "This service doesn't offer its app on phones right now.", "mobile_off");

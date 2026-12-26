@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
           protocolVersion: typeof rpc.params?.protocolVersion === "string" ? rpc.params.protocolVersion : PROTOCOL,
           capabilities: { tools: {} },
           serverInfo: { name: (await instance()).name, version: "0.1.0" },
-          instructions: caller.teamAgent ? teamAgentInstructions((await instance()).name, caller.teamAgent.cancelsPerDay) : agentInstructions({ origin: await publicOrigin(request), instanceName: (await instance()).name }),
+          instructions: caller.teamAgent ? teamAgentInstructions((await instance()).name, caller.teamAgent.permissions) : agentInstructions({ origin: await publicOrigin(request), instanceName: (await instance()).name }),
         }),
       );
     case "ping":

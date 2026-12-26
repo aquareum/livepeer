@@ -2,7 +2,8 @@ import "server-only";
 
 import { createHmac, randomBytes } from "node:crypto";
 
-import type { NewTeamAgent, TeamAgent, TeamAgentCancels, TeamAgentKeyDays } from "@livepeer/api-client";
+import type { NewTeamAgent, AgentPermission, TeamAgent, TeamAgentKeyDays } from "@livepeer/api-client";
+import { PERMISSIONS, permissionWords, permissionsWith } from "@livepeer/api-client/proposals";
 import { and, count, desc, eq, isNull, lte, or, schema, type Database } from "@livepeer/db";
 
 import { sessionSecret } from "../auth/secret";
@@ -33,13 +34,11 @@ export class TeamAgentRefused extends Error {
 
 export interface TeamAgents extends TeamAgentAccess {
   /** The agent a key belongs to. Marks it used, unless the key is refused. */
-  find(key: string): Promise<{ id: string; name: string; status: TeamAgent["status"]; cancelsPerDay: number } | null>;
+  find(key: string): Promise<{ id: string; name: string; status: TeamAgent["status"]; permissions: AgentPermission[] } | null>;
 }
 
 /** Whether an agent's key is taken. One that is paused is said to be, whatever its key is. */
 const statusOf = (row: { pausedAt: Date | null; expiresAt: Date | null }, now: number): TeamAgent["status"] => (row.pausedAt ? "paused" : row.expiresAt && row.expiresAt.getTime() <= now ? "expired" : "active");
-
-const mayCancel = (cancels: TeamAgentCancels): string => (cancels > 0 ? `may cancel ${cancels} stuck jobs a day` : "may cancel nothing");
 
 /**
  * The agents an owner put on the team (`docs/team-agents.md`). A key is kept as an HMAC keyed with
@@ -54,7 +53,7 @@ function teamAgentsOver(db: Database, secret: string): TeamAgents {
     name: row.name,
     status: statusOf(row, Date.now()),
     key_expires_at: row.expiresAt?.toISOString() ?? null,
-    cancels_per_day: row.cancelsPerDay as TeamAgentCancels,
+    permissions: permissionsWith(row.permissions),
     added_by: names.get(row.addedBy) ?? null,
     created_at: row.createdAt.toISOString(),
     last_used_at: row.lastUsedAt?.toISOString() ?? null,
@@ -68,15 +67,15 @@ function teamAgentsOver(db: Database, secret: string): TeamAgents {
       const [rows, names] = await Promise.all([db.select().from(agents).orderBy(desc(agents.createdAt), desc(agents.id)), teamNames()]);
       return rows.map((row) => shown(row, names));
     },
-    async add(actor, typed, days, cancels): Promise<NewTeamAgent> {
+    async add(actor, typed, days): Promise<NewTeamAgent> {
       const name = typed.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").trim();
       if (!name || name.length > MAX_NAME) throw new TeamAgentRefused(`Give the agent a name of up to ${MAX_NAME} characters.`);
       const [held] = await db.select({ value: count() }).from(agents);
       if ((held?.value ?? 0) >= MAX_TEAM_AGENTS) throw new TeamAgentRefused(`A team has up to ${MAX_TEAM_AGENTS} agents. Remove one first.`);
       const key = newKey();
-      const [row] = await db.insert(agents).values({ id: `tag_${randomBytes(9).toString("base64url")}`, name, tokenHash: hash(key), expiresAt: lasting(days), cancelsPerDay: cancels, addedBy: actor.userId, createdAt: new Date() }).returning();
+      const [row] = await db.insert(agents).values({ id: `tag_${randomBytes(9).toString("base64url")}`, name, tokenHash: hash(key), expiresAt: lasting(days), addedBy: actor.userId, createdAt: new Date() }).returning();
       if (!row) throw new Error("The agent wasn't recorded.");
-      await wrote(actor, "operator_add_team_agent", row.id, `${name}: key for ${days} days${cancels > 0 ? `, ${mayCancel(cancels)}` : ""}`);
+      await wrote(actor, "operator_add_team_agent", row.id, `${name}: key for ${days} days`);
       return { ...shown(row, await teamNames()), key };
     },
     async setPaused(actor, id, paused) {
@@ -85,10 +84,19 @@ function teamAgentsOver(db: Database, secret: string): TeamAgents {
       await wrote(actor, "operator_set_team_agent_status", id, `${row.name}: ${paused ? "paused" : "resumed"}`);
       return shown(row, await teamNames());
     },
-    async setCancels(actor, id, cancels) {
-      const [row] = await db.update(agents).set({ cancelsPerDay: cancels }).where(eq(agents.id, id)).returning();
-      if (!row) return null;
-      await wrote(actor, "operator_set_team_agent_cancels", id, `${row.name}: ${mayCancel(cancels)}`);
+    async setPermissions(actor, id, chosen) {
+      const changed = await db.transaction(async (tx) => {
+        // Held while it is read and written, so two owners choosing at once both count.
+        const [held] = await tx.select({ permissions: agents.permissions }).from(agents).where(eq(agents.id, id)).for("update");
+        if (!held) return null;
+        const before = permissionsWith(held.permissions);
+        const after = permissionsWith([...before, ...chosen]);
+        const [row] = await tx.update(agents).set({ permissions: after }).where(eq(agents.id, id)).returning();
+        return row ? { row, news: after.filter((permission, index) => permissionWords(permission) !== permissionWords(before[index] as AgentPermission)) } : null;
+      });
+      if (!changed) return null;
+      const { row, news } = changed;
+      if (news.length > 0) await wrote(actor, "operator_set_team_agent_permissions", id, `${row.name}: ${news.map((permission) => `${PERMISSIONS[permission.kind].label.toLowerCase()}: ${permissionWords(permission).toLowerCase()}`).join("; ")}`);
       return shown(row, await teamNames());
     },
     async replaceKey(actor, id, days) {
@@ -115,7 +123,7 @@ function teamAgentsOver(db: Database, secret: string): TeamAgents {
       if (status === "active") {
         await db.update(agents).set({ lastUsedAt: new Date(now) }).where(and(eq(agents.id, row.id), or(isNull(agents.lastUsedAt), lte(agents.lastUsedAt, new Date(now - TOUCH_MS)))));
       }
-      return { id: row.id, name: row.name, status, cancelsPerDay: row.cancelsPerDay };
+      return { id: row.id, name: row.name, status, permissions: permissionsWith(row.permissions) };
     },
   };
 }

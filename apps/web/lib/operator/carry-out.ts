@@ -10,6 +10,7 @@ import { browserSessions } from "../browser-sessions";
 import { holdCharacters } from "../characters";
 import { devices } from "../devices";
 import { operatorDevices } from "../operator-devices";
+import { operators } from "../operators";
 
 const usd = (amount: number) => ({ amount: amount.toFixed(2), currency: "USD" });
 
@@ -73,6 +74,8 @@ export async function carryOut(client: OperatorClient, { change, target, amount 
         return { ok: true };
       case "suspend_account":
       case "resume_account":
+        // They may have joined the team since it was proposed.
+        if ((await operators().operators()).some(({ user_id }) => user_id === target)) return { ok: false, error: "That account is someone on the team now, so nothing was changed.", gone: true };
         await setAccountStatus(client, target, change === "suspend_account" ? "paused" : "active");
         return { ok: true };
       case "add_credit": {

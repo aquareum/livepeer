@@ -10,7 +10,8 @@ export interface SelectOption<T extends string> {
 }
 
 export interface SelectGroup<T extends string> {
-  label: string;
+  /** Left out for the only group in a list. */
+  label?: string;
   options: ReadonlyArray<SelectOption<T>>;
 }
 
