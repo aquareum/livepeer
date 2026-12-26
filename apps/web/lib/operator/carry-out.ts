@@ -58,9 +58,10 @@ export async function setAccountStatus(client: OperatorClient, actorId: string, 
 
 /**
  * Makes a change an agent on the team proposed, once a person who may make it themselves approved it. `ref` is the
- * proposal's own, so credit that got no clear answer is added once however often it is approved.
+ * proposal's own, so credit that got no clear answer is added once however often it is approved. `gone` is for one that
+ * can never be made now.
  */
-export async function carryOut(client: OperatorClient, { change, target, amount }: Pick<AgentProposal, "change" | "target" | "amount">, ref: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function carryOut(client: OperatorClient, { change, target, amount }: Pick<AgentProposal, "change" | "target" | "amount">, ref: string): Promise<{ ok: true } | { ok: false; error: string; gone?: true }> {
   try {
     switch (change) {
       case "switch_model_off":
@@ -79,7 +80,7 @@ export async function carryOut(client: OperatorClient, { change, target, amount 
         return added.ok ? { ok: true } : added;
       }
       case "cancel_job":
-        return (await client.cancelJob(target)).data.cancelled ? { ok: true } : { ok: false, error: "This job isn't waiting any more, so there is nothing to cancel." };
+        return (await client.cancelJob(target)).data.cancelled ? { ok: true } : { ok: false, error: "This job isn't waiting any more, so there is nothing to cancel.", gone: true };
     }
   } catch (error) {
     return { ok: false, error: explain(error) };

@@ -183,7 +183,7 @@ Stripe, Vercel and AWS let an agent change something: reading is its own to do, 
   from a message: that takes someone signed in.
 - **Whoever approves it makes it.** Their role has to allow it, so only an owner approves a markup, and it is on the record under their
   name: "Night watch: approved to switch off a model".
-- **It is made once.** One that doesn't go through waits again, and credit approved twice after an unclear answer is added once.
+- **It is made once.** One that doesn't go through waits again, unless there is nothing left to change, as with a job that has started. And credit approved twice after an unclear answer is added once.
 - **Not asked twice.** The same change is refused while it waits, and for 7 days after someone declined it.
 - **It ends after 7 days** if nobody answers. What was right a week ago may not be now.
 - The agent reads what became of it in `operator_list_findings`.

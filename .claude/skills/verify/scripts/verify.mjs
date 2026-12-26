@@ -315,10 +315,11 @@ const FLOWS = [
       await page.waitForURL(/\/console\/alerts$/);
       await page.getByRole("link", { name: "Done", exact: true }).click();
       await page.getByRole("button", { name: title }).waitFor();
-      // A model an agent wants switched off is off once that is approved, and not before. Then on again, as it was.
+      // A model an agent wants switched is switched once that is approved, and not before. Then back, as it was.
       const model = "text-to-image";
       const enabled = async () => (await (await fetch(`${base}/api/v1/operator/capabilities`, { headers: { Authorization: `Bearer ${key}` } })).json()).find(({ app }) => app === model).enabled;
-      for (const [change, words, after] of [["switch_model_off", "Switch off Text to image", false], ["switch_model_on", "Switch on Text to image", true]]) {
+      const changes = [["switch_model_off", "Switch off Text to image?", false], ["switch_model_on", "Switch on Text to image?", true]];
+      for (const [change, words, after] of (await enabled()) ? changes : changes.reverse()) {
         const proposal = { method: "POST", body: JSON.stringify({ title: `${name} asks for ${change}`, detail: "14 of its last 20 jobs failed.", change, target: model }) };
         if ((await ask("findings", proposal)) !== 200) throw new Error(`its key couldn't propose ${change}`);
         if ((await enabled()) === after) throw new Error(`${change} was made before anyone approved it`);

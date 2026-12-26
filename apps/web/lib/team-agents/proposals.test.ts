@@ -122,6 +122,15 @@ describe("a change an agent on the team proposes", () => {
     expect((await agentFindings().approve(priya, body.id, client)).ok).toBe(true);
   });
 
+  it("ends when there is nothing left to change", async () => {
+    const client = await buildOperatorClient();
+    const waiting = (await client.listJobs(200)).data.find(({ state }) => state === "queued");
+    const { body } = await propose(await nightWatch(), "cancel_job", waiting?.id as string);
+    const started = { ...client, cancelJob: async () => ({ data: { cancelled: false, job: null }, source: "mock" as const }) };
+    expect(await agentFindings().approve(priya, body.id, started)).toMatchObject({ ok: false, error: expect.stringContaining("isn't waiting") });
+    expect((await agentFindings().list("closed"))[0]).toMatchObject({ closed_by: null, proposal: { decision: "expired" } });
+  });
+
   it("suspends an account with everything that stops with it", async () => {
     const id = await someone();
     const { body } = await propose(await nightWatch(), "suspend_account", id);

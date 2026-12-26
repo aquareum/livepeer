@@ -129,11 +129,11 @@ function agentFindingsOver(db: Database, now: () => number): AgentFindingAccess 
       const change = taken && changeOf(taken);
       if (!taken || !change) return { ok: false, error: "This is answered already, or it waited too long. Nothing was changed." };
       const done = await carryOut(client, change, id);
-      // One that didn't go through waits again. Trying it twice is safe: credit is added once for one proposal.
-      if (!done.ok) await db.update(findings).set({ closedAt: null, closedBy: null, decision: null }).where(eq(findings.id, id));
+      // One that didn't go through waits again, unless there is nothing left to change. Trying it twice is safe: credit is added once for one proposal.
+      if (!done.ok) await db.update(findings).set(done.gone ? { closedBy: null, decision: "expired" } : { closedAt: null, closedBy: null, decision: null }).where(eq(findings.id, id));
       const wrote = `${taken.agentName}: approved to ${inPublic(taken)}`;
       await operatorAudit().write("change", { ...actor, deviceId: null, deviceName: null }, { operation: "operator_approve_proposal", target: change.target, detail: done.ok ? wrote : `${FAILED}${wrote}` });
-      return done.ok ? { ok: true, finding: (await shown([taken]))[0] as AgentFinding } : done;
+      return done.ok ? { ok: true, finding: (await shown([taken]))[0] as AgentFinding } : { ok: false, error: done.error };
     },
   };
 }
