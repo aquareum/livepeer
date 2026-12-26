@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createBatteriesProvider, runGenerationRound, type GenerationRound } from "@livepeer/api-client";
+import { sharedKeyLimits } from "@livepeer/config";
 
 import { keptBuilderKey } from "../builder-keys";
 import { env } from "../env";
@@ -29,6 +30,7 @@ export async function generationRound(): Promise<GenerationRound | null> {
     keyOf: keptBuilderKey,
     reader,
     topUp: budgets?.topUpAllocation,
+    sharedGiveBacksADay: sharedKeyLimits(config).giveBacksPerDay,
     report: (message) => console.error(`[generations] ${message}`),
   });
 }

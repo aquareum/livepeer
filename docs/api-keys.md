@@ -312,20 +312,30 @@ real funding.
 ## 13. A shared key behind a big app
 
 Added on 25 December 2026. The owner asked what it would take for a company with its own app, its own sign-in and
-many users to use an instance as its video backend, with one shared key on its server. Three things stood in the way.
+many users to use an instance as its video backend, with one shared key on its server. Three things stood in the way, and
+a fourth followed on 26 December 2026.
 
 | What | Was | Is now, for a shared key |
 | --- | --- | --- |
 | Requests | 120 a minute | 3,000 a minute |
 | Generations waiting or being made at once (G9) | 4 | 100 |
+| Failures given their money back in a day (G7) | 10 | 1,000 |
 | Knowing that one has ended | Asking `get_generation` again and again | The instance calls the app's server |
 
-A person's own key, and an agent, keep 120 and 4.
+A person's own key, and an agent, keep 120, 4 and 10.
 
-**Limits.** They are in the instance's config, `api.sharedKeys.requestsPerMinute` and `api.sharedKeys.atOnce`
-(`sharedKeyLimits`), and apply to each shared key by itself. Requests are counted in each server's memory, as before.
-The engine's own queue holds 1,000 jobs for everyone on it, which is the most `atOnce` takes. A `429` with
-`rate_limited` now has a `Retry-After`.
+**Limits.** They are in the instance's config, `api.sharedKeys.requestsPerMinute`, `api.sharedKeys.atOnce` and
+`api.sharedKeys.giveBacksPerDay` (`sharedKeyLimits`), and apply to each shared key by itself. Requests are counted in
+each server's memory, as before. The engine's own queue holds 1,000 jobs for everyone on it, which is the most `atOnce`
+takes. A `429` with `rate_limited` now has a `Retry-After`.
+
+**Why giving back has a limit at all.** A failure's fee is given back out of the instance's funding, on top of the
+key's budget, so the budget doesn't bound it: whoever can make paid jobs fail could go on until the funding is gone.
+The limit bounds that, for each shared key by itself, over any 24 hours. The first real video cost 15 credits, which is
+$0.15 at 100 credits to the dollar. At that price a shared key can now be given back $150 where it was $1.50. The limit
+counts failures and not money, so an owner whose app makes dearer videos, or who wants less at stake, sets a lower one.
+A failure past it isn't given back later either: the server's log names it, and the owner tops the key up by hand or
+doesn't.
 
 **Notices.** An Owner gives a key one address, on the API page. When a generation the key started after that succeeds,
 fails or is cancelled, the instance sends the address a `POST`:
@@ -366,11 +376,10 @@ host is shown. So an app on the instance's own private network can't be told, an
 address, and the owner would never see where notices go.
 
 **Not in this.** Usage for each of the app's users, making shared keys without an Owner, and notices for personal keys.
-A failure's fee is still given back at most 10 times a day for each account (`GIVE_BACKS_A_DAY`), which was set with one
-person in mind: a busy shared key can pass it.
 
 **Checked.** Tests of the limits, of sending, trying again and giving up, of the address rules against a real local
-server, and of the stores over Postgres and memory. The page by hand on sample data. **Not run against a live engine**,
+server, of who is given back how much, and of the stores over Postgres and memory. The page by hand on sample data.
+**Not run against a live engine**,
 and no notice has been sent to a server on the internet.
 
 ## Built so far

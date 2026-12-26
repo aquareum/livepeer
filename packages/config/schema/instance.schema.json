@@ -411,7 +411,8 @@
           "description": "Limits for each shared key, which serves an app's many users. A person's own key has fixed, lower ones.",
           "properties": {
             "requestsPerMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 3000, "description": "Requests one shared key may make in a minute, counted by each server on its own." },
-            "atOnce": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100, "description": "Generations one shared key may have waiting or being made at once. The engine's own queue holds 1,000 for everyone." }
+            "atOnce": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100, "description": "Generations one shared key may have waiting or being made at once. The engine's own queue holds 1,000 for everyone." },
+            "giveBacksPerDay": { "type": "integer", "minimum": 0, "maximum": 100000, "default": 1000, "description": "Failed generations one shared key is given its money back for in 24 hours. It comes out of the instance's funding, on top of the key's own budget. 0 gives nothing back." }
           }
         }
       }

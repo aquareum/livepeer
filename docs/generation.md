@@ -473,6 +473,7 @@ fault looks to be the runner's, and its operator has been written a report to se
 - On an instance on the network the agent no longer offers video, or makes anything up for a caller with no key.
 - **Departures from the plan.**
   - The daily limit in G7 had no number. It is 10 fees a person. Past it the operator decides.
+    A shared key has a limit of its own in the config (`docs/api-keys.md`, section 13).
   - A result that was delivered and then lost is given back though the engine calls it billable, since the
     table in section 8 says so and the person got nothing.
   - The table gained `settle_at` beside `given_back_at`: when a failure's cost is next looked at.

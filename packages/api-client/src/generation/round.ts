@@ -1,3 +1,4 @@
+import { isSharedAccount } from "../api-keys";
 import { EngineError, readJobCost, type EngineConfig } from "../live/engine";
 import type { MediaStore } from "../media";
 import { OutcomeUnknown, type PaymentProvider } from "../provider/types";
@@ -20,7 +21,11 @@ const COST_AGAIN_MS = 2 * 60_000;
 const GIVE_AGAIN_MS = 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 
-/** How many fees one person is given back in a day (G7). Past it the operator decides. */
+/**
+ * How many fees one person is given back in a day (G7). Past it the operator decides. A fee given back comes out of
+ * the instance's funding, on top of the budget the account was given, so without a limit someone who can make jobs
+ * fail could spend all of it.
+ */
 export const GIVE_BACKS_A_DAY = 10;
 
 export interface GenerationRoundOptions {
@@ -33,6 +38,8 @@ export interface GenerationRoundOptions {
   reader?: string | undefined;
   /** Gives a fee back to the person's allocation. Without it nothing is. */
   topUp?: PaymentProvider["budgets"]["topUpAllocation"] | undefined;
+  /** The same limit for a shared key, which serves an app's many users. Without it a shared key has a person's. */
+  sharedGiveBacksADay?: number;
   /** What went wrong, for the server's log. Never holds a key or anyone's words. */
   report?: (message: string) => void;
   /** How long a round may go on starting work. */
@@ -109,7 +116,8 @@ export async function runGenerationRound(options: GenerationRoundOptions): Promi
     if (!lost && feeAmount(cost.billable?.fee_usd) !== null) return stop();
     const amount = feeAmount(cost.fees.fee_usd);
     if (amount === null) return stop();
-    if ((await store.givenBackSince(record.user_id, new Date(now() - DAY_MS))) >= GIVE_BACKS_A_DAY) {
+    const limit = isSharedAccount(record.user_id) ? (options.sharedGiveBacksADay ?? GIVE_BACKS_A_DAY) : GIVE_BACKS_A_DAY;
+    if ((await store.givenBackSince(record.user_id, new Date(now() - DAY_MS))) >= limit) {
       report(`${record.id}: not given back, the day's limit is reached`);
       return stop();
     }

@@ -553,6 +553,24 @@ describe("with nobody watching", () => {
     expect(reported.at(-1)).toMatch(/limit/);
   });
 
+  it.each([
+    { whose: "a shared key", userId: "shared-key-app", shared: GIVE_BACKS_A_DAY + 2, given: GIVE_BACKS_A_DAY + 2 },
+    { whose: "a shared key with no limit of its own set", userId: "shared-key-app", shared: undefined, given: GIVE_BACKS_A_DAY },
+    { whose: "a shared key that is to be given nothing", userId: "shared-key-app", shared: 0, given: 0 },
+    { whose: "a person, whatever a shared key has", userId: "usr_real_adam", shared: GIVE_BACKS_A_DAY + 2, given: GIVE_BACKS_A_DAY },
+  ])("stops $whose at $given in a day", async ({ userId, shared, given }) => {
+    const { client, round, later, finish, topped } = away();
+    const api = client({ user: { id: userId, name: "App" } });
+    const more = { keyOf: async () => "lpk_adam", ...(shared === undefined ? {} : { sharedGiveBacksADay: shared }) };
+    for (let index = 1; index <= GIVE_BACKS_A_DAY + 3; index += 1) {
+      await api.createGeneration(request);
+      finish(`job-${index}`, FAILED_PAID);
+      later(MINUTE);
+      await round(more);
+    }
+    expect(topped.map((entry) => entry.userId)).toEqual(Array.from({ length: given }, () => userId));
+  });
+
   it("forgets a failure, and its words, after thirty days", async () => {
     const { api, round, later, finish, generations } = away();
     const { id } = (await api.createGeneration(request)).data;
