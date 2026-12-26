@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # livepeer-discovery: livepeer/node's discovery service, built from the pinned commit with one change,
-# max-body.patch. The stock service drops any source whose answer is over 1 MiB, and the control center's
-# list of orchestrators is about 1.5 MB (docs/engine-requests.md, R11). The patch is the whole difference
+# max-body.patch. The stock service drops any source whose answer is over 3 MiB, and the control center's
+# list of orchestrators is about 5.6 MiB (docs/engine-requests.md, R11). The patch is the whole difference
 # from upstream. Remove it, and go back to the program from the node's own image, once upstream raises the
 # limit or the control center's answer gets smaller.
 #
@@ -9,7 +9,7 @@
 # deploy/compose.yaml both supply it. The build stops if the patch no longer applies, so a moved pin cannot
 # drop it quietly. The Go image and the build settings are the ones in the node's docker/Dockerfile at the
 # pin: move them with the pin.
-FROM --platform=$BUILDPLATFORM golang:1.27.4@sha256:08bcb99a38f85a265f9a93d1d3323e2440eec333380f3ea26ee0dec9264bb41c AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOENV=off GOWORK=off \
     GOFLAGS=-mod=readonly GOAMD64=v1 GOARM64=v8.0
 WORKDIR /src

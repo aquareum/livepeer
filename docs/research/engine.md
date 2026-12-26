@@ -35,6 +35,10 @@ shown.
 A build with no tags reports `0.0.1.dev1+g4b900e4ea` as its version. Check at run time that `GET /readyz` →
 `version` ends in the pinned short SHA.
 
+The pins have moved since: `release.config.json` has the current ones. On 26 December 2026 they are the engine's `4b1737f`
+(just after v0.5.0), `livepeer/node` `9edd18d` (v1.0.14) and Batteries `c2a5aaa` (v0.0.4), which is the pair that engine
+commit names for its own stacks.
+
 ### 0.2 The schema file at the pin is behind the engine
 
 `docs/generated/openapi.json` at `4b900e4` has 54 operations and 52 schemas. The engine built from the same
