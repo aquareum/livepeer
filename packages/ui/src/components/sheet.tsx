@@ -11,6 +11,8 @@ export interface SheetProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string | undefined;
+  /** A small picture of what it is about, above the title. */
+  mark?: ReactNode;
   children: ReactNode;
   className?: string;
 }
@@ -19,7 +21,7 @@ export interface SheetProps {
  * A tray for one transient task: one title, one way out, one thing to do. It rises from the
  * bottom on phones and sits centred on larger screens.
  */
-export function Sheet({ open, onOpenChange, title, description, children, className }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, description, mark, children, className }: SheetProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -34,6 +36,7 @@ export function Sheet({ open, onOpenChange, title, description, children, classN
         >
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
+              {mark ? <div aria-hidden className="mb-4">{mark}</div> : null}
               <Dialog.Title className="text-lead font-semibold">{title}</Dialog.Title>
               {description ? <Dialog.Description className="mt-1 text-body text-muted-foreground">{description}</Dialog.Description> : null}
             </div>

@@ -5,14 +5,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "@livepeer/ui";
 import { Bell, CircleCheck, Settings2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 
-import { AlertRow, FindingSheet, useMarkDone, type CloseFinding, type ConsoleAlert } from "../components/alert-row";
+import { AlertRow, FindingSheet, useAnswer, type ConsoleAlert, type FindingAnswers } from "../components/alert-row";
 import type { ConsoleLinkProps } from "./console-shell";
 import { useOperatorCan } from "./role";
 
 export interface NoticesProps {
   /** Everything open now, in the order it is shown. */
   read: () => Promise<ConsoleAlert[]>;
-  close: CloseFinding;
+  answers: FindingAnswers;
 }
 
 interface Notices {
@@ -21,7 +21,7 @@ interface Notices {
   /** The last try didn't go through. What was read before stays. */
   failed: boolean;
   reload: () => Promise<void>;
-  close: CloseFinding;
+  answers: FindingAnswers;
 }
 
 /** How often the bell is brought up to date while the console is on screen. */
@@ -43,7 +43,7 @@ export function NoticesProvider({ notices, children }: { notices: NoticesProps |
   const [failed, setFailed] = useState(false);
   const latest = useRef(0);
   const read = notices?.read;
-  const close = notices?.close;
+  const answers = notices?.answers;
   const reload = useCallback(async () => {
     if (!read) return;
     const asked = ++latest.current;
@@ -64,7 +64,7 @@ export function NoticesProvider({ notices, children }: { notices: NoticesProps |
       document.removeEventListener("visibilitychange", look);
     };
   }, [reload]);
-  const value = useMemo(() => (close ? { alerts, failed, reload, close } : null), [alerts, failed, reload, close]);
+  const value = useMemo(() => (answers ? { alerts, failed, reload, answers } : null), [alerts, failed, reload, answers]);
   return <NoticesContext.Provider value={value}>{children}</NoticesContext.Provider>;
 }
 
@@ -74,12 +74,12 @@ export function NoticesBell({ Link, side, align }: { Link: ComponentType<Console
   return notices ? <BellMenu {...notices} Link={Link} side={side} align={align} /> : null;
 }
 
-function BellMenu({ alerts, failed, reload, close, Link, side, align }: Notices & { Link: ComponentType<ConsoleLinkProps>; side: "top" | "bottom"; align: "start" | "end" }) {
+function BellMenu({ alerts, failed, reload, answers, Link, side, align }: Notices & { Link: ComponentType<ConsoleLinkProps>; side: "top" | "bottom"; align: "start" | "end" }) {
   const mayClose = useOperatorCan()("close_finding");
   const [open, setOpen] = useState(false);
   const [finding, setFinding] = useState<AgentFinding | null>(null);
   const [reading, setReading] = useState(false);
-  const done = useMarkDone(close, reload);
+  const answer = useAnswer(answers, reload);
   const count = alerts?.length ?? 0;
   const shut = () => setOpen(false);
 
@@ -89,7 +89,7 @@ function BellMenu({ alerts, failed, reload, close, Link, side, align }: Notices 
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          done.clear();
+          answer.clear();
           if (next) void reload();
         }}
       >
@@ -120,8 +120,8 @@ function BellMenu({ alerts, failed, reload, close, Link, side, align }: Notices 
                   Link={Link}
                   className="px-4 py-3"
                   onFollow={shut}
-                  busy={done.busy !== null}
-                  onDone={mayClose ? (id) => void done.mark(id) : undefined}
+                  busy={answer.busy !== null}
+                  onDone={mayClose ? (id) => void answer.answer("close", id) : undefined}
                   onOpen={(next) => {
                     setFinding(next);
                     shut();
@@ -136,13 +136,13 @@ function BellMenu({ alerts, failed, reload, close, Link, side, align }: Notices 
               <p className="text-[13px] text-muted-foreground">{alerts ? "No open alerts. Nothing needs fixing." : failed ? "Alerts couldn’t be read. Try again in a minute." : "Looking…"}</p>
             </div>
           )}
-          {done.error ? <p role="alert" className="border-t border-hairline px-4 py-2 text-[12px] text-destructive">{done.error}</p> : null}
+          {answer.error ? <p role="alert" className="border-t border-hairline px-4 py-2 text-[12px] text-destructive">{answer.error}</p> : null}
           <Link href="/console/alerts" onClick={shut} className="flex h-10 items-center justify-center border-t border-hairline text-[13px] font-medium text-muted-foreground outline-none transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:bg-hover">
             {count > SHOWN ? `See all ${count} alerts` : "See all alerts"}
           </Link>
         </PopoverContent>
       </Popover>
-      <FindingSheet finding={finding} open={reading} onOpenChange={setReading} done={done} />
+      <FindingSheet finding={finding} open={reading} onOpenChange={setReading} answers={answer} />
     </>
   );
 }

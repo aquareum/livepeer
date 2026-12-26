@@ -1,9 +1,10 @@
 import "server-only";
 
-import type { AgentFinding, OperatorRole, TeamAlertKind, TeamOperator } from "@livepeer/api-client";
+import type { OperatorRole, TeamAlertKind, TeamOperator } from "@livepeer/api-client";
 
 import { isAddress } from "../email/settings";
 import type { EmailMessage, EmailSender } from "../email/types";
+import type { PostedFinding } from "../public-api/operations";
 import type { Alert } from "./decide";
 import { alertEmail, findingEmail, testEmail, type ConsoleBase } from "./email-compose";
 
@@ -57,7 +58,7 @@ export interface EmailAlerts {
   /** Emails an alert to whoever chose it, or its end to those `told` of it. Answers with who was reached, as `told` names them. */
   deliver(alert: Alert, told: readonly string[]): Promise<string[]>;
   /** Emails what an agent on the team found to whoever chose to be told. */
-  deliverFinding(finding: Pick<AgentFinding, "agent" | "title">): Promise<void>;
+  deliverFinding(finding: PostedFinding): Promise<void>;
   own(userId: string): Promise<OwnEmailAlerts>;
   choose(userId: string, kinds: TeamAlertKind[]): Promise<void>;
   /** Sends the person a test. A problem is why it didn't go. */

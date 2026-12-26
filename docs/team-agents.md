@@ -1,7 +1,7 @@
 # Agents on the team
 
 A plan, written on 25 December 2026, when the owner asked to bring issue #202 forward. Slices 1 and 2 are built, and so are
-posting what an agent finds (section 7), keys that end and one agent to a job (section 8), and cancelling a stuck job (section 9). The rest isn't.
+posting what an agent finds (section 7), keys that end and one agent to a job (section 8), cancelling a stuck job (section 9), and proposing a change for a person to approve (section 10). The rest isn't.
 
 **The outcome:** an agent has its own place on the team, with its own name and role. It can look after an instance: see
 what is wrong and say so, and later try failed jobs again. Whoever runs the instance can see everything it did and stop
@@ -27,11 +27,11 @@ usually runs on a server with no browser.
 
 | | Reads | Changes |
 |---|---|---|
-| **Watch** | Whether the service is healthy, jobs, costs, compute, models, what is left to spend, the record of changes | Nothing. It posts what it finds |
+| **Every agent** | Whether the service is healthy, jobs, costs, compute, models, what is left to spend, the record of changes | Nothing by itself. It posts what it finds, and proposes changes a person approves (section 10) |
 | **Cancel stuck jobs** | The same | Cancels a job that has waited 10 minutes, up to a number a day |
 
-**What it never gets**, whatever is chosen: money (top-ups, refunds, grants), keys, prices, settings, the team, and
-people's accounts. It doesn't see people's names and emails, what they asked for, or anything reported. Where a job
+**What it never does by itself**, whatever is chosen: anything to money, prices or people's accounts. It can propose a few
+of those (section 10). Keys, grants, settings and the team it can't even propose. It doesn't see people's names and emails, what they asked for, or anything reported. Where a job
 names its person, the agent sees the account's id.
 
 **Where it works.** At `/api/mcp` and `/api/v1`, on the operations listed for it (`TEAM_AGENT_READS`) and no others. Not
@@ -61,7 +61,11 @@ its line on Team and not in the record: an agent that keeps asking would fill it
 3. **An agent that looks after jobs.** Cancelling a stuck one is built: see section 9. What it stands on, keys that end and
    one agent to a job, is in section 8. Trying a failed one again waits for the engine, which can't (R14 in
    `docs/engine-requests.md`, #281).
-4. **Avoiding a GPU operator that keeps failing.** Waits for the engine: the console keeps who is blocked, and jobs still
+4. **An agent that proposes, and a person who approves.** Built: see section 10. The owner asked on 26 December 2026 for agents that
+   can fix most things a team member can. This replaces adding one power at a time.
+5. **A choice for each kind of change:** the agent asks first, makes it on its own up to a number a day, or never. Cancelling
+   a stuck job is the first that can be made on its own. Not built for the others.
+6. **Avoiding a GPU operator that keeps failing.** Waits for the engine: the console keeps who is blocked, and jobs still
    go to them (#223).
 
 ## 5. The record of changes
@@ -159,3 +163,28 @@ Both are here before an agent can change anything, because both matter more once
 - **It is `operator_cancel_job`**, which is new for people too: an owner's or a member's own key can call it, for any waiting
   job and with no limit, as on Jobs.
 - It is in `apps/web/lib/team-agents/cancels.ts`, counted in `team_agent_cancels`.
+
+## 10. Proposing a change
+
+An agent says what is wrong and what would put it right in one post, and a person makes it so with one press. It is how
+Stripe, Vercel and AWS let an agent change something: reading is its own to do, and changing waits for someone.
+
+- **What it can propose:** switching a model on or off, a model's markup, suspending or resuming an account, adding credit to one, and
+  cancelling a waiting job. The list is `PROPOSALS` in `packages/api-client/src/operator/proposals.ts`, with the words for each
+  and what whoever approves it must be allowed to do.
+- **What it never can:** keys, the team, funding, the instance's settings, what an agent may do, or suspending someone on the
+  team. Refunds and blocking a GPU operator aren't there because neither works on a live instance yet, and neither is a job tried again (#281).
+- **It is a finding with a change** (`operator_post_finding` with `change`, `target` and `amount`), so it goes where findings go and
+  counts towards the same 10 a day.
+- **It is checked as it is posted:** the model, account or job has to be there, and the change has to change something.
+- **On Alerts and behind the bell** it reads "Night watch wants to switch off Text to image". Its sheet says the change and
+  what it means in our words, then the agent's reasons, then Decline and Approve.
+- **By email and in chat** it reads "Night watch wants to switch off a model", with a link. No name leaves the console, and nothing can be approved
+  from a message: that takes someone signed in.
+- **Whoever approves it makes it.** Their role has to allow it, so only an owner approves a markup, and it is on the record under their
+  name: "Night watch: approved to switch off a model".
+- **It is made once.** One that doesn't go through waits again, unless there is nothing left to change, as with a job that has started. And credit approved twice after an unclear answer is added once.
+- **Not asked twice.** The same change is refused while it waits, and for 7 days after someone declined it.
+- **It ends after 7 days** if nobody answers. What was right a week ago may not be now.
+- The agent reads what became of it in `operator_list_findings`.
+- It is in `apps/web/lib/team-agents/proposals.ts` and `findings.ts`, and made by `apps/web/lib/operator/carry-out.ts`.

@@ -1,7 +1,8 @@
-import type { AgentFinding } from "@livepeer/api-client";
+import { proposalInPublic } from "@livepeer/api-client";
 
 import { ADMIN_PATHS, ALERT_SETTINGS_PATH } from "../admin-paths";
 import type { EmailMessage } from "../email/types";
+import type { PostedFinding } from "../public-api/operations";
 import { alertNotification } from "./compose";
 import type { Alert } from "./decide";
 
@@ -36,7 +37,9 @@ export function alertDetails(alert: Alert): { about: string; page: string; open:
  * isn't written here, so it is always said to be the agent's, and what it wrote underneath stays in the console: it may
  * repeat words a stranger chose.
  */
-export function findingDetails({ agent, title }: Pick<AgentFinding, "agent" | "title">): { title: string; about: string; page: string; open: string } {
+export function findingDetails({ agent, title, proposal }: PostedFinding): { title: string; about: string; page: string; open: string } {
+  // What it asks for is in our words and names nobody. Approving is done in the console, by someone signed in.
+  if (proposal) return { title: `${agent} wants to ${proposalInPublic(proposal)}`, about: `${agent} is an agent on your team. It says: ${title.replace(/[.!?]+$/u, "")}. Nothing changes until someone approves it.`, page: ADMIN_PATHS.alerts, open: "Approve or decline" };
   return { title: `${agent} says: ${title}`, about: `${agent} is an agent on your team. Alerts has the rest of what it found, and what it would do.`, page: ADMIN_PATHS.alerts, open: "Open Alerts" };
 }
 
@@ -74,7 +77,7 @@ export function alertEmail(name: string, base: ConsoleBase, alert: Alert): Email
 }
 
 /** Something an agent on the team found, as an email. */
-export function findingEmail(name: string, base: ConsoleBase, finding: Pick<AgentFinding, "agent" | "title">): EmailMessage {
+export function findingEmail(name: string, base: ConsoleBase, finding: PostedFinding): EmailMessage {
   return message(name, base, { ...findingDetails(finding), why: WHY(name) });
 }
 

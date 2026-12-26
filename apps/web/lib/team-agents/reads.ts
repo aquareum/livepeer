@@ -25,8 +25,11 @@ const job = ({ id, actor_id, mode, app, capability, model, state, category, reco
   failure: failure && { kind: failure.kind, message: failure.message.slice(0, MESSAGE_MAX), status_code: failure.status_code, payment_sent: failure.payment_sent, reason: failure.reason?.slice(0, MESSAGE_MAX) ?? null },
 });
 
-/** A finding without who closed it by name. */
-const finding = ({ id, agent, title, detail, created_at, closed_at }: AgentFinding) => ({ id, agent, title, detail, created_at, closed_at });
+/** A finding without who closed it by name, or the name of whoever its change is about. */
+const finding = ({ id, agent, title, detail, created_at, closed_at, proposal }: AgentFinding) => ({
+  id, agent, title, detail, created_at, closed_at,
+  proposal: proposal && { change: proposal.change, target: proposal.target, amount: proposal.amount, decision: proposal.decision },
+});
 
 const claim = ({ job_id, agent, claimed_at, until }: AgentJobClaim) => ({ job_id, agent, claimed_at, until });
 
@@ -110,7 +113,7 @@ export async function runForTeamAgent(operation: Operation, context: Context, in
   const allowed = ALLOWED.get(operation.name);
   if (!allowed) {
     await context.teamAgents.noteRefused(agent.id, operation.name);
-    throw new ApiError(403, "An agent on the team can't do this. Post what you found with operator_post_finding, and say what you would do.", "not_for_agents");
+    throw new ApiError(403, "An agent on the team can't do this. Post what you found with operator_post_finding, and propose the change with it if it is one of those you can.", "not_for_agents");
   }
   return allowed.show(await run({ ...input, ...allowed.held }));
 }

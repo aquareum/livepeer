@@ -11,6 +11,7 @@
     "./characters": "./src/characters.ts",
     "./generation-request": "./src/generation/request.ts",
     "./preferences": "./src/preferences.ts",
+    "./proposals": "./src/operator/proposals.ts",
     "./memory": "./src/memory.ts",
     "./person-invitations": "./src/person-invitations.ts",
     "./media": "./src/media.ts",

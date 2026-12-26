@@ -7,7 +7,7 @@ import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useTransition, type ReactNode } from "react";
 
-import { closeFindingAction, createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
+import { approveProposalAction, closeFindingAction, createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
 export function ConsoleLink({ href, ...props }: ConsoleLinkProps) {
   // Studio is another app, so its pages are opened and not fetched into this one.
@@ -28,7 +28,7 @@ async function readNotices(): Promise<ConsoleAlert[]> {
   return (await response.json()) as ConsoleAlert[];
 }
 
-const NOTICES = { read: readNotices, close: closeFindingAction };
+const NOTICES = { read: readNotices, answers: { close: closeFindingAction, approve: approveProposalAction } };
 
 export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account, children }: { brand: Brand; nav: AdminNavItem[]; elsewhere: { href: string; label: string } | null; marks: Readonly<Record<string, string>>; /** Where what is left is read. Null for someone who can't open Funding. */ balanceAt: string | null; role: OperatorRole | null; account: ConsoleAccount; children: ReactNode }) {
   const read = useMemo(() => (balanceAt ? () => readBalance(balanceAt) : null), [balanceAt]);

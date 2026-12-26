@@ -1,31 +1,27 @@
 "use server";
 
-import { OPERATOR_ROLES } from "@livepeer/api-client";
+import { OPERATOR_ROLES, PROPOSALS } from "@livepeer/api-client";
 import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, TeamAgent, TeamAgentCancels, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
-import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
-import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type DestinationAdded, type DestinationsChanged } from "@livepeer/console";
+import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
+import { type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type DestinationAdded, type DestinationsChanged } from "@livepeer/console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
 import { alertEmails, alertWebhooks } from "../alerts";
-import { agentConnections } from "../agents";
-import { holdApiKeys } from "../api-keys";
-import { browserSessions } from "../browser-sessions";
-import { holdCharacters } from "../characters";
 import { instance } from "../instance";
 import { afterLeavingTeam } from "../surfaces";
-import { devices } from "../devices";
 import { moderation, resultReports } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { agentFindings } from "../team-agents/findings";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
+import { addMoney, explain, setAccountStatus } from "./carry-out";
 import { change, finishPausedChange, type AskAgain } from "./change";
-import { operatorApi, requireOperator } from "./client";
+import { buildOperatorClient, operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { pausedChanges } from "./paused-changes";
 import { agentCancels, agentKeyDays } from "../public-api/operations";
@@ -56,33 +52,6 @@ function capabilityChange({ enabled, markup, ...rest }: Partial<Omit<CapabilityS
   return `${said.join(". ")}.`;
 }
 
-/** Turns an engine refusal into something an operator can act on. */
-function explain(error: unknown): string {
-  if (error instanceof EngineError && (error.status === 401 || error.status === 403)) {
-    return "The engine refused this with the configured admin token. ENGINE_ADMIN_TOKEN must be an admin key; see System.";
-  }
-  return error instanceof Error && error.message ? error.message : "That didn't go through. Nothing was changed.";
-}
-
-/**
- * Adds money, and answers with the reason when it doesn't go through: an error thrown from an action loses its
- * words in production, and here they decide whether trying again is safe. `operationRef` is the page's own
- * reference for this one addition, so trying again can't add it twice.
- */
-async function addMoney<T>(amountUsd: number, operationRef: string, add: (amount: { amount: string; currency: string }) => Promise<T>): Promise<AddMoneyResult<T>> {
-  if (!isOperationRef(operationRef)) return { ok: false, error: "That addition can't be identified. Reload the page and try again." };
-  if (!Number.isFinite(amountUsd) || amountUsd <= 0) return { ok: false, error: "The amount has to be more than nothing." };
-  try {
-    return { ok: true, value: await add(usd(amountUsd)) };
-  } catch (error) {
-    if (error instanceof OutcomeUnknown) return { ok: false, error: UNCONFIRMED_ADDITION };
-    // The one refusal of a top-up the engine gives no code for.
-    if (error instanceof EngineError && error.status === 409 && error.code === null) return { ok: false, error: "There isn't that much funding left to give out. Nothing was added." };
-    if (error instanceof EngineError && error.status !== 401 && error.status !== 403) return { ok: false, error: `The engine refused this (${error.code ?? error.status}). Nothing was added.` };
-    return { ok: false, error: explain(error) };
-  }
-}
-
 /** The refund's question as the Billing page first asked it, naming the amount and the person when the payment is still there. A read. */
 async function refundQuestion(id: string): Promise<AskAgain> {
   const payment = (await (await operatorApi()).listPayments()).data.find((entry) => entry.id === id);
@@ -105,21 +74,10 @@ export async function readJobDetailAction(id: string): Promise<OperatorJobDetail
 
 export const setUserStatusAction = change("setUserStatus", { doing: "Updating the account", done: (_id, status) => (status === "paused" ? "Account suspended." : "Account resumed.") }, async (actorId: string, status: "active" | "paused"): Promise<void> => {
   try {
-    await (await operatorApi("suspend_account")).setActorStatus(actorId, status);
+    await setAccountStatus(await operatorApi("suspend_account"), actorId, status);
   } catch (error) {
     throw new Error(explain(error));
   }
-  // A suspended user's apps and browsers sign out on their next request, and so does the console on any phone of theirs.
-  if (status === "paused") {
-    await devices().revokeAll(actorId);
-    await browserSessions().endAll(actorId);
-    await operatorDevices().revokeUser(actorId, "suspended");
-  }
-  // Their API keys stop while they are suspended, and work again once they are resumed.
-  await holdApiKeys(actorId, status === "paused");
-  await agentConnections().hold(actorId, status === "paused");
-  // What they shared is hidden from everyone else for as long.
-  await holdCharacters(actorId, status === "paused");
   revalidatePath("/console/customers", "layout");
 });
 
@@ -625,7 +583,19 @@ export const removeTeamAgentAction = change("removeTeamAgent", { doing: "Removin
   return { ok: true, agents: await teamAgents().list() };
 });
 
-/** Closes something an agent on the team found, for everyone. */
+/** Carries out the change an agent on the team proposed. Whoever approves it must be allowed to make it themselves. */
+export const approveProposalAction = change("approveProposal", { doing: "Making the change", done: "Approved. The change is made." }, async (id: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+  await requireOperator("close_finding");
+  const proposal = (await agentFindings().find(String(id)))?.proposal;
+  if (!proposal) return { ok: false, error: "That is no longer there. Reload the page." };
+  const { session } = await requireOperator(PROPOSALS[proposal.change].needs);
+  const approved = await agentFindings().approve(actorOf(session), String(id), await buildOperatorClient());
+  // It can have been to an account, a model or a job.
+  revalidatePath("/console", "layout");
+  return approved.ok ? { ok: true } : approved;
+});
+
+/** Closes something an agent on the team found, for everyone. Closing a proposal declines it. */
 export const closeFindingAction = change("closeFinding", { doing: "Marking it done", done: "Marked as done." }, async (id: string): Promise<{ ok: true } | { ok: false; error: string }> => {
   const { session } = await requireOperator("close_finding");
   const closed = await agentFindings().close(actorOf(session), String(id));

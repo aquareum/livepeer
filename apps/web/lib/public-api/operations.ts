@@ -1,8 +1,9 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, TeamAgent, TeamAgentCancels, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, TeamAgent, TeamAgentCancels, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
+import { PROPOSALS, PROPOSAL_CHANGES } from "@livepeer/api-client/proposals";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
 import { MEMORY_LIMITS, MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 
@@ -69,13 +70,19 @@ export interface TrustedAppAccess {
   remove(actor: { userId: string; name: string }, id: string): Promise<boolean>;
 }
 
-/** What the team's agents found, as the operations read, post and close it. */
+/** A change an agent on the team proposes, before it is put in words. */
+export type ProposedChange = Pick<AgentProposal, "change" | "target" | "amount">;
+
+/** What the team's agents found, as the operations read, post, close and carry it out. */
 export interface AgentFindingAccess {
   /** Newest first. */
   list(which?: "open" | "closed"): Promise<AgentFinding[]>;
-  /** Null when the agent is no longer on the team. */
-  post(agentId: string, input: { title: string; detail: string }): Promise<AgentFinding | null>;
-  /** Null when there is no such finding. One that is closed already stays as it was. */
+  /** With the change it proposes, if it does. `client` only reads: it checks that there is something to change. Null when the agent is no longer on the team. */
+  post(agentId: string, input: { title: string; detail: string }, asked?: { change: unknown; target: unknown; amount: unknown; client: OperatorClient }): Promise<AgentFinding | null>;
+  find(id: string): Promise<AgentFinding | null>;
+  /** Carries out what a finding proposes, once, with the client of whoever approved it. Callers must have checked that they may make the change themselves. */
+  approve(actor: { userId: string; name: string }, id: string, client: OperatorClient): Promise<{ ok: true; finding: AgentFinding } | { ok: false; error: string }>;
+  /** Marks one as done, which declines what it proposes. Null when there is no such finding. One that is closed already stays as it was. */
   close(actor: { userId: string; name: string }, id: string): Promise<AgentFinding | null>;
 }
 
@@ -130,6 +137,9 @@ export interface AgentAccess {
   endAll(userId: string): Promise<number>;
 }
 
+/** What an alert needs of something an agent on the team posted. */
+export type PostedFinding = Pick<AgentFinding, "agent" | "title" | "proposal">;
+
 /** The instance's alerts to operators' phones, as the operations use them. */
 export interface AlertsAccess {
   /** Whether the instance can send to a platform at all: it holds that platform's push credentials. */
@@ -141,7 +151,7 @@ export interface AlertsAccess {
   /** A phone was enrolled for the console. The other phones are told without holding up the answer. */
   phoneAdded(sessionId: string): void;
   /** An agent on the team posted something it found. The team is told by email and through the webhook, without holding up the answer. */
-  agentFound(finding: Pick<AgentFinding, "agent" | "title">): void;
+  agentFound(finding: PostedFinding): void;
   /** Sends one phone a test. */
   test(session: OperatorDeviceRecord): Promise<"sent" | "off" | "limited" | "not_delivered">;
 }
@@ -1870,23 +1880,27 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_post_finding",
-    description: "For an agent on the team: tell the team about something wrong. It is shown in the console, and its title goes to whoever the team's alerts reach. Post a problem once: one with the title of an open finding is refused.",
+    description: "For an agent on the team: tell the team about something wrong, and propose the change that would put it right, if there is one. It is shown in the console, and its title goes to whoever the team's alerts reach. Post a problem once: one with the title of an open finding is refused.",
     method: "POST",
     path: "/operator/findings",
     output: "AgentFinding",
-    input: object({ title: text("What is wrong, in one line of up to 140 characters, with no web address in it"), detail: text("Since when, how many jobs or accounts it reaches, the likely cause, what you checked and what you would do about it. Plain text, up to 2,000 characters") }, ["title", "detail"]),
+    input: object({ title: text("What is wrong, in one line of up to 140 characters, with no web address in it"), detail: text("Since when, how many jobs or accounts it reaches, the likely cause, what you checked and what you would do about it. Plain text, up to 2,000 characters") ,
+      change: { enum: [...PROPOSAL_CHANGES], description: "To propose a change: the one you want made. A person approves or declines it, and nothing happens until then. Leave out to only tell" },
+      target: text("With change: what it is made to. A model's app, an account's actor_id or a job's id"),
+      amount: { type: "number", description: "With add_credit, US dollars. With set_markup, the multiple" },
+    }, ["title", "detail"]),
     operator: true,
     run: async (context, input) => {
       operator(context);
       if (!context.teamAgent) throw new ApiError(403, "Only an agent on the team posts what it found.", "team_agent_required");
       try {
-        const posted = found(await context.findings.post(context.teamAgent.id, { title: str(input, "title"), detail: str(input, "detail") }), "Agent");
+        const posted = found(await context.findings.post(context.teamAgent.id, { title: str(input, "title"), detail: str(input, "detail") }, input.change === undefined ? undefined : { change: input.change, target: input.target, amount: input.amount, client: operator(context) }), "Agent");
         context.alerts.agentFound(posted);
         return posted;
       } catch (cause) {
         if (cause instanceof Error && cause.name === "FindingRefused") {
           const code = (cause as Error & { code: string }).code;
-          throw new ApiError(code === "invalid_finding" ? 400 : code === "already_reported" ? 409 : 429, cause.message, code);
+          throw new ApiError(code.startsWith("invalid_") ? 400 : code === "finding_limit" ? 429 : 409, cause.message, code);
         }
         throw cause;
       }
@@ -1967,8 +1981,27 @@ export const OPERATIONS: Operation[] = [
     },
   },
   {
+    name: "operator_approve_proposal",
+    description: "Operator: approve the change an agent on the team proposed with what it found. The change is made at once, as yours, so your role has to allow it. One that doesn't go through waits as before. To decline it, close the finding.",
+    method: "POST",
+    path: "/operator/findings/{id}/approve",
+    output: "AgentFinding",
+    input: object({ id: text("Finding id, from operator_list_findings") }, ["id"]),
+    operator: true,
+    needs: "close_finding",
+    run: async (context, input) => {
+      const client = operator(context);
+      const { id, proposal } = found(await context.findings.find(str(input, "id")), "Finding");
+      if (!proposal) throw new ApiError(409, "This finding proposes no change, so there is nothing to approve.", "nothing_to_approve");
+      if (!context.can(PROPOSALS[proposal.change].needs)) throw roleRefused();
+      const approved = await context.findings.approve(changedBy(context), id, client);
+      if (!approved.ok) throw new ApiError(409, approved.error, "not_approved");
+      return approved.finding;
+    },
+  },
+  {
     name: "operator_close_finding",
-    description: "Operator: close something an agent on the team found, once it is dealt with or isn't worth acting on. It is done for everyone, and moves to Done on Alerts.",
+    description: "Operator: close something an agent on the team found, once it is dealt with or isn't worth acting on. Closing one that proposes a change declines the change. It is done for everyone, and moves to Done on Alerts.",
     method: "POST",
     path: "/operator/findings/{id}/close",
     output: "AgentFinding",

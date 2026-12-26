@@ -83,9 +83,15 @@ extra defence.
   is looking into. Where an owner let it, it can also cancel jobs that have waited 10 minutes, up to 100 in 24 hours, which
   costs nobody anything. Its key works for a year at most. An owner pauses it, gives it a new key or removes it, from its next
   request. What it reads can include text written by a stranger, such as a
-  failed job's message, so the worst it can do with bad advice is cancel its day's worth of waiting jobs.
+  failed job's message, so the worst it can do with bad advice is cancel its day's worth of waiting jobs and ask for a change
+  nobody should approve.
+- An agent can propose a change to a model, an account's status or credit, or a waiting job, and a person makes it. The
+  change is said in our words with names we looked up, above the agent's own, so its reasons can't pass for what will
+  happen. Whoever approves it needs the role to make it themselves and a sign-in as recent as for any other change. It is
+  made once, with their client and never with the agent's key. Keys, the team, funding, settings and what an agent may do can't be proposed, and
+  nor can suspending someone on the team. Credit is at most $1,000 at a time. One nobody answers ends after 7 days.
 - What an agent posts may repeat that stranger's words. The console shows it as plain text under the agent's name, with
-  no links. Only its title is emailed or sent to the webhook, always as "{agent} says", and one that holds a web address
+  no links. Only its title is emailed or sent to the webhook, always as the agent's own words, and one that holds a web address
   is refused. It never goes to a phone. An agent posts up to 10 in 24 hours.
 - Someone removed from the team loses the console on their next request, not at their next sign-in.
 

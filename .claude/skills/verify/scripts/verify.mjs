@@ -315,6 +315,24 @@ const FLOWS = [
       await page.waitForURL(/\/console\/alerts$/);
       await page.getByRole("link", { name: "Done", exact: true }).click();
       await page.getByRole("button", { name: title }).waitFor();
+      // A model an agent wants switched is switched once that is approved, and not before. Then back, as it was.
+      const model = "text-to-image";
+      const enabled = async () => (await (await fetch(`${base}/api/v1/operator/capabilities`, { headers: { Authorization: `Bearer ${key}` } })).json()).find(({ app }) => app === model).enabled;
+      const changes = [["switch_model_off", "Switch off Text to image?", false], ["switch_model_on", "Switch on Text to image?", true]];
+      for (const [change, words, after] of (await enabled()) ? changes : changes.reverse()) {
+        const proposal = { method: "POST", body: JSON.stringify({ title: `${name} asks for ${change}`, detail: "14 of its last 20 jobs failed.", change, target: model }) };
+        if ((await ask("findings", proposal)) !== 200) throw new Error(`its key couldn't propose ${change}`);
+        if ((await enabled()) === after) throw new Error(`${change} was made before anyone approved it`);
+        await page.goto(`${base}/console/alerts`);
+        await page.getByRole("button", { name: `${name} wants to` }).click();
+        await page.getByRole("dialog", { name: words }).getByRole("button", { name: "Approve" }).click();
+        await page.getByRole("dialog", { name: words }).waitFor({ state: "detached" });
+        // A change to a model applies everywhere within 10 seconds.
+        for (let tries = 0; (await enabled()) !== after; tries += 1) {
+          if (tries === 12) throw new Error(`${change} wasn't made once it was approved`);
+          await page.waitForTimeout(1000);
+        }
+      }
       await page.goto(`${base}/console/team`);
       await page.getByRole("button", { name: `Manage ${name}` }).click();
       await page.getByRole("button", { name: "Change its cancel limit" }).click();

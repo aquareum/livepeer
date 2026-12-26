@@ -98,7 +98,7 @@ const engineUp = async (alerts: ReturnType<typeof setup>["alerts"]) => {
 };
 
 describe("what an agent on the team found", () => {
-  const found = { agent: "Night watch", title: "Eight <b>video</b> jobs failed at one GPU operator" };
+  const found = { agent: "Night watch", title: "Eight <b>video</b> jobs failed at one GPU operator", proposal: null };
 
   it("goes to the webhook and to whoever asked for it by email, as the agent's words, and to no phone", async () => {
     const { alerts, enrol, sent, emails, emailed, calls, receiver, mail, team } = setup();
@@ -116,6 +116,19 @@ describe("what an agent on the team found", () => {
     expect(emailed[0]?.message.html).not.toContain("<b>");
     expect(emailed[0]?.message.text).toContain("Open Alerts: https://video.example.test/console/alerts");
     expect(calls[0]?.message.data).toMatchObject({ kind: "agent_finding", over: false, title: `Night watch says: ${found.title}`, url: "https://video.example.test/console/alerts" });
+  });
+
+  it("says what an agent wants to do in our words, and names nobody", async () => {
+    const { alerts, emails, emailed, calls, receiver, mail, team } = setup();
+    receiver.connected = mail.connected = true;
+    await team.add(sam, "owner", "setup");
+    await emails.choose(sam.userId, ["agent_finding"]);
+    alerts.agentFound({ agent: "Night watch", title: "300 jobs in 10 minutes.", proposal: { change: "suspend_account", target: "usr_ines", amount: null, asks: "suspend Inés Castellanos", effect: "", decision: null } });
+    await alerts.settled();
+    expect(emailed[0]?.message.subject).toBe("Livepeer: Night watch wants to suspend an account");
+    expect(emailed[0]?.message.text).toContain("It says: 300 jobs in 10 minutes. Nothing changes until someone approves it.");
+    expect(emailed[0]?.message.text).toContain("Approve or decline: https://video.example.test/console/alerts");
+    expect(JSON.stringify([emailed, calls])).not.toMatch(/Castellanos|usr_ines/);
   });
 
   it("isn't sent to someone who turned it off, and goes on without the webhook when that is", async () => {

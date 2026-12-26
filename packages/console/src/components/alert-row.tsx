@@ -1,8 +1,9 @@
 "use client";
 
-import type { AgentFinding, ServiceAlert } from "@livepeer/api-client";
+import { PROPOSALS } from "@livepeer/api-client/proposals";
+import type { AgentFinding, AgentProposalChange, ServiceAlert } from "@livepeer/api-client";
 import { Button, Sheet, cn } from "@livepeer/ui";
-import { Bot, Check, Clock, Flag, KeyRound, ServerCrash, TriangleAlert, WalletMinimal, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Check, Clock, Flag, KeyRound, Percent, Power, PowerOff, ServerCrash, TriangleAlert, UserCheck, UserX, WalletMinimal, type LucideIcon } from "lucide-react";
 import { useState, type ComponentType } from "react";
 
 import type { ConsoleLinkProps } from "../shell/console-shell";
@@ -19,7 +20,13 @@ export type ConsoleAlert = {
   ended_at: string | null;
 } & ({ from: "service"; kind: ServiceAlert["kind"]; /** Where it is dealt with. */ href: string } | { from: "agent"; finding: AgentFinding });
 
-export type CloseFinding = (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+type Answered = { ok: true } | { ok: false; error: string };
+
+/** What someone can answer an agent with. Closing one that proposes a change declines it. */
+export interface FindingAnswers {
+  close: (id: string) => Promise<Answered>;
+  approve: (id: string) => Promise<Answered>;
+}
 
 /** What each kind is about, in the sidebar's own words, and its picture. */
 const ABOUT: Record<ServiceAlert["kind"], { icon: LucideIcon; name: string }> = {
@@ -34,21 +41,30 @@ const ABOUT: Record<ServiceAlert["kind"], { icon: LucideIcon; name: string }> = 
   agent_key_ending: { icon: KeyRound, name: "Team" },
 };
 
-/** Marks what an agent found as done, one at a time, and says why when that didn't go through. */
-export function useMarkDone(close: CloseFinding, after?: () => Promise<void>) {
-  const [busy, setBusy] = useState<string | null>(null);
+/** Answers what an agent found, one at a time, and says why when that didn't go through. */
+export function useAnswer(answers: FindingAnswers, after?: () => Promise<void>) {
+  const [busy, setBusy] = useState<keyof FindingAnswers | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const mark = async (id: string): Promise<boolean> => {
-    setBusy(id);
+  const answer = async (how: keyof FindingAnswers, id: string): Promise<boolean> => {
+    setBusy(how);
     setError(null);
-    const result = await close(id).catch(() => ({ ok: false as const, error: "That didn’t go through. Try again." }));
+    const result = await answers[how](id).catch(() => ({ ok: false as const, error: "That didn’t go through. Try again." }));
     if (result.ok) await after?.();
     else setError(result.error);
     setBusy(null);
     return result.ok;
   };
-  return { busy, error, mark, clear: () => setError(null) };
+  return { busy, error, answer, clear: () => setError(null) };
 }
+
+const DECIDED = { approved: "Approved", declined: "Declined", expired: "Expired" } as const;
+
+/** How something an agent posted ended: "Approved by Priya Raman 2m ago". */
+function Ending({ finding, at }: { finding: AgentFinding; at: string }) {
+  return <>{finding.proposal?.decision ? DECIDED[finding.proposal.decision] : "Done"} {finding.closed_by ? `by ${finding.closed_by} ` : ""}<Ago at={at} /></>;
+}
+
+const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 const ROW = "flex w-full items-start gap-3 text-left outline-none transition-colors duration-150 hover:bg-hover focus-visible:bg-hover";
 
@@ -69,18 +85,21 @@ export function AlertRow({ alert, Link, onOpen, onFollow, onDone, busy = false, 
 }) {
   const over = alert.ended_at !== null;
   const { icon: Icon, name } = alert.from === "agent" ? { icon: Bot, name: alert.finding.agent } : ABOUT[alert.kind];
-  const quick = alert.from === "agent" && !over && onDone ? onDone : null;
+  const proposal = alert.from === "agent" ? alert.finding.proposal : null;
+  const quick = alert.from === "agent" && !proposal && !over && onDone ? onDone : null;
   const body = (
     <>
       <span aria-hidden className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", over || alert.from === "agent" ? "bg-secondary text-muted-foreground" : "bg-caution/12 text-caution")}>
         <Icon className="size-4" strokeWidth={1.75} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn("line-clamp-2 break-words text-[13px] font-medium leading-[18px]", over && "text-muted-foreground")}>{alert.title}</span>
-        <span className="mt-0.5 block truncate text-[12px] leading-4 text-subtle-foreground">
-          {name} · {alert.ended_at === null ? <Ago at={alert.started_at} /> : alert.from === "agent" ? <>Done {alert.finding.closed_by ? `by ${alert.finding.closed_by} ` : ""}<Ago at={alert.ended_at} /></> : <>Ended <Ago at={alert.ended_at} />, after {span(Math.max(60_000, Date.parse(alert.ended_at) - Date.parse(alert.started_at)))}</>}
+        <span className={cn("line-clamp-2 break-words text-[13px] font-medium leading-[18px]", over && "text-muted-foreground")}>{proposal ? `${name} ${over ? "wanted" : "wants"} to ${proposal.asks}` : alert.title}</span>
+        <span className="mt-0.5 flex text-[12px] leading-4 text-subtle-foreground">
+          <span className="truncate">{proposal ? alert.title : name}</span>
+          <span className="shrink-0 whitespace-pre"> · {alert.ended_at === null ? <Ago at={alert.started_at} /> : alert.from === "agent" ? <Ending finding={alert.finding} at={alert.ended_at} /> : <>Ended <Ago at={alert.ended_at} />, after {span(Math.max(60_000, Date.parse(alert.ended_at) - Date.parse(alert.started_at)))}</>}</span>
         </span>
       </span>
+      {proposal && !over ? <span aria-hidden className="shrink-0 self-center rounded-full bg-secondary px-3 py-1.5 text-[12px] font-medium leading-4 transition-colors duration-150 group-hover:bg-active">Review</span> : null}
     </>
   );
   const row = cn(ROW, className, quick && "pointer-fine:pr-12");
@@ -109,25 +128,92 @@ export function AlertRow({ alert, Link, onOpen, onFollow, onDone, busy = false, 
   );
 }
 
-/** What an agent found, in full. `finding` stays while the sheet closes, so the words don't vanish before it does. */
-export function FindingSheet({ finding, open, onOpenChange, done }: { finding: AgentFinding | null; open: boolean; onOpenChange: (open: boolean) => void; done: ReturnType<typeof useMarkDone> }) {
-  const mayClose = useOperatorCan()("close_finding");
+/** The picture of each change an agent can propose. */
+const CHANGE_ICON: Record<AgentProposalChange, LucideIcon> = {
+  switch_model_off: PowerOff,
+  switch_model_on: Power,
+  set_markup: Percent,
+  suspend_account: UserX,
+  resume_account: UserCheck,
+  add_credit: WalletMinimal,
+  cancel_job: Ban,
+};
+
+/** How long an answer is seen to have gone through before the sheet leaves. */
+const SEEN_MS = 700;
+
+/**
+ * What an agent found, in full. One that proposes a change opens as a question in the console's words, with what the
+ * change means; the agent's reasons are under a rule and its name, so they can't pass for what will happen. `finding`
+ * stays while the sheet closes, so the words don't vanish before it does.
+ */
+export function FindingSheet({ finding, open, onOpenChange, answers }: { finding: AgentFinding | null; open: boolean; onOpenChange: (open: boolean) => void; answers: ReturnType<typeof useAnswer> }) {
+  const proposal = finding?.proposal ?? null;
+  const waiting = proposal !== null && !proposal.decision;
+  const Mark = proposal ? CHANGE_ICON[proposal.change] : null;
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title={finding?.title ?? ""}>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={proposal ? `${sentence(proposal.asks)}${waiting ? "?" : ""}` : (finding?.title ?? "")}
+      description={waiting ? proposal.effect : undefined}
+      mark={Mark ? <span className="flex size-11 items-center justify-center rounded-full bg-secondary"><Mark className="size-5" strokeWidth={1.75} /></span> : undefined}
+    >
       {finding ? (
         <>
-          <p className="-mt-3 text-caption text-muted-foreground">{finding.agent} · <Ago at={finding.created_at} /></p>
-          <p className="mt-4 max-h-[45dvh] overflow-y-auto whitespace-pre-line break-words text-body">{finding.detail}</p>
-          {done.error ? <p role="alert" className="mt-3 text-caption text-destructive">{done.error}</p> : null}
-          {finding.closed_at ? (
-            <p className="mt-6 text-caption text-muted-foreground">Done {finding.closed_by ? `by ${finding.closed_by} ` : ""}<Ago at={finding.closed_at} /></p>
-          ) : mayClose ? (
-            <div className="mt-6 flex justify-end">
-              <Button variant="primary" disabled={done.busy !== null} onClick={() => void done.mark(finding.id).then((ok) => ok && onOpenChange(false))}>{done.busy ? "Marking…" : "Mark as done"}</Button>
+          {proposal ? (
+            <div className="mt-5 border-t border-hairline pt-5">
+              <p className="flex items-center gap-2 text-caption text-muted-foreground"><Bot aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="truncate">{finding.agent}</span><span className="ml-auto shrink-0 text-subtle-foreground"><Ago at={finding.created_at} /></span></p>
+              <p className="mt-3 break-words text-body font-medium">{finding.title}</p>
+              <p className="mt-1 max-h-[32dvh] overflow-y-auto whitespace-pre-line break-words text-body text-muted-foreground">{finding.detail}</p>
             </div>
-          ) : null}
+          ) : (
+            <>
+              <p className="-mt-3 text-caption text-muted-foreground">{finding.agent} · <Ago at={finding.created_at} /></p>
+              <p className="mt-4 max-h-[45dvh] overflow-y-auto whitespace-pre-line break-words text-body">{finding.detail}</p>
+            </>
+          )}
+          {answers.error ? <p role="alert" className="mt-4 text-caption text-destructive">{answers.error}</p> : null}
+          {finding.closed_at ? <p className="mt-6 text-caption text-muted-foreground"><Ending finding={finding} at={finding.closed_at} /></p> : <Answers key={finding.id} finding={finding} answers={answers} onAnswered={() => onOpenChange(false)} />}
         </>
       ) : null}
     </Sheet>
+  );
+}
+
+/** What someone can answer with. The one pressed says how it went where it was pressed, and then the sheet leaves. */
+function Answers({ finding, answers: { busy, answer }, onAnswered }: { finding: AgentFinding; answers: ReturnType<typeof useAnswer>; onAnswered: () => void }) {
+  const can = useOperatorCan();
+  const [given, setGiven] = useState<keyof FindingAnswers | null>(null);
+  const { proposal } = finding;
+  const mayApprove = proposal !== null && can(PROPOSALS[proposal.change].needs);
+  if (!can("close_finding")) return null;
+  const button = (how: keyof FindingAnswers, words: { ask: string; doing: string; done: string }, main: boolean) => (
+    <Button
+      variant={main ? "primary" : "secondary"}
+      disabled={busy !== null || given !== null}
+      className={cn("w-full max-sm:h-11", (busy === how || given === how) && "disabled:opacity-100")}
+      onClick={() => {
+        void answer(how, finding.id).then((ok) => {
+          if (!ok) return;
+          setGiven(how);
+          setTimeout(onAnswered, SEEN_MS);
+        });
+      }}
+    >
+      <span key={given === how ? "done" : busy === how ? "doing" : "ask"} aria-live="polite" className="inline-flex items-center gap-2 transition-[opacity,transform] duration-200 ease-out-expo starting:translate-y-1 starting:opacity-0">
+        {given === how ? <><Check aria-hidden strokeWidth={2} />{words.done}</> : busy === how ? words.doing : words.ask}
+      </span>
+    </Button>
+  );
+  if (!proposal) return <div className="mt-6 sm:ml-auto sm:w-40">{button("close", { ask: "Mark as done", doing: "Marking…", done: "Done" }, true)}</div>;
+  return (
+    <div className="mt-6">
+      {mayApprove ? null : <p className="mb-3 text-caption text-muted-foreground">Only an owner can approve this.</p>}
+      <div className={cn("grid gap-2", mayApprove && "grid-cols-2")}>
+        {button("close", { ask: "Decline", doing: "Declining…", done: "Declined" }, false)}
+        {mayApprove ? button("approve", { ask: "Approve", doing: "Approving…", done: "Approved" }, true) : null}
+      </div>
+    </div>
   );
 }
