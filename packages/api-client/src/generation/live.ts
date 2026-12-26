@@ -110,7 +110,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   };
   /** Why nothing on the network takes a request: nobody offers the model, or not at that length and resolution. */
   const unoffered = async (request: GenerationRequest): Promise<NotAvailable> =>
-    (await offering({ app: request.app, resolution: null, duration_seconds: null })) ? new NotAvailable(request.app, "Nobody offers this at that length and resolution right now. Try a shorter one, or a lower resolution. Nothing was started.") : new NotAvailable(request.app);
+    (await offering({ app: request.app, resolution: null, duration_seconds: null })) ? new NotAvailable(request.app, "Nobody offers this at that length and resolution right now. A lower resolution or a shorter one may be offered. Nothing was started.") : new NotAvailable(request.app);
   /** The person's balance in credits and whether it can be spent. Null when they have no allocation. */
   const balance = async (): Promise<{ credits: number; active: boolean } | null> => {
     const allowance = await readAllowance(engine);
