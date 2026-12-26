@@ -308,7 +308,10 @@ struct ConsoleTests {
         #expect(ReportsModel.Outcome.dismissed.prompt(for: .result(reply)) == "Close this report")
         #expect(Report.result(reply).name == "Reply" && Report.result(reply).origin == "in a chat")
         // Decided, it keeps no words, here as on the instance.
-        guard case .result(let closed) = Report.result(reply).decided(.dismissed) else { return Issue.record("It became something else") }
+        guard case .result(let closed) = Report.result(reply).decided(.dismissed) else {
+            Issue.record("It became something else")
+            return
+        }
         #expect(closed.reply == nil && closed.prompt == nil && !closed.there)
         #expect(Report.result(closed).word == "Closed")
     }
