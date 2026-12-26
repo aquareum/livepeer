@@ -1,6 +1,6 @@
 "use client";
 
-import type { TeamAgent, TeamAgentKeyDays } from "@livepeer/api-client";
+import type { TeamAgent, TeamAgentCancels, TeamAgentKeyDays } from "@livepeer/api-client";
 import { Button, Field, Input, Segmented, Sheet } from "@livepeer/ui";
 import { Bot } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -23,8 +23,9 @@ export interface TeamAgentsProps {
   /** Where an agent can connect: each is off when its surface is. */
   mcp: boolean;
   api: boolean;
-  add: (name: string, days: TeamAgentKeyDays) => Promise<Keyed>;
+  add: (name: string, days: TeamAgentKeyDays, cancels: TeamAgentCancels) => Promise<Keyed>;
   setPaused: (id: string, paused: boolean) => Promise<Changed>;
+  setCancels: (id: string, cancels: TeamAgentCancels) => Promise<Changed>;
   replaceKey: (id: string, days: TeamAgentKeyDays) => Promise<Keyed>;
   remove: (id: string) => Promise<Changed>;
 }
@@ -50,14 +51,28 @@ function KeyLasts({ value, onChange }: { value: TeamAgentKeyDays; onChange: (day
   );
 }
 
+const CANCELS: ReadonlyArray<{ value: `${TeamAgentCancels}`; label: string }> = [{ value: "0", label: "None" }, { value: "5", label: "5" }, { value: "20", label: "20" }, { value: "100", label: "100" }];
+
+/** How many stuck jobs an agent may cancel. */
+function MayCancel({ value, onChange }: { value: TeamAgentCancels; onChange: (cancels: TeamAgentCancels) => void }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-caption font-medium">Stuck jobs it can cancel a day</p>
+      <Segmented label="Stuck jobs it can cancel a day" options={CANCELS} value={`${value}`} onValueChange={(cancels) => onChange(Number(cancels) as TeamAgentCancels)} />
+      <p className="mt-1.5 text-caption text-muted-foreground">Jobs that have waited over 10 minutes. Cancelling is free.</p>
+    </div>
+  );
+}
+
 /** The agents on the team. An owner adds, pauses, gives a new key and removes; everyone else on the team sees them. */
-export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, replaceKey, remove }: TeamAgentsProps) {
+export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, setCancels, replaceKey, remove }: TeamAgentsProps) {
   const owner = useOperatorCan()("manage_team");
   const [agents, setAgents] = useState(initial);
   const [adding, setAdding] = useState<string | null>(null);
   const [days, setDays] = useState<TeamAgentKeyDays>(90);
+  const [cancels, setCancelsTo] = useState<TeamAgentCancels>(0);
   const [made, setMade] = useState<{ name: string; key: string } | null>(null);
-  const [managing, setManaging] = useState<{ agent: TeamAgent; step: "manage" | "key" | "remove" } | null>(null);
+  const [managing, setManaging] = useState<{ agent: TeamAgent; step: "manage" | "cancels" | "key" | "remove" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,6 +81,7 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
     setMade(null);
     setManaging(null);
     setDays(90);
+    setCancelsTo(0);
     setError(null);
   };
   /** Makes a change and shows the agents it answers with. A new key stays on screen until it is dismissed. */
@@ -81,7 +97,7 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (adding !== null) void run(() => add(adding, days));
+    if (adding !== null) void run(() => add(adding, days, cancels));
   };
 
   // Only read once a key exists, which is after a click, so the address is the browser's own.
@@ -92,7 +108,7 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
   return (
     <Panel
       title={`Agents (${agents.length})`}
-      description="An agent watches this instance and posts what is wrong on Alerts, and wherever else your alert settings say. It can’t change anything, and it doesn’t see people’s names, emails or what they asked for."
+      description="They watch this instance and post what’s wrong on Alerts. They never see names, emails or what people asked for."
       actions={owner ? <Button size="sm" onClick={() => setAdding("")}><Bot />Add an agent</Button> : undefined}
     >
       <Table
@@ -106,6 +122,7 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
             cell: (row) => (
               <span className="flex flex-col">
                 <span className="font-medium">{row.name}</span>
+                {row.cancels_per_day > 0 ? <span className="text-[12px] text-muted-foreground">Cancels up to {row.cancels_per_day} a day</span> : null}
                 {row.last_refused ? <span className="text-[12px] text-muted-foreground">Last refused: {changeName(row.last_refused.operation).toLowerCase()}, <When at={row.last_refused.at} /></span> : null}
                 {row.status === "active" ? <KeyEnds at={row.key_expires_at} soon /> : null}
               </span>
@@ -119,13 +136,14 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
         ]}
       />
 
-      <Sheet open={adding !== null} onOpenChange={(open) => !open && close()} title="Add an agent" description="You’ll get a key to give it. It can look at health, jobs, costs, models and funding, and post what it finds.">
+      <Sheet open={adding !== null} onOpenChange={(open) => !open && close()} title="Add an agent" description="You’ll get a key to give it.">
         <form onSubmit={submit} className="flex flex-col gap-4">
           {mcp || api ? null : <p className="text-caption text-muted-foreground">The MCP server and the API are both off in Settings, so an agent can’t connect until you switch one on.</p>}
-          <Field label="Name" hint="What it’s called here, such as Night watch.">
-            <Input value={adding ?? ""} onChange={(event) => setAdding(event.target.value)} maxLength={40} required autoFocus />
+          <Field label="Name">
+            <Input value={adding ?? ""} onChange={(event) => setAdding(event.target.value)} placeholder="Night watch" maxLength={40} required autoFocus />
           </Field>
           <KeyLasts value={days} onChange={setDays} />
+          <MayCancel value={cancels} onChange={setCancelsTo} />
           {problem}
           <Button type="submit" variant="primary" disabled={busy || !adding?.trim()}>{busy ? "Adding…" : "Add agent"}</Button>
         </form>
@@ -147,24 +165,27 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
       <Sheet
         open={managing !== null}
         onOpenChange={(open) => !open && close()}
-        title={managing?.step === "remove" ? `Remove ${agent?.name}?` : managing?.step === "key" ? `Give ${agent?.name} a new key?` : (agent?.name ?? "")}
-        description={managing?.step === "remove" ? "Its key stops working straight away." : managing?.step === "key" ? "The key it has now stops working straight away." : agent?.status === "expired" ? "Its key has expired. Give it a new one to let it work again." : "A paused agent’s key is refused until you resume it."}
+        title={managing?.step === "remove" ? `Remove ${agent?.name}?` : managing?.step === "key" ? `Give ${agent?.name} a new key?` : managing?.step === "cancels" ? `${agent?.name}’s cancel limit` : (agent?.name ?? "")}
+        description={managing?.step === "remove" ? "Its key stops working straight away." : managing?.step === "key" ? "The key it has now stops working straight away." : managing?.step === "cancels" ? "It applies from the agent’s next request." : agent?.status === "expired" ? "Its key has expired. Give it a new one to let it work again." : "A paused agent’s key is refused until you resume it."}
       >
         {agent && managing?.step === "manage" ? (
           <div className="flex flex-col gap-2">
             {problem}
             <Button disabled={busy} onClick={() => void run(() => setPaused(agent.id, agent.status !== "paused"))}>{agent.status === "paused" ? "Resume" : "Pause"}</Button>
+            <Button disabled={busy} onClick={() => { setCancelsTo(agent.cancels_per_day); setManaging({ agent, step: "cancels" }); }}>Change its cancel limit</Button>
             <Button disabled={busy} onClick={() => setManaging({ agent, step: "key" })}>Replace the key</Button>
             <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setManaging({ agent, step: "remove" })}>Remove from the team</Button>
           </div>
         ) : agent ? (
           <div className="flex flex-col gap-4">
-            {managing?.step === "key" ? <KeyLasts value={days} onChange={setDays} /> : null}
+            {managing?.step === "key" ? <KeyLasts value={days} onChange={setDays} /> : managing?.step === "cancels" ? <MayCancel value={cancels} onChange={setCancelsTo} /> : null}
             {problem}
             <div className="flex gap-2">
               <Button className="flex-1" onClick={close}>Keep it</Button>
               {managing?.step === "key" ? (
                 <Button variant="primary" className="flex-1" disabled={busy} onClick={() => void run(() => replaceKey(agent.id, days))}>{busy ? "Replacing…" : "Replace key"}</Button>
+              ) : managing?.step === "cancels" ? (
+                <Button variant="primary" className="flex-1" disabled={busy || cancels === agent.cancels_per_day} onClick={() => void run(() => setCancels(agent.id, cancels))}>{busy ? "Saving…" : "Save"}</Button>
               ) : (
                 <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => void run(() => remove(agent.id))}>{busy ? "Removing…" : "Remove"}</Button>
               )}

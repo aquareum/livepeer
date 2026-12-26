@@ -1,5 +1,6 @@
 import type { AgentFinding, AgentJobClaim, ComputeOperator, CostSummary, EngineHealth, EngineJob, Grant, OfferedCapability, OperatorAuditEntry, OperatorStatus, OverviewStats } from "@livepeer/api-client";
 
+import { FAILED, recorded } from "../operator-devices/recording";
 import { ApiError, type Context, type Operation } from "../public-api/operations";
 
 /** Something an agent on the team may read: what it is given of the answer, and what its request is held to. */
@@ -31,7 +32,7 @@ const claim = ({ job_id, agent, claimed_at, until }: AgentJobClaim) => ({ job_id
 
 /** The changes whose target and words are about models, GPU operators, jobs and settings. Others can hold a person's name or address. */
 const ABOUT_THE_SERVICE: ReadonlySet<string> = new Set([
-  "updateCapability", "resetCapabilities", "operator_set_capability", "operator_set_capability_enabled", "operator_reset_capabilities",
+  "updateCapability", "resetCapabilities", "operator_set_capability", "operator_set_capability_enabled", "operator_reset_capabilities", "operator_cancel_job",
   "setOperatorBlocked", "retryJob", "cancelJob", "saveInstanceSettings", "resetInstanceSettings",
 ]);
 
@@ -43,7 +44,7 @@ const changed = ({ id, at, user_id, operation, target, detail }: OperatorAuditEn
 
 /**
  * Everything an agent on the team may read. With `TEAM_AGENT_POSTS` it is all it may call: an operation that isn't here is refused,
- * so a new one is closed to agents until someone decides otherwise (`docs/team-agents.md`). None of these changes
+ * so a new one is closed to agents until someone decides otherwise (`docs/team-agents.md`). One an owner let cancel stuck jobs also has `TEAM_AGENT_CHANGES`. None of these changes
  * anything, and none shows a person's name or email, what they asked for, or a report.
  */
 export const TEAM_AGENT_READS: Readonly<Record<string, Read>> = {
@@ -67,17 +68,48 @@ export const TEAM_AGENT_POSTS: Readonly<Record<string, Read>> = {
   operator_release_job: read(({ released }: { released: boolean }) => ({ released })),
 };
 
+/** What it may change about the service, once an owner let it. `said` is what the record of changes says was done. */
+export const TEAM_AGENT_CHANGES: Readonly<Record<string, Read & { said: string }>> = {
+  operator_cancel_job: { ...read(job), said: "Job cancelled." },
+};
+
 const ALLOWED: ReadonlyMap<string, Read> = new Map([...Object.entries(TEAM_AGENT_READS), ...Object.entries(TEAM_AGENT_POSTS)]);
 
+type Agent = NonNullable<Context["teamAgent"]>;
+
+const changeOpenTo = (operation: string, agent: Pick<Agent, "cancelsPerDay">) => (agent.cancelsPerDay > 0 ? TEAM_AGENT_CHANGES[operation] : undefined);
+
 /** Whether an agent on the team may call an operation, for what the MCP server lists. */
-export const openToTeamAgents = (operation: string): boolean => ALLOWED.has(operation);
+export const openToTeamAgents = (operation: string, agent: Pick<Agent, "cancelsPerDay">): boolean => ALLOWED.has(operation) || changeOpenTo(operation, agent) !== undefined;
 
 /** Runs an operation for an agent on the team with `run`, or refuses it and notes that for the team page. */
 export async function runForTeamAgent(operation: Operation, context: Context, input: Record<string, unknown>, run: (given: Record<string, unknown>) => Promise<unknown>): Promise<unknown> {
   if (!context.teamAgent) throw new ApiError(401, "That key isn't valid, or it has been replaced.", "signed_out");
+  const agent = context.teamAgent;
+  const change = changeOpenTo(operation.name, agent);
+  if (change) {
+    return change.show(await recorded(
+      {
+        audit: () => context.audit,
+        operation: operation.name,
+        target: typeof input.id === "string" ? input.id : null,
+        actor: { userId: agent.id, name: agent.name, deviceId: null, deviceName: null },
+        // One it was refused was never a change. Its limit is on the team page instead.
+        detail: (ended) => (!("thrown" in ended) ? change.said : ended.thrown instanceof ApiError && ended.thrown.status < 500 ? null : `${FAILED}it didn't go through`),
+      },
+      async () => {
+        try {
+          return await run(input);
+        } catch (cause) {
+          if (cause instanceof ApiError && cause.code === "cancel_limit") await context.teamAgents.noteRefused(agent.id, operation.name);
+          throw cause;
+        }
+      },
+    ));
+  }
   const allowed = ALLOWED.get(operation.name);
   if (!allowed) {
-    await context.teamAgents.noteRefused(context.teamAgent.id, operation.name);
+    await context.teamAgents.noteRefused(agent.id, operation.name);
     throw new ApiError(403, "An agent on the team can't do this. Post what you found with operator_post_finding, and say what you would do.", "not_for_agents");
   }
   return allowed.show(await run({ ...input, ...allowed.held }));
