@@ -4,6 +4,8 @@ import SwiftUI
 /// to one line that opens again in place. Shots appear under the steps that made them.
 struct AgentTurnView: View {
     let turn: AgentMessage
+    /// The reply as it can be reported. Nil while there is none.
+    let reply: ReplyToReport?
     let generations: [String: Generation]
     let labels: [String: String]
     let aspect: String
@@ -66,6 +68,7 @@ struct AgentTurnView: View {
                         .textSelection(.enabled)
                         .transition(.opacity)
                 }
+                if let reply { ReplyFlag(reply: reply) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -100,6 +103,34 @@ struct AgentTurnView: View {
             }
             .buttonStyle(PressStyle())
             .accessibilityHint(expanded ? "Hides the steps" : "Shows the steps")
+        }
+    }
+}
+
+/// Reports the reply above it. Not there for a guest, who has nobody to report as.
+private struct ReplyFlag: View {
+    let reply: ReplyToReport
+    @State private var reported: ReplyToReport?
+    @Environment(\.resultReporting) private var reporting
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if let reporting {
+            Button { reported = reply } label: {
+                Image(systemName: "flag")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(palette.subtleForeground)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressStyle(round: true))
+            .accessibilityLabel(ReplyToReport.title)
+            // The target is a full 44; the mark lines up with the words above it.
+            .padding(.leading, -14)
+            .padding(.vertical, -12)
+            .tray(item: $reported, title: { _ in ReplyToReport.title }) { reply in
+                ReplyReportForm(reply: reply, reporting: reporting) { reported = nil }
+            }
         }
     }
 }

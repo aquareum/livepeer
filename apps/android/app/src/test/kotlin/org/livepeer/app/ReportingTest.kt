@@ -17,11 +17,16 @@ import org.livepeer.app.api.ApiTransport
 import org.livepeer.app.generated.Api
 import org.livepeer.app.generated.MediaKind
 import org.livepeer.app.generated.ReportReason
+import org.livepeer.app.generated.AgentMessageState
+import org.livepeer.app.generated.Conversation
+import org.livepeer.app.generated.Message
+import org.livepeer.app.generated.ReportedKind
 import org.livepeer.app.generated.ResultReport
 import org.livepeer.app.generated.ResultReportState
 import org.livepeer.app.reporting.REPORT_REASONS
 import org.livepeer.app.reporting.ResultReporting
 import org.livepeer.app.reporting.label
+import org.livepeer.app.reporting.replyToReport
 import java.io.File
 import java.io.IOException
 
@@ -72,9 +77,26 @@ class ReportingTest {
     }
 
     @Test
+    fun aReplyIsReportedWithItsWordsAndWhatItAnswers() = runBlocking {
+        val conversation = ApiTransport.json.decodeFromString(Conversation.serializer(), File("../../../docs/mobile/fixtures/get_conversation_done.json").readText())
+        val turn = conversation.messages.filterIsInstance<Message.Agent>().first().value
+        val reply = conversation.replyToReport(turn)!!
+        assertEquals("A slow push along a fishing harbour at first light, mist lifting off the water", reply.asked)
+
+        val wire = Wire(200, File("../../../docs/mobile/fixtures/report_reply.json").readText())
+        assertTrue(wire.reporting.report(reply.copy(text = "Unkind", asked = "Hello"), ReportReason.Hateful, " "))
+        assertEquals("POST http://instance.test/api/v1/conversations/${conversation.id}/messages/${turn.id}/report", "${wire.request.method} ${wire.request.url}")
+        assertEquals("""{"reason":"hateful","text":"Unkind","asked":"Hello"}""", wire.sent)
+
+        // Nothing to report while it is being written, or when it says nothing.
+        assertEquals(null, conversation.replyToReport(turn.copy(state = AgentMessageState.Working)))
+        assertEquals(null, conversation.replyToReport(turn.copy(text = null)))
+    }
+
+    @Test
     fun theAnswerDecodesAndEveryReasonReadsDifferently() {
         val report = ApiTransport.json.decodeFromString(ResultReport.serializer(), answer)
-        assertEquals(MediaKind.Video, report.kind)
+        assertEquals(ReportedKind.Video, report.kind)
         assertEquals(ResultReportState.Open, report.state)
         assertEquals(REPORT_REASONS.size, REPORT_REASONS.map { it.label }.toSet().size)
     }

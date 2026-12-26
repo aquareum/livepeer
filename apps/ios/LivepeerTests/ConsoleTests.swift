@@ -249,48 +249,92 @@ struct ConsoleTests {
 
     // MARK: Reports and users
 
-    @Test func reportsQueueWaitingFirstAndChangeOnlyFromTheInstancesAnswer() async throws {
-        let open = try #require(try fixture("operator_list_reports", as: [CharacterReport].self).first)
+    private func characterReport() throws -> CharacterReport {
+        try #require(try fixture("operator_list_reports", as: [CharacterReport].self).first)
+    }
+
+    private func result(_ kind: ReportedKind) throws -> ReportedResult {
+        try #require(try fixture("operator_list_result_reports", as: [ReportedResult].self).first { $0.kind == kind })
+    }
+
+    @Test func reportsAreOneQueueWaitingFirstAndChangeOnlyOnceTheInstanceAnswers() async throws {
+        let open = try characterReport()
         var older = open
         older.id = "rep_older"
         older.createdAt = "2026-11-20T09:00:00.000Z"
         var kept = open
         kept.id = "rep_kept"
         kept.state = .dismissed
-        nonisolated(unsafe) var stored = [open, older, kept]
+        let picture = Report.result(try result(.image))
+        nonisolated(unsafe) var stored: [Report] = [.character(open), .character(older), .character(kept), picture]
         nonisolated(unsafe) var refuse = false
         let model = ReportsModel(
             read: { stored },
             resolve: { report, outcome in
                 if refuse { throw APIError(status: 401, message: "Confirm this change with your face or fingerprint.", code: "proof_required") }
-                var decided = report
-                decided.state = outcome == .hidden ? .hidden : .dismissed
-                stored = stored.map { $0.id == decided.id ? decided : $0 }
-                return decided
+                stored = stored.map { $0.id == report.id ? $0.decided(outcome) : $0 }
             }
         )
         await model.load()
-        #expect(model.waiting.map(\.id) == ["rep_older", open.id])
+        #expect(model.waiting.map(\.id) == ["rep_older", open.id, picture.id])
         #expect(model.decided.map(\.id) == ["rep_kept"])
 
         refuse = true
-        #expect(try await model.decide(older, .hidden, instance: "Livepeer") == "Confirm this change with your face or fingerprint.")
-        #expect(model.report("rep_older")?.state == .open && model.changes == 0)
+        #expect(try await model.decide(.character(older), .hidden, instance: "Livepeer") == "Confirm this change with your face or fingerprint.")
+        #expect(model.report("rep_older")?.open == true && model.changes == 0)
 
         refuse = false
-        #expect(try await model.decide(older, .hidden, instance: "Livepeer") == nil)
-        #expect(model.report("rep_older")?.state == .hidden && model.changes == 1)
+        #expect(try await model.decide(.character(older), .hidden, instance: "Livepeer") == nil)
+        #expect(model.report("rep_older")?.word == "Taken down" && model.changes == 1)
+        #expect(try await model.decide(picture, .removed, instance: "Livepeer") == nil)
+        #expect(model.report(picture.id)?.word == "Deleted" && model.report(picture.id)?.takenAway == true)
         #expect(model.waiting.map(\.id) == [open.id])
-        #expect(ReportsModel.Outcome.hidden.prompt(for: open) == "Take Lumen down")
+        #expect(ReportsModel.Outcome.hidden.prompt(for: .character(open)) == "Take Lumen down")
         #expect(CharacterReportState.dismissed.word == "Kept up" && CharacterReportState.hidden.word == "Taken down")
     }
 
+    @Test func aReplyOrAResultThatIsGoneLeavesNothingToDelete() throws {
+        let actions = { (report: Report) in ReportsModel.choices(for: report, instance: "Livepeer").map(\.action) }
+        var picture = try result(.image)
+        #expect(actions(.character(try characterReport())) == ["Keep it up", "Take it down"])
+        #expect(actions(.result(picture)) == ["Leave it", "Delete it"])
+        #expect(ReportsModel.Outcome.removed.prompt(for: .result(picture)) == "Delete this picture")
+        #expect(ReportsModel.Outcome.dismissed.prompt(for: .result(picture)) == "Leave this picture")
+        picture.there = false
+        #expect(actions(.result(picture)) == ["Close the report"])
+
+        let reply = try result(.reply)
+        #expect(actions(.result(reply)) == ["Close the report"])
+        #expect(ReportsModel.Outcome.dismissed.prompt(for: .result(reply)) == "Close this report")
+        #expect(Report.result(reply).name == "Reply" && Report.result(reply).origin == "in a chat")
+        // Decided, it keeps no words, here as on the instance.
+        guard case .result(let closed) = Report.result(reply).decided(.dismissed) else { return Issue.record("It became something else") }
+        #expect(closed.reply == nil && closed.prompt == nil && !closed.there)
+        #expect(Report.result(closed).word == "Closed")
+    }
+
+    @Test func aReportedFileIsAskedForOnlyWhenItIsOpened() async throws {
+        let address = try fixture("operator_open_reported_result", as: ReportedFile.self).address
+        nonisolated(unsafe) var asked: [String] = []
+        let picture = try result(.image)
+        let model = ReportsModel(read: { [.result(picture)] }, resolve: { _, _ in }, file: { id in
+            asked.append(id)
+            if asked.count > 1 { throw URLError(.notConnectedToInternet) }
+            return address
+        })
+        await model.load()
+        #expect(asked.isEmpty)
+        #expect(await model.open(picture.id) == address)
+        #expect(await model.open(picture.id) == nil)
+        #expect(asked == [picture.id, picture.id])
+    }
+
     @Test func closingThePromptLeavesAChangeUnmade() async throws {
-        let open = try #require(try fixture("operator_list_reports", as: [CharacterReport].self).first)
+        let open = Report.character(try characterReport())
         let model = ReportsModel(read: { [open] }, resolve: { _, _ in throw CancellationError() })
         await model.load()
         await #expect(throws: CancellationError.self) { _ = try await model.decide(open, .dismissed, instance: "Livepeer") }
-        #expect(model.report(open.id)?.state == .open && model.changes == 0)
+        #expect(model.report(open.id)?.open == true && model.changes == 0)
     }
 
     @Test func usersAreSearchedOnTheInstanceAndSuspendedOnlyWhenItSaysSo() async throws {
@@ -352,16 +396,14 @@ struct ConsoleTests {
         #expect(InstanceStore.availability(of: instance, bundleID: "org.livepeer.app.dev", version: "0.1.0") == .notOffered)
     }
 
-    @Test func reportsAreThereWhileCharactersAndStudioAreOnAnywhere() throws {
+    @Test func reportsAreThereWhileAnythingCanBeMade() throws {
         var instance = try fixture("get_instance", as: InstanceDescription.self)
-        instance.content.characters = true
-        for (app, mobile, takes) in [(true, false, true), (false, true, true), (true, true, true), (false, false, false)] {
-            instance.surfaces.app = app
-            instance.surfaces.mobile = mobile
-            #expect(InstanceStore.takesReports(instance) == takes)
-        }
-        instance.surfaces.app = true
         instance.content.characters = false
+        for on in [\InstanceDescription.surfaces.app, \.surfaces.mobile, \.surfaces.api, \.surfaces.mcp] {
+            for surface in [\InstanceDescription.surfaces.app, \.surfaces.mobile, \.surfaces.api, \.surfaces.mcp] { instance[keyPath: surface] = surface == on }
+            #expect(InstanceStore.takesReports(instance))
+        }
+        instance.surfaces.mcp = false
         #expect(!InstanceStore.takesReports(instance))
     }
 

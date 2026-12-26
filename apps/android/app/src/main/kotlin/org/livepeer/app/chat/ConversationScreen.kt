@@ -91,6 +91,13 @@ import org.livepeer.app.composer.AttachTray
 import org.livepeer.app.composer.CastTray
 import org.livepeer.app.composer.ComposerSupport
 import org.livepeer.app.composer.ComposerTray
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.OutlinedFlag
+import org.livepeer.app.reporting.LocalResultReporting
+import org.livepeer.app.reporting.ReplyReportForm
+import org.livepeer.app.reporting.ReplyToReport
+import org.livepeer.app.reporting.ResultReporting
+import org.livepeer.app.reporting.replyToReport
 import org.livepeer.app.design.Tray
 import org.livepeer.app.design.absolute
 import org.livepeer.app.home.Composer
@@ -151,7 +158,7 @@ fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, c
                     items(messages, key = { message -> when (message) { is Message.User -> message.value.id; is Message.Agent -> message.value.id } }) { message ->
                         when (message) {
                             is Message.User -> UserBubble(message.value)
-                            is Message.Agent -> AgentTurn(message.value, state.generations, state.labels, state.draft.aspect, model::cancel)
+                            is Message.Agent -> AgentTurn(message.value, state.conversation?.replyToReport(message.value), state.generations, state.labels, state.draft.aspect, model::cancel)
                         }
                     }
                 }
@@ -205,7 +212,7 @@ private fun UserBubble(message: UserMessage) {
  * to one line that opens again in place. Shots appear under the steps that made them.
  */
 @Composable
-private fun AgentTurn(turn: AgentMessage, generations: Map<String, Generation>, labels: Map<String, String>, aspect: String, cancel: (Generation) -> Unit) {
+private fun AgentTurn(turn: AgentMessage, reply: ReplyToReport?, generations: Map<String, Generation>, labels: Map<String, String>, aspect: String, cancel: (Generation) -> Unit) {
     val palette = LocalPalette.current
     val motion = rememberMotion()
     val working = turn.state == AgentMessageState.Working
@@ -248,8 +255,21 @@ private fun AgentTurn(turn: AgentMessage, generations: Map<String, Generation>, 
             }
             turn.analysis?.moments?.takeIf { it.isNotEmpty() }?.let { MomentList(it) }
             turn.text?.let { SelectionContainer { BasicText(it, style = TypeSize.Lead.style().copy(color = palette.foreground)) } }
+            if (reply != null) ReplyFlag(reply)
         }
     }
+}
+
+/** Reports the reply above it. Not there for a guest, who has nobody to report as. */
+@Composable
+private fun ReplyFlag(reply: ReplyToReport) {
+    val reporting = LocalResultReporting.current ?: return
+    var open by rememberSaveable(reply.messageId) { mutableStateOf(false) }
+    // The target is a full 48; the mark lines up with the words above it.
+    Box(Modifier.offset(x = (-16).dp, y = (-12).dp).size(48.dp).pressable(round = true) { open = true }.semantics { contentDescription = ResultReporting.REPLY_TITLE }, contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.OutlinedFlag, contentDescription = null, tint = LocalPalette.current.subtleForeground, modifier = Modifier.size(18.dp))
+    }
+    if (open) Tray(ResultReporting.REPLY_TITLE, onDismiss = { open = false }) { close -> ReplyReportForm(reporting, reply, close) }
 }
 
 @Composable

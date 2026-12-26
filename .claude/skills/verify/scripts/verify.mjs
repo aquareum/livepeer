@@ -201,6 +201,37 @@ const FLOWS = [
     },
   },
   {
+    name: "a reported reply is read and closed",
+    role: "user",
+    async run(page) {
+      const words = `Reply reported by verify ${Date.now()}`;
+      const asked = "A slow push along a quiet canal";
+      await page.goto(`${base}/studio`);
+      await page.getByRole("textbox", { name: "Describe what you want to make" }).fill(asked);
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await page.waitForURL(/\/studio\/chat\/./, { timeout: 30_000 });
+      const flag = page.getByRole("button", { name: "Report this reply" });
+      await flag.waitFor({ state: "attached", timeout: 45_000 });
+      await flag.click();
+      await page.getByRole("radio", { name: "Something else" }).click();
+      await page.getByRole("textbox", { name: "Anything to add" }).fill(words);
+      await page.getByRole("button", { name: "Send report" }).click();
+      await page.getByRole("button", { name: "Done" }).click();
+
+      const console_ = await openAs(page.context().browser(), "operator");
+      await console_.page.goto(`${base}/console/reports`);
+      await settle(console_.page);
+      const row = console_.page.getByRole("row", { name: words });
+      await row.getByRole("button", { name: "Review" }).click();
+      await console_.page.getByLabel("The reported reply").waitFor();
+      await console_.page.getByText(asked, { exact: true }).waitFor();
+      await console_.page.getByRole("button", { name: "Close the report" }).click();
+      await console_.page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 });
+      if (await row.count()) throw new Error("the report is still open after it was closed");
+      await console_.context.close();
+    },
+  },
+  {
     name: "a model is found, opened to its sizes and switched off with all of them",
     role: "operator",
     async run(page) {

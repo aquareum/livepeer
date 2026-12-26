@@ -52,6 +52,23 @@ final class MainFlowsTests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
     }
 
+    func testAReplyInAChatCanBeReported() throws {
+        try launch(signedIn: true)
+        let prompt = app.textFields["Describe what you want to make"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: patience))
+        prompt.tap()
+        prompt.typeText("Write three lines for a rainy chase")
+        app.buttons["Send"].firstMatch.tap()
+        let flag = app.buttons["Report this reply"].firstMatch
+        XCTAssertTrue(flag.waitForExistence(timeout: patience))
+        flag.tap()
+        let words = { (text: String) in self.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        XCTAssertTrue(words("the message it answers").waitForExistence(timeout: patience))
+        app.buttons["Hateful or harassing"].tap()
+        app.buttons["Send report"].tap()
+        XCTAssertTrue(words("Thanks.").waitForExistence(timeout: patience))
+    }
+
     func testAResultInTheLibraryCanBeReported() throws {
         try launch(signedIn: true)
         tab("Library").tap()

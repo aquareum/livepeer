@@ -65,7 +65,9 @@ import org.livepeer.app.console.ConsoleSession.Stage
 import org.livepeer.app.console.JobFilter
 import org.livepeer.app.console.JobsModel
 import org.livepeer.app.console.Phase
+import org.livepeer.app.console.Report
 import org.livepeer.app.console.ReportOutcome
+import org.livepeer.app.console.choices
 import org.livepeer.app.console.ReportsModel
 import org.livepeer.app.console.StatusModel
 import org.livepeer.app.console.StatusState
@@ -89,9 +91,12 @@ import org.livepeer.app.console.took
 import org.livepeer.app.console.waited
 import org.livepeer.app.console.summary
 import org.livepeer.app.console.tone
-import org.livepeer.app.console.word
 import org.livepeer.app.generated.CharacterReport
 import org.livepeer.app.generated.CharacterReportState
+import org.livepeer.app.generated.ReportedFile
+import org.livepeer.app.generated.ReportedKind
+import org.livepeer.app.generated.ReportedResult
+import org.livepeer.app.generated.ReportedResultState
 import org.livepeer.app.generated.Done
 import org.livepeer.app.generated.EngineHealth
 import org.livepeer.app.generated.EngineJob
@@ -326,14 +331,13 @@ class ConsoleTest {
     }
 
     @Test
-    fun reportsAreThereWhileCharactersAndStudioAreOnAnywhere() {
+    fun reportsAreThereWhileAnythingCanBeMade() {
         val instance = fixture("get_instance", InstanceDescription.serializer())
-        fun takes(app: Boolean, mobile: Boolean, characters: Boolean = true) =
-            InstanceStore.takesReports(instance.copy(surfaces = instance.surfaces.copy(app = app, mobile = mobile), content = instance.content.copy(characters = characters)))
-        assertTrue(takes(app = true, mobile = false))
-        assertTrue(takes(app = false, mobile = true))
-        assertFalse(takes(app = false, mobile = false))
-        assertFalse(takes(app = true, mobile = true, characters = false))
+        val none = instance.surfaces.copy(app = false, mobile = false, api = false, mcp = false)
+        for (surfaces in listOf(none.copy(app = true), none.copy(mobile = true), none.copy(api = true), none.copy(mcp = true))) {
+            assertTrue(InstanceStore.takesReports(instance.copy(surfaces = surfaces, content = instance.content.copy(characters = false))))
+        }
+        assertFalse(InstanceStore.takesReports(instance.copy(surfaces = none)))
         assertTrue(InstanceStore.takesReports(null))
     }
 
@@ -741,33 +745,70 @@ class ConsoleTest {
 
     // Reports
 
+    private val results = fixture("operator_list_result_reports", ListSerializer(ReportedResult.serializer()))
+    private fun result(kind: ReportedKind) = Report.OfResult(results.first { it.kind == kind })
+
     @Test
-    fun reportsAreAQueueLongestWaitFirstWithDecidedBelow() = runBlocking {
+    fun reportsAreOneQueueLongestWaitFirstWithDecidedBelow() = runBlocking {
         val open = reports.single()
         val all = listOf(
-            open.copy(id = "newer", createdAt = "2026-11-21T19:00:00.000Z"),
-            open.copy(id = "kept", createdAt = "2026-11-20T10:00:00.000Z", state = CharacterReportState.Dismissed),
-            open.copy(id = "older", createdAt = "2026-11-21T09:00:00.000Z"),
-            open.copy(id = "taken", createdAt = "2026-11-21T08:00:00.000Z", state = CharacterReportState.Hidden),
+            Report.OfResult(results.first().copy(id = "newer", createdAt = "2026-11-21T19:00:00.000Z")),
+            Report.OfCharacter(open.copy(id = "kept", createdAt = "2026-11-20T10:00:00.000Z", state = CharacterReportState.Dismissed)),
+            Report.OfCharacter(open.copy(id = "older", createdAt = "2026-11-21T09:00:00.000Z")),
+            Report.OfResult(results.first().copy(id = "gone", createdAt = "2026-11-21T08:00:00.000Z", state = ReportedResultState.Removed)),
         )
-        val model = ReportsModel(read = { all }, resolve = { report, _ -> report })
+        val model = ReportsModel(read = { all }, resolve = { _, _ -> })
         model.load()
         assertEquals(listOf("older", "newer"), model.state.value.waiting.map { it.id })
-        assertEquals(listOf("taken", "kept"), model.state.value.decided.map { it.id })
-        assertEquals("Kept up", CharacterReportState.Dismissed.word)
-        assertEquals("Taken down", CharacterReportState.Hidden.word)
-        assertEquals("Take Lumen down", ReportOutcome.Hidden.prompt(open))
-        assertEquals("Keep Lumen up", ReportOutcome.Dismissed.prompt(open))
-        assertTrue(open.rowKey != open.copy(state = CharacterReportState.Hidden).rowKey)
+        assertEquals(listOf("gone", "kept"), model.state.value.decided.map { it.id })
+        assertEquals(listOf("Deleted", "Kept up"), model.state.value.decided.map { it.word })
+        val lumen = Report.OfCharacter(open)
+        assertEquals("Taken down", lumen.decided(ReportOutcome.Hidden).word)
+        assertEquals("Take Lumen down", ReportOutcome.Hidden.prompt(lumen))
+        assertEquals("Keep Lumen up", ReportOutcome.Dismissed.prompt(lumen))
+        assertTrue(lumen.rowKey != lumen.decided(ReportOutcome.Hidden).rowKey)
     }
 
     @Test
-    fun aReportChangesOnlyFromTheInstancesAnswer() = runBlocking {
-        val open = reports.single()
-        var listed = listOf(open, open.copy(id = "other"))
-        var answer: (CharacterReport, ReportOutcome) -> CharacterReport = { _, _ -> throw DeviceKeyFailure(DeviceKeyFailure.Kind.Cancelled) }
+    fun aReplyOrAResultThatIsGoneLeavesNothingToDelete() {
+        fun actions(report: Report) = report.choices("Livepeer").map { it.action }
+        val picture = result(ReportedKind.Image)
+        assertEquals(listOf("Keep it up", "Take it down"), actions(Report.OfCharacter(reports.single())))
+        assertEquals(listOf("Leave it", "Delete it"), actions(picture))
+        assertEquals("Delete this picture", ReportOutcome.Removed.prompt(picture))
+        assertEquals("Leave this picture", ReportOutcome.Dismissed.prompt(picture))
+        assertEquals(listOf("Close the report"), actions(Report.OfResult(picture.report.copy(there = false))))
+
+        val reply = result(ReportedKind.Reply)
+        assertEquals(listOf("Close the report"), actions(reply))
+        assertEquals("Close this report", ReportOutcome.Dismissed.prompt(reply))
+        assertEquals("Reply" to "in a chat", reply.name to reply.origin)
+        // Decided, it keeps no words, here as on the instance.
+        val closed = reply.decided(ReportOutcome.Dismissed)
+        assertEquals("Closed", closed.word)
+        assertTrue(closed.report.run { !there && this.reply == null && prompt == null })
+    }
+
+    @Test
+    fun aReportedFileIsAskedForOnlyWhenItIsOpened() = runBlocking {
+        val asked = mutableListOf<String>()
+        val address = fixture("operator_open_reported_result", ReportedFile.serializer()).address
+        val picture = result(ReportedKind.Image)
+        val model = ReportsModel(read = { listOf(picture) }, resolve = { _, _ -> }, file = { id -> asked += id; if (asked.size > 1) throw IOException() else address })
+        model.load()
+        assertTrue(asked.isEmpty())
+        assertEquals(address, model.open(picture))
+        assertEquals(null, model.open(picture))
+        assertEquals(listOf(picture.id, picture.id), asked)
+    }
+
+    @Test
+    fun aReportChangesOnlyOnceTheInstanceAnswers() = runBlocking {
+        val open = Report.OfCharacter(reports.single())
+        var listed: List<Report> = listOf(open, Report.OfCharacter(open.report.copy(id = "other")))
+        var answer: () -> Unit = { throw DeviceKeyFailure(DeviceKeyFailure.Kind.Cancelled) }
         val sent = mutableListOf<Pair<String, String>>()
-        val model = ReportsModel(read = { listed }, resolve = { report, outcome -> sent += report.id to outcome.value; answer(report, outcome) })
+        val model = ReportsModel(read = { listed }, resolve = { report, outcome -> sent += report.id to outcome.value; answer() })
         model.load()
 
         // The prompt was closed: nothing changed.
@@ -776,21 +817,21 @@ class ConsoleTest {
         assertEquals(0, model.state.value.changes)
 
         // The instance refused: nothing changed, and it says why.
-        answer = { _, _ -> throw ApiError(401, "That wasn't confirmed.", "proof_required") }
+        answer = { throw ApiError(401, "That wasn't confirmed.", "proof_required") }
         assertEquals(ChangeOutcome.Refused("That wasn't confirmed."), model.decide(open, ReportOutcome.Hidden, "Livepeer"))
-        answer = { _, _ -> throw IOException() }
+        answer = { throw IOException() }
         assertEquals(ChangeOutcome.Refused("Can't reach Livepeer. Nothing was changed."), model.decide(open, ReportOutcome.Hidden, "Livepeer"))
         assertEquals(2, model.state.value.waiting.size)
 
         // The instance took it down, which closed the character's other report too: the queue is read again.
-        answer = { report, _ -> report.copy(state = CharacterReportState.Hidden) }
-        listed = listed.map { it.copy(state = CharacterReportState.Hidden) }
+        answer = {}
+        listed = listed.map { it.decided(ReportOutcome.Hidden) }
         assertEquals(ChangeOutcome.Done, model.decide(open, ReportOutcome.Hidden, "Livepeer"))
         assertEquals(open.id to "hidden", sent.last())
         assertTrue(model.state.value.waiting.isEmpty())
         assertEquals(2, model.state.value.decided.size)
         assertEquals(1, model.state.value.changes)
-        assertEquals(CharacterReportState.Hidden, model.state.value.report(open.id)?.state)
+        assertEquals("Taken down", model.state.value.report(open.id)?.word)
     }
 
     // Users

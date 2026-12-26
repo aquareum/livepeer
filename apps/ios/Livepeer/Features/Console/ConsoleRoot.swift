@@ -219,12 +219,24 @@ struct ConsoleTabs: View {
                     try await session.read { try await $0.operatorListJobs(limit: Double(limit), status: state, before: before) }
                 },
                 reports: ReportsModel(
-                    read: { try await session.read { try await $0.operatorListReports() } },
+                    read: {
+                        async let characters = Self.characterReports(session)
+                        async let results = Self.resultReports(session)
+                        return try await characters + results
+                    },
                     resolve: { report, outcome in
-                        try await session.confirm("operator_resolve_report", input: OperatorAPI<ConsoleTransport>.operatorResolveReportInput(id: report.id, outcome: outcome.rawValue), reason: outcome.prompt(for: report)) { api, proof in
-                            try await api.operatorResolveReport(id: report.id, outcome: outcome.rawValue, proof: proof)
+                        switch report {
+                        case .character:
+                            _ = try await session.confirm("operator_resolve_report", input: OperatorAPI<ConsoleTransport>.operatorResolveReportInput(id: report.id, outcome: outcome.rawValue), reason: outcome.prompt(for: report)) { api, proof in
+                                try await api.operatorResolveReport(id: report.id, outcome: outcome.rawValue, proof: proof)
+                            }
+                        case .result:
+                            _ = try await session.confirm("operator_resolve_result_report", input: OperatorAPI<ConsoleTransport>.operatorResolveResultReportInput(id: report.id, outcome: outcome.rawValue), reason: outcome.prompt(for: report)) { api, proof in
+                                try await api.operatorResolveResultReport(id: report.id, outcome: outcome.rawValue, proof: proof)
+                            }
                         }
-                    }
+                    },
+                    file: { id in try await session.read { try await $0.operatorOpenReportedResult(id: id) }.address }
                 ),
                 users: UsersModel(
                     read: { query in try await session.read { try await $0.operatorListUsers(query: query) } },
@@ -277,7 +289,7 @@ struct ConsoleTabs: View {
             guard let models, let reported, reported != models.reports.waiting.count else { return }
             Task { await models.reports.load() }
         }
-        // Reports can go while it is open, when Studio or characters are switched off.
+        // Reports can go while it is open, when everything that makes something is switched off.
         .onChange(of: instance.takesReports) { _, takes in
             if !takes, tab == .reports { tab = .status }
         }
@@ -309,6 +321,14 @@ struct ConsoleTabs: View {
         case .status, .unknown:
             break
         }
+    }
+
+    private static func characterReports(_ session: ConsoleSession) async throws -> [Report] {
+        try await session.read { try await $0.operatorListReports() }.map { .character($0) }
+    }
+
+    private static func resultReports(_ session: ConsoleSession) async throws -> [Report] {
+        try await session.read { try await $0.operatorListResultReports() }.map { .result($0) }
     }
 
     /// How many reports Status says are waiting.

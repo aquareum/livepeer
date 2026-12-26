@@ -71,6 +71,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,12 +98,24 @@ class Console(val session: ConsoleSession, device: PushDevice, memory: AlertsMem
     val status = StatusModel { session.read { it.operatorStatus() } }
     val jobs = JobsModel { status, before, limit -> session.read { it.operatorListJobs(limit.toDouble(), status, before) } }
     val reports = ReportsModel(
-        read = { session.read { it.operatorListReports() } },
-        resolve = { report, outcome ->
-            session.confirm("operator_resolve_report", OperatorApi.operatorResolveReportInput(report.id, outcome.value), outcome.prompt(report)) { api, proof ->
-                api.operatorResolveReport(report.id, outcome.value, proof)
+        read = {
+            coroutineScope {
+                val characters = async { session.read { it.operatorListReports() } }
+                val results = async { session.read { it.operatorListResultReports() } }
+                characters.await().map { Report.OfCharacter(it) } + results.await().map { Report.OfResult(it) }
             }
         },
+        resolve = { report, outcome ->
+            when (report) {
+                is Report.OfCharacter -> session.confirm("operator_resolve_report", OperatorApi.operatorResolveReportInput(report.id, outcome.value), outcome.prompt(report)) { api, proof ->
+                    api.operatorResolveReport(report.id, outcome.value, proof)
+                }
+                is Report.OfResult -> session.confirm("operator_resolve_result_report", OperatorApi.operatorResolveResultReportInput(report.id, outcome.value), outcome.prompt(report)) { api, proof ->
+                    api.operatorResolveResultReport(report.id, outcome.value, proof)
+                }
+            }
+        },
+        file = { id -> session.read { it.operatorOpenReportedResult(id) }.address },
     )
     val users = UsersModel(
         read = { query -> session.read { it.operatorListUsers(query) } },
@@ -356,7 +369,7 @@ private fun ConsoleTabs(console: Console, takesReports: Boolean, back: (() -> Un
     }
     // An alert from before Reports went still opens the console.
     val toReports: () -> Unit = { go(if (takesReports) ConsoleTab.Reports else ConsoleTab.Status) }
-    // Reports can go while it is open, when Studio or characters are switched off.
+    // Reports can go while it is open, when everything that makes something is switched off.
     LaunchedEffect(takesReports) { if (!takesReports && navigation.currentDestination?.route == ConsoleTab.Reports.route) go(ConsoleTab.Status) }
     val onTab = ConsoleTab.entries.any { it.route == entry?.destination?.route }
     val leave: () -> Unit = { navigation.popBackStack() }

@@ -127,6 +127,20 @@ class MainFlowsTest {
     }
 
     @Test
+    fun aReplyInAChatCanBeReported() {
+        launch(signedIn = true)
+        waitFor(hasContentDescription("Describe what you want to make"))
+        compose.onNode(hasContentDescription("Describe what you want to make")).performTextReplacement("Write three lines for a rainy chase")
+        compose.onNode(hasContentDescription("Send")).performClick()
+        waitFor(hasContentDescription("Report this reply"), 30)
+        compose.onNode(hasContentDescription("Report this reply")).performScrollTo().performClick()
+        waitFor(hasText("the message it answers", substring = true), 5)
+        compose.onNode(hasText("Hateful or harassing")).performClick()
+        compose.onNode(hasText("Send report")).performScrollTo().performClick()
+        waitFor(hasText("Thanks.", substring = true), 10)
+    }
+
+    @Test
     fun aResultInTheLibraryCanBeReported() {
         launch(signedIn = true)
         tab("Library").performClick()
