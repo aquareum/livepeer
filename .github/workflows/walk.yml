@@ -1,0 +1,249 @@
+name: Walk (temporary)
+permissions:
+  contents: read
+  actions: read
+jobs:
+  instance:
+    name: walk instance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - run: corepack enable
+    - run: pnpm install --frozen-lockfile
+    - run: pnpm build
+      env:
+        MOCK_ONLY: '1'
+    - name: Pack the instance
+      run: |
+        mkdir instance
+        cp -R apps/web/.next/standalone/. instance/
+        cp -R apps/web/.next/static instance/apps/web/.next/static
+        cp -R apps/web/public instance/apps/web/public
+        mkdir -p instance/packages/db instance/docs/mobile
+        cp -R packages/db/migrations instance/packages/db/migrations
+        cp docs/mobile/dev.instance.config.json instance/docs/mobile/
+        tar -czf instance.tgz -C instance .
+    - uses: actions/upload-artifact@v4
+      with:
+        name: instance
+        path: instance.tgz
+        compression-level: 0
+        retention-days: 1
+  ios:
+    name: walk ios
+    needs: instance
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+    - name: Switch off Spotlight
+      run: sudo mdutil -a -i off > /dev/null
+    - name: Metal toolchain, for the home screen's shader
+      run: xcodebuild -downloadComponent MetalToolchain
+    - name: Build
+      working-directory: apps/ios
+      run: xcodebuild -project Livepeer.xcodeproj -scheme LivepeerAllTests -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/build" ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO build-for-testing
+    - name: Choose a simulator
+      run: |
+        read -r SIMULATOR RUNTIME < <(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | contains("iOS-26")) | .key as $runtime | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$")) | "\(.udid) \($runtime)"][0]')
+        BUILD=$(xcrun simctl list runtimes -j | jq -r --arg id "$RUNTIME" '.runtimes[] | select(.identifier == $id) | .buildversion')
+        echo "SIMULATOR=$SIMULATOR" >> "$GITHUB_ENV"
+        echo "SIMULATOR_DATA=$HOME/Library/Developer/CoreSimulator/Devices/$SIMULATOR/data" >> "$GITHUB_ENV"
+        echo "SIMULATOR_KEY=prepared-simulator-$RUNTIME-$BUILD-$SIMULATOR-v3" >> "$GITHUB_ENV"
+    - name: Put back the prepared simulator
+      id: prepared
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ env.SIMULATOR_DATA }}
+        key: ${{ env.SIMULATOR_KEY }}
+    - name: Prepare a simulator
+      id: prepare
+      if: steps.prepared.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      env:
+        UNUSED: amsengagementd apsd calaccessd callservicesd chronod diagnosticd duetexpertd healthappd healthd homed intelligencecontextd intelligenceflowd intelligencetasksd mediaanalysisd newsd photoanalysisd PosterBoard remindd sharingd siriactionsd
+      run: |
+        xcrun simctl boot "$SIMULATOR"
+        xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+        for service in $UNUSED; do xcrun simctl spawn "$SIMULATOR" launchctl disable "system/com.apple.$service"; done
+        xcrun simctl shutdown "$SIMULATOR"
+        xcrun simctl boot "$SIMULATOR"
+        xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+        # Until the Mac is half idle, or four minutes.
+        for _ in $(seq 1 24); do
+          idle=$(top -l 2 -n 0 -s 2 | awk '/CPU usage/ { idle = $7 } END { print int(idle) }')
+          [ "$idle" -ge 50 ] && break
+          sleep 8
+        done
+        xcrun simctl shutdown "$SIMULATOR"
+    - name: Keep the prepared simulator for later runs
+      if: steps.prepare.outcome == 'success'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ env.SIMULATOR_DATA }}
+        key: ${{ env.SIMULATOR_KEY }}
+    - name: Boot the simulator, and turn on Reduce Motion
+      timeout-minutes: 10
+      run: |
+        xcrun simctl boot "$SIMULATOR"
+        xcrun simctl bootstatus "$SIMULATOR" > /dev/null
+        xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+    - uses: actions/download-artifact@v4
+      with:
+        name: instance
+        path: ${{ runner.temp }}
+    - name: Start the instance
+      env:
+        MOCK_ONLY: '1'
+        INSTANCE_CONFIG: docs/mobile/dev.instance.config.json
+        PORT: '3100'
+      run: |
+        mkdir "$RUNNER_TEMP/instance"
+        tar -xzf "$RUNNER_TEMP/instance.tgz" -C "$RUNNER_TEMP/instance"
+        cd "$RUNNER_TEMP/instance"
+        SESSION_SECRET="$(openssl rand -hex 32)" nohup node apps/web/server.js > "$RUNNER_TEMP/instance.log" 2>&1 &
+        curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
+    - name: Test
+      timeout-minutes: 20
+      run: xcodebuild -xctestrun "$(ls "$RUNNER_TEMP"/build/Build/Products/*.xctestrun)" -destination "platform=iOS Simulator,id=$SIMULATOR" -only-testing:LivepeerUITests/WalkTests -collect-test-diagnostics never test-without-building
+    - name: Pictures
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: walk-ios
+        path: /tmp/shots
+        retention-days: 3
+    - name: Shut the simulator down
+      if: always() && env.SIMULATOR != ''
+      timeout-minutes: 2
+      run: xcrun simctl shutdown "$SIMULATOR"
+    - name: Load and instance log
+      if: failure()
+      run: |
+        sysctl -n vm.loadavg
+        tail -n 200 "$RUNNER_TEMP/instance.log"
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      API_LEVEL: '37.0'
+      EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+      MOCK_ONLY: '1'
+      INSTANCE_CONFIG: docs/mobile/dev.instance.config.json
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 21
+    - uses: gradle/actions/setup-gradle@v4
+    - run: corepack enable
+    - run: pnpm install --frozen-lockfile
+    - name: Start a mock-only instance
+      run: |
+        export SESSION_SECRET="$(openssl rand -hex 32)"
+        nohup pnpm dev > instance.log 2>&1 &
+        curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:3100/api/v1/instance > /dev/null
+    - name: Let the emulator use hardware acceleration
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    - name: Restore the emulator
+      id: avd
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.android/avd/*
+          ~/.android/adb*
+        key: avd-${{ env.API_LEVEL }}-google_apis-x86_64
+    - name: Save a booted emulator
+      if: steps.avd.outputs.cache-hit != 'true'
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ env.API_LEVEL }}
+        target: google_apis
+        arch: x86_64
+        force-avd-creation: false
+        emulator-options: ${{ env.EMULATOR_OPTIONS }}
+        disable-animations: false
+        script: echo "Saved a booted emulator."
+    - name: UI tests
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ env.API_LEVEL }}
+        target: google_apis
+        arch: x86_64
+        force-avd-creation: false
+        emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
+        disable-animations: true
+        working-directory: apps/android
+        script: |
+          ./gradlew installDebug installDebugAndroidTest
+          adb shell wm size 1080x2340
+          adb shell wm density 420
+          adb shell am instrument -w -e class org.livepeer.app.WalkTest#chat org.livepeer.app.dev.test/androidx.test.runner.AndroidJUnitRunner | tee walk.log
+          adb pull /sdcard/Android/data/org.livepeer.app.dev/files/shots /tmp/shots
+          grep -q "OK (" walk.log
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: walk-android
+        path: /tmp/shots
+        retention-days: 3
+    - name: Instance log
+      if: failure()
+      run: tail -n 200 instance.log
+    name: walk android
+  pi:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: walk-ios
+        path: shots
+    - run: |
+        pip install -q pillow
+        python3 - <<'P'
+        import glob, io, os, base64
+        from PIL import Image
+        for f in sorted(glob.glob('shots/**/*.png', recursive=True)):
+            i = Image.open(f).convert('RGB'); i = i.resize((720, i.height * 720 // i.width), Image.LANCZOS)
+            b = io.BytesIO(); i.save(b, 'JPEG', quality=82); t = base64.b64encode(b.getvalue()).decode()
+            n = os.path.basename(f)[:-4]
+            for k in range(0, len(t), 8000): print('PIC', n, t[k:k + 8000], flush=True)
+        P
+    needs: ios
+    if: always()
+    name: print ios
+  pa:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: walk-android
+        path: shots
+    - run: |
+        pip install -q pillow
+        python3 - <<'P'
+        import glob, io, os, base64
+        from PIL import Image
+        for f in sorted(glob.glob('shots/**/*.png', recursive=True)):
+            i = Image.open(f).convert('RGB'); i = i.resize((720, i.height * 720 // i.width), Image.LANCZOS)
+            b = io.BytesIO(); i.save(b, 'JPEG', quality=82); t = base64.b64encode(b.getvalue()).decode()
+            n = os.path.basename(f)[:-4]
+            for k in range(0, len(t), 8000): print('PIC', n, t[k:k + 8000], flush=True)
+        P
+    needs: android
+    if: always()
+    name: print android
+'on':
+  pull_request:
+    types:
+    - synchronize
