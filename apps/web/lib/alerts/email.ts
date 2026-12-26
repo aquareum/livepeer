@@ -7,7 +7,7 @@ import type { EmailMessage, EmailSender } from "../email/types";
 import type { Alert } from "./decide";
 import { alertEmail, findingEmail, testEmail, type ConsoleBase } from "./email-compose";
 
-/** What an owner is emailed until they choose for themselves: what stops everyone's jobs, or is about to. What an agent found waits on Home, so an inbox isn't where it piles up. */
+/** What an owner is emailed until they choose for themselves: what stops everyone's jobs, or is about to. What an agent found waits on Alerts, so an inbox isn't where it piles up. */
 export const OWNER_DEFAULTS: readonly TeamAlertKind[] = ["engine_not_ready", "jobs_failing", "funds_low"];
 /** A person can ask for one test in this long. */
 export const TEST_EVERY_MS = 60_000;

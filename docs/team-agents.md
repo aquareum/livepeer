@@ -104,9 +104,12 @@ can read it. It can be narrowed to one person.
 An agent posts a finding once, with `operator_post_finding`, and it goes wherever the team is already told of things. A
 team that has set nothing up still sees it in the console.
 
-- **On Home** there is one line at the top, however many are open: the newest title and how many more. It opens them one at a
-  time, with which agent, when and the rest. An owner or a member marks one as done, for everyone, and that is in the record. Closed ones are kept for 90 days.
-- **By email and to the webhook** it is one more thing to choose on Alerts. Email starts off for everyone, so nobody's
+- **On Alerts**, and behind the bell on every page of the console, it is listed after what is wrong with the service.
+  Opening one shows which agent, when and the rest. An owner or a member marks one as done, for everyone, and that is in
+  the record. Done ones are kept for 90 days.
+- **The bell counts what is open for the team**, not what one person hasn't read. What is wrong with the service ends by
+  itself once it is put right (`apps/web/lib/alerts/service-alerts.ts`).
+- **By email and to the webhook** it is one more thing to choose in the alert settings. Email starts off for everyone, so nobody's
   inbox fills up without them asking: what is urgent is emailed already, with no agent. A webhook, such as Slack, starts
   with it on unless an owner has chosen what it is told of.
 - **Only the title leaves the console**, as "Night watch says: …". What an agent writes may repeat a stranger's words from

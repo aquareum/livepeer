@@ -1,6 +1,6 @@
 import type { AgentFinding } from "@livepeer/api-client";
 
-import { ADMIN_PATHS } from "../admin-paths";
+import { ADMIN_PATHS, ALERT_SETTINGS_PATH } from "../admin-paths";
 import type { EmailMessage } from "../email/types";
 import { alertNotification } from "./compose";
 import type { Alert } from "./decide";
@@ -37,7 +37,7 @@ export function alertDetails(alert: Alert): { about: string; page: string; open:
  * repeat words a stranger chose.
  */
 export function findingDetails({ agent, title }: Pick<AgentFinding, "agent" | "title">): { title: string; about: string; page: string; open: string } {
-  return { title: `${agent} says: ${title}`, about: `${agent} is an agent on your team. Home has the rest of what it found, and what it would do.`, page: ADMIN_PATHS.home, open: "Open Home" };
+  return { title: `${agent} says: ${title}`, about: `${agent} is an agent on your team. Alerts has the rest of what it found, and what it would do.`, page: ADMIN_PATHS.alerts, open: "Open Alerts" };
 }
 
 const escape = (text: string): string => text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
@@ -45,10 +45,10 @@ const escape = (text: string): string => text.replace(/[&<>"']/g, (character) =>
 /** The same few lines as plain text and as a page. The instance's name, and what an agent found, are all in it that isn't written here. */
 function message(name: string, base: ConsoleBase, { title, about, page, open, why }: { title: string; about: string; page: string; open: string; why: string }): EmailMessage {
   const link = base ? `${base}${page}` : null;
-  const choose = base ? `${base}${ADMIN_PATHS.alerts}` : null;
+  const choose = base ? `${base}${ALERT_SETTINGS_PATH}` : null;
   return {
     subject: `${name}: ${title}`,
-    text: [title, "", about, ...(link ? ["", `${open}: ${link}`] : []), "", "--", `${why} Choose what you're emailed on the console's Alerts page${choose ? `: ${choose}` : "."}`, ""].join("\n"),
+    text: [title, "", about, ...(link ? ["", `${open}: ${link}`] : []), "", "--", `${why} Choose what you're emailed in the console's alert settings${choose ? `: ${choose}` : "."}`, ""].join("\n"),
     html: [
       '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"></head>',
       '<body style="margin:0;padding:32px 20px;font:15px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Helvetica,Arial,sans-serif"><div style="max-width:480px">',
@@ -80,5 +80,5 @@ export function findingEmail(name: string, base: ConsoleBase, finding: Pick<Agen
 
 /** What "Send a test" sends. */
 export function testEmail(name: string, base: ConsoleBase): EmailMessage {
-  return message(name, base, { title: "Alerts reach this address", about: "This is the test you asked for. Nothing needs doing.", page: ADMIN_PATHS.alerts, open: "Open Alerts", why: WHY(name) });
+  return message(name, base, { title: "Alerts reach this address", about: "This is the test you asked for. Nothing needs doing.", page: ALERT_SETTINGS_PATH, open: "Open alert settings", why: WHY(name) });
 }

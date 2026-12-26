@@ -1,13 +1,13 @@
 "use client";
 
-import { ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
+import { ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useTransition, type ReactNode } from "react";
 
-import { createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
+import { closeFindingAction, createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
 export function ConsoleLink({ href, ...props }: ConsoleLinkProps) {
   // Studio is another app, so its pages are opened and not fetched into this one.
@@ -22,10 +22,18 @@ async function readBalance(address: string): Promise<SpendStanding> {
   return (await response.json()) as SpendStanding;
 }
 
+async function readNotices(): Promise<ConsoleAlert[]> {
+  const response = await fetch("/console/alerts/open", { redirect: "error" });
+  if (!response.ok) throw new Error(`Alerts couldn't be read (${response.status})`);
+  return (await response.json()) as ConsoleAlert[];
+}
+
+const NOTICES = { read: readNotices, close: closeFindingAction };
+
 export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account, children }: { brand: Brand; nav: AdminNavItem[]; elsewhere: { href: string; label: string } | null; marks: Readonly<Record<string, string>>; /** Where what is left is read. Null for someone who can't open Funding. */ balanceAt: string | null; role: OperatorRole | null; account: ConsoleAccount; children: ReactNode }) {
   const read = useMemo(() => (balanceAt ? () => readBalance(balanceAt) : null), [balanceAt]);
   return (
-    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} nav={nav} elsewhere={elsewhere} marks={marks} readBalance={read} role={role} account={account} signOutAction="/auth/sign-out">
+    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} nav={nav} elsewhere={elsewhere} marks={marks} readBalance={read} notices={role ? NOTICES : null} role={role} account={account} signOutAction="/auth/sign-out">
       {children}
     </ConsoleShell>
   );

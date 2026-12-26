@@ -1,5 +1,5 @@
 {
-  "id": "0e1a818a-a2a1-4465-8610-f0f1c136f829",
+  "id": "79b3bcfc-41d3-4121-898d-855be1b0e211",
   "prevId": "6ea2f88d-3ffd-4b6f-8e53-3d701527b155",
   "version": "7",
   "dialect": "postgresql",
@@ -3224,18 +3224,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "reply": {
-          "name": "reply",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked": {
-          "name": "asked",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "app": {
           "name": "app",
           "type": "text",
@@ -3341,6 +3329,81 @@
           "columns": [
             {
               "expression": "media_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.service_alerts": {
+      "name": "service_alerts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message": {
+          "name": "message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "service_alerts_open": {
+          "name": "service_alerts_open",
+          "columns": [
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"service_alerts\".\"ended_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "service_alerts_ended": {
+          "name": "service_alerts_ended",
+          "columns": [
+            {
+              "expression": "ended_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

@@ -13,7 +13,9 @@ import { readStanding } from "../operator/funding";
 import { mobileConsoleEnabled, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
 import { FAILURES_WINDOW, failedInLastHour } from "../public-api/operations";
+import type { Observation } from "./decide";
 import { alertEmails, alerts, alertWebhook } from "./index";
+import { serviceAlerts } from "./service-alerts";
 
 /** How often recent jobs are read for failures, and what is left to pay the network with. */
 export const JOBS_EVERY_MS = 5 * 60_000;
@@ -61,33 +63,44 @@ export async function runAlertRound(): Promise<boolean> {
   return true;
 }
 
-/** What the people who run the instance are told of. */
+/**
+ * What the people who run the instance are told of, and what the console's Alerts page keeps. With nobody to tell, the
+ * page still says what went wrong overnight, so the engine is read all the same, as often as recent jobs are.
+ */
 async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: number | null }, now: number): Promise<void> {
-  // With no phone listening, nobody to email and no webhook there is nobody to tell, and nothing is asked.
   const listening = ((await mobileConsoleEnabled()) && (await operatorDevices().anyAlerts())) || (await alertEmails().anyone()) || (await alertWebhook().anyone());
-  if (!listening) return;
+  const jobsDue = round.jobsReadAt === null || now - round.jobsReadAt >= JOBS_EVERY_MS;
+  if (!listening && !jobsDue) return;
+  const tell = async (observation: Observation) => {
+    if (listening) await service.observe(observation);
+  };
   const client = await buildReaderClient();
 
   // An engine that can't be reached is not ready, whatever the reason.
   const health = await answered(client.getEngineHealth()).then((answer) => answer.data, () => null);
-  await service.observe({ type: "engine", ready: health?.ready ?? false });
+  await tell({ type: "engine", ready: health?.ready ?? false });
   // An engine that didn't answer says nothing of its queue, so nothing is concluded from that.
-  if (health) await service.observe({ type: "queue", oldest: health.oldest_queued_s ?? null });
+  if (health) await tell({ type: "queue", oldest: health.oldest_queued_s ?? null });
 
-  if (round.jobsReadAt === null || now - round.jobsReadAt >= JOBS_EVERY_MS) {
-    const [jobs, funds] = await Promise.all([
-      answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null),
-      answered(readStanding(client)).catch(() => null),
-    ]);
-    if (jobs) {
-      await service.jobsRead();
-      await service.observe({ type: "jobs", failed: failedInLastHour(jobs, now) });
-    }
-    if (funds?.sure) await service.observe({ type: "funds", state: funds.standing.state, fundedUsd: funds.standing.funded_usd });
+  const [jobs, funds] = jobsDue
+    ? await Promise.all([
+        answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null),
+        answered(readStanding(client)).catch(() => null),
+      ])
+    : [null, null];
+  if (jobs) {
+    await service.jobsRead();
+    await tell({ type: "jobs", failed: failedInLastHour(jobs, now) });
   }
+  if (funds?.sure) await tell({ type: "funds", state: funds.standing.state, fundedUsd: funds.standing.funded_usd });
 
-  await service.observe({ type: "reports", waiting: await waitingReports(reportDesk(), await instance()) });
-  await service.endings();
+  const waiting = await waitingReports(reportDesk(), await instance());
+  // Beside what is sent: a page that can't be kept up to date must not stop anyone being told.
+  await serviceAlerts()
+    .note({ health, jobs, funds: funds?.sure ? funds.standing : null, waiting })
+    .catch((cause: unknown) => console.error(`[alerts] keeping what is wrong failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
+  await tell({ type: "reports", waiting });
+  if (listening) await service.endings();
 }
 
 /** Where the checks stand, for the System page, `doctor` and the health check. */

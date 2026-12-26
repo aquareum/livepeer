@@ -112,8 +112,8 @@ describe("what an agent on the team found", () => {
     expect(emailed.map(({ to }) => to)).toEqual([rae.email]);
     expect(emailed[0]?.message.subject).toBe(`Livepeer: Night watch says: ${found.title}`);
     expect(emailed[0]?.message.html).not.toContain("<b>");
-    expect(emailed[0]?.message.text).toContain("Open Home: https://video.example.test/console");
-    expect(calls[0]?.message.data).toMatchObject({ kind: "agent_finding", over: false, title: `Night watch says: ${found.title}`, url: "https://video.example.test/console" });
+    expect(emailed[0]?.message.text).toContain("Open Alerts: https://video.example.test/console/alerts");
+    expect(calls[0]?.message.data).toMatchObject({ kind: "agent_finding", over: false, title: `Night watch says: ${found.title}`, url: "https://video.example.test/console/alerts" });
   });
 
   it("isn't sent to someone who turned it off, and goes on without the webhook when that is", async () => {

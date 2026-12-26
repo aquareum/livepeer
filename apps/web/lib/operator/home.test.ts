@@ -46,7 +46,7 @@ describe("Home", () => {
 
   it("ends with email, which can be left undone", () => {
     const last = (email: boolean) => setupSteps({ config, health: { ready: true }, grants: null, keys: [], ranAnything: true, email, customers: null, newPeople: null }).at(-1);
-    expect(last(false)).toMatchObject({ title: "Get alerts by email", done: false, optional: true, href: "/console/alerts" });
+    expect(last(false)).toMatchObject({ title: "Get alerts by email", done: false, optional: true, href: "/console/alerts/settings" });
     expect(last(true)).toMatchObject({ done: true });
   });
 
