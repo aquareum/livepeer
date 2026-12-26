@@ -1,6 +1,6 @@
 "use client";
 
-import type { Generation } from "@livepeer/api-client/types";
+import type { Generation, MediaKind } from "@livepeer/api-client/types";
 import { seeUnderway, startUnderway } from "@livepeer/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -17,15 +17,15 @@ export const isOpen = ({ state }: Generation): boolean => state === "queued" || 
 export interface Shots {
   /** What this visit has asked for, the newest first. */
   shots: ReadonlyArray<Generation>;
-  /** The last to finish while Create wasn't open, until it is. */
+  /** The last to finish while Create wasn't open on its kind, until it is. */
   ready: Generation | null;
   /** Takes in new ones, or ones found under way, and follows each until it is over. */
   follow: (generations: ReadonlyArray<Generation>) => void;
   /** Takes a newer reading of one. */
   update: (generation: Generation) => void;
   forget: (id: string) => void;
-  /** Says that Create is open. What it returns says that it no longer is. */
-  watch: () => () => void;
+  /** Says that Create is open, and on what. What it returns says that it no longer is. */
+  watch: (kind: MediaKind) => () => void;
   /** Whether one has been seen finished, and that one now has. */
   hasSeen: (id: string) => boolean;
   see: (id: string) => void;
@@ -44,7 +44,7 @@ export function ShotsProvider({ read, children }: { read: (id: string) => Promis
   const [shots, setShots] = useState<ReadonlyArray<Generation>>([]);
   const [ready, setReady] = useState<Generation | null>(null);
   const held = useRef(new Map<string, Generation>());
-  const watching = useRef(0);
+  const watching = useRef<MediaKind | null>(null);
   const seen = useRef(new Set<string>());
   const roomTaken = useRef(false);
   const mounted = useRef(true);
@@ -78,11 +78,11 @@ export function ShotsProvider({ read, children }: { read: (id: string) => Promis
         const now = held.current.get(id);
         if (!mounted.current || !now || !isOpen(now)) {
           ended(now?.state === "succeeded");
-          if (now?.state === "succeeded" && watching.current > 0) seeUnderway();
+          if (now?.state === "succeeded" && watching.current === now.request.kind) seeUnderway();
           else if (now?.state === "succeeded" && mounted.current) setReady(now);
           return;
         }
-        await new Promise((resolve) => setTimeout(resolve, (watching.current > 0 ? POLL_MS : POLL_AWAY_MS) * 2 ** misses));
+        await new Promise((resolve) => setTimeout(resolve, (watching.current !== null ? POLL_MS : POLL_AWAY_MS) * 2 ** misses));
         // One that can't be read now is asked about again. It goes on being made either way, and is in the library when it is.
         const next = await read(id).catch(() => undefined);
         misses = next === undefined ? misses + 1 : 0;
@@ -104,11 +104,18 @@ export function ShotsProvider({ read, children }: { read: (id: string) => Promis
     [track],
   );
 
-  const watch = useCallback(() => {
-    watching.current += 1;
-    setReady(null);
-    seeUnderway();
-    return () => void (watching.current -= 1);
+  const waiting = useRef(ready);
+  waiting.current = ready;
+  const watch = useCallback((kind: MediaKind) => {
+    watching.current = kind;
+    // Something of another kind is still to be looked at, so it goes on saying so.
+    if (!waiting.current || waiting.current.request.kind === kind) {
+      setReady(null);
+      seeUnderway();
+    }
+    return () => {
+      if (watching.current === kind) watching.current = null;
+    };
   }, []);
 
   const hasSeen = useCallback((id: string) => seen.current.has(id), []);

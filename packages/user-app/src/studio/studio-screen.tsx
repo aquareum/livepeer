@@ -84,7 +84,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => watch(), [watch]);
+  useEffect(() => watch(medium), [watch, medium]);
 
   const mode = modes.find((entry) => entry.value === draft.mode) ?? firstMode;
   const available = offeringsFor(mode, offerings).length > 0;
