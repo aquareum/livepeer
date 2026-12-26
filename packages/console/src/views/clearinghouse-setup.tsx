@@ -1,10 +1,10 @@
 "use client";
 
 import type { ClearinghouseSetup } from "@livepeer/api-client";
-import { Button, cn, GrowingSurface, LAYOUT_SPRING, RollingNumber, StatusPill, SurfacePart, Travels, useCopied, type StatusPillProps } from "@livepeer/ui";
+import { Button, cn, GrowingSurface, PillChoice, RollingNumber, StatusPill, SurfacePart, Travels, useCopied, type StatusPillProps } from "@livepeer/ui";
 import { ArrowLeft, Check, Copy } from "lucide-react";
 import { motion } from "motion/react";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { CarriesAcross, PAYMENTS_MARK, PAYMENTS_SURFACE } from "../components/carries-across";
 import { EthMark } from "../components/eth-mark";
@@ -71,22 +71,6 @@ function Exactly({ value, what, copied, copy, quiet = false }: { value: string; 
 
 function Command({ command }: { command: string }) {
   return <SurfacePart><Exactly value={command} what="command" {...useCopied(command)} /></SurfacePart>;
-}
-
-function Amounts({ chosen, choose }: { chosen: number; choose: (amount: number) => void }) {
-  const name = useId();
-  return (
-    <fieldset className="mt-3.5 grid grid-cols-4 rounded-full border border-hairline bg-muted p-1">
-      <legend className="sr-only">How much jobs may spend</legend>
-      {LIMITS.map((amount) => (
-        <label key={amount} className={cn("relative flex h-10 cursor-pointer select-none items-center justify-center rounded-full text-[14px] font-medium transition-colors duration-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring", amount === chosen ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
-          <input type="radio" name={name} value={amount} checked={amount === chosen} onChange={() => choose(amount)} className="sr-only" />
-          {amount === chosen ? <motion.span layoutId={`${name}-thumb`} transition={LAYOUT_SPRING} className="absolute inset-0 rounded-full border border-hairline bg-card shadow-(--surface-lifted-depth)" /> : null}
-          <span className="relative">${amount}</span>
-        </label>
-      ))}
-    </fieldset>
-  );
 }
 
 function SendEth({ setup }: { setup: ClearinghouseSetup }) {
@@ -246,7 +230,7 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, finished,
             <Mark />
             <Heading>How much for jobs?</Heading>
             <SurfacePart><p className="text-[60px] font-semibold leading-[68px] tracking-[-0.045em]"><RollingNumber value={chosen} format={(value) => `$${value}`} /></p></SurfacePart>
-            <SurfacePart><Amounts chosen={chosen} choose={setChosen} /></SurfacePart>
+            <SurfacePart><PillChoice legend="How much jobs may spend" options={LIMITS.map((amount) => ({ value: amount, label: `$${amount}` }))} value={chosen} onValueChange={setChosen} className="mt-3.5" /></SurfacePart>
             <SurfacePart>
               {/* Empty until the price has been asked for, so the words don't change under the reader. */}
               <p className="mt-3.5 min-h-5 text-balance text-muted-foreground">

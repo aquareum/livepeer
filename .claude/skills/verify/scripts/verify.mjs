@@ -18,7 +18,7 @@ const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
-  "/console", "/console/jobs", "/console/reports", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
 const THEMES = ["dark", "light"];
@@ -185,6 +185,26 @@ const FLOWS = [
       await page.waitForURL(/\/console\/jobs/);
       await page.getByRole("navigation").getByRole("link", { name: /^Costs/ }).click();
       await jobs.filter({ hasText: "a job finished" }).waitFor({ timeout: 45_000 });
+    },
+  },
+  {
+    name: "a new key is copied once, then it is on the list",
+    role: "operator",
+    async run(page) {
+      const name = `Verify ${Date.now()}`;
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+      await page.goto(`${base}/console/api`);
+      await page.getByRole("button", { name: "New key" }).click();
+      const surface = page.getByRole("group", { name: "New key" });
+      await surface.getByRole("textbox", { name: "Name" }).fill(name);
+      await surface.getByRole("button", { name: "Make key" }).click();
+      await surface.getByRole("button", { name: "Copy key" }).click();
+      await surface.getByText("Hidden for good.").waitFor();
+      const secret = await page.evaluate(() => navigator.clipboard.readText());
+      if (!secret.startsWith("lpi_")) throw new Error("The key wasn't copied");
+      if ((await page.content()).includes(secret)) throw new Error("The key is still on the page after it was hidden");
+      await surface.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("cell").filter({ hasText: name }).first().waitFor();
     },
   },
   {

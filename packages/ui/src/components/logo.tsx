@@ -21,7 +21,7 @@ export function BrandProvider({ brand, children }: { brand: Brand; children: Rea
   return <BrandContext.Provider value={brand}>{children}</BrandContext.Provider>;
 }
 
-function useBrand(override: Brand | undefined): Brand {
+export function useBrand(override?: Brand): Brand {
   const provided = useContext(BrandContext);
   const brand = override ?? provided;
   if (!brand) throw new Error("Wrap the page in a BrandProvider, or pass `brand`.");
