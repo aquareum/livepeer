@@ -14,8 +14,10 @@ name: Mobile iOS
 # since the unit tests need the Swift Testing they were built with. Go back when that's fixed, or when the app needs
 # something only iOS 27's SDK has.
 #
-# Runs when a pull request that touches the iOS app (or what it shares with Android) is opened or marked ready for
-# review, and when asked, by adding the run-ios label or starting it by hand. Not on every push: changes are built
+# Runs when a pull request that touches the iOS app (or what it shares with Android, the API's contract included) is
+# opened or marked ready for review, and when asked, by adding the run-ios label or starting it by hand. A change to
+# how the API works that leaves its contract alone doesn't wait for a Mac: Mobile Android runs its main flows
+# against it on Linux, and the daily run here covers it too. Not on every push: changes are built
 # and tested on a simulator locally before they're pushed. Daily on main too, which keeps the prepared simulator that
 # pull requests start from (below) ready for them.
 on:
@@ -26,7 +28,6 @@ on:
       - "packages/mobile-codegen/src/**"
       - "docs/mobile/openapi.json"
       - "docs/mobile/dev.instance.config.json"
-      - "apps/web/lib/public-api/**"
       - ".github/workflows/mobile-ios.yml"
   schedule:
     - cron: "0 9 * * *"

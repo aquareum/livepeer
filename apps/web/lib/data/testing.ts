@@ -1,12 +1,10 @@
-import path from "node:path";
-
 import { getTableName, isTable, schema, sql, type Database } from "@livepeer/db";
-import { openEmbedded, type Embedded } from "@livepeer/db/embedded";
+import type { Embedded } from "@livepeer/db/embedded";
+import { testDatabase as openCopy } from "@livepeer/db/testing";
 import { afterAll, beforeAll } from "vitest";
 
 const held = globalThis as typeof globalThis & { livepeerEmbedded?: Embedded };
 const tables = Object.values(schema).filter(isTable);
-const migrations = path.join(import.meta.dirname, "../../../../packages/db/migrations");
 
 /**
  * Gives a test file the instance's database: a real Postgres in memory, at this release's schema, open for
@@ -15,7 +13,7 @@ const migrations = path.join(import.meta.dirname, "../../../../packages/db/migra
  */
 export function useTestDatabase(): void {
   beforeAll(async () => {
-    held.livepeerEmbedded = await openEmbedded({ migrations });
+    held.livepeerEmbedded = await openCopy();
   });
   afterAll(async () => {
     await held.livepeerEmbedded?.close();
@@ -28,7 +26,7 @@ export function useTestDatabase(): void {
  * and the database is already open on the next line.
  */
 export async function openTestDatabase(): Promise<void> {
-  held.livepeerEmbedded = await openEmbedded({ migrations });
+  held.livepeerEmbedded = await openCopy();
   afterAll(async () => {
     await held.livepeerEmbedded?.close();
     delete held.livepeerEmbedded;

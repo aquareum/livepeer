@@ -5,8 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a pull request stops the run for the one before it. Every commit on main keeps its own.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+# The jobs run side by side, so a pull request waits only for the slowest.
 jobs:
-  check:
+  types:
+    name: Types and generated code
     runs-on: ubuntu-latest
     env:
       MOCK_ONLY: "1"
@@ -20,6 +27,21 @@ jobs:
       - run: pnpm typecheck
       - name: Generated native code is current
         run: pnpm mobile:generate && git diff --exit-code -- docs/mobile/openapi.json apps/ios/Livepeer/Generated apps/android
+      - name: The review workflow's script
+        run: node --test ".github/scripts/*.test.mjs"
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    env:
+      MOCK_ONLY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
       # The model memory's vectors are made with, so its tests run against the real thing. Checked against its recorded checksums.
       - uses: actions/cache@v4
         with:
@@ -27,10 +49,35 @@ jobs:
           key: embedding-model-${{ hashFiles('apps/web/lib/embeddings/model.ts') }}
       - run: pnpm embeddings:fetch
       - run: pnpm test
-      - name: The review workflow's script
-        run: node --test ".github/scripts/*.test.mjs"
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    env:
+      MOCK_ONLY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm --filter @livepeer/example-app build
+
+  # The one check main requires for the three above, so they can change without changing the rule on main. It runs
+  # even when one of them fails, because GitHub takes a skipped check as passed.
+  check:
+    needs: [types, test, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Types, tests and build all passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$RESULTS" = "success success success" ]
 
   install:
     name: One-command install (${{ matrix.preset }})

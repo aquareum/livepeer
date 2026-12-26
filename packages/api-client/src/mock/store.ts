@@ -6,7 +6,7 @@ import { shared, type Owner } from "./shared";
 
 /** Realistic latency for mocked calls. */
 export function latency(min = 180, max = 420): Promise<void> {
-  const ms = min + Math.random() * (max - min);
+  const ms = process.env.MOCK_DELAYS === "0" ? 0 : min + Math.random() * (max - min);
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 

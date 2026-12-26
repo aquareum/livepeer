@@ -592,7 +592,9 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
   Espresso is pinned to 3.7. The tests grant `ACCESS_LOCAL_NETWORK` themselves, since a test run installs the
   app fresh, and turn system animations off so the aurora and the orb let the screen settle.
 - **CI.** `.github/workflows/mobile-ios.yml` (macOS) and `mobile-android.yml` (Linux, an API 37 emulator), each
-  started only by its own app's paths and what the apps share (the public API, the generator, the dev config). Each starts a mock-only instance, then runs the unit and UI tests. Not required checks yet.
+  started only by its own app's paths and what the apps share (the API's contract, the generator, the dev config).
+  Android's is also started by any change to the public API's code. iOS's isn't, since the wait for a Mac was the
+  longest part of most pull requests: Android's checks the change, and the daily iOS run on main follows. Each starts a mock-only instance, then runs the unit and UI tests. Not required checks yet.
 - **Toolchain.** Development uses Xcode 27 and an iOS 27 simulator. iOS CI uses Xcode 26 and iOS 26 (the `macos-26`
   runner) since 24 December 2026, because GitHub's `xcode-27` image of 16 December can't run a simulator: the load
   passes 400 and the tests hang ([runner-images#15553](https://github.com/actions/runner-images/issues/15553)). So CI
