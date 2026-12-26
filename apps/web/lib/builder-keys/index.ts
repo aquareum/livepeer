@@ -73,7 +73,8 @@ const asked = new Map<string, { at: number; key: Promise<string | null> }>();
 export async function lateBuilderKey(userId: string): Promise<string | null> {
   if (mockMode()) return null;
   const kept = await keptBuilderKey(userId);
-  if (kept) return kept;
+  // A shared key was given a budget and a key of its own when it was made, and never starts from the people's.
+  if (kept || isSharedAccount(userId)) return kept;
   const before = asked.get(userId);
   if (before && Date.now() - before.at < ASK_AGAIN_MS) return before.key;
   for (const [id, { at }] of asked) if (Date.now() - at >= ASK_AGAIN_MS) asked.delete(id);

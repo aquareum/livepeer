@@ -329,7 +329,6 @@ const alertsOf = async (context: Context, session: OperatorDeviceRecord, state: 
   last_alert_at: state.lastAlertAt,
 });
 
-/** Who is revoking a phone from the web console or the API, for the audit log. */
 const TEAM_ROLES: readonly OperatorRole[] = ["owner", "member", "viewer"];
 const teamRole = (input: Record<string, unknown>): OperatorRole => {
   const role = TEAM_ROLES.find((entry) => entry === input.role);
@@ -343,7 +342,8 @@ const teamChanged = (change: "done" | "missing" | "last_owner" | "from_provider"
   if (change === "from_provider") throw new ApiError(409, "The identity provider makes this person an operator. Change it there.", "from_provider");
 };
 
-const revoker = (context: Context) => ({ userId: context.account?.user.id ?? "operator_token", name: context.account?.user.name ?? "Operator API token", deviceId: null, deviceName: null });
+/** Who is making a change over the web or the API, for the audit log. The instance's own API token has no person. */
+export const changedBy = (context: Context) => ({ userId: context.account?.user.id ?? "operator_token", name: context.account?.user.name ?? "Instance API token", deviceId: null, deviceName: null });
 
 /**
  * The invitation the signed-in person is answering, by its id. Only one that is waiting for them is found, so
@@ -1486,11 +1486,11 @@ export const OPERATIONS: Operation[] = [
       // Anyone may revoke their own phone; someone else's is the team's business.
       const phone = (await context.operatorDevices.list()).find((entry) => entry.id === str(input, "id"));
       if (phone && phone.user_id !== context.account?.user.id && !context.can("manage_team")) throw roleRefused();
-      if (!await context.operatorDevices.revoke(str(input, "id"), revoker(context))) throw new ApiError(404, "Operator phone not found");
+      if (!await context.operatorDevices.revoke(str(input, "id"), changedBy(context))) throw new ApiError(404, "Operator phone not found");
       return { deleted: true };
     },
   },
-  { name: "operator_revoke_all_devices", description: "Operator: revoke every operator phone at once. Each operator signs in again on their phone to get the console back.", method: "DELETE", path: "/operator/devices", output: "Deleted", input: object({}), operator: true, needs: "manage_team", run: async (context) => { operator(context); return { deleted: await context.operatorDevices.revokeAll(revoker(context)) > 0 }; } },
+  { name: "operator_revoke_all_devices", description: "Operator: revoke every operator phone at once. Each operator signs in again on their phone to get the console back.", method: "DELETE", path: "/operator/devices", output: "Deleted", input: object({}), operator: true, needs: "manage_team", run: async (context) => { operator(context); return { deleted: await context.operatorDevices.revokeAll(changedBy(context)) > 0 }; } },
   {
     name: "operator_list_team",
     description: "Operator: the people who run this instance, each with their role and how they joined, and the caller's own role. An owner also sees the invitations still waiting.",
@@ -1516,7 +1516,7 @@ export const OPERATIONS: Operation[] = [
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
-      return context.team.invite(revoker(context), teamRole(input));
+      return context.team.invite(changedBy(context), teamRole(input));
     },
   },
   {
@@ -1530,7 +1530,7 @@ export const OPERATIONS: Operation[] = [
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
-      if (!await context.team.revokeInvitation(revoker(context), str(input, "id"))) throw new ApiError(404, "Invitation not found, or no longer waiting");
+      if (!await context.team.revokeInvitation(changedBy(context), str(input, "id"))) throw new ApiError(404, "Invitation not found, or no longer waiting");
       return { deleted: true };
     },
   },
@@ -1557,7 +1557,7 @@ export const OPERATIONS: Operation[] = [
       const client = operator(context);
       try {
         const made = await client.createPersonInvitation({ label: str(input, "label"), maxUses: input.max_uses === undefined ? undefined : Number(input.max_uses), expiresAt: typeof input.expires_at === "string" ? input.expires_at : undefined, by: context.account?.user.id ?? null });
-        await context.audit.write("change", revoker(context), { operation: "operator_create_person_invitation", target: made.data.id, detail: `${made.data.max_uses}` });
+        await context.audit.write("change", changedBy(context), { operation: "operator_create_person_invitation", target: made.data.id, detail: `${made.data.max_uses}` });
         return made.data;
       } catch (error) {
         if (error instanceof PersonInvitationRefused) throw new ApiError(400, error.message);
@@ -1576,7 +1576,7 @@ export const OPERATIONS: Operation[] = [
     needs: "invite_people",
     run: async (context, input) => {
       if (!(await operator(context).revokePersonInvitation(str(input, "id"))).data) throw new ApiError(404, "Invitation not found, or already withdrawn");
-      await context.audit.write("change", revoker(context), { operation: "operator_revoke_person_invitation", target: str(input, "id"), detail: "revoked" });
+      await context.audit.write("change", changedBy(context), { operation: "operator_revoke_person_invitation", target: str(input, "id"), detail: "revoked" });
       return { deleted: true };
     },
   },
@@ -1605,7 +1605,7 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => {
       operator(context);
       try {
-        return await context.trustedApps.add(revoker(context), { name: str(input, "name"), redirectUri: str(input, "redirect_uri") });
+        return await context.trustedApps.add(changedBy(context), { name: str(input, "name"), redirectUri: str(input, "redirect_uri") });
       } catch (cause) {
         if (cause instanceof Error && cause.name === "TrustedAppRefused") throw new ApiError(400, cause.message);
         throw cause;
@@ -1623,7 +1623,7 @@ export const OPERATIONS: Operation[] = [
     needs: "manage_keys",
     run: async (context, input) => {
       operator(context);
-      if (!await context.trustedApps.remove(revoker(context), str(input, "id"))) throw new ApiError(404, "App not found");
+      if (!await context.trustedApps.remove(changedBy(context), str(input, "id"))) throw new ApiError(404, "App not found");
       return { deleted: true };
     },
   },
@@ -1641,7 +1641,7 @@ export const OPERATIONS: Operation[] = [
       const role = teamRole(input);
       const actor = found((await client.listActors()).data.find((entry) => entry.actor_id === str(input, "user_id")) ?? null, "User");
       // Their email isn't known here; the name and email are kept from their own next sign-in.
-      return context.team.add(revoker(context), { userId: actor.actor_id, name: actor.name ?? actor.label ?? actor.actor_id, email: null }, role);
+      return context.team.add(changedBy(context), { userId: actor.actor_id, name: actor.name ?? actor.label ?? actor.actor_id, email: null }, role);
     },
   },
   {
@@ -1655,7 +1655,7 @@ export const OPERATIONS: Operation[] = [
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
-      teamChanged(await context.team.setRole(revoker(context), str(input, "user_id"), teamRole(input)));
+      teamChanged(await context.team.setRole(changedBy(context), str(input, "user_id"), teamRole(input)));
       return { ok: true };
     },
   },
@@ -1672,11 +1672,33 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => {
       operator(context);
       if (str(input, "user_id") !== context.account?.user.id && !context.can("manage_team")) throw roleRefused();
-      teamChanged(await context.team.remove(revoker(context), str(input, "user_id")));
+      teamChanged(await context.team.remove(changedBy(context), str(input, "user_id")));
       return { deleted: true };
     },
   },
-  { name: "operator_list_audit", description: "Operator: what operators' phones did, were refused and were told, newest first: sign-ins, unlocks, changes, refusals, revocations and each alert sent.", method: "GET", path: "/operator/audit", output: ["OperatorAuditEntry"], input: object({ limit: { type: "number", default: 100 } }), operator: true, run: async (context, input) => { operator(context); return context.audit.list(Math.trunc(Number(input.limit)) || 100); } },
+  {
+    name: "operator_list_audit",
+    description: "Operator: the console's record, newest first: every change made on the web, a phone or the API, with who made it, and what the team's phones did, were refused and were told. The newest 10,000 changes and 2,000 other entries are kept.",
+    method: "GET",
+    path: "/operator/audit",
+    output: ["OperatorAuditEntry"],
+    input: object({
+      limit: { type: "number", default: 100 },
+      only: { enum: ["changes", "phones"], description: "changes: only what was changed. phones: only what the team's phones did. Without it, everything." },
+      user_id: text("Only this person's entries"),
+      before: text("The id of the last entry you have, for the ones before it"),
+    }),
+    operator: true,
+    run: async (context, input) => {
+      operator(context);
+      const only = input.only === "changes" || input.only === "phones" ? input.only : undefined;
+      return context.audit.list(Math.trunc(Number(input.limit)) || 100, {
+        ...(only ? { only } : {}),
+        ...(typeof input.user_id === "string" ? { userId: input.user_id } : {}),
+        ...(typeof input.before === "string" ? { before: input.before } : {}),
+      });
+    },
+  },
 ];
 
 /** Failures in the last hour at or above this are worth an operator's attention. */

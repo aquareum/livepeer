@@ -8,6 +8,8 @@ import { redirect } from "next/navigation";
 
 import { SIGN_IN_AGAIN, signInAgainPath } from "../auth/fresh";
 import { getSession } from "../auth/session";
+import { operatorAudit } from "../operator-devices";
+import { FAILED, recorded, type Ended } from "../operator-devices/recording";
 import { pausedChanges } from "./paused-changes";
 
 /**
@@ -27,6 +29,8 @@ export interface ChangeWords<A extends unknown[], R> {
   again?: (...args: A) => Promise<AskAgain> | AskAgain;
   /** What the change answers with that is shown once and kept nowhere: a new key, an invitation's link. */
   shown?: (result: R) => ChangeShown | null;
+  /** What the console's record says was done, where `done` leaves out what matters: "Markup 1.4". Never a secret or anything a customer typed. */
+  record?: (...args: A) => string;
 }
 
 /** The question a change is asked about once more with. */
@@ -34,6 +38,7 @@ export type AskAgain = { title: string; body: string; confirm: string };
 
 interface Change {
   words: ChangeWords<unknown[], unknown>;
+  /** Carries it out and writes it in the console's record. */
   run: (...args: unknown[]) => Promise<unknown>;
 }
 
@@ -45,6 +50,19 @@ const running = new AsyncLocalStorage<{ signInTooOld: boolean }>();
 export function noteSignInTooOld(): void {
   const state = running.getStore();
   if (state) state.signInTooOld = true;
+}
+
+/**
+ * What the record says of a change that has ended: what was done, or that it failed and why. Null for one its
+ * operator is being sent to confirm, which is recorded when they return. An error's own words stay in the
+ * server's log, since they can say more than the console should.
+ */
+function entryOf<A extends unknown[], R>(words: ChangeWords<A, R>, args: A, ended: Ended<R>): string | null {
+  if (running.getStore()?.signInTooOld) return null;
+  if ("thrown" in ended) return `${FAILED}it didn't go through`;
+  const refusal = refusalIn(ended.value);
+  if (refusal) return `${FAILED}${refusal}`;
+  return words.record?.(...args) ?? (typeof words.done === "string" ? words.done : words.done(...args));
 }
 
 const NOT_DONE = "That didn't go through. Look at the page before trying again.";
@@ -68,17 +86,21 @@ async function askedFrom(): Promise<string> {
  * Makes one of the console's changes. Every server action that changes something is made with this, and it
  * is the one place the console deals with a sign-in that is too old: the guard still refuses the change, and
  * here the change is kept as it was asked and its operator is sent to confirm. Nothing about it travels in
- * the address or is kept in the browser. `name` is the change's own and is never reused.
+ * the address or is kept in the browser. Each one made is also written in the console's record, with who made it
+ * (`docs/team-agents.md`). `name` is the change's own and is never reused.
  */
 export function change<A extends unknown[], R>(name: string, words: ChangeWords<A, R>, run: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
   // The development server runs a module again when something it uses is edited, and the newer one counts.
   if (changes.has(name) && process.env.NODE_ENV !== "development") throw new Error(`Two changes are named ${name}`);
-  changes.set(name, { words, run } as unknown as Change);
+  /** What a change is asked with first is what it is made to: an account, a job, a model. */
+  const written = (...args: A): Promise<R> =>
+    recorded({ audit: operatorAudit, operation: name, target: typeof args[0] === "string" ? args[0] : null, detail: (ended) => entryOf(words, args, ended) }, () => run(...args));
+  changes.set(name, { words, run: written } as unknown as Change);
   return async (...args: A): Promise<R> => {
     const state = { signInTooOld: false };
     let answer: { value: R } | { thrown: unknown };
     try {
-      answer = { value: await running.run(state, () => run(...args)) };
+      answer = { value: await running.run(state, () => written(...args)) };
     } catch (thrown) {
       answer = { thrown };
     }

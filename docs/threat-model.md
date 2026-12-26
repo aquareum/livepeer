@@ -64,6 +64,8 @@ extra defence.
   API key has to tell its own users. The console never gets the library's own address and never names a person who
   reported. For an app it shows the key, whose it is, and the app's own id for its user. Every decision is in the audit
   log. A key or an agent reports only from its own account, and follows only its own reports.
+- Every change to the instance is in the audit log with who made it, whether it was made on the web, a phone or the API
+  (`docs/team-agents.md`). Everyone with a role can read it. It never holds a key or a secret.
 - Someone removed from the team loses the console on their next request, not at their next sign-in.
 
 **How recent a sign-in must be**

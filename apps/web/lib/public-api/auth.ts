@@ -18,7 +18,7 @@ import { mayChange } from "../auth/fresh";
 import { unseal } from "../auth/seal";
 import { SESSION_COOKIE, current, readSessionValue, sessionSecret } from "../auth/session";
 import { browserSessions } from "../browser-sessions";
-import { builderAccess, forgetBuilderKey, keptBuilderKey, lateBuilderKey, newAccounts } from "../builder-keys";
+import { builderAccess, forgetBuilderKey, lateBuilderKey, newAccounts } from "../builder-keys";
 import { devices, mobileEnabled } from "../devices";
 import { DEVICE_TOKEN_PREFIX } from "../devices/sessions";
 import { env } from "../env";
@@ -132,11 +132,11 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
         const user = { id: agent.userId, ...agent.person };
         const workspaceId = await workspaceOf({ userId: agent.userId, workspaceId: agent.workspaceId });
         const role = (await operators().role(agent.userId)) ? "operator" : "user";
-        return { via: "app", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", workspaceId, false, await keptBuilderKey(agent.userId)), operator: null, operatorRole: null, account: { user, role, deviceId: null, browserId: agent.browserSessionId }, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
+        return { via: "app", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", workspaceId, false, await lateBuilderKey(agent.userId)), operator: null, operatorRole: null, account: { user, role, deviceId: null, browserId: agent.browserSessionId }, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
       }
       // As with a key: it acts as its person, in their own account, and manages nothing about the account.
       const user = { id: agent.userId, name: await nameBehindKey(agent.userId) };
-      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", null, false, await keptBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
+      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", null, false, await lateBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
@@ -146,7 +146,7 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       // The key acts as the person who made it, in their own account, and what it runs is paid for with the
       // engine key the instance keeps for them. `account` stays null: a key manages nothing about the account.
       const user = { id: key.user_id, name: await nameBehindKey(key.user_id) };
-      return { via: "api_key", client: await apiFor(user, "offered", null, false, await keptBuilderKey(key.user_id), key.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: key.label }, operatorDevice: null };
+      return { via: "api_key", client: await apiFor(user, "offered", null, false, await lateBuilderKey(key.user_id), key.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: key.label }, operatorDevice: null };
     }
     // Mock-only: no person stands behind a key. A workspace's key works in that workspace: its credit, its library.
     return { via: "api_key", client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null), operator: null, operatorRole: null, account: null, sender: { id: key.id, workspaceId: key.workspace_id, key: key.label }, operatorDevice: null };

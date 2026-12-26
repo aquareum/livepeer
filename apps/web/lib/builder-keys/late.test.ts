@@ -53,6 +53,11 @@ describe("a key for someone already signed in", () => {
     expect(keyFor).not.toHaveBeenCalled();
   });
 
+  it("is never made for a shared key, which has a budget of its own", async () => {
+    expect(await lateBuilderKey("shared-key-1")).toBeNull();
+    expect(keyFor).not.toHaveBeenCalled();
+  });
+
   it("isn't asked for again on every page while there is none, and is as soon as an owner chooses what people start with", async () => {
     keyFor.mockResolvedValue({ ok: false, problem: "no_grant", detail: "No fund is chosen." });
     expect([await lateBuilderKey("usr_sam"), await lateBuilderKey("usr_sam")]).toEqual([null, null]);

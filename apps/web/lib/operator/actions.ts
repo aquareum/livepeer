@@ -32,13 +32,24 @@ import { newAccountsChosen } from "../builder-keys";
 import { origin } from "../origin";
 import { personInvitationRows } from "./invitations";
 import { reportsForConsole } from "./reports";
-import { currentSettings, resetSettings, saveSettings } from "./settings";
+import { noteDetail } from "../operator-devices/recording";
+import { currentSettings, resetSettings, saveSettings, settingsChange } from "./settings";
 import { settingsStore } from "./settings-store";
 import { sharedKeyRows } from "./shared-keys";
 
 const usd = (amount: number) => ({ amount: amount.toFixed(2), currency: "USD" });
 /** An amount as an operator reads it. */
 const dollars = (amount: number) => `$${amount.toFixed(2)}`;
+
+/** What changed about a model, for the console's record. */
+function capabilityChange({ enabled, markup, ...rest }: Partial<Omit<CapabilitySetting, "app">>): string {
+  const said = [
+    enabled === undefined ? null : enabled ? "Switched on" : "Switched off",
+    markup === undefined ? null : markup === null ? "Markup back to the instance's own" : `Markup ${markup}`,
+    Object.keys(rest).length > 0 ? `Changed ${Object.keys(rest).join(", ").replace(/_/g, " ")}` : null,
+  ].filter((part) => part !== null);
+  return `${said.join(". ")}.`;
+}
 
 /** Turns an engine refusal into something an operator can act on. */
 function explain(error: unknown): string {
@@ -111,7 +122,7 @@ export const setUserStatusAction = change("setUserStatus", { doing: "Updating th
   revalidatePath("/console/customers", "layout");
 });
 
-export const assignPlanAction = change("assignPlan", { doing: "Changing the plan", done: "Plan changed." }, async (userId: string, planId: string | null): Promise<void> => {
+export const assignPlanAction = change("assignPlan", { doing: "Changing the plan", done: "Plan changed.", record: (_id, planId) => (planId ? `Plan changed to ${planId}.` : "Plan taken away.") }, async (userId: string, planId: string | null): Promise<void> => {
   await (await operatorApi("adjust_account")).provider.plans.assignPlan(userId, planId);
   revalidatePath("/console/customers", "layout");
 });
@@ -135,7 +146,7 @@ export const setWorkspaceStatusAction = change("setWorkspaceStatus", { doing: "U
 });
 
 /** A workspace is an account like a person's: its plan is assigned the same way. */
-export const assignWorkspacePlanAction = change("assignWorkspacePlan", { doing: "Changing the plan", done: "Plan changed." }, async (workspaceId: string, planId: string | null): Promise<void> => {
+export const assignWorkspacePlanAction = change("assignWorkspacePlan", { doing: "Changing the plan", done: "Plan changed.", record: (_id, planId) => (planId ? `Plan changed to ${planId}.` : "Plan taken away.") }, async (workspaceId: string, planId: string | null): Promise<void> => {
   await (await operatorApi("adjust_account")).provider.plans.assignPlan(workspaceId, planId);
   revalidatePath("/console/workspaces", "layout");
 });
@@ -147,7 +158,7 @@ export const topUpWorkspaceAction = change("topUpWorkspace", { doing: "Adding cr
   return result.ok ? { ok: true, value: undefined } : result;
 });
 
-export const savePlanAction = change("savePlan", { doing: "Saving the plan", done: "Plan saved." }, async (id: string | null, input: Omit<Plan, "id">): Promise<Plan> => {
+export const savePlanAction = change("savePlan", { doing: "Saving the plan", done: "Plan saved.", record: (_id, input) => `Plan saved: ${input.name}.` }, async (id: string | null, input: Omit<Plan, "id">): Promise<Plan> => {
   const { plans } = (await operatorApi("set_pricing")).provider;
   return id ? plans.updatePlan(id, input) : plans.createPlan(input);
 });
@@ -171,7 +182,7 @@ export const saveTopUpRangeAction = change("saveTopUpRange", { doing: "Saving th
   }
 });
 
-export const updateBillingAction = change("updateBilling", { doing: "Saving billing", done: "Billing saved." }, async (patch: Partial<BillingSettings>): Promise<BillingSettings> => {
+export const updateBillingAction = change("updateBilling", { doing: "Saving billing", done: "Billing saved.", record: (patch) => `Billing saved: ${Object.keys(patch).join(", ").replace(/_/g, " ")}.` }, async (patch: Partial<BillingSettings>): Promise<BillingSettings> => {
   return (await (await operatorApi("set_pricing")).updateBillingSettings(patch)).data;
 });
 
@@ -185,7 +196,7 @@ function fundingChanged(): void {
   revalidatePath("/console/funding");
 }
 
-export const createGrantAction = change("createGrant", { doing: "Adding the fund", done: "Fund added." }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
+export const createGrantAction = change("createGrant", { doing: "Adding the fund", done: "Fund added.", record: (input) => `Fund added: ${input.label}, ${dollars(input.amountUsd)}.` }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
   try {
     const grant = await (await operatorApi("manage_grants")).provider.budgets.createGrant({ label: input.label, amount: usd(input.amountUsd) });
     fundingChanged();
@@ -206,7 +217,7 @@ export const fundGrantAction = change("fundGrant", { doing: "Adding funding", do
  * Chooses the grant new accounts start from and what each one gets. From then on a person who signs in for the
  * first time is given that allowance and an engine key of their own, with nobody making either by hand.
  */
-export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving what new people start with", done: "Saved. New people start from this." }, async (input: { grantId: string; allowanceUsd: number }): Promise<NewAccounts> => {
+export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving what new people start with", done: "Saved. New people start from this.", record: (input) => `New people start with ${dollars(input.allowanceUsd)}.` }, async (input: { grantId: string; allowanceUsd: number }): Promise<NewAccounts> => {
   const { provider } = await operatorApi("manage_grants");
   if (!Number.isFinite(input.allowanceUsd) || input.allowanceUsd <= 0) throw new Error("The allowance has to be more than nothing.");
   let grants;
@@ -224,7 +235,7 @@ export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving wh
 });
 
 /** Switching a capability on or off is a member's to do; its markup is pricing, an owner's. */
-export const updateCapabilityAction = change("updateCapability", { doing: "Saving it", done: "Saved." }, async (app: string, patch: Partial<Omit<CapabilitySetting, "app">>): Promise<CapabilitySetting> => {
+export const updateCapabilityAction = change("updateCapability", { doing: "Saving it", done: "Saved.", record: (_app, patch) => capabilityChange(patch) }, async (app: string, patch: Partial<Omit<CapabilitySetting, "app">>): Promise<CapabilitySetting> => {
   const onlySwitches = Object.keys(patch).every((key) => key === "enabled");
   return (await (await operatorApi(onlySwitches ? "switch_capability" : "set_pricing")).updateCapabilitySetting(app, patch)).data;
 });
@@ -235,8 +246,12 @@ export const setOperatorBlockedAction = change("setOperatorBlocked", { doing: "U
 
 export const saveInstanceSettingsAction = change("saveInstanceSettings", { doing: "Saving settings", done: "Settings saved. They apply everywhere within 10 seconds." }, async (settings: InstanceSettings): Promise<{ ok: true } | { ok: false; error: string }> => {
   await operatorApi("change_settings");
+  const before = (await currentSettings()).settings;
   const result = await saveSettings(settings);
-  if (result.ok) revalidatePath("/", "layout");
+  if (result.ok) {
+    noteDetail(settingsChange(before, (await currentSettings()).settings));
+    revalidatePath("/", "layout");
+  }
   return result;
 });
 
@@ -279,7 +294,7 @@ export const revokePersonApiKeyAction = change("revokePersonApiKey", { doing: "R
  * Makes a key that belongs to the instance, with a budget of its own out of the funding (`docs/api-keys.md`).
  * The full key is in the answer and nowhere else afterwards.
  */
-export const createSharedApiKeyAction = change("createSharedApiKey", { doing: "Making the key", done: "Key made.", shown: (result) => ("secret" in result ? { title: "Copy the key now", description: "It's shown once. Store it somewhere safe.", value: result.secret, kind: "secret" } : null) }, async (label: string, budgetUsd: number): Promise<{ row: SharedKeyRow; secret: string } | { refused: string }> => {
+export const createSharedApiKeyAction = change("createSharedApiKey", { doing: "Making the key", done: "Key made.", record: (_label, budgetUsd) => `Key made with a budget of ${dollars(budgetUsd)}.`, shown: (result) => ("secret" in result ? { title: "Copy the key now", description: "It's shown once. Store it somewhere safe.", value: result.secret, kind: "secret" } : null) }, async (label: string, budgetUsd: number): Promise<{ row: SharedKeyRow; secret: string } | { refused: string }> => {
   const { session } = await requireOperator("manage_keys");
   if (typeof label !== "string" || !Number.isFinite(budgetUsd)) return { refused: "Give the key a name and a budget." };
   const client = await operatorApi("manage_keys");
@@ -446,7 +461,7 @@ export async function testEmailAlertAction(): Promise<EmailAlertsChanged> {
 }
 
 /** Chooses what the instance's webhook is told of. The instance's and not one person's, so an owner's. */
-export const chooseWebhookAlertsAction = change("chooseWebhookAlerts", { doing: "Saving it", done: "Saved." }, async (kinds: string[]): Promise<WebhookChanged> => {
+export const chooseWebhookAlertsAction = change("chooseWebhookAlerts", { doing: "Saving it", done: "Saved.", record: (kinds) => `The webhook is told of ${kindsOf(kinds).length} kinds of alert.` }, async (kinds: string[]): Promise<WebhookChanged> => {
   await requireOperator("change_settings");
   await alertWebhook().choose(kindsOf(kinds));
   revalidatePath("/console/alerts");
@@ -567,7 +582,7 @@ export const setCustomerStatusAction = change("setCustomerStatus", { doing: "Upd
   return customerChange(() => provider.customers.setStatus(id, status === "active" ? "active" : "inactive"));
 });
 
-export const setCustomerLimitAction = change("setCustomerLimit", { doing: "Saving the amount", done: "Saved." }, async (id: string, limitUsd: number | null): Promise<CustomerChanged> => {
+export const setCustomerLimitAction = change("setCustomerLimit", { doing: "Saving the amount", done: "Saved.", record: (_id, limitUsd) => (limitUsd === null ? "Spending limit taken away." : `Spending limit set to ${dollars(limitUsd)}.`) }, async (id: string, limitUsd: number | null): Promise<CustomerChanged> => {
   const { provider } = await operatorApi("adjust_account");
   if (limitUsd !== null && (!Number.isFinite(limitUsd) || limitUsd <= 0)) return { ok: false, error: "The amount has to be more than zero." };
   return customerChange(() => provider.customers.setLimit(id, limitUsd === null ? null : usd(limitUsd)));
