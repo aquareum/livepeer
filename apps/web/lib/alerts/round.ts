@@ -94,12 +94,12 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
   }
   if (funds?.sure) await tell({ type: "funds", state: funds.standing.state, fundedUsd: funds.standing.funded_usd });
 
-  const reports = await waitingReports(reportDesk(), await instance());
+  const waiting = await waitingReports(reportDesk(), await instance());
   // Beside what is sent: a page that can't be kept up to date must not stop anyone being told.
   await serviceAlerts()
-    .note({ health, jobs, funds: funds?.sure ? funds.standing : null, waiting: reports.all })
+    .note({ health, jobs, funds: funds?.sure ? funds.standing : null, waiting })
     .catch((cause: unknown) => console.error(`[alerts] keeping what is wrong failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
-  await tell({ type: "reports", waiting: reports.all, onPhones: reports.onPhones });
+  await tell({ type: "reports", waiting });
   if (listening) await service.endings();
 }
 

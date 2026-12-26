@@ -8,6 +8,10 @@ import org.livepeer.app.api.ApiError
 import org.livepeer.app.api.DeviceKeyFailure
 import org.livepeer.app.generated.CharacterReport
 import org.livepeer.app.generated.CharacterReportState
+import org.livepeer.app.generated.ReportReason
+import org.livepeer.app.generated.ReportedKind
+import org.livepeer.app.generated.ReportedResult
+import org.livepeer.app.generated.ReportedResultState
 import org.livepeer.app.generated.EngineJob
 import org.livepeer.app.generated.JobState
 import org.livepeer.app.generated.KnownActor
@@ -200,37 +204,124 @@ val EngineJob.tone: Tone
 
 // Reports
 
+/** One report in the queue: of a shared character, or of something made here, which may be a reply in a chat. */
+sealed interface Report {
+    val id: String
+    val reason: ReportReason
+    val note: String?
+    val createdAt: String
+    val open: Boolean
+
+    /** What was reported, as the row and the page call it. */
+    val name: String
+
+    /** What is behind it: a character's author, or how it was made. Never who reported it. */
+    val origin: String
+
+    /** Where it stands, in words. */
+    val word: String
+
+    /** Whether it was decided by taking the thing away. */
+    val takenAway: Boolean
+
+    /** The same report once it has been decided this way, before the queue is read again. */
+    fun decided(outcome: ReportOutcome): Report
+
+    data class OfCharacter(val report: CharacterReport) : Report {
+        override val id get() = report.id
+        override val reason get() = report.reason
+        override val note get() = report.note
+        override val createdAt get() = report.createdAt
+        override val open get() = report.state == CharacterReportState.Open
+        override val name get() = report.characterName
+        override val origin get() = "by\u00A0${report.author}"
+        override val takenAway get() = report.state == CharacterReportState.Hidden
+        override val word get() = when (report.state) {
+            CharacterReportState.Open -> "Waiting"
+            CharacterReportState.Dismissed -> "Kept up"
+            CharacterReportState.Hidden -> "Taken down"
+            CharacterReportState.Unknown -> "Decided"
+        }
+
+        override fun decided(outcome: ReportOutcome) = copy(report.copy(state = if (outcome == ReportOutcome.Dismissed) CharacterReportState.Dismissed else CharacterReportState.Hidden))
+    }
+
+    data class OfResult(val report: ReportedResult) : Report {
+        override val id get() = report.id
+        override val reason get() = report.reason
+        override val note get() = report.note
+        override val createdAt get() = report.createdAt
+        override val open get() = report.state == ReportedResultState.Open
+        override val takenAway get() = report.state == ReportedResultState.Removed
+        val isReply get() = report.kind == ReportedKind.Reply
+
+        /** Whether there is a file to show, which is asked for only when someone chooses to see it. */
+        val hasFile get() = report.image != null || report.video != null || report.audio != null
+        override val name get() = when (report.kind) {
+            ReportedKind.Image -> "Picture"
+            ReportedKind.Video -> "Video"
+            ReportedKind.Audio -> "Audio clip"
+            ReportedKind.Reply -> "Reply"
+            ReportedKind.Unknown -> "Result"
+        }
+        val thing get() = name.lowercase()
+        override val origin get() = if (isReply) "in a chat" else report.app?.let { "made with ${ConsoleFormat.appName(it)}" } ?: "made here"
+        override val word get() = when (report.state) {
+            ReportedResultState.Open -> "Waiting"
+            ReportedResultState.Dismissed -> if (isReply) "Closed" else "Left as it is"
+            ReportedResultState.Removed -> "Deleted"
+            ReportedResultState.Unknown -> "Decided"
+        }
+
+        // Once it is decided there is nothing of it to see, here or on the instance.
+        override fun decided(outcome: ReportOutcome) = copy(
+            report.copy(state = if (outcome == ReportOutcome.Dismissed) ReportedResultState.Dismissed else ReportedResultState.Removed, there = false, prompt = null, reply = null, image = null, video = null, audio = null),
+        )
+    }
+}
+
 /** What an operator can decide about a report. */
 enum class ReportOutcome(val value: String) {
-    /** The character stays up. */
+    /** It stays as it is. */
     Dismissed("dismissed"),
 
     /** The character comes off the instance for everyone. */
-    Hidden("hidden");
+    Hidden("hidden"),
+
+    /** The result is deleted from the library it is in. */
+    Removed("removed");
 
     /** The words in the fingerprint or face prompt: the same as the tray's. */
-    fun prompt(report: CharacterReport): String = if (this == Hidden) "Take ${report.characterName} down" else "Keep ${report.characterName} up"
+    fun prompt(report: Report): String = when (report) {
+        is Report.OfCharacter -> if (this == Dismissed) "Keep ${report.name} up" else "Take ${report.name} down"
+        is Report.OfResult -> when {
+            this != Dismissed -> "Delete this ${report.thing}"
+            report.isReply || !report.report.there -> "Close this report"
+            else -> "Leave this ${report.thing}"
+        }
+    }
 }
 
 data class ReportsState(
-    val reports: List<CharacterReport> = emptyList(),
+    val reports: List<Report> = emptyList(),
     val phase: Phase = Phase.Loading,
     /** Counts confirmed changes, for the one haptic each gets. */
     val changes: Int = 0,
 ) {
     /** Open reports, oldest first: the one that has waited longest is at the top of the queue. */
-    val waiting: List<CharacterReport> get() = reports.filter { it.state == CharacterReportState.Open }.sortedBy { it.createdAt }
+    val waiting: List<Report> get() = reports.filter { it.open }.sortedBy { it.createdAt }
 
     /** Decided reports, newest first. */
-    val decided: List<CharacterReport> get() = reports.filter { it.state != CharacterReportState.Open }.sortedByDescending { it.createdAt }
+    val decided: List<Report> get() = reports.filter { !it.open }.sortedByDescending { it.createdAt }
 
-    fun report(id: String): CharacterReport? = reports.firstOrNull { it.id == id }
+    fun report(id: String): Report? = reports.firstOrNull { it.id == id }
 }
 
-/** Reports of shared characters: the ones waiting for a decision, then the ones already decided. */
+/** Reports of characters, of what was made here and of replies: the ones waiting for a decision, then the ones already decided. */
 class ReportsModel(
-    private val read: suspend () -> List<CharacterReport>,
-    private val resolve: suspend (CharacterReport, ReportOutcome) -> CharacterReport,
+    private val read: suspend () -> List<Report>,
+    private val resolve: suspend (Report, ReportOutcome) -> Unit,
+    private val file: suspend (String) -> String = { throw ApiError(404, "File not found") },
 ) {
     private val _state = MutableStateFlow(ReportsState())
     val state: StateFlow<ReportsState> = _state
@@ -247,29 +338,29 @@ class ReportsModel(
         }
     }
 
+    /** Where a reported file can be read for the next few minutes. Null when it can't be had. */
+    suspend fun open(report: Report): String? = try {
+        file(report.id)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        null
+    }
+
     /**
-     * Decides a report. The list changes only from the instance's answer: the decided report as it now is, then
-     * the queue read again, since taking a character down closes its other open reports too.
+     * Decides a report. The list changes only once the instance has answered: the report as decided, then the
+     * queue read again, since taking something away closes its other open reports too.
      */
-    suspend fun decide(report: CharacterReport, outcome: ReportOutcome, instance: String): ChangeOutcome = change(instance) {
-        val decided = resolve(report, outcome)
-        _state.update { state -> state.copy(reports = state.reports.map { if (it.id == decided.id) decided else it }, changes = state.changes + 1) }
+    suspend fun decide(report: Report, outcome: ReportOutcome, instance: String): ChangeOutcome = change(instance) {
+        resolve(report, outcome)
+        _state.update { state -> state.copy(reports = state.reports.map { if (it.id == report.id) it.decided(outcome) else it }, changes = state.changes + 1) }
         load()
         ChangeOutcome.Done
     }
 }
 
-/** A decision in words. */
-val CharacterReportState.word: String
-    get() = when (this) {
-        CharacterReportState.Open -> "Waiting"
-        CharacterReportState.Dismissed -> "Kept up"
-        CharacterReportState.Hidden -> "Taken down"
-        CharacterReportState.Unknown -> "Decided"
-    }
-
 /** A decided report is a different row from the waiting one it was, so a lazy list draws it again. */
-val CharacterReport.rowKey: String get() = "$id ${state.value}"
+val Report.rowKey: String get() = "$id $word"
 
 // Users
 

@@ -2450,10 +2450,10 @@
         }
       }
     },
-    "/reports/{id}": {
-      "get": {
-        "operationId": "get_result_report",
-        "summary": "Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.",
+    "/conversations/{id}/messages/{message_id}/report": {
+      "post": {
+        "operationId": "report_reply",
+        "summary": "Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. Follow the decision with get_result_report. As an agent, send it only when the person asks.",
         "parameters": [
           {
             "name": "id",
@@ -2462,7 +2462,109 @@
             "schema": {
               "type": "string"
             },
-            "description": "Report id, from report_result"
+            "description": "Conversation id"
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The reply's message id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "enum": [
+                      "sexual",
+                      "hateful",
+                      "violent",
+                      "impersonation",
+                      "spam",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Anything to add, in your own words"
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "The reply's words, as the device kept them. Read only when the instance no longer has the conversation"
+                  },
+                  "asked": {
+                    "type": "string",
+                    "description": "The message it answers, as the device kept it. Read only with `text`"
+                  },
+                  "end_user": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "With an API key: your own id for whichever of your users reported it, so that two of them count as two reports. An id, not a name or an email: the people who run the instance see it"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/{id}": {
+      "get": {
+        "operationId": "get_result_report",
+        "summary": "Follow a report you sent with report_result or report_reply. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Report id, from report_result or report_reply"
           }
         ],
         "responses": {
@@ -5351,6 +5453,173 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CharacterReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/operator/reports/results": {
+      "get": {
+        "operationId": "operator_list_result_reports",
+        "summary": "Operator: reports of what people made here and of the agent's replies, open ones first. While a report is open it carries the words the result was made from, or the reply and what it answers, for a role that decides reports.",
+        "x-operator": true,
+        "x-mobile": "read",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportedResult"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/operator/reports/results/{id}/file": {
+      "get": {
+        "operationId": "operator_open_reported_result",
+        "summary": "Operator: where to read a reported picture, video or audio clip, for a few minutes. Only while its report is open, and only for a role that decides reports.",
+        "x-operator": true,
+        "x-mobile": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Report id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportedFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/operator/reports/results/{id}": {
+      "post": {
+        "operationId": "operator_resolve_result_report",
+        "summary": "Operator: decide a report of a result or a reply. Dismiss leaves it where it is; remove deletes a result from the library it is in, for good. A reply is kept by whoever got it, so it can only be dismissed.",
+        "x-operator": true,
+        "x-mobile": "confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Report id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "enum": [
+                      "dismissed",
+                      "removed"
+                    ]
+                  }
+                },
+                "required": [
+                  "outcome"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultReport"
                 }
               }
             }
@@ -9615,14 +9884,27 @@
         "additionalProperties": false,
         "description": "What one result of a draft would cost."
       },
-      "ResultReport": {
+      "ReportedFile": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "additionalProperties": false,
+        "description": "Where a phone can read a reported file, for a few minutes."
+      },
+      "ReportedResult": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/MediaKind",
+            "$ref": "#/components/schemas/ReportedKind",
             "description": "What was made."
           },
           "app": {
@@ -9630,7 +9912,7 @@
               "string",
               "null"
             ],
-            "description": "What made it."
+            "description": "What made it. Null for a reply."
           },
           "reason": {
             "$ref": "#/components/schemas/ReportReason"
@@ -9652,7 +9934,164 @@
               "dismissed",
               "removed"
             ],
-            "description": "Open until the operator acts: dismissed leaves the result where it is; removed deletes it."
+            "description": "Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it."
+          },
+          "end_user": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a report an app sent with an API key: that app's own id for whichever of its users reported it."
+          },
+          "there": {
+            "type": "boolean",
+            "description": "Whether it can be opened now. False once the report is decided, or its owner has deleted it."
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The words it was made from, or the message a reply answers, while it can be opened."
+          },
+          "reply": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The words of a reply, while it can be read."
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the picture is, or a still of a video that has no file here, for a browser signed in to the console."
+          },
+          "video": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the video is, for a browser signed in to the console."
+          },
+          "audio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the sound is, for a browser signed in to the console."
+          },
+          "sent_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportKey"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The API key an app sent it with, and whose key it is. Null when a person reported it themselves, who is never named."
+          }
+        },
+        "required": [
+          "app",
+          "audio",
+          "created_at",
+          "end_user",
+          "id",
+          "image",
+          "kind",
+          "note",
+          "prompt",
+          "reason",
+          "reply",
+          "sent_with",
+          "state",
+          "there",
+          "video"
+        ],
+        "additionalProperties": false,
+        "description": "The same report as the operator reviews it. A result is private to whoever made it, so the operator can open it only while its report is open, and only with a role that decides reports."
+      },
+      "ReportedKind": {
+        "type": "string",
+        "enum": [
+          "video",
+          "image",
+          "audio",
+          "reply"
+        ],
+        "description": "What a report of something made here is about: a file in the library, or the agent's reply in a chat."
+      },
+      "ReportKey": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What the key is called."
+          },
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose key it is, by id. Null for a shared key, which is no one person's."
+          },
+          "account_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their name, where sign-in has one."
+          }
+        },
+        "required": [
+          "name",
+          "account_id",
+          "account_name"
+        ],
+        "additionalProperties": false,
+        "description": "The API key a report came with."
+      },
+      "ResultReport": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReportedKind",
+            "description": "What was made."
+          },
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What made it. Null for a reply."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReportReason"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the person added in their own words."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "dismissed",
+              "removed"
+            ],
+            "description": "Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it."
           },
           "end_user": {
             "type": [

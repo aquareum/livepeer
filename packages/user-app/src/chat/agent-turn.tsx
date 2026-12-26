@@ -2,14 +2,15 @@
 
 import type { AgentMessage, AgentStep, AppModel, Generation, VideoMoment } from "@livepeer/api-client/types";
 import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
-import { Check, ChevronDown, Clapperboard, Eye, ListTree, NotebookPen, Wrench } from "lucide-react";
+import { Check, ChevronDown, Clapperboard, Eye, Flag, ListTree, NotebookPen, Share, Wrench } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ThinkingOrb } from "thinking-orbs";
 
+import { CopyButton } from "../developers/code-block";
 import { agentOrbState } from "../lib/agent-orb";
 import { workLabel } from "../lib/capability-menu";
-import type { ResultReporting } from "../reporting/result-report";
+import { REPLY_REPORT_TITLE, ReplyReportSheet, type ReplyToReport, type ResultReporting } from "../reporting/result-report";
 import { useLink } from "../shell/link";
 import { GenerationTile } from "../studio/generation-tile";
 
@@ -21,8 +22,11 @@ export interface AgentTurnProps {
   onOpenInStudio: (generation: Generation) => void;
   onCancel?: (generation: Generation) => void;
   onOpenMoment: (moment: VideoMoment) => void;
-  /** How something it made is reported. */
+  /** How something it made, or the reply itself, is reported. */
   reporting?: ResultReporting | undefined;
+  /** The conversation it is in, and the message it answers, for a report of the reply. */
+  conversationId: string;
+  asked: string | null;
   /** What the agent was told from earlier conversations when it wrote this reply. Kept by this device alone. */
   told?: ReadonlyArray<string>;
   /** What this reply's conversation gave the device to remember, the first time it remembers anything. */
@@ -100,11 +104,50 @@ function MemoryNote({ label, texts, startOpen = false }: { label: string; texts:
   );
 }
 
+const REPLY_ACTION = "inline-flex size-8 items-center justify-center rounded-full text-subtle-foreground transition-[background-color,color,transform] duration-200 hover:bg-hover hover:text-foreground active:scale-[0.92] [&_svg]:size-3.5";
+
+const never = () => () => {};
+
+/** Hands the reply's words to the device's own share sheet. Not there in a browser that has none. */
+function ShareReply({ text }: { text: string }) {
+  const shares = useSyncExternalStore(never, () => typeof navigator.share === "function", () => false);
+  if (!shares) return null;
+  return (
+    // Closing the sheet without choosing anywhere is refused like a failure, and needs nothing said.
+    <button type="button" onClick={() => void navigator.share({ text }).catch(() => {})} aria-label="Share this reply" title="Share this reply" className={REPLY_ACTION}>
+      <Share aria-hidden />
+    </button>
+  );
+}
+
+function ReportReply({ reply, reporting }: { reply: ReplyToReport; reporting: ResultReporting }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label={REPLY_REPORT_TITLE} title={REPLY_REPORT_TITLE} className={REPLY_ACTION}>
+        <Flag aria-hidden />
+      </button>
+      <ReplyReportSheet open={open} onOpenChange={setOpen} reply={reply} reporting={reporting} />
+    </>
+  );
+}
+
+/** What can be done with the reply above. The row keeps its place and shows on hover, or always where nothing hovers. */
+function ReplyActions({ reply, reporting }: { reply: ReplyToReport; reporting: ResultReporting | undefined }) {
+  return (
+    <div className="-ml-2 mt-1 flex opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/turn:opacity-100 [@media(hover:none)]:opacity-100">
+      <CopyButton text={reply.text} what="this reply" className={REPLY_ACTION} />
+      <ShareReply text={reply.text} />
+      {reporting ? <ReportReply reply={reply} reporting={reporting} /> : null}
+    </div>
+  );
+}
+
 /**
  * One agent turn. While it works, each tool call shows as a step; when it finishes the steps fold
  * into a one-line summary that opens again in place.
  */
-export function AgentTurn({ message, generations, models, onOpenInStudio, onCancel, onOpenMoment, reporting, told, remembered }: AgentTurnProps) {
+export function AgentTurn({ message, generations, models, onOpenInStudio, onCancel, onOpenMoment, reporting, conversationId, asked, told, remembered }: AgentTurnProps) {
   const working = message.state === "working";
   const [expanded, setExpanded] = useState(false);
   const open = working || expanded;
@@ -112,7 +155,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
   const count = message.steps.length;
 
   return (
-    <div className="flex gap-3">
+    <div className="group/turn flex gap-3">
       {/* The agent's orb: it shows what kind of work is happening, and holds still once the turn is done. */}
       <span className="mt-1 inline-flex size-7 shrink-0 items-center justify-center">
         <ThinkingOrb state={working ? agentOrbState(running) : "breathing"} paused={!working} size={20} aria-hidden />
@@ -191,6 +234,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
             {message.text}
           </motion.p>
         ) : null}
+        {!working && message.text ? <ReplyActions reply={{ conversationId, messageId: message.id, text: message.text, asked }} reporting={reporting} /> : null}
 
         {!working && told && told.length > 0 ? <MemoryNote label={`Used ${told.length} ${told.length === 1 ? "memory" : "memories"}`} texts={told} /> : null}
         {!working && remembered && remembered.length > 0 ? <MemoryNote label="Remembered for next time" texts={remembered} startOpen /> : null}

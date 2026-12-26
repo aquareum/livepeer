@@ -10,6 +10,9 @@ export interface StoredResultReport extends ResultReport {
   reporter: string | null;
   /** What the API key an app sent it with is called. Null when a person reported it themselves. */
   key: string | null;
+  /** For a reply: its words and the message it answers. Null once it is decided. */
+  reply: string | null;
+  asked: string | null;
 }
 
 /** Where reports of results are kept. */
@@ -20,9 +23,9 @@ export interface ResultReportStore {
   all(): Promise<StoredResultReport[]>;
   /** How many are open. */
   waiting(): Promise<number>;
-  /** Decides an open report. Removed closes every other open report of the same result with it. */
+  /** Decides an open report and erases a reply's words. Removed closes every other open report of the same result with it. */
   decide(id: string, outcome: "dismissed" | "removed"): Promise<StoredResultReport | null>;
-  /** Takes a person's id off their reports. */
+  /** Takes a person's id off their reports, and the words of the replies they reported. */
   forget(userId: string): Promise<void>;
 }
 
@@ -54,9 +57,24 @@ export interface ReportWords {
   endUser: string | null;
 }
 
+/** A reply in a chat, with the message it answers. */
+export interface ReportedReply {
+  conversationId: string;
+  messageId: string;
+  text: string;
+  asked: string | null;
+}
+
+/** A reply is kept by whoever got it, so there is nothing here to delete. */
+export class ReplyIsNotKept extends Error {
+  override name = "ReplyIsNotKept";
+}
+
 /** Reports of what people made. Unlike a shared character a result is private, so it is opened for the operator only while its report is. */
 export interface ResultReports {
   report(from: ReportSender, item: Pick<MediaItem, "id" | "kind" | "app">, words: ReportWords): Promise<ResultReport>;
+  /** Reports a reply. Its words are kept with the report until it is decided: the conversation may be on a device alone. */
+  reportReply(from: ReportSender, reply: ReportedReply, words: ReportWords): Promise<ResultReport>;
   /** A report as whoever sent it may follow it. Null when it isn't theirs. */
   sent(id: string, from: Pick<ReportSender, "id">): Promise<ResultReport | null>;
   waiting(): Promise<number>;
@@ -69,15 +87,15 @@ export interface ResultReports {
   file(id: string): Promise<string | null>;
   /**
    * The operator's decision. Removing deletes the result from the library it is in. A report that was already
-   * decided is answered as it stands: deciding it again never reaches the library.
+   * decided is answered as it stands: deciding it again never reaches the library. A reply can only be dismissed.
    */
   resolve(id: string, outcome: "dismissed" | "removed"): Promise<ResultReport | null>;
   /** Forgets a deleted account: its reports stay without saying who sent them. */
   forget(userId: string): Promise<void>;
 }
 
-const publicReport = ({ mediaId: _mediaId, workspaceId: _workspaceId, reporter: _reporter, key: _key, ...report }: StoredResultReport): ResultReport => report;
-const CLOSED = { there: false, prompt: null, image: null, video: null, audio: null };
+const publicReport = ({ mediaId: _mediaId, workspaceId: _workspaceId, reporter: _reporter, key: _key, reply: _reply, asked: _asked, ...report }: StoredResultReport): ResultReport => report;
+const CLOSED = { there: false, prompt: null, reply: null, image: null, video: null, audio: null };
 
 /** `fileAt` is where the console reads a report's file, so the library's own address is never given to the operator. */
 export function resultReports(store: ResultReportStore, library: ReportedLibrary, fileAt: (id: string) => string, now: () => Date = () => new Date()): ResultReports {
@@ -86,14 +104,16 @@ export function resultReports(store: ResultReportStore, library: ReportedLibrary
   const reviewed = async (entry: StoredResultReport, mayOpen: boolean, known: Map<string, string>): Promise<ReportedResult> => {
     const account = accountOf(entry);
     const report = { ...publicReport(entry), sent_with: entry.key === null ? null : { name: entry.key, account_id: account, account_name: (account && known.get(account)) || null } };
+    if (entry.kind === "reply") return mayOpen && entry.state === "open" && entry.reply !== null ? { ...report, ...CLOSED, there: true, prompt: entry.asked, reply: entry.reply } : { ...report, ...CLOSED };
     const found = mayOpen && entry.state === "open" ? await library.open(entry) : null;
     if (!found) return { ...report, ...CLOSED };
     return { ...report, ...CLOSED, there: true, prompt: found.prompt, ...(found.file ? { [found.file.kind]: fileAt(entry.id) } : {}) };
   };
+  const file = async ({ id, workspaceId, key }: ReportSender, what: Pick<StoredResultReport, "mediaId" | "kind" | "app" | "reply" | "asked">, { reason, note, endUser }: ReportWords): Promise<ResultReport> =>
+    publicReport(await store.file({ id: `rep_${randomUUID()}`, ...what, workspaceId, reason, note, created_at: now().toISOString(), state: "open", reporter: id, key, end_user: key === null ? null : endUser }));
   return {
-    async report({ id, workspaceId, key }, item, { reason, note, endUser }) {
-      return publicReport(await store.file({ id: `rep_${randomUUID()}`, mediaId: item.id, workspaceId, kind: item.kind, app: item.app, reason, note, created_at: now().toISOString(), state: "open", reporter: id, key, end_user: key === null ? null : endUser }));
-    },
+    report: (from, item, words) => file(from, { mediaId: item.id, kind: item.kind, app: item.app, reply: null, asked: null }, words),
+    reportReply: (from, { conversationId, messageId, text, asked }, words) => file(from, { mediaId: `${conversationId}/${messageId}`, kind: "reply", app: null, reply: text, asked }, words),
     async sent(id, from) {
       const entry = await store.find(id);
       return entry && entry.reporter === from.id ? publicReport(entry) : null;
@@ -108,12 +128,13 @@ export function resultReports(store: ResultReportStore, library: ReportedLibrary
     },
     async file(id) {
       const entry = await store.find(id);
-      return entry?.state === "open" ? ((await library.open(entry))?.file?.address ?? null) : null;
+      return entry?.state === "open" && entry.kind !== "reply" ? ((await library.open(entry))?.file?.address ?? null) : null;
     },
     async resolve(id, outcome) {
       const entry = await store.find(id);
       if (!entry) return null;
       if (entry.state !== "open") return publicReport(entry);
+      if (entry.kind === "reply" && outcome === "removed") throw new ReplyIsNotKept();
       // The file first: if storage doesn't answer the report stays open, and nobody is told it is gone when it isn't.
       if (outcome === "removed") await library.remove(entry);
       return publicReport((await store.decide(id, outcome)) ?? entry);

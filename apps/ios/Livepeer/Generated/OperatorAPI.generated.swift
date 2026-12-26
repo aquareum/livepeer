@@ -103,6 +103,24 @@ struct OperatorAPI<Transport: OperatorTransport>: Sendable {
         try await transport.send("POST", "/operator/reports/\(APITransport.escape(id))", query: [:], body: ["outcome": .string(outcome)], proof: proof)
     }
 
+    /// Operator: reports of what people made here and of the agent's replies, open ones first. While a report is open it carries the words the result was made from, or the reply and what it answers, for a role that decides reports.
+    /// Needs the console unlocked on this phone.
+    func operatorListResultReports() async throws -> [ReportedResult] {
+        try await transport.send("GET", "/operator/reports/results", query: [:], body: nil, proof: nil)
+    }
+
+    /// Operator: where to read a reported picture, video or audio clip, for a few minutes. Only while its report is open, and only for a role that decides reports.
+    /// Needs the console unlocked on this phone.
+    func operatorOpenReportedResult(id: String) async throws -> ReportedFile {
+        try await transport.send("GET", "/operator/reports/results/\(APITransport.escape(id))/file", query: [:], body: nil, proof: nil)
+    }
+
+    /// Operator: decide a report of a result or a reply. Dismiss leaves it where it is; remove deletes a result from the library it is in, for good. A reply is kept by whoever got it, so it can only be dismissed.
+    /// Needs its own proof: a nonce for exactly this input, signed after a face or fingerprint.
+    func operatorResolveResultReport(id: String, outcome: String, proof: OperatorProof) async throws -> ResultReport {
+        try await transport.send("POST", "/operator/reports/results/\(APITransport.escape(id))", query: [:], body: ["outcome": .string(outcome)], proof: proof)
+    }
+
     /// Operator: grants and their funding.
     /// Needs the console unlocked on this phone.
     func operatorListGrants() async throws -> [Grant] {
@@ -158,6 +176,11 @@ struct OperatorAPI<Transport: OperatorTransport>: Sendable {
 
     /// The input of `operatorResolveReport` as the instance hashes it, for `createOperatorChallenge`.
     static func operatorResolveReportInput(id: String, outcome: String) -> [String: JSONValue] {
+        (["id": .string(id), "outcome": .string(outcome)] as [String: JSONValue?]).compactMapValues { $0 }
+    }
+
+    /// The input of `operatorResolveResultReport` as the instance hashes it, for `createOperatorChallenge`.
+    static func operatorResolveResultReportInput(id: String, outcome: String) -> [String: JSONValue] {
         (["id": .string(id), "outcome": .string(outcome)] as [String: JSONValue?]).compactMapValues { $0 }
     }
 

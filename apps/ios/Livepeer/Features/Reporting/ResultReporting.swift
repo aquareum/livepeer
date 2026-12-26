@@ -32,6 +32,32 @@ struct Reportable: Identifiable, Hashable {
     }
 }
 
+/// One of the agent's replies, with the message it answers.
+struct ReplyToReport: Identifiable, Hashable {
+    static let title = "Report this reply"
+
+    let conversationId: String
+    let messageId: String
+    let text: String
+    let asked: String?
+
+    var id: String { messageId }
+
+    /// Nil while the reply is being written, or when it says nothing.
+    init?(_ turn: AgentMessage, in conversation: Conversation?) {
+        guard let conversation, turn.state == .done, let text = turn.text, !text.trimmed.isEmpty else { return nil }
+        conversationId = conversation.id
+        messageId = turn.id
+        self.text = text
+        var asked: String?
+        for message in conversation.messages {
+            if case .agent(let other) = message, other.id == turn.id { break }
+            if case .user(let sent) = message { asked = sent.text }
+        }
+        self.asked = asked
+    }
+}
+
 /// How something made here is reported to the people who run the instance.
 struct ResultReporting {
     let api: API
@@ -42,6 +68,15 @@ struct ResultReporting {
         let note = note.trimmed
         return (try? await api.reportResult(id: result.id, reason: reason.rawValue, note: note.isEmpty ? nil : note)) != nil
     }
+
+    /// Sends a report of a reply, with its words: the instance may no longer have the chat. True once it's received.
+    func report(_ reply: ReplyToReport, reason: ReportReason, note: String) async -> Bool {
+        let note = note.trimmed
+        return (try? await api.reportReply(id: reply.conversationId, messageId: reply.messageId, reason: reason.rawValue, note: note.isEmpty ? nil : note, text: reply.text, asked: reply.asked)) != nil
+    }
+
+    var replyNote: String { "The people who run \(instanceName) will be able to read this reply and the message it answers, until they've decided. Your name isn't shown." }
+    var replyThanks: String { "Thanks. The people who run \(instanceName) will look at it. It stays in this chat unless you delete the chat." }
 
     /// What a person is told before they report something of their own: a result is private until they do.
     func note(for result: Reportable) -> String {
@@ -59,6 +94,17 @@ struct ResultReportForm: View {
 
     var body: some View {
         ReportForm(note: reporting.note(for: result), thanks: reporting.thanks, send: { await reporting.report(result, reason: $0, note: $1) }, close: close)
+    }
+}
+
+/// The report tray's contents for one of the agent's replies.
+struct ReplyReportForm: View {
+    let reply: ReplyToReport
+    let reporting: ResultReporting
+    let close: () -> Void
+
+    var body: some View {
+        ReportForm(note: reporting.replyNote, thanks: reporting.replyThanks, send: { await reporting.report(reply, reason: $0, note: $1) }, close: close)
     }
 }
 

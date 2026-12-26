@@ -69,6 +69,27 @@ struct ReportingTests {
         #expect(await reporting.report(result, reason: .spam, note: "") == false)
     }
 
+    @Test func aReplyIsReportedWithItsWordsAndWhatItAnswers() async throws {
+        let conversation = try fixture("get_conversation_done", as: Conversation.self)
+        let turns = conversation.messages.compactMap { message -> AgentMessage? in if case .agent(let turn) = message { turn } else { nil } }
+        var turn = try #require(turns.first)
+        let reply = try #require(ReplyToReport(turn, in: conversation))
+        #expect(reply.asked == "A slow push along a fishing harbour at first light, mist lifting off the water")
+
+        Wire.answer = (200, try data("report_reply"))
+        #expect(await reporting.report(reply, reason: .hateful, note: " "))
+        #expect(Wire.asked == "POST http://instance.test/api/v1/conversations/\(conversation.id)/messages/\(turn.id)/report")
+        #expect(Wire.sent == ["reason": "hateful", "text": reply.text, "asked": reply.asked])
+        #expect(try fixture("report_reply", as: ResultReport.self).kind == .reply)
+
+        // Nothing to report while it is being written, or when it says nothing.
+        turn.state = .working
+        #expect(ReplyToReport(turn, in: conversation) == nil)
+        turn.state = .done
+        turn.text = nil
+        #expect(ReplyToReport(turn, in: conversation) == nil)
+    }
+
     @Test func theAnswerDecodesAndEveryReasonHasItsOwnWords() throws {
         let report = try fixture("report_result", as: ResultReport.self)
         #expect(report.kind == .video)

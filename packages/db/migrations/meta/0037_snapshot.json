@@ -1,5 +1,5 @@
 {
-  "id": "2c0f9cd6-c5fc-40e8-94c3-e52c2e6e19c2",
+  "id": "9b3b15b7-4750-4e28-88eb-5a5c4db091fe",
   "prevId": "79b3bcfc-41d3-4121-898d-855be1b0e211",
   "version": "7",
   "dialect": "postgresql",
@@ -3224,6 +3224,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "reply": {
+          "name": "reply",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asked": {
+          "name": "asked",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "app": {
           "name": "app",
           "type": "text",
@@ -3422,73 +3434,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.team_agent_claims": {
-      "name": "team_agent_claims",
-      "schema": "",
-      "columns": {
-        "job_id": {
-          "name": "job_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "claimed_at": {
-          "name": "claimed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "until": {
-          "name": "until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "team_agent_claims_agent": {
-          "name": "team_agent_claims_agent",
-          "columns": [
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "team_agent_claims_agent_id_team_agents_id_fk": {
-          "name": "team_agent_claims_agent_id_team_agents_id_fk",
-          "tableFrom": "team_agent_claims",
-          "tableTo": "team_agents",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.team_agent_findings": {
       "name": "team_agent_findings",
       "schema": "",
@@ -3608,12 +3553,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "added_by": {
           "name": "added_by",

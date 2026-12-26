@@ -20,6 +20,8 @@ const stored = (row: typeof reports.$inferSelect): StoredResultReport => ({
   reporter: row.reporterId,
   key: row.keyName,
   end_user: row.endUser || null,
+  reply: row.reply,
+  asked: row.asked,
 });
 
 /** Reports of results in Postgres. "One open report per person per result" is an index, as it is for characters; an app's users count one by one. */
@@ -32,7 +34,7 @@ export function postgresResultReportStore(db: Database): ResultReportStore {
     async file(report) {
       const [row] = await db
         .insert(reports)
-        .values({ id: report.id, mediaId: report.mediaId, workspaceId: report.workspaceId, kind: report.kind, app: report.app, reason: report.reason, note: report.note, state: report.state, reporterId: report.reporter, keyName: report.key, endUser: report.end_user ?? "", createdAt: new Date(report.created_at) })
+        .values({ id: report.id, mediaId: report.mediaId, workspaceId: report.workspaceId, kind: report.kind, app: report.app, reason: report.reason, note: report.note, state: report.state, reporterId: report.reporter, keyName: report.key, endUser: report.end_user ?? "", reply: report.reply, asked: report.asked, createdAt: new Date(report.created_at) })
         .onConflictDoUpdate({ target: [reports.reporterId, reports.mediaId, reports.endUser], targetWhere: sql`${reports.state} = 'open'`, set: { reason: report.reason, note: report.note } })
         .returning();
       return row ? stored(row) : report;
@@ -47,7 +49,7 @@ export function postgresResultReportStore(db: Database): ResultReportStore {
     },
     async decide(id, outcome) {
       return db.transaction(async (tx) => {
-        const [row] = await tx.update(reports).set({ state: outcome }).where(and(eq(reports.id, id), eq(reports.state, "open"))).returning();
+        const [row] = await tx.update(reports).set({ state: outcome, reply: null, asked: null }).where(and(eq(reports.id, id), eq(reports.state, "open"))).returning();
         if (!row) return null;
         if (outcome === "removed") await tx.update(reports).set({ state: "removed" }).where(and(eq(reports.mediaId, row.mediaId), eq(reports.state, "open")));
         return stored(row);
@@ -55,7 +57,7 @@ export function postgresResultReportStore(db: Database): ResultReportStore {
     },
     async forget(userId) {
       // Each open one lets go of its person, whom the index tells apart: no two rows without one clash, since null is never equal to null.
-      await db.update(reports).set({ reporterId: null, keyName: null, endUser: "" }).where(eq(reports.reporterId, userId));
+      await db.update(reports).set({ reporterId: null, keyName: null, endUser: "", reply: null, asked: null }).where(eq(reports.reporterId, userId));
     },
   };
 }

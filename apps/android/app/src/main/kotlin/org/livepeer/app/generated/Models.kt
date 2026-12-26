@@ -1979,7 +1979,91 @@ data class Quote(
     @SerialName("affordable") val affordable: Boolean,
 )
 
-/** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
+/** Where a phone can read a reported file, for a few minutes. */
+@Serializable
+data class ReportedFile(
+    @SerialName("address") val address: String,
+)
+
+/** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it. */
+@Serializable(with = ReportedResultState.Serializer::class)
+enum class ReportedResultState(val value: String) {
+    Open("open"),
+    Dismissed("dismissed"),
+    Removed("removed"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<ReportedResultState> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ReportedResultState", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): ReportedResultState = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: ReportedResultState) = encoder.encodeString(value.value)
+    }
+}
+
+/** The same report as the operator reviews it. A result is private to whoever made it, so the operator can open it only while its report is open, and only with a role that decides reports. */
+@Serializable
+data class ReportedResult(
+    @SerialName("id") val id: String,
+    /** What was made. */
+    @SerialName("kind") val kind: ReportedKind,
+    /** What made it. Null for a reply. */
+    @SerialName("app") val app: String? = null,
+    @SerialName("reason") val reason: ReportReason,
+    /** What the person added in their own words. */
+    @SerialName("note") val note: String? = null,
+    @SerialName("created_at") val createdAt: String,
+    /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it. */
+    @SerialName("state") val state: ReportedResultState,
+    /** For a report an app sent with an API key: that app's own id for whichever of its users reported it. */
+    @SerialName("end_user") val endUser: String? = null,
+    /** Whether it can be opened now. False once the report is decided, or its owner has deleted it. */
+    @SerialName("there") val there: Boolean,
+    /** The words it was made from, or the message a reply answers, while it can be opened. */
+    @SerialName("prompt") val prompt: String? = null,
+    /** The words of a reply, while it can be read. */
+    @SerialName("reply") val reply: String? = null,
+    /** Where the picture is, or a still of a video that has no file here, for a browser signed in to the console. */
+    @SerialName("image") val image: String? = null,
+    /** Where the video is, for a browser signed in to the console. */
+    @SerialName("video") val video: String? = null,
+    /** Where the sound is, for a browser signed in to the console. */
+    @SerialName("audio") val audio: String? = null,
+    /** The API key an app sent it with, and whose key it is. Null when a person reported it themselves, who is never named. */
+    @SerialName("sent_with") val sentWith: ReportKey? = null,
+)
+
+/** What a report of something made here is about: a file in the library, or the agent's reply in a chat. */
+@Serializable(with = ReportedKind.Serializer::class)
+enum class ReportedKind(val value: String) {
+    Video("video"),
+    Image("image"),
+    Audio("audio"),
+    Reply("reply"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<ReportedKind> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ReportedKind", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): ReportedKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: ReportedKind) = encoder.encodeString(value.value)
+    }
+}
+
+/** The API key a report came with. */
+@Serializable
+data class ReportKey(
+    /** What the key is called. */
+    @SerialName("name") val name: String,
+    /** Whose key it is, by id. Null for a shared key, which is no one person's. */
+    @SerialName("account_id") val accountId: String? = null,
+    /** Their name, where sign-in has one. */
+    @SerialName("account_name") val accountName: String? = null,
+)
+
+/** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it. */
 @Serializable(with = ResultReportState.Serializer::class)
 enum class ResultReportState(val value: String) {
     Open("open"),
@@ -2001,14 +2085,14 @@ enum class ResultReportState(val value: String) {
 data class ResultReport(
     @SerialName("id") val id: String,
     /** What was made. */
-    @SerialName("kind") val kind: MediaKind,
-    /** What made it. */
+    @SerialName("kind") val kind: ReportedKind,
+    /** What made it. Null for a reply. */
     @SerialName("app") val app: String? = null,
     @SerialName("reason") val reason: ReportReason,
     /** What the person added in their own words. */
     @SerialName("note") val note: String? = null,
     @SerialName("created_at") val createdAt: String,
-    /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
+    /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it. */
     @SerialName("state") val state: ResultReportState,
     /** For a report an app sent with an API key: that app's own id for whichever of its users reported it. */
     @SerialName("end_user") val endUser: String? = null,

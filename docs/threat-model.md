@@ -62,9 +62,15 @@ extra defence.
 - REST and MCP requests reach an operation only through `runOperation` (`apps/web/lib/public-api/dispatch.ts`).
 - What someone makes is private, and the console opens it only when it is reported: that one item, to a role that
   decides reports, until the report is decided. Whoever reports in Studio is told so first; an app that reports with an
-  API key has to tell its own users. The console never gets the library's own address and never names a person who
+  API key has to tell its own users. The web console never gets the library's own address and never names a person who
   reported. For an app it shows the key, whose it is, and the app's own id for its user. Every decision is in the audit
   log. A key or an agent reports only from its own account, and follows only its own reports.
+- A reported reply is the one thing said in a chat that the console can read, with the message it answers. A chat may
+  be kept on a device alone, so those words are copied into the report. They are erased when it is decided or when
+  whoever sent it deletes their account. Where the instance no longer has the chat the words are the ones the device
+  sends, so a report is what someone says they were told, not proof of it.
+- A phone is given a reported file's signed address, which works for a few minutes for anyone who has it.
+  It asks for one only when someone taps to see it, and keeps no copy.
 - Every change to the instance is in the audit log with who made it, whether it was made on the web, a phone or the API
   (`docs/team-agents.md`). Everyone with a role can read it. It never holds a key or a secret.
 - An agent on the team has its own key, which opens only what `apps/web/lib/team-agents/reads.ts` lists: how the service

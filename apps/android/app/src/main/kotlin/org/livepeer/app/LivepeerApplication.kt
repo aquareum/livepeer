@@ -166,11 +166,11 @@ class InstanceStore(private val api: Api, private val http: OkHttpClient, contex
         fun consoleOnly(description: InstanceDescription?): Boolean = description != null && description.surfaces.mobileConsole && !description.surfaces.mobile
 
         /**
-         * Whether anyone can report a character here, which is when the console has Reports: characters are on,
-         * and so is Studio, on the web or on phones. Before the first answer it can't be known, and Reports is shown.
+         * Whether anyone can report something here, which is when the console has Reports: something can be made,
+         * in Studio on the web or on phones, or by apps and agents. Before the first answer it can't be known, and Reports is shown.
          */
         fun takesReports(description: InstanceDescription?): Boolean =
-            description == null || (description.content.characters && (description.surfaces.app || description.surfaces.mobile))
+            description == null || description.surfaces.run { app || mobile || api || mcp }
 
         /** "0.9.3" < "0.10.0": compared number by number. */
         fun compareVersions(a: String, b: String): Int {

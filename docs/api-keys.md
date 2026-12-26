@@ -139,7 +139,8 @@ and giving back a failed job's fee all apply unchanged, because they live in the
 is the generation's `media_id`. `end_user` is the app's own id for that user, so two of them count as two reports; it
 should not be a name or an email. The report is in the console's Reports, with the key's name and whose it is, and the
 team is alerted. `get_result_report` answers `open`, `dismissed` or `removed`; when it is `removed` the app deletes its
-own copy. The app has to tell its users that the people who run the instance will see what they report.
+own copy. `report_reply` (`POST /conversations/{id}/messages/{message_id}/report`) does the same for one of the agent's
+replies, which is only ever `dismissed`. The app has to tell its users that the people who run the instance will see what they report.
 
 **When the kept engine key is missing or dead.** A person with no kept key (the provider can't open a budget,
 or `SESSION_SECRET` changed) reads and lists with their API key, and anything paid is refused the way it is
