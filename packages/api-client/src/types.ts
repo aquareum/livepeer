@@ -947,6 +947,8 @@ export interface TeamAgent {
   status: "active" | "paused" | "expired";
   /** When its key stops working. Null for one given out before keys ended. */
   key_expires_at: string | null;
+  /** How many stuck jobs it may cancel in 24 hours. 0: it only watches. */
+  cancels_per_day: TeamAgentCancels;
   /** Who added it, by name. Null for someone no longer on the team. */
   added_by: string | null;
   created_at: string;
@@ -962,6 +964,9 @@ export interface NewTeamAgent extends TeamAgent {
 
 /** How many days a team agent's key can be made to last. */
 export type TeamAgentKeyDays = 30 | 90 | 365;
+
+/** How many stuck jobs a team agent can be let cancel in 24 hours. */
+export type TeamAgentCancels = 0 | 5 | 20 | 100;
 
 /** A job one of the team's agents is looking into. No other agent takes it until then. People are never held up by it. */
 export interface AgentJobClaim {

@@ -15,7 +15,7 @@ import { operatorAudit } from "../operator-devices";
 import { OPERATIONS } from "../public-api/operations";
 import { MAX_TEAM_AGENTS, TEAM_AGENT_TOKEN_PREFIX, teamAgents } from "./index";
 import { teamAgentInstructions } from "./instructions";
-import { TEAM_AGENT_POSTS, TEAM_AGENT_READS, openToTeamAgents } from "./reads";
+import { TEAM_AGENT_CHANGES, TEAM_AGENT_POSTS, TEAM_AGENT_READS, openToTeamAgents } from "./reads";
 
 const dir = mkdtempSync(path.join(tmpdir(), "livepeer-team-agents-"));
 const config = path.join(dir, "instance.json");
@@ -33,7 +33,11 @@ afterAll(() => {
 
 const DAY_MS = 24 * 60 * 60_000;
 const priya = { userId: "usr_priya", name: "Priya Raman" };
-const add = (name = "Night watch") => teamAgents().add(priya, name, 90);
+const add = (name = "Night watch") => teamAgents().add(priya, name, 90, 0);
+
+/** One that only watches, and one an owner let cancel stuck jobs. */
+const WATCHING = { cancelsPerDay: 0 };
+const CANCELLING = { cancelsPerDay: 5 };
 
 const request = (url: string, key: string, body?: unknown) => new NextRequest(`http://localhost:3100${url}`, { method: body === undefined ? "GET" : "POST", headers: { authorization: `Bearer ${key}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const rest = async (key: string, url: string, body?: unknown) => {
@@ -78,7 +82,7 @@ describe("an agent's key", () => {
   });
 
   it("stops when its time is up, says so, and works again with a new one", async () => {
-    const { id, key, key_expires_at } = await teamAgents().add(priya, "Night watch", 30);
+    const { id, key, key_expires_at } = await teamAgents().add(priya, "Night watch", 30, 0);
     expect(Date.parse(key_expires_at as string) - Date.now()).toBeGreaterThan(29.9 * DAY_MS);
     vi.setSystemTime(Date.parse(key_expires_at as string) - 1);
     expect((await rest(key, "operator/health")).status).toBe(200);
@@ -148,7 +152,7 @@ describe("what an agent on the team may do", () => {
 
   it("refuses every other operation, and the team page can say which was asked for last", async () => {
     const { key } = await add();
-    for (const operation of OPERATIONS.filter(({ name, mcp }) => mcp !== false && !openToTeamAgents(name))) {
+    for (const operation of OPERATIONS.filter(({ name, mcp }) => mcp !== false && !openToTeamAgents(name, WATCHING))) {
       // Its key is asked for more than a minute allows, so each has a minute of its own.
       vi.setSystemTime(Date.now() + 60_000);
       const required = (operation.input.required ?? []) as string[];
@@ -168,9 +172,12 @@ describe("what an agent on the team may do", () => {
     const tools = (await mcp(key, "tools/list")).body.result.tools as Array<{ name: string }>;
     expect(tools.map(({ name }) => name).sort()).toEqual([...Object.keys(TEAM_AGENT_READS), ...Object.keys(TEAM_AGENT_POSTS)].sort());
     const { instructions } = (await mcp(key, "initialize")).body.result as { instructions: string };
-    expect(instructions).toBe(teamAgentInstructions("Harbour Films"));
-    expect(instructions.length).toBeLessThan(2000);
-    for (const [name] of instructions.matchAll(/operator_\w+/g)) expect(openToTeamAgents(name), name).toBe(true);
+    expect(instructions).toBe(teamAgentInstructions("Harbour Films", 0));
+    for (const agent of [WATCHING, { cancelsPerDay: 100 }]) {
+      const told = teamAgentInstructions("Harbour Films", agent.cancelsPerDay);
+      expect(told.length).toBeLessThan(2000);
+      for (const [name] of told.matchAll(/operator_\w+/g)) expect(openToTeamAgents(name, agent), name).toBe(true);
+    }
   });
 
   it("answers every one of them", async () => {
@@ -180,6 +187,29 @@ describe("what an agent on the team may do", () => {
       expect(answer.body.result.isError, name).toBeUndefined();
       expect(answer.body.result.structuredContent, name).toBeTruthy();
     }
+  });
+});
+
+describe("an agent let cancel stuck jobs", () => {
+  it("has the one tool more, from when an owner lets it until they stop it", async () => {
+    const { id, key } = await teamAgents().add(priya, "Night watch", 90, 5);
+    const tools = async () => ((await mcp(key, "tools/list")).body.result.tools as Array<{ name: string }>).map(({ name }) => name);
+    expect(Object.keys(TEAM_AGENT_CHANGES).every((name) => openToTeamAgents(name, CANCELLING))).toBe(true);
+    expect(await tools()).toContain("operator_cancel_job");
+    expect((await mcp(key, "initialize")).body.result.instructions).toBe(teamAgentInstructions("Harbour Films", 5));
+    expect(await teamAgents().setCancels(priya, id, 0)).toMatchObject({ cancels_per_day: 0 });
+    expect(await tools()).not.toContain("operator_cancel_job");
+    expect(await rest(key, "operator/jobs/job_1/cancel", {})).toMatchObject({ status: 403, body: { error: { code: "not_for_agents" } } });
+    expect(await teamAgents().setCancels(priya, "tag_nobody", 5)).toBeNull();
+    expect((await operatorAudit().list(10, { only: "changes" })).map(({ detail }) => detail)).toEqual(["Night watch: may cancel nothing", "Night watch: key for 90 days, may cancel 5 stuck jobs a day"]);
+  });
+
+  it("is refused a job that hasn't waited long, and nothing is recorded", async () => {
+    const { key } = await teamAgents().add(priya, "Night watch", 90, 5);
+    const [job] = (await rest(key, "operator/jobs?status=queued")).body as Array<{ id: string }>;
+    expect(await rest(key, `operator/jobs/${job?.id}/cancel`, {})).toMatchObject({ status: 409, body: { error: { code: "job_not_stuck" } } });
+    expect((await rest(key, "operator/jobs/job_nowhere/cancel", {})).status).toBe(404);
+    expect(await operatorAudit().list(10, { only: "changes" })).toHaveLength(1);
   });
 });
 

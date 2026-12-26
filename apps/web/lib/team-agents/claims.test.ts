@@ -19,8 +19,8 @@ describe("a job an agent on the team is looking into", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     at(0);
     await emptyDatabase();
-    night = (await teamAgents().add(priya, "Night watch", 30)).id;
-    day = (await teamAgents().add(priya, "Day watch", 90)).id;
+    night = (await teamAgents().add(priya, "Night watch", 30, 0)).id;
+    day = (await teamAgents().add(priya, "Day watch", 90, 0)).id;
   });
   afterEach(() => vi.useRealTimers());
 

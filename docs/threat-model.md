@@ -80,9 +80,10 @@ extra defence.
   (`docs/team-agents.md`). Everyone with a role can read it. It never holds a key or a secret.
 - An agent on the team has its own key, which opens only what `apps/web/lib/team-agents/reads.ts` lists: how the service
   is doing, and no person's name, email, words or report. It holds no role, and all it can write is what it found and which job it
-  is looking into. Its key works for a year at most. An owner pauses it, gives it a new key or removes it, from its next
+  is looking into. Where an owner let it, it can also cancel jobs that have waited 10 minutes, up to 100 in 24 hours, which
+  costs nobody anything. Its key works for a year at most. An owner pauses it, gives it a new key or removes it, from its next
   request. What it reads can include text written by a stranger, such as a
-  failed job's message, so nothing it could do with bad advice is offered to it.
+  failed job's message, so the worst it can do with bad advice is cancel its day's worth of waiting jobs.
 - What an agent posts may repeat that stranger's words. The console shows it as plain text under the agent's name, with
   no links. Only its title is emailed or sent to the webhook, always as "{agent} says", and one that holds a web address
   is refused. It never goes to a phone. An agent posts up to 10 in 24 hours.
