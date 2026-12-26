@@ -97,8 +97,9 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Instance | `/console/settings` | Settings, including whether the instance sells | a role | config |
 | Instance | `/console/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role. Its agents are listed under the people (`docs/team-agents.md`) | a role | instance (Postgres) |
 | Instance | `/console/activity` | Activity: every change made to the instance, from the web, a phone or the API, with who made it (`docs/team-agents.md`). `?person=` narrows it to one | a role | instance (Postgres) |
-| Instance | `/console/alerts` | Alerts: what the person signed in is emailed, what the instance's webhook is told of, a test of each, and how to connect them | a role | instance (Postgres) |
-| Instance | `/console/alerts/open` | What the bell in the frame holds, as JSON: what needs someone now and what the agents on the team found. Not a page | a role; anyone else gets a 404 | live + instance (Postgres) |
+| Instance | `/console/alerts` | Alerts: what is wrong with the service and what the team's agents found, open or done (`?show=done`) | a role | live + instance (Postgres) |
+| Instance | `/console/alerts/settings` | Alert settings: what the person signed in is emailed, what the instance's webhook is told of, a test of each, and how to connect them | a role | instance (Postgres) |
+| Instance | `/console/alerts/open` | What the bell in the frame holds, as JSON: every open alert. Not a page | a role; anyone else gets a 404 | live + instance (Postgres) |
 | Instance | `/console/system` | System | a role | live |
 
 **Where we differ from builder-core-console, flagged:**

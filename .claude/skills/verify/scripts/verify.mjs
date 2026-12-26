@@ -19,7 +19,7 @@ const SCREENS = [
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
   "/console", "/console/jobs", "/console/reports", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
-  "/console/settings", "/console/team", "/console/activity", "/console/alerts", "/console/system",
+  "/console/settings", "/console/team", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
 const THEMES = ["dark", "light"];
 const SIZES = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844 } };
@@ -252,17 +252,19 @@ const FLOWS = [
       if ((await ask("findings", finding)) !== 409) throw new Error("it could post the same thing twice");
       // The bell is on every page, not only Home.
       await page.goto(`${base}/console/jobs`);
-      const bell = page.getByRole("button", { name: /^Notifications/ }).filter({ visible: true });
-      const list = page.getByRole("dialog", { name: "Notifications" });
+      const bell = page.getByRole("button", { name: /^Alerts/ }).filter({ visible: true });
+      const list = page.getByRole("dialog", { name: "Alerts" });
       await bell.click();
-      await list.getByRole("button", { name: title }).click();
+      await list.getByRole("button", { name: title, exact: false }).first().click();
       await page.getByRole("dialog", { name: title }).getByRole("button", { name: "Mark as done" }).click();
       await page.getByRole("dialog", { name: title }).waitFor({ state: "detached" });
       await bell.click();
-      await list.getByRole("button", { name: "Show done" }).waitFor();
+      await list.getByRole("link", { name: /^See all/ }).waitFor();
       if (await list.getByText(title).count()) throw new Error("what it found was still open after it was marked done");
-      await list.getByRole("button", { name: "Show done" }).click();
-      await list.getByRole("button", { name: title }).waitFor();
+      await list.getByRole("link", { name: /^See all/ }).click();
+      await page.waitForURL(/\/console\/alerts$/);
+      await page.getByRole("link", { name: "Done", exact: true }).click();
+      await page.getByRole("button", { name: title }).waitFor();
       await page.goto(`${base}/console/team`);
       await page.getByRole("button", { name: `Manage ${name}` }).click();
       await page.getByRole("button", { name: "Pause" }).click();

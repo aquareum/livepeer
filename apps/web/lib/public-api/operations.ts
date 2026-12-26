@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, AgentFinding, TeamAgent, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, TeamAgent, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -79,6 +79,12 @@ export interface AgentFindingAccess {
   close(actor: { userId: string; name: string }, id: string): Promise<AgentFinding | null>;
 }
 
+/** What was wrong with the service, and when. Nothing here is closed by hand: it ends once it is right again. */
+export interface ServiceAlertAccess {
+  /** Newest first. */
+  list(which?: "open" | "ended"): Promise<ServiceAlert[]>;
+}
+
 /** The agents on the team, as the operations change them. Each change is written to the audit log. */
 export interface TeamAgentAccess {
   list(): Promise<TeamAgent[]>;
@@ -154,6 +160,7 @@ export interface Context {
   teamAgent?: { id: string; name: string };
   teamAgents: TeamAgentAccess;
   findings: AgentFindingAccess;
+  serviceAlerts: ServiceAlertAccess;
   devices: DeviceAccess;
   /** The operator device session making the request, when it comes from the console on a phone. */
   operatorDevice: OperatorDeviceRecord | null;
@@ -1735,6 +1742,20 @@ export const OPERATIONS: Operation[] = [
     },
   },
   {
+    name: "operator_list_service_alerts",
+    description: "Operator: what was wrong with the service, newest first: each with when it started and when it was right again. What is wrong now has no end.",
+    method: "GET",
+    path: "/operator/service-alerts",
+    output: ["ServiceAlert"],
+    input: object({ status: { enum: ["open", "ended"], description: "Leave out for both" } }),
+    operator: true,
+    run: async (context, input) => {
+      operator(context);
+      if (input.status !== undefined && input.status !== "open" && input.status !== "ended") throw new ApiError(400, "status is open or ended.");
+      return context.serviceAlerts.list(input.status);
+    },
+  },
+  {
     name: "operator_list_findings",
     description: "Operator: what the agents on the team found wrong and posted, newest first: each with the agent's name, its own words, and whether someone closed it.",
     method: "GET",
@@ -1891,15 +1912,27 @@ export const failedInLastHour = (jobs: EngineJob[], now: number): number => jobs
 /** The widest list of jobs the engine is asked for when counting failures. */
 export const FAILURES_WINDOW = JOBS_WINDOW;
 
+/** What the service was found to be like. Null for anything that couldn't be read, or wasn't this time. */
+export interface ServiceReading {
+  health: EngineHealth | null;
+  jobs: EngineJob[] | null;
+  funds: SpendStanding | null;
+  /** How many reports are waiting. */
+  waiting: number;
+}
+
 /**
- * What is wrong, most pressing first. It is decided here, so Status, the phones and the web console's bell agree.
- * `service` is null when the engine couldn't be read, and `funds` when what is left couldn't.
+ * What is wrong, most pressing first. It is decided here, so Status, the phones and the console's alerts agree. Of
+ * what couldn't be read nothing is said.
  */
-export function attentionIn(service: { health: EngineHealth; jobs: EngineJob[] } | null, funds: SpendStanding | null, waiting: number, now: number): OperatorAttention[] {
+export function attentionIn({ health, jobs, funds, waiting }: ServiceReading, now: number): OperatorAttention[] {
   const attention: OperatorAttention[] = [];
-  if (service) {
-    const { health, jobs } = service;
-    const failedLastHour = failedInLastHour(jobs, now);
+  const failedLastHour = jobs ? failedInLastHour(jobs, now) : 0;
+  const failing = () => {
+    if (failedLastHour >= FAILING_JOBS) attention.push({ kind: "jobs_failing", message: ATTENTION.jobsFailing(failedLastHour), count: failedLastHour, opens: "jobs" });
+  };
+  if (!health) failing();
+  else {
     const syncedAgo = health.cost_sync_at ? now - Date.parse(health.cost_sync_at) : null;
     if (!health.ready) attention.push({ kind: "engine_not_ready", message: ATTENTION.engineNotReady, count: null, opens: "status" });
     if (!health.discovery_fresh) attention.push({ kind: "discovery_stale", message: "Discovery is out of date", count: null, opens: "status" });
@@ -1907,7 +1940,7 @@ export function attentionIn(service: { health: EngineHealth; jobs: EngineJob[] }
       const hours = syncedAgo === null ? null : Math.floor(syncedAgo / 3600_000);
       attention.push({ kind: "costs_not_synced", message: hours === null ? "Costs have never synced" : hours < 1 ? "Cost sync is failing" : `Costs haven't synced for ${hours} h`, count: hours, opens: "status" });
     }
-    if (failedLastHour >= FAILING_JOBS) attention.push({ kind: "jobs_failing", message: ATTENTION.jobsFailing(failedLastHour), count: failedLastHour, opens: "jobs" });
+    failing();
     if (health.oldest_queued_s !== null && health.oldest_queued_s >= LONG_WAIT_S) {
       const minutes = Math.floor(health.oldest_queued_s / 60);
       attention.push({ kind: "jobs_waiting", message: ATTENTION.jobsWaiting(minutes), count: minutes, opens: "jobs" });
@@ -1927,7 +1960,7 @@ async function status(client: OperatorClient, role: OperatorRole, waiting: numbe
     checked_at: new Date(now).toISOString(),
     role,
     operator,
-    attention: attentionIn({ health: service, jobs: jobs.data }, funds, waiting, now),
+    attention: attentionIn({ health: service, jobs: jobs.data, funds, waiting }, now),
     today: { active_users: overview.data.active_users, jobs: overview.data.jobs_today, failed: overview.data.jobs_failed_today, revenue_usd: overview.data.revenue_usd, wholesale_usd: overview.data.wholesale_usd, margin_usd: overview.data.margin_usd, revenue_estimated: overview.data.revenue_estimated },
     service: { engine_ready: service.ready, discovery_fresh: service.discovery_fresh, discovery_observed_at: service.discovery_observed_at, cost_sync_at: service.cost_sync_at, cost_sync_error: service.cost_sync_error, running_jobs: service.running_jobs, queued_jobs: service.queued_jobs, oldest_queued_s: service.oldest_queued_s, engine_version: service.version },
   };

@@ -4,7 +4,7 @@ import { adminOpenToAll, modeOf, pricingOf, type InstanceConfig } from "@livepee
 import type { EngineHealth, Grant, OwnJob, PersonApiKey } from "@livepeer/api-client";
 import type { SetupStep } from "@livepeer/console";
 
-import { ADMIN_PATHS } from "../admin-paths";
+import { ADMIN_PATHS, ALERT_SETTINGS_PATH } from "../admin-paths";
 
 /** The markup an instance starts with, in both presets. */
 const USUAL_MARKUP = 1.3;
@@ -47,7 +47,7 @@ export function setupSteps({ config, health, grants, keys, ranAnything, email, c
       : []),
     { done: ranAnything, ...last },
     ...(customers === null ? [] : sellingSteps(config, customers)),
-    { done: email, optional: true, title: "Get alerts by email", about: "Hear when funds run low or the engine stops. Optional.", href: ADMIN_PATHS.alerts, action: "Set up email" },
+    { done: email, optional: true, title: "Get alerts by email", about: "Hear when funds run low or the engine stops. Optional.", href: ALERT_SETTINGS_PATH, action: "Set up email" },
   ];
 }
 

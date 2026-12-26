@@ -1,5 +1,5 @@
 import { requireOperator } from "@/lib/operator/client";
-import { consoleNotices } from "@/lib/operator/notices";
+import { openAlerts } from "@/lib/operator/notices";
 
 export const dynamic = "force-dynamic";
 
@@ -11,5 +11,5 @@ export async function GET(): Promise<Response> {
   } catch {
     return new Response(null, { status: 404, headers });
   }
-  return Response.json(await consoleNotices(), { headers });
+  return Response.json(await openAlerts(), { headers });
 }

@@ -991,6 +991,18 @@ export interface OperatorAttention {
   opens: "status" | "jobs" | "reports";
 }
 
+/** Something that was wrong with the service, and from when to when. */
+export interface ServiceAlert {
+  id: string;
+  /** As in `OperatorAttention`, or that the engine couldn't be reached at all. */
+  kind: OperatorAttention["kind"] | "engine_unreachable";
+  /** The line to show, as it was last said. */
+  message: string;
+  started_at: string;
+  /** When it was first seen to be right again. Null while it is wrong. */
+  ended_at: string | null;
+}
+
 /** What a new account starts with, as the console's Grants page says it on a phone. Choosing it is done on the web. */
 export interface NewAccountsStart {
   /** The grant new accounts start from. Null when none is chosen, or the one chosen is no longer on the engine. */

@@ -1,44 +1,56 @@
 "use client";
 
 import type { AgentFinding } from "@livepeer/api-client";
-import { Button, Popover, PopoverClose, PopoverContent, PopoverTrigger, Sheet, cn } from "@livepeer/ui";
-import { Bell, Bot, Check, CircleAlert } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@livepeer/ui";
+import { Bell, CircleCheck, Settings2 } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 
-import { Ago } from "../components/when";
+import { AlertRow, FindingSheet, useMarkDone, type CloseFinding, type ConsoleAlert } from "../components/alert-row";
 import type { ConsoleLinkProps } from "./console-shell";
 import { useOperatorCan } from "./role";
 
-/** What needs someone right now, and what the agents on the team found. */
-export interface ConsoleNotices {
-  /** What is wrong with the service. Each goes by itself once it is put right. */
-  attention: ReadonlyArray<{ kind: string; message: string; href: string }>;
-  /** Found by agents and not dealt with yet, newest first. */
-  open: ReadonlyArray<AgentFinding>;
-  /** Found by agents and marked done, newest first. */
-  done: ReadonlyArray<AgentFinding>;
+export interface NoticesProps {
+  /** Everything open now, in the order it is shown. */
+  read: () => Promise<ConsoleAlert[]>;
+  close: CloseFinding;
 }
 
-export interface NoticesProps {
-  read: () => Promise<ConsoleNotices>;
-  close: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+interface Notices {
+  /** Null until they have been read once. */
+  alerts: ConsoleAlert[] | null;
+  /** The last try didn't go through. What was read before stays. */
+  failed: boolean;
+  reload: () => Promise<void>;
+  close: CloseFinding;
 }
 
 /** How often the bell is brought up to date while the console is on screen. */
 const EVERY_MS = 60_000;
+/** The most a menu shows. The page has the rest. */
+const SHOWN = 5;
 
-/** The notices, asked for as the console opens, every minute it is on screen, and when it is looked at again. The last answer stays while one fails. */
-export function useNotices(read: NoticesProps["read"] | null): { notices: ConsoleNotices | null; failed: boolean; reload: () => Promise<void> } {
-  const [notices, setNotices] = useState<ConsoleNotices | null>(null);
+const NoticesContext = createContext<Notices | null>(null);
+
+/** Brings the bell up to date, for a page that has just changed what is open. */
+export function useReloadNotices(): () => Promise<void> {
+  const notices = useContext(NoticesContext);
+  return useCallback(async () => notices?.reload(), [notices]);
+}
+
+/** Reads what is open as the console opens, every minute it is on screen, and when it is looked at again. With no `notices` there is no bell. */
+export function NoticesProvider({ notices, children }: { notices: NoticesProps | null; children: ReactNode }) {
+  const [alerts, setAlerts] = useState<ConsoleAlert[] | null>(null);
   const [failed, setFailed] = useState(false);
   const latest = useRef(0);
+  const read = notices?.read;
+  const close = notices?.close;
   const reload = useCallback(async () => {
     if (!read) return;
     const asked = ++latest.current;
     const answer = await read().catch(() => null);
     if (asked !== latest.current) return;
     setFailed(answer === null);
-    if (answer) setNotices(answer);
+    if (answer) setAlerts(answer);
   }, [read]);
   useEffect(() => {
     const look = () => {
@@ -52,58 +64,24 @@ export function useNotices(read: NoticesProps["read"] | null): { notices: Consol
       document.removeEventListener("visibilitychange", look);
     };
   }, [reload]);
-  return { notices, failed, reload };
+  const value = useMemo(() => (close ? { alerts, failed, reload, close } : null), [alerts, failed, reload, close]);
+  return <NoticesContext.Provider value={value}>{children}</NoticesContext.Provider>;
 }
 
-const ROW = "flex w-full items-start gap-2.5 rounded-field px-2 py-2 text-left text-[13px] leading-[18px] outline-none transition-colors duration-150 hover:bg-hover focus-visible:bg-hover";
-const LEAD = "mt-px size-4 shrink-0 text-muted-foreground";
+/** The bell, on every page of the console, with how many things need someone. */
+export function NoticesBell({ Link, side, align }: { Link: ComponentType<ConsoleLinkProps>; side: "top" | "bottom"; align: "start" | "end" }) {
+  const notices = useContext(NoticesContext);
+  return notices ? <BellMenu {...notices} Link={Link} side={side} align={align} /> : null;
+}
 
-/**
- * The bell, on every page of the console, with how many things need someone. An agent's words are its own and may
- * repeat a stranger's, so they are plain text under its name: nothing in them is a link.
- */
-export function NoticesBell({ notices, failed, reload, close, Link, side = "top", align = "end" }: { notices: ConsoleNotices | null; failed: boolean; reload: () => Promise<void>; close: NoticesProps["close"]; Link: ComponentType<ConsoleLinkProps>; side?: "top" | "bottom"; align?: "start" | "end" }) {
+function BellMenu({ alerts, failed, reload, close, Link, side, align }: Notices & { Link: ComponentType<ConsoleLinkProps>; side: "top" | "bottom"; align: "start" | "end" }) {
   const mayClose = useOperatorCan()("close_finding");
   const [open, setOpen] = useState(false);
-  const [showDone, setShowDone] = useState(false);
-  /** Kept while its sheet closes, so the words don't vanish before it does. */
   const [finding, setFinding] = useState<AgentFinding | null>(null);
   const [reading, setReading] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const attention = notices?.attention ?? [];
-  const found = notices?.open ?? [];
-  const done = notices?.done ?? [];
-  const count = attention.length + found.length;
-
-  const openFinding = (next: AgentFinding) => {
-    setError(null);
-    setFinding(next);
-    setOpen(false);
-    setReading(true);
-  };
-  const markDone = async (id: string) => {
-    setBusy(true);
-    setError(null);
-    const result = await close(id).catch(() => ({ ok: false as const, error: "That didn’t go through. Try again." }));
-    if (result.ok) {
-      await reload();
-      setReading(false);
-    } else setError(result.error);
-    setBusy(false);
-  };
-  const row = (entry: AgentFinding, Icon: typeof Bot) => (
-    <li key={entry.id}>
-      <button type="button" className={ROW} onClick={() => openFinding(entry)}>
-        <Icon aria-hidden className={LEAD} strokeWidth={1.75} />
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 break-words">{entry.title}</span>
-          <span className="block truncate text-[12px] text-subtle-foreground">{entry.agent}, <Ago at={entry.created_at} /></span>
-        </span>
-      </button>
-    </li>
-  );
+  const done = useMarkDone(close, reload);
+  const count = alerts?.length ?? 0;
+  const shut = () => setOpen(false);
 
   return (
     <>
@@ -111,61 +89,59 @@ export function NoticesBell({ notices, failed, reload, close, Link, side = "top"
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          setShowDone(false);
+          done.clear();
           if (next) void reload();
         }}
       >
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={count === 0 ? "Notifications" : `Notifications, ${count} open`}
+            aria-label={count === 0 ? "Alerts" : `Alerts, ${count} open`}
             className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-[background-color,color,transform] duration-200 hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.96] data-[state=open]:bg-hover data-[state=open]:text-foreground"
           >
             <Bell aria-hidden className="size-4" strokeWidth={1.75} />
             {count > 0 ? <span aria-hidden className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-semibold leading-none tabular-nums text-background">{count > 9 ? "9+" : count}</span> : null}
           </button>
         </PopoverTrigger>
-        <PopoverContent side={side} align={align} aria-label="Notifications" className="w-[min(340px,calc(100vw-24px))]">
-          <div className="flex h-8 items-center justify-between gap-3 px-2">
-            <p className="text-[13px] font-semibold">{showDone ? "Done" : "Notifications"}</p>
-            {showDone || done.length > 0 ? <button type="button" onClick={() => setShowDone(!showDone)} className="rounded-[4px] text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring">{showDone ? "Back" : "Show done"}</button> : null}
+        <PopoverContent side={side} align={align} aria-label="Alerts" className="w-[min(380px,calc(100vw-24px))] overflow-hidden p-0">
+          <div className="flex h-12 items-center justify-between border-b border-hairline pl-4 pr-2">
+            <p className="text-body font-semibold">Alerts</p>
+            <Link href="/console/alerts/settings" aria-label="Alert settings" title="Alert settings" onClick={shut} className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring">
+              <Settings2 aria-hidden className="size-4" strokeWidth={1.75} />
+            </Link>
           </div>
-          {showDone ? (
-            <ul className="max-h-[min(420px,60dvh)] overflow-y-auto">{done.map((entry) => row(entry, Check))}</ul>
-          ) : count > 0 ? (
-            <ul className="max-h-[min(420px,60dvh)] overflow-y-auto">
-              {attention.map(({ kind, message, href }) => (
-                <li key={kind}>
-                  <PopoverClose asChild>
-                    <Link href={href} className={ROW}>
-                      <CircleAlert aria-hidden className={cn(LEAD, "text-caution")} strokeWidth={1.75} />
-                      <span className="min-w-0 flex-1">{message}</span>
-                    </Link>
-                  </PopoverClose>
-                </li>
+          {alerts && count > 0 ? (
+            <ul className="max-h-[min(400px,55dvh)] divide-y divide-hairline overflow-y-auto">
+              {alerts.slice(0, SHOWN).map((alert) => (
+                <AlertRow
+                  key={alert.id}
+                  alert={alert}
+                  Link={Link}
+                  className="px-4 py-3"
+                  onFollow={shut}
+                  busy={done.busy !== null}
+                  onDone={mayClose ? (id) => void done.mark(id) : undefined}
+                  onOpen={(next) => {
+                    setFinding(next);
+                    shut();
+                    setReading(true);
+                  }}
+                />
               ))}
-              {found.map((entry) => row(entry, Bot))}
             </ul>
           ) : (
-            <p className="px-2 pb-3 pt-1 text-[13px] text-muted-foreground">{notices ? "Nothing needs you right now." : failed ? "Notifications couldn’t be read. Try again in a minute." : "Looking…"}</p>
+            <div className="flex flex-col items-center px-6 py-9 text-center">
+              {alerts ? <CircleCheck aria-hidden className="mb-2 size-5 text-subtle-foreground" strokeWidth={1.5} /> : null}
+              <p className="text-[13px] text-muted-foreground">{alerts ? "Nothing needs you right now." : failed ? "Alerts couldn’t be read. Try again in a minute." : "Looking…"}</p>
+            </div>
           )}
+          {done.error ? <p role="alert" className="border-t border-hairline px-4 py-2 text-[12px] text-destructive">{done.error}</p> : null}
+          <Link href="/console/alerts" onClick={shut} className="flex h-10 items-center justify-center border-t border-hairline text-[13px] font-medium text-muted-foreground outline-none transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:bg-hover">
+            {count > SHOWN ? `See all ${count} alerts` : "See all alerts"}
+          </Link>
         </PopoverContent>
       </Popover>
-
-      <Sheet open={reading} onOpenChange={setReading} title={finding?.title ?? ""}>
-        {finding ? (
-          <>
-            <p className="-mt-3 text-caption text-muted-foreground">{finding.agent}, <Ago at={finding.created_at} /></p>
-            <p className="mt-4 max-h-[45dvh] overflow-y-auto whitespace-pre-line break-words text-body">{finding.detail}</p>
-            {error ? <p role="alert" className="mt-3 text-caption text-destructive">{error}</p> : null}
-            {finding.closed_at ? (
-              <p className="mt-6 text-caption text-muted-foreground">Marked as done {finding.closed_by ? `by ${finding.closed_by}, ` : ""}<Ago at={finding.closed_at} /></p>
-            ) : mayClose ? (
-              <div className="mt-6 flex justify-end"><Button variant="primary" disabled={busy} onClick={() => void markDone(finding.id)}>{busy ? "Marking…" : "Mark as done"}</Button></div>
-            ) : null}
-          </>
-        ) : null}
-      </Sheet>
+      <FindingSheet finding={finding} open={reading} onOpenChange={setReading} done={done} />
     </>
   );
 }

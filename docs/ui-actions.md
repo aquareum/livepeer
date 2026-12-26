@@ -165,10 +165,10 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Capabilities | Reset every capability to the deployed config | `resetCapabilitySettings` (`operator_reset_capabilities`; on the web `resetCapabilitiesAction`) | Not on mobile: web only, like every change to capabilities |
 | Operator · System | See the phones enrolled for the console, and whether alerts reach each (on, off, not reaching, or signed out with alerts until a date) | `operator_list_devices` (`operatorDevices().list()`) | Not on mobile |
 | Operator · System | Revoke one console phone, or all of them | `operator_revoke_device`, `operator_revoke_all_devices`; on the web `revokeOperatorPhoneAction`, `revokeAllOperatorPhonesAction` | Not on mobile |
-| Operator · Alerts | Choose what you are emailed | `chooseEmailAlertsAction` (`alertEmails().choose`). For yourself only, any role | Not on mobile: a phone's own alerts are on its Alerts page |
-| Operator · Alerts | Send yourself a test email | `testEmailAlertAction` (`alertEmails().test`), once a minute, to the address you sign in with | Not on mobile |
-| Operator · Alerts | Choose what the webhook is told of | `chooseWebhookAlertsAction` (`alertWebhook().choose`). An owner's, since it is the whole team's | Not on mobile |
-| Operator · Alerts | Send the webhook a test, and see whether the last call arrived | `testWebhookAction` (`alertWebhook().test`), once a minute. An owner's to send; anyone on the team sees how the last one went | Not on mobile |
+| Operator · Alert settings | Choose what you are emailed | `chooseEmailAlertsAction` (`alertEmails().choose`). For yourself only, any role | Not on mobile: a phone's own alerts are on its Alerts page |
+| Operator · Alert settings | Send yourself a test email | `testEmailAlertAction` (`alertEmails().test`), once a minute, to the address you sign in with | Not on mobile |
+| Operator · Alert settings | Choose what the webhook is told of | `chooseWebhookAlertsAction` (`alertWebhook().choose`). An owner's, since it is the whole team's | Not on mobile |
+| Operator · Alert settings | Send the webhook a test, and see whether the last call arrived | `testWebhookAction` (`alertWebhook().test`), once a minute. An owner's to send; anyone on the team sees how the last one went | Not on mobile |
 | Operator · System | Open System after closing a new-phone notice: the dot on System goes, for yourself only | `seeNewPhonesAction` (`operatorDevices().seeNewPhones`), sent by the Console phones list when it is on screen. Web console only | Not on mobile |
 | Operator · every console page | Dismiss the notice that a phone was added, for yourself only; System then carries a dot until you open it | `dismissNewPhonesAction` (`operatorDevices().dismissNewPhones`; what to show is `operatorDevices().newPhones`). Web console only: no public API operation | Not on mobile |
 | Operator · Activity | Read every change made to the instance, one person's or everyone's | `operator_list_audit` with `only=changes` (`operatorAudit().list()`) | Not on mobile |
@@ -228,8 +228,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Team | Pause an agent, or resume it | `operator_set_team_agent_status` (`setTeamAgentPausedAction`); owners only | Not on mobile |
 | Operator · Team | Give an agent a new key, confirmed in a sheet | `operator_replace_team_agent_key` (`replaceTeamAgentKeyAction`); owners only | Not on mobile |
 | Operator · Team | Remove an agent, confirmed in a sheet | `operator_remove_team_agent` (`removeTeamAgentAction`); owners only | Not on mobile |
-| Console · every page | See behind the bell what needs someone now, what the agents on the team found, and what was marked done | What `operator_status` says needs attention and `operator_list_findings`, through `consoleNotices` at `/console/alerts/open`; any role | Not on mobile |
-| Console · every page | Mark something an agent found as done, for everyone | `operator_close_finding` (`closeFindingAction`); owners and members | Not on mobile |
+| Console · every page | See behind the bell what is wrong now and what the agents on the team found | `operator_list_service_alerts` and `operator_list_findings`, through `openAlerts` at `/console/alerts/open`; any role | Status shows what is wrong now |
+| Operator · Alerts | See every open alert, and those of the last 90 days that are over | The same two, through `openAlerts` and `doneAlerts`; any role | Not on mobile |
+| Console · the bell, and Alerts | Mark something an agent found as done, for everyone | `operator_close_finding` (`closeFindingAction`); owners and members | Not on mobile |
 | Set up this instance (`/setup`) | Become the owner of an instance nobody runs yet | `claimInstanceAction` (`operators().claim`), offered while `firstOwnerOpen` | Not on mobile |
 | Join the team (`/join/operator/<token>`) | Read an invitation, signed in or not | `operators().read` (`apps/web/lib/operators/team.ts`) | Not on mobile |
 | Join the team | Join, after a sign-in from the last five minutes | `acceptOperatorInvitationAction` (`operators().accept`) | Not on mobile |

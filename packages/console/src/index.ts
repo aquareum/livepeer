@@ -1,5 +1,5 @@
 export { isCurrent, type AdminEntry, type AdminNavItem } from "./shell/admin-nav";
-export type { ConsoleNotices, NoticesProps } from "./shell/notices";
+export type { NoticesProps } from "./shell/notices";
 export { ConsoleShell, type ConsoleLinkProps } from "./shell/console-shell";
 export { ConsoleAccountMenu, type ConsoleAccount, type ConsoleAccountMenuProps } from "./shell/account-menu";
 export { OperatorRoleProvider, useOperatorCan, useOperatorRole } from "./shell/role";
@@ -25,7 +25,9 @@ export { joinedOf, usePeopleInvitations, type InvitationsChanged, type PeopleInv
 export { TrustedApps, type TrustedAppsProps } from "./views/trusted-apps";
 export { PeopleKeys, type PeopleKeysProps, type PersonKeyRow } from "./views/people-keys";
 export { ActivityView, type ActivityViewProps } from "./views/activity";
-export { AlertsView, type AlertsViewProps, type EmailAlertsChanged, type WebhookChanged, type WebhookState, type OwnEmail } from "./views/alerts";
+export type { CloseFinding, ConsoleAlert } from "./components/alert-row";
+export { AlertsView, type AlertsViewProps } from "./views/alerts";
+export { AlertSettingsView, type AlertSettingsViewProps, type EmailAlertsChanged, type WebhookChanged, type WebhookState, type OwnEmail } from "./views/alert-settings";
 export { ReportsView, type ReportQueue, type ReportsViewProps } from "./views/reports";
 export { type OperatorPhonesProps } from "./views/operator-phones";
 export { NewPhoneNotice } from "./views/phone-activity";

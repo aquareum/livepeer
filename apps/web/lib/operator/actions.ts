@@ -449,7 +449,7 @@ export async function dismissNewPhonesAction(phoneIds: string[]): Promise<void> 
 export async function chooseEmailAlertsAction(kinds: string[]): Promise<EmailAlertsChanged> {
   const { session } = await requireOperator();
   await alertEmails().choose(session.userId, kindsOf(kinds));
-  revalidatePath("/console/alerts");
+  revalidatePath("/console/alerts/settings");
   return { ok: true, email: await ownEmail(session.userId) };
 }
 
@@ -457,7 +457,7 @@ export async function chooseEmailAlertsAction(kinds: string[]): Promise<EmailAle
 export async function testEmailAlertAction(): Promise<EmailAlertsChanged> {
   const { session } = await requireOperator();
   const result = await alertEmails().test(session.userId);
-  revalidatePath("/console/alerts");
+  revalidatePath("/console/alerts/settings");
   const email = await ownEmail(session.userId);
   return result.sent ? { ok: true, email } : { ok: false, error: `The test wasn't sent: ${result.problem}.`, email };
 }
@@ -466,7 +466,7 @@ export async function testEmailAlertAction(): Promise<EmailAlertsChanged> {
 export const chooseWebhookAlertsAction = change("chooseWebhookAlerts", { doing: "Saving it", done: "Saved.", record: (kinds) => `The webhook is told of ${kindsOf(kinds).length} kinds of alert.` }, async (kinds: string[]): Promise<WebhookChanged> => {
   await requireOperator("change_settings");
   await alertWebhook().choose(kindsOf(kinds));
-  revalidatePath("/console/alerts");
+  revalidatePath("/console/alerts/settings");
   return { ok: true, webhook: await webhookState() };
 });
 
@@ -474,7 +474,7 @@ export const chooseWebhookAlertsAction = change("chooseWebhookAlerts", { doing: 
 export const testWebhookAction = change("testWebhook", { doing: "Sending a test", done: "Test sent." }, async (): Promise<WebhookChanged> => {
   await requireOperator("change_settings");
   const result = await alertWebhook().test();
-  revalidatePath("/console/alerts");
+  revalidatePath("/console/alerts/settings");
   const webhook = await webhookState();
   return result.sent ? { ok: true, webhook } : { ok: false, error: `The test didn't arrive: ${result.problem}.`, webhook };
 });
@@ -588,6 +588,7 @@ export const removeTeamAgentAction = change("removeTeamAgent", { doing: "Removin
 export const closeFindingAction = change("closeFinding", { doing: "Marking it done", done: "Marked as done." }, async (id: string): Promise<{ ok: true } | { ok: false; error: string }> => {
   const { session } = await requireOperator("close_finding");
   const closed = await agentFindings().close(actorOf(session), String(id));
+  revalidatePath("/console/alerts");
   return closed ? { ok: true } : { ok: false, error: "That is no longer there. Reload the page." };
 });
 

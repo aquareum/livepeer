@@ -18,7 +18,7 @@ describe("an alert as an email", () => {
       "Open Funding: https://video.example.test/console/funding",
       "",
       "--",
-      "You're on the team that runs Livepeer. Choose what you're emailed on the console's Alerts page: https://video.example.test/console/alerts",
+      "You're on the team that runs Livepeer. Choose what you're emailed in the console's alert settings: https://video.example.test/console/alerts/settings",
       "",
     ]);
   });

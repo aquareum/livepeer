@@ -2,66 +2,66 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const mocks = vi.hoisted(() => ({ requireOperator: vi.fn(), getEngineHealth: vi.fn(), listJobs: vi.fn(), standing: vi.fn(), waiting: vi.fn(), list: vi.fn() }));
+const mocks = vi.hoisted(() => ({ requireOperator: vi.fn(), getEngineHealth: vi.fn(), listJobs: vi.fn(), standing: vi.fn(), waiting: vi.fn(), findings: vi.fn() }));
 vi.mock("./client", () => ({ requireOperator: mocks.requireOperator, buildReaderClient: async () => ({ getEngineHealth: mocks.getEngineHealth, listJobs: mocks.listJobs }) }));
 vi.mock("./funding", () => ({ keptStanding: mocks.standing }));
 vi.mock("../instance", () => ({ instance: async () => ({}) }));
 vi.mock("../moderation", () => ({ reportDesk: () => ({}) }));
 vi.mock("../moderation/filing", async (original) => ({ ...(await original<typeof import("../moderation/filing")>()), waitingReports: mocks.waiting }));
-vi.mock("../team-agents/findings", () => ({ agentFindings: () => ({ list: mocks.list }) }));
+vi.mock("../team-agents/findings", () => ({ agentFindings: () => ({ list: mocks.findings }) }));
 
 import { GET } from "../../app/console/alerts/open/route";
-import { consoleNotices, forgetService } from "./notices";
+import { emptyDatabase, useTestDatabase } from "../data/testing";
+import { doneAlerts, forgetService, openAlerts } from "./notices";
 
-const NOW = Date.parse("2026-12-26T12:00:00Z");
-const health = { ready: true, discovery_fresh: true, cost_sync_at: "2026-12-26T11:59:00Z", cost_sync_error: null, oldest_queued_s: null };
+useTestDatabase();
+
 const finding = { id: "fnd_1", agent: "Night watch", title: "Eight jobs failed", detail: "All on one machine.", created_at: "2026-12-26T11:00:00Z", closed_at: null, closed_by: null };
 
-describe("what the console's bell holds", () => {
-  beforeEach(() => {
+describe("the console's alerts", () => {
+  beforeEach(async () => {
     vi.resetAllMocks();
     forgetService();
+    await emptyDatabase();
     mocks.requireOperator.mockResolvedValue({ role: "viewer" });
-    mocks.getEngineHealth.mockResolvedValue({ data: health });
+    mocks.getEngineHealth.mockImplementation(async () => ({ data: { ready: true, discovery_fresh: true, cost_sync_at: new Date().toISOString(), cost_sync_error: null, oldest_queued_s: null } }));
     mocks.listJobs.mockResolvedValue({ data: [] });
     mocks.standing.mockResolvedValue({ funded_usd: 100, left_usd: 60, state: "active" });
     mocks.waiting.mockResolvedValue({ all: 0 });
-    mocks.list.mockResolvedValue([]);
+    mocks.findings.mockResolvedValue([]);
   });
 
-  it("holds nothing when nothing is wrong", async () => {
-    expect(await consoleNotices(NOW)).toEqual({ attention: [], open: [], done: [] });
+  it("are none when nothing is wrong", async () => {
+    expect(await openAlerts()).toEqual([]);
   });
 
-  it("leads each thing that is wrong to where it is dealt with, and keeps open and done apart", async () => {
-    mocks.getEngineHealth.mockResolvedValue({ data: { ...health, discovery_fresh: false } });
+  it("lead each thing that is wrong to where it is dealt with, with what agents found after", async () => {
     mocks.standing.mockResolvedValue({ funded_usd: 100, left_usd: 0, state: "blocked" });
+    mocks.findings.mockImplementation(async (which: string) => (which === "open" ? [finding] : []));
+    expect(await openAlerts()).toMatchObject([{ from: "service", kind: "funds_low", href: "/console/funding", ended_at: null }, { from: "agent", id: "fnd_1", title: "Eight jobs failed" }]);
+  });
+
+  it("are done once they are over, whatever ended last first", async () => {
     mocks.waiting.mockResolvedValue({ all: 2 });
-    mocks.list.mockImplementation(async (which: string) => (which === "open" ? [finding] : [{ ...finding, id: "fnd_0" }]));
-    const notices = await consoleNotices(NOW);
-    expect(notices.attention.map(({ kind, href }) => [kind, href])).toEqual([["discovery_stale", "/console/system"], ["funds_low", "/console/funding"], ["reports_waiting", "/console/reports"]]);
-    expect([notices.open.map(({ id }) => id), notices.done.map(({ id }) => id)]).toEqual([["fnd_1"], ["fnd_0"]]);
+    await openAlerts();
+    mocks.waiting.mockResolvedValue({ all: 0 });
+    mocks.findings.mockImplementation(async (which: string) => (which === "closed" ? [{ ...finding, closed_at: "2026-12-26T11:30:00Z" }] : []));
+    expect(await openAlerts()).toEqual([]);
+    expect((await doneAlerts()).map(({ from }) => from).sort()).toEqual(["agent", "service"]);
   });
 
-  it("says the engine can't be reached, and still holds the rest", async () => {
-    mocks.getEngineHealth.mockRejectedValue(new Error("down"));
-    mocks.standing.mockRejectedValue(new Error("down"));
-    mocks.list.mockImplementation(async (which: string) => (which === "open" ? [finding] : []));
-    const notices = await consoleNotices(NOW);
-    expect(notices.attention.map(({ kind }) => kind)).toEqual(["engine_unreachable"]);
-    expect(notices.open).toHaveLength(1);
-  });
-
-  it("asks the engine once for everyone looking, and reads the findings each time", async () => {
-    await consoleNotices(NOW);
-    await consoleNotices(NOW + 29_000);
+  it("ask the engine once for everyone looking, and again straight away after it didn't answer", async () => {
+    const now = Date.now();
+    await openAlerts(now);
+    await openAlerts(now + 29_000);
     expect(mocks.getEngineHealth).toHaveBeenCalledTimes(1);
-    expect(mocks.list).toHaveBeenCalledTimes(4);
-    await consoleNotices(NOW + 30_000);
-    expect(mocks.getEngineHealth).toHaveBeenCalledTimes(2);
+    mocks.getEngineHealth.mockRejectedValueOnce(new Error("down"));
+    expect(await openAlerts(now + 30_000)).toMatchObject([{ kind: "engine_unreachable", href: "/console/system" }]);
+    expect(await openAlerts(now + 30_001)).toEqual([]);
+    expect(mocks.getEngineHealth).toHaveBeenCalledTimes(3);
   });
 
-  it("is told to the people who run the instance and nobody else", async () => {
+  it("are told to the people who run the instance and nobody else", async () => {
     expect((await GET()).status).toBe(200);
     mocks.requireOperator.mockRejectedValueOnce(new Error("Operator role required"));
     const refused = await GET();

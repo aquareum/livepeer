@@ -36,6 +36,9 @@ export const ACCOUNT_PATH = "/console/account";
  */
 export const settingsPath = (config: InstanceConfig): string => (config.surfaces.app ? "/studio/settings" : adminOpenToAll(config) ? ACCOUNT_PATH : "/settings");
 
+/** What each person is told, and how. Under Alerts, so whoever may open one may open the other. */
+export const ALERT_SETTINGS_PATH = `${ADMIN_PATHS.alerts}/settings`;
+
 /** Costs, customer by customer: where they are listed on an instance that sells nothing. */
 export const COSTS_BY_CUSTOMER = `${ADMIN_PATHS.costs}?by=customer`;
 

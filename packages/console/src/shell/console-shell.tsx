@@ -7,13 +7,15 @@ import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { entryOf, grouped, isCurrent, type AdminNavItem } from "./admin-nav";
 import { Balance, BalanceProvider, useBalance } from "./balance";
 import { ConsoleAccountMenu, type ConsoleAccount } from "./account-menu";
-import { NoticesBell, useNotices, type NoticesProps } from "./notices";
+import { NoticesBell, NoticesProvider, type NoticesProps } from "./notices";
 import { OperatorRoleProvider } from "./role";
 
 export interface ConsoleLinkProps {
   href: string;
   className?: string;
   children: ReactNode;
+  title?: string;
+  onClick?: () => void;
   "aria-current"?: "page" | undefined;
 }
 
@@ -69,9 +71,6 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
 
   const balance = useBalance(pathname, readBalance);
 
-  const { notices: held, failed, reload } = useNotices(notices?.read ?? null);
-  const bell = (place: { side: "top" | "bottom"; align: "start" | "end" }) => (notices ? <OperatorRoleProvider role={role ?? "viewer"}><NoticesBell notices={held} failed={failed} reload={reload} close={notices.close} Link={Link} {...place} /></OperatorRoleProvider> : null);
-
   const menu = { account, role, Link, elsewhere, signOutAction };
   const entry = (item: AdminNavItem) => {
     const { label, icon: Icon } = entryOf(item.page);
@@ -95,58 +94,62 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
     );
   };
   return (
-    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[240px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
-        {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
-        <Link href="/console" aria-label={`${brand.name} Console home`} className={cn(SIDEBAR.header, "gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
-          <BrandWordmark brand={brand} className={SIDEBAR.wordmark.admin} />
-          <BrandBadge label="Console" />
-        </Link>
-        {/* Said once, where it is always in view: why some controls aren't there. */}
-        {role && ROLE_LINE[role] ? <p className="mb-1 shrink-0 px-2 text-[11px] leading-4 text-subtle-foreground">{ROLE_LINE[role]}</p> : null}
-        {/* Only the entries scroll: the name above and the account below stay put. Each end fades, so a cut-off list looks cut off. */}
-        <div ref={list} className="scrollbar-none -mx-3 min-h-0 flex-1 scroll-py-4 overflow-y-auto px-3 py-2 [mask-image:linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-20px),transparent)]">
-          {/* Someone with no role has too few pages to need headings. */}
-          {role ? (
-            grouped(nav).map(({ group, items }) => (
-              <div key={group} role="group" aria-label={group} className="mb-3">
-                <p aria-hidden className={SIDEBAR.heading}>{group}</p>
-                <div className="flex flex-col gap-0.5">{items.map(entry)}</div>
-              </div>
-            ))
-          ) : (
-            <div className="flex flex-col gap-0.5">{nav.map(entry)}</div>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1 pt-2">
-          <div className="min-w-0 flex-1"><ConsoleAccountMenu {...menu} expanded /></div>
-          {bell({ side: "top", align: "start" })}
-        </div>
-      </nav>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
-        {/* On a phone the entries scroll sideways and the account menu stays put at the end of the bar. */}
-        <div className="flex h-12 shrink-0 items-center gap-1 pr-2 md:hidden">
-          <nav ref={bar} aria-label={`${brand.name} Console`} className="scrollbar-none relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
-            {nav.map((item) => {
-              const current = isCurrent(pathname, item);
-              return (
-                <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium", current ? "bg-active text-foreground" : "text-muted-foreground")}>
-                  {entryOf(item.page).label}
-                  {item.page === "funding" ? <Balance standing={balance.standing} /> : null}
-                  {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
-                </Link>
-              );
-            })}
+    <OperatorRoleProvider role={role ?? "viewer"}>
+      <NoticesProvider notices={notices}>
+        <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+          <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[240px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
+            {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
+            <Link href="/console" aria-label={`${brand.name} Console home`} className={cn(SIDEBAR.header, "gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
+              <BrandWordmark brand={brand} className={SIDEBAR.wordmark.admin} />
+              <BrandBadge label="Console" />
+            </Link>
+            {/* Said once, where it is always in view: why some controls aren't there. */}
+            {role && ROLE_LINE[role] ? <p className="mb-1 shrink-0 px-2 text-[11px] leading-4 text-subtle-foreground">{ROLE_LINE[role]}</p> : null}
+            {/* Only the entries scroll: the name above and the account below stay put. Each end fades, so a cut-off list looks cut off. */}
+            <div ref={list} className="scrollbar-none -mx-3 min-h-0 flex-1 scroll-py-4 overflow-y-auto px-3 py-2 [mask-image:linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-20px),transparent)]">
+              {/* Someone with no role has too few pages to need headings. */}
+              {role ? (
+                grouped(nav).map(({ group, items }) => (
+                  <div key={group} role="group" aria-label={group} className="mb-3">
+                    <p aria-hidden className={SIDEBAR.heading}>{group}</p>
+                    <div className="flex flex-col gap-0.5">{items.map(entry)}</div>
+                  </div>
+                ))
+              ) : (
+                <div className="flex flex-col gap-0.5">{nav.map(entry)}</div>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1 pt-2">
+              <div className="min-w-0 flex-1"><ConsoleAccountMenu {...menu} expanded /></div>
+              <NoticesBell Link={Link} side="top" align="start" />
+            </div>
           </nav>
-          {bell({ side: "bottom", align: "end" })}
-          <ConsoleAccountMenu {...menu} side="bottom" align="end" />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
+            {/* On a phone the entries scroll sideways and the account menu stays put at the end of the bar. */}
+            <div className="flex h-12 shrink-0 items-center gap-1 pr-2 md:hidden">
+              <nav ref={bar} aria-label={`${brand.name} Console`} className="scrollbar-none relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
+                {nav.map((item) => {
+                  const current = isCurrent(pathname, item);
+                  return (
+                    <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium", current ? "bg-active text-foreground" : "text-muted-foreground")}>
+                      {entryOf(item.page).label}
+                      {item.page === "funding" ? <Balance standing={balance.standing} /> : null}
+                      {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
+                    </Link>
+                  );
+                })}
+              </nav>
+              <NoticesBell Link={Link} side="bottom" align="end" />
+              <ConsoleAccountMenu {...menu} side="bottom" align="end" />
+            </div>
+            {/* `relative`, so the hidden inputs behind switches and file pickers scroll with the page and don't make the document taller. */}
+            <main className="relative min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:ring-1 md:ring-hairline">
+              {/* Someone with no role may change nothing, which is what a viewer may. */}
+              <BalanceProvider report={balance.report}>{children}</BalanceProvider>
+            </main>
+          </div>
         </div>
-        {/* `relative`, so the hidden inputs behind switches and file pickers scroll with the page and don't make the document taller. */}
-        <main className="relative min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:ring-1 md:ring-hairline">
-          {/* Someone with no role may change nothing, which is what a viewer may. */}
-          <OperatorRoleProvider role={role ?? "viewer"}><BalanceProvider report={balance.report}>{children}</BalanceProvider></OperatorRoleProvider>
-        </main>
-      </div>
-    </div>
+      </NoticesProvider>
+    </OperatorRoleProvider>
   );
 }

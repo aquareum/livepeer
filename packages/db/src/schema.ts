@@ -378,6 +378,24 @@ export const teamAgentFindings = pgTable(
   (table) => [index("team_agent_findings_agent").on(table.agentId, table.createdAt), index("team_agent_findings_open").on(table.closedAt)],
 );
 
+/**
+ * What was wrong with the service, and from when to when, for the console's Alerts page. At most one of a kind is open.
+ * What agents found is in `team_agent_findings`.
+ */
+export const serviceAlerts = pgTable(
+  "service_alerts",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind").notNull(),
+    /** What was last said of it: "4 jobs failed in the last hour". */
+    message: text("message").notNull(),
+    startedAt: time("started_at").notNull(),
+    /** When it was first seen to be right again. Null while it is wrong. */
+    endedAt: time("ended_at"),
+  },
+  (table) => [uniqueIndex("service_alerts_open").on(table.kind).where(sql`${table.endedAt} is null`), index("service_alerts_ended").on(table.endedAt)],
+);
+
 /** A report of a shared character, for the operator to decide. */
 export const characterReports = pgTable(
   "character_reports",

@@ -1,6 +1,6 @@
 "use client";
 
-import { ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleLinkProps, type ConsoleNotices, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
+import { ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";
@@ -22,10 +22,10 @@ async function readBalance(address: string): Promise<SpendStanding> {
   return (await response.json()) as SpendStanding;
 }
 
-async function readNotices(): Promise<ConsoleNotices> {
+async function readNotices(): Promise<ConsoleAlert[]> {
   const response = await fetch("/console/alerts/open", { redirect: "error" });
-  if (!response.ok) throw new Error(`Notifications couldn't be read (${response.status})`);
-  return (await response.json()) as ConsoleNotices;
+  if (!response.ok) throw new Error(`Alerts couldn't be read (${response.status})`);
+  return (await response.json()) as ConsoleAlert[];
 }
 
 const NOTICES = { read: readNotices, close: closeFindingAction };

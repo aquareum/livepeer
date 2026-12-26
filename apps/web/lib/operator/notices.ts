@@ -1,13 +1,14 @@
 import "server-only";
 
-import type { EngineHealth, EngineJob, OperatorAttention } from "@livepeer/api-client";
-import type { ConsoleNotices } from "@livepeer/console";
+import type { EngineHealth, EngineJob, ServiceAlert } from "@livepeer/api-client";
+import type { ConsoleAlert } from "@livepeer/console";
 
 import { ADMIN_PATHS } from "../admin-paths";
+import { serviceAlerts } from "../alerts/service-alerts";
 import { instance } from "../instance";
 import { reportDesk } from "../moderation";
 import { waitingReports } from "../moderation/filing";
-import { FAILURES_WINDOW, attentionIn } from "../public-api/operations";
+import { FAILURES_WINDOW } from "../public-api/operations";
 import { agentFindings } from "../team-agents/findings";
 import { buildReaderClient } from "./client";
 import { keptStanding } from "./funding";
@@ -15,21 +16,28 @@ import { keptStanding } from "./funding";
 /** Every open console asks each minute, so the engine is asked once for all of them. */
 const KEPT_MS = 30_000;
 
-type Service = { health: EngineHealth; jobs: EngineJob[] };
+type Service = { health: EngineHealth | null; jobs: EngineJob[] | null };
 let kept: { at: number; service: Promise<Service> } | null = null;
 
 function keptService(now: number): Promise<Service> {
   if (kept && now - kept.at < KEPT_MS) return kept.service;
   const service = buildReaderClient().then(async (client) => {
-    const [health, jobs] = await Promise.all([client.getEngineHealth(), client.listJobs(FAILURES_WINDOW)]);
-    return { health: health.data, jobs: jobs.data };
+    const [health, jobs] = await Promise.all([client.getEngineHealth().then(({ data }) => data, () => null), client.listJobs(FAILURES_WINDOW).then(({ data }) => data, () => null)]);
+    return { health, jobs };
   });
-  kept = { at: now, service };
+  const entry = { at: now, service };
+  kept = entry;
+  // An engine that didn't answer is asked again by the next to look.
+  const forget = () => {
+    if (kept === entry) kept = null;
+  };
+  service.then(({ health }) => (health ? undefined : forget()), forget);
   return service;
 }
 
 /** Where each thing is dealt with on the web. */
-const WHERE: Record<OperatorAttention["kind"], string> = {
+const WHERE: Record<ServiceAlert["kind"], string> = {
+  engine_unreachable: ADMIN_PATHS.system,
   engine_not_ready: ADMIN_PATHS.system,
   discovery_stale: ADMIN_PATHS.system,
   costs_not_synced: ADMIN_PATHS.system,
@@ -39,20 +47,28 @@ const WHERE: Record<OperatorAttention["kind"], string> = {
   reports_waiting: ADMIN_PATHS.reports,
 };
 
-/**
- * What the console's bell holds: what Status says is wrong, in the same words, and what the agents on the team found.
- * Callers must have checked the operator role first.
- */
-export async function consoleNotices(now = Date.now()): Promise<ConsoleNotices> {
-  const [service, funds, waiting, open, done] = await Promise.all([
-    keptService(now).catch(() => null),
+/** What is wrong with the service and what the team's agents found, as one list. Callers must have checked the operator role first. */
+async function alertsKept(which: "open" | "done"): Promise<ConsoleAlert[]> {
+  const [service, findings] = await Promise.all([serviceAlerts().list(which === "open" ? "open" : "ended"), agentFindings().list(which === "open" ? "open" : "closed")]);
+  const all: ConsoleAlert[] = [
+    ...service.map(({ id, kind, message, started_at, ended_at }) => ({ from: "service" as const, id, kind, title: message, started_at, ended_at, href: WHERE[kind] })),
+    ...findings.map((finding) => ({ from: "agent" as const, id: finding.id, title: finding.title, started_at: finding.created_at, ended_at: finding.closed_at, finding })),
+  ];
+  // Open, the service comes first: it stops everyone. Done, whatever ended last does.
+  return which === "open" ? all : all.sort((a, b) => Date.parse(b.ended_at ?? b.started_at) - Date.parse(a.ended_at ?? a.started_at));
+}
+
+export const doneAlerts = (): Promise<ConsoleAlert[]> => alertsKept("done");
+
+/** Everything open now, read afresh, in the order the console shows it. */
+export async function openAlerts(now = Date.now()): Promise<ConsoleAlert[]> {
+  const [service, funds, waiting] = await Promise.all([
+    keptService(now),
     keptStanding(now).catch(() => null),
     instance().then((config) => waitingReports(reportDesk(), config)),
-    agentFindings().list("open"),
-    agentFindings().list("closed"),
   ]);
-  const attention = attentionIn(service, funds, waiting.all, now).map(({ kind, message }) => ({ kind, message, href: WHERE[kind] }));
-  return { attention: service ? attention : [{ kind: "engine_unreachable", message: "The engine can't be reached", href: ADMIN_PATHS.system }, ...attention], open, done: done.slice(0, 20) };
+  await serviceAlerts().note({ ...service, funds, waiting: waiting.all });
+  return alertsKept("open");
 }
 
 /** Forgets what the engine last said, for tests. */
