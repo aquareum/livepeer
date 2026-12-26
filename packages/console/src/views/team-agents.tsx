@@ -30,6 +30,12 @@ export interface TeamAgentsProps {
 /** What an agent lists the instance as: the agent's own name, in letters every shell and agent takes. */
 export const listedAs = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "team-agent";
 
+/** Where an agent's key is kept on the computer it runs on. A key typed into a command stays in that computer's history. */
+const KEY_VARIABLE = "TEAM_AGENT_KEY";
+
+/** Connects Claude Code. The single quotes hand it the variable's name, and it reads the key itself each time it connects. */
+export const connectCommand = (name: string, address: string): string => `claude mcp add --transport http ${listedAs(name)} ${address}/api/mcp --header 'Authorization: Bearer \${${KEY_VARIABLE}}'`;
+
 /** Something to copy, with its own button. */
 function Copyable({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
@@ -129,9 +135,9 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
         {made ? (
           <div className="flex flex-col gap-4">
             <Copyable label="Key" value={made.key} />
-            {mcp ? <Copyable label="To connect Claude Code, run this" value={`claude mcp add --transport http ${listedAs(made.name)} ${address}/api/mcp --header "Authorization: Bearer ${made.key}"`} /> : null}
+            {mcp ? <Copyable label="To connect Claude Code, run this" value={connectCommand(made.name, address)} /> : null}
             <p className="text-caption text-muted-foreground">
-              {mcp ? <>Another agent needs the address <span className="break-all font-mono">{address}/api/mcp</span> and the key as a bearer token.</> : api ? <>The MCP server is off. The key works as a bearer token at <span className="break-all font-mono">{address}/api/v1</span>.</> : "The MCP server and the API are both off in Settings, so the key opens nothing until you switch one on."}
+              {mcp ? <>Where Claude Code runs, save the key as the environment variable <span className="whitespace-nowrap font-mono">{KEY_VARIABLE}</span>. The command reads it from there, so the key isn’t left in your terminal’s history. Another agent needs the address <span className="break-all font-mono">{address}/api/mcp</span> and the key as a bearer token.</> : api ? <>The MCP server is off. The key works as a bearer token at <span className="break-all font-mono">{address}/api/v1</span>.</> : "The MCP server and the API are both off in Settings, so the key opens nothing until you switch one on."}
             </p>
             <Button variant="primary" onClick={close}>Done</Button>
           </div>
