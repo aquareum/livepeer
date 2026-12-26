@@ -7,7 +7,7 @@ import { ConsoleJobs } from "@/components/console";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
 import { instance } from "@/lib/instance";
-import { cancelJobAction, readJobDetailAction, retryJobAction } from "@/lib/operator/actions";
+import { cancelJobAction, readJobDetailAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { matchesJob } from "@/lib/operator/job-search";
 import { actorNames } from "@/lib/operator/names";
@@ -63,7 +63,6 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       accounts={Object.fromEntries([...actors.data.map(({ actor_id: id }) => isSharedAccount(id) ? ([id, ADMIN_PATHS.api] as const) : pageOf(id, shared.has(id) ? ADMIN_PATHS.workspaces : personAt(id))), ...customers.map(({ id }) => pageOf(id, ADMIN_PATHS.customers))])}
       readDetail={readJobDetailAction}
       cancel={cancelJobAction}
-      retry={retryJobAction}
       status={typeof status === "string" ? status : undefined}
       sources={[
         { name: "listJobs", source: jobs.source },
@@ -71,7 +70,6 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         ...(uncertain ? [{ name: "listUncertainJobs", source: uncertain.source }] : []),
         { name: "getJobDetail", source: jobs.source },
         { name: "cancelJob", source: jobs.source },
-        { name: "retryJob", source: "mock" },
       ]}
     />
   );

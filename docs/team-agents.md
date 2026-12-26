@@ -15,7 +15,8 @@ it at once.
   has no name in the record, and changing it means a restart. It is too much for an agent.
 - The console has three roles (`packages/api-client/src/operator/roles.ts`), which are for people. A member may top up,
   refund and suspend. An agent shouldn't start with any of those.
-- Trying a job again and cancelling one are only in the web console. No operation does either, so an agent can't.
+- Cancelling a waiting job is only in the web console. No operation does it, so an agent can't. Nobody can try someone else's failed
+  job again: the engine has no way to.
 
 ## 2. How it works
 
@@ -58,7 +59,7 @@ its line on Team and not in the record: an agent that keeps asking would fill it
 
 1. **The record of changes** (#232). Built: see section 5.
 2. **An agent that watches.** Built: see section 6. It can change nothing.
-3. **An agent that looks after jobs.** Operations for trying again and cancelling, open to people too, then the second
+3. **An agent that looks after jobs.** Trying a job again waits for the engine, which can't (R14 in `docs/engine-requests.md`). Operations for trying again and cancelling, open to people too, then the second
    choice and its limit. Trying it on a live instance is a paid job, so it needs the owner's yes.
    What it stands on, keys that end and one agent to a job, is built: see section 8.
 4. **Avoiding a GPU operator that keeps failing.** Waits for the engine: the console keeps who is blocked, and jobs still

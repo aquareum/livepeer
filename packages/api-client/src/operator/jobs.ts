@@ -46,3 +46,33 @@ export function giveBack(outcome: JobOutcome | null, cost: EngineJobCost | null)
   if (outcome.failure_code === "outcome_unknown") return "operator";
   return cost && cost.status !== "pending" && cost.fees.row_count > 0 ? "not" : null;
 }
+
+/** Why a job failed, by the engine's word for it. Whether anyone was paid is said apart, since the same end can go either way. */
+const FAILED_BECAUSE: Record<string, string> = {
+  no_offering: "Nobody was offering this model.",
+  no_capacity: "Everyone running this model was busy.",
+  not_provisioned: "This account has nothing to spend.",
+  refused: "Every GPU operator turned the job down.",
+  unreachable: "The GPU operator couldn’t be reached.",
+  timeout: "It took too long.",
+  runner_rejected: "The GPU operator didn’t accept the request.",
+  runner_error: "The GPU operator ran into an error.",
+  interrupted: "The engine stopped before it finished.",
+  abandoned: "Whoever asked left before it finished.",
+  result_not_stored: "The result was too large to keep.",
+};
+const PAYMENT_FAILED_BECAUSE: Record<string, string> = {
+  not_authorized: "This account or its funding is paused.",
+  allowance_exhausted: "This account ran out of credit.",
+};
+
+/** What became of a job, in one plain sentence for the people who run the instance. */
+export function whatHappened(job: Pick<EngineJob, "state" | "failure" | "attempts">): string {
+  if (job.state === "queued") return "Waiting for a GPU operator. It costs nothing until it starts.";
+  if (job.state === "running") return "Running now.";
+  if (job.state === "succeeded") return "Finished without a problem.";
+  if (job.state === "uncertain") return job.attempts.some((attempt) => attempt.payment_sent) ? "The GPU operator was paid, but no result came back." : "No result came back, and the GPU operator may have been paid.";
+  if (wasCancelled(job)) return "Cancelled while it waited. Nothing was paid.";
+  const { kind, reason } = job.failure ?? { kind: "", reason: null };
+  return (kind === "payment" ? PAYMENT_FAILED_BECAUSE[reason ?? ""] ?? "The payment didn’t go through." : FAILED_BECAUSE[kind]) ?? "This job failed.";
+}

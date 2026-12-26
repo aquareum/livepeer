@@ -21,7 +21,6 @@ import { tellApart, type Customers } from "./costs";
 import { ranMs, wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
 import {
-  ALL_SAMPLE_JOBS,
   mockActors,
   mockCancelJob,
   mockJobDetail,
@@ -109,7 +108,6 @@ export const OPERATOR_DATA_SOURCES = {
   listComputeOperators: "mock",
   getModelRecord: "live",
   setComputeOperatorBlocked: "mock",
-  retryJob: "mock",
   listPayments: "mock",
   refundPayment: "mock",
   getBillingSettings: "mock",
@@ -141,7 +139,6 @@ export interface OperatorClient {
   cancelJob(id: string): Promise<Sourced<JobCancellation>>;
   /** What is waiting to be copied into a library, what was lost, and how much the libraries hold. */
   getGenerationTally(): Promise<Sourced<GenerationTally>>;
-  retryJob(id: string): Promise<Sourced<EngineJob | null>>;
   listActors(): Promise<Sourced<KnownActor[]>>;
   setActorStatus(actorId: string, status: "active" | "paused"): Promise<Sourced<boolean>>;
   listAccessKeys(): Promise<Sourced<AccessKey[]>>;
@@ -527,11 +524,6 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       }
       await latency(100, 200);
       return mock(mockTally());
-    },
-    async retryJob(id) {
-      await latency(300, 600);
-      const job = mockJobs(ALL_SAMPLE_JOBS).find((entry) => entry.id === id);
-      return mock(job ? { ...job, state: "queued", failure: null, completed_at: null } : null);
     },
     listActors: () => fromEngine(read.actors, mockActors),
     async setActorStatus(actorId, status) {

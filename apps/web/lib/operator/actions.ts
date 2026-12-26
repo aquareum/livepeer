@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
@@ -88,10 +88,6 @@ async function refundQuestion(id: string): Promise<AskAgain> {
   const payment = (await (await operatorApi()).listPayments()).data.find((entry) => entry.id === id);
   return { title: payment ? `Refund ${dollars(Number(payment.amount.amount))} to ${payment.user_name}?` : "Refund this payment?", body: "The money goes back to the person who paid. This can't be undone.", confirm: "Refund" };
 }
-
-export const retryJobAction = change("retryJob", { doing: "Trying the job again", done: "The job is being tried again." }, async (id: string): Promise<EngineJob | null> => {
-  return (await (await operatorApi("retry_job")).retryJob(id)).data;
-});
 
 /** Ends a job that is still waiting. One a runner has taken is handed back as it now is. */
 export const cancelJobAction = change("cancelJob", { doing: "Cancelling the job", done: "Job cancelled." }, async (id: string): Promise<CancelJobResult> => {

@@ -1,14 +1,15 @@
 "use client";
 
-import { ranMs, wasCancelled, type DataSource, type EngineJob, type EngineJobCost, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
+import { ranMs, type DataSource, type EngineJob, type EngineJobCost, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
 import { Button, Chip, Sheet, cn } from "@livepeer/ui";
-import { Bot, ChevronRight, RotateCw } from "lucide-react";
+import { Bot, ChevronRight } from "lucide-react";
 import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode } from "react";
 
-import { count, host, label, span, usd } from "../components/format";
-import { JobFacts, type DetailState } from "../components/job-detail";
-import { ConsolePage, GapNote, JobStatus, ModelName, wasPaid } from "../components/parts";
+import { count, label, span, usd } from "../components/format";
+import { JobOpened, ON_OPEN_ROW, type DetailState } from "../components/job-detail";
+import { ConsolePage, GapNote, JobStatus, ModelName } from "../components/parts";
 import { SearchField } from "../components/search-field";
+import { Unfold } from "../components/unfold";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
@@ -36,7 +37,6 @@ export interface JobsViewProps {
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   /** Display names by actor id. */
   names: Record<string, string>;
-  retry: (id: string) => Promise<EngineJob | null>;
   /** The team's agent looking into a job now, by the job's id. */
   agents: Record<string, string>;
   /** The status to open on, when a link from another view asked for one. Anything that isn't a filter is ignored. */
@@ -73,14 +73,15 @@ function Fee({ id, costs }: { id: string; costs: JobsViewProps["costs"] }) {
   return fee(use(costs)[id]);
 }
 
-export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, agents, accounts, readDetail, cancel, retry, status, Link, sources }: JobsViewProps) {
+export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, agents, accounts, readDetail, cancel, status, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
   /** Jobs changed from here since the list was read, by id. */
   const [changed, setChanged] = useState<Record<string, EngineJob>>({});
   const jobs = listed.map((job) => changed[job.id] ?? job);
   const [filter, setFilter] = useState<JobsFilter>(FILTERS.find((value) => value === status) ?? "all");
   const [open, setOpen] = useState<string | null>(null);
-  const [retrying, setRetrying] = useState<string | null>(null);
+  /** The row on its way shut, which is still there until it is. */
+  const [closing, setClosing] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, DetailState>>({});
   const [asking, setAsking] = useState<EngineJob | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -107,6 +108,7 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
   };
 
   const toggle = (id: string) => {
+    setClosing(open);
     if (open === id) return setOpen(null);
     setOpen(id);
     // Asked for each time it opens: a cost becomes final, and a fee is given back, after a job has ended.
@@ -129,15 +131,8 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
     if (result.cancelled) read(id);
   };
 
-  const onRetry = async (id: string) => {
-    setRetrying(id);
-    const next = await retry(id).catch(() => null);
-    if (next) setChanged((current) => ({ ...current, [id]: next }));
-    setRetrying(null);
-  };
-
   return (
-    <ConsolePage title="Jobs" description="Every job, newest first, with the attempts the engine made and why a job failed." sources={sources} note="What was asked for and what was made are never shown here. Live sessions and retry are not served by the engine yet: sessions aren't listed, and Retry is simulated.">
+    <ConsolePage title="Jobs" description="Everything people asked this instance to make, newest first." sources={sources} note="What was asked for and what was made are never shown here. Live sessions are not served by the engine yet, so they aren't listed.">
       <SearchField label="Search jobs" search={search} placeholder="Search by person, model or job id" searching={searching} onSearch={onSearch} />
       <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
         {FILTERS.map((value) => (
@@ -177,7 +172,11 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                 const expanded = open === job.id;
                 return (
                   <Fragment key={job.id}>
-                    <tr className="transition-colors duration-150 hover:bg-hover">
+                    {/* The arrow is what opens it for a keyboard. For a pointer the whole row does. */}
+                    <tr
+                      onClick={(event) => !(event.target as Element).closest("a, button") && toggle(job.id)}
+                      className={cn("cursor-pointer transition-colors duration-200 hover:bg-hover", expanded && "bg-hover", (expanded || closing === job.id) && "border-b-0")}
+                    >
                       <td className="pl-3">
                         <button type="button" aria-expanded={expanded} aria-label={`Details for job ${job.id}`} onClick={() => toggle(job.id)} className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground">
                           <ChevronRight className={`size-3.5 transition-transform duration-200 ${expanded ? "rotate-90" : ""}`} />
@@ -199,43 +198,23 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                       <td className="hidden h-10 whitespace-nowrap px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{costOf(job)}</td>
                       <td className="hidden h-10 whitespace-nowrap px-3 pr-4 text-right font-mono text-[12px] text-muted-foreground md:table-cell"><When at={job.created_at} /></td>
                     </tr>
-                    {expanded ? (
-                      <tr className="bg-muted">
-                        <td colSpan={7} className="px-4 py-3">
-                          <p className="break-all font-mono text-[11px] text-subtle-foreground">{job.id} · {job.app}</p>
-                          {agents[job.id] ? <p className="mt-2 text-[13px] text-foreground">{agents[job.id]} is looking into this. You can still act on it yourself.</p> : null}
-                          <JobFacts job={job} detail={details[job.id] ?? { state: "loading" }} again={() => read(job.id)} />
-                          {job.state === "uncertain" ? (
-                            <p className="mt-2 max-w-[80ch] text-[13px] text-foreground">
-                              {wasPaid(job) ? "A runner was paid, and no answer came back." : "A payment may have been sent, and no answer came back."} The work may have been done. The engine doesn’t run it again by itself, so it can’t pay twice.
-                              {accounts[job.actor_id] ? <> To give the fee back, top up <Link href={accounts[job.actor_id] as string} className="underline underline-offset-2">{names[job.actor_id] ?? job.actor_id}</Link>.</> : null}
-                            </p>
-                          ) : null}
-                          {wasCancelled(job) ? <p className="mt-2 text-[13px] text-muted-foreground">Cancelled while it waited. Nothing ran and nothing was paid.</p> : job.failure ? (
-                            <p className="mt-2 text-[13px] text-destructive">
-                              {job.failure.kind}: {job.failure.message}
-                              {job.failure.payment_sent ? " Payment had already been sent." : ""}
-                            </p>
-                          ) : null}
-                          <ol className="mt-2 flex flex-col gap-1">
-                            {job.attempts.map((attempt) => (
-                              <li key={attempt.number} className="flex flex-wrap items-center gap-x-3 font-mono text-[12px] text-muted-foreground">
-                                <span>attempt {attempt.number}</span>
-                                <span>{attempt.orchestrator_url ? host(attempt.orchestrator_url) : "no operator"}</span>
-                                <span>{attempt.outcome}{attempt.status_code ? ` (${attempt.status_code})` : ""}</span>
-                                {attempt.timings?.response_ms ? <span>{attempt.timings.response_ms} ms</span> : null}
-                                <span>{attempt.payment_sent ? "paid" : "unpaid"}</span>
-                              </li>
-                            ))}
-                          </ol>
-                          {can("cancel_job") && job.state === "queued" ? (
-                            <Button size="sm" variant="outline" className="mt-3" onClick={() => setAsking(job)}>Cancel</Button>
-                          ) : null}
-                          {can("retry_job") && !wasCancelled(job) && (job.state === "failed" || job.state === "uncertain") ? (
-                            <Button size="sm" variant="outline" className="mt-3" disabled={retrying === job.id} onClick={() => onRetry(job.id)}>
-                              <RotateCw />{retrying === job.id ? "Retrying…" : "Retry"}
-                            </Button>
-                          ) : null}
+                    {expanded || closing === job.id ? (
+                      <tr className={cn("transition-colors duration-200", expanded && "bg-hover")}>
+                        <td colSpan={7} className="p-0">
+                          <Unfold open={expanded} onClosed={() => setClosing((current) => (current === job.id ? null : current))}>
+                            {/* In line with the column's heading and the model's icon, so the row and what it opens to share an edge. */}
+                            <div className="pb-4 pl-12 pr-3 pt-1 md:pr-4">
+                              <JobOpened
+                                job={job}
+                                detail={details[job.id] ?? { state: "loading" }}
+                                again={() => read(job.id)}
+                                account={accounts[job.actor_id]}
+                                agent={agents[job.id]}
+                                action={can("cancel_job") && job.state === "queued" ? <Button size="sm" className={ON_OPEN_ROW} onClick={() => setAsking(job)}>Cancel</Button> : undefined}
+                                Link={Link}
+                              />
+                            </div>
+                          </Unfold>
                         </td>
                       </tr>
                     ) : null}
