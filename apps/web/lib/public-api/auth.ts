@@ -18,7 +18,7 @@ import { mayChange } from "../auth/fresh";
 import { unseal } from "../auth/seal";
 import { SESSION_COOKIE, current, readSessionValue, sessionSecret } from "../auth/session";
 import { browserSessions } from "../browser-sessions";
-import { builderAccess, forgetBuilderKey, keptBuilderKey, newAccounts } from "../builder-keys";
+import { builderAccess, forgetBuilderKey, keptBuilderKey, lateBuilderKey, newAccounts } from "../builder-keys";
 import { devices, mobileEnabled } from "../devices";
 import { DEVICE_TOKEN_PREFIX } from "../devices/sessions";
 import { env } from "../env";
@@ -118,7 +118,7 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       const workspaceId = await workspaceOf({ userId: device.userId, workspaceId: device.workspaceId ?? null });
       // Always `operator: null`, whatever the role: a user's device session never does operator work.
       // The phone never holds the person's engine key: it is kept sealed with the session, and opened here.
-      const builderKey = device.builderKey ? unseal<string>(device.builderKey, sessionSecret()) : null;
+      const builderKey = device.builderKey ? unseal<string>(device.builderKey, sessionSecret()) : await lateBuilderKey(device.userId);
       return { via: "device", client: await apiFor(user, "offered", workspaceId, false, builderKey), operator: null, operatorRole: null, account: { user, role: device.role ?? "user", deviceId: device.id }, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
     }
     if (token.startsWith(AGENT_TOKEN_PREFIX)) {
@@ -160,7 +160,7 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
   return {
     via: "browser",
     // As the web's own pages do: the account the session is working in.
-    client: await apiFor(user, "offered", workspaceId, false, session.builderKey),
+    client: await apiFor(user, "offered", workspaceId, false, session.builderKey ?? (await lateBuilderKey(session.userId))),
     operator: role ? await clientFor(role) : null,
     operatorRole: role,
     account: { user, role: session.role, deviceId: null, browserId: session.id },

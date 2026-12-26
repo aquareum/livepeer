@@ -28,6 +28,7 @@ import { operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { pausedChanges } from "./paused-changes";
 import { TrustedAppRefused, trustedApps } from "../agents/trusted";
+import { newAccountsChosen } from "../builder-keys";
 import { origin } from "../origin";
 import { personInvitationRows } from "./invitations";
 import { reportsForConsole } from "./reports";
@@ -217,6 +218,7 @@ export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving wh
   if (!grants.some((grant) => grant.id === input.grantId)) throw new Error("That fund isn't on the engine any more. Nothing was changed.");
   const start: NewAccounts = { grantId: input.grantId, allowance: usd(input.allowanceUsd) };
   await settingsStore().saveNewAccounts(start);
+  newAccountsChosen();
   revalidatePath("/console/funding");
   return start;
 });
