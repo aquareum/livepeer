@@ -131,7 +131,7 @@ async function screen(browser, { path, theme, size }) {
     if (landed !== path) problems.push(`sent to ${landed}`);
     const shown = await page.evaluate(() => ({
       theme: document.documentElement.dataset.theme,
-      over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      over: Math.max(...[document.documentElement, ...document.querySelectorAll("main")].map((box) => box.scrollWidth - box.clientWidth)),
     }));
     if (shown.theme !== theme) problems.push(`shown in ${shown.theme ?? "no"} theme`);
     if (shown.over > 0) problems.push(`${shown.over}px wider than the screen`);
@@ -157,13 +157,28 @@ const FLOWS = [
     },
   },
   {
-    name: "Create makes a video",
+    name: "Create makes a video, and says so on another page",
     role: "user",
     async run(page) {
       await page.goto(`${base}/studio/create/video`);
       await page.getByRole("textbox", { name: "Prompt" }).fill("A slow push along a harbour at first light");
       await page.getByRole("button", { name: /^Generate/ }).click();
-      await page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Reuse these settings" }).first().waitFor({ state: "attached", timeout: 45_000 });
+      await page.getByText("Making it", { exact: true }).waitFor({ timeout: 45_000 });
+      await page.getByRole("navigation").getByRole("link", { name: /^Characters/ }).click();
+      await page.waitForURL(/\/studio\/characters/);
+      await page.getByRole("link", { name: "Your shot is ready" }).click({ timeout: 45_000 });
+      await page.getByText("In your library", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      // Its light is wider than a tablet's page, which must not scroll sideways for it.
+      await page.setViewportSize({ width: 834, height: 700 });
+      await page.mouse.move(600, 650);
+      await page.mouse.wheel(300, 0);
+      await page.waitForTimeout(300);
+      const aside = await page.locator("main").evaluate((main) => main.scrollLeft);
+      if (aside > 0) throw new Error(`Create scrolls ${aside}px sideways at a tablet's width`);
+      await page.getByRole("button", { name: "Reuse settings" }).click();
+      await page.getByRole("button", { name: /^Generate/ }).waitFor();
     },
   },
   {
@@ -252,7 +267,7 @@ const FLOWS = [
       await page.goto(`${base}/studio/create/image`);
       await page.getByRole("textbox", { name: "Prompt" }).fill("A paper boat on a still pond");
       await page.getByRole("button", { name: /^Generate/ }).click();
-      const flag = page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Report this picture" }).first();
+      const flag = page.getByRole("button", { name: "Report this picture" });
       await flag.waitFor({ state: "attached", timeout: 45_000 });
       await flag.click();
       await page.getByRole("radio", { name: "Something else" }).click();
@@ -275,6 +290,25 @@ const FLOWS = [
       await settle(page);
       if (await page.getByText("A paper boat on a still pond").count()) throw new Error("the deleted picture is still in the library");
       await console_.context.close();
+    },
+  },
+  {
+    name: "something from the library is opened, gone on from and put back",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/library`);
+      await settle(page);
+      await page.getByRole("button", { name: /Night run, tracking shot/ }).click();
+      const room = page.getByRole("dialog", { name: "Night run, tracking shot" });
+      await room.getByRole("button", { name: "Open in Create" }).waitFor();
+      await page.keyboard.press("ArrowRight");
+      await page.getByRole("dialog", { name: "Orchard from above" }).waitFor();
+      await page.getByRole("button", { name: "More" }).click();
+      await page.getByRole("button", { name: "Delete" }).click();
+      await page.getByRole("button", { name: "Keep it" }).click();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: /Orchard from above/ }).waitFor();
     },
   },
   {

@@ -3,25 +3,22 @@
 import { stillFrom } from "@livepeer/api-client/generation-inputs";
 import type { Generation } from "@livepeer/api-client/types";
 import { EASE_OUT_EXPO, VideoPlayer, cn } from "@livepeer/ui";
-import { Clapperboard, Download, Flag, Play, RotateCcw, X } from "lucide-react";
+import { Clapperboard, Download, Flag, Play, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { MediaStill } from "../media/media-still";
 import { ResultReportSheet, resultReportTitle, type ResultReporting } from "../reporting/result-report";
+import { downloadName } from "./download-name";
+import { Waveform } from "./waveform";
 
 export interface GenerationTileProps {
   generation: Generation;
-  onReuse?: (generation: Generation) => void;
   onOpenInStudio?: (generation: Generation) => void;
   /** Cancels a job that is still waiting. Left out, a waiting tile has no Cancel. */
   onCancel?: (generation: Generation) => void;
-  /** Makes it again after it failed. */
-  onRetry?: (generation: Generation) => void;
   /** How a finished one is reported. Left out, it has no Report. */
   reporting?: ResultReporting | undefined;
-  /** Show the prompt under the tile. */
-  caption?: boolean;
 }
 
 const ASPECT_CLASS: Record<Generation["request"]["aspect"], string> = {
@@ -50,18 +47,6 @@ function useElapsed(since: string, running: boolean): number {
 
 const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
-/** A still waveform for an audio result, drawn from the result's seed. */
-function Waveform({ seed }: { seed: number }) {
-  return (
-    <span aria-hidden className="absolute inset-x-6 inset-y-0 flex items-center justify-between">
-      {Array.from({ length: 48 }, (_, index) => {
-        const height = 18 + ((Math.sin(index * 0.9 + seed) + Math.sin(index * 0.37 + seed * 2) + 2) / 4) * 62;
-        return <span key={index} className="w-[3px] rounded-full bg-white/70" style={{ height: `${height}%` }} />;
-      })}
-    </span>
-  );
-}
-
 const TILE_ACTION = "inline-flex size-8 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition-transform duration-200 ease-out-expo hover:bg-black/60 active:scale-[0.92]";
 
 function TileAction({ label, children, onClick }: { label: string; children: React.ReactNode; onClick?: () => void }) {
@@ -82,7 +67,7 @@ function TileAction({ label, children, onClick }: { label: string; children: Rea
  * One tile from request to result. The frame is there from the start, out of focus and breathing;
  * as the job renders it sharpens into the finished shot. Nothing is swapped out.
  */
-export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, onRetry, reporting, caption = true }: GenerationTileProps) {
+export function GenerationTile({ generation, onOpenInStudio, onCancel, reporting }: GenerationTileProps) {
   const done = generation.state === "succeeded";
   const failed = generation.state === "failed";
   const working = !done && !failed;
@@ -126,7 +111,7 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
 
         {done ? (
           <>
-            {audio ? <Waveform seed={generation.artwork.seed} /> : null}
+            {audio ? <span className="text-white"><Waveform seed={generation.artwork.seed} /></span> : null}
             {playing && generation.video ? (
               <VideoPlayer src={generation.video} autoPlay onEnded={() => setPlaying(false)} className="absolute inset-0" />
             ) : kind === "image" ? null : generation.video ? (
@@ -156,13 +141,10 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
               {onOpenInStudio ? (
                 <TileAction label="Open in Create" onClick={() => onOpenInStudio(generation)}><Clapperboard className="size-4" /></TileAction>
               ) : null}
-              {onReuse ? (
-                <TileAction label="Reuse these settings" onClick={() => onReuse(generation)}><RotateCcw className="size-4" /></TileAction>
-              ) : null}
               {file ? (
                 <a
                   href={file}
-                  download={`${generation.request.prompt.split(/\s+/).slice(0, 6).join("-").replace(/[^\p{L}\p{N}-]/gu, "").toLowerCase() || (generation.video ? "video" : "picture")}.${generation.video ? "mp4" : "png"}`}
+                  download={downloadName({ words: generation.request.prompt, video: generation.video !== null })}
                   aria-label="Download"
                   title="Download"
                   className={TILE_ACTION}
@@ -183,16 +165,6 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
         ) : failed ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/35 px-5 text-center" role="status" aria-live="polite">
             <p className="max-w-[32ch] text-caption font-medium text-white">{generation.failure?.message ?? STATE_LABEL.failed}</p>
-            {onRetry && generation.failure?.code !== "insufficient_credits" && generation.failure?.code !== "account_paused" ? (
-              <button
-                type="button"
-                onClick={() => onRetry(generation)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/90 px-3 text-caption font-medium text-black transition-transform duration-200 ease-out-expo hover:bg-white active:scale-[0.96]"
-              >
-                <RotateCcw className="size-3.5" aria-hidden />
-                Try again
-              </button>
-            ) : null}
           </div>
         ) : (
           <>
@@ -224,7 +196,6 @@ export function GenerationTile({ generation, onReuse, onOpenInStudio, onCancel, 
           </>
         )}
       </div>
-      {caption ? <p className="line-clamp-2 px-0.5 text-caption text-muted-foreground">{generation.request.prompt}</p> : null}
       {reporting && generation.media_id ? <ResultReportSheet open={reportOpen} onOpenChange={setReportOpen} mediaId={generation.media_id} kind={kind} reporting={reporting} /> : null}
     </motion.li>
   );

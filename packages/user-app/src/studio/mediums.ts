@@ -48,6 +48,9 @@ export interface MediumSpec {
   /** How many at once. */
   maxVariants: number;
   noun: string;
+  /** What starts the next one, and what the ones already made are called. */
+  another: string;
+  yours: string;
   empty: { title: string; body: string };
 }
 
@@ -78,6 +81,8 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
     label: "Video",
     icon: Clapperboard,
     noun: "video generation",
+    another: "New shot",
+    yours: "Your shots",
     aspects: ["16:9", "9:16", "1:1"],
     resolutions: ["720p", "1080p"],
     promptLimit: 2500,
@@ -127,6 +132,8 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
     label: "Image",
     icon: ImageIcon,
     noun: "image generation",
+    another: "New image",
+    yours: "Your images",
     aspects: ["1:1", "16:9", "9:16"],
     resolutions: null,
     promptLimit: 1500,
@@ -162,6 +169,8 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
     label: "Audio",
     icon: AudioLines,
     noun: "audio generation",
+    another: "New audio",
+    yours: "Your audio",
     aspects: null,
     resolutions: null,
     promptLimit: 4000,

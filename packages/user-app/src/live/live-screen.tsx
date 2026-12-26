@@ -204,7 +204,7 @@ export function LiveScreen(props: LiveScreenProps) {
         </div>
 
         <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <Card className="p-4">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <h2 className="text-body font-semibold">Look</h2>
@@ -275,7 +275,7 @@ export function LiveScreen(props: LiveScreenProps) {
             </Card>
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <Card className="p-4">
               <div className="mb-2 flex items-center justify-between">
                 <h2 className="text-body font-semibold">Destinations</h2>

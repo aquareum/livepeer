@@ -8,6 +8,8 @@ export interface LinkProps {
   children: ReactNode;
   "aria-current"?: "page" | undefined;
   "aria-label"?: string;
+  /** Marks a link in the navigation by where it goes, for what travels to it. */
+  "data-nav"?: string;
 }
 
 const LinkContext = createContext<ComponentType<LinkProps> | null>(null);

@@ -165,7 +165,8 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
             </div>
             {/* `relative`, so the hidden inputs behind switches and file pickers scroll with the page and don't make the document taller.
                 An outline and not a ring: Chrome paints a ring's corners white while a video plays in here. */}
-            <main className="relative min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:outline-1 md:outline-hairline">
+            {/* Light from what Playground makes reaches past its page, and is cut off at the edge instead of making it scroll sideways. */}
+            <main className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-panel md:rounded-card md:outline-1 md:outline-hairline">
               {/* Someone with no role may change nothing, which is what a viewer may. */}
               <BalanceProvider report={balance.report}>{children}</BalanceProvider>
             </main>
