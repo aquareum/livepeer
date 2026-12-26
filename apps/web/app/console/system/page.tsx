@@ -60,7 +60,7 @@ export default async function SystemPage() {
       sources={[{ name: "getEngineHealth", source: healthSource }, ...(tally ? [{ name: "getGenerationTally", source: tally.source }] : []), ...(keys ? [{ name: "listAccessKeys", source: keys.source }] : [])]}
       engineKeys={keys ? { keys: keys.data, issue: issueKeyAction, revoke: revokeKeyAction } : null}
       phones={{ phones: await operatorDevices().list(), added: [...recent.announced, ...recent.dismissed].map((phone) => phone.id), unseen: recent.marked.length, seen: seeNewPhonesAction, me: session?.userId ?? "", offered: await mobileConsoleEnabled(), revoke: revokeOperatorPhoneAction, revokeAll: revokeAllOperatorPhonesAction }}
-      phoneActivity={await operatorAudit().list(200)}
+      phoneActivity={await operatorAudit().list(200, { only: "phones" })}
       alerts={await mobileConsoleEnabled() ? await alertConnections() : null}
     />
   );

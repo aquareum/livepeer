@@ -23,6 +23,7 @@ export { type EngineKeysProps } from "./views/engine-keys";
 export { joinedOf, usePeopleInvitations, type InvitationsChanged, type PeopleInvitationsProps, type PersonInvitationRow } from "./views/people-invitations";
 export { TrustedApps, type TrustedAppsProps } from "./views/trusted-apps";
 export { PeopleKeys, type PeopleKeysProps, type PersonKeyRow } from "./views/people-keys";
+export { ActivityView, type ActivityViewProps } from "./views/activity";
 export { AlertsView, type AlertsViewProps, type EmailAlertsChanged, type WebhookChanged, type WebhookState, type OwnEmail } from "./views/alerts";
 export { ReportsView, type ReportQueue, type ReportsViewProps } from "./views/reports";
 export { type OperatorPhonesProps } from "./views/operator-phones";

@@ -2,8 +2,9 @@ import { OutcomeUnknown } from "@livepeer/api-client";
 
 import { runForAgent } from "../agents/spending";
 import { SIGN_IN_AGAIN } from "../auth/fresh";
+import { FAILED, recorded } from "../operator-devices/recording";
 import { inDollars, ownerPays } from "./dollars";
-import { ApiError, roleRefused, type Context, type Operation } from "./operations";
+import { ApiError, changedBy, roleRefused, type Context, type Operation } from "./operations";
 
 /**
  * What an operator device session may call besides the operator operations marked for phones: what the app
@@ -16,7 +17,7 @@ export const OPEN_TO_OPERATOR_DEVICES: readonly string[] = ["get_instance", "get
 export const NO_PLANS = "This instance doesn't sell anything, so it has no plans.";
 
 /** What a change acted on, for the audit log. */
-const target = (input: Record<string, unknown>): string | null => (typeof input.id === "string" ? input.id : null);
+const target = (input: Record<string, unknown>): string | null => [input.id, input.user_id, input.app].find((value) => typeof value === "string") as string | undefined ?? null;
 
 /**
  * Runs an operation for a caller. This is the only place an operation's `run` is called for a request, and
@@ -40,7 +41,25 @@ async function carryOut(operation: Operation, context: Context, input: Record<st
     if (!roleAllows(operation, context)) throw roleRefused();
     // A browser session lasts for as long as it is used, so an operator's change asks for a recent sign-in.
     if (context.signInStale && operation.operator && operation.needs && operation.needs !== "self") throw new ApiError(403, SIGN_IN_AGAIN, "sign_in_again");
-    const run = (operation: Operation, given: Record<string, unknown>) => operation.run(context, given);
+    // A team member's change over the API is recorded as one on the web is. Someone who isn't on the team is refused by the operation, and leaves nothing.
+    const changes = operation.operator && operation.needs && operation.needs !== "self" && context.operator !== null;
+    const run = (operation: Operation, given: Record<string, unknown>) =>
+      changes
+        ? recorded(
+            {
+              audit: () => context.audit,
+              operation: operation.name,
+              target: target(given),
+              actor: changedBy(context),
+              detail: (ended) => {
+                if (!("thrown" in ended)) return describeChange(operation.name, given) ?? "Done.";
+                // A request that asked for something impossible was never a change.
+                return ended.thrown instanceof ApiError && ended.thrown.status < 500 ? null : `${FAILED}it didn't go through`;
+              },
+            },
+            () => Promise.resolve(operation.run(context, given)),
+          )
+        : operation.run(context, given);
     try {
       return await (context.agent ? runForAgent(context.agent, operation, context, input, run) : run(operation, input));
     } catch (cause) {
@@ -101,12 +120,19 @@ function roleAllows(operation: Operation, context: Context): boolean {
 }
 
 /**
- * The decision a change carried, in the request's own words: "paused", "hidden", or which alerts were
+ * The decision a change carried, in the request's own words: "paused", "hidden", an amount, or which alerts were
  * switched on. Never the whole input, and never a push token.
  */
 function describeChange(operation: string, input: Record<string, unknown>): string | null {
   // Only for the operation that takes kinds, and has checked them: an extra field on another change can't put words here.
   if (operation === "operator_set_alerts") return Array.isArray(input.kinds) && input.kinds.length > 0 ? `alerts on: ${input.kinds.map(String).join(", ")}`.slice(0, 120) : "alerts off";
   const value = input.status ?? input.outcome;
-  return typeof value === "string" ? value.slice(0, 40) : null;
+  if (typeof value === "string") return value.slice(0, 40);
+  const said = [
+    typeof input.amount_usd === "number" ? `$${input.amount_usd.toFixed(2)}` : null,
+    typeof input.enabled === "boolean" ? (input.enabled ? "switched on" : "switched off") : null,
+    typeof input.markup === "number" ? `markup ${input.markup}` : null,
+    typeof input.plan_id === "string" ? `plan ${input.plan_id.slice(0, 80)}` : null,
+  ].filter((part) => part !== null);
+  return said.length > 0 ? said.join(", ") : null;
 }

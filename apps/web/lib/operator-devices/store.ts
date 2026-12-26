@@ -130,12 +130,24 @@ export interface OperatorDeviceStore {
   sweep(now: number): Promise<void>;
 }
 
-/** Where the record of what operators' phones did is kept. */
+/** Which entries a read of the log is for. */
+export interface AuditFilter {
+  /** Only changes, or only the rest. */
+  only?: "changes" | "phones";
+  /** Only this person's. */
+  userId?: string;
+  /** Only those written before this entry. None when there is no such entry. */
+  before?: string;
+}
+
+/** Where the record of changes, and of what the team's phones did, is kept. */
 export interface AuditStore {
-  /** Adds an entry, and keeps only the newest `keep`. */
+  /** Adds an entry, and keeps only the newest `keep` of its sort: changes, or everything else. */
   append(entry: OperatorAuditEntry, keep: number): Promise<void>;
   /** The newest entries, newest first. */
-  newest(limit: number): Promise<OperatorAuditEntry[]>;
+  newest(limit: number, filter?: AuditFilter): Promise<OperatorAuditEntry[]>;
+  /** Everyone with a change in the log, by their name at the latest one, that latest first. */
+  changers(): Promise<Array<{ id: string; name: string }>>;
   /** How many entries of one kind a phone has since a time, among those whose detail starts a given way. */
   countSince(input: { event: OperatorAuditEntry["event"]; deviceId: string; detailStartsWith: string; since: string }): Promise<number>;
 }
