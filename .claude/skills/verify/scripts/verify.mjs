@@ -251,10 +251,11 @@ const FLOWS = [
       if ((await ask("findings", finding)) !== 200) throw new Error("its key couldn't post what it found");
       if ((await ask("findings", finding)) !== 409) throw new Error("it could post the same thing twice");
       await page.goto(`${base}/console`);
-      await page.getByRole("button", { name: `Close: ${title}` }).click();
+      await page.getByRole("button", { name: title }).click();
+      await page.getByRole("dialog", { name: title }).getByRole("button", { name: "Mark as done" }).click();
       await page.getByText(title).first().waitFor({ state: "detached" });
       await page.reload();
-      if (await page.getByText(title).count()) throw new Error("what it found was back on Home after it was closed");
+      if (await page.getByText(title).count()) throw new Error("what it found was back on Home after it was marked done");
       await page.goto(`${base}/console/team`);
       await page.getByRole("button", { name: `Manage ${name}` }).click();
       await page.getByRole("button", { name: "Pause" }).click();

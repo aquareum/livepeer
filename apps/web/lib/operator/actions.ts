@@ -585,7 +585,7 @@ export const removeTeamAgentAction = change("removeTeamAgent", { doing: "Removin
 });
 
 /** Closes something an agent on the team found, for everyone. */
-export const closeFindingAction = change("closeFinding", { doing: "Closing it", done: "Finding closed." }, async (id: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+export const closeFindingAction = change("closeFinding", { doing: "Marking it done", done: "Marked as done." }, async (id: string): Promise<{ ok: true } | { ok: false; error: string }> => {
   const { session } = await requireOperator("close_finding");
   const closed = await agentFindings().close(actorOf(session), String(id));
   revalidatePath("/console");
