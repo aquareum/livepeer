@@ -16,8 +16,6 @@ type LinkType = ComponentType<{ href: string; className?: string; children: Reac
 /** One thing a new instance needs before it is in use, worked out on each load from what is already there. */
 export interface SetupStep {
   done: boolean;
-  /** Worth doing and not needed: it is listed with the others, and left undone it doesn't keep the list on screen. */
-  optional?: boolean;
   title: string;
   about: string;
   href: string;
@@ -26,7 +24,8 @@ export interface SetupStep {
 
 export interface HomeProps {
   stats: OverviewStats;
-  health: EngineHealth;
+  /** Null before the engine is first started, which setting up payments does. */
+  health: EngineHealth | null;
   recent: EngineJob[];
   /** Display names by actor id. */
   names: Record<string, string>;
@@ -156,29 +155,32 @@ function SpendBars({ series }: { series: OverviewStats["series"] }) {
   );
 }
 
-/** What is left to do before the instance is in use. It goes once everything is done. */
+/** What is left to do before the instance is in use. Only the next thing is open, and the list goes once everything is done. */
 function GettingStarted({ steps, Link }: { steps: ReadonlyArray<SetupStep>; Link: LinkType }) {
   const done = steps.filter((step) => step.done).length;
   const next = steps.find((step) => !step.done);
   return (
     <Panel title="Getting started" actions={<p className="font-mono text-[11px] text-muted-foreground">{done} of {steps.length} done</p>}>
       <ol className="divide-y divide-hairline rounded-card border border-hairline bg-card">
-        {steps.map((step) => (
-          <li key={step.title} className="flex items-center gap-3 px-4 py-3">
-            <span aria-hidden className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-full border", step.done ? "border-transparent bg-brand-fill text-background" : "border-input")}>
-              {step.done ? <Check className="size-3" strokeWidth={2.5} /> : null}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className={cn("text-[13px] font-medium", step.done && "text-muted-foreground")}>{step.title}<span className="sr-only">{step.done ? ", done" : ", not done"}</span></p>
-              {step.done ? null : <p className="text-[12px] text-muted-foreground">{step.about}</p>}
-            </div>
-            {step.done ? null : (
-              <Link href={step.href} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors", step === next ? "bg-foreground text-background hover:opacity-90" : "text-muted-foreground hover:bg-hover hover:text-foreground")}>
-                {step.action}<ArrowRight aria-hidden className="size-3.5" />
-              </Link>
-            )}
-          </li>
-        ))}
+        {steps.map((step, index) => {
+          const now = step === next;
+          return (
+            <li key={step.title} aria-current={now ? "step" : undefined} className={cn("flex flex-wrap items-center gap-x-3 gap-y-3 px-4", now ? "py-4" : "py-2.5")}>
+              <span aria-hidden className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-full border font-mono text-[11px]", now && "self-start", step.done ? "border-transparent bg-brand-fill text-background" : now ? "border-foreground" : "border-input text-muted-foreground")}>
+                {step.done ? <Check className="size-3" strokeWidth={2.5} /> : index + 1}
+              </span>
+              <div className="min-w-0 flex-1 basis-[200px]">
+                <p className={cn("text-[13px]", now ? "font-medium" : "text-muted-foreground")}>{step.title}<span className="sr-only">{step.done ? ", done" : now ? "" : ", not done"}</span></p>
+                {now ? <p className="text-[13px] leading-5 text-muted-foreground">{step.about}</p> : null}
+              </div>
+              {now ? (
+                <Link href={step.href} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-3.5 text-[13px] font-medium text-background transition-opacity hover:opacity-90 max-sm:ml-8">
+                  {step.action}<ArrowRight aria-hidden className="size-3.5" />
+                </Link>
+              ) : null}
+            </li>
+          );
+        })}
       </ol>
     </Panel>
   );
@@ -224,7 +226,7 @@ function Figure({ label: name, value, hint, meter, href, Link, wide = false }: {
 
 /** Home for the people who run the instance: whether it works, whether there is money left, and what ran lately. */
 export function HomeView({ stats, health, recent, names, standing, steps, selling, links, Link, sources }: HomeProps) {
-  const started = steps.every((step) => step.done || step.optional);
+  const started = steps.every((step) => step.done);
   const spent = stats.series.reduce((total, day) => total + day.wholesale_usd, 0);
   const estimate = stats.revenue_estimated ? "estimated" : undefined;
   const progress = stats.pending_usd > 0 ? `${usd(stats.pending_usd)} in progress` : undefined;
@@ -267,20 +269,24 @@ export function HomeView({ stats, health, recent, names, standing, steps, sellin
             : selling ? <Bars series={stats.series} estimated={stats.revenue_estimated} /> : <SpendBars series={stats.series} />}
         </Panel>
         <Panel title="Engine" className="mb-0 flex flex-col">
-          <dl className="flex flex-1 flex-col divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px]">
-            {[
-              ["Status", <Status key="s" value={health.ready ? "ready" : "failed"} />],
-              ["Jobs running", count(health.running_jobs)],
-              ["Jobs waiting", <Queue key="q" health={health} />],
-              ["Last cost sync", health.cost_sync_error ?? ago(health.cost_sync_at)],
-              ["Version", health.version],
-            ].map(([term, value]) => (
-              <div key={String(term)} className="flex min-h-9 flex-1 items-center justify-between gap-4 px-4">
-                <dt className="text-muted-foreground">{term}</dt>
-                <dd className="font-mono text-[12px]">{value}</dd>
-              </div>
-            ))}
-          </dl>
+          {health ? (
+            <dl className="flex flex-1 flex-col divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px]">
+              {[
+                ["Status", <Status key="s" value={health.ready ? "ready" : "failed"} />],
+                ["Jobs running", count(health.running_jobs)],
+                ["Jobs waiting", <Queue key="q" health={health} />],
+                ["Last cost sync", health.cost_sync_error ?? ago(health.cost_sync_at)],
+                ["Version", health.version],
+              ].map(([term, value]) => (
+                <div key={String(term)} className="flex min-h-9 flex-1 items-center justify-between gap-4 px-4">
+                  <dt className="text-muted-foreground">{term}</dt>
+                  <dd className="font-mono text-[12px]">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <div className="flex min-h-[132px] flex-1 items-center justify-center rounded-card border border-dashed border-input px-6 text-center text-[13px] text-muted-foreground">It starts once payments are set up.</div>
+          )}
         </Panel>
       </div>
 

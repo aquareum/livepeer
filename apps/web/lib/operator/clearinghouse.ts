@@ -34,7 +34,8 @@ const store = storeOver((db: Database) => ({
 
 /** Whether this is the bundle, where `./livepeer` runs on the same server. The command can't reach any other host. */
 const bundled = () => env("LIVEPEER_BUNDLE") === "1";
-const mockOnly = () => env("MOCK_ONLY") === "1" || env("MOCK_ONLY") === "true";
+/** Whether this instance is on sample data, whatever it is connected to. */
+export const mockOnly = (): boolean => env("MOCK_ONLY") === "1" || env("MOCK_ONLY") === "true";
 
 /** A signature stands for this long either side of when it was made. The command and the app share a clock. */
 const STANDS_S = 300;

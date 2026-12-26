@@ -7,7 +7,6 @@ import { ConsoleLink } from "@/components/console";
 import { ACCOUNT_PATH, ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
-import { emailSetup } from "@/lib/email";
 import { instance } from "@/lib/instance";
 import { backed, ownClearinghouse } from "@/lib/operator/clearinghouse";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
@@ -15,7 +14,6 @@ import { setupSteps, todayOf } from "@/lib/operator/home";
 import { actorNames } from "@/lib/operator/names";
 import { knowsSales } from "@/lib/operator/sales";
 import { adminViewer } from "@/lib/operator/standing";
-import { teamKeys } from "@/lib/operator/team-keys";
 import { operators } from "@/lib/operators";
 import { previewAvailable } from "@/lib/preview";
 
@@ -27,30 +25,36 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const client = await operatorApi();
   const config = await instance();
   const selling = knowsSales(config, client.provider);
-  const [stats, health, jobs, actors, keys, shared, grants, own] = await Promise.all([
+  const [stats, health, jobs, actors, grants, own] = await Promise.all([
     client.getOverview(),
     client.getEngineHealth(),
     client.listJobs(8),
     client.listActors(),
-    client.listPeopleApiKeys(),
-    client.listSharedApiKeys(),
     client.provider.budgets.listGrants().catch((): Grant[] | null => null),
     ownClearinghouse(config),
   ]);
-  // A customer's key is no sign that whoever runs the instance has made one.
   const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
   // Where customers sign in they are whoever isn't on the team, shared keys aside; elsewhere, those a backend made.
   const made = client.provider.features.customers ? await client.provider.customers.list() : [];
   const sold = !selling ? null : team ? actors.data.some((actor) => !team.includes(actor.actor_id) && !isSharedAccount(actor.actor_id)) : made.length > 0;
-  // Sample data has always been in use, so a local server can be asked to show Home as a new instance has it.
-  const asNew = previewAvailable() && (await searchParams).start === "1";
-  const steps = setupSteps({ config: asNew && config.auth ? { ...config, auth: { ...config.auth, signUp: "invite" } } : config, health: health.data, grants: asNew || own.unpaid ? [] : grants, keys: asNew ? [] : [...teamKeys(keys.data, team), ...(shared.data ?? [])], ranAnything: !asNew && jobs.data.length > 0, email: !asNew && emailSetup().state === "ready", customers: sold && !asNew, newPeople: asNew ? false : (await builderAccess()) ? (await newAccounts()) !== null : null });
+  // Sample data has always been in use. Until something pays for jobs none of it is this instance's, so none of it is
+  // shown; and a local server can be asked for the same, to see Home as a new instance has it.
+  const asNew = own.unpaid || (previewAvailable() && (await searchParams).start === "1");
+  const steps = setupSteps({
+    config: asNew && config.auth ? { ...config, auth: { ...config.auth, signUp: "invite" } } : config,
+    health: health.data,
+    grants: asNew ? [] : grants,
+    ranAnything: !asNew && jobs.data.length > 0,
+    customers: sold && !asNew,
+    newPeople: asNew ? false : (await builderAccess()) ? (await newAccounts()) !== null : null,
+    clearinghouse: own.unpaid ? { begun: own.setup !== null } : null,
+  });
   const nothing = { active_users: 0, jobs_today: 0, jobs_failed_today: 0, revenue_usd: 0, wholesale_usd: 0, margin_usd: 0, pending_usd: 0 };
   const shown = asNew ? { ...stats.data, ...nothing, series: stats.data.series.map(({ day }) => ({ day, revenue_usd: 0, wholesale_usd: 0 })) } : stats.data;
   return (
     <HomeView
       stats={shown}
-      health={health.data}
+      health={own.unpaid ? null : asNew ? { ...health.data, running_jobs: 0, queued_jobs: 0, oldest_queued_s: null } : health.data}
       recent={asNew ? [] : jobs.data}
       names={await actorNames(client, actors.data)}
       standing={asNew ? spendStanding([]) : grants && backed(spendStanding(grants, { perDay: stats.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd }), own)}
