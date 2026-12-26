@@ -1216,8 +1216,11 @@ Environment variables, prefix `LPB_`. Full table in `docs/RELIABILITY.md`.
 3. **A lost last clearinghouse admin key cannot be reissued.** While one works it can issue a spare at `POST /v1/keys`
    in the `both` role, and rotate itself. Keep two.
 4. **In the `work` role the app would not work as it is.** The routes it uses for people, allocations and the grant are
-   the clearinghouse's, which a `work` engine does not serve. The wallet-free path needs the app to call the
-   clearinghouse's address for those, or the engine to pass them through.
+   the clearinghouse's, which a `work` engine does not serve. The app could read the grant and the people at the
+   clearinghouse's own address. It could not give anyone a budget there: the clearinghouse hands the allocation's payment
+   key to whoever asked, once, and the engine then has no record of the person and can't pay for their jobs. Only
+   `engine.payments.allot`, inside the engine's own process, stores it (the engine's debt T41). Asked for as R15 in
+   `docs/engine-requests.md`.
 5. **The payment provider is Batteries or a clearinghouse.** Nothing in the engine speaks to PymtHouse.
 
 **Jobs**
