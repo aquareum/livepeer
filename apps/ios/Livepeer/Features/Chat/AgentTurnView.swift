@@ -130,10 +130,10 @@ private struct ReplyActions: View {
                     try? await Task.sleep(for: .seconds(1.6))
                     if !Task.isCancelled { copied = false }
                 }
-            ShareLink(item: reply.text) { ReplyActionMark(symbol: "square.and.arrow.up") }
+            ShareLink(item: reply.text) { ReplyActionMark(symbol: "square.and.arrow.up", raised: 1) }
                 .accessibilityLabel("Share this reply")
             if let reporting {
-                Button { reported = reply } label: { ReplyActionMark(symbol: "flag") }
+                Button { reported = reply } label: { ReplyActionMark(symbol: "flag", raised: 1 / 3) }
                     .accessibilityLabel(ReplyToReport.title)
                     .tray(item: $reported, title: { _ in ReplyToReport.title }) { reply in
                         ReplyReportForm(reply: reply, reporting: reporting) { reported = nil }
@@ -149,12 +149,15 @@ private struct ReplyActions: View {
 
 private struct ReplyActionMark: View {
     let symbol: String
+    /// Symbols are set on a line of text, so each has its middle at its own height. This brings it level with Copy's.
+    var raised: CGFloat = 0
     @Environment(\.palette) private var palette
 
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(palette.subtleForeground)
+            .offset(y: -raised)
             .frame(width: 44, height: 44)
             .contentShape(Circle())
     }
