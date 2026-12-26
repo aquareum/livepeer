@@ -228,6 +228,25 @@ const FLOWS = [
     },
   },
   {
+    name: "something from the library is opened, gone on from and put back",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/library`);
+      await settle(page);
+      await page.getByRole("button", { name: /Night run, tracking shot/ }).click();
+      const room = page.getByRole("dialog", { name: "Night run, tracking shot" });
+      await room.getByRole("button", { name: "Open in Create" }).waitFor();
+      await page.keyboard.press("ArrowRight");
+      await page.getByRole("dialog", { name: "Orchard from above" }).waitFor();
+      await page.getByRole("button", { name: "More" }).click();
+      await page.getByRole("button", { name: "Delete" }).click();
+      await page.getByRole("button", { name: "Keep it" }).click();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: /Orchard from above/ }).waitFor();
+    },
+  },
+  {
     name: "a reply is copied and reported, then read and closed",
     role: "user",
     async run(page) {

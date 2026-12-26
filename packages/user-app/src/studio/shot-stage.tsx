@@ -149,7 +149,7 @@ export function ShotStage({ spec, shots, onCancel, onRetry, onReuse, onAnother, 
         {making.length > 0 ? <SurfacePart className="min-w-0"><p className="text-pretty text-[13px] leading-[18px] text-muted-foreground">{progressWords(making)}</p></SurfacePart> : null}
         {only && done && (file || (reporting && only.media_id)) ? (
           <SurfacePart className="flex gap-0.5">
-            {file ? <Button asChild size="icon-sm" variant="ghost"><a href={file} download={downloadName(only)} aria-label="Download" title="Download"><Download /></a></Button> : null}
+            {file ? <Button asChild size="icon-sm" variant="ghost"><a href={file} download={downloadName({ words: prompt, video: only.video !== null })} aria-label="Download" title="Download"><Download /></a></Button> : null}
             {reporting && only.media_id ? <Button size="icon-sm" variant="ghost" aria-label={resultReportTitle(kind)} title={resultReportTitle(kind)} onClick={() => setReportOpen(true)}><Flag /></Button> : null}
           </SurfacePart>
         ) : null}

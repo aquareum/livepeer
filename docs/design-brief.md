@@ -86,7 +86,8 @@ stay quick. What a moment follows:
 6. *It keeps the page's edges.* A page someone works in stays flush with its heading, in even halves. A narrow surface in
    the middle is for a flow of steps done once.
 7. *The lights go down for someone's own work, and for nothing else.* `Room` is dark in both themes, and any touch or
-   key brings the lights back.
+   key brings the lights back. In the library it stays, since there is something to do in it: Escape, the close
+   button, a press beside the picture or a pull up or down leave.
 8. *Asked for less motion, every step is simply there.* Nothing is only said by movement or colour.
 
 **Operator console.** Same tokens, denser. *Simplicity*: each view answers one question (what did it cost,

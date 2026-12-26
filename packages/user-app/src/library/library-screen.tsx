@@ -1,14 +1,14 @@
 "use client";
 
 import type { MediaItem, MediaKind, Offering } from "@livepeer/api-client/types";
-import { Badge, Button, Chip, EmptyState, Input, Page, Sheet, VideoPlayer, cn } from "@livepeer/ui";
-import { AudioLines, Clapperboard, Flag, FolderOpen, Image as ImageIcon, MessageCircle, Play, Search, Trash2, Wrench } from "lucide-react";
+import { Button, Chip, EmptyState, Input, Page, cn } from "@livepeer/ui";
+import { AudioLines, FolderOpen, Image as ImageIcon, Play, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { offeringLabel } from "../lib/offering";
 import { MediaStill } from "../media/media-still";
-import { ResultReportForm, resultReportNote, resultReportTitle, type ResultReporting } from "../reporting/result-report";
+import type { ResultReporting } from "../reporting/result-report";
 import { useAccount } from "../shell/account";
+import { LibraryRoom } from "./library-room";
 
 export interface LibraryScreenProps {
   initialItems: MediaItem[];
@@ -43,12 +43,14 @@ export function LibraryScreen({ initialItems, openOn = null, mediaActions, searc
   const [kind, setKind] = useState<MediaKind | "all">("all");
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState<MediaItem | null>(() => initialItems.find(({ id }) => id === openOn) ?? null);
-  const [confirming, setConfirming] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
+  const [selected, setSelected] = useState<MediaItem | null>(null);
   const first = useRef(true);
   const searchRef = useRef(search);
   searchRef.current = search;
+
+  // It grows out of its tile, so there has to be a page with the tile on it first.
+  const opening = useRef(initialItems.find(({ id }) => id === openOn) ?? null);
+  useEffect(() => setSelected(opening.current), []);
 
   useEffect(() => {
     if (first.current) {
@@ -76,10 +78,12 @@ export function LibraryScreen({ initialItems, openOn = null, mediaActions, searc
     };
   }, [query, kind]);
 
-  const close = () => {
-    setSelected(null);
-    setConfirming(false);
-    setReportOpen(false);
+  const discard = async (item: MediaItem): Promise<boolean> => {
+    if (!(await remove(item.id))) return false;
+    const at = items.findIndex(({ id }) => id === item.id);
+    setSelected(items[at + 1] ?? items[at - 1] ?? null);
+    setItems((current) => current.filter(({ id }) => id !== item.id));
+    return true;
   };
   const filtered = query.trim() !== "" || kind !== "all";
 
@@ -126,6 +130,7 @@ export function LibraryScreen({ initialItems, openOn = null, mediaActions, searc
               <li key={item.id} className="break-inside-avoid">
                 <button
                   type="button"
+                  data-item={item.id}
                   onClick={() => setSelected(item)}
                   className={cn("group relative block w-full overflow-hidden rounded-media text-left ring-1 ring-hairline transition-transform duration-300 ease-out-expo active:scale-[0.985]", item.kind === "audio" ? "aspect-[16/7]" : ASPECT[item.aspect])}
                 >
@@ -142,72 +147,21 @@ export function LibraryScreen({ initialItems, openOn = null, mediaActions, searc
         </ul>
       )}
 
-      <Sheet open={selected !== null} onOpenChange={(open) => !open && close()} title={selected ? (reportOpen ? resultReportTitle(selected.kind) : selected.title) : ""} description={selected && reportOpen && reporting ? resultReportNote(selected.kind, reporting.instanceName) : undefined}>
-        {selected && reportOpen && reporting ? (
-          <ResultReportForm mediaId={selected.id} kind={selected.kind} reporting={reporting} onDone={close} />
-        ) : selected ? (
-          <div className="flex flex-col gap-4">
-            <div className={cn("relative w-full overflow-hidden rounded-media ring-1 ring-hairline", selected.kind === "audio" ? "aspect-[16/7]" : "aspect-video")}>
-              {selected.video ? (
-                <VideoPlayer key={selected.id} src={selected.video} className="absolute inset-0" />
-              ) : (
-                <MediaStill image={selected.image} artwork={selected.artwork} eager />
-              )}
-            </div>
-            <div>
-              <p className="text-caption font-medium text-subtle-foreground">What's in it</p>
-              <p className="mt-1 text-body text-foreground">{selected.description}</p>
-              {selected.tags.length > 0 ? (
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {selected.tags.map((tag) => (
-                    <Badge key={tag}>{tag}</Badge>
-                  ))}
-                </div>
-              ) : null}
-              {selected.made_by ? <p className="mt-2.5 text-caption text-muted-foreground">{selected.source === "upload" ? "Added" : "Made"} by {selected.made_by}</p> : null}
-            </div>
-            {confirming ? (
-              <div className="flex flex-col gap-3">
-                <p className="text-body text-foreground">{workspace ? `Delete this from ${workspace}'s library? It goes for everyone, and can't be brought back.` : "Delete this from your library? It can't be brought back."}</p>
-                <div className="flex gap-2">
-                  <Button className="flex-1" onClick={() => setConfirming(false)}>Keep it</Button>
-                  <Button
-                    variant="destructive" className="flex-1"
-                    onClick={async () => {
-                      if (await remove(selected.id)) setItems((current) => current.filter((item) => item.id !== selected.id));
-                      close();
-                    }}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="primary" onClick={() => onOpenInStudio(selected)}><Clapperboard />Open in Create</Button>
-                  <Button onClick={() => onUseInChat(selected)}><MessageCircle />Ask about it</Button>
-                  <Button variant="ghost" size="icon" aria-label="Delete" onClick={() => setConfirming(true)}><Trash2 /></Button>
-                  {reporting && selected.source !== "upload" ? <Button variant="ghost" size="icon" aria-label={resultReportTitle(selected.kind)} title={resultReportTitle(selected.kind)} onClick={() => setReportOpen(true)}><Flag /></Button> : null}
-                </div>
-                {mediaActions.length > 0 && selected.kind !== "image" ? (
-                  <div>
-                    <p className="mb-2 text-caption font-medium text-subtle-foreground">Convert or export</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {mediaActions.map((action) => (
-                        <Chip key={action.app} onClick={() => onRunAction(selected, action.app)} title={action.app}>
-                          <Wrench aria-hidden />
-                          {offeringLabel(action.app)}
-                        </Chip>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-              </>
-            )}
-          </div>
-        ) : null}
-      </Sheet>
+      {selected ? (
+        <LibraryRoom
+          items={items}
+          item={selected}
+          onLook={setSelected}
+          onGone={() => setSelected(null)}
+          workspace={workspace}
+          mediaActions={mediaActions}
+          remove={discard}
+          onOpenInStudio={onOpenInStudio}
+          onUseInChat={onUseInChat}
+          onRunAction={onRunAction}
+          reporting={reporting}
+        />
+      ) : null}
     </Page>
   );
 }

@@ -66,6 +66,7 @@ export default function VideoPlayerSurface({ src, poster, autoPlay, muted, loop,
         <Controls.Root>
           <Controls.Backdrop className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent", FADE)} />
           <Controls.Content
+            data-player-controls
             className={cn(
               "absolute inset-x-0 bottom-0 flex items-center gap-1 px-2 pb-2 pt-6 transition-opacity duration-300 ease-out-expo",
               "[&:not([data-visible]):not(:has(:focus-visible))]:pointer-events-none [&:not([data-visible]):not(:has(:focus-visible))]:opacity-0",

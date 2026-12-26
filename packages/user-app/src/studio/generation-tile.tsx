@@ -144,7 +144,7 @@ export function GenerationTile({ generation, onOpenInStudio, onCancel, reporting
               {file ? (
                 <a
                   href={file}
-                  download={downloadName(generation)}
+                  download={downloadName({ words: generation.request.prompt, video: generation.video !== null })}
                   aria-label="Download"
                   title="Download"
                   className={TILE_ACTION}
