@@ -9,6 +9,7 @@ vi.mock("server-only", () => ({}));
 
 import { GET as start } from "../../app/auth/start/route";
 import { useTestDatabase } from "../data/testing";
+import { signInConnected } from "./session";
 import { clientAddress, isLocalAddress, testSignInRefused } from "./test-sign-in";
 
 const dir = mkdtempSync(path.join(tmpdir(), "livepeer-test-sign-in-"));
@@ -99,5 +100,21 @@ describe("the test sign-in in a production build", () => {
     const local = await start(new NextRequest("http://localhost/auth/start?method=operator", { headers: { "x-forwarded-for": "127.0.0.1" } }));
     expect(new URL(local.headers.get("location")!).pathname).toBe("/auth/callback");
     expect(local.cookies.get("aq_auth_flow")).toBeDefined();
+  });
+});
+
+describe("an instance on a live engine", () => {
+  it("has no way in without an identity provider, and sends whoever tries to the page that says so", async () => {
+    vi.stubEnv("MOCK_ONLY", "");
+    try {
+      expect(await signInConnected()).toBe(false);
+      const response = await start(new NextRequest("http://localhost/auth/start?method=google", { headers: { "x-forwarded-for": "127.0.0.1" } }));
+      expect(new URL(response.headers.get("location")!).pathname).toBe("/sign-in");
+      expect(response.cookies.get("aq_auth_flow")).toBeUndefined();
+      configure({ auth: { provider: "oidc", oidc: { issuer: "https://id.example.test", clientId: "web_test" } } });
+      expect(await signInConnected()).toBe(true);
+    } finally {
+      vi.stubEnv("MOCK_ONLY", "1");
+    }
   });
 });

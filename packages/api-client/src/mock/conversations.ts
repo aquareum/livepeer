@@ -15,7 +15,7 @@ import type {
   SendMessageInput,
   VideoAnalysis,
 } from "../types";
-import { GenerationRefused, NotAvailable } from "../generation/refusals";
+import { GenerationRefused, NO_CHAT, NotAvailable } from "../generation/refusals";
 import { castPrompt } from "../characters";
 import { readStoredCharacter } from "./characters";
 import { listStoredMedia } from "./library";
@@ -726,7 +726,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
         }),
       (cause: unknown) =>
         finish((latest, current) => {
-          const said = cause instanceof NotAvailable ? { detail: "No model is available to run the agent.", reply: cause.message } : { detail: "The model that runs the agent didn't answer.", reply: NO_ANSWER };
+          const said = cause instanceof NotAvailable ? { detail: cause.message === NO_CHAT ? "No model is available to run the agent." : "No model was asked.", reply: cause.message } : { detail: "The model that runs the agent didn't answer.", reply: NO_ANSWER };
           settle(latest, current, { ...nothingMade(input), script: [step("plan", "Read the request", said.detail, null, 0)], reply: said.reply }, input, null, null, input.agent_model ?? null);
         }),
     );

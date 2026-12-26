@@ -18,7 +18,8 @@ export function MoneyProvider({ shown, children }: { shown: MoneyShown; children
 }
 
 const whole = new Intl.NumberFormat("en-US");
-const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+// A third place is shown only where it says something: a picture can cost $0.024.
+const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 /** An amount held in credits as the bare figure the instance shows: "42", or "$0.42". */
 export const figureOf = (credits: number, { ownerPays, creditsPerUsd }: MoneyShown): string => (ownerPays ? dollars.format(credits / creditsPerUsd) : whole.format(credits));

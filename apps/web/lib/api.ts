@@ -7,6 +7,7 @@ import { isCapabilityEnabled, pricingOf, sharedKeyLimits } from "@livepeer/confi
 
 import { apiKeys, suspended } from "./api-keys";
 import { getSession } from "./auth/session";
+import { lateBuilderKey } from "./builder-keys";
 import { characters } from "./characters";
 import { preferences } from "./preferences";
 import { conversationStore } from "./conversations";
@@ -26,7 +27,7 @@ import { describeApps, describeProfile } from "./models";
 export async function api(): Promise<ApiClient> {
   const session = await getSession();
   if (!session) return apiFor(null);
-  return apiFor({ id: session.userId, name: session.name }, "offered", await workspaceOf(session), false, session.builderKey);
+  return apiFor({ id: session.userId, name: session.name }, "offered", await workspaceOf(session), false, session.builderKey ?? (await lateBuilderKey(session.userId)));
 }
 
 /**

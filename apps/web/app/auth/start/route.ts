@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { appBeyond } from "@/lib/agents/trusted";
 import { returnPath } from "@/lib/auth/return-path";
 import { seal } from "@/lib/auth/seal";
-import { FLOW_COOKIE, SESSION_COOKIE, SIGNED_OUT_COOKIE, authProvider, readSessionValue, sessionSecret, signInAtProvider } from "@/lib/auth/session";
+import { FLOW_COOKIE, SESSION_COOKIE, SIGNED_OUT_COOKIE, authProvider, readSessionValue, sessionSecret, signInAtProvider, signInConnected } from "@/lib/auth/session";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import type { SignInMethod } from "@/lib/auth/types";
 import { signInMethods } from "@/lib/auth/methods";
@@ -33,6 +33,9 @@ export async function GET(request: NextRequest) {
   const origin = await publicOrigin(request);
   const native = await nativeStart(params);
   if (native && "refusal" in native) return native.refusal;
+
+  // With no identity provider connected there is nothing to begin: the sign-in page says so.
+  if (!(await signInConnected())) return native ? native.fail("method") : NextResponse.redirect(new URL("/sign-in", origin));
 
   const method = METHODS.find((entry) => entry === params.get("method"));
   const offered: string[] = await signInMethods();

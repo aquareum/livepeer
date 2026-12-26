@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { ConsoleLink } from "@/components/console";
 import { ACCOUNT_PATH, ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
+import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { emailSetup } from "@/lib/email";
 import { instance } from "@/lib/instance";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
@@ -41,7 +42,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const sold = !selling ? null : team ? actors.data.some((actor) => !team.includes(actor.actor_id) && !isSharedAccount(actor.actor_id)) : made.length > 0;
   // Sample data has always been in use, so a local server can be asked to show Home as a new instance has it.
   const asNew = previewAvailable() && (await searchParams).start === "1";
-  const steps = setupSteps({ config: asNew && config.auth ? { ...config, auth: { ...config.auth, signUp: "invite" } } : config, health: health.data, grants: asNew ? [] : grants, keys: asNew ? [] : [...teamKeys(keys.data, team), ...(shared.data ?? [])], ranAnything: !asNew && jobs.data.length > 0, email: !asNew && emailSetup().state === "ready", customers: sold && !asNew });
+  const steps = setupSteps({ config: asNew && config.auth ? { ...config, auth: { ...config.auth, signUp: "invite" } } : config, health: health.data, grants: asNew ? [] : grants, keys: asNew ? [] : [...teamKeys(keys.data, team), ...(shared.data ?? [])], ranAnything: !asNew && jobs.data.length > 0, email: !asNew && emailSetup().state === "ready", customers: sold && !asNew, newPeople: asNew ? false : (await builderAccess()) ? (await newAccounts()) !== null : null });
   const nothing = { active_users: 0, jobs_today: 0, jobs_failed_today: 0, revenue_usd: 0, wholesale_usd: 0, margin_usd: 0, pending_usd: 0 };
   const shown = asNew ? { ...stats.data, ...nothing, series: stats.data.series.map(({ day }) => ({ day, revenue_usd: 0, wholesale_usd: 0 })) } : stats.data;
   return (

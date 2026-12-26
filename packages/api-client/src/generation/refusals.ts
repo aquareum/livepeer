@@ -23,5 +23,8 @@ export class NotAvailable extends Error {
 /** What the agent says when nothing on the network can answer. */
 export const NO_CHAT = "Chat isn't available right now: no language model is being offered. Nothing was made or charged. Try again later.";
 
+/** Said to someone the instance has given no budget. Whoever runs it reads the same words, so they say what to do. */
+export const NO_BUDGET = "This account has no budget yet, so nothing was made or charged. Whoever runs this service gives people one on its Funding page, under New people.";
+
 /** How many generations one account may have waiting or being made at once (docs/generation.md, G9). */
 export const OPEN_GENERATIONS_LIMIT = 4;

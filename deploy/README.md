@@ -121,7 +121,11 @@ The network services pay for compute on Arbitrum One, so they need keys this rep
 1. `deploy/secrets/keystore.json` and `deploy/secrets/keystore-password`: an Ethereum keystore with a
    funded TicketBroker deposit and reserve.
 2. `deploy/secrets/rpc-url`: an Arbitrum One RPC URL.
-3. `deploy/network.env`: the engine's `LPB_*` settings (engine id, the two Batteries tokens
+3. The payment provider's and the signer's own credentials, also in `deploy/secrets/`: `clearinghouse.toml`,
+   `webhook-url`, `webhook-headers`, `kafka-username` and `kafka-password`. Nothing generates them for Compose
+   yet. `deploy/images/paid/entrypoint.sh` writes the same files from environment variables for a host that
+   runs both in one container, and shows what each one holds.
+4. `deploy/network.env`: the engine's `LPB_*` settings (engine id, the two Batteries tokens
    `LPB_BATTERIES_TOKEN` and `LPB_BATTERIES_GRANTS_TOKEN`, and `LPB_SECRET_KEY`). The reference for these is
    the engine's own `deploy/dev-stack/.env.example`.
 

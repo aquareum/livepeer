@@ -359,16 +359,34 @@ describe("conversations (the language model decides)", () => {
     expect(jobs).toHaveLength(0);
   });
 
-  it("stays on the mock agent, and its models, without a builder key or in mock-only mode", async () => {
+  it("stays on the mock agent, and its models, in mock-only mode", async () => {
     const jobs = engine("reply\nunused");
-    for (const options of [{ ...live, builderKey: undefined }, { ...live, env: { MOCK_ONLY: "1" } }]) {
-      const { builderKey, ...rest } = options;
-      const client = createApiClient({ ...rest, ...(builderKey ? { builderKey } : {}) });
-      expect((await client.createConversation(input("What aspect ratio suits a phone?"))).source).toBe("mock");
-      expect((await client.listAgentModels()).source).toBe("mock");
-    }
+    const client = createApiClient({ ...live, env: { MOCK_ONLY: "1" } });
+    expect((await client.createConversation(input("What aspect ratio suits a phone?"))).source).toBe("mock");
+    expect((await client.listAgentModels()).source).toBe("mock");
     expect(jobs).toHaveLength(0);
     expect((await createApiClient(live).listAgentModels())).toMatchObject({ source: "live", data: [{ app: "chat", model: "qwen3.8-27b" }] });
+  });
+});
+
+describe("conversations (on the network, with no budget)", () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("says there is no budget, and never answers with a sample", async () => {
+    const jobs = engine("reply\nunused");
+    const { builderKey: _none, ...rest } = live;
+    const client = createApiClient(rest);
+    const created = await client.createConversation(input("Make a picture of a lighthouse"));
+    expect(created.source).toBe("live");
+    const agent = await settled(client, created.data.id, 1);
+    expect(agent).toMatchObject({ state: "done", generation_ids: [], text: expect.stringMatching(/^This account has no budget yet, so nothing was made or charged/), steps: [{ detail: "No model was asked." }] });
+    expect(jobs).toHaveLength(0);
+    // The models offered are still the network's own.
+    expect(await client.listAgentModels()).toMatchObject({ source: "live", data: [{ app: "chat", model: "qwen3.8-27b" }] });
   });
 });
 

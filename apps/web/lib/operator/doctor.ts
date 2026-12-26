@@ -5,6 +5,7 @@ import type { SystemCheck } from "@livepeer/console";
 
 import { roundStatus } from "../alerts/round";
 import { peopleReadable } from "../auth/people";
+import { signInConnected } from "../auth/session";
 import { builderAccess } from "../builder-keys";
 import { checkedEmailSetup } from "../email";
 import { webhookSetup } from "../webhook";
@@ -54,6 +55,8 @@ export async function runDoctor(): Promise<SystemCheck[]> {
 
   const secret = env("SESSION_SECRET") ?? "";
   add("SESSION_SECRET", secret.length >= 32 || mockOnly, secret.length >= 32 ? "set" : mockOnly ? "development default (mock-only)" : "missing", "Set a 32+ character SESSION_SECRET in .env");
+
+  if (!(await signInConnected())) add("Sign-in", false, "no sign-in service is connected, so nobody can sign in: the test sign-in works only on sample data", "Run ./livepeer setup --identity on the server for the bundle's own, or set auth.provider to \"oidc\" with its issuer and client id in the config, and OIDC_CLIENT_SECRET in .env");
 
   const files = await storageStatus();
   add(
