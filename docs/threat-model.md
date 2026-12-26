@@ -43,9 +43,12 @@ extra defence.
   exception is the title of what an agent on the team found, which is the agent's own words. Its
   password is sent only over an encrypted connection to a trusted certificate. A test goes only to the address of
   whoever asked for it, once a minute.
-- The webhook in `ALERT_WEBHOOK_URL` is given the same sentence and link. Its address is a credential, so only its
-  host is shown, and it is set where the instance runs, never in the console. Calls are signed, redirects aren't
-  followed, and nothing the receiver answers is kept or shown but its status.
+- The team's destinations are given the same sentence and link. An address is a credential, so only its host is shown and
+  the record of changes names only the service. An owner adds up to ten in the console, where each is sealed with
+  SESSION_SECRET. One more can be set where the instance runs as `ALERT_WEBHOOK_URL`, which can't be removed in the console.
+  One typed into the console is held to what a shared key's address is, below, so an owner can't use it to reach
+  what only the host can. Calls are signed, except to Slack, Discord and Teams, whose addresses are the secret. Redirects
+  aren't followed, and nothing the receiver answers is kept or shown but its status. Discord is told to mention nobody.
 
 - A shared key's app can be told that a generation has ended, at an address an owner gives in the console. That owner may
   not hold the host, so the address must not reach what only the host can: `https` by name, every address the name has on

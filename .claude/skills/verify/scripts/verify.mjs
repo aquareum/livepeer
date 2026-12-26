@@ -285,8 +285,11 @@ const FLOWS = [
       const ask = (path, options = {}) => fetch(`${base}/api/v1/operator/${path}`, { ...options, headers: { Authorization: `Bearer ${key}` } }).then(({ status }) => status);
       if ((await ask("status")) !== 200) throw new Error("its key didn't open the status");
       if ((await ask("users")) !== 403) throw new Error("its key opened the list of people");
-      const [job] = await fetch(`${base}/api/v1/operator/jobs?status=failed`, { headers: { Authorization: `Bearer ${key}` } }).then((answer) => answer.json());
-      if ((await ask(`job-claims/${job.id}`, { method: "POST" })) !== 200) throw new Error("it couldn't take a job to look into");
+      const jobs = await fetch(`${base}/api/v1/operator/jobs?status=failed`, { headers: { Authorization: `Bearer ${key}` } }).then((answer) => answer.json());
+      let job = null;
+      // One left by a run that stopped halfway may still have a job.
+      for (const each of jobs) if (!job && (await ask(`job-claims/${each.id}`, { method: "POST" })) === 200) job = each;
+      if (!job) throw new Error("it couldn't take a job to look into");
       await page.goto(`${base}/console/jobs?status=failed`);
       await page.getByRole("button", { name: `Details for job ${job.id}` }).click();
       await page.getByText(`${name} is looking into this.`).waitFor();
@@ -319,6 +322,48 @@ const FLOWS = [
       await page.getByRole("button", { name: "Remove", exact: true }).click();
       await page.getByRole("row", { name }).waitFor({ state: "detached" });
       if ((await ask("status")) !== 401) throw new Error("its key worked after it was removed");
+    },
+  },
+  {
+    name: "an owner adds two destinations for the team's alerts, chooses what one is told of and removes them",
+    role: "operator",
+    async run(page) {
+      const names = ["Verify ops", "Verify money"];
+      const row = (name) => page.getByRole("button", { name: new RegExp(`^${name}`) });
+      const remove = async (name) => {
+        await row(name).click();
+        await page.getByRole("dialog", { name }).getByRole("button", { name: "Remove" }).click();
+        await page.getByRole("dialog", { name: `Remove ${name}?` }).getByRole("button", { name: "Remove" }).click();
+        await row(name).waitFor({ state: "detached" });
+      };
+      await page.goto(`${base}/console/alerts/settings`);
+      const add = page.getByRole("button", { name: "Add destination" });
+      await add.waitFor();
+      // Any left by a run that stopped halfway.
+      for (const name of names) if (await row(name).count()) await remove(name);
+      for (const [index, name] of names.entries()) {
+        await add.click();
+        await page.getByRole("radio", { name: "Discord" }).click();
+        await page.getByLabel("Name").fill(name);
+        if (index === 0) {
+          await page.getByLabel("Address").fill("https://example.com/not-discord");
+          await page.getByRole("button", { name: "Add and send a test" }).click();
+          await page.getByRole("alert").filter({ hasText: "isn't an address Discord gives" }).waitFor();
+        }
+        await page.getByLabel("Address").fill(`https://discord.com/api/webhooks/${index}/a-secret`);
+        await page.getByRole("button", { name: "Add and send a test" }).click();
+        await page.getByText(`Added, and a test was sent to ${name}.`).waitFor();
+        if (index === 0) {
+          await page.getByRole("switch", { name: "Jobs are failing" }).click();
+          await page.getByRole("switch", { name: "Jobs are failing", disabled: false, checked: false }).waitFor();
+        }
+        await page.keyboard.press("Escape");
+      }
+      await page.reload();
+      await row(names[0]).filter({ hasText: /\d of \d alerts/ }).waitFor();
+      await row(names[1]).filter({ hasText: "All alerts" }).waitFor();
+      if ((await page.content()).includes("a-secret")) throw new Error("the page holds the whole address");
+      for (const name of names) await remove(name);
     },
   },
   {

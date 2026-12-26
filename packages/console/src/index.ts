@@ -27,7 +27,7 @@ export { PeopleKeys, type PeopleKeysProps, type PersonKeyRow } from "./views/peo
 export { ActivityView, type ActivityViewProps } from "./views/activity";
 export type { CloseFinding, ConsoleAlert } from "./components/alert-row";
 export { AlertsView, type AlertsViewProps } from "./views/alerts";
-export { AlertSettingsView, type AlertSettingsViewProps, type EmailAlertsChanged, type WebhookChanged, type WebhookState, type OwnEmail } from "./views/alert-settings";
+export { AlertSettingsView, type AlertSettingsViewProps, type EmailAlertsChanged, type DestinationAdded, type DestinationsChanged, type OwnEmail, type TeamDestination, type WebhookService } from "./views/alert-settings";
 export { ReportsView, type ReportQueue, type ReportsViewProps } from "./views/reports";
 export { type OperatorPhonesProps } from "./views/operator-phones";
 export { NewPhoneNotice } from "./views/phone-activity";

@@ -591,16 +591,31 @@ export const alertState = pgTable("alert_state", {
   reportsUnannounced: boolean("reports_unannounced").notNull().default(false),
   /** When a round of checks was last started. Whoever moves this forward runs the round; nobody else does. */
   roundClaimedAt: time("round_claimed_at"),
-  /** The alerts the instance's webhook is told of. Null until an owner chooses, which is all of them. */
+  /** The alerts the webhook set in the environment is told of. Null until an owner chooses, which is all of them. */
   webhookAlerts: text("webhook_alerts").array(),
   webhookTestedAt: time("webhook_tested_at"),
 });
 
-/** The latest calls to the instance's webhook. One that didn't arrive waits here to be tried again. */
+/** Where the whole team's alerts go, as owners added them in the console. One set in the environment isn't here. */
+export const alertDestinations = pgTable("alert_destinations", {
+  id: text("id").primaryKey(),
+  /** What the team calls it, such as a channel's name. */
+  name: text("name").notNull(),
+  /** The service, address and signing secret, sealed. */
+  sealed: text("sealed").notNull(),
+  /** The alerts it is told of. Null until an owner chooses, which is all of them. */
+  kinds: text("kinds").array(),
+  testedAt: time("tested_at"),
+  createdAt: time("created_at").notNull().defaultNow(),
+});
+
+/** The latest calls to each destination. One that didn't arrive waits here to be tried again. */
 export const webhookDeliveries = pgTable("webhook_deliveries", {
   seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
   /** Sent with every try, so a receiver can tell it has it already. */
   id: text("id").notNull().unique(),
+  /** Whose call it is: an `alert_destinations` id, or "env" for the one set in the environment. */
+  destination: text("destination").notNull().default("env"),
   /** Which alert. Null for a test. */
   kind: text("kind"),
   message: jsonb("message").notNull(),

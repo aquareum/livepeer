@@ -15,6 +15,8 @@ import { postgresEmailChoiceStore } from "./email-postgres";
 import { RETRY_AFTER_MS, webhookAlerts } from "./webhook";
 import { postgresWebhookStore } from "./webhook-postgres";
 import type { WebhookMessage } from "../webhook/send";
+import { addDestination } from "../webhook";
+import { SET_IN_ENV } from "../webhook/settings";
 import { postgresAlertsStore } from "./postgres";
 import { ROUND_EVERY_MS, TESTS_PER_HOUR, alertsService } from "./service";
 
@@ -58,17 +60,17 @@ function setup() {
   const emails = emailAlerts({ store: postgresEmailChoiceStore(testDatabase()), team: () => team.operators(), sender: () => (mail.connected ? mailer : null), name: async () => "Livepeer", base: async () => "https://video.example.test", now });
   const subjects = (to: string) => emailed.filter((entry) => entry.to === to).map((entry) => entry.message.subject.replace("Livepeer: ", ""));
   // The instance's webhook: what it was called with, and whether it answers.
-  const calls: Array<{ id: string; message: WebhookMessage }> = [];
-  const receiver = { connected: false, problem: null as string | null };
+  const calls: Array<{ to: string; id: string; message: WebhookMessage }> = [];
+  const receiver = { connected: false, ids: [SET_IN_ENV], problem: null as string | null };
   const webhook = webhookAlerts({
     store: postgresWebhookStore(testDatabase()),
-    sender: () => (receiver.connected ? { send: async (id, message) => (calls.push({ id, message }), receiver.problem ? { sent: false, problem: receiver.problem } : { sent: true }) } : null),
+    senders: async () => (receiver.connected ? receiver.ids.map((to) => ({ id: to, sender: { send: async (id, message) => (calls.push({ to, id, message }), receiver.problem ? { sent: false, problem: receiver.problem } : { sent: true }) } })) : []),
     name: async () => "Livepeer",
     base: async () => "https://video.example.test",
     now,
   });
   const called = () => calls.map((call) => call.message.data.title);
-  const alerts = alertsService({ store, sessions: () => sessions, audit: () => audit, sender: async () => sender, emails: () => emails, webhook: () => webhook, enabled: async () => flags.enabled, name: async () => "Livepeer", now });
+  const alerts = alertsService({ store, sessions: () => sessions, audit: () => audit, sender: async () => sender, emails: () => emails, webhooks: () => webhook, enabled: async () => flags.enabled, name: async () => "Livepeer", now });
 
   let phones = 0;
   const enrol = async (identity: typeof sam, deviceName: string, kinds: readonly (typeof ALL)[number][] | null = ALL, platform: "ios" | "android" = "ios") => {
@@ -121,7 +123,7 @@ describe("what an agent on the team found", () => {
     receiver.connected = mail.connected = true;
     await team.add(sam, "owner", "setup");
     await emails.choose(sam.userId, ["funds_low"]);
-    await webhook.choose(["funds_low"]);
+    await webhook.choose(SET_IN_ENV, ["funds_low"]);
     alerts.agentFound(found);
     await alerts.settled();
     expect([emailed.length, calls.length]).toEqual([0, 0]);
@@ -502,10 +504,10 @@ describe("to a webhook", () => {
     await alerts.observe(LOW);
     await alerts.observe({ type: "queue", oldest: 12 * 60 });
     expect(calls[0]!.message).toEqual({ type: "alert", timestamp: expect.any(String), data: { instance: "Livepeer", kind: "funds_low", over: false, title: "Funds are running low", about: expect.stringContaining("Jobs stop when the money runs out."), url: "https://video.example.test/console/funding" } });
-    await webhook.choose(["reports_waiting"]);
+    await webhook.choose(SET_IN_ENV, ["reports_waiting"]);
     await alerts.observe({ type: "jobs", failed: 14 });
     expect(called()).toEqual(["Funds are running low", "The oldest job has waited 12 minutes"]);
-    expect((await webhook.view()).last).toEqual({ at: expect.any(String), problem: null, again: false });
+    expect((await webhook.view(SET_IN_ENV)).last).toEqual({ at: expect.any(String), problem: null, again: false });
   });
 
   it("is told something is over only if it was told it began", async () => {
@@ -525,7 +527,7 @@ describe("to a webhook", () => {
   it("is tried again until it answers, as the same call, and by one caller at a time", async () => {
     const { alerts, webhook, receiver, calls, clock } = connected("the receiver answered 503");
     await alerts.observe(LOW);
-    expect((await webhook.view()).last).toMatchObject({ problem: "the receiver answered 503", again: true });
+    expect((await webhook.view(SET_IN_ENV)).last).toMatchObject({ problem: "the receiver answered 503", again: true });
     await webhook.retry();
     expect(calls).toHaveLength(1);
     clock.now += RETRY_AFTER_MS[0]!;
@@ -535,7 +537,7 @@ describe("to a webhook", () => {
     clock.now += RETRY_AFTER_MS[1]!;
     await webhook.retry();
     expect(new Set(calls.map((call) => call.id)).size).toBe(1);
-    expect((await webhook.view()).last).toMatchObject({ problem: null, again: false });
+    expect((await webhook.view(SET_IN_ENV)).last).toMatchObject({ problem: null, again: false });
     clock.now += 24 * 3600_000;
     await webhook.retry();
     expect(calls).toHaveLength(3);
@@ -549,7 +551,7 @@ describe("to a webhook", () => {
       await webhook.retry();
     }
     expect(calls).toHaveLength(RETRY_AFTER_MS.length + 1);
-    expect((await webhook.view()).last).toMatchObject({ problem: "the receiver couldn't be reached", again: false });
+    expect((await webhook.view(SET_IN_ENV)).last).toMatchObject({ problem: "the receiver couldn't be reached", again: false });
   });
 
   it("never says funds are low after saying they were topped up", async () => {
@@ -564,13 +566,39 @@ describe("to a webhook", () => {
 
   it("is sent a test once a minute, which is not tried again", async () => {
     const { webhook, receiver, calls, clock } = connected("the receiver answered 404");
-    expect(await webhook.test()).toEqual({ sent: false, problem: "the receiver answered 404" });
-    expect(await webhook.test()).toEqual({ sent: false, problem: "one was sent in the last minute" });
+    expect(await webhook.test(SET_IN_ENV)).toEqual({ sent: false, problem: "the receiver answered 404" });
+    expect(await webhook.test(SET_IN_ENV)).toEqual({ sent: false, problem: "one was sent in the last minute" });
     clock.now += 60_000;
     await webhook.retry();
     expect(calls).toHaveLength(1);
     receiver.problem = null;
-    expect(await webhook.test()).toEqual({ sent: true });
+    expect(await webhook.test(SET_IN_ENV)).toEqual({ sent: true });
     expect(calls[1]!.message).toMatchObject({ type: "test", data: { kind: null } });
+  });
+
+  it("goes to every destination, each with its own choice, its own tries and its own ending", async () => {
+    const all = connected();
+    const { alerts, webhook, receiver, calls, clock } = all;
+    const ops = await addDestination({ service: "other", name: "Ops", address: "https://ops.example.com/in" });
+    const money = await addDestination({ service: "other", name: "Money", address: "https://money.example.com/in" });
+    receiver.ids = [SET_IN_ENV, ops.id, money.id];
+    await webhook.choose(SET_IN_ENV, []);
+    await webhook.choose(money.id, ["funds_low"]);
+    await alerts.observe({ type: "jobs", failed: 14 });
+    expect(calls.map(({ to }) => to)).toEqual([ops.id]);
+    receiver.problem = "the receiver answered 503";
+    await alerts.observe(LOW);
+    expect(calls.slice(1).map(({ to }) => to).sort()).toEqual([ops.id, money.id].sort());
+    // One that is chosen only now wasn't told funds were low, so it isn't told that they are back.
+    await webhook.choose(SET_IN_ENV, ["funds_low"]);
+    receiver.problem = null;
+    clock.now += RETRY_AFTER_MS[0]!;
+    await webhook.retry();
+    expect(calls.slice(3).map(({ to }) => to).sort()).toEqual([ops.id, money.id].sort());
+    await alerts.observe({ type: "funds", state: "active", fundedUsd: 600 });
+    expect(calls.slice(5).map(({ to }) => to).sort()).toEqual([ops.id, money.id].sort());
+    expect(await webhook.test(ops.id)).toEqual({ sent: true });
+    expect(await webhook.test(money.id)).toEqual({ sent: true });
+    expect(await webhook.test("ald_gone")).toEqual({ sent: false, problem: "it isn't connected" });
   });
 });

@@ -178,15 +178,20 @@ the team finds is emailed only to people who switch that on there.
 
 ## Alerts to a webhook (optional)
 
-The same alerts can call one address, for Slack, a pager or a script. Owners choose which on the Alerts page,
-and send a test there.
+The same alerts can go to up to ten places for the whole team: channels in Slack, Discord or Microsoft Teams, or any
+address that takes a call. An owner adds each in the console under Alerts, then Settings, chooses which alerts it gets and
+sends a test. Nothing has to be set or restarted for that.
 
-- **Slack.** Make an incoming webhook in Slack, put its address in `.env` as `ALERT_WEBHOOK_URL`, and restart.
+One more can be set in `.env`, for an address on this server's own network, or to keep it out of the console. It is listed
+with the others, where its alerts are chosen, and can't be removed there.
+
+- **Slack or Discord.** Make a webhook for the channel, put its address in `.env` as `ALERT_WEBHOOK_URL`, and restart.
+- **Teams.** Add it in the console.
 - **Anything else.** Set `ALERT_WEBHOOK_URL`, and `ALERT_WEBHOOK_SECRET` to what
   `echo "whsec_$(openssl rand -base64 32)"` prints. Give the receiver the same secret.
 - The address has to be `https`, unless it is on this server or its own network, such as `http://n8n:5678/alerts`.
 
-Each call is a `POST` of JSON:
+Slack, Discord and Teams get a message in their own format. For anything else, each call is a `POST` of JSON:
 
 ```json
 {

@@ -2,9 +2,10 @@
 
 import type { TeamAgent, TeamAgentKeyDays } from "@livepeer/api-client";
 import { Button, Field, Input, Segmented, Sheet } from "@livepeer/ui";
-import { Bot, Check, Copy } from "lucide-react";
+import { Bot } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { Copyable } from "../components/copyable";
 import { Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { KeyEnds } from "../components/key-ends";
@@ -36,25 +37,6 @@ const KEY_VARIABLE = "TEAM_AGENT_KEY";
 
 /** Connects Claude Code. The single quotes hand it the variable's name, and it reads the key itself each time it connects. */
 export const connectCommand = (name: string, address: string): string => `claude mcp add --transport http ${listedAs(name)} ${address}/api/mcp --header 'Authorization: Bearer \${${KEY_VARIABLE}}'`;
-
-/** Something to copy, with its own button. */
-function Copyable({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-  return (
-    <div>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="text-caption font-medium">{label}</span>
-        <Button size="sm" variant="ghost" aria-label={`Copy: ${label}`} onClick={() => void copy()}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy"}</Button>
-      </div>
-      <p className="break-all rounded-field bg-muted px-3 py-2.5 font-mono text-[12px]">{value}</p>
-    </div>
-  );
-}
 
 const LASTS: ReadonlyArray<{ value: `${TeamAgentKeyDays}`; label: string }> = [{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }];
 
