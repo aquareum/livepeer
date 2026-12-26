@@ -1,4 +1,4 @@
-import type { EngineJob, JobCancellation } from "@livepeer/api-client";
+import type { AgentPermission, EngineJob, JobCancellation } from "@livepeer/api-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -15,6 +15,13 @@ useTestDatabase();
 
 const DAY_MS = 24 * 60 * 60_000;
 const priya = { userId: "usr_priya", name: "Priya Raman" };
+const FIVE: AgentPermission[] = [{ kind: "jobs", mode: "own", per_day: 5 }];
+/** An agent an owner lets cancel 5 stuck jobs a day. */
+const cancelling = async (name: string): Promise<string> => {
+  const { id } = await teamAgents().add(priya, name, 90);
+  await teamAgents().setPermissions(priya, id, FIVE);
+  return id;
+};
 const waiting = (id: string, minutes = 20): EngineJob => ({ id, state: "queued", actor_id: "usr_1", attempts: [], failure: null, created_at: new Date(Date.now() - minutes * 60_000).toISOString() }) as unknown as EngineJob;
 
 describe("an agent on the team cancelling a stuck job", () => {
@@ -33,7 +40,7 @@ describe("an agent on the team cancelling a stuck job", () => {
   beforeEach(async () => {
     await emptyDatabase();
     send.mockReset().mockImplementation(async (id) => ({ cancelled: true, job: { ...waiting(id), state: "failed" } }));
-    night = (await teamAgents().add(priya, "Night watch", 90, 5)).id;
+    night = await cancelling("Night watch");
   });
 
   afterEach(() => vi.useRealTimers());
@@ -51,7 +58,7 @@ describe("an agent on the team cancelling a stuck job", () => {
     for (let count = 0; count < 5; count += 1) await cancel(waiting(`job_${count}`));
     await expect(cancel(waiting("job_more"))).rejects.toMatchObject({ code: "cancel_limit" });
     expect(send).toHaveBeenCalledTimes(5);
-    const day = (await teamAgents().add(priya, "Day watch", 90, 5)).id;
+    const day = await cancelling("Day watch");
     expect(await cancel(waiting("job_more"), day)).toMatchObject({ cancelled: true });
     vi.useFakeTimers({ now: Date.now() + DAY_MS, toFake: ["Date"] });
     expect(await cancel(waiting("job_late"))).toMatchObject({ cancelled: true });
@@ -78,7 +85,7 @@ describe("an agent on the team cancelling a stuck job", () => {
   it("is on the record under the agent's own name, and reaching the limit is on the team page", async () => {
     const operation = OPERATIONS.find(({ name }) => name === "operator_cancel_job") as Operation;
     const jobs = Array.from({ length: 6 }, (_, count) => waiting(`job_${count}`));
-    const context = { via: "team_agent", teamAgent: { id: night, name: "Night watch", cancelsPerDay: 5 }, operator: { listJobs: async () => ({ data: jobs }) }, teamAgents: teamAgents(), jobCancels: cancels(), audit: operatorAudit() } as unknown as Context;
+    const context = { via: "team_agent", teamAgent: { id: night, name: "Night watch", permissions: FIVE }, operator: { listJobs: async () => ({ data: jobs }) }, teamAgents: teamAgents(), jobCancels: cancels(), audit: operatorAudit() } as unknown as Context;
     const ask = async (id: string) => {
       await jobClaims().claim(night, id);
       return runForTeamAgent(operation, context, { id }, (given) => operation.run(context, given)).finally(() => jobClaims().release(night, id));
@@ -88,7 +95,7 @@ describe("an agent on the team cancelling a stuck job", () => {
     for (let count = 1; count < 5; count += 1) await ask(`job_${count}`);
     await expect(ask("job_5")).rejects.toMatchObject({ status: 429, code: "cancel_limit" } satisfies Partial<ApiError>);
     expect((await teamAgents().list())[0]?.last_refused?.operation).toBe("operator_cancel_job");
-    // Five cancels and the agent's adding: the one refused was never a change.
-    expect(await operatorAudit().list(10, { only: "changes" })).toHaveLength(6);
+    // Five cancels, the agent's adding and its limit: the one refused was never a change.
+    expect(await operatorAudit().list(10, { only: "changes" })).toHaveLength(7);
   });
 });

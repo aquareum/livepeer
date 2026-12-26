@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PROPOSALS, PROPOSAL_CHANGES, takesAmount, type AgentProposal, type OperatorClient } from "@livepeer/api-client";
+import { PROPOSALS, PROPOSAL_CHANGES, takesAmount, type AgentProposal, type OperatorClient, type ProposalTarget } from "@livepeer/api-client";
 
 import { buildReaderClient } from "../operator/client";
 import { namesOf } from "../operator/users";
@@ -54,11 +54,12 @@ export async function proposed(client: OperatorClient, typed: { change: unknown;
 
 /** Proposals in words for a person, with the names of what they are about. Names are read each time and never kept. */
 export async function described(changes: ReadonlyArray<ProposedChange & Pick<AgentProposal, "decision">>): Promise<AgentProposal[]> {
-  const about = (kind: "model" | "account") => changes.filter(({ change }) => PROPOSALS[change].target === kind).map(({ target }) => target);
-  const [models, accounts] = await Promise.all([modelNames(about("model")), accountNames(about("account"))]);
+  const about = (kind: ProposalTarget) => changes.filter(({ change }) => PROPOSALS[change].target === kind).map(({ target }) => target);
+  const [models, accounts, jobs] = await Promise.all([modelNames(about("model")), accountNames(about("account")), jobNames(about("job"))]);
   return changes.map((each) => {
-    const { asks, effect } = PROPOSALS[each.change];
-    return { ...each, asks: asks(models.get(each.target) ?? accounts.get(each.target) ?? each.target, each.amount ?? 0), effect };
+    const { asks, did, effect } = PROPOSALS[each.change];
+    const name = models.get(each.target) ?? accounts.get(each.target) ?? jobs.get(each.target) ?? each.target;
+    return { ...each, asks: asks(name, each.amount ?? 0), did: did(name, each.amount ?? 0), effect };
   });
 }
 
@@ -66,6 +67,18 @@ async function modelNames(apps: string[]): Promise<Map<string, string>> {
   if (apps.length === 0) return new Map();
   const labels = await capabilityLabels().catch(() => []);
   return new Map(apps.flatMap((app) => ((label) => (label ? [[app, label.name] as const] : []))(labels.find((entry) => entry.app === app) ?? labels.find((entry) => entry.app.startsWith(`${app}--`)))));
+}
+
+/** A job has only an id nobody would know, so it goes by what it makes: "a Text to video job". */
+async function jobNames(ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const jobs = await (await buildReaderClient()).listJobs(JOBS_LOOKED_AT).then(({ data }) => data, () => []);
+  const apps = new Map(jobs.map(({ id, app }) => [id, app]));
+  const models = await modelNames(ids.flatMap((id) => apps.get(id) ?? []));
+  return new Map(ids.map((id) => {
+    const model = models.get(apps.get(id) ?? "");
+    return [id, model ? `${/^[aeiou]/i.test(model) ? "an" : "a"} ${model} job` : "a job"];
+  }));
 }
 
 async function accountNames(ids: string[]): Promise<Map<string, string>> {

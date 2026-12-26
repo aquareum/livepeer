@@ -1,9 +1,9 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, TeamAgent, TeamAgentCancels, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
-import { PROPOSALS, PROPOSAL_CHANGES } from "@livepeer/api-client/proposals";
+import { PERMISSIONS, PERMISSION_KINDS, PROPOSALS, PROPOSAL_CHANGES, isPermission } from "@livepeer/api-client/proposals";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
 import { MEMORY_LIMITS, MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 
@@ -112,11 +112,11 @@ export interface ServiceAlertAccess {
 export interface TeamAgentAccess {
   list(): Promise<TeamAgent[]>;
   /** `days` is how long its key works, as below. */
-  add(actor: { userId: string; name: string }, name: string, days: TeamAgentKeyDays, cancels: TeamAgentCancels): Promise<NewTeamAgent>;
+  add(actor: { userId: string; name: string }, name: string, days: TeamAgentKeyDays): Promise<NewTeamAgent>;
   /** Null when there is no such agent, as for the three below. */
   setPaused(actor: { userId: string; name: string }, id: string, paused: boolean): Promise<TeamAgent | null>;
-  /** Sets how many stuck jobs it may cancel in 24 hours. */
-  setCancels(actor: { userId: string; name: string }, id: string, cancels: TeamAgentCancels): Promise<TeamAgent | null>;
+  /** Sets what it may do about the kinds of change given. The others stay as they are. */
+  setPermissions(actor: { userId: string; name: string }, id: string, permissions: AgentPermission[]): Promise<TeamAgent | null>;
   replaceKey(actor: { userId: string; name: string }, id: string, days: TeamAgentKeyDays): Promise<NewTeamAgent | null>;
   remove(actor: { userId: string; name: string }, id: string): Promise<boolean>;
   /** Notes that one asked for something it may not use, for the team page to show. */
@@ -186,7 +186,7 @@ export interface Context {
   /** The agent, or the owner's own app, that is calling, when one is. */
   agent: CallingAgent | null;
   /** The agent on the team that is calling, when one is. It is held to `TEAM_AGENT_READS` in `runOperation`. */
-  teamAgent?: { id: string; name: string; cancelsPerDay: number };
+  teamAgent?: { id: string; name: string; permissions: AgentPermission[] };
   teamAgents: TeamAgentAccess;
   jobClaims: JobClaimAccess;
   jobCancels: JobCancelAccess;
@@ -402,6 +402,7 @@ const alertsOf = async (context: Context, session: OperatorDeviceRecord, state: 
 
 /** How long a team agent's key can be made to last. Always for a time: one that is lost ends by itself. */
 const AGENT_KEY_DAYS: readonly TeamAgentKeyDays[] = [30, 90, 365];
+const PERMISSION_LIMITS = `per_day is one of: ${PERMISSION_KINDS.filter((kind) => PERMISSIONS[kind].limits.length > 0).map((kind) => `${PERMISSIONS[kind].limits.join(", ")} for ${kind}`).join("; ")}. Credit counts US dollars. A person always decides prices.`;
 const AGENT_KEY_DAYS_INPUT = { type: "number", enum: [...AGENT_KEY_DAYS], default: 90, description: "How many days the key works: 30, 90 or 365" };
 
 export function agentKeyDays(input: Record<string, unknown>): TeamAgentKeyDays {
@@ -411,13 +412,14 @@ export function agentKeyDays(input: Record<string, unknown>): TeamAgentKeyDays {
   return days;
 }
 
-const AGENT_CANCELS: readonly TeamAgentCancels[] = [0, 5, 20, 100];
-const AGENT_CANCELS_WORDS = "How many stuck jobs it may cancel in 24 hours: 0 to only watch, 5, 20 or 100. A job is stuck once it has waited 10 minutes for a runner";
-
-export function agentCancels(input: Record<string, unknown>): TeamAgentCancels {
-  const cancels = AGENT_CANCELS.find((entry) => entry === input.cancels_per_day);
-  if (cancels === undefined) throw new ApiError(400, `cancels_per_day is one of ${AGENT_CANCELS.join(", ")}.`);
-  return cancels;
+/** What an owner chose about an agent, held to the choices there are. */
+export function agentPermissions(input: Record<string, unknown>): AgentPermission[] {
+  if (!Array.isArray(input.permissions) || input.permissions.length === 0) throw new ApiError(400, "permissions is a list of at least one.");
+  return input.permissions.map((entry: unknown) => {
+    const { kind, mode, per_day = null } = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+    if (!isPermission({ kind, mode, per_day })) throw new ApiError(400, `Each permission has a kind (${PERMISSION_KINDS.join(", ")}) and a mode: asks, never, or own with per_day. ${PERMISSION_LIMITS}`);
+    return { kind, mode, per_day } as AgentPermission;
+  });
 }
 
 const TEAM_ROLES: readonly OperatorRole[] = ["owner", "member", "viewer"];
@@ -1775,17 +1777,17 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_add_team_agent",
-    description: "Operator: put an agent on the team. It can see how the instance is doing, and changes nothing unless it is let cancel stuck jobs. Answers with its key, which is shown only now.",
+    description: "Operator: put an agent on the team. It can see how the instance is doing, and asks a person before it changes anything. Answers with its key, which is shown only now.",
     method: "POST",
     path: "/operator/team-agents",
     output: "NewTeamAgent",
-    input: object({ name: text("What to call it, 1 to 40 characters"), days: AGENT_KEY_DAYS_INPUT, cancels_per_day: { type: "number", enum: [...AGENT_CANCELS], default: 0, description: AGENT_CANCELS_WORDS } }, ["name"]),
+    input: object({ name: text("What to call it, 1 to 40 characters"), days: AGENT_KEY_DAYS_INPUT }, ["name"]),
     operator: true,
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
       try {
-        return await context.teamAgents.add(changedBy(context), str(input, "name"), agentKeyDays(input), input.cancels_per_day === undefined ? 0 : agentCancels(input));
+        return await context.teamAgents.add(changedBy(context), str(input, "name"), agentKeyDays(input));
       } catch (cause) {
         if (cause instanceof Error && cause.name === "TeamAgentRefused") throw new ApiError(400, cause.message);
         throw cause;
@@ -1808,17 +1810,17 @@ export const OPERATIONS: Operation[] = [
     },
   },
   {
-    name: "operator_set_team_agent_cancels",
-    description: "Operator: choose how many stuck jobs an agent on the team may cancel a day, or 0 to have it only watch. It counts from its next request.",
+    name: "operator_set_team_agent_permissions",
+    description: "Operator: choose what an agent on the team may do about each kind of change: ask a person first, make it itself up to a daily limit, or never. Kinds left out stay as they are. It counts from its next request.",
     method: "POST",
-    path: "/operator/team-agents/{id}/cancels",
+    path: "/operator/team-agents/{id}/permissions",
     output: "TeamAgent",
-    input: object({ id: text("Agent id, from operator_list_team_agents"), cancels_per_day: { type: "number", enum: [...AGENT_CANCELS], description: AGENT_CANCELS_WORDS } }, ["id", "cancels_per_day"]),
+    input: object({ id: text("Agent id, from operator_list_team_agents"), permissions: { type: "array", maxItems: PERMISSION_KINDS.length, items: { type: "object", properties: { kind: { enum: [...PERMISSION_KINDS] }, mode: { enum: ["asks", "own", "never"] }, per_day: { type: ["number", "null"], description: PERMISSION_LIMITS } }, required: ["kind", "mode"] }, description: "What it may do about each kind" } }, ["id", "permissions"]),
     operator: true,
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
-      return found(await context.teamAgents.setCancels(changedBy(context), str(input, "id"), agentCancels(input)), "Agent");
+      return found(await context.teamAgents.setPermissions(changedBy(context), str(input, "id"), agentPermissions(input)), "Agent");
     },
   },
   {
@@ -1885,7 +1887,7 @@ export const OPERATIONS: Operation[] = [
     path: "/operator/findings",
     output: "AgentFinding",
     input: object({ title: text("What is wrong, in one line of up to 140 characters, with no web address in it"), detail: text("Since when, how many jobs or accounts it reaches, the likely cause, what you checked and what you would do about it. Plain text, up to 2,000 characters") ,
-      change: { enum: [...PROPOSAL_CHANGES], description: "To propose a change: the one you want made. A person approves or declines it, and nothing happens until then. Leave out to only tell" },
+      change: { enum: [...PROPOSAL_CHANGES], description: "To propose a change: the one you want made. A person approves or declines it, unless an owner let you make this kind yourself: then it is made now, and decision says made. Leave out to only tell" },
       target: text("With change: what it is made to. A model's app, an account's actor_id or a job's id"),
       amount: { type: "number", description: "With add_credit, US dollars. With set_markup, the multiple" },
     }, ["title", "detail"]),
@@ -1895,12 +1897,13 @@ export const OPERATIONS: Operation[] = [
       if (!context.teamAgent) throw new ApiError(403, "Only an agent on the team posts what it found.", "team_agent_required");
       try {
         const posted = found(await context.findings.post(context.teamAgent.id, { title: str(input, "title"), detail: str(input, "detail") }, input.change === undefined ? undefined : { change: input.change, target: input.target, amount: input.amount, client: operator(context) }), "Agent");
-        context.alerts.agentFound(posted);
+        // One it made itself needs nobody. It is under Done on Alerts, and on the record.
+        if (!posted.closed_at) context.alerts.agentFound(posted);
         return posted;
       } catch (cause) {
         if (cause instanceof Error && cause.name === "FindingRefused") {
           const code = (cause as Error & { code: string }).code;
-          throw new ApiError(code.startsWith("invalid_") ? 400 : code === "finding_limit" ? 429 : 409, cause.message, code);
+          throw new ApiError(code.startsWith("invalid_") ? 400 : code === "finding_limit" ? 429 : code === "change_not_allowed" ? 403 : 409, cause.message, code);
         }
         throw cause;
       }

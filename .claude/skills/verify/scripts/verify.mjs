@@ -277,12 +277,23 @@ const FLOWS = [
       await page.goto(`${base}/console/team`);
       await page.getByRole("button", { name: "Add an agent" }).click();
       await page.getByLabel("Name").fill(name);
-      await page.getByRole("radiogroup", { name: "Stuck jobs it can cancel a day" }).getByText("5", { exact: true }).click();
       await page.getByRole("button", { name: "Add agent" }).click();
       const key = await page.getByText(/^aqt_/).textContent();
       await page.getByRole("button", { name: "Done" }).click();
       const ends = new Intl.DateTimeFormat("en", { year: "numeric", month: "short", day: "numeric" }).format(Date.now() + 90 * 86_400_000);
       await page.getByRole("row", { name }).getByText(ends).waitFor();
+      /** Chooses, as an owner, what it may do about one kind of change. */
+      const choose = async (kind, choice) => {
+        await page.goto(`${base}/console/team`);
+        await page.getByRole("button", { name: `Manage ${name}` }).click();
+        await page.getByRole("button", { name: "Choose what it can do" }).click();
+        await page.getByRole("combobox", { name: kind }).click();
+        await page.getByRole("option", { name: choice, exact: true }).click();
+        await page.getByRole("button", { name: "Save" }).click();
+        await page.getByRole("dialog").waitFor({ state: "detached" });
+      };
+      await choose("Cancel stuck jobs", "On its own, 5 a day");
+      await page.getByRole("row", { name }).getByText("On its own: jobs").waitFor();
       const ask = (path, options = {}) => fetch(`${base}/api/v1/operator/${path}`, { ...options, headers: { Authorization: `Bearer ${key}` } }).then(({ status }) => status);
       if ((await ask("status")) !== 200) throw new Error("its key didn't open the status");
       if ((await ask("users")) !== 403) throw new Error("its key opened the list of people");
@@ -318,14 +329,14 @@ const FLOWS = [
       // A model an agent wants switched is switched once that is approved, and not before. Then back, as it was.
       const model = "text-to-image";
       const enabled = async () => (await (await fetch(`${base}/api/v1/operator/capabilities`, { headers: { Authorization: `Bearer ${key}` } })).json()).find(({ app }) => app === model).enabled;
-      const changes = [["switch_model_off", "Switch off Text to image?", false], ["switch_model_on", "Switch on Text to image?", true]];
-      for (const [change, words, after] of (await enabled()) ? changes : changes.reverse()) {
+      const changes = [["switch_model_off", "Switch off Text to image?", false, "Switch off"], ["switch_model_on", "Switch on Text to image?", true, "Switch on"]];
+      for (const [change, words, after, press] of (await enabled()) ? changes : changes.reverse()) {
         const proposal = { method: "POST", body: JSON.stringify({ title: `${name} asks for ${change}`, detail: "14 of its last 20 jobs failed.", change, target: model }) };
         if ((await ask("findings", proposal)) !== 200) throw new Error(`its key couldn't propose ${change}`);
         if ((await enabled()) === after) throw new Error(`${change} was made before anyone approved it`);
         await page.goto(`${base}/console/alerts`);
         await page.getByRole("button", { name: `${name} wants to` }).click();
-        await page.getByRole("dialog", { name: words }).getByRole("button", { name: "Approve" }).click();
+        await page.getByRole("dialog", { name: words }).getByRole("button", { name: press }).click();
         await page.getByRole("dialog", { name: words }).waitFor({ state: "detached" });
         // A change to a model applies everywhere within 10 seconds.
         for (let tries = 0; (await enabled()) !== after; tries += 1) {
@@ -333,13 +344,20 @@ const FLOWS = [
           await page.waitForTimeout(1000);
         }
       }
-      await page.goto(`${base}/console/team`);
-      await page.getByRole("button", { name: `Manage ${name}` }).click();
-      await page.getByRole("button", { name: "Change its cancel limit" }).click();
-      await page.getByRole("radiogroup", { name: "Stuck jobs it can cancel a day" }).getByText("None", { exact: true }).click();
-      await page.getByRole("button", { name: "Save" }).click();
-      await page.getByRole("row", { name }).getByText("Cancels up to").waitFor({ state: "detached" });
-      if (waiting && (await ask(`jobs/${waiting.id}/cancel`, { method: "POST" })) !== 403) throw new Error("it could still ask to cancel a job once it was told it may cancel none");
+      // Let switch models itself, it makes the change without asking.
+      await choose("Switch models", "On its own, 1 a day");
+      const post = async (change) => (await fetch(`${base}/api/v1/operator/findings`, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: JSON.stringify({ title: `${name} makes ${change}`, detail: "14 of its last 20 jobs failed.", change, target: other }) })).json();
+      const other = "live-avatar";
+      const isOn = (await (await fetch(`${base}/api/v1/operator/capabilities`, { headers: { Authorization: `Bearer ${key}` } })).json()).find(({ app }) => app === other).enabled;
+      const made = await post(isOn ? "switch_model_off" : "switch_model_on");
+      if (made.proposal?.decision !== "made") throw new Error("it didn't make the change it was let make itself");
+      await page.goto(`${base}/console/alerts?show=done`);
+      await page.getByRole("button", { name: `${name} switched ${isOn ? "off" : "on"}` }).waitFor();
+      await choose("Switch models", "Never");
+      await choose("Cancel stuck jobs", "Asks first");
+      await page.getByRole("row", { name }).getByText("On its own").waitFor({ state: "detached" });
+      if ((await post("switch_model_on")).error?.code !== "change_not_allowed") throw new Error("it could propose what an owner ruled out");
+      if (waiting && (await ask(`jobs/${waiting.id}/cancel`, { method: "POST" })) !== 403) throw new Error("it could still ask to cancel a job once it was told to ask first");
       await page.getByRole("button", { name: `Manage ${name}` }).click();
       await page.getByRole("button", { name: "Pause" }).click();
       await page.getByRole("row", { name }).getByText("paused").waitFor();

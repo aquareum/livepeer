@@ -1,7 +1,7 @@
 # Agents on the team
 
 A plan, written on 25 December 2026, when the owner asked to bring issue #202 forward. Slices 1 and 2 are built, and so are
-posting what an agent finds (section 7), keys that end and one agent to a job (section 8), cancelling a stuck job (section 9), and proposing a change for a person to approve (section 10). The rest isn't.
+posting what an agent finds (section 7), keys that end and one agent to a job (section 8), cancelling a stuck job (section 9), proposing a change for a person to approve (section 10), and what an owner lets each agent do (section 11). The rest isn't.
 
 **The outcome:** an agent has its own place on the team, with its own name and role. It can look after an instance: see
 what is wrong and say so, and later try failed jobs again. Whoever runs the instance can see everything it did and stop
@@ -19,19 +19,16 @@ it at once.
 
 ## 2. How it works
 
-**Adding one.** On Team, an owner presses "Add an agent", names it ("Night watch") and chooses how many stuck jobs it may cancel a day, which is none unless they say. They get a
+**Adding one.** On Team, an owner presses "Add an agent", and names it ("Night watch"). It asks before it changes anything until they choose otherwise (section 11). They get a
 key, shown once, and one line to paste into the agent. A key and not a sign-in, because an agent that watches an instance
 usually runs on a server with no browser.
 
-**What it may do** is one of two, and neither is a person's role:
+**What it may do.** It reads whether the service is healthy, jobs, costs, compute, models, what is left to spend and the
+record of changes, and posts what it finds. For each kind of change an owner chooses: it asks first, makes it on its own up
+to a daily limit, or never (section 11).
 
-| | Reads | Changes |
-|---|---|---|
-| **Every agent** | Whether the service is healthy, jobs, costs, compute, models, what is left to spend, the record of changes | Nothing by itself. It posts what it finds, and proposes changes a person approves (section 10) |
-| **Cancel stuck jobs** | The same | Cancels a job that has waited 10 minutes, up to a number a day |
-
-**What it never does by itself**, whatever is chosen: anything to money, prices or people's accounts. It can propose a few
-of those (section 10). Keys, grants, settings and the team it can't even propose. It doesn't see people's names and emails, what they asked for, or anything reported. Where a job
+**What it never does by itself**, whatever is chosen: set prices. Keys, grants, settings, the team and what an agent may do
+it can't even propose. It doesn't see people's names and emails, what they asked for, or anything reported. Where a job
 names its person, the agent sees the account's id.
 
 **Where it works.** At `/api/mcp` and `/api/v1`, on the operations listed for it (`TEAM_AGENT_READS`) and no others. Not
@@ -41,7 +38,7 @@ of each answer, field by field.
 **On the team page** it is listed under the people, with what it may do, who added it and when it was last used. An
 owner can pause it, replace its key or remove it. Each works on its next request.
 
-**In the record** each job it cancels is under its own name. The last thing it was refused is on
+**In the record** each change it makes itself is under its own name. The last thing it was refused is on
 its line on Team and not in the record: an agent that keeps asking would fill it.
 
 ## 3. The risks, and what answers them
@@ -50,7 +47,7 @@ its line on Team and not in the record: an agent that keeps asking would fill it
 |---|---|
 | The key leaks | It opens only the operations above. It is kept as an HMAC, like our other tokens, can be paused or replaced at once, and stops by itself after a year at most |
 | Two agents act on the same job | One takes it first, and the other is refused (section 8) |
-| Something it reads tells it what to do. A failed job's error is written by whoever ran the job | It has nothing worth stealing and little to break. That is why money, keys and people's accounts are never offered, not even as a setting |
+| Something it reads tells it what to do. A failed job's error is written by whoever ran the job | A new agent asks before every change. What an owner lets it make itself has a daily limit, is checked first, and is never a key, a price, a setting or anything about the team. The same change to the same thing asks the second time |
 | It cancels what it shouldn't, over and over | Only a job that has waited 10 minutes, only one it has taken, and only so many in 24 hours. Past that it is refused and told to tell the team. A cancelled job cost nothing, and whoever asked can ask again |
 | Nobody notices what it did | The record, and its line on Team, which says when it was last refused or reached its limit |
 
@@ -63,8 +60,8 @@ its line on Team and not in the record: an agent that keeps asking would fill it
    `docs/engine-requests.md`, #281).
 4. **An agent that proposes, and a person who approves.** Built: see section 10. The owner asked on 26 December 2026 for agents that
    can fix most things a team member can. This replaces adding one power at a time.
-5. **A choice for each kind of change:** the agent asks first, makes it on its own up to a number a day, or never. Cancelling
-   a stuck job is the first that can be made on its own. Not built for the others.
+5. **A choice for each kind of change:** the agent asks first, makes it on its own up to a daily limit, or never. Built: see
+   section 11.
 6. **Avoiding a GPU operator that keeps failing.** Waits for the engine: the console keeps who is blocked, and jobs still
    go to them (#223).
 
@@ -149,8 +146,8 @@ Both are here before an agent can change anything, because both matter more once
 
 ## 9. Cancelling a stuck job
 
-- **An owner chooses how many a day**, when they add an agent or later: none, 5, 20 or 100. None is what it starts with, and
-  what every agent added before this has. It counts from the agent's next request.
+- **An owner chooses how many a day** (section 11): 5, 20 or 100. A new agent has none and asks first. It counts from the
+  agent's next request.
 - **With none, an agent isn't offered it.** The tool isn't in its list, and its instructions don't mention it.
 - **A stuck job is one that has waited 10 minutes**, the same wait the team is alerted to. A running job can't be cancelled by
   anyone.
@@ -158,7 +155,7 @@ Both are here before an agent can change anything, because both matter more once
 - **The limit is for any 24 hours** and is each agent's own. A cancel is counted before it is sent. It is taken off again
   when the job had already started, and stays when no answer came back. At the limit the agent is refused with
   `cancel_limit`, and its line on Team says so.
-- **It is the one thing done with the engine's admin token for an agent**, after everything above has passed. The agent still
+- **It is sent with the engine's admin token**, after everything above has passed. The agent still
   reads with the reader token.
 - **It is `operator_cancel_job`**, which is new for people too: an owner's or a member's own key can call it, for any waiting
   job and with no limit, as on Jobs.
@@ -188,3 +185,33 @@ Stripe, Vercel and AWS let an agent change something: reading is its own to do, 
 - **It ends after 7 days** if nobody answers. What was right a week ago may not be now.
 - The agent reads what became of it in `operator_list_findings`.
 - It is in `apps/web/lib/team-agents/proposals.ts` and `findings.ts`, and made by `apps/web/lib/operator/carry-out.ts`.
+
+## 11. What an owner lets it do
+
+On Team, Manage and then "Choose what it can do". One line for each kind of change, and one choice on each: **Asks first**,
+**On its own** up to a daily limit, or **Never**. Stripe's approval rules and Azure's agents work this way: small things go
+through, and past a limit someone is asked.
+
+| Kind | On its own, a day |
+|---|---|
+| Cancel stuck jobs | 5, 20 or 100 |
+| Switch models, on and off | 1, 5 or 20 |
+| Suspend accounts, and resume them | 1, 5 or 20 |
+| Add credit | $5, $20 or $100 in all |
+| Set markups | Not offered: a person decides what people pay |
+
+- **Everything asks first** until an owner chooses, for every agent there was before this too. One that already cancelled
+  stuck jobs keeps its limit.
+- **An agent asks the same way every time**, with `operator_post_finding`. The answer's `decision` is `made` when it was made at
+  once, and null when it waits for a person. Stuck jobs keep their own `operator_cancel_job` (section 9).
+- **Past the limit it asks**, so a limit is never a dead end. It is for any 24 hours, and counted before the change is made, one post at a
+  time, so two at once can't both be the last.
+- **The same change to the same thing asks the second time** within 7 days. Someone may have put it back.
+- **One a person declined** in the last 7 days is refused, as in section 10.
+- **One that doesn't go through waits for a person**, who sees why it was wanted.
+- **Never** means it can't propose one either. It is told so (`change_not_allowed`) and can still say what is wrong.
+- **Nobody is alerted** to a change it made itself. It is under Done on Alerts ("Night watch switched off Text to image"),
+  and on the record under the agent's name.
+- **It doesn't count** towards the 10 findings a day, which are there so that people aren't flooded.
+- **Only an owner chooses**, and each choice is on the record. An agent can't change or propose its own.
+- The kinds and limits are `PERMISSIONS` in `packages/api-client/src/operator/proposals.ts`. They are kept in `team_agents.permissions`.

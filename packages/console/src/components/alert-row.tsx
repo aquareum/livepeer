@@ -57,7 +57,7 @@ export function useAnswer(answers: FindingAnswers, after?: () => Promise<void>) 
   return { busy, error, answer, clear: () => setError(null) };
 }
 
-const DECIDED = { approved: "Approved", declined: "Declined", expired: "Expired" } as const;
+const DECIDED = { approved: "Approved", declined: "Declined", expired: "Expired", made: "On its own" } as const;
 
 /** How something an agent posted ended: "Approved by Priya Raman 2m ago". */
 function Ending({ finding, at }: { finding: AgentFinding; at: string }) {
@@ -93,7 +93,7 @@ export function AlertRow({ alert, Link, onOpen, onFollow, onDone, busy = false, 
         <Icon className="size-4" strokeWidth={1.75} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn("line-clamp-2 break-words text-[13px] font-medium leading-[18px]", over && "text-muted-foreground")}>{proposal ? `${name} ${over ? "wanted" : "wants"} to ${proposal.asks}` : alert.title}</span>
+        <span className={cn("line-clamp-2 break-words text-[13px] font-medium leading-[18px]", over && "text-muted-foreground")}>{proposal ? (proposal.decision === "made" ? `${name} ${proposal.did}` : `${name} ${over ? "wanted" : "wants"} to ${proposal.asks}`) : alert.title}</span>
         <span className="mt-0.5 flex text-[12px] leading-4 text-subtle-foreground">
           <span className="truncate">{proposal ? alert.title : name}</span>
           <span className="shrink-0 whitespace-pre"> · {alert.ended_at === null ? <Ago at={alert.started_at} /> : alert.from === "agent" ? <Ending finding={alert.finding} at={alert.ended_at} /> : <>Ended <Ago at={alert.ended_at} />, after {span(Math.max(60_000, Date.parse(alert.ended_at) - Date.parse(alert.started_at)))}</>}</span>
@@ -128,15 +128,15 @@ export function AlertRow({ alert, Link, onOpen, onFollow, onDone, busy = false, 
   );
 }
 
-/** The picture of each change an agent can propose. */
-const CHANGE_ICON: Record<AgentProposalChange, LucideIcon> = {
-  switch_model_off: PowerOff,
-  switch_model_on: Power,
-  set_markup: Percent,
-  suspend_account: UserX,
-  resume_account: UserCheck,
-  add_credit: WalletMinimal,
-  cancel_job: Ban,
+/** Each change an agent can propose: its picture, and what the button that makes it says before, during and after. */
+const CHANGE: Record<AgentProposalChange, { icon: LucideIcon; ask: string; doing: string; done: string }> = {
+  switch_model_off: { icon: PowerOff, ask: "Switch off", doing: "Switching off…", done: "Switched off" },
+  switch_model_on: { icon: Power, ask: "Switch on", doing: "Switching on…", done: "Switched on" },
+  set_markup: { icon: Percent, ask: "Set markup", doing: "Setting…", done: "Markup set" },
+  suspend_account: { icon: UserX, ask: "Suspend", doing: "Suspending…", done: "Suspended" },
+  resume_account: { icon: UserCheck, ask: "Resume", doing: "Resuming…", done: "Resumed" },
+  add_credit: { icon: WalletMinimal, ask: "Add credit", doing: "Adding…", done: "Credit added" },
+  cancel_job: { icon: Ban, ask: "Cancel job", doing: "Cancelling…", done: "Job cancelled" },
 };
 
 /** How long an answer is seen to have gone through before the sheet leaves. */
@@ -144,25 +144,25 @@ const SEEN_MS = 700;
 
 /**
  * What an agent found, in full. One that proposes a change opens as a question in the console's words, with what the
- * change means; the agent's reasons are under a rule and its name, so they can't pass for what will happen. `finding`
+ * change means; the agent's reasons are in a panel under its name, so they can't pass for what will happen. `finding`
  * stays while the sheet closes, so the words don't vanish before it does.
  */
 export function FindingSheet({ finding, open, onOpenChange, answers }: { finding: AgentFinding | null; open: boolean; onOpenChange: (open: boolean) => void; answers: ReturnType<typeof useAnswer> }) {
   const proposal = finding?.proposal ?? null;
   const waiting = proposal !== null && !proposal.decision;
-  const Mark = proposal ? CHANGE_ICON[proposal.change] : null;
+  const Mark = proposal ? CHANGE[proposal.change].icon : null;
   return (
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title={proposal ? `${sentence(proposal.asks)}${waiting ? "?" : ""}` : (finding?.title ?? "")}
+      title={proposal ? `${sentence(proposal.decision === "made" ? proposal.did : proposal.asks)}${waiting ? "?" : ""}` : (finding?.title ?? "")}
       description={waiting ? proposal.effect : undefined}
       mark={Mark ? <span className="flex size-11 items-center justify-center rounded-full bg-secondary"><Mark className="size-5" strokeWidth={1.75} /></span> : undefined}
     >
       {finding ? (
         <>
           {proposal ? (
-            <div className="mt-5 border-t border-hairline pt-5">
+            <div className="mt-1 rounded-card bg-muted p-4">
               <p className="flex items-center gap-2 text-caption text-muted-foreground"><Bot aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="truncate">{finding.agent}</span><span className="ml-auto shrink-0 text-subtle-foreground"><Ago at={finding.created_at} /></span></p>
               <p className="mt-3 break-words text-body font-medium">{finding.title}</p>
               <p className="mt-1 max-h-[32dvh] overflow-y-auto whitespace-pre-line break-words text-body text-muted-foreground">{finding.detail}</p>
@@ -212,7 +212,7 @@ function Answers({ finding, answers: { busy, answer }, onAnswered }: { finding: 
       {mayApprove ? null : <p className="mb-3 text-caption text-muted-foreground">Only an owner can approve this.</p>}
       <div className={cn("grid gap-2", mayApprove && "grid-cols-2")}>
         {button("close", { ask: "Decline", doing: "Declining…", done: "Declined" }, false)}
-        {mayApprove ? button("approve", { ask: "Approve", doing: "Approving…", done: "Approved" }, true) : null}
+        {mayApprove ? button("approve", CHANGE[proposal.change], true) : null}
       </div>
     </div>
   );
