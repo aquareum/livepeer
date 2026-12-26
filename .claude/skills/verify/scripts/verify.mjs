@@ -358,7 +358,7 @@ const FLOWS = [
       await choose("Switch models", "Never");
       await choose("Cancel stuck jobs", "Asks first");
       await page.getByRole("list", { name: "Agents" }).getByRole("listitem").filter({ hasText: name }).getByText("On its own").waitFor({ state: "detached" });
-      if ((await post("switch_model_on")).error?.code !== "change_not_allowed") throw new Error("it could propose what an owner ruled out");
+      if ((await post(isOn ? "switch_model_on" : "switch_model_off")).error?.code !== "change_not_allowed") throw new Error("it could propose what an owner ruled out");
       if (waiting && (await ask(`jobs/${waiting.id}/cancel`, { method: "POST" })) !== 403) throw new Error("it could still ask to cancel a job once it was told to ask first");
       await page.getByRole("list", { name: "Agents" }).getByRole("button", { name }).click();
       await page.getByRole("button", { name: "Pause" }).click();

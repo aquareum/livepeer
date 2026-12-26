@@ -13,6 +13,8 @@ export interface SheetProps {
   description?: string | undefined;
   /** A small picture of what it is about, above the title. */
   mark?: ReactNode;
+  /** Who or what it is about, beside the title: a person's initials, say. */
+  lead?: ReactNode;
   children: ReactNode;
   className?: string;
 }
@@ -21,7 +23,7 @@ export interface SheetProps {
  * A tray for one transient task: one title, one way out, one thing to do. It rises from the
  * bottom on phones and sits centred on larger screens.
  */
-export function Sheet({ open, onOpenChange, title, description, mark, children, className }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, description, mark, lead, children, className }: SheetProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -34,10 +36,11 @@ export function Sheet({ open, onOpenChange, title, description, mark, children, 
             className,
           )}
         >
-          <div className="mb-4 flex items-start justify-between gap-4">
-            <div>
+          <div className="mb-4 flex items-start gap-3">
+            {lead ? <div aria-hidden className="shrink-0">{lead}</div> : null}
+            <div className={cn("min-w-0 flex-1", lead && !description && "self-center")}>
               {mark ? <div aria-hidden className="mb-4">{mark}</div> : null}
-              <Dialog.Title className="text-lead font-semibold">{title}</Dialog.Title>
+              <Dialog.Title className="break-words text-lead font-semibold">{title}</Dialog.Title>
               {description ? <Dialog.Description className="mt-1 text-body text-muted-foreground">{description}</Dialog.Description> : null}
             </div>
             <Dialog.Close

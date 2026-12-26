@@ -7,7 +7,7 @@ import { Bot, Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
 import { Copyable } from "../components/copyable";
-import { Entry, EntryList, Facts } from "../components/entry-list";
+import { Entry, EntryList, Facts, Mark } from "../components/entry-list";
 import { Panel, Status } from "../components/parts";
 import { KeyEnds } from "../components/key-ends";
 import { Ago, When } from "../components/when";
@@ -168,6 +168,7 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
       <Sheet
         open={managing !== null}
         onOpenChange={(open) => !open && close()}
+        lead={<Mark><Bot /></Mark>}
         title={managing?.step === "remove" ? `Remove ${agent?.name}?` : managing?.step === "key" ? `Give ${agent?.name} a new key?` : managing?.step === "permissions" ? `What ${agent?.name} can do` : (agent?.name ?? "")}
         description={managing?.step === "remove" ? "Its key stops working straight away." : managing?.step === "key" ? "The key it has now stops working straight away." : managing?.step === "permissions" ? "Past a daily limit, it asks first." : agent?.status === "expired" ? "Its key has expired, so it can’t work until it has a new one." : agent?.status === "paused" ? "It’s paused, so its key is refused." : undefined}
       >
