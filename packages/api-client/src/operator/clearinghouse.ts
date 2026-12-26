@@ -13,40 +13,77 @@ const LATEST_ANSWER = "0x50d25bcd";
 const TICKET_BROKER = "0xa8bB618B1520E284046F3dFc448851A1Ff26e41B";
 const GET_SENDER_INFO = "0xe1a589da";
 
-/** What `livepeer clearinghouse` keeps in reserve, and leaves in the wallet for fees (packages/cli/lib/clearinghouse.mjs). */
+/** Livepeer's RoundsManager. The network counts in rounds how long ETH that was asked for back is held. */
+const ROUNDS_MANAGER = "0xdd6f56DcC28D3F5f27084381fE8Df634985cc39f";
+const CURRENT_ROUND = "0x8a19c8bc";
+/** A round, in milliseconds: 6377 of Ethereum's blocks, one every 12 seconds. */
+const ROUND_MS = 6377 * 12_000;
+
+/** What is kept in reserve, and left in the wallet for fees (packages/cli/lib/clearinghouse.mjs). */
 export const CLEARINGHOUSE_RESERVE_ETH = 0.05;
 export const CLEARINGHOUSE_FEES_ETH = 0.0005;
 
-async function call(to: string, data: string): Promise<string> {
-  const response = await fetch(PUBLIC_RPC, {
+/** Which RPC to ask: the instance's own, or Arbitrum's public one. An address may have its owner's key in it, so no error repeats it. */
+export interface ArbitrumRpc {
+  rpc?: string;
+}
+
+async function ask(method: string, params: unknown[], { rpc = PUBLIC_RPC }: ArbitrumRpc): Promise<string> {
+  const response = await fetch(rpc, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to, data }, "latest"] }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     cache: "no-store",
     signal: AbortSignal.timeout(5000),
-  });
-  const { result } = (await response.json()) as { result?: unknown };
-  if (typeof result !== "string" || !/^0x([0-9a-f]{64})+$/i.test(result)) throw new Error("Arbitrum One didn't answer");
+  }).catch(() => null);
+  const { result } = ((await response?.json().catch(() => null)) ?? {}) as { result?: unknown };
+  if (typeof result !== "string" || !/^0x[0-9a-f]+$/i.test(result)) throw new Error("Arbitrum One didn't answer");
   return result;
 }
 
-const word = (data: string, n: number) => BigInt(`0x${data.slice(2 + n * 64, 2 + (n + 1) * 64)}`);
+const call = (to: string, data: string, rpc: ArbitrumRpc) => ask("eth_call", [{ to, data }, "latest"], rpc);
+const word = (data: string, n: number) => {
+  const at = data.slice(2 + n * 64, 2 + (n + 1) * 64);
+  if (at.length !== 64) throw new Error("Arbitrum One didn't answer");
+  return BigInt(`0x${at}`);
+};
 
 /** Dollars for one ETH. */
-export async function readEthPrice(): Promise<number> {
-  const price = Number(word(await call(ETH_USD_FEED, LATEST_ANSWER), 0)) / 1e8;
+export async function readEthPrice(rpc: ArbitrumRpc = {}): Promise<number> {
+  const price = Number(word(await call(ETH_USD_FEED, LATEST_ANSWER, rpc), 0)) / 1e8;
   if (!(price > 0 && price < 1e7)) throw new Error("the price of ETH couldn't be read");
   return price;
 }
 
-/** What a wallet has set aside to pay for jobs. */
-export async function readClearinghouseFunds(address: string): Promise<ClearinghouseFunds> {
+/** What a wallet has and has set aside, in wei. */
+export interface ClearinghouseWallet {
+  /** In the wallet itself, not set aside. */
+  balance: bigint;
+  /** Set aside for jobs. */
+  deposit: bigint;
+  reserve: bigint;
+  /** When what is set aside can be taken back, at the latest. Null unless its owner has asked for that. */
+  returns_at: string | null;
+}
+
+export async function readClearinghouseWallet(address: string, rpc: ArbitrumRpc = {}, now = Date.now()): Promise<ClearinghouseWallet> {
   if (!/^0x[0-9a-f]{40}$/i.test(address)) throw new Error("not a wallet address");
-  const [price, held] = await Promise.all([readEthPrice(), call(TICKET_BROKER, `${GET_SENDER_INFO}${address.slice(2).toLowerCase().padStart(64, "0")}`)]);
+  const [balance, held] = await Promise.all([ask("eth_getBalance", [address, "latest"], rpc), call(TICKET_BROKER, `${GET_SENDER_INFO}${address.slice(2).toLowerCase().padStart(64, "0")}`, rpc)]);
   // The answer is the deposit, the round it may be taken back in, the reserve, and what was claimed of it this round.
-  const amount = (wei: bigint) => {
-    const eth = Number(wei / 10n ** 14n) / 10_000;
-    return { eth: eth.toFixed(4), usd: Math.round(eth * price) };
-  };
-  return { deposit: amount(word(held, 0)), reserve: amount(word(held, 2)) };
+  const round = word(held, 1);
+  const left = round === 0n ? null : round - word(await call(ROUNDS_MANAGER, CURRENT_ROUND, rpc), 0);
+  return { balance: BigInt(balance), deposit: word(held, 0), reserve: word(held, 2), returns_at: left === null ? null : new Date(now + Math.max(0, Number(left)) * ROUND_MS).toISOString() };
+}
+
+/** ETH to four places, rounded down, so nobody is told they have more than they do. */
+export const ethOf = (wei: bigint): string => {
+  const steps = wei / 10n ** 14n;
+  return `${steps / 10_000n}.${String(steps % 10_000n).padStart(4, "0")}`;
+};
+
+/** What a wallet has set aside to pay for jobs. */
+export async function readClearinghouseFunds(address: string, rpc: ArbitrumRpc = {}): Promise<ClearinghouseFunds> {
+  const [price, { deposit, reserve }] = await Promise.all([readEthPrice(rpc), readClearinghouseWallet(address, rpc)]);
+  const amount = (wei: bigint) => ({ eth: ethOf(wei), usd: Math.round((Number(wei) / 1e18) * price) });
+  return { deposit: amount(deposit), reserve: amount(reserve) };
 }

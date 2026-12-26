@@ -37,7 +37,8 @@ and an existing `instance.config.json` are kept (`"config":"kept"`, `"env":[]`).
 | `--mode owner\|merchant` | Whether people are charged for what they run. `merchant` sells; `owner`, where a new instance starts, means whoever runs it pays. Setup asks this in a terminal and never with `--json`. |
 | `--sign-up open\|invite\|closed` | Who may make an account. A new instance starts at `invite`, or `closed` with `--preset headless`. `open` needs `--mode merchant`. |
 | `--config <file>` | Use this instance config instead of a preset. |
-| `--mock-only` | Run without engine keys. This is also the default when `ENGINE_URL` is empty. |
+| `--mock-only` | Run on sample data, with no engine and no wallet. This is also what a script or an agent gets when `ENGINE_URL` is empty: only a person at a terminal is taken through making a wallet. |
+| `--domain <name>` | The address people will reach it at, such as `video.example.com`. Give it with `--identity`: sign-in is made for one address. |
 | `--identity` | Also start the bundle's own sign-in (Keycloak) and point the config at it. The output gains `identity` (`url`, `issuer`, `admin_console`). Set the config's `domain` first on a server: the service reads the instance's address once. Later runs keep it on without the flag. |
 | `--network` | Also start the engine, payment provider and signer (needs a funded wallet's three files, see `deploy/README.md`; it makes the other credentials). Follow it with `./livepeer connect-engine --grant-usd <amount> --json`, which gives the instance its grant and its engine keys. The amount is the person's to choose. |
 | `--no-start` | Write files only; don't start containers. |
@@ -45,8 +46,9 @@ and an existing `instance.config.json` are kept (`"config":"kept"`, `"env":[]`).
 | `--dir <path>` | Instance directory holding `.env` and `instance.config.json` (default: repository root). |
 | `--json` | One JSON line on stdout; errors as `{"ok":false,"error":"…","exitCode":n}`. |
 
-`./livepeer clearinghouse` sets up the network services with a wallet, and needs a person at a terminal: it shows a wallet to
-save and waits for ETH to be sent. Don't run it for someone. Give them the command, or use `--network` with their three files.
+`./livepeer clearinghouse` moves an instance from sample data to real jobs, and needs a person at a terminal: it shows a wallet
+to save. Don't run it for someone, or `setup` in a terminal of your own, which does the same on a new instance. Give them the
+command, or use `--network` with their three files.
 
 ## Verify
 

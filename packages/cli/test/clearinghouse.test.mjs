@@ -1,86 +1,109 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHmac } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { FEES_WEI, RESERVE_WEI, eth, funding, readyAt, report, reportMessage, split, topUp, usdOf, weiOf } from "../lib/clearinghouse.mjs";
+import { FEES_WEI, RESERVE_WEI, addressOf, eth, readyAt, toSetAside } from "../lib/clearinghouse.mjs";
+import { look } from "../lib/set-aside.mjs";
 
 const bin = fileURLToPath(new URL("../bin/livepeer.mjs", import.meta.url));
 const run = (dir, ...args) => spawnSync(process.execPath, [bin, ...args, "--dir", dir], { encoding: "utf8" });
 const fresh = () => mkdtempSync(path.join(tmpdir(), "livepeer-clearinghouse-"));
-
-/** $2,000 for one ETH, as the price feed says it. */
-const PRICE = 2000n * 10n ** 8n;
 const ETH = 10n ** 18n;
-const none = { balance: 0n, deposit: 0n, reserve: 0n };
 
-test("a limit takes what jobs may spend, the reserve and a little for fees", () => {
-  const need = funding({ limitUsd: 50, price: PRICE, ...none });
-  assert.deepEqual([eth(need.deposit), eth(need.reserve), eth(need.send)], ["0.0250", "0.0500", "0.0755"]);
-  assert.equal(usdOf(weiOf(50, PRICE), PRICE), 50);
+test("the reserve is filled before anything goes to jobs, and nothing moves until there is enough for both", () => {
+  assert.equal(toSetAside({ balance: 0n, reserve: 0n }), null);
+  assert.equal(toSetAside({ balance: RESERVE_WEI, reserve: 0n }), null);
+  assert.deepEqual(toSetAside({ balance: ETH / 5n + FEES_WEI, reserve: 0n }), { reserve: RESERVE_WEI, deposit: ETH / 5n - RESERVE_WEI });
+  assert.deepEqual(toSetAside({ balance: ETH / 10n + FEES_WEI, reserve: RESERVE_WEI }), { reserve: 0n, deposit: ETH / 10n });
 });
 
-test("what the wallet holds and what is already set aside is not asked for again", () => {
-  assert.equal(eth(funding({ limitUsd: 50, price: PRICE, balance: ETH / 20n, deposit: 0n, reserve: 0n }).send), "0.0255");
-  assert.equal(funding({ limitUsd: 50, price: PRICE, balance: 0n, deposit: ETH, reserve: RESERVE_WEI }).send, 0n);
-  assert.equal(funding({ limitUsd: 50, price: PRICE, balance: ETH, ...{ deposit: 0n, reserve: 0n } }).send, 0n);
+test("what is kept back for fees is never set aside, nor an amount the fee would eat into", () => {
+  assert.equal(toSetAside({ balance: FEES_WEI, reserve: RESERVE_WEI }), null);
+  assert.equal(toSetAside({ balance: FEES_WEI + ETH / 10_000n, reserve: RESERVE_WEI }), null);
 });
 
-test("what arrives fills the reserve first, and an exchange's fee doesn't hold it up", () => {
-  const need = funding({ limitUsd: 50, price: PRICE, ...none });
-  assert.deepEqual(split({ need, balance: need.send }), { reserve: need.reserve, deposit: need.deposit });
-  // A little short: the deposit takes the difference.
-  assert.deepEqual(split({ need, balance: need.send - ETH / 1000n }), { reserve: need.reserve, deposit: need.deposit - ETH / 1000n });
-  assert.equal(split({ need, balance: need.send - ETH / 100n }), null);
-  // More than was asked for stays in the wallet until someone says otherwise.
-  assert.equal(split({ need, balance: ETH }).deposit, need.deposit);
+/** A wallet, and what was asked of the tool that opens it. */
+function wallet({ balance, reserve = 0n, on = () => true }) {
+  const asked = [];
+  const chain = async (args) => {
+    asked.push(args);
+    return args[1] === "get" ? { deposit_wei: "0", reserve_wei: String(reserve), withdraw_round: "0" } : {};
+  };
+  return { asked, look: () => look({ chain, address: `0x${"ab".repeat(20)}`, balance: async () => balance, folder: "/w", on }) };
+}
+
+test("ETH that arrives is set aside in one transaction, to the wallet's own account and nowhere else", async () => {
+  const { asked, look: once } = wallet({ balance: ETH / 5n + FEES_WEI });
+  assert.equal(await once(), ETH / 5n);
+  assert.deepEqual(asked.map((args) => args.slice(0, 2).join(" ")), ["ticketbroker get", "ticketbroker fund"]);
+  assert.deepEqual(asked[1], ["ticketbroker", "fund", "--base-units", "--deposit", String(ETH / 5n - RESERVE_WEI), "--reserve", String(RESERVE_WEI), "--submit", "--keystore-file", "/w/keystore.json", "--keystore-password-file", "/w/keystore-password"]);
 });
 
-test("adding ETH later fills a reserve that was taken back before anything goes to jobs", () => {
-  assert.deepEqual(topUp({ balance: ETH / 10n + FEES_WEI, reserve: RESERVE_WEI }), { reserve: 0n, deposit: ETH / 10n, short: 0n });
-  assert.deepEqual(topUp({ balance: ETH / 5n + FEES_WEI, reserve: 0n }), { reserve: RESERVE_WEI, deposit: ETH / 5n - RESERVE_WEI, short: 0n });
-  assert.equal(eth(topUp({ balance: ETH / 25n + FEES_WEI, reserve: 0n }).short), "0.0120");
-  assert.equal(topUp({ balance: 0n, reserve: RESERVE_WEI }).short, 0n);
+test("the wallet isn't opened while there is nothing to set aside, or once its owner has asked for it back", async () => {
+  const empty = wallet({ balance: FEES_WEI });
+  assert.equal(await empty.look(), null);
+  assert.deepEqual(empty.asked, []);
+  const off = wallet({ balance: ETH, on: () => false });
+  assert.equal(await off.look(), null);
+  assert.deepEqual(off.asked, []);
+  // Turned off while it was looking.
+  let times = 0;
+  const late = wallet({ balance: ETH, on: () => (times += 1) === 1 });
+  assert.equal(await late.look(), null);
+  assert.deepEqual(late.asked.map((args) => args[1]), ["get"]);
 });
 
 test("ETH asked for back is promised for when the network must have let go of it", () => {
   assert.equal(readyAt(2n, 0).getTime(), 2 * 6377 * 12_000);
 });
 
-test("the console's page says the same amounts as the command", () => {
+test("a wallet file that doesn't say its address isn't taken for one", () => {
+  assert.equal(addressOf(JSON.stringify({ address: "ab".repeat(20) })), `0x${"ab".repeat(20)}`);
+  assert.equal(addressOf("{}"), null);
+  assert.equal(addressOf("not json"), null);
+});
+
+test("the console asks for the amounts that are set aside", () => {
   const source = readFileSync(new URL("../../api-client/src/operator/clearinghouse.ts", import.meta.url), "utf8");
   const said = (name) => Number(new RegExp(`${name} = ([\\d.]+);`).exec(source)?.[1]);
   assert.equal(said("CLEARINGHOUSE_RESERVE_ETH"), Number(eth(RESERVE_WEI)));
   assert.equal(said("CLEARINGHOUSE_FEES_ETH"), Number(eth(FEES_WEI)));
 });
 
-test("a report is signed over when it was made and every word of it, and failing to arrive is not an error", async () => {
-  const got = [];
-  const server = createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => (body += chunk));
-    request.on("end", () => {
-      got.push({ at: request.headers["x-livepeer-at"], signature: request.headers["x-livepeer-signature"], url: request.url, body });
-      response.writeHead(204).end();
-    });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const url = `http://127.0.0.1:${server.address().port}`;
-  assert.equal(await report({ url, secret: "s".repeat(32), about: { taking_back: null }, now: 5_000 }), true);
-  server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
-  assert.deepEqual(got, [{ at: "5", url: "/api/setup/clearinghouse", body: '{"taking_back":null}', signature: createHmac("sha256", "s".repeat(32)).update(reportMessage("5", '{"taking_back":null}')).digest("base64url") }]);
-  assert.equal(await report({ url, secret: "s".repeat(32), about: { taking_back: null } }), false);
-  assert.equal(await report({ url, secret: undefined, about: { taking_back: null } }), false);
-});
-
 test("it needs a person at a terminal, and only knows withdraw", () => {
   const dir = fresh();
-  assert.match(run(dir, "clearinghouse", "--limit", "50").stderr, /needs a person at a terminal/);
+  assert.match(run(dir, "clearinghouse").stderr, /needs a person at a terminal/);
   assert.match(run(dir, "clearinghouse", "empty").stderr, /unknown "clearinghouse empty"/);
+});
+
+test("setup without a person at a terminal makes no wallet, and says how to move to real jobs", () => {
+  const dir = fresh();
+  const { status, stdout } = run(dir, "setup", "--no-start");
+  assert.equal(status, 0);
+  assert.match(stdout, /data: samples\. To run real jobs, run in a terminal: \.\/livepeer clearinghouse/);
+  assert.match(readFileSync(path.join(dir, ".env"), "utf8"), /^MOCK_ONLY=1$/m);
+});
+
+test("--domain goes into the config, for sign-in to be made with, and has to be a name", () => {
+  const dir = fresh();
+  assert.match(run(dir, "setup", "--no-start", "--domain", "https://video.example.com").stderr, /--domain is a name/);
+  assert.equal(run(dir, "setup", "--no-start", "--identity", "--domain", "video.example.com").status, 0);
+  const config = JSON.parse(readFileSync(path.join(dir, "instance.config.json"), "utf8"));
+  assert.equal(config.domain, "video.example.com");
+  assert.equal(config.auth.oidc.issuer, "https://video.example.com/identity/realms/livepeer");
+});
+
+test("an instance whose payments setup made starts them again with it", () => {
+  const dir = fresh();
+  const network = fresh();
+  const again = (...args) => spawnSync(process.execPath, [bin, ...args, "--json", "--dir", dir], { encoding: "utf8", env: { ...process.env, NETWORK_DIR: network } });
+  run(dir, "setup", "--no-start");
+  const file = path.join(dir, ".env");
+  writeFileSync(file, `${readFileSync(file, "utf8").replace(/^ENGINE_URL=.*$/m, "ENGINE_URL=http://engine:8080")}PAYER_ADDRESS=0x${"ab".repeat(20)}\n`);
+  assert.ok(JSON.parse(again("setup", "--no-start").stdout).network);
+  assert.equal(JSON.parse(again("setup", "--no-start", "--mock-only").stdout).network, undefined);
 });

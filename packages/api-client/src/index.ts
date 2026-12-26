@@ -127,7 +127,7 @@ export { deleteStoredMedia, listStoredMedia } from "./mock/library";
 export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runner-model";
 export { EXTRACT_MAX_TOKENS, MEMORY_LIMITS, MemoryLimited, MemoryRefused, extractionMessages, isPrivate, keywordsOf, likeness, memoriesFrom, memoryWindow, packVector, parseDrafts, textsToEmbed, unpackVector } from "./memory";
 export * from "./operator";
-export { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, readClearinghouseFunds, readEthPrice } from "./operator/clearinghouse";
+export { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, readClearinghouseFunds, readClearinghouseWallet, readEthPrice, type ArbitrumRpc, type ClearinghouseWallet } from "./operator/clearinghouse";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch, type PeopleDirectory, type Person } from "./identity/keycloak";
 export { DEFAULT_PREFERENCES, PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, createPreferences, memoryPreferenceStore, preferencesFrom, preferencesPatch, type KeptPreferences, type PreferenceStore, type StoredPreferences } from "./preferences";

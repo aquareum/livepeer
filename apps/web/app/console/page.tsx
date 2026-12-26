@@ -54,7 +54,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <HomeView
       stats={shown}
-      health={own.unpaid ? null : asNew ? { ...health.data, running_jobs: 0, queued_jobs: 0, oldest_queued_s: null } : health.data}
+      health={own.sample ? null : asNew ? { ...health.data, running_jobs: 0, queued_jobs: 0, oldest_queued_s: null } : health.data}
       recent={asNew ? [] : jobs.data}
       names={await actorNames(client, actors.data)}
       standing={asNew ? spendStanding([]) : grants && backed(spendStanding(grants, { perDay: stats.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd }), own)}
