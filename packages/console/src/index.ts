@@ -1,4 +1,5 @@
 export { isCurrent, type AdminEntry, type AdminNavItem } from "./shell/admin-nav";
+export type { NoticesProps } from "./shell/notices";
 export { ConsoleShell, type ConsoleLinkProps } from "./shell/console-shell";
 export { ConsoleAccountMenu, type ConsoleAccount, type ConsoleAccountMenuProps } from "./shell/account-menu";
 export { OperatorRoleProvider, useOperatorCan, useOperatorRole } from "./shell/role";
@@ -24,14 +25,15 @@ export { joinedOf, usePeopleInvitations, type InvitationsChanged, type PeopleInv
 export { TrustedApps, type TrustedAppsProps } from "./views/trusted-apps";
 export { PeopleKeys, type PeopleKeysProps, type PersonKeyRow } from "./views/people-keys";
 export { ActivityView, type ActivityViewProps } from "./views/activity";
-export { AlertsView, type AlertsViewProps, type EmailAlertsChanged, type WebhookChanged, type WebhookState, type OwnEmail } from "./views/alerts";
+export type { CloseFinding, ConsoleAlert } from "./components/alert-row";
+export { AlertsView, type AlertsViewProps } from "./views/alerts";
+export { AlertSettingsView, type AlertSettingsViewProps, type EmailAlertsChanged, type WebhookChanged, type WebhookState, type OwnEmail } from "./views/alert-settings";
 export { ReportsView, type ReportQueue, type ReportsViewProps } from "./views/reports";
 export { type OperatorPhonesProps } from "./views/operator-phones";
 export { NewPhoneNotice } from "./views/phone-activity";
 export { PausedChange, type ChangeOutcome, type ChangeShown, type PendingChange } from "./views/paused-change";
 export { SystemView, type SystemCheck, type SystemViewProps } from "./views/system";
 export { TeamView, type TeamPerson, type TeamViewProps } from "./views/team";
-export { AgentFindings, type AgentFindingsProps } from "./views/agent-findings";
 export { TeamAgents, type TeamAgentsProps } from "./views/team-agents";
 export { JoinTeam, type JoinTeamInvitation, type JoinTeamProps } from "./views/join-team";
 export { ClaimInstance, type ClaimInstanceProps } from "./views/claim-instance";

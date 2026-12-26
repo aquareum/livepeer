@@ -253,6 +253,13 @@
       "when": 1798288063652,
       "tag": "0035_agent_findings",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798290862234,
+      "tag": "0036_service_alerts",
+      "breakpoints": true
     }
   ]
 }

@@ -558,8 +558,8 @@ describe("alerts on an operator's phone", () => {
       const jobsReadBefore = (await round()).round.jobsReadAt;
       expect(await runAlertRound()).toBe(true);
       expect(await bodies()).toHaveLength(before);
-      // Nothing was asked of the engine: recent jobs weren't read.
-      expect((await round()).round.jobsReadAt).toBe(jobsReadBefore);
+      // The engine is read all the same, as often as recent jobs are, for the console's Alerts page.
+      expect((await round()).round.jobsReadAt).toBeGreaterThan(jobsReadBefore ?? 0);
       expect(await roundStatus()).toEqual({ status: "off", lastAt: null });
     } finally {
       mail.mockRestore();
