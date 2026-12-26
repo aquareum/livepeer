@@ -18,7 +18,7 @@ const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
-  "/console", "/console/jobs", "/console/reports", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
 const THEMES = ["dark", "light"];
@@ -131,7 +131,7 @@ async function screen(browser, { path, theme, size }) {
     if (landed !== path) problems.push(`sent to ${landed}`);
     const shown = await page.evaluate(() => ({
       theme: document.documentElement.dataset.theme,
-      over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      over: Math.max(...[document.documentElement, ...document.querySelectorAll("main")].map((box) => box.scrollWidth - box.clientWidth)),
     }));
     if (shown.theme !== theme) problems.push(`shown in ${shown.theme ?? "no"} theme`);
     if (shown.over > 0) problems.push(`${shown.over}px wider than the screen`);
@@ -168,6 +168,15 @@ const FLOWS = [
       await page.waitForURL(/\/studio\/characters/);
       await page.getByRole("link", { name: "Your shot is ready" }).click({ timeout: 45_000 });
       await page.getByText("In your library", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      // Its light is wider than a tablet's page, which must not scroll sideways for it.
+      await page.setViewportSize({ width: 834, height: 700 });
+      await page.mouse.move(600, 650);
+      await page.mouse.wheel(300, 0);
+      await page.waitForTimeout(300);
+      const aside = await page.locator("main").evaluate((main) => main.scrollLeft);
+      if (aside > 0) throw new Error(`Create scrolls ${aside}px sideways at a tablet's width`);
       await page.getByRole("button", { name: "Reuse settings" }).click();
       await page.getByRole("button", { name: /^Generate/ }).waitFor();
     },
@@ -191,6 +200,26 @@ const FLOWS = [
       await page.waitForURL(/\/console\/jobs/);
       await page.getByRole("navigation").getByRole("link", { name: /^Costs/ }).click();
       await jobs.filter({ hasText: "a job finished" }).waitFor({ timeout: 45_000 });
+    },
+  },
+  {
+    name: "a new key is copied once, then it is on the list",
+    role: "operator",
+    async run(page) {
+      const name = `Verify ${Date.now()}`;
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+      await page.goto(`${base}/console/api`);
+      await page.getByRole("button", { name: "New key" }).click();
+      const surface = page.getByRole("group", { name: "New key" });
+      await surface.getByRole("textbox", { name: "Name" }).fill(name);
+      await surface.getByRole("button", { name: "Make key" }).click();
+      await surface.getByRole("button", { name: "Copy key" }).click();
+      await surface.getByText("Hidden for good.").waitFor();
+      const secret = await page.evaluate(() => navigator.clipboard.readText());
+      if (!secret.startsWith("lpi_")) throw new Error("The key wasn't copied");
+      if ((await page.content()).includes(secret)) throw new Error("The key is still on the page after it was hidden");
+      await surface.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("cell").filter({ hasText: name }).first().waitFor();
     },
   },
   {

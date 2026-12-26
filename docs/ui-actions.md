@@ -83,7 +83,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | API · Models, Operator · Models | Open one model: what it does, its price, a call to copy, and a way to the Playground (navigation) | `listOfferings`, `listRunners` for the model behind it | Not on mobile |
 | Operator · Models | See how often a model worked here, how long it took and who ran it | `getModelRecord` | Not on mobile |
 | API · Playground | Run any other model (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
-| Developers | List, create, revoke keys. A new key is shown once. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
+| Developers | List, create, revoke keys. A new key is shown once, and hidden as soon as it is copied. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
 | Settings | Change a preference, confirm age, switch adult content | `updatePreferences` | Built (slice 6): shape, length and asking before spending. A setting that doesn't exist or a value one can't take is refused (`invalid_preference`, `docs/preferences.md`). Adult content is shown, never switched: the API refuses it from a device session (`web_only`) |
 | Settings | See plan, packs and balance | `getAccount`, `getCreditBalance` | Built (slice 6): balance and plan only; packs aren't shown, since nothing is bought on phones (plan §11, option A) |
 | Settings | Add credits (a pack) | `buyCreditPack` | Not yet: purchasing is undecided |
@@ -204,7 +204,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console · API | See the API keys people made, each with its person, status, and when it was made and last used | `listPeopleApiKeys`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
 | Console · API, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | See the instance's shared keys, who made each, what it spent of its budget, and open its jobs | `listSharedApiKeys`, `provider.budgets.getAllocation`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
-| Console · API | Make a shared key with a budget, after answering what it is for | `createSharedApiKey` (`createSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | Make a shared key: name it, say what it is for and choose a budget, then copy it once, alone or inside a call that is ready to run | `createSharedApiKey` (`createSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | Add to a shared key's budget | `provider.budgets.topUpAllocation` (`addToSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | See where a shared key's app is told that something has ended, and whether the last notice arrived | `listKeyNotices` | Not on mobile |
 | Console · API | Give a shared key's app an address to be told at, or change it | `setKeyNotices` (`setKeyNoticesAction`; needs `manage_keys`) | Not on mobile |

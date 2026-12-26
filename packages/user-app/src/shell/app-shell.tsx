@@ -200,7 +200,8 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
           <AccountMenu {...menu} more={overflow} side="bottom" />
         </header>
 
-        <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel pb-[88px] md:rounded-card md:pb-0 md:outline-1 md:outline-hairline">
+        {/* Light from a shot reaches past its page, and is cut off at the edge instead of making it scroll sideways. */}
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden bg-panel pb-[88px] md:rounded-card md:pb-0 md:outline-1 md:outline-hairline">
           {children}
         </main>
 

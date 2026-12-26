@@ -68,7 +68,7 @@ const PAYMENT_FAILED_BECAUSE: Record<string, string> = {
 
 /** What became of a job, in one plain sentence for the people who run the instance. */
 export function whatHappened(job: Pick<EngineJob, "state" | "failure" | "attempts">): string {
-  if (job.state === "queued") return "Waiting for a GPU operator. It costs nothing until it starts.";
+  if (job.state === "queued") return "Waiting its turn. It costs nothing until it starts.";
   if (job.state === "running") return "Running now.";
   if (job.state === "succeeded") return "Finished without a problem.";
   if (job.state === "uncertain") return job.attempts.some((attempt) => attempt.payment_sent) ? "The GPU operator was paid, but no result came back." : "No result came back, and the GPU operator may have been paid.";
