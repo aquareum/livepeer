@@ -260,12 +260,13 @@ const FLOWS = [
       await offer.click();
       await offer.waitFor({ state: "detached" });
       await page.waitForLoadState("networkidle");
-      // Both changes are in the console's record, the latest first.
+      // Both changes are in the console's record, the latest first. Other flows make changes at the same time.
       await page.goto(`${base}/console/activity`);
       await settle(page);
-      for (const [row, said] of [[1, "Switched on"], [2, "Switched off"]]) {
-        const cells = await page.getByRole("row").nth(row).innerText();
-        if (!cells.includes("Change model") || !cells.includes(said)) throw new Error(`Activity says "${cells.replace(/\s+/g, " ")}" where the model was ${said.toLowerCase()}`);
+      const changes = page.getByRole("row").filter({ hasText: "Change model" });
+      for (const [row, said] of [[0, "Switched on"], [1, "Switched off"]]) {
+        const cells = await changes.nth(row).innerText();
+        if (!cells.includes(said)) throw new Error(`Activity says "${cells.replace(/\s+/g, " ")}" where the model was ${said.toLowerCase()}`);
       }
     },
   },
