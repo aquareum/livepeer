@@ -1,4 +1,4 @@
-import type { MarkupRule } from "../provider/types";
+import { markupFor, type MarkupRule } from "../provider/types";
 import type { CostClass, CostSummary, Fees } from "./types";
 
 /** What is charged over the network's price. An owner's instance sells nothing and has none. */
@@ -78,7 +78,7 @@ export function costFigures(apps: Apps, markup: CostsMarkup | null, sold: Apps =
     total.spent += fee("delivered") + failed;
     total.failed += failed;
     total.pending += fee("pending");
-    total.revenue += Number(sold[app]?.delivered?.fee_usd ?? 0) * (markup?.perApp?.[app] ?? markup?.default ?? 0);
+    total.revenue += Number(sold[app]?.delivered?.fee_usd ?? 0) * (markup ? markupFor(app, markup) : 0);
   }
   return { ...total, revenue: markup ? total.revenue : null, margin: markup ? total.revenue - total.spent : null };
 }

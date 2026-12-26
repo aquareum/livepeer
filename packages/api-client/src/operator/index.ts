@@ -1,4 +1,4 @@
-import { listedApp } from "@livepeer/config/session-apps";
+import { listedApp, modelOf } from "@livepeer/config/session-apps";
 
 import { isMockOnly } from "../data-sources";
 import { listOfferingsLive } from "../live/engine";
@@ -217,12 +217,20 @@ export interface OperatorClient {
  * change made in the console is what users get.
  */
 export interface CapabilityStore {
+  /** What holds for an app. One size of a model takes what is set for the model. */
   read(app: string): Omit<CapabilitySetting, "app">;
-  /** Changes a capability's settings. Refuses a markup below 1. */
+  /** Changes a capability's settings, or a model's with every size of it. Refuses a markup below 1. */
   write(app: string, patch: Partial<Omit<CapabilitySetting, "app">>): Promise<void>;
   /** Forgets every change made here, so each capability is as the instance was deployed with it. */
   reset(): Promise<void>;
 }
+
+/** One size's own settings once its model's are changed: the same fields are given up, so the model's hold. */
+export const giveWay = <T extends Partial<Omit<CapabilitySetting, "app">>>(own: T, patch: Partial<Omit<CapabilitySetting, "app">>): T => ({
+  ...own,
+  ...(patch.enabled === undefined ? {} : { enabled: true }),
+  ...(patch.markup === undefined ? {} : { markup: null }),
+});
 
 /** Capability settings held in memory, for tests and for clients with nowhere to save them. */
 export function memoryCapabilityStore(initial: Record<string, Partial<Omit<CapabilitySetting, "app">>> = {}): CapabilityStore {
@@ -232,10 +240,14 @@ export function memoryCapabilityStore(initial: Record<string, Partial<Omit<Capab
       settings.clear();
       for (const [app, setting] of Object.entries(initial)) settings.set(app, setting);
     },
-    read: (app) => ({ enabled: true, markup: null, ...settings.get(app) }),
+    read(app) {
+      const [own, model] = [settings.get(app), settings.get(modelOf(app))];
+      return { enabled: (own?.enabled ?? true) && (model?.enabled ?? true), markup: own?.markup ?? model?.markup ?? null };
+    },
     async write(app, patch) {
       if (patch.markup != null && !(patch.markup >= 1)) throw new Error("A markup can't be less than 1.");
       settings.set(app, { ...settings.get(app), ...patch });
+      for (const [size, own] of settings) if (size !== app && modelOf(size) === app) settings.set(size, giveWay(own, patch));
     },
   };
 }

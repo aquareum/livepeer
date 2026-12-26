@@ -58,7 +58,22 @@ export const MOCK_OFFERINGS: Offering[] = [
   offering("storyboard/fal-grok-imagine-video-t2v", ["persistent"], "fixed", ["83428979268600", "0.14"], ["83428979268600", "0.14"], 21, 21),
   offering("storyboard/fal-ray-32-t2v", ["persistent"], "fixed", ["178776384147000", "0.3"], ["178776384147000", "0.3"], 21, 21),
   offering("storyboard/fal-wan-22-5b-t2v", ["persistent"], "fixed", ["89388192073500", "0.15"], ["89388192073500", "0.15"], 21, 21),
+  // Hosted models sold by size: one offering for each, at its own price.
+  ...sizes("storyboard/fal-kling-o3-t2v", { "480p5s": 0.22, "720p5s": 0.31, "720p10s": 0.41, "1080p5s": 0.5 }),
+  ...sizes("storyboard/fal-kling-o3-i2v", { "480p5s": 0.22, "720p5s": 0.31, "720p10s": 0.41 }),
+  ...sizes("storyboard/fal-seedance-25-ref2v", { "480p5s": 0.18, "720p5s": 0.27, "1080p5s": 0.44 }),
+  ...sizes("storyboard/fal-pixverse-ref2v", { "540p5s": 0.12, "720p5s": 0.16, "1080p8s": 0.36 }),
+  ...sizes("storyboard/fal-minimax-h3-t2v", { "768p5s": 0.06, "768p10s": 0.12 }),
+  ...sizes("storyboard/fal-flux-dev", { "1mp": 0.01, "4mp": 0.03, "8mp": 0.05 }),
+  ...sizes("storyboard/fal-kontext-edit", { "1mp": 0.04, "4mp": 0.08 }),
 ];
+
+function sizes(model: string, prices: Record<string, number>): Offering[] {
+  return Object.entries(prices).map(([size, usd]) => {
+    const price: [string, string] = [String(Math.round(usd * 5.959e14)), String(usd)];
+    return offering(`${model}--${size}`, ["persistent"], "fixed", price, price, 21, 21);
+  });
+}
 
 /** What the network is paid for one sample job, in dollars. One priced by time runs for twelve seconds. */
 export function sampleCost(app: string): number {

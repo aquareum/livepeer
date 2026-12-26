@@ -201,6 +201,32 @@ const FLOWS = [
     },
   },
   {
+    name: "a model is found, opened to its sizes and switched off with all of them",
+    role: "operator",
+    async run(page) {
+      const model = "storyboard/fal-pixverse-ref2v";
+      const offer = page.getByRole("switch", { name: `Offer ${model}` });
+      await page.goto(`${base}/console/models`);
+      await settle(page);
+      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse");
+      await page.getByRole("button", { name: /^Pixverse.*3 sizes/ }).click();
+      await page.getByRole("link", { name: "720p, 5 seconds" }).waitFor();
+      await offer.click();
+      await page.getByRole("cell", { name: "Off", exact: true }).nth(2).waitFor();
+      await page.waitForLoadState("networkidle");
+      await page.goto(`${base}/developers/models`);
+      await settle(page);
+      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse");
+      await page.getByText("Nothing matches").waitFor();
+      await page.goto(`${base}/console/models`);
+      await settle(page);
+      await page.getByRole("radio", { name: "Off", exact: true }).click();
+      await offer.click();
+      await offer.waitFor({ state: "detached" });
+      await page.waitForLoadState("networkidle");
+    },
+  },
+  {
     name: "a guest is asked to sign in for the console",
     role: "guest",
     async run(page) {

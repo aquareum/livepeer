@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { OperatorClient } from "@livepeer/api-client";
-import { isCapabilityEnabled, placeCapability } from "@livepeer/config";
+import { isCapabilityEnabled, modelOf, placeCapability } from "@livepeer/config";
 import type { CapabilityRow } from "@livepeer/console";
 
 import { instance } from "../instance";
@@ -16,8 +16,8 @@ export async function capabilityRows(client: OperatorClient): Promise<{ rows: Ca
       return {
         offering,
         kind: placement.kind.replace(/-/g, " "),
-        // Blocked by a rule in the deployed config; the console's own switch is the exact entry, read as the setting.
-        allowed: isCapabilityEnabled(offering.app, { ...capabilities, block: (capabilities?.block ?? []).filter((rule) => rule !== offering.app) }),
+        // Blocked by a rule in the deployed config; the console's own switch is the exact entry for it or its model, read as the setting.
+        allowed: isCapabilityEnabled(offering.app, { ...capabilities, block: (capabilities?.block ?? []).filter((rule) => rule !== offering.app && rule !== modelOf(offering.app)) }),
         setting: (await client.getCapabilitySetting(offering.app)).data,
       };
     }),

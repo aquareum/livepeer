@@ -1,4 +1,4 @@
-import { makes, modelGroup } from "@livepeer/api-client/makes";
+import { makes, modelGroup, modelWords, sizeWords } from "@livepeer/api-client/makes";
 import type { AgentModel, AppModel, Offering } from "@livepeer/api-client/types";
 import { SESSION_APPS, capabilityOf, isSessionApp, listedApp } from "@livepeer/config/session-apps";
 
@@ -112,7 +112,7 @@ export function appName(listed: string, model?: AppModel): string {
   if (isSessionApp(app)) return SESSION_APPS[app].name;
   if (LANGUAGE_MODEL.test(app)) return model ? modelLabel(model.model) : modelName(lastSegment(app));
   const role = model ? MODEL_ROLES[modelLabel(model.model).toLowerCase()] : undefined;
-  return role?.name ?? (KNOWN[app] ?? KNOWN[lastSegment(app)])?.name ?? sentenceCase(lastSegment(app));
+  return role?.name ?? (KNOWN[app] ?? KNOWN[lastSegment(app)])?.name ?? [modelWords(app), sizeWords(app)].filter(Boolean).join(", ");
 }
 
 /**

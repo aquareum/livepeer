@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { OPERATOR_DATA_SOURCES, createApiKeys, createMockProvider, createOperatorClient, createPersonInvitations, memoryApiKeyStore, memoryCapabilityStore, memoryPersonInvitationStore, wasCancelled } from "../index";
+import { OPERATOR_DATA_SOURCES, createApiKeys, creditsFor, createMockProvider, createOperatorClient, createPersonInvitations, memoryApiKeyStore, memoryCapabilityStore, memoryPersonInvitationStore, wasCancelled } from "../index";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -194,6 +194,17 @@ describe("operator client, mock data", () => {
     expect((await client.resetCapabilitySettings()).data).toBe(true);
     expect(capabilities.read("text-to-video")).toEqual({ enabled: true, markup: null });
     expect(capabilities.read("chat").markup).toBe(2);
+  });
+
+  it("holds what is set for a model for every size of it, in place of what a size had", async () => {
+    const capabilities = memoryCapabilityStore();
+    await capabilities.write("x/kling--480p5s", { markup: 3, enabled: false });
+    await capabilities.write("x/kling", { markup: 2 });
+    expect(capabilities.read("x/kling--480p5s")).toEqual({ enabled: false, markup: 2 });
+    expect(capabilities.read("x/kling--720p5s")).toEqual({ enabled: true, markup: 2 });
+    await capabilities.write("x/kling", { enabled: true });
+    expect(capabilities.read("x/kling--480p5s").enabled).toBe(true);
+    expect(creditsFor(1, "x/kling--720p5s", { creditsPerUsd: 100, default: 1.3, perApp: { "x/kling": 2 } })).toBe(200);
   });
 
   it("lists workspaces with their owner, plan and budget", async () => {
