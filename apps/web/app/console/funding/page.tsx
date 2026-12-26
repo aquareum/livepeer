@@ -7,7 +7,7 @@ import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { instance } from "@/lib/instance";
 import { createGrantAction, fundGrantAction, readClearinghouseFundsAction, setNewAccountsAction } from "@/lib/operator/actions";
 import { operatorApi, requireOperator } from "@/lib/operator/client";
-import { ownClearinghouse } from "@/lib/operator/clearinghouse";
+import { backed, ownClearinghouse } from "@/lib/operator/clearinghouse";
 import { knowsSales } from "@/lib/operator/sales";
 
 export const metadata: Metadata = { title: "Funding" };
@@ -32,7 +32,7 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
   return (
     <FundingView
       grants={grants}
-      standing={unavailable ? null : spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd })}
+      standing={unavailable ? null : backed(spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd }), own)}
       selling={knowsSales(config, provider)}
       unavailable={unavailable}
       create={createGrantAction}
@@ -43,7 +43,7 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
       setNewAccounts={setNewAccountsAction}
       // Keys are only given where the instance can open a budget on the engine.
       newAccountsLive={(await builderAccess()) !== null}
-      clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null } : null, address: operatorCan(role, "manage_grants") ? own.address : null, takingBack: own.taking_back, readFunds: readClearinghouseFundsAction }}
+      clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null, unpaid: own.unpaid } : null, address: operatorCan(role, "manage_grants") ? own.address : null, takingBack: own.taking_back, readFunds: readClearinghouseFundsAction }}
       justConnected={clearinghouse === "connected" && own.address !== null}
       sources={[{ name: "budgets.listGrants", source: provider.id === "mock" ? "mock" : "live" }, ...(spent ? [{ name: "getOverview", source: spent.source }] : [])]}
     />

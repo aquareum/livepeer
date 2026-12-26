@@ -731,8 +731,8 @@ async function doctor(options) {
   // nothing. The app is asked, since the grant can be chosen in the console as well as in the config.
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
-    const detail = { set: "a fund is chosen for new people", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no fund is chosen for new people, so nobody who signs in has a budget and they can run nothing" }[state] ?? "could not be read";
-    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Funding page, choose a fund under New people and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+    const detail = { set: "a starting budget is set", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no starting budget is set, so people who sign in can't run jobs" }[state] ?? "could not be read";
+    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Funding page, choose an amount under Starting budget. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
   // The developer console, where people make keys: whether it is served and who can reach it. The running app

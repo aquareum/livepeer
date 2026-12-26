@@ -7,13 +7,13 @@ import { useState, useSyncExternalStore } from "react";
 
 import { useOperatorCan } from "../shell/role";
 import { Copyable } from "./copyable";
-import { Panel } from "./parts";
+import { SettingRow } from "./setting-row";
 import { Unfold } from "./unfold";
 import { When } from "./when";
 
 export interface OwnClearinghouseProps {
   /** Where one is set up, or null when it can't be from here. */
-  setUp: { href: string; begun: boolean } | null;
+  setUp: { href: string; begun: boolean; /** Whether nothing pays for jobs until then. */ unpaid: boolean } | null;
   /** The wallet of the one that pays for this instance's jobs. Null when there is none that setup made. */
   address: string | null;
   takingBack: ClearinghouseTakingBack | null;
@@ -74,24 +74,29 @@ function Manage({ address, readFunds, open, close }: { address: string; readFund
   );
 }
 
-/** The clearinghouse someone runs beside this instance: setting it up, and what there is to do with it afterwards. */
+/** In place of the money, on an instance where nothing pays for jobs yet. */
+export function NoClearinghouse({ setUp }: { setUp: NonNullable<OwnClearinghouseProps["setUp"]> }) {
+  const mine = useOperatorCan()("manage_grants");
+  return (
+    <section className="flex flex-col items-center rounded-card border border-hairline bg-card px-6 py-16 text-center">
+      <span aria-hidden className="flex size-12 items-center justify-center rounded-full bg-muted"><Landmark className="size-5" strokeWidth={1.75} /></span>
+      <h2 className="mt-4 text-[16px] font-semibold leading-6">{mine ? "Set up your clearinghouse" : "No clearinghouse yet"}</h2>
+      <p className="mt-1 max-w-[44ch] text-[13px] leading-5 text-muted-foreground">It pays for each job from a wallet on your server. Until there is one, everything here runs on sample data.</p>
+      {mine ? <Button variant="primary" className="mt-5" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button> : null}
+    </section>
+  );
+}
+
+/** The clearinghouse someone runs beside this instance, as a line among what is set: going on with it, or what there is to do with it afterwards. */
 export function OwnClearinghouse({ setUp, address, takingBack, readFunds }: OwnClearinghouseProps) {
   const can = useOperatorCan();
   const [managing, setManaging] = useState(false);
   if (!can("manage_grants") || (!setUp && !address)) return null;
+  if (setUp) return <SettingRow icon={Landmark} title="Set up your clearinghouse" about="It pays for each job from a wallet on your server." action={<Button size="sm" variant="outline" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button>} />;
   return (
-    <Panel title="Clearinghouse">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-card border border-hairline bg-card px-4 py-3">
-        <Landmark aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
-        <div className="min-w-0 flex-1 basis-52">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium">{setUp ? "Set up your clearinghouse" : <>Your clearinghouse<Badge className="whitespace-nowrap">Self-hosted</Badge></>}</p>
-          <p role={takingBack ? "status" : undefined} className="text-[12px] leading-[17px] text-muted-foreground">
-            {setUp ? "It pays for each job from a wallet on your server. Until you have one, this instance runs on sample data." : takingBack ? <TakingBack {...takingBack} /> : "You run it. It pays for each job from your wallet."}
-          </p>
-        </div>
-        {setUp ? <Button size="sm" variant="primary" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button> : <Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button>}
-      </div>
+    <>
+      <SettingRow icon={Landmark} title="Your clearinghouse" badge={<Badge className="whitespace-nowrap">Self-hosted</Badge>} live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : "It pays for each job from your wallet."} action={<Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button>} />
       {address ? <Manage address={address} readFunds={readFunds} open={managing} close={() => setManaging(false)} /> : null}
-    </Panel>
+    </>
   );
 }

@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 import { eq, schema } from "@livepeer/db";
 
 import { testDatabase, useTestDatabase } from "../data/testing";
-import { ownClearinghouse, takeReport } from "./clearinghouse";
+import { backed, ownClearinghouse, takeReport } from "./clearinghouse";
 
 const SECRET = "a-secret-of-more-than-thirty-two-characters";
 const NOW = Date.UTC(2026, 11, 26, 12);
@@ -37,9 +37,9 @@ function send(about: unknown, { at = NOW, secret = SECRET, body = JSON.stringify
 
 describe("what the setup command says", () => {
   it("is kept and shown when it is signed with the instance's secret", async () => {
-    expect(await ownClearinghouse(config, NOW)).toEqual({ open: true, setup: null, address: null, taking_back: null });
+    expect(await ownClearinghouse(config, NOW)).toEqual({ open: true, unpaid: true, setup: null, address: null, taking_back: null });
     expect(await send({ setup })).toBe(true);
-    expect(await ownClearinghouse(config, NOW)).toEqual({ open: true, setup, address: null, taking_back: null });
+    expect(await ownClearinghouse(config, NOW)).toEqual({ open: true, unpaid: true, setup, address: null, taking_back: null });
   });
 
   it("is refused with another secret, changed on the way, old, or out of order", async () => {
@@ -100,5 +100,19 @@ describe("what the console shows", () => {
 
   it("offers nothing to an instance that sells", async () => {
     expect((await ownClearinghouse({ ...config, payments: { mode: "merchant" } }, NOW)).open).toBe(false);
+  });
+});
+
+describe("what there is to spend", () => {
+  const standing = { left_usd: 40, funded_usd: 50, state: "active", risk: null, days_left: 12 } as const;
+
+  it("is nothing before a wallet pays, and what the engine says once one does", () => {
+    expect(backed(standing, { unpaid: true, taking_back: null })).toMatchObject({ left_usd: 0, funded_usd: 0 });
+    expect(backed(standing, { unpaid: false, taking_back: null })).toBe(standing);
+  });
+
+  it("is nothing once the ETH behind it is asked for back, whatever the limit", () => {
+    const taking_back = { eth: "0.1516", ready_at: "2026-12-28T18:00:00.000Z", done: false };
+    expect(backed(standing, { unpaid: false, taking_back })).toEqual({ left_usd: 0, funded_usd: 50, state: "blocked", risk: null, days_left: null });
   });
 });

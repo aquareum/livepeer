@@ -2196,7 +2196,7 @@ function message(input: Record<string, unknown>) {
 export function describeNewAccounts(start: NewAccounts | null, grants: ReadonlyArray<{ id: string; label: string }>, live: boolean): NewAccountsStart {
   const grant = start ? grants.find((entry) => entry.id === start.grantId) : undefined;
   if (start && grant) return { grant_id: grant.id, summary: "Each new person starts with $" + Number(start.allowance.amount).toFixed(2) + " from " + grant.label + ".", live };
-  return { grant_id: null, summary: start ? "The grant new accounts started from is no longer on the engine, so nobody new can run anything." : "No grant is chosen, so nobody new can run anything.", live };
+  return { grant_id: null, summary: start ? "The fund the starting budget came from is gone, so people who join can't run jobs." : "No starting budget is set, so people who join can't run jobs.", live };
 }
 
 /** The most of a conversation a message carries, and the most of each entry: the web sends no more. */

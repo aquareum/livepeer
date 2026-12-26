@@ -185,7 +185,7 @@ export async function readClearinghouseFundsAction(): Promise<ClearinghouseFunds
  * Chooses the grant new accounts start from and what each one gets. From then on a person who signs in for the
  * first time is given that allowance and an engine key of their own, with nobody making either by hand.
  */
-export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving what new people start with", done: "Saved. New people start from this.", record: (input) => `New people start with ${dollars(input.allowanceUsd)}.` }, async (input: { grantId: string; allowanceUsd: number }): Promise<NewAccounts> => {
+export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving the starting budget", done: "Saved. Each person who joins starts with this.", record: (input) => `New people start with ${dollars(input.allowanceUsd)}.` }, async (input: { grantId: string; allowanceUsd: number }): Promise<NewAccounts> => {
   const { provider } = await operatorApi("manage_grants");
   if (!Number.isFinite(input.allowanceUsd) || input.allowanceUsd <= 0) throw new Error("The allowance has to be more than nothing.");
   let grants;

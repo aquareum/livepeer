@@ -65,7 +65,7 @@ export interface BuilderAccess {
 
 const DETAIL: Record<BuilderAccessProblem, string> = {
   admin_refused: "The engine refused ENGINE_ADMIN_TOKEN. It must be an admin key; a builder (actor) key is refused with 403.",
-  no_grant: "No fund is chosen for new people, so they have no budget and can run nothing. Choose one on the console's Funding page, under New people.",
+  no_grant: "No starting budget is set, so people who sign in can't run jobs. Choose an amount on the console's Funding page, under Starting budget.",
   grant_refused: "The engine refused the grant chosen for new accounts. Check on the console's Funding page that it exists and has enough left for the allowance.",
   allocation_inactive: "This person's allocation is paused or revoked.",
   unavailable: "The engine or its payment provider didn't answer.",

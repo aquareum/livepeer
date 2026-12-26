@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { readEthPrice, type ClearinghouseSetup, type ClearinghouseTakingBack } from "@livepeer/api-client";
+import { readEthPrice, spendStanding, type ClearinghouseSetup, type ClearinghouseTakingBack, type SpendStanding } from "@livepeer/api-client";
 import { modeOf, type InstanceConfig } from "@livepeer/config";
 import { eq, schema, type Database } from "@livepeer/db";
 
@@ -110,6 +110,8 @@ function heardFrom({ setup, heard }: ClearinghouseRecord, now: number): Clearing
 export interface OwnClearinghouse {
   /** Whether one can be set up from here, or is being: the bundle, on sample data, on an instance that doesn't sell. */
   open: boolean;
+  /** Whether nothing pays for jobs until it is, so that any money there is to show is sample data. */
+  unpaid: boolean;
   /** Where setting one up has got to. Null when it hasn't begun. */
   setup: ClearinghouseSetup | null;
   /** The wallet of the one that pays for this instance's jobs. Null when setup didn't make it, or there is none. */
@@ -119,12 +121,21 @@ export interface OwnClearinghouse {
 
 /** What there is to show of a clearinghouse of the instance's own. Callers must have checked the operator role first. */
 export async function ownClearinghouse(config: InstanceConfig, now = Date.now()): Promise<OwnClearinghouse> {
-  if (!bundled() || modeOf(config) === "merchant") return { open: false, setup: null, address: null, taking_back: null };
+  if (!bundled() || modeOf(config) === "merchant") return { open: false, unpaid: false, setup: null, address: null, taking_back: null };
   const record = await store().read();
   const done = record.setup?.step === "ready";
   // Back on sample data after it was done, as when the network was taken off again: it can be set up afresh.
-  if (mockOnly()) return { open: true, setup: done ? null : heardFrom(record, now), address: null, taking_back: null };
-  return { open: record.setup !== null && !done, setup: heardFrom(record, now), address: done ? (record.setup?.address ?? null) : null, taking_back: done ? record.taking_back : null };
+  if (mockOnly()) return { open: true, unpaid: true, setup: done ? null : heardFrom(record, now), address: null, taking_back: null };
+  return { open: record.setup !== null && !done, unpaid: false, setup: heardFrom(record, now), address: done ? (record.setup?.address ?? null) : null, taking_back: done ? record.taking_back : null };
+}
+
+/**
+ * What there is to spend, as far as the wallet goes. The engine counts a limit and never sees the ETH: before there is a
+ * wallet its figures are samples, and once ETH is asked for back the network pays for nothing, whatever the limit.
+ */
+export function backed(standing: SpendStanding, own: Pick<OwnClearinghouse, "unpaid" | "taking_back">): SpendStanding {
+  if (own.unpaid) return spendStanding([]);
+  return own.taking_back ? { ...standing, left_usd: 0, state: "blocked", risk: null, days_left: null } : standing;
 }
 
 let price: { at: number; usd: number | null } | null = null;
