@@ -39,7 +39,7 @@ services:
     environment:
       <<: *storage
       INSTANCE_CONFIG: /config/instance.config.json
-      # ./livepeer is on this server, so the console offers what only it can do: setting up a clearinghouse.
+      # ./livepeer is on this server, so the console can set up payments from a wallet that is on it too.
       LIVEPEER_BUNDLE: "1"
       DATABASE_URL: *database-url
       # Named here because .env carries DATA_DIR empty, which would otherwise replace the image's own value
@@ -272,6 +272,28 @@ services:
       - { type: bind, source: "${NETWORK_DIR:-.}/secrets/kafka-username", target: /run/secrets/kafka-username, read_only: true, bind: { create_host_path: false } }
       - { type: bind, source: "${NETWORK_DIR:-.}/secrets/kafka-password", target: /run/secrets/kafka-password, read_only: true, bind: { create_host_path: false } }
     depends_on: { clearinghouse: { condition: service_healthy } }
+    restart: unless-stopped
+
+  # Sets aside, for jobs, the ETH that arrives in the signer's wallet (docs/clearinghouse-setup.md), so that sending it is
+  # all anyone has to do. It has the wallet, as the signer does, and nothing else: no port, no other secret, no volume and
+  # no say over Docker. `livepeer clearinghouse withdraw` turns it off with the file `set-aside`.
+  wallet:
+    profiles: [network]
+    image: ${REGISTRY}/${ORG}/livepeer-wallet:${APP_VERSION:-local}
+    build:
+      context: ..
+      dockerfile: deploy/images/wallet/Dockerfile
+      additional_contexts:
+        node: https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}
+    user: "${NETWORK_USER:-10001:10001}"
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    volumes:
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/keystore.json", target: /run/secrets/keystore.json, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/keystore-password", target: /run/secrets/keystore-password, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/rpc-url", target: /run/secrets/rpc-url, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/set-aside", target: /run/secrets/set-aside, read_only: true, bind: { create_host_path: false } }
     restart: unless-stopped
 
 volumes:

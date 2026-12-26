@@ -5,6 +5,8 @@ import { randomBytes } from "node:crypto";
 import { chownSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { SETTING_ASIDE } from "./clearinghouse.mjs";
+
 /** What only the person who owns the wallet can give, and what each file holds. */
 const FROM_THE_PERSON = {
   "keystore.json": "the Ethereum keystore that pays for compute",
@@ -96,6 +98,8 @@ export function networkFiles(dir) {
     "webhook-headers": () => `Livepeer-Clearinghouse-Token:${need("signer")}`,
     "kafka-username": () => "producer",
     "kafka-password": () => need("producer"),
+    // Whether what arrives in the wallet is set aside for jobs. `livepeer clearinghouse withdraw` turns it off.
+    "set-aside": () => SETTING_ASIDE,
   };
   const need = (id) => {
     if (!secrets[id]) throw new Error(`${file("clearinghouse.toml")} has no credential "${id}". Add it, or remove the file to have a new set made`);

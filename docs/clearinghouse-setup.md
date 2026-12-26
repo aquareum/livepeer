@@ -1,23 +1,47 @@
 # Setting up a clearinghouse of your own
 
-A clearinghouse pays the GPU operators for each job. `./livepeer clearinghouse` sets one up beside the instance in the Compose
-bundle, with the wallet it pays from. The console's page at `/console/funding/clearinghouse` shows the command and follows it.
+A clearinghouse pays the GPU operators for each job, from a wallet of ETH. A new instance installed by a person gets one of
+its own, wallet included, so in the console they only choose an amount and send the ETH for it.
 
-## What the command does
+## What the install does
 
-`packages/cli/lib/clearinghouse-setup.mjs`, in this order. Each step finds out first whether it is already done, so stopping
-and running it again carries on.
+`./livepeer setup`, run in a terminal on a new instance (`packages/cli/lib/clearinghouse-setup.mjs`). Each step finds out first
+whether it is already done, so stopping and running it again carries on.
 
-1. Makes the credentials `setup --network` makes, and builds the pinned signer's image.
-2. Asks which wallet pays. A new one is made on the server, offline, by livepeer/node's own `livepeer-chain`. Its file and
-   password are shown once to be saved, and the password has to be pasted back before the address is shown. Or it takes the
-   file and password of one you have, and checks they open. The password is never shown as it is typed.
-3. Works out the ETH to send, waits for it, and sets it aside in Livepeer's TicketBroker contract.
-4. Runs `setup --network`, `connect-engine --grant-usd <limit>` and `setup --network`.
+1. Asks whether people will be charged, and for a domain. An instance that charges stops here, on sample data: nothing can
+   collect money on the network yet.
+2. Makes the credentials `setup --network` makes, and builds the pinned signer's image.
+3. Asks which wallet pays. A new one is made on the server, offline, by livepeer/node's own `livepeer-chain`. Its file and
+   password are shown once to be saved, and the password has to be pasted back. Or it takes the file and password of one you
+   have, and checks they open. The password is never shown as it is typed.
+4. Starts the engine, the payment services and the bundle's own sign-in, and connects the instance with a limit of a cent,
+   the least the engine will start one with. The signer starts with an empty wallet.
+5. Prints the link that makes its first owner.
 
-Run again later, it sets aside ETH you have added, and fills the reserve first if that is short.
-`./livepeer clearinghouse withdraw` takes everything back. The network holds it for two rounds, about two days, and the signer
-refuses to pay meanwhile. Run it once to ask and once to finish.
+From then on every page shows the instance's own figures, starting at nought. With `--json`, `--mock-only` or no terminal,
+setup makes no wallet and the instance runs on sample data, as agents, tests and demos want it. `./livepeer clearinghouse`
+in a terminal moves such an instance to real jobs, by steps 2 to 5.
+
+## What the console does
+
+`/console/funding/clearinghouse` asks how much jobs may spend, and works out the ETH for it. That amount is kept, so it doesn't
+move with the price while someone is sending it. The page then reads the wallet on Arbitrum One every few seconds: too little,
+enough, set aside. Once it is set aside the app raises the engine's limit to the amount chosen
+(`apps/web/lib/operator/clearinghouse.ts`). That happens at whichever visit to the console finds it so, so the page can be closed.
+
+It is served only in the bundle (`LIVEPEER_BUNDLE=1`, which Compose sets), on an instance that doesn't sell, to whoever may
+manage grants. On sample data it shows the command instead, and never an address.
+
+## Setting ETH aside
+
+A small program beside the signer (`wallet` in `deploy/compose.yaml`, `packages/cli/lib/set-aside.mjs`) looks at the wallet
+every 15 seconds and moves what arrives into Livepeer's TicketBroker contract, the reserve first. All of it is set aside but
+0.0005 ETH for fees, so adding money later is only sending ETH and raising the limit. `docker compose logs wallet` says what
+it has done, and `./livepeer doctor` says when it can't.
+
+`./livepeer clearinghouse withdraw` turns it off, then takes everything back. The network holds it for two rounds, about two
+days, and the signer refuses to pay meanwhile. Run it once to ask and once to finish. `./livepeer clearinghouse` says what
+the wallet has, and turns it on again.
 
 ## How much ETH
 
@@ -45,27 +69,19 @@ so ETH leaves the wallet through an app that opens the file, such as MetaMask.
 
 A file made by Foundry's `cast` is refused: the signer needs the `address` in it.
 
-## How the page follows it
-
-The command posts to `/api/setup/clearinghouse` at each step and every ten seconds, signed with `SESSION_SECRET`. The app keeps the
-last report in `instance_settings`. It holds amounts and the wallet's public address, never a key. With nothing heard for a minute
-the page says setup isn't running (four minutes while the network starts, since the app restarts then). The page only shows
-what it is told: a report that is lost stops nothing. Once payments run it says so and stays there until Done is pressed, which
-loads Funding afresh, since the app has restarted on the network.
-
-The page is served only in the bundle (`LIVEPEER_BUNDLE=1`, which Compose sets), on an instance that doesn't sell, to whoever may
-manage grants. An instance on the test sign-in is asked to run `./livepeer setup --identity` first, because the test sign-in
-stops once it is on the network and would lock its owner out half way.
-
 ## The RPC
 
-Arbitrum's public one, unless `--rpc-url` names another. It promises no uptime and limits how often it is asked, so an instance
+Arbitrum's public one, unless `--rpc-url` names another, for `setup` or `clearinghouse`. The console reads through it too. It promises no uptime and limits how often it is asked, so an instance
 in steady use should have its own. An RPC address often has a key in it, so no message repeats it.
 
 ## What has been tried
 
-On 26 December 2026, with the pinned signer's own `livepeer-chain` against a local copy of Arbitrum One and pretend ETH: a new
-wallet and one of your own, wrong passwords, too little ETH and then the rest, setting aside, asking for it back, finishing
-after two rounds, and adding ETH again. The runs with a new wallet were repeated with v1.0.14 and the 0.05 ETH reserve. The console's page followed a whole run, through the app's restart, to Funding.
-The wallet tool ran in Docker under the rules above. The engine, Batteries and the start of the network were stand-ins. Not
-tried: the real images started together, real ETH, or a paid job.
+On 26 December 2026, a whole install in Docker with the pinned engine, Clearinghouse Batteries, signer and discovery, Keycloak
+and a local copy of Arbitrum One with pretend ETH: the wallet made and saved, everything started and connected, the owner's
+link opened and an account made. In the console, an amount chosen and changed, too little ETH and then the rest, and Funding
+with the limit raised by the engine. Then more ETH added, asked for back, taken back after two rounds and left alone, and
+payments started again. An install stopped at the wallet and carried on, and an instance
+moved from sample data to real jobs with a wallet of its owner's, after a wrong file and a wrong password.
+
+The images were put together from the same sources outside Compose, because that machine couldn't build inside a container.
+Not tried: `docker compose build` of the `wallet` image, real ETH, or a paid job.

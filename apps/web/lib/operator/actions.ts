@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES, PROPOSALS, readClearinghouseFunds } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, ClearinghouseFunds, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, ClearinghouseFunds, ClearinghouseSetup, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
@@ -21,7 +21,7 @@ import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
 import { addMoney, explain, setAccountStatus } from "./carry-out";
 import { change, finishPausedChange, type AskAgain } from "./change";
-import { ownClearinghouse } from "./clearinghouse";
+import { arbitrum, chooseFirstLimit, ownClearinghouse } from "./clearinghouse";
 import { buildOperatorClient, operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { pausedChanges } from "./paused-changes";
@@ -173,12 +173,22 @@ export const fundGrantAction = change("fundGrant", { doing: "Adding funding", do
   return result;
 });
 
-/** What the clearinghouse's wallet has set aside, read when someone opens Manage. The address is the one setup reported, never the browser's. */
+/** Chooses what jobs may spend to start with, and answers with the ETH to send for it. */
+export const chooseFirstLimitAction = change("chooseFirstLimit", { doing: "Choosing the amount", done: (amountUsd) => `${dollars(amountUsd)} chosen to start with.` }, async (amountUsd: number): Promise<{ ok: true; setup: ClearinghouseSetup } | { ok: false; error: string }> => {
+  await requireOperator("manage_grants");
+  try {
+    return { ok: true, setup: await chooseFirstLimit(await instance(), amountUsd) };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
+
+/** What the clearinghouse's wallet has set aside, read when someone opens Manage. The address is the instance's own, never the browser's. */
 export async function readClearinghouseFundsAction(): Promise<ClearinghouseFunds> {
   await requireOperator("manage_grants");
   const { address } = await ownClearinghouse(await instance());
   if (!address) throw new Error("This instance has no clearinghouse of its own.");
-  return readClearinghouseFunds(address);
+  return readClearinghouseFunds(address, arbitrum());
 }
 
 /**

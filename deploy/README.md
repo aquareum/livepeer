@@ -116,15 +116,16 @@ Back up a bucket of your own with your provider's tools, alongside the database.
 
 ## Running the network profile
 
-The network services pay for compute on Arbitrum One. One command sets them up, wallet included:
+The network services pay for compute on Arbitrum One. `./livepeer setup`, run in a terminal on a new instance, sets them up
+with a wallet of its own. To move an instance that runs on sample data to them:
 
 ```bash
-./livepeer clearinghouse --limit 50
+./livepeer clearinghouse
 ```
 
-It asks which wallet should pay, waits for you to send ETH to it, sets that aside on the network and starts everything. The
-console shows the same command under Funding and follows it. Stop it whenever you like and run it again: it carries on from
-where it was. The instance needs its own sign-in first (`./livepeer setup --identity`) and can't be one that sells.
+Either asks which wallet should pay, has you save it, and starts everything, the bundle's own sign-in included. Stop it whenever
+you like and run it again: it carries on from where it was. Then choose an amount in the console, under Funding, and send the
+ETH for it. The instance can't be one that sells.
 How it works, what it costs and how to take ETH back is in [`docs/clearinghouse-setup.md`](../docs/clearinghouse-setup.md).
 
 ### With files instead
@@ -150,7 +151,7 @@ up with `.env`: the engine can't read what it has sealed without its `LPB_SECRET
 `NETWORK_DIR` to that folder whenever you run `./livepeer` or Compose.
 
 Only the account that owns `deploy/secrets/` can read what is in it. The payment provider and the signer run as that account,
-never as root, and each is given its own files: only the signer sees the wallet. Setup writes the account to `.env` as
+never as root, and each is given its own files: only the signer, and the small `wallet` service that sets its ETH aside, see the wallet. Setup writes the account to `.env` as
 `NETWORK_USER`. Run as root, setup gives the files to an account number of their own, 10001. With rootless Docker, set
 `NETWORK_USER=0:0` in your shell, which wins over `.env`: there, root inside a container is your own account outside it.
 
@@ -175,7 +176,8 @@ tenant. The keys in `.env` stop working with them. `AGENTS.md`, "Upgrade", has t
 install needs nothing.
 
 **Status:** the `app` service is tested end to end in both presets. The `network` profile is modelled on
-builder-core-console's stack and has not been run here, because it needs a funded key.
+builder-core-console's stack and has been run with pretend ETH, not with real ETH or a paid job
+([`docs/clearinghouse-setup.md`](../docs/clearinghouse-setup.md), "What has been tried").
 
 ## Alerts by email (optional)
 

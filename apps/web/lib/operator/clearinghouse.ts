@@ -1,30 +1,29 @@
 import "server-only";
 
-import { createHmac, timingSafeEqual } from "node:crypto";
-
-import { readEthPrice, spendStanding, type ClearinghouseSetup, type ClearinghouseTakingBack, type SpendStanding } from "@livepeer/api-client";
+import { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, readClearinghouseWallet, readEthPrice, spendStanding, type ArbitrumRpc, type ClearinghouseSetup, type ClearinghouseTakingBack, type ClearinghouseWallet, type SpendStanding } from "@livepeer/api-client";
 import { modeOf, type InstanceConfig } from "@livepeer/config";
 import { eq, schema, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
 import { env } from "../env";
+import { paymentProvider } from "./client";
 
-/** What `livepeer clearinghouse` has told this instance, and when it last did. */
-export interface ClearinghouseRecord {
-  setup: ClearinghouseSetup | null;
-  taking_back: ClearinghouseTakingBack | null;
-  /** When it was last heard from, in unix seconds by its own clock. */
-  heard: number;
+/** What an owner chose when they set up payments, and whether that is done. The rest is read from the wallet each time. */
+interface ClearinghouseRecord {
+  /** What jobs may spend to start with, in US dollars. */
+  limit_usd: number;
+  /** What that was in ETH when it was chosen, so the amount to send doesn't move with the price while someone sends it. */
+  deposit_eth: string;
+  done: boolean;
 }
 
-const NOTHING: ClearinghouseRecord = { setup: null, taking_back: null, heard: 0 };
 const { instanceSettings } = schema;
 const ROW = "clearinghouse";
 
 const store = storeOver((db: Database) => ({
-  async read(): Promise<ClearinghouseRecord> {
+  async read(): Promise<ClearinghouseRecord | null> {
     const [row] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, ROW));
-    return (row?.settings as ClearinghouseRecord | undefined) ?? NOTHING;
+    return (row?.settings as ClearinghouseRecord | undefined) ?? null;
   },
   async save(record: ClearinghouseRecord): Promise<void> {
     const values = { settings: record, updatedAt: new Date() };
@@ -36,103 +35,141 @@ const store = storeOver((db: Database) => ({
 const bundled = () => env("LIVEPEER_BUNDLE") === "1";
 /** Whether this instance is on sample data, whatever it is connected to. */
 export const mockOnly = (): boolean => env("MOCK_ONLY") === "1" || env("MOCK_ONLY") === "true";
+/** The wallet `./livepeer` made or was given, which the bundle's signer pays from. */
+const payer = (): string | null => {
+  const address = env("PAYER_ADDRESS") ?? "";
+  return /^0x[0-9a-f]{40}$/i.test(address) ? address : null;
+};
+/** Which RPC the wallet's public figures are read through. */
+export const arbitrum = (): ArbitrumRpc => {
+  const rpc = env("ARBITRUM_RPC_URL");
+  return rpc ? { rpc } : {};
+};
 
-/** A signature stands for this long either side of when it was made. The command and the app share a clock. */
-const STANDS_S = 300;
-export const LONGEST_REPORT = 2000;
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const oneOf = <T extends string>(value: unknown, all: readonly T[]): value is T => all.includes(value as T);
-const ethOrNull = (value: unknown): value is string | null => value === null || (typeof value === "string" && /^\d{1,9}\.\d{4}$/.test(value));
-const usdOrNull = (value: unknown): value is number | null => value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
-
-function setupOf(value: unknown): ClearinghouseSetup | null {
-  if (!isObject(value)) return null;
-  const { step, limit_usd, wallet, address, send_eth, send_usd, reserve_usd, arrived_eth, problem } = value;
-  if (!oneOf(step, ["preparing", "wallet", "eth", "starting", "ready"]) || typeof limit_usd !== "number" || !(limit_usd >= 1)) return null;
-  if (wallet !== null && !oneOf(wallet, ["new", "own"])) return null;
-  if (address !== null && !(typeof address === "string" && /^0x[0-9a-f]{40}$/i.test(address))) return null;
-  if (problem !== null && !oneOf(problem, ["disk", "rpc", "build", "start", "other"])) return null;
-  if (!ethOrNull(send_eth) || !ethOrNull(arrived_eth) || !usdOrNull(send_usd) || !usdOrNull(reserve_usd)) return null;
-  return { step, limit_usd, wallet, address, send_eth, send_usd, reserve_usd, arrived_eth, problem };
-}
-
-function takingBackOf(value: unknown): ClearinghouseTakingBack | null | undefined {
-  if (value === null) return null;
-  if (!isObject(value) || value.eth === null || !ethOrNull(value.eth) || typeof value.ready_at !== "string" || Number.isNaN(Date.parse(value.ready_at)) || typeof value.done !== "boolean") return undefined;
-  return { eth: value.eth, ready_at: value.ready_at, done: value.done };
-}
+const weiOf = (eth: string | number) => BigInt(Math.round(Number(eth) * 10_000)) * 10n ** 14n;
+const RESERVE = weiOf(CLEARINGHOUSE_RESERVE_ETH);
+const FEES = weiOf(CLEARINGHOUSE_FEES_ETH);
+/** The least deposit worth having (packages/cli/lib/clearinghouse.mjs). */
+const LEAST_DEPOSIT_ETH = 0.002;
+const over = (wei: bigint) => (wei > 0n ? wei : 0n);
 
 /**
- * Takes a report from `livepeer clearinghouse` on this server. The page shows the address in it and people send ETH
- * there, so it is believed only when signed with SESSION_SECRET, recently, and after the last one. The words signed are
- * the command's own (packages/cli/lib/clearinghouse.mjs). False for anything else, with no reason given.
+ * How long what a wallet has is kept. Only one that pays for jobs is kept long. Pages and routes each keep their own, so one
+ * of them may still have the wallet as it was before the ETH was set aside when another has found that it is.
  */
-export async function takeReport(headers: Headers, body: string, now = Date.now()): Promise<boolean> {
-  const at = headers.get("x-livepeer-at") ?? "";
-  // Read as it is, and not with sessionSecret(), whose stand-in for sample data anyone can look up.
-  const secret = env("SESSION_SECRET") ?? "";
-  if (!bundled() || secret.length < 32 || body.length > LONGEST_REPORT || !/^\d{1,12}$/.test(at) || Math.abs(now / 1000 - Number(at)) > STANDS_S) return false;
-  const given = Buffer.from(headers.get("x-livepeer-signature") ?? "");
-  const right = Buffer.from(createHmac("sha256", secret).update(`clearinghouse-setup.v1:${at}.${body}`).digest("base64url"));
-  if (given.length !== right.length || !timingSafeEqual(given, right)) return false;
-  const kept = await store().read();
-  if (Number(at) < kept.heard) return false;
+const KEPT_MS = { changing: 4000, paying: 60_000 };
+let kept: { address: string; at: number; paying: boolean; wallet: Promise<ClearinghouseWallet> } | null = null;
 
-  let report: unknown;
+/** What the wallet has. Null when it can't be read, which is tried again the next time. */
+async function keptWallet(address: string, done: boolean, now: number): Promise<ClearinghouseWallet | null> {
+  const ms = done && kept?.paying ? KEPT_MS.paying : KEPT_MS.changing;
+  if (!kept || kept.address !== address || now - kept.at >= ms) kept = { address, at: now, paying: false, wallet: readClearinghouseWallet(address, arbitrum(), now) };
+  const entry = kept;
   try {
-    report = JSON.parse(body);
+    const wallet = await entry.wallet;
+    entry.paying = takingBack(wallet) === null;
+    return wallet;
   } catch {
-    return false;
+    if (kept === entry) kept = null;
+    return null;
   }
-  if (!isObject(report)) return false;
-  if ("setup" in report) {
-    const setup = setupOf(report.setup);
-    if (!setup) return false;
-    // Setting ETH aside ends any wait to have it back.
-    await store().save({ setup, taking_back: setup.step === "ready" ? null : kept.taking_back, heard: Number(at) });
-    return true;
-  }
-  const taking_back = takingBackOf(report.taking_back);
-  if (taking_back === undefined) return false;
-  await store().save({ ...kept, taking_back, heard: Number(at) });
-  return true;
 }
 
-/** The command speaks every ten seconds. While it starts the network the app restarts, and is deaf for a while. */
-const QUIET_S = 60;
-const QUIET_STARTING_S = 240;
+/** Whether what is set aside covers what was chosen. An exchange takes its fee from what is sent, so within a tenth is enough. */
+const covers = ({ deposit_eth }: ClearinghouseRecord, { deposit, reserve }: ClearinghouseWallet) => deposit * 10n >= weiOf(deposit_eth) * 9n && reserve >= RESERVE;
 
-function heardFrom({ setup, heard }: ClearinghouseRecord, now: number): ClearinghouseSetup | null {
-  if (!setup || setup.step === "ready" || setup.problem) return setup;
-  return now / 1000 - heard > (setup.step === "starting" ? QUIET_STARTING_S : QUIET_S) ? { ...setup, problem: "quiet" } : setup;
+async function progress(record: ClearinghouseRecord, address: string, wallet: ClearinghouseWallet | null): Promise<ClearinghouseSetup> {
+  const at = { limit_usd: record.limit_usd, address, send_eth: null, send_usd: null, reserve_usd: null, arrived_eth: null };
+  if (!wallet) return { step: "eth", ...at };
+  const reserve = over(RESERVE - wallet.reserve);
+  const short = over(over(weiOf(record.deposit_eth) - wallet.deposit) + reserve + FEES - wallet.balance);
+  if (short * 10n <= weiOf(record.deposit_eth)) return { step: "starting", ...at };
+  const price = await keptEthPrice();
+  const usd = (wei: bigint) => (price === null ? null : Math.round((Number(wei) / 1e18) * price));
+  const arrived = wallet.balance + wallet.deposit + wallet.reserve;
+  // Rounded up, so that what someone types is enough.
+  return { step: "eth", ...at, send_eth: ethOf(short + 10n ** 14n - 1n), send_usd: usd(short), reserve_usd: usd(reserve), arrived_eth: arrived >= 10n ** 14n ? ethOf(arrived) : null };
+}
+
+let finishing: Promise<boolean> | null = null;
+
+/**
+ * The money is there, so the engine is told how much of it may be spent: what the owner chose. It happens when the wallet is
+ * next looked at, by whoever or whatever does, so that nobody has to keep the page open. The reference is always the same, so
+ * the engine adds it once. False when the engine didn't take it, and it is tried again.
+ */
+function finish(record: ClearinghouseRecord): Promise<boolean> {
+  finishing ??= (async () => {
+    try {
+      const { budgets, features } = await paymentProvider();
+      const [grant] = await budgets.listGrants();
+      const more = grant ? record.limit_usd - Number(grant.funded.amount) : 0;
+      if (grant && more > 0 && features.fund_grants) await budgets.fundGrant(grant.id, { amount: more.toFixed(2), currency: "USD" }, "clearinghouse-setup-limit");
+      await store().save({ ...record, done: true });
+      return true;
+    } catch (error) {
+      console.error(`[funding] the spending limit wasn't set, and will be tried again: ${error instanceof Error ? error.message : "unknown"}`);
+      return false;
+    } finally {
+      finishing = null;
+    }
+  })();
+  return finishing;
+}
+
+function takingBack({ deposit, reserve, returns_at }: ClearinghouseWallet): ClearinghouseTakingBack | null {
+  if (deposit + reserve === 0n) return { eth: null, ready_at: null };
+  return returns_at ? { eth: ethOf(deposit + reserve), ready_at: returns_at } : null;
 }
 
 export interface OwnClearinghouse {
-  /** Whether one can be set up from here, or is being: the bundle, on sample data, on an instance that doesn't sell. */
+  /** Whether payments can be set up from here: the bundle, on an instance that doesn't sell, until they are. */
   open: boolean;
-  /** Whether nothing pays for jobs until it is, so that any money there is to show is sample data. */
+  /** Whether nothing pays for jobs until they are, so that there is no money to show. */
   unpaid: boolean;
-  /** Where setting one up has got to. Null when it hasn't begun. */
+  /** Whether this instance is on sample data, so the wallet has to be made on the server first. */
+  sample: boolean;
+  /** Where setting them up has got to. Null while no amount has been chosen. */
   setup: ClearinghouseSetup | null;
-  /** The wallet of the one that pays for this instance's jobs. Null when setup didn't make it, or there is none. */
+  /** The wallet that pays for this instance's jobs. Null while none does, or when setup didn't make it. */
   address: string | null;
   taking_back: ClearinghouseTakingBack | null;
 }
 
+const NONE: OwnClearinghouse = { open: false, unpaid: false, sample: false, setup: null, address: null, taking_back: null };
+
 /** What there is to show of a clearinghouse of the instance's own. Callers must have checked the operator role first. */
 export async function ownClearinghouse(config: InstanceConfig, now = Date.now()): Promise<OwnClearinghouse> {
-  if (!bundled() || modeOf(config) === "merchant") return { open: false, unpaid: false, setup: null, address: null, taking_back: null };
+  if (!bundled() || modeOf(config) === "merchant") return NONE;
+  if (mockOnly()) return { ...NONE, open: true, unpaid: true, sample: true };
+  const address = payer();
+  if (!address) return NONE;
   const record = await store().read();
-  const done = record.setup?.step === "ready";
-  // Back on sample data after it was done, as when the network was taken off again: it can be set up afresh.
-  if (mockOnly()) return { open: true, unpaid: true, setup: done ? null : heardFrom(record, now), address: null, taking_back: null };
-  return { open: record.setup !== null && !done, unpaid: false, setup: heardFrom(record, now), address: done ? (record.setup?.address ?? null) : null, taking_back: done ? record.taking_back : null };
+  if (!record) return { ...NONE, open: true, unpaid: true };
+  const wallet = await keptWallet(address, record.done, now);
+  if (record.done || (wallet && covers(record, wallet) && (await finish(record)))) {
+    return { ...NONE, setup: { step: "ready", limit_usd: record.limit_usd, address, send_eth: null, send_usd: null, reserve_usd: null, arrived_eth: null }, address, taking_back: wallet && takingBack(wallet) };
+  }
+  return { ...NONE, open: true, unpaid: true, setup: await progress(record, address, wallet) };
+}
+
+/** Keeps what jobs may spend to start with, and works out the ETH for it. It can be chosen again until payments are set up. */
+export async function chooseFirstLimit(config: InstanceConfig, limitUsd: number): Promise<ClearinghouseSetup> {
+  const { open, sample } = await ownClearinghouse(config);
+  if (!open || sample) throw new Error("Payments can't be set up from here.");
+  if (!Number.isInteger(limitUsd) || limitUsd < 1 || limitUsd > 100_000) throw new Error("Choose a whole number of dollars.");
+  const price = await keptEthPrice();
+  if (price === null) throw new Error("Arbitrum One didn't answer, so the amount to send couldn't be worked out. Try again.");
+  const eth = Math.ceil(Math.max(limitUsd / price, LEAST_DEPOSIT_ETH) * 10_000) / 10_000;
+  await store().save({ limit_usd: limitUsd, deposit_eth: eth.toFixed(4), done: false });
+  const { setup } = await ownClearinghouse(config);
+  if (!setup) throw new Error("That wasn't saved. Try again.");
+  return setup;
 }
 
 /**
- * What there is to spend, as far as the wallet goes. The engine counts a limit and never sees the ETH: before there is a
- * wallet its figures are samples, and once ETH is asked for back the network pays for nothing, whatever the limit.
+ * What there is to spend, as far as the wallet goes. The engine counts a limit and never sees the ETH: until the wallet has
+ * some there is nothing, and once it is asked for back the network pays for nothing, whatever the limit.
  */
 export function backed(standing: SpendStanding, own: Pick<OwnClearinghouse, "unpaid" | "taking_back">): SpendStanding {
   if (own.unpaid) return spendStanding([]);
@@ -141,10 +178,16 @@ export function backed(standing: SpendStanding, own: Pick<OwnClearinghouse, "unp
 
 let price: { at: number; usd: number | null } | null = null;
 
-/** Dollars for one ETH, up to five minutes old. Null when it can't be read, which is tried again in a minute. */
+/** Dollars for one ETH, up to five minutes old. Null when it can't be read, which is soon tried again. */
 export async function keptEthPrice(now = Date.now()): Promise<number | null> {
-  if (price && now - price.at < (price.usd === null ? 60_000 : 300_000)) return price.usd;
-  const usd = await readEthPrice().catch(() => null);
+  if (price && now - price.at < (price.usd === null ? 10_000 : 300_000)) return price.usd;
+  const usd = await readEthPrice(arbitrum()).catch(() => null);
   price = { at: now, usd };
   return usd;
+}
+
+/** For tests, which each have a wallet of their own. */
+export function forgetWallet(): void {
+  kept = null;
+  price = null;
 }

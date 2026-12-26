@@ -12,7 +12,7 @@ import { credentialsFile, networkFiles, networkUser } from "../lib/network-files
 const bin = fileURLToPath(new URL("../bin/livepeer.mjs", import.meta.url));
 const fresh = () => mkdtempSync(path.join(tmpdir(), "livepeer-network-"));
 const read = (dir, name) => readFileSync(path.join(dir, name), "utf8");
-const ALL = ["secrets/clearinghouse.toml", "secrets/webhook-url", "secrets/webhook-headers", "secrets/kafka-username", "secrets/kafka-password", "network.env"];
+const ALL = ["secrets/clearinghouse.toml", "secrets/webhook-url", "secrets/webhook-headers", "secrets/kafka-username", "secrets/kafka-password", "secrets/set-aside", "network.env"];
 const secretOf = (toml, id) => new RegExp(`id = "${id}"\\nsecret = "([0-9a-f]{64})"`).exec(toml)?.[1];
 
 test("the credentials are the ones the one-container image makes", () => {
