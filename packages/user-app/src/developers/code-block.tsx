@@ -1,17 +1,11 @@
 "use client";
 
-import { cn } from "@livepeer/ui";
+import { cn, useCopied } from "@livepeer/ui";
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
 
 /** Copies `text`, and says so for a moment. `what` names it to a screen reader where "Copy" alone isn't enough. */
 export function CopyButton({ text, what, className }: { text: string; what?: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
-  };
+  const { copied, copy } = useCopied(text);
   return (
     <button
       type="button"

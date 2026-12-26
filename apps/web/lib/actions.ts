@@ -70,10 +70,6 @@ async function quoteGenerationAction(request: GenerationRequest): Promise<Quote 
   }
 }
 
-export async function getGenerationAction(id: string): Promise<Generation | null> {
-  return (await (await client()).getGeneration(id)).data;
-}
-
 /** Vectors for a device's memories and messages. Null when they couldn't be made, and the device searches by keyword. */
 export async function embedTextsAction(texts: string[]): Promise<Embeddings | null> {
   try {

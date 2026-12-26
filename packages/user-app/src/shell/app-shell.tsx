@@ -187,7 +187,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
           <AccountMenu {...menu} more={overflow} side="bottom" />
         </header>
 
-        <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel pb-[88px] md:rounded-card md:pb-0 md:ring-1 md:ring-hairline">
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-panel pb-[88px] md:rounded-card md:pb-0 md:outline-1 md:outline-hairline">
           {children}
         </main>
 

@@ -1,5 +1,7 @@
 export { cn } from "./lib/cn";
 export { DURATION, EASE_OUT_EXPO, LAYOUT_SPRING, PANEL_VARIANTS, STAGGER } from "./lib/motion";
+export { seeUnderway, startUnderway, useUnderway, type Underway } from "./lib/underway";
+export { useCopied } from "./lib/use-copied";
 export { createOperationRefs, useOperationRefs, type OperationRefs } from "./lib/operation-ref";
 export { Button, type ButtonProps } from "./components/button";
 export { Chip, type ChipProps } from "./components/chip";
