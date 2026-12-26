@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Create" };
 export default async function CreatePage({ params, searchParams }: { params: Promise<{ medium: string }>; searchParams: Promise<{ prompt?: string }> }) {
   const [{ medium }, { prompt }] = await Promise.all([params, searchParams]);
   if (!isMedium(medium)) notFound();
-  const [offered, shown, named, who, { defaults }, { content, name }] = await reading(Promise.all([offerings("create"), mediums(), models(), person(), choices(), instance()]));
+  const [offered, shown, named, who, { defaults }, { name }] = await reading(Promise.all([offerings("create"), mediums(), models(), person(), choices(), instance()]));
   // The instance says what it offers. What it leaves out of what Studio knows, it has taken out.
   const kept = new Set(shown.flatMap(({ kind, modes }) => modes.map(({ value }) => `${kind}:${value}`)));
   const withdrawn = MEDIUM_ORDER.flatMap((entry) => MEDIUMS[entry].modes.map((mode) => modeKey(entry, mode))).filter((key) => !kept.has(key));
@@ -22,5 +22,5 @@ export default async function CreatePage({ params, searchParams }: { params: Pro
     if (!next) notFound();
     redirect(`/studio/create/${next}${prompt ? `?prompt=${encodeURIComponent(prompt)}` : ""}`);
   }
-  return <Studio medium={medium} offerings={offered} withdrawn={withdrawn} models={named} initialPrompt={prompt ?? ""} signedIn={who !== null} instanceName={name} defaults={defaults} characters={content.characters} />;
+  return <Studio medium={medium} offerings={offered} withdrawn={withdrawn} models={named} initialPrompt={prompt ?? ""} signedIn={who !== null} instanceName={name} defaults={defaults} />;
 }

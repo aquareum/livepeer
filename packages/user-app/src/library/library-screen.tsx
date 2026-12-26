@@ -12,6 +12,8 @@ import { useAccount } from "../shell/account";
 
 export interface LibraryScreenProps {
   initialItems: MediaItem[];
+  /** One of them to open on. */
+  openOn?: string | null;
   /** Capabilities that act on existing media: convert, trim, export and so on. */
   mediaActions: ReadonlyArray<Offering>;
   search: (filter: { query: string; kind?: MediaKind }) => Promise<MediaItem[]>;
@@ -32,7 +34,7 @@ const KINDS: Array<{ value: MediaKind | "all"; label: string }> = [
 const KIND_ICON = { video: Play, image: ImageIcon, audio: AudioLines } as const;
 const ASPECT = { "16:9": "aspect-video", "9:16": "aspect-[9/16]", "1:1": "aspect-square" } as const;
 
-export function LibraryScreen({ initialItems, mediaActions, search, remove, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryScreenProps) {
+export function LibraryScreen({ initialItems, openOn = null, mediaActions, search, remove, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryScreenProps) {
   const account = useAccount();
   // In a workspace the library is everyone's there, and the words say so.
   const workspace = account?.kind === "workspace" ? account.name : null;
@@ -41,7 +43,7 @@ export function LibraryScreen({ initialItems, mediaActions, search, remove, onOp
   const [kind, setKind] = useState<MediaKind | "all">("all");
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState<MediaItem | null>(null);
+  const [selected, setSelected] = useState<MediaItem | null>(() => initialItems.find(({ id }) => id === openOn) ?? null);
   const [confirming, setConfirming] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const first = useRef(true);

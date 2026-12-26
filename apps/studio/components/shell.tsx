@@ -1,7 +1,7 @@
 "use client";
 
-import type { ConversationSummary, InstanceDescription, AccountList, Me } from "@livepeer/api-client/types";
-import { AppShell, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
+import type { AccountList, ConversationSummary, Generation, InstanceDescription, Me } from "@livepeer/api-client/types";
+import { AppShell, ReadyNotice, ShotsProvider, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -11,6 +11,13 @@ import { isOurs, signInHref } from "@/lib/paths";
 
 const RECENTS = 12;
 const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/developers"];
+
+/** How something being made is getting on. An address and not a server action, so it can be asked from whichever page someone has moved on to. */
+async function readGeneration(id: string): Promise<Generation | null> {
+  const response = await fetch(`/studio/generations/${encodeURIComponent(id)}`, { redirect: "error" });
+  if (!response.ok) throw new Error(`How it is getting on couldn't be read (${response.status})`);
+  return (await response.json()) as Generation | null;
+}
 
 export interface ShellProps {
   instance: InstanceDescription;
@@ -51,6 +58,7 @@ export function Shell({ instance: { name, logo, surfaces, content, payments_mode
   // Shared accounts are something customers buy into. Where the owner pays there are none.
   const shared = accounts?.workspaces_supported && payments_mode !== "owner" ? accounts : null;
   return (
+    <ShotsProvider read={readGeneration}>
     <AppShell
       brand={{ name, symbol: logo.symbol ?? undefined, wordmark: logo.wordmark ?? undefined, tint: logo.tint }}
       badge={own_brand ? null : "Studio"}
@@ -68,6 +76,8 @@ export function Shell({ instance: { name, logo, surfaces, content, payments_mode
       recents={mergeRecents(recents, onDevice, RECENTS).map(({ id, title }) => ({ href: `/studio/chat/${id}`, title }))}
     >
       {children}
+      <ReadyNotice />
     </AppShell>
+    </ShotsProvider>
   );
 }

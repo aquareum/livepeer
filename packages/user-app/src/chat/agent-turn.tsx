@@ -200,7 +200,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
         {generations.length > 0 ? (
           <ul className={cn("mt-3 grid gap-3", generations.length > 1 ? "grid-cols-1 sm:grid-cols-3" : "max-w-[460px] grid-cols-1")}>
             {generations.map((generation) => (
-              <GenerationTile key={generation.id} generation={generation} caption={false} onOpenInStudio={onOpenInStudio} reporting={reporting} {...(onCancel ? { onCancel } : {})} />
+              <GenerationTile key={generation.id} generation={generation} onOpenInStudio={onOpenInStudio} reporting={reporting} {...(onCancel ? { onCancel } : {})} />
             ))}
           </ul>
         ) : null}

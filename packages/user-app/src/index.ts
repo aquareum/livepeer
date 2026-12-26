@@ -7,6 +7,8 @@ export { HomeScreen, type HomeScreenProps } from "./home/home-screen";
 export { messageFrom, type ComposerValue } from "./home/composer";
 export { COMPOSER_DEFAULTS, composerDefaults, type ComposerDefaults } from "./home/composer-defaults";
 export { StudioScreen, type StudioScreenProps } from "./studio/studio-screen";
+export { ShotsProvider } from "./studio/shots";
+export { ReadyNotice } from "./studio/ready-notice";
 export { ChatScreen, type ChatScreenProps } from "./chat/chat-screen";
 export { mergeConversation, mergeRecents } from "./chat/chat-history";
 export { listChats, readChat } from "./chat/device-chats";

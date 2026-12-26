@@ -25,7 +25,7 @@ export function Travels({ name, resizes = false, className, children }: { name: 
 }
 
 /** The ground a flow stands on: a well, with one raised sheet in it. */
-export function RaisedSurface({ className, style, children }: { className?: string; style?: CSSProperties | undefined; children: ReactNode }) {
+export function RaisedSurface({ className, style, children }: { className?: string | undefined; style?: CSSProperties | undefined; children: ReactNode }) {
   return (
     <div style={style} className={cn("mx-auto w-full max-w-[468px] rounded-sheet bg-muted p-1.5", className)}>
       <div className="relative overflow-hidden rounded-[22px] border border-hairline bg-card shadow-(--surface-lifted-depth)">{children}</div>
@@ -37,7 +37,7 @@ export function RaisedSurface({ className, style, children }: { className?: stri
  * One surface for a flow of steps. It grows and shrinks to fit the step it is on, so that a flow reads as one thing
  * changing and not as pages replacing each other. What leaves goes faster than what comes.
  */
-export function GrowingSurface({ step, style, children }: { step: string; style?: CSSProperties; children: ReactNode }) {
+export function GrowingSurface({ step, className, style, children }: { step: string; className?: string; style?: CSSProperties; children: ReactNode }) {
   const inner = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | "auto">("auto");
   useLayoutEffect(() => {
@@ -49,7 +49,7 @@ export function GrowingSurface({ step, style, children }: { step: string; style?
   }, []);
   return (
     <MotionConfig reducedMotion="user">
-      <RaisedSurface style={style}>
+      <RaisedSurface className={className} style={style}>
         <motion.div initial={false} animate={{ height }} transition={GROW}>
           <div ref={inner} className="relative">
             <AnimatePresence mode="popLayout" initial={false}>

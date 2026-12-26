@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandBadge, BrandSymbol, BrandWordmark, SIDEBAR, cn, type Brand } from "@livepeer/ui";
+import { BrandBadge, BrandSymbol, BrandWordmark, SIDEBAR, cn, useUnderway, type Brand } from "@livepeer/ui";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
@@ -72,6 +72,18 @@ function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () => void
   );
 }
 
+/** Beside Create while something is being made there, and a green dot once it has finished, until Create is opened. */
+function CreateUnderway({ className }: { className: string }) {
+  const { going, finished } = useUnderway();
+  if (going === 0 && !finished) return null;
+  return (
+    <>
+      <span aria-hidden className={cn("size-3 shrink-0 rounded-full transition-[background-color,border-color,transform] duration-300 ease-out-expo", going > 0 ? "animate-spin border-2 border-hairline border-t-foreground" : "scale-[0.7] bg-brand-fill", className)} />
+      <span className="sr-only">, {going > 0 ? "something is being made" : "something is ready"}</span>
+    </>
+  );
+}
+
 export function AppShell({ brand, badge, pathname, Link, availableRoutes, features, money, recents, account, switching, signOutAction, signInHref, consoleAvailable, initialOpen, children }: AppShellProps) {
   const current = switching?.accounts.accounts.find((entry) => entry.id === switching.accounts.current) ?? null;
   const menu = { account, switching, signOutAction, signInHref, consoleAvailable };
@@ -134,6 +146,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
               >
                 {item.label}
               </span>
+              {item.href === "/studio/create" ? <CreateUnderway className={open ? "relative ml-auto" : "absolute right-2.5 top-1.5"} /> : null}
             </>
           );
           const className = cn(
@@ -142,7 +155,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
             active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           );
           return reachable(item.href) ? (
-            <Link key={item.href} href={item.href} className={className} aria-current={active ? "page" : undefined}>
+            <Link key={item.href} href={item.href} data-nav={item.href} className={className} aria-current={active ? "page" : undefined}>
               {content}
             </Link>
           ) : (
@@ -199,17 +212,18 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
           {tabs.map((item) => {
             const active = isActive(pathname, item.href);
             const className = cn(
-              "flex w-16 flex-col items-center gap-1 text-[10.5px] font-medium",
+              "relative flex w-16 flex-col items-center gap-1 text-[10.5px] font-medium",
               active ? "text-foreground" : "text-muted-foreground",
             );
             const content = (
               <>
                 <item.icon className="size-5" strokeWidth={1.75} />
                 {item.label}
+                {item.href === "/studio/create" ? <CreateUnderway className="absolute -top-1 right-2" /> : null}
               </>
             );
             return reachable(item.href) ? (
-              <Link key={item.href} href={item.href} className={className} aria-current={active ? "page" : undefined}>
+              <Link key={item.href} href={item.href} data-nav={item.href} className={className} aria-current={active ? "page" : undefined}>
                 {content}
               </Link>
             ) : (

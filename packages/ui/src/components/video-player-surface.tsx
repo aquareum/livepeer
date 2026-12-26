@@ -130,7 +130,7 @@ export default function VideoPlayerSurface({ src, poster, autoPlay, muted, loop,
         <Hotkey keys="ArrowLeft" action="seekStep" value={-1} />
         <Hotkey keys="ArrowRight" action="seekStep" value={1} />
 
-        <StatusAnnouncer />
+        <StatusAnnouncer className="sr-only" />
 
         <ErrorDialog.Root>
           <ErrorDialog.Popup className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/85 px-6 text-center not-data-open:hidden">

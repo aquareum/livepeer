@@ -83,7 +83,7 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
   return (
     <div
       className={cn(
-        "group relative min-w-0 flex-1 overflow-hidden rounded-media border bg-muted transition-[border-color,background-color] duration-200",
+        "group relative min-w-0 flex-1 overflow-hidden rounded-media border bg-card transition-[border-color,background-color] duration-200",
         value ? "border-hairline" : failed ? "border-dashed border-destructive/60" : "border-dashed border-input hover:border-ring hover:bg-hover",
         compact ? "h-[72px]" : "h-[104px]",
       )}

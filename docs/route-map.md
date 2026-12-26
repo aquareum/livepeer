@@ -13,7 +13,7 @@ making things by hand, which is now Create. Old addresses are sent to the same p
 
 Which pages an instance serves follows three groups (`surfacePathServed` in `apps/web/lib/surfaces.ts`,
 `docs/developer-only-instance.md` section 4). Studio's pages (`/studio/*`) need
-`surfaces.app`. They come from `apps/studio`, which also has `/studio/sign-in`, `/studio/callback`, `/studio/sign-out`, `/studio/signed-out` and `/studio/ended`. The API pages (`/developers/*`) need the API or the MCP server,
+`surfaces.app`. They come from `apps/studio`, which also has `/studio/sign-in`, `/studio/callback`, `/studio/sign-out`, `/studio/signed-out` and `/studio/ended`, and `/studio/generations/[id]`, which answers how something being made is getting on (JSON, for whoever it belongs to). The API pages (`/developers/*`) need the API or the MCP server,
 with or without the app. A person's own account is Studio's `/studio/settings/*` and the console's `/console/account/*`. A workspace's
 invitation (`/join/[token]`) and sign-in are served while either group is. With no app, `/` sends whoever may open the console to `/console` and anyone else to `/developers`, and a
 guest may read the developer pages only while sign-up is open (`guestsMayLook`).
@@ -32,7 +32,7 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/studio/characters/[slug]` | Character detail, start chat | `/c/:slug` | Adds **Call** (voice or video), mocked. | d, e |
 | `/studio/characters/new`, `/studio/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
 | `/studio/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
-| `/studio/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in Create / chat). | d, e |
+| `/studio/library`, `?item=` | Uploads and generations, opened on one of them | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in Create / chat). | d, e |
 | `/studio/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, one line that has the agent do it, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
 | `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent or app sends the browser. Signs the person in first. Shows nothing for an app the owner trusts, and goes straight back to it. Refuses any other app. | built |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |

@@ -157,13 +157,19 @@ const FLOWS = [
     },
   },
   {
-    name: "Create makes a video",
+    name: "Create makes a video, and says so on another page",
     role: "user",
     async run(page) {
       await page.goto(`${base}/studio/create/video`);
       await page.getByRole("textbox", { name: "Prompt" }).fill("A slow push along a harbour at first light");
       await page.getByRole("button", { name: /^Generate/ }).click();
-      await page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Reuse these settings" }).first().waitFor({ state: "attached", timeout: 45_000 });
+      await page.getByText("Making it", { exact: true }).waitFor({ timeout: 45_000 });
+      await page.getByRole("navigation").getByRole("link", { name: /^Characters/ }).click();
+      await page.waitForURL(/\/studio\/characters/);
+      await page.getByRole("link", { name: "Your shot is ready" }).click({ timeout: 45_000 });
+      await page.getByText("In your library", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Reuse settings" }).click();
+      await page.getByRole("button", { name: /^Generate/ }).waitFor();
     },
   },
   {
@@ -196,7 +202,7 @@ const FLOWS = [
       await page.goto(`${base}/studio/create/image`);
       await page.getByRole("textbox", { name: "Prompt" }).fill("A paper boat on a still pond");
       await page.getByRole("button", { name: /^Generate/ }).click();
-      const flag = page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Report this picture" }).first();
+      const flag = page.getByRole("button", { name: "Report this picture" });
       await flag.waitFor({ state: "attached", timeout: 45_000 });
       await flag.click();
       await page.getByRole("radio", { name: "Something else" }).click();

@@ -50,14 +50,15 @@ in `apps/web/lib/public-api/operations.ts`.
 | Shell | Show credit balance | `getCreditBalance` | Built (slice 1): the account tray, through `get_me` |
 | Create (video, image, audio) | Load capabilities for the medium and mode | `listOfferings` | Built (slice 3): `list_studio_mediums`, the web's mediums resolved against the network, less what the operator withdrew |
 | Create | Generate (once per variant) | `createGeneration`, priced first with `quote_generation` | Built (slice 3) |
-| Create | Follow a render | `getGeneration` | Built (slice 3) |
+| Create | Follow a render, and go on following it from any other Studio page: a mark beside Create, then "Your shot is ready", which opens it | `getGeneration`; on the web at `/studio/generations/[id]`, since a server action belongs to the page it was called from | Built (slice 3) |
 | Create, Chat | Download a picture or a video | `getMediaUrl`, at the generation's `image` or `video` | iOS and Android (4 December). Save on a finished tile puts the file in the phone's photos, with no operation of its own, since the address is its own permission |
 | Create, Chat, Library | Play a video | `getMediaUrl`, at the generation's or the item's `video` | iOS and Android (4 December). Played in place on a tile and in the library tray, from the same address |
 | Create, Chat | Cancel a generation that is still waiting | `cancelGeneration` | iOS and Android (`cancel_generation`) |
 | Create | Try a failed generation again | `createGeneration`, with the same request as a new job | iOS and Android |
 | Create | Find work started before Create was opened | `listGenerations` with `open` | iOS and Android (`list_generations`) |
 | Create | Add an input to a mode that takes one (a first or last frame, up to three references, a source to edit with one guide), from the library or from this device | `listMedia` for the tray; a file from the device goes through `requestUpload`, straight to the signed address, then `completeUpload`; `createGeneration` sends each by library id as `first_frame`, `last_frame`, `references` or `source` | Built on iOS and Android (plan §21, decision 142): a row of slot tiles above the prompt, each opening a tray with the system photo picker and the library; `search_library`, `request_upload`, `complete_upload`, then `create_generation` with the ids |
-| Create | Improve prompt, download, open in chat | Not wired in the sample; `enhancePrompt`, `getMediaUrl`, `createConversation` in slices (b)–(c). | Not on mobile |
+| Create | Improve prompt, open in chat | Not built; `enhancePrompt`, `createConversation`. There is no button for either | Not on mobile |
+| Create | See what was made before, and open one in Library | `listMedia`; opening is `/studio/library?item=` | Not on mobile |
 | Library | List, search by content, filter by type | `listMedia` | Built (slice 4) |
 | Library | Delete | `deleteMedia` | Built (slice 4) |
 | Create, Chat, Library | Report a picture, video or audio clip made here, with a reason | `report_result`, which apps and agents call too, and `get_result_report`, which is theirs alone (instance-owned, `apps/web/lib/moderation`); on the web `reportResultAction` | iOS and Android: a flag on a finished tile in Create and Chat, and in a library item's tray (`Features/Reporting`, `reporting/`). A person with 20 open is told so in the sheet, here and for a reply |
