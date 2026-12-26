@@ -35,8 +35,8 @@ names its person, the agent sees the account's id.
 listed means refused, so a new operation is closed to agents until someone decides. The same list says what it is shown
 of each answer, field by field.
 
-**On the team page** it is listed under the people, with what it may do, who added it and when it was last used. An
-owner can pause it, replace its key or remove it. Each works on its next request.
+**On the team page** it is listed under the people, with what it does without asking and when it was last used. Pressing
+it shows who added it, when its key expires and what it was last refused. An owner can pause it, replace its key or remove it. Each works on its next request.
 
 **In the record** each change it makes itself is under its own name. The last thing it was refused is on
 its line on Team and not in the record: an agent that keeps asking would fill it.
@@ -188,7 +188,7 @@ Stripe, Vercel and AWS let an agent change something: reading is its own to do, 
 
 ## 11. What an owner lets it do
 
-On Team, Manage and then "Choose what it can do". One line for each kind of change, and one choice on each: **Asks first**,
+On Team, press the agent and then "Choose what it can do". One line for each kind of change, and one choice on each: **Asks first**,
 **On its own** up to a daily limit, or **Never**. Stripe's approval rules and Azure's agents work this way: small things go
 through, and past a limit someone is asked.
 

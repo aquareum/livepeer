@@ -8,7 +8,7 @@ import { count, label, wait } from "./format";
 import { Waited } from "./when";
 
 /** A console page: dense header, optional actions, content. */
-export function ConsolePage({ title, description, actions, sources, note, children }: {
+export function ConsolePage({ title, description, actions, sources, note, narrow = false, children }: {
   title: string;
   description?: string;
   actions?: ReactNode;
@@ -16,48 +16,52 @@ export function ConsolePage({ title, description, actions, sources, note, childr
   sources?: ReadonlyArray<{ name: string; source: DataSource }>;
   /** What is simulated on this view and why. Shown from the source tag, so the page itself stays quiet. */
   note?: ReactNode;
+  /** For a page of short lines, so what is at each end of one stays close together. */
+  narrow?: boolean;
   children: ReactNode;
 }) {
   const live = sources?.filter((entry) => entry.source === "live").length ?? 0;
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 pb-12 pt-5 md:px-6">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.01em]">{title}</h1>
-            {sources && sources.length > 0 ? (
-              <Tooltip
-                side="bottom"
-                className="max-w-[320px]"
-                content={
-                  <div className="flex flex-col gap-2 py-0.5">
-                    {note ? <p>{note}</p> : null}
-                    <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 font-mono text-[11px]">
-                      {sources.map((entry) => (
-                        <Fragment key={entry.name}>
-                          <dt className="text-muted-foreground">{entry.name}</dt>
-                          <dd className={entry.source === "live" ? "text-brand" : "text-subtle-foreground"}>{entry.source}</dd>
-                        </Fragment>
-                      ))}
-                    </dl>
-                  </div>
-                }
-              >
-                <button type="button" className="group cursor-help rounded-full outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label={`Data sources${note ? " and what is simulated" : ""}`}>
-                  <Badge tone={live > 0 ? "live" : "neutral"} className="gap-1 font-mono">
-                    {live === sources.length ? "live" : live === 0 ? "mock" : "live + mock"}
-                    {/* Says there is more to read; brightens when it's about to open. */}
-                    <Info aria-hidden className="size-3 opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-                  </Badge>
-                </button>
-              </Tooltip>
-            ) : null}
+      <div className={cn(narrow && "max-w-[720px]")}>
+        <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.01em]">{title}</h1>
+              {sources && sources.length > 0 ? (
+                <Tooltip
+                  side="bottom"
+                  className="max-w-[320px]"
+                  content={
+                    <div className="flex flex-col gap-2 py-0.5">
+                      {note ? <p>{note}</p> : null}
+                      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 font-mono text-[11px]">
+                        {sources.map((entry) => (
+                          <Fragment key={entry.name}>
+                            <dt className="text-muted-foreground">{entry.name}</dt>
+                            <dd className={entry.source === "live" ? "text-brand" : "text-subtle-foreground"}>{entry.source}</dd>
+                          </Fragment>
+                        ))}
+                      </dl>
+                    </div>
+                  }
+                >
+                  <button type="button" className="group cursor-help rounded-full outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label={`Data sources${note ? " and what is simulated" : ""}`}>
+                    <Badge tone={live > 0 ? "live" : "neutral"} className="gap-1 font-mono">
+                      {live === sources.length ? "live" : live === 0 ? "mock" : "live + mock"}
+                      {/* Says there is more to read; brightens when it's about to open. */}
+                      <Info aria-hidden className="size-3 opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                    </Badge>
+                  </button>
+                </Tooltip>
+              ) : null}
+            </div>
+            {description ? <p className="mt-0.5 max-w-[70ch] text-[13px] text-muted-foreground">{description}</p> : null}
           </div>
-          {description ? <p className="mt-0.5 max-w-[70ch] text-[13px] text-muted-foreground">{description}</p> : null}
-        </div>
-        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-      </header>
-      {children}
+          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+        </header>
+        {children}
+      </div>
     </div>
   );
 }
@@ -86,7 +90,7 @@ export function Stat({ label, value, hint, meter, tone, about }: { label: string
 export function Panel({ title, description, actions, children, className }: { title: string; description?: string | undefined; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cn("mb-6", className)}>
-      <div className="mb-2 flex items-end justify-between gap-4">
+      <div className={cn("mb-2 flex justify-between gap-4", description ? "items-end" : "items-center")}>
         <div>
           <h2 className="text-[13px] font-semibold">{title}</h2>
           {description ? <p className="text-[12px] text-muted-foreground">{description}</p> : null}
