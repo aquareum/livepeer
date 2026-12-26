@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, TeamAgent, NewTeamAgent, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -33,7 +33,7 @@ export interface Account {
 }
 
 /** How a caller proved who they are. */
-export type Via = "guest" | "operator_token" | "browser" | "api_key" | "agent" | "app" | "device" | "operator_device";
+export type Via = "guest" | "operator_token" | "browser" | "api_key" | "agent" | "app" | "device" | "operator_device" | "team_agent";
 
 /** The instance's device sessions, as the operations use them. */
 export interface DeviceAccess {
@@ -67,6 +67,18 @@ export interface TrustedAppAccess {
   list(): Promise<TrustedApp[]>;
   add(actor: { userId: string; name: string }, input: { name: string; redirectUri: string }): Promise<TrustedApp>;
   remove(actor: { userId: string; name: string }, id: string): Promise<boolean>;
+}
+
+/** The agents on the team, as the operations change them. Each change is written to the audit log. */
+export interface TeamAgentAccess {
+  list(): Promise<TeamAgent[]>;
+  add(actor: { userId: string; name: string }, name: string): Promise<NewTeamAgent>;
+  /** Null when there is no such agent, as for the two below. */
+  setPaused(actor: { userId: string; name: string }, id: string, paused: boolean): Promise<TeamAgent | null>;
+  replaceKey(actor: { userId: string; name: string }, id: string): Promise<NewTeamAgent | null>;
+  remove(actor: { userId: string; name: string }, id: string): Promise<boolean>;
+  /** Notes that one asked for something it may not use, for the team page to show. */
+  noteRefused(id: string, operation: string): Promise<void>;
 }
 
 /** The agents people connected by signing in, as the operations use them. */
@@ -126,6 +138,9 @@ export interface Context {
   trustedApps: TrustedAppAccess;
   /** The agent, or the owner's own app, that is calling, when one is. */
   agent: CallingAgent | null;
+  /** The agent on the team that is calling, when one is. It is held to `TEAM_AGENT_READS` in `runOperation`. */
+  teamAgent?: { id: string; name: string };
+  teamAgents: TeamAgentAccess;
   devices: DeviceAccess;
   /** The operator device session making the request, when it comes from the console on a phone. */
   operatorDevice: OperatorDeviceRecord | null;
@@ -1624,6 +1639,82 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => {
       operator(context);
       if (!await context.trustedApps.remove(changedBy(context), str(input, "id"))) throw new ApiError(404, "App not found");
+      return { deleted: true };
+    },
+  },
+  {
+    name: "operator_list_team_agents",
+    description: "Operator: the agents on the team, each with who added it, whether it is paused, when it was last used and the last thing it was refused.",
+    method: "GET",
+    path: "/operator/team-agents",
+    output: ["TeamAgent"],
+    input: object({}),
+    operator: true,
+    run: async (context) => {
+      operator(context);
+      return context.teamAgents.list();
+    },
+  },
+  {
+    name: "operator_add_team_agent",
+    description: "Operator: put an agent on the team. It can see how the instance is doing and changes nothing. Answers with its key, which is shown only now.",
+    method: "POST",
+    path: "/operator/team-agents",
+    output: "NewTeamAgent",
+    input: object({ name: text("What to call it, 1 to 40 characters") }, ["name"]),
+    operator: true,
+    needs: "manage_team",
+    run: async (context, input) => {
+      operator(context);
+      try {
+        return await context.teamAgents.add(changedBy(context), str(input, "name"));
+      } catch (cause) {
+        if (cause instanceof Error && cause.name === "TeamAgentRefused") throw new ApiError(400, cause.message);
+        throw cause;
+      }
+    },
+  },
+  {
+    name: "operator_set_team_agent_status",
+    description: "Operator: pause an agent on the team, so its key is refused from its next request, or let it work again.",
+    method: "POST",
+    path: "/operator/team-agents/{id}/status",
+    output: "TeamAgent",
+    input: object({ id: text("Agent id, from operator_list_team_agents"), status: { enum: ["active", "paused"] } }, ["id", "status"]),
+    operator: true,
+    needs: "manage_team",
+    run: async (context, input) => {
+      operator(context);
+      if (input.status !== "active" && input.status !== "paused") throw new ApiError(400, "status is active or paused.");
+      return found(await context.teamAgents.setPaused(changedBy(context), str(input, "id"), input.status === "paused"), "Agent");
+    },
+  },
+  {
+    name: "operator_replace_team_agent_key",
+    description: "Operator: give an agent on the team a new key. The old one stops working at once. Answers with the new key, which is shown only now.",
+    method: "POST",
+    path: "/operator/team-agents/{id}/key",
+    output: "NewTeamAgent",
+    input: object({ id: text("Agent id, from operator_list_team_agents") }, ["id"]),
+    operator: true,
+    needs: "manage_team",
+    run: async (context, input) => {
+      operator(context);
+      return found(await context.teamAgents.replaceKey(changedBy(context), str(input, "id")), "Agent");
+    },
+  },
+  {
+    name: "operator_remove_team_agent",
+    description: "Operator: take an agent off the team. Its key stops working at once.",
+    method: "DELETE",
+    path: "/operator/team-agents/{id}",
+    output: "Deleted",
+    input: object({ id: text("Agent id, from operator_list_team_agents") }, ["id"]),
+    operator: true,
+    needs: "manage_team",
+    run: async (context, input) => {
+      operator(context);
+      if (!await context.teamAgents.remove(changedBy(context), str(input, "id"))) throw new ApiError(404, "Agent not found");
       return { deleted: true };
     },
   },

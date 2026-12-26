@@ -95,7 +95,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Network | `/console/models/[...app]` | One model: as in the app, and for a role what the network asks, how often it worked, how long it took and who ran it. A role also sees one that isn't offered | as Models | live (discovery, jobs) |
 | Network | `/console/compute` | Compute | a role | live (runners) + mock |
 | Instance | `/console/settings` | Settings, including whether the instance sells | a role | config |
-| Instance | `/console/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
+| Instance | `/console/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role. Its agents are listed under the people (`docs/team-agents.md`) | a role | instance (Postgres) |
 | Instance | `/console/activity` | Activity: every change made to the instance, from the web, a phone or the API, with who made it (`docs/team-agents.md`). `?person=` narrows it to one | a role | instance (Postgres) |
 | Instance | `/console/alerts` | Alerts: what the person signed in is emailed, what the instance's webhook is told of, a test of each, and how to connect them | a role | instance (Postgres) |
 | Instance | `/console/system` | System | a role | live |
@@ -118,8 +118,8 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | `/api/health` | Health check for the bundle and `doctor`: engine, database (`ok`, `behind`, `unreachable`, `embedded`) and whether the checks behind alerts are running |
 | `/api/cron/alerts` | Runs one round of the checks behind operators' alerts, for a scheduler on a host with no server between requests. 404 unless the request carries `Authorization: Bearer $CRON_SECRET` |
 | `/api/v1` | Index of every operation, readable without a key |
-| `/api/v1/*` | The instance's REST API: 86 operations (50 for users, 36 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. |
-| `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools. Takes an API key, or the sign-in of an agent |
+| `/api/v1/*` | The instance's REST API: 136 operations (89 for users, 47 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. The key of an agent on the team opens nine of those, all reads. |
+| `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools. Takes an API key, the sign-in of an agent, or the key of an agent on the team |
 | `/skill.md` | What an agent reads to connect to this instance and to make video with it, in its own name and address. Readable signed out, while the MCP server is on (`docs/agents.md`) |
 | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/api/oauth/*` | How an agent signs someone in (`docs/agents.md`) |
 

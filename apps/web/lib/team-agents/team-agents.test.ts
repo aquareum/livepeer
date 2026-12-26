@@ -1,0 +1,189 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { NextRequest } from "next/server";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { GET as apiGet, POST as apiPost } from "../../app/api/v1/[...path]/route";
+import { POST as mcpPost } from "../../app/api/mcp/route";
+import { emptyDatabase, everythingKept, useTestDatabase } from "../data/testing";
+import { operatorAudit } from "../operator-devices";
+import { OPERATIONS } from "../public-api/operations";
+import { MAX_TEAM_AGENTS, TEAM_AGENT_TOKEN_PREFIX, teamAgents } from "./index";
+import { teamAgentInstructions } from "./instructions";
+import { TEAM_AGENT_READS } from "./reads";
+
+const dir = mkdtempSync(path.join(tmpdir(), "livepeer-team-agents-"));
+const config = path.join(dir, "instance.json");
+writeFileSync(config, JSON.stringify({ name: "Harbour Films", surfaces: { app: true, console: true, api: true, mcp: true } }));
+vi.stubEnv("INSTANCE_CONFIG", config);
+vi.stubEnv("MOCK_ONLY", "1");
+
+useTestDatabase();
+beforeEach(emptyDatabase);
+afterAll(() => {
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const priya = { userId: "usr_priya", name: "Priya Raman" };
+const add = (name = "Night watch") => teamAgents().add(priya, name);
+
+const request = (url: string, key: string, body?: unknown) => new NextRequest(`http://localhost:3100${url}`, { method: body === undefined ? "GET" : "POST", headers: { authorization: `Bearer ${key}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+const rest = async (key: string, url: string, body?: unknown) => {
+  const context = { params: Promise.resolve({ path: (url.split("?")[0] as string).split("/") }) };
+  const response = await (body === undefined ? apiGet : apiPost)(request(`/api/v1/${url}`, key, body), context);
+  return { status: response.status, body: await response.json() };
+};
+const mcp = async (key: string, method: string, params?: unknown) => {
+  const response = await mcpPost(request("/api/mcp", key, { jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) }));
+  return { status: response.status, body: await response.json() };
+};
+
+describe("an agent's key", () => {
+  it("is shown once and kept only as a hash", async () => {
+    const { key, ...agent } = await add("  Night\u0000 watch ");
+    expect(key.startsWith(TEAM_AGENT_TOKEN_PREFIX)).toBe(true);
+    expect(agent).toMatchObject({ name: "Night watch", status: "active", last_used_at: null, last_refused: null });
+    expect(await teamAgents().list()).toEqual([agent]);
+    expect(await everythingKept()).not.toContain(key.slice(TEAM_AGENT_TOKEN_PREFIX.length));
+  });
+
+  it("stops at once when it is paused, replaced or removed", async () => {
+    const { id, key } = await add();
+    expect((await rest(key, "operator/health")).status).toBe(200);
+    expect((await teamAgents().list())[0]?.last_used_at).not.toBeNull();
+
+    await teamAgents().setPaused(priya, id, true);
+    expect(await rest(key, "operator/health")).toMatchObject({ status: 403, body: { error: { code: "agent_paused" } } });
+    expect(await mcp(key, "tools/list")).toMatchObject({ status: 403, body: { error: { data: { code: "agent_paused" } } } });
+    await teamAgents().setPaused(priya, id, false);
+    expect((await rest(key, "operator/health")).status).toBe(200);
+
+    const replaced = await teamAgents().replaceKey(priya, id);
+    expect((await rest(key, "operator/health")).status).toBe(401);
+    expect((await rest(replaced?.key as string, "operator/health")).status).toBe(200);
+
+    expect(await teamAgents().remove(priya, id)).toBe(true);
+    expect((await rest(replaced?.key as string, "operator/health")).status).toBe(401);
+    expect(await teamAgents().remove(priya, id)).toBe(false);
+    expect(await teamAgents().replaceKey(priya, id)).toBeNull();
+    expect(await teamAgents().setPaused(priya, id, true)).toBeNull();
+  });
+
+  it("is refused past its requests a minute", async () => {
+    const { key } = await add();
+    let last = 200;
+    for (let count = 0; count <= 120; count += 1) last = (await mcp(key, "ping")).status;
+    expect(last).toBe(429);
+  });
+
+  it("needs a name, and a team has only so many", async () => {
+    await expect(add(" ")).rejects.toThrow("name");
+    await expect(add("x".repeat(41))).rejects.toThrow("name");
+    for (let count = 0; count < MAX_TEAM_AGENTS; count += 1) await add(`Agent ${count}`);
+    await expect(add()).rejects.toThrow("Remove one first");
+  });
+
+  it("leaves a record of who added, paused, rekeyed and removed it, and never the key", async () => {
+    const { id, key } = await add();
+    await teamAgents().setPaused(priya, id, true);
+    await teamAgents().replaceKey(priya, id);
+    await teamAgents().remove(priya, id);
+    const entries = await operatorAudit().list(10, { only: "changes" });
+    expect(entries.map(({ operation, detail }) => [operation, detail])).toEqual([
+      ["operator_remove_team_agent", "Night watch"],
+      ["operator_replace_team_agent_key", "Night watch"],
+      ["operator_set_team_agent_status", "Night watch: paused"],
+      ["operator_add_team_agent", "Night watch"],
+    ]);
+    expect(entries.every((entry) => entry.target === id && entry.user_name === "Priya Raman")).toBe(true);
+    expect(JSON.stringify(entries)).not.toContain(key);
+  });
+});
+
+describe("what an agent on the team may do", () => {
+  it("is only to look, at operations that are there", () => {
+    for (const name of Object.keys(TEAM_AGENT_READS)) {
+      const operation = OPERATIONS.find((entry) => entry.name === name);
+      expect(operation, name).toMatchObject({ method: "GET", operator: true });
+      expect(operation?.needs, name).toBeUndefined();
+    }
+  });
+
+  it("refuses every other operation, and the team page can say which was asked for last", async () => {
+    const { key } = await add();
+    for (const operation of OPERATIONS.filter(({ name, mcp }) => mcp !== false && !(name in TEAM_AGENT_READS))) {
+      // Its key is asked for more than a minute allows, so each has a minute of its own.
+      vi.setSystemTime(Date.now() + 60_000);
+      const required = (operation.input.required ?? []) as string[];
+      const answer = await mcp(key, "tools/call", { name: operation.name, arguments: Object.fromEntries(required.map((field) => [field, "x"])) });
+      const code = answer.body.result?.structuredContent?.error?.code;
+      // A few are refused a step earlier, because of how this instance is run.
+      expect(["not_for_agents", "selling_off", "missing_input", "invalid_input"], `${operation.name}: ${JSON.stringify(answer.body).slice(0, 200)}`).toContain(code);
+    }
+    vi.useRealTimers();
+    await rest(key, "operator/users");
+    expect((await teamAgents().list())[0]?.last_refused?.operation).toBe("operator_list_users");
+    expect(await operatorAudit().list(10, { only: "changes" })).toHaveLength(1);
+  });
+
+  it("offers it only those tools, and tells it how to look after the instance", async () => {
+    const { key } = await add();
+    const tools = (await mcp(key, "tools/list")).body.result.tools as Array<{ name: string }>;
+    expect(tools.map(({ name }) => name).sort()).toEqual(Object.keys(TEAM_AGENT_READS).sort());
+    const { instructions } = (await mcp(key, "initialize")).body.result as { instructions: string };
+    expect(instructions).toBe(teamAgentInstructions("Harbour Films"));
+    expect(instructions.length).toBeLessThan(2000);
+    for (const [name] of instructions.matchAll(/operator_\w+/g)) expect(TEAM_AGENT_READS, name).toHaveProperty(name);
+  });
+
+  it("answers every one of them", async () => {
+    const { key } = await add();
+    for (const name of Object.keys(TEAM_AGENT_READS)) {
+      const answer = await mcp(key, "tools/call", { name, arguments: {} });
+      expect(answer.body.result.isError, name).toBeUndefined();
+      expect(answer.body.result.structuredContent, name).toBeTruthy();
+    }
+  });
+});
+
+describe("what an agent on the team is shown", () => {
+  it("is no report, no role and nobody's name in the status", async () => {
+    const { key } = await add();
+    const { body } = await rest(key, "operator/status");
+    expect(Object.keys(body).sort()).toEqual(["attention", "checked_at", "service", "today"]);
+    expect(body.attention.map(({ kind }: { kind: string }) => kind)).not.toContain("reports_waiting");
+  });
+
+  it("is a job without its answer, its caller's reference or the runner's own words", () => {
+    const failed = {
+      id: "job_1", actor_id: "usr_1", tenant_id: "t", operation_ref: "for-dana@example.test", mode: "async", app: "text-to-video", capability: null, model: null, state: "failed", category: "execution", recovery: "retry",
+      attempts: [{ job_id: "job_1", number: 1, runner_url: "https://r.test", orchestrator_url: "https://o.test", allocation_id: "alc_1", payment_sent: true, outcome: "failed", status_code: 400, started_at: "a", ended_at: null, timings: null }],
+      failure: { kind: "runner_rejected", message: "HTTP 400 ".repeat(100), status_code: 400, body: "bad prompt: Dana's birthday", payment_sent: true, reason: null }, result: { storage: "stored", expires_at: null }, created_at: "a", started_at: null, completed_at: null,
+    };
+    const [shown] = TEAM_AGENT_READS.operator_list_jobs?.show([failed]) as Array<{ actor_id: string; failure: { message: string } }>;
+    expect(JSON.stringify(shown)).not.toMatch(/dana/i);
+    expect(shown).not.toHaveProperty("result");
+    expect(shown?.actor_id).toBe("usr_1");
+    expect(shown?.failure.message.length).toBeLessThanOrEqual(300);
+  });
+
+  it("is changes alone, and their words only where they can't be about a person", async () => {
+    const { key } = await add("Dana's agent");
+    const by = { ...priya, deviceId: "opd_1", deviceName: "Priya's iPhone" };
+    await operatorAudit().write("change", by, { operation: "updateCapability", target: "text-to-video", detail: "Switched off." });
+    await operatorAudit().write("change", by, { operation: "createSharedApiKey", target: "Dana's shop", detail: "failed: no" });
+    await operatorAudit().write("unlock", by);
+    const { body } = await rest(key, "operator/audit?only=phones");
+    expect(body).toMatchObject([
+      { operation: "createSharedApiKey", target: null, detail: null, failed: true },
+      { operation: "updateCapability", target: "text-to-video", detail: "Switched off.", failed: false, user_id: "usr_priya" },
+      { operation: "operator_add_team_agent", target: null, detail: null },
+    ]);
+    expect(JSON.stringify(body)).not.toMatch(/dana|priya'?s|raman/i);
+  });
+});

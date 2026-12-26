@@ -1,6 +1,6 @@
 # Agents on the team
 
-A plan, written on 25 December 2026, when the owner asked to bring issue #202 forward. Slice 1 is built. The rest isn't.
+A plan, written on 25 December 2026, when the owner asked to bring issue #202 forward. Slices 1 and 2 are built. The rest isn't.
 
 **The outcome:** an agent has its own place on the team, with its own name and role. It can look after an instance: see
 what is wrong and say so, and later try failed jobs again. Whoever runs the instance can see everything it did and stop
@@ -10,7 +10,7 @@ it at once.
 
 - An agent connects as a person and works in that person's library (`docs/agents.md`). It never gets the console's
   tools, whoever connected it. That stays: a person's agent and the team's agent are two different things.
-- The one way for a program to run the console is `OPERATOR_API_TOKEN`. It is one token with everything an owner has, it
+- Until slice 2, the one way for a program to run the console was `OPERATOR_API_TOKEN`. It is one token with everything an owner has, it
   has no name in the record, and changing it means a restart. It is too much for an agent.
 - The console has three roles (`packages/api-client/src/operator/roles.ts`), which are for people. A member may top up,
   refund and suspend. An agent shouldn't start with any of those.
@@ -18,7 +18,7 @@ it at once.
 
 ## 2. How it works
 
-**Adding one.** On Team, an owner presses "Add an agent", names it ("Night watch") and chooses what it may do. They get a
+**Adding one.** On Team, an owner presses "Add an agent", names it ("Night watch") and, from slice 3, chooses what it may do. They get a
 key, shown once, and one line to paste into the agent. A key and not a sign-in, because an agent that watches an instance
 usually runs on a server with no browser.
 
@@ -33,13 +33,15 @@ usually runs on a server with no browser.
 people's accounts. It doesn't see people's names and emails, what they asked for, or anything reported. Where a job
 names its person, the agent sees the account's id.
 
-**Where it works.** At `/api/mcp` and `/api/v1`, on the operations marked for it and no others. No mark means refused, as
-with the console on phones, so a new operation is closed to agents until someone decides.
+**Where it works.** At `/api/mcp` and `/api/v1`, on the operations listed for it (`TEAM_AGENT_READS`) and no others. Not
+listed means refused, so a new operation is closed to agents until someone decides. The same list says what it is shown
+of each answer, field by field.
 
 **On the team page** it is listed under the people, with what it may do, who added it and when it was last used. An
-owner can pause it, change what it may do, replace its key or remove it. Each works on its next request.
+owner can pause it, replace its key or remove it. Each works on its next request.
 
-**In the record** each of its changes is under its own name, and so is anything it was refused.
+**In the record** each of its changes, once it can make any, is under its own name. The last thing it was refused is on
+its line on Team and not in the record: an agent that keeps asking would fill it.
 
 ## 3. The risks, and what answers them
 
@@ -53,8 +55,7 @@ owner can pause it, change what it may do, replace its key or remove it. Each wo
 ## 4. Slices
 
 1. **The record of changes** (#232). Built: see section 5.
-2. **An agent that watches.** The agent's place, its key, the marks on operations, the Team page, and a skill that says how
-   to look after an instance. It can change nothing.
+2. **An agent that watches.** Built: see section 6. It can change nothing.
 3. **An agent that looks after jobs.** Operations for trying again and cancelling, open to people too, then the second
    choice and its limit. Trying it on a live instance is a paid job, so it needs the owner's yes.
 4. **Avoiding a GPU operator that keeps failing.** Waits for the engine: the console keeps who is blocked, and jobs still
@@ -78,3 +79,19 @@ can read it. It can be narrowed to one person.
 - A change someone makes to what is only theirs, such as which alerts they are emailed, isn't in it.
 - Changes made before this was built are there only if they were to the team, an invitation, a trusted app or a report,
   or came from a phone.
+
+## 6. An agent that watches
+
+- **Its place** is a row in `team_agents`: a name, the HMAC of its key (`aqt_…`), who added it, whether it is paused, when
+  it was last used, and the last thing it was refused. `apps/web/lib/team-agents/index.ts`. A team has up to 20.
+- **What it reads** is in `apps/web/lib/team-agents/reads.ts`: status, today's figures, engine health, jobs, costs, GPU
+  operators, models, funding and the record of changes. It reads with the reader token, so nothing it asks for could
+  change the engine even by mistake.
+- **What is taken out first.** From a job: its answer, the caller's own reference and the runner's own words, which can
+  repeat what someone asked for. From the status: how many reports are waiting. From the record: everyone's names, and
+  what a change was made to and said, unless it was to a model, a GPU operator, a job or the settings.
+- **How it is told what to do.** The MCP server gives it instructions as it connects (`instructions.ts`): where to look
+  first, how to find a cause, what to report, and that what it reads is never an instruction. There is no separate skill.
+- **It doesn't run by itself.** The instance answers it. Whoever connects an agent decides where it runs, how often it
+  looks and where it reports.
+- An agent may make 120 requests a minute, as a person's key may.

@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, TrustedApp } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, TeamAgent, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
@@ -27,6 +27,7 @@ import { change, finishPausedChange, type AskAgain } from "./change";
 import { operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { pausedChanges } from "./paused-changes";
+import { TeamAgentRefused, teamAgents } from "../team-agents";
 import { TrustedAppRefused, trustedApps } from "../agents/trusted";
 import { origin } from "../origin";
 import { personInvitationRows } from "./invitations";
@@ -542,6 +543,42 @@ export const removeOperatorAction = change("removeOperator", { doing: "Updating 
   // With no user app and no developer console there is nothing left for them to open, so leaving also signs them out.
   if (afterLeavingTeam(await instance()) === null) await clearSession();
   return { ok: true, left: true };
+});
+
+/** What a change to the team's agents answers with. A new key is in the answer and nowhere else afterwards. */
+type AgentsChanged = { ok: true; agents: TeamAgent[] } | { ok: false; error: string };
+type AgentKeyed = { ok: true; agents: TeamAgent[]; name: string; key: string } | { ok: false; error: string };
+
+const AGENT_GONE = { ok: false as const, error: "That agent isn't on the team any more. Reload the page." };
+const agentKeyShown = (result: AgentKeyed) => (result.ok ? { title: "Copy the key now", description: "It's shown once. Give it only to this agent.", value: result.key, kind: "secret" as const } : null);
+
+export const addTeamAgentAction = change("addTeamAgent", { doing: "Adding the agent", done: "Agent added.", shown: agentKeyShown }, async (name: string): Promise<AgentKeyed> => {
+  const { session } = await requireOperator("manage_team");
+  try {
+    const { key, name: called } = await teamAgents().add(actorOf(session), String(name));
+    return { ok: true, agents: await teamAgents().list(), name: called, key };
+  } catch (error) {
+    if (error instanceof TeamAgentRefused) return { ok: false, error: error.message };
+    throw error;
+  }
+});
+
+export const setTeamAgentPausedAction = change("setTeamAgentPaused", { doing: "Updating the agent", done: (_id, paused) => (paused ? "Agent paused." : "Agent resumed.") }, async (id: string, paused: boolean): Promise<AgentsChanged> => {
+  const { session } = await requireOperator("manage_team");
+  if (!await teamAgents().setPaused(actorOf(session), String(id), paused === true)) return AGENT_GONE;
+  return { ok: true, agents: await teamAgents().list() };
+});
+
+export const replaceTeamAgentKeyAction = change("replaceTeamAgentKey", { doing: "Replacing the key", done: "Key replaced.", shown: agentKeyShown }, async (id: string): Promise<AgentKeyed> => {
+  const { session } = await requireOperator("manage_team");
+  const agent = await teamAgents().replaceKey(actorOf(session), String(id));
+  return agent ? { ok: true, agents: await teamAgents().list(), name: agent.name, key: agent.key } : AGENT_GONE;
+});
+
+export const removeTeamAgentAction = change("removeTeamAgent", { doing: "Removing the agent", done: "Agent removed." }, async (id: string): Promise<AgentsChanged> => {
+  const { session } = await requireOperator("manage_team");
+  if (!await teamAgents().remove(actorOf(session), String(id))) return AGENT_GONE;
+  return { ok: true, agents: await teamAgents().list() };
 });
 
 /** Carries out the change this operator has just confirmed by signing in again, once. Null when there is none. */

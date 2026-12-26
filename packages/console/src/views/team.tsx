@@ -3,7 +3,7 @@
 import { OPERATOR_ROLES, OPERATOR_ROLE_COPY, type NewOperatorInvitation, type OperatorInvitation, type OperatorRole, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
 import { Badge, Button, Segmented, Sheet } from "@livepeer/ui";
 import { Check, Copy, UserPlus } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { day, usd } from "../components/format";
 import { ConsolePage, Panel } from "../components/parts";
@@ -32,6 +32,8 @@ export interface TeamViewProps {
    * out on an instance that sells, whose other people are on Customers.
    */
   people?: { rows: TeamPerson[]; budgets: Readonly<Record<string, TeamPerson>>; invitations: Omit<PeopleInvitationsProps, "Link">; names: PeopleNames; /** As on Customers. */ signIn: SignInConsole | null };
+  /** The agents on the team, listed under its people. */
+  agents: ReactNode;
   /** Each name opens that person's page, with their budget and what they used. */
   Link: PeopleInvitationsProps["Link"];
   /** The signed-in operator's id. */
@@ -86,7 +88,7 @@ function RolePicker<T extends Place>({ value, options, onChange }: { value: T; o
 }
 
 /** The people who run this instance. Owners invite, change roles and remove; everyone else sees who is here and can leave. */
-export function TeamView({ team: initial, people, Link, me, origin, invite, revokeInvitation, setRole, remove, onLeft }: TeamViewProps) {
+export function TeamView({ team: initial, people, agents, Link, me, origin, invite, revokeInvitation, setRole, remove, onLeft }: TeamViewProps) {
   const [team, setTeam] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -236,6 +238,8 @@ export function TeamView({ team: initial, people, Link, me, origin, invite, revo
       ) : null}
 
       {people ? letIn.list : null}
+
+      {agents}
 
       <Panel title="What each role can do">
         <dl className="divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px]">

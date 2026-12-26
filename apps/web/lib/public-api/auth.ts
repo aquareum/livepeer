@@ -28,6 +28,7 @@ import { instance } from "../instance";
 import { personInvitations } from "../invitations";
 import { operators } from "../operators";
 import { teamManagement } from "../operators/manage";
+import { TEAM_AGENT_TOKEN_PREFIX, teamAgents } from "../team-agents";
 import { holdCharacters } from "../characters";
 import { moderation, resultReports } from "../moderation";
 import type { ReportSender } from "../moderation/results";
@@ -56,6 +57,8 @@ export interface Caller {
   signInStale?: boolean;
   /** The agent someone signed in to, when that is what is calling. */
   agent?: CallingAgent;
+  /** The agent on the team, when that is what is calling. */
+  teamAgent?: { id: string; name: string };
 }
 
 function same(a: string, b: string): boolean {
@@ -83,6 +86,8 @@ export async function guest(): Promise<Caller> {
  * An operator device session gets the operator client here, but nothing runs for it except through
  * `runOperation`, which holds it to the operations marked for phones, an unlock and a proof per change.
  *
+ * An agent on the team gets a client that only reads, and `runOperation` holds it to what agents may see.
+ *
  * An agent or an app someone signed in to is let in only at the address its token was given for, which `audience`
  * names: the MCP server or the REST API, and never the other.
  */
@@ -108,6 +113,14 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       }
       const user = { id: session.userId, name: session.name, email: session.email };
       return { via: "operator_device", client: await apiFor(user), operator: await clientFor(role), operatorRole: role, account: { user, role: "operator", deviceId: null }, sender: null, operatorDevice: session };
+    }
+    if (token.startsWith(TEAM_AGENT_TOKEN_PREFIX)) {
+      const agent = await teamAgents().find(token);
+      if (!agent) return null;
+      if (agent.paused) throw new ApiError(403, "An owner of this instance paused this agent. It works again when they resume it.", "agent_paused");
+      if (!allowApiKey(agent.id)) throw new ApiError(429, "Too many requests from this agent. Wait a minute.", "rate_limited");
+      // It reads with the reader token, as a viewer does, and stands for nobody. What it may read is decided in `runOperation`.
+      return { via: "team_agent", teamAgent: { id: agent.id, name: agent.name }, client: await apiFor(null), operator: await buildReaderClient(), operatorRole: "viewer", account: null, sender: null, operatorDevice: null };
     }
     if (token.startsWith(DEVICE_TOKEN_PREFIX)) {
       if (!await mobileEnabled()) throw new ApiError(403, "This service doesn't offer its app on phones right now.", "mobile_off");
@@ -181,5 +194,5 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 
 /** Everything an operation is given besides its caller, built once per request. */
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
-  return { ...caller, agent: caller.agent ?? null, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), trustedApps: { ...trustedApps(), add: async (actor, input) => trustedApps().add(actor, input, await publicOrigin(request)) }, holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), owners: async () => (await operators().operators()).filter(({ role }) => role === "owner").map(({ name, email }) => ({ name, email })), offeredIn: (place) => offeredIn(caller.client, place), models: () => offeredModels(caller.client), adultShown: () => adultShown(caller.client, caller.account), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
+  return { ...caller, agent: caller.agent ?? null, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), teamAgents: teamAgents(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), trustedApps: { ...trustedApps(), add: async (actor, input) => trustedApps().add(actor, input, await publicOrigin(request)) }, holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), owners: async () => (await operators().operators()).filter(({ role }) => role === "owner").map(({ name, email }) => ({ name, email })), offeredIn: (place) => offeredIn(caller.client, place), models: () => offeredModels(caller.client), adultShown: () => adultShown(caller.client, caller.account), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }
