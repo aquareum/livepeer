@@ -200,17 +200,18 @@ Run `./livepeer doctor --json` once more and tell the person, in plain words:
 This connects the instance to the Livepeer network through the bundle's own engine, payment provider and
 signer, and from then on jobs cost real money.
 
-- It needs the keystore, its password, the RPC address and the engine's settings described under "Running
-  the network profile" in `deploy/README.md`. The person places those files; you never read the keystore.
-- Then `./livepeer setup --network --json`.
+- It needs three files in `deploy/secrets/`: the keystore, its password and the RPC address, as "Running the network
+  profile" in `deploy/README.md` says. The person places them; you never read them.
+- Then `./livepeer setup --network --json`. It makes every other credential the services need, and stops with the names of
+  the files if one of the three is missing.
 - **Ask the person how much the instance's grant starts with**, in dollars. It is the most the instance
   may give out, and it is bookkeeping: the money is what the signer's wallet holds. Then
   `./livepeer connect-engine --grant-usd <amount> --json`, which makes the instance's tenant and grant on
   the engine and writes its admin and reader keys to `.env` without printing them. Run
   `./livepeer doctor --json` until the engine, reader token, admin token and provider rows pass.
 - **Give people a way to pay for what they run (Person decides the amounts).** Each person gets an engine
-  key of their own the first time they sign in, and an allowance to start from. You set
-  `"payments": { "provider": "batteries" }` in `instance.config.json` and run `./livepeer setup --json`. The
+  key of their own the first time they sign in, and an allowance to start from. `connect-engine` has set
+  `payments.provider` to `batteries` for this; run `./livepeer setup --network --json` so the app starts with it. The
   person then opens Funding in the admin, and under New people chooses the fund and sets what each
   new person starts with. That is real money per sign-up, so it is theirs to decide. `doctor` then has
   a row "keys for new sign-ins" that must pass. Without it people can sign in and look around, but nothing

@@ -1,6 +1,6 @@
 import { LONG_WAIT_S, wasCancelled, type DataSource, type EngineHealth, type EngineJob } from "@livepeer/api-client";
 import { makes } from "@livepeer/api-client/makes";
-import { Badge, cn, MakesIcon, Tooltip } from "@livepeer/ui";
+import { Badge, cn, MakesIcon, Popover, PopoverContent, PopoverTrigger, Tooltip } from "@livepeer/ui";
 import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
@@ -12,15 +12,16 @@ export function ConsolePage({ title, description, actions, sources, note, narrow
   title: string;
   description?: string;
   actions?: ReactNode;
-  /** Where this view's data comes from; shown beside the title. */
+  /** Where this view's data comes from. Shown beside the title in development, and to nobody on a running instance. */
   sources?: ReadonlyArray<{ name: string; source: DataSource }>;
-  /** What is simulated on this view and why. Shown from the source tag, so the page itself stays quiet. */
+  /** What someone should know about the whole view, such as what is simulated. Shown from a mark beside the title. */
   note?: ReactNode;
   /** For a page of short lines, so what is at each end of one stays close together. */
   narrow?: boolean;
   children: ReactNode;
 }) {
-  const live = sources?.filter((entry) => entry.source === "live").length ?? 0;
+  const tagged = process.env.NODE_ENV === "development" && sources && sources.length > 0 ? sources : null;
+  const live = tagged?.filter((entry) => entry.source === "live").length ?? 0;
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 pb-12 pt-5 md:px-6">
       <div className={cn(narrow && "max-w-[720px]")}>
@@ -28,7 +29,7 @@ export function ConsolePage({ title, description, actions, sources, note, narrow
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.01em]">{title}</h1>
-              {sources && sources.length > 0 ? (
+              {tagged ? (
                 <Tooltip
                   side="bottom"
                   className="max-w-[320px]"
@@ -36,7 +37,7 @@ export function ConsolePage({ title, description, actions, sources, note, narrow
                     <div className="flex flex-col gap-2 py-0.5">
                       {note ? <p>{note}</p> : null}
                       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 font-mono text-[11px]">
-                        {sources.map((entry) => (
+                        {tagged.map((entry) => (
                           <Fragment key={entry.name}>
                             <dt className="text-muted-foreground">{entry.name}</dt>
                             <dd className={entry.source === "live" ? "text-brand" : "text-subtle-foreground"}>{entry.source}</dd>
@@ -48,12 +49,22 @@ export function ConsolePage({ title, description, actions, sources, note, narrow
                 >
                   <button type="button" className="group cursor-help rounded-full outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label={`Data sources${note ? " and what is simulated" : ""}`}>
                     <Badge tone={live > 0 ? "live" : "neutral"} className="gap-1 font-mono">
-                      {live === sources.length ? "live" : live === 0 ? "mock" : "live + mock"}
+                      {live === tagged.length ? "live" : live === 0 ? "mock" : "live + mock"}
                       {/* Says there is more to read; brightens when it's about to open. */}
                       <Info aria-hidden className="size-3 opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                     </Badge>
                   </button>
                 </Tooltip>
+              ) : note ? (
+                // Pressed, not hovered: it can be a warning, and a tooltip never opens on touch.
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button type="button" className="group rounded-full p-1 outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label={`About ${title}`}>
+                      <Info aria-hidden className="size-3.5 text-subtle-foreground transition-colors group-hover:text-foreground group-data-[state=open]:text-foreground" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="max-w-[320px] px-3 py-2 text-[12px] leading-[17px]">{note}</PopoverContent>
+                </Popover>
               ) : null}
             </div>
             {description ? <p className="mt-0.5 max-w-[70ch] text-[13px] text-muted-foreground">{description}</p> : null}

@@ -181,23 +181,26 @@ struct CapabilityLabel: Codable, Sendable, Hashable {
 }
 
 struct CapabilityRun: Codable, Sendable, Hashable {
+    var creditsCharged: Double
+    /// Whether `credits_charged` is what it finally cost. False until the engine has settled it.
+    var creditsFinal: Bool
+    /// The job it ran as, to ask for its cost with once it settles. Null when no job was named.
+    var jobId: String?
     var app: String
     var request: JSONValue
     var response: JSONValue
     var status: Double
     var elapsedMs: Double
-    var creditsCharged: Double
-    /// Whether `credits_charged` is what the run finally cost. False until the engine has settled it.
-    var creditsFinal: Bool
 
     enum CodingKeys: String, CodingKey {
+        case creditsCharged = "credits_charged"
+        case creditsFinal = "credits_final"
+        case jobId = "job_id"
         case app
         case request
         case response
         case status
         case elapsedMs = "elapsed_ms"
-        case creditsCharged = "credits_charged"
-        case creditsFinal = "credits_final"
     }
 }
 
@@ -2423,6 +2426,18 @@ struct ResultReport: Codable, Sendable, Hashable {
         case createdAt = "created_at"
         case state
         case endUser = "end_user"
+    }
+}
+
+/// What a run or a job cost, as far as is known.
+struct RunCost: Codable, Sendable, Hashable {
+    var creditsCharged: Double
+    /// Whether `credits_charged` is what it finally cost. False until the engine has settled it.
+    var creditsFinal: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case creditsCharged = "credits_charged"
+        case creditsFinal = "credits_final"
     }
 }
 

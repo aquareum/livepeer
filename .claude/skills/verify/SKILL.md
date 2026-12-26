@@ -22,6 +22,8 @@ DATA_DIR="$PWD/.data/verify-db" MOCK_ONLY=1 corepack pnpm dev
 - Port 3100 may belong to another checkout. If it answers before you start, don't stop it: run
   `corepack pnpm dev` with `PORT=3101` added to the same variables, and give the script
   `--base http://localhost:3101`.
+- If many screens fail with "Execution context was destroyed", the pages are reloading over a stale build cache. Stop the
+  app, delete `apps/web/.next` and `apps/studio/.next`, and start it again before believing the result.
 - Stop it when you are done, by the process you started.
 
 ## 2. Run the script

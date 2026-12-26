@@ -39,7 +39,7 @@ and an existing `instance.config.json` are kept (`"config":"kept"`, `"env":[]`).
 | `--config <file>` | Use this instance config instead of a preset. |
 | `--mock-only` | Run without engine keys. This is also the default when `ENGINE_URL` is empty. |
 | `--identity` | Also start the bundle's own sign-in (Keycloak) and point the config at it. The output gains `identity` (`url`, `issuer`, `admin_console`). Set the config's `domain` first on a server: the service reads the instance's address once. Later runs keep it on without the flag. |
-| `--network` | Also start the engine, payment provider and signer (needs keys, see `deploy/README.md`). Follow it with `./livepeer connect-engine --grant-usd <amount> --json`, which gives the instance its grant and its engine keys. The amount is the person's to choose. |
+| `--network` | Also start the engine, payment provider and signer (needs a funded wallet's three files, see `deploy/README.md`; it makes the other credentials). Follow it with `./livepeer connect-engine --grant-usd <amount> --json`, which gives the instance its grant and its engine keys. The amount is the person's to choose. |
 | `--no-start` | Write files only; don't start containers. |
 | `--port <n>` | Host port for the app (default 3000). |
 | `--dir <path>` | Instance directory holding `.env` and `instance.config.json` (default: repository root). |

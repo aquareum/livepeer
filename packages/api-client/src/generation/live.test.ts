@@ -300,6 +300,25 @@ describe("how it can fail", () => {
     expect((await api.getGeneration(id)).data).toMatchObject({ failure: { message: "We couldn’t confirm what happened. 2 credits were charged." }, credits_charged: 2, credits_final: true });
   });
 
+  it("says one price for part of a cent where the owner pays: quoted, charged and enough to pay for", async () => {
+    const { client, state, later, finish } = setup();
+    const app = "storyboard/fal-flux-schnell";
+    state.sessions = [`${app}--8mp`];
+    state.prices = { [`${app}--8mp`]: "0.024" };
+    state.available = "0.024";
+    const api = client({ pricing: { creditsPerUsd: 100, default: 1, inDollars: true }, describeProfile: async (name) => knownProfile(name, []) });
+    const wanted = { ...request, app };
+    expect((await api.quoteGeneration(wanted)).data).toMatchObject({ credits: 2.4, affordable: true });
+    const { id } = (await api.createGeneration(wanted)).data;
+    later();
+    finish("job-1", { ...succeeded, attempts: [{ payment_sent: true }] });
+    // The fee is in ether, and comes back a hair over.
+    state.cost = { status: "observed", fees: { fee_usd: "0.024024846595358728" } };
+    expect((await api.getGeneration(id)).data).toMatchObject({ credits_charged: 2.4, credits_final: true });
+    state.available = "0.0239";
+    await expect(api.createGeneration(wanted)).rejects.toThrow("This costs $0.024 and the balance doesn't cover it.");
+  });
+
   it("calls a fee of less than a credit one credit, as the quote does", async () => {
     const { api, state, later, finish } = setup();
     const { id } = (await api.createGeneration(request)).data;

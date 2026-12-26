@@ -5,6 +5,7 @@ import type {
   Embeddings,
   ApiKey,
   CapabilityRun,
+  RunCost,
   CreatedApiKey,
   CreditBalance,
   Generation,
@@ -162,6 +163,10 @@ export async function runCapabilityAction(app: string, request: unknown): Promis
   } catch (cause) {
     return refusal(cause);
   }
+}
+
+export async function getRunCostAction(jobId: string): Promise<RunCost | null> {
+  return (await (await client()).getRunCost(jobId)).data;
 }
 
 /** The same for a picture or a video, which is started here and followed until it is made. */

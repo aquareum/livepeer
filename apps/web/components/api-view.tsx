@@ -4,7 +4,7 @@ import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, call
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { notFound } from "next/navigation";
 
-import { createApiKeyAction, getGenerationAction, makeInPlaygroundAction, quoteInPlaygroundAction, revokeApiKeyAction, runCapabilityAction } from "@/lib/actions";
+import { createApiKeyAction, getGenerationAction, makeInPlaygroundAction, quoteInPlaygroundAction, revokeApiKeyAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api, currentAccount } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
@@ -135,13 +135,14 @@ export async function ApiPlayground({ model, jobs }: { model: string | string[] 
         origin={await origin()}
         api={surfaces.api}
         run={runCapabilityAction}
+        getRunCost={getRunCostAction}
         make={makeInPlaygroundAction}
         quote={quoteInPlaygroundAction}
         getGeneration={getGenerationAction}
         jobs={jobs}
         signInHref={session ? null : "/sign-in?next=%2Fdevelopers%2Fplayground"}
       />
-      {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }, { name: "quoteGeneration", source: offerings.source }, { name: "createGeneration", source: offerings.source }, { name: "runCapability", source: offerings.source }]} /> : null}
+      {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }, { name: "quoteGeneration", source: offerings.source }, { name: "createGeneration", source: offerings.source }, { name: "runCapability", source: offerings.source }, { name: "getRunCost", source: offerings.source }]} /> : null}
     </>
   );
 }

@@ -36,6 +36,6 @@ object AccountWords {
 
     fun spoken(account: AccountSummary, current: Boolean, money: MoneyShown = MoneyShown.Credits): String {
         val what = if (account.kind == AccountSummaryKind.Workspace) "${account.name}, workspace, ${role(account.role).lowercase()}" else "${account.name}, personal account"
-        return "$what, ${money.amount(account.credits)}" + if (current) ", current" else ""
+        return "$what, ${if (money.ownerPays) money.balance(account.credits) else money.amount(account.credits)}" + if (current) ", current" else ""
     }
 }

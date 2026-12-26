@@ -30,6 +30,7 @@ export const DATA_SOURCES = {
   embedTexts: "live",
   // Live: one paid job with the person's own key, for any app the instance offers.
   runCapability: "live",
+  getRunCost: "live",
   listMedia: "live",
   deleteMedia: "live",
   requestUpload: "live",

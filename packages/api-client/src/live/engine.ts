@@ -170,6 +170,8 @@ export interface EngineFailure {
 /** The part of the engine's `Job` a generation is followed by. */
 export interface AsyncJob {
   id: string;
+  /** What it ran. */
+  app?: string;
   state: "queued" | "running" | "succeeded" | "failed" | "uncertain";
   /** The runner calls it made, in order. A job that failed over may have paid one before the last. */
   attempts: Array<{ payment_sent?: boolean }>;

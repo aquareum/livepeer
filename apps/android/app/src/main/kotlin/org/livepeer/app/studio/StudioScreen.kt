@@ -132,13 +132,13 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
                                     }
                                 }
                             }
-                            .semantics { contentDescription = "Generate${state.cost?.let { ", ${money.amount(it.toDouble())}" }.orEmpty()}" },
+                            .semantics { contentDescription = "Generate${state.cost?.let { ", ${money.amount(it)}" }.orEmpty()}" },
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
                             buildAnnotatedString {
                                 append(if (state.generating) "Starting…" else "Generate")
-                                state.cost?.let { cost -> withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium, color = palette.primaryForeground.copy(alpha = 0.7f))) { append("  ${money.figure(cost.toDouble())}") } }
+                                state.cost?.let { cost -> withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium, color = palette.primaryForeground.copy(alpha = 0.7f))) { append("  ${money.figure(cost)}") } }
                             },
                             style = TypeSize.Lead.style(FontWeight.SemiBold).copy(color = palette.primaryForeground),
                         )

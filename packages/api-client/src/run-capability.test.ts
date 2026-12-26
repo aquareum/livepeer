@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient, createMockProvider, NotAvailable } from "./index";
-import { readAnswer, runCapabilityLive } from "./live/run-capability";
+import { readAnswer, readRunCostById, runCapabilityLive } from "./live/run-capability";
 
 const ENGINE = { url: "http://engine.test", token: "lpk_person" };
 const PRICING = { creditsPerUsd: 100, default: 1.3 };
@@ -55,6 +55,16 @@ describe("runCapabilityLive", () => {
   it("says the cost isn't settled while the engine hasn't settled it", async () => {
     engine(() => Response.json({}, { headers: { "Livepeer-Job-Id": "job_3" } }), { status: "pending", fees: { fee_usd: null } });
     expect(await runCapabilityLive(ENGINE, OFFERING.app, {}, PRICING)).toMatchObject({ credits_charged: 0, credits_final: false });
+  });
+
+  it("names the job, whose cost can be asked for until it is settled, and says an exact amount where the owner pays", async () => {
+    const owner = { creditsPerUsd: 100, default: 1, inDollars: true };
+    engine(() => Response.json({}, { headers: { "Livepeer-Job-Id": "job_4" } }), { status: "pending", fees: { fee_usd: null } });
+    expect(await runCapabilityLive(ENGINE, OFFERING.app, {}, owner)).toMatchObject({ job_id: "job_4", credits_final: false });
+    vi.stubGlobal("fetch", vi.fn(async (input: URL | string) => (String(input).endsWith("/cost") ? Response.json({ status: "observed", fees: { fee_usd: "0.024021" } }) : Response.json({ id: "job_4", app: OFFERING.app }))));
+    expect(await readRunCostById(ENGINE, "job_4", owner)).toEqual({ credits_charged: 2.4, credits_final: true });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 404 })));
+    expect(await readRunCostById(ENGINE, "someone-elses", owner)).toBeNull();
   });
 
   it("turns the engine's own refusals into words, with nothing charged", async () => {

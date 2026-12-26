@@ -1355,6 +1355,55 @@
         }
       }
     },
+    "/run/{id}/cost": {
+      "get": {
+        "operationId": "get_run_cost",
+        "summary": "What a run made with run_capability cost, by its job_id. `credits_final` is false until it has settled, which can take a minute: ask again.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "job_id from run_capability"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCost"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/studio": {
       "get": {
         "operationId": "list_studio_mediums",
@@ -6299,6 +6348,20 @@
       "CapabilityRun": {
         "type": "object",
         "properties": {
+          "credits_charged": {
+            "type": "number"
+          },
+          "credits_final": {
+            "type": "boolean",
+            "description": "Whether `credits_charged` is what it finally cost. False until the engine has settled it."
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The job it ran as, to ask for its cost with once it settles. Null when no job was named."
+          },
           "app": {
             "type": "string"
           },
@@ -6309,23 +6372,17 @@
           },
           "elapsed_ms": {
             "type": "number"
-          },
-          "credits_charged": {
-            "type": "number"
-          },
-          "credits_final": {
-            "type": "boolean",
-            "description": "Whether `credits_charged` is what the run finally cost. False until the engine has settled it."
           }
         },
         "required": [
           "app",
+          "credits_charged",
+          "credits_final",
+          "elapsed_ms",
+          "job_id",
           "request",
           "response",
-          "status",
-          "elapsed_ms",
-          "credits_charged",
-          "credits_final"
+          "status"
         ],
         "additionalProperties": false
       },
@@ -10113,6 +10170,24 @@
         ],
         "additionalProperties": false,
         "description": "A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown."
+      },
+      "RunCost": {
+        "type": "object",
+        "properties": {
+          "credits_charged": {
+            "type": "number"
+          },
+          "credits_final": {
+            "type": "boolean",
+            "description": "Whether `credits_charged` is what it finally cost. False until the engine has settled it."
+          }
+        },
+        "required": [
+          "credits_charged",
+          "credits_final"
+        ],
+        "additionalProperties": false,
+        "description": "What a run or a job cost, as far as is known."
       },
       "ShowcaseItem": {
         "type": "object",

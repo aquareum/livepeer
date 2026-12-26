@@ -94,7 +94,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
   const app = useAppAvailable();
   const settings = useAccountBase();
   const { credits } = useCredits();
-  const { ownerPays, figure } = useMoney();
+  const { ownerPays, balance } = useMoney();
   const { resolved, setPreference } = useTheme();
   const name = account?.name ?? "Guest";
   const Link = useLink();
@@ -150,7 +150,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                   <>
                     {workspace ? <span className="min-w-0 truncate font-sans text-[12px]">{workspace.name} ·</span> : null}
                     {ownerPays ? null : <Coins className="size-3 shrink-0" aria-hidden />}
-                    <RollingNumber value={credits} format={figure} />
+                    <RollingNumber value={credits} format={balance} />
                   </>
                 ) : (
                   "Not signed in"
@@ -177,7 +177,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                           {entry.kind === "workspace" ? `${ROLE_LABEL[entry.role]}${entry.status === "paused" ? " · Suspended" : ""}` : "Personal"}
                         </span>
                       </span>
-                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{figure(selected ? credits : entry.credits)}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{balance(selected ? credits : entry.credits)}</span>
                       <Check className={cn("size-3.5 shrink-0 text-foreground", selected ? "opacity-100" : "opacity-0")} strokeWidth={2.25} aria-hidden />
                     </button>
                   </li>
@@ -222,7 +222,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                 {account ? (
                   <span className="flex items-center gap-1 font-mono">
                     {ownerPays ? null : <Coins className="size-3" aria-hidden />}
-                    <RollingNumber value={credits} format={figure} /> {ownerPays ? "left" : "credits"}
+                    <RollingNumber value={credits} format={balance} /> {ownerPays ? "left" : "credits"}
                   </span>
                 ) : (
                   app ? "Sign in to generate and save your work" : "Sign in to make a key"

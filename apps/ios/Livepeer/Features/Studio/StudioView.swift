@@ -93,7 +93,7 @@ struct StudioView: View {
         // The instance's quote says whether the balance covers one result; the count of variants is checked here.
         if studio.affordable == false { return true }
         guard let cost = studio.cost, let credits = account.me?.balance.credits else { return false }
-        return Double(cost) > credits
+        return cost > credits
     }
 
     /// The view's one ink action, with what it costs.
@@ -110,9 +110,9 @@ struct StudioView: View {
                 HStack(spacing: 8) {
                     Text(studio.generating ? "Starting…" : "Generate")
                     if let cost = studio.cost {
-                        Text(instance.money.figure(Double(cost))).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)).opacity(0.7)
-                            .contentTransition(.numericText(value: Double(cost)))
-                            .accessibilityLabel(instance.money.amount(Double(cost)))
+                        Text(instance.money.figure(cost)).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)).opacity(0.7)
+                            .contentTransition(.numericText(value: cost))
+                            .accessibilityLabel(instance.money.amount(cost))
                     }
                 }
                 .text(.lead, weight: .semibold)

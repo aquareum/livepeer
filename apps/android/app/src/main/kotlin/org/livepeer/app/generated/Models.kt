@@ -175,14 +175,16 @@ data class CapabilityLabel(
 
 @Serializable
 data class CapabilityRun(
+    @SerialName("credits_charged") val creditsCharged: Double,
+    /** Whether `credits_charged` is what it finally cost. False until the engine has settled it. */
+    @SerialName("credits_final") val creditsFinal: Boolean,
+    /** The job it ran as, to ask for its cost with once it settles. Null when no job was named. */
+    @SerialName("job_id") val jobId: String? = null,
     @SerialName("app") val app: String,
     @SerialName("request") val request: JsonElement,
     @SerialName("response") val response: JsonElement,
     @SerialName("status") val status: Double,
     @SerialName("elapsed_ms") val elapsedMs: Double,
-    @SerialName("credits_charged") val creditsCharged: Double,
-    /** Whether `credits_charged` is what the run finally cost. False until the engine has settled it. */
-    @SerialName("credits_final") val creditsFinal: Boolean,
 )
 
 @Serializable(with = CharacterVisibility.Serializer::class)
@@ -2096,6 +2098,14 @@ data class ResultReport(
     @SerialName("state") val state: ResultReportState,
     /** For a report an app sent with an API key: that app's own id for whichever of its users reported it. */
     @SerialName("end_user") val endUser: String? = null,
+)
+
+/** What a run or a job cost, as far as is known. */
+@Serializable
+data class RunCost(
+    @SerialName("credits_charged") val creditsCharged: Double,
+    /** Whether `credits_charged` is what it finally cost. False until the engine has settled it. */
+    @SerialName("credits_final") val creditsFinal: Boolean,
 )
 
 @Serializable(with = ShowcaseItemAspect.Serializer::class)
