@@ -13,6 +13,7 @@ export { THEME_COOKIE } from "./lib/theme-cookie";
 export { THEME_INIT_SCRIPT, ThemeProvider, useTheme, type ThemePreference } from "./components/theme";
 export { Switch } from "./components/switch";
 export { Sheet, type SheetProps } from "./components/sheet";
+export { OutdatedPage } from "./components/outdated-page";
 export { Tooltip, type TooltipProps } from "./components/tooltip";
 export { VideoPlayer, type VideoPlayerProps } from "./components/video-player";
 export { MakesIcon } from "./components/makes-icon";
