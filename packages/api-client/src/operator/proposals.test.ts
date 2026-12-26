@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PROPOSALS, PROPOSAL_CHANGES, proposalInPublic } from "./proposals";
+import { PERMISSION_KINDS, PROPOSALS, PROPOSAL_CHANGES, onItsOwn, permissionWords, permissionsWith, proposalInPublic } from "./proposals";
 
 describe("what an agent on the team can propose", () => {
   it("is never about keys, the team, funding or the instance's settings", () => {
@@ -16,5 +16,19 @@ describe("what an agent on the team can propose", () => {
     expect(proposalInPublic({ change: "suspend_account", amount: null })).toBe("suspend an account");
     expect(proposalInPublic({ change: "add_credit", amount: 20 })).toBe("add $20.00 to an account");
     expect(proposalInPublic({ change: "switch_model_off", amount: null })).toBe("switch off a model");
+  });
+});
+
+describe("what an owner lets an agent do", () => {
+  it("asks first about every kind that wasn't chosen, or was chosen wrongly", () => {
+    expect(permissionsWith([]).map(({ kind, mode }) => [kind, mode])).toEqual(PERMISSION_KINDS.map((kind) => [kind, "asks"]));
+    const given = permissionsWith([{ kind: "models", mode: "own", per_day: 5 }, { kind: "prices", mode: "own", per_day: 5 }, { kind: "credit", mode: "own", per_day: 9999 }]);
+    expect(PERMISSION_KINDS.map((kind) => onItsOwn(given, kind)).filter(Boolean)).toEqual([5]);
+    expect(onItsOwn(given, "models")).toBe(5);
+  });
+
+  it("covers every change an agent can propose, and is said in a few words", () => {
+    expect(new Set(PROPOSAL_CHANGES.map((change) => PROPOSALS[change].kind))).toEqual(new Set(PERMISSION_KINDS));
+    expect([permissionWords({ kind: "models", mode: "asks", per_day: null }), permissionWords({ kind: "credit", mode: "own", per_day: 20 }), permissionWords({ kind: "jobs", mode: "never", per_day: null })]).toEqual(["Asks first", "On its own, $20 a day", "Never"]);
   });
 });

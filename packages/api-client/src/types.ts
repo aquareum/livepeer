@@ -944,7 +944,7 @@ export interface NewOperatorInvitation extends OperatorInvitation {
   path: string;
 }
 
-/** An agent on the team that runs the instance. It looks and changes nothing. */
+/** An agent on the team that runs the instance. It changes only what an owner lets it. */
 export interface TeamAgent {
   id: string;
   /** The owner's name for it. */
@@ -953,8 +953,8 @@ export interface TeamAgent {
   status: "active" | "paused" | "expired";
   /** When its key stops working. Null for one given out before keys ended. */
   key_expires_at: string | null;
-  /** How many stuck jobs it may cancel in 24 hours. 0: it only watches. */
-  cancels_per_day: TeamAgentCancels;
+  /** What it may do about each kind of change, every kind once. */
+  permissions: AgentPermission[];
   /** Who added it, by name. Null for someone no longer on the team. */
   added_by: string | null;
   created_at: string;
@@ -971,8 +971,17 @@ export interface NewTeamAgent extends TeamAgent {
 /** How many days a team agent's key can be made to last. */
 export type TeamAgentKeyDays = 30 | 90 | 365;
 
-/** How many stuck jobs a team agent can be let cancel in 24 hours. */
-export type TeamAgentCancels = 0 | 5 | 20 | 100;
+/** The kinds of change an owner decides about for each agent. */
+export type AgentPermissionKind = "models" | "prices" | "accounts" | "credit" | "jobs";
+
+/** What an agent on the team may do about one kind of change. */
+export interface AgentPermission {
+  kind: AgentPermissionKind;
+  /** `asks`: it proposes one and a person approves it. `own`: it makes them itself up to `per_day`, and asks past that. `never`: it can't even propose one. */
+  mode: "asks" | "own" | "never";
+  /** With `own`, the most in 24 hours: how many changes, or US dollars for credit. Null otherwise. */
+  per_day: number | null;
+}
 
 /** A job one of the team's agents is looking into. No other agent takes it until then. People are never held up by it. */
 export interface AgentJobClaim {
@@ -987,7 +996,7 @@ export interface AgentJobClaim {
 /** A change an agent on the team can propose. */
 export type AgentProposalChange = "switch_model_off" | "switch_model_on" | "set_markup" | "suspend_account" | "resume_account" | "add_credit" | "cancel_job";
 
-/** A change an agent on the team proposes with what it found. Nothing happens until a person approves it. */
+/** A change an agent on the team proposes with what it found. A person approves it first, unless an owner let the agent make it itself. */
 export interface AgentProposal {
   change: AgentProposalChange;
   /** What it would be made to: a model's name on the network, an account's id or a job's. */
@@ -996,10 +1005,12 @@ export interface AgentProposal {
   amount: number | null;
   /** The change in the console's own words, to read on from "Night watch wants to": "switch off Text to image". */
   asks: string;
+  /** The same once it is made, to read on from "Night watch": "switched off Text to image". */
+  did: string;
   /** What approving it means, in one sentence. */
   effect: string;
-  /** What became of it. Null while it waits for someone. One nobody answers in 7 days expires. */
-  decision: "approved" | "declined" | "expired" | null;
+  /** What became of it. Null while it waits for someone. `made`: the agent made it itself. One nobody answers in 7 days expires. */
+  decision: "approved" | "declined" | "expired" | "made" | null;
 }
 
 /** Something an agent on the team found wrong and posted for the people on it. The words are the agent's own. */

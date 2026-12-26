@@ -3,7 +3,7 @@
 import type { OperatorTeam, TeamAgent } from "@livepeer/api-client";
 import { TeamAgents, TeamView, type PeopleNames, type PersonInvitationRow, type SignInConsole, type TeamPerson } from "@livepeer/console";
 
-import { addTeamAgentAction, createPersonInvitationAction, inviteOperatorAction, removeOperatorAction, removeTeamAgentAction, replaceTeamAgentKeyAction, revokeInvitationAction, revokePersonInvitationAction, setOperatorRoleAction, setTeamAgentCancelsAction, setTeamAgentPausedAction } from "@/lib/operator/actions";
+import { addTeamAgentAction, createPersonInvitationAction, inviteOperatorAction, removeOperatorAction, removeTeamAgentAction, replaceTeamAgentKeyAction, revokeInvitationAction, revokePersonInvitationAction, setOperatorRoleAction, setTeamAgentPermissionsAction, setTeamAgentPausedAction } from "@/lib/operator/actions";
 
 import { ConsoleLink } from "./console";
 
@@ -17,7 +17,7 @@ export function TeamPanel({ team, agents, reach, people, me, origin, leftTo }: {
     <TeamView
       team={team}
       {...(people ? { people: { rows: people.rows, budgets: people.budgets, names: people.names, signIn: people.signIn, invitations: { invitations: people.invitations, signUp: people.signUp, origin, create: createPersonInvitationAction, revoke: revokePersonInvitationAction } } } : {})}
-      agents={<TeamAgents agents={agents} origin={origin} mcp={reach.mcp} api={reach.api} add={addTeamAgentAction} setPaused={setTeamAgentPausedAction} setCancels={setTeamAgentCancelsAction} replaceKey={replaceTeamAgentKeyAction} remove={removeTeamAgentAction} />}
+      agents={<TeamAgents agents={agents} origin={origin} mcp={reach.mcp} api={reach.api} add={addTeamAgentAction} setPaused={setTeamAgentPausedAction} setPermissions={setTeamAgentPermissionsAction} replaceKey={replaceTeamAgentKeyAction} remove={removeTeamAgentAction} />}
       Link={ConsoleLink}
       me={me}
       origin={origin}

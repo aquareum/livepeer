@@ -1,5 +1,5 @@
 {
-  "id": "b732f257-387b-4c7d-a9b4-c4489627c1de",
+  "id": "0574ffb4-fa64-4507-8e69-b7205ba0ddff",
   "prevId": "f4801868-2ca1-4fb5-ba17-c7a467d514d1",
   "version": "7",
   "dialect": "postgresql",
@@ -295,7 +295,7 @@
         },
         "credits": {
           "name": "credits",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
@@ -3767,6 +3767,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "permissions": {
+          "name": "permissions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "cancels_per_day": {
           "name": "cancels_per_day",

@@ -46,7 +46,7 @@ const call = async (key: string, url: string, body?: unknown) => {
 };
 let posted = 0;
 const propose = (key: string, change: string, target: string, amount?: number) => call(key, "findings", { title: `Something is wrong ${(posted += 1)}`, detail: "Fourteen of the last twenty failed.", change, target, amount });
-const nightWatch = async () => (await teamAgents().add(priya, "Night watch", 90, 0)).key;
+const nightWatch = async () => (await teamAgents().add(priya, "Night watch", 90)).key;
 const offered = async (app: string) => (await (await buildOperatorClient()).getCapabilitySetting(app)).data.enabled;
 const someone = async () => {
   const team = (await operators().operators()).map(({ user_id }) => user_id);

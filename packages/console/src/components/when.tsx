@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { ago, dateTime, wait } from "./format";
+import { ago, dateTime, expiring, wait } from "./format";
 
 const never = () => () => {};
 
@@ -25,6 +25,12 @@ const everyMinute = (changed: () => void) => {
 /** How long ago something happened, "2d ago", kept current. Nothing is said until the browser takes over, as with `Waited`. */
 export function Ago({ at }: { at: string }) {
   const text = useSyncExternalStore(everyMinute, () => ago(at), () => "");
+  return <>{text}</>;
+}
+
+/** How long until something ends, "Expires in 2 days", kept current. Nothing is said until the browser takes over, as with `Waited`. */
+export function Expiring({ at }: { at: string }) {
+  const text = useSyncExternalStore(everyMinute, () => expiring(at), () => "");
   return <>{text}</>;
 }
 

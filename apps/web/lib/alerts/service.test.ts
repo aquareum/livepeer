@@ -123,7 +123,7 @@ describe("what an agent on the team found", () => {
     receiver.connected = mail.connected = true;
     await team.add(sam, "owner", "setup");
     await emails.choose(sam.userId, ["agent_finding"]);
-    alerts.agentFound({ agent: "Night watch", title: "300 jobs in 10 minutes.", proposal: { change: "suspend_account", target: "usr_ines", amount: null, asks: "suspend Inés Castellanos", effect: "", decision: null } });
+    alerts.agentFound({ agent: "Night watch", title: "300 jobs in 10 minutes.", proposal: { change: "suspend_account", target: "usr_ines", amount: null, asks: "suspend Inés Castellanos", did: "suspended Dana", effect: "", decision: null } });
     await alerts.settled();
     expect(emailed[0]?.message.subject).toBe("Livepeer: Night watch wants to suspend an account");
     expect(emailed[0]?.message.text).toContain("It says: 300 jobs in 10 minutes. Nothing changes until someone approves it.");

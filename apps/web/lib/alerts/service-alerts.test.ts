@@ -47,7 +47,7 @@ describe("what was wrong with the service", () => {
 
   it("says when an agent's key is about to expire, until it has a new one", async () => {
     const priya = { userId: "usr_priya", name: "Priya Raman" };
-    const night = await teamAgents().add(priya, "Night watch", 30, 0);
+    const night = await teamAgents().add(priya, "Night watch", 30);
     const said = async (days: number) => {
       at(days * 24 * 60 * MINUTE);
       await serviceAlerts().note(reading());
@@ -58,7 +58,7 @@ describe("what was wrong with the service", () => {
     expect(await said(29.5)).toEqual([["agent_key_ending", "Night watch's key expires in less than a day"]]);
     expect(await said(30)).toEqual([["agent_key_ending", "Night watch's key has expired"]]);
     at(1 * MINUTE);
-    const day = await teamAgents().add(priya, "Day watch", 30, 0);
+    const day = await teamAgents().add(priya, "Day watch", 30);
     expect(await said(30)).toEqual([["agent_key_ending", "The keys of 2 agents have expired or soon will"]]);
     await teamAgents().setPaused(priya, day.id, true);
     await teamAgents().replaceKey(priya, night.id, 90);

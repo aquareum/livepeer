@@ -1,5 +1,7 @@
 import type { AgentFinding, AgentJobClaim, ComputeOperator, CostSummary, EngineHealth, EngineJob, Grant, OfferedCapability, OperatorAuditEntry, OperatorStatus, OverviewStats } from "@livepeer/api-client";
 
+import { onItsOwn } from "@livepeer/api-client/proposals";
+
 import { FAILED, recorded } from "../operator-devices/recording";
 import { ApiError, type Context, type Operation } from "../public-api/operations";
 
@@ -80,10 +82,10 @@ const ALLOWED: ReadonlyMap<string, Read> = new Map([...Object.entries(TEAM_AGENT
 
 type Agent = NonNullable<Context["teamAgent"]>;
 
-const changeOpenTo = (operation: string, agent: Pick<Agent, "cancelsPerDay">) => (agent.cancelsPerDay > 0 ? TEAM_AGENT_CHANGES[operation] : undefined);
+const changeOpenTo = (operation: string, agent: Pick<Agent, "permissions">) => (onItsOwn(agent.permissions, "jobs") > 0 ? TEAM_AGENT_CHANGES[operation] : undefined);
 
 /** Whether an agent on the team may call an operation, for what the MCP server lists. */
-export const openToTeamAgents = (operation: string, agent: Pick<Agent, "cancelsPerDay">): boolean => ALLOWED.has(operation) || changeOpenTo(operation, agent) !== undefined;
+export const openToTeamAgents = (operation: string, agent: Pick<Agent, "permissions">): boolean => ALLOWED.has(operation) || changeOpenTo(operation, agent) !== undefined;
 
 /** Runs an operation for an agent on the team with `run`, or refuses it and notes that for the team page. */
 export async function runForTeamAgent(operation: Operation, context: Context, input: Record<string, unknown>, run: (given: Record<string, unknown>) => Promise<unknown>): Promise<unknown> {
