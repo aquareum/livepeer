@@ -97,7 +97,7 @@ const PLACES: Record<Place, { name: string; line: string }> = {
 };
 
 /** Every role with what it can do, so they can be compared before one is chosen. */
-function RolePicker<T extends Place>({ value, options, onChange }: { value: T; options: readonly T[]; onChange: (role: T) => void }) {
+function RolePicker<T extends Place>({ value, current, options, onChange }: { value: T; /** The role they have now, when it is being changed. */ current?: T; options: readonly T[]; onChange: (role: T) => void }) {
   const name = useId();
   return (
     <div role="radiogroup" aria-label="Role" className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline">
@@ -105,7 +105,7 @@ function RolePicker<T extends Place>({ value, options, onChange }: { value: T; o
         <label key={place} className="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-hover has-[:focus-visible]:bg-hover">
           <input type="radio" name={name} value={place} checked={place === value} onChange={() => onChange(place)} className="sr-only" />
           <span className="min-w-0 flex-1">
-            <span className="block text-[13px] font-medium leading-[18px]">{PLACES[place].name}</span>
+            <span className="flex items-center gap-2 text-[13px] font-medium leading-[18px]">{PLACES[place].name}{place === current ? <Badge>Current</Badge> : null}</span>
             <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">{PLACES[place].line}</span>
           </span>
           <Check aria-hidden className={cn("size-4 shrink-0 transition-opacity duration-150", place === value ? "opacity-100" : "opacity-0")} />
@@ -291,8 +291,8 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
                 ["Spent", people ? money(people.budgets[managed.user_id]?.spent) : null],
                 ["Left", people ? money(people.budgets[managed.user_id]?.remaining) : null],
               ]}
+              more={{ label: "Jobs and spending", href: pageOf(managed.user_id), Link }}
             />
-            <Button asChild><Link href={pageOf(managed.user_id)}>{leaving ? "See your jobs and spending" : "See their jobs and spending"}</Link></Button>
             {managed.via !== "provider" && (owner || leaving) ? <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setManaging({ ...managing, step: "remove" })}>{leaving ? "Leave the team" : "Remove from the team"}</Button> : null}
           </div>
         ) : managing?.step === "remove" && managed ? (
@@ -307,7 +307,7 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
           </div>
         ) : managing && managed ? (
           <div className="flex flex-col gap-4">
-            <RolePicker value={managing.role} options={OPERATOR_ROLES} onChange={(role) => setManaging({ ...managing, role })} />
+            <RolePicker value={managing.role} current={managed.role} options={OPERATOR_ROLES} onChange={(role) => setManaging({ ...managing, role })} />
             {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
             <Button variant="primary" disabled={busy || managing.role === managed.role} onClick={() => void run(() => setRole(managed.user_id, managing.role), closeManage)}>
               {busy ? "Saving…" : "Save role"}

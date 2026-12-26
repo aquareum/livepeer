@@ -2,6 +2,8 @@ import { cn } from "@livepeer/ui";
 import { ChevronRight } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
+type PageLink = ComponentType<{ href: string; className?: string; children: ReactNode }>;
+
 /** A short list of people or things, a line each. For the few that are looked at one by one; a list to compare or scan is a `Table`. */
 export function EntryList({ label, empty, children }: { label: string; /** Shown in place of the list, when there is nothing in it. */ empty?: ReactNode; children: ReactNode }) {
   if (empty) return <div className="rounded-card border border-dashed border-input px-6 py-8 text-center text-[13px] text-muted-foreground">{empty}</div>;
@@ -21,7 +23,7 @@ export function Entry({ mark, name, badge, detail, aside, onOpen, link }: {
   badge?: ReactNode;
   detail: ReactNode;
   aside: ReactNode;
-} & ({ onOpen: () => void; link?: never } | { onOpen?: never; link: { href: string; Link: ComponentType<{ href: string; className?: string; children: ReactNode }> } })) {
+} & ({ onOpen: () => void; link?: never } | { onOpen?: never; link: { href: string; Link: PageLink } })) {
   const line = "flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors duration-150 hover:bg-hover focus-visible:bg-hover";
   const body = (
     <>
@@ -38,15 +40,23 @@ export function Entry({ mark, name, badge, detail, aside, onOpen, link }: {
 }
 
 /** What a line leaves out, in the sheet it opens. One that is null isn't shown. */
-export function Facts({ facts, className }: { facts: ReadonlyArray<readonly [label: string, value: ReactNode]>; className?: string }) {
+export function Facts({ facts, more, className }: { facts: ReadonlyArray<readonly [label: string, value: ReactNode]>; /** The page with the rest, as a last line. */ more?: { label: string; href: string; Link: PageLink }; className?: string }) {
   return (
-    <dl className={cn("divide-y divide-hairline border-y border-hairline text-[13px]", className)}>
-      {facts.filter(([, value]) => value !== null).map(([label, value]) => (
-        <div key={label} className="flex items-baseline justify-between gap-6 py-2.5">
-          <dt className="shrink-0 text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 break-words text-right">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className={cn("divide-y divide-hairline border-y border-hairline text-[13px]", className)}>
+      <dl className="divide-y divide-hairline">
+        {facts.filter(([, value]) => value !== null).map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-6 py-2.5">
+            <dt className="shrink-0 text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 break-words text-right">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {more ? (
+        <more.Link href={more.href} className="flex items-center justify-between gap-6 py-2.5 outline-none transition-colors duration-150 hover:text-muted-foreground focus-visible:text-muted-foreground">
+          {more.label}
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" strokeWidth={1.75} />
+        </more.Link>
+      ) : null}
+    </div>
   );
 }
