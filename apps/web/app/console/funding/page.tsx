@@ -1,4 +1,4 @@
-import { EngineError, spendStanding, type Grant } from "@livepeer/api-client";
+import { EngineError, operatorCan, spendStanding, type Grant } from "@livepeer/api-client";
 import { FundingView } from "@livepeer/console";
 import type { Metadata } from "next";
 
@@ -6,14 +6,14 @@ import { CLEARINGHOUSE_SETUP_PATH } from "@/lib/admin-paths";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { instance } from "@/lib/instance";
 import { createGrantAction, fundGrantAction, readClearinghouseFundsAction, setNewAccountsAction } from "@/lib/operator/actions";
-import { operatorApi } from "@/lib/operator/client";
+import { operatorApi, requireOperator } from "@/lib/operator/client";
 import { ownClearinghouse } from "@/lib/operator/clearinghouse";
 import { knowsSales } from "@/lib/operator/sales";
 
 export const metadata: Metadata = { title: "Funding" };
 
 export default async function FundingPage({ searchParams }: { searchParams: Promise<{ clearinghouse?: string }> }) {
-  const client = await operatorApi();
+  const [client, { role }] = await Promise.all([operatorApi(), requireOperator()]);
   const { provider } = client;
   const config = await instance();
   // Only says how long the funding lasts, so the page is whole without it.
@@ -43,7 +43,7 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
       setNewAccounts={setNewAccountsAction}
       // Keys are only given where the instance can open a budget on the engine.
       newAccountsLive={(await builderAccess()) !== null}
-      clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null } : null, address: own.address, takingBack: own.taking_back, readFunds: readClearinghouseFundsAction }}
+      clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null } : null, address: operatorCan(role, "manage_grants") ? own.address : null, takingBack: own.taking_back, readFunds: readClearinghouseFundsAction }}
       justConnected={clearinghouse === "connected" && own.address !== null}
       sources={[{ name: "budgets.listGrants", source: provider.id === "mock" ? "mock" : "live" }, ...(spent ? [{ name: "getOverview", source: spent.source }] : [])]}
     />

@@ -238,7 +238,9 @@ export async function clearinghouse({ action, limit, rpcUrl, folder, settingUp, 
   const secrets = path.join(folder, "secrets");
   const env = tools.env();
   const state = { step: "preparing", limit_usd: limit, wallet: null, address: null, send_eth: null, send_usd: null, reserve_usd: null, arrived_eth: null, problem: null };
-  const send = (about) => report({ url: tools.url, secret: env.SESSION_SECRET, about });
+  // One at a time, so a report that is still on its way can't land after a newer one and undo it.
+  let last = Promise.resolve(false);
+  const send = (about) => (last = last.then(() => report({ url: tools.url, secret: env.SESSION_SECRET, about })));
   const tell = (changes = {}) => {
     Object.assign(state, changes);
     return settingUp ? send({ setup: state }) : Promise.resolve(false);

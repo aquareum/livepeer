@@ -38,7 +38,7 @@ const mockOnly = () => env("MOCK_ONLY") === "1" || env("MOCK_ONLY") === "true";
 
 /** A signature stands for this long either side of when it was made. The command and the app share a clock. */
 const STANDS_S = 300;
-const LONGEST_REPORT = 2000;
+export const LONGEST_REPORT = 2000;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const oneOf = <T extends string>(value: unknown, all: readonly T[]): value is T => all.includes(value as T);

@@ -112,6 +112,7 @@ export const reportMessage = (at, body) => `clearinghouse-setup.v1:${at}.${body}
  * report that can't be delivered, as while the app restarts, never stops the work.
  */
 export async function report({ url, secret, about, now = Date.now() }) {
+  if (!secret) return false;
   const body = JSON.stringify(about);
   const at = String(Math.floor(now / 1000));
   const signature = createHmac("sha256", secret).update(reportMessage(at, body)).digest("base64url");

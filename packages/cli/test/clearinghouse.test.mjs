@@ -76,6 +76,7 @@ test("a report is signed over when it was made and every word of it, and failing
   await new Promise((resolve) => server.close(resolve));
   assert.deepEqual(got, [{ at: "5", url: "/api/setup/clearinghouse", body: '{"taking_back":null}', signature: createHmac("sha256", "s".repeat(32)).update(reportMessage("5", '{"taking_back":null}')).digest("base64url") }]);
   assert.equal(await report({ url, secret: "s".repeat(32), about: { taking_back: null } }), false);
+  assert.equal(await report({ url, secret: undefined, about: { taking_back: null } }), false);
 });
 
 test("it needs a person at a terminal, and only knows withdraw", () => {
