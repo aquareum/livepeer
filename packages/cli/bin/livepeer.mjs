@@ -15,6 +15,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
 import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names.mjs";
+import { networkFiles } from "../lib/network-files.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -167,6 +168,24 @@ function compose(dir, args, { network = false, identity = false, capture = false
     env: { ...process.env, INSTANCE_DIR: dir },
   });
 }
+
+/**
+ * Makes the credentials the engine, payment provider and signer share, beside compose.yaml unless NETWORK_DIR says
+ * where. Compose reads the same variable. Never prints a value.
+ */
+function prepareNetwork(json, say) {
+  let files;
+  try {
+    files = networkFiles(path.resolve(process.env.NETWORK_DIR || path.join(ROOT, "deploy")));
+  } catch (error) {
+    fail(EXIT.config, error.message, json);
+  }
+  say(`network credentials ${files.made.length > 0 ? `made (${files.made.join(", ")}). Back them up with .env` : "kept"}`);
+  return files;
+}
+
+/** The signer can't start without what only the person has, so this says so before anything is built. */
+const stillNeeded = (missing) => `the network needs what only you have:\n${missing.map(({ file, holds }) => `  ${file}: ${holds}`).join("\n")}\nAdd ${missing.length === 1 ? "it" : "them"}, then run this again`;
 
 function dockerAvailable() {
   return spawnSync("docker", ["compose", "version"], { stdio: "ignore" }).status === 0;
@@ -450,6 +469,13 @@ async function setup(options) {
 
   const port = parseEnv(merged.text).APP_PORT;
   const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", payments_mode: modeOf(config), sign_up: signUpOf(config), url: `http://localhost:${port}`, started: false };
+
+  if (options.network) {
+    const { made, missing } = prepareNetwork(json, say);
+    result.network = { made, missing: missing.map(({ file }) => file) };
+    if (missing.length > 0 && !options["no-start"]) fail(EXIT.config, stillNeeded(missing), json);
+    if (missing.length > 0) say(stillNeeded(missing));
+  }
 
   // 3. Start the bundle and wait for the health check.
   let names = null;
@@ -890,11 +916,19 @@ async function connectEngine(options) {
   // Kept either way: in .env, where the console can top up the grant with it, or beside it, where only the host can.
   if (options["host-top-up"] && !env.ENGINE_CLEARINGHOUSE_TOKEN) writeFileSync(keptFile, admin, { mode: 0o600 });
 
-  const result = { ok: true, connected: "now", tenant_id: tenant, grant: { name, total: { amount, currency: "USD" } }, env: merged.changed, top_up: options["host-top-up"] ? "host" : "console" };
+  // 6. People's jobs are paid through the engine only once the config says so. An instance that sells isn't moved:
+  // nothing here can collect its customers' money yet.
+  const config = existsSync(configFile) ? readJson(configFile) : null;
+  const pays = config !== null && !sells(config);
+  const setProvider = pays && config.payments?.provider !== "batteries";
+  if (setProvider) writeFileSync(configFile, `${JSON.stringify({ ...config, payments: { ...config.payments, provider: "batteries" } }, null, 2)}\n`);
+
+  const result = { ok: true, connected: "now", config: setProvider ? "updated (payments)" : "kept", tenant_id: tenant, grant: { name, total: { amount, currency: "USD" } }, env: merged.changed, top_up: options["host-top-up"] ? "host" : "console" };
   if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
   else {
     process.stdout.write(`connected: grant "${name}" with ${amount} USD; .env updated (${merged.changed.join(", ") || "nothing new"})\n`);
-    process.stdout.write(`next: set "payments": { "provider": "batteries" } in instance.config.json, then run: livepeer setup\n`);
+    if (setProvider) process.stdout.write(`instance.config.json updated (payments.provider is "batteries")\n`);
+    process.stdout.write(pays ? "next: run livepeer setup --network, so the app starts with them\n" : `next: ${CANT_SELL}. Turn selling off with livepeer setup --network --mode owner, then set payments.provider to "batteries"\n`);
     if (options["host-top-up"]) process.stdout.write(`the clearinghouse admin token is in ${ADMIN_TOKEN_FILE}, which the app does not read, so the grant can't be topped up in the console. Back that file up with .env\n`);
   }
 }
@@ -932,6 +966,10 @@ async function upgrade(options) {
   // An instance set up before the bundle had its own Postgres or storage has no secrets for them yet; one already set is kept.
   const merged = mergeEnv(readFileSync(envFile, "utf8"), { ...pins, POSTGRES_PASSWORD: randomBytes(24).toString("base64url"), ...storageSecrets() }, { overwrite: Object.keys(pins) });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
+  if (options.network) {
+    const { missing } = prepareNetwork(json, (message) => json || process.stdout.write(`${message}\n`));
+    if (missing.length > 0) fail(EXIT.config, stillNeeded(missing), json);
+  }
   if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required.", json);
   const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity: hasIdentity(parseEnv(merged.text)), capture: json });
   if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
