@@ -175,7 +175,7 @@ export const fundGrantAction = change("fundGrant", { doing: "Adding funding", do
 
 /** What the clearinghouse's wallet has set aside, read when someone opens Manage. The address is the one setup reported, never the browser's. */
 export async function readClearinghouseFundsAction(): Promise<ClearinghouseFunds> {
-  await requireOperator();
+  await requireOperator("manage_grants");
   const { address } = await ownClearinghouse(await instance());
   if (!address) throw new Error("This instance has no clearinghouse of its own.");
   return readClearinghouseFunds(address);

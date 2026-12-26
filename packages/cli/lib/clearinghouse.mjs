@@ -15,11 +15,12 @@ const WEI = 10n ** 18n;
 const STEP = WEI / 10_000n;
 
 /**
- * The reserve an instance keeps on the network. An orchestrator can claim a hundredth of it, and turns a job away when
- * that is less than one of its tickets pays out: 0.001053 ETH on the control center's, so 0.1053 ETH at the least
- * (docs/engine-requests.md, R12). This is a little over. It is only paid from once the deposit runs out.
+ * The reserve an instance keeps on the network. An orchestrator can claim a hundredth of it and sizes its tickets to
+ * fit, so that has to cover the dearest single job the signer pays for (`MaxBatchEV` in deploy/config/signer.toml).
+ * 0.03 ETH is too little for that and 0.035 ETH is enough (docs/engine-requests.md, R12); this leaves room. Raise the
+ * two together. It is only paid from once the deposit runs out.
  */
-export const RESERVE_WEI = (WEI * 12n) / 100n;
+export const RESERVE_WEI = (WEI * 5n) / 100n;
 /** The least deposit worth having: a ticket pays out of it, so it has to cover one with room to spare. */
 const LEAST_DEPOSIT_WEI = (WEI * 2n) / 1000n;
 /** Kept in the wallet for network fees. Setting ETH aside costs a hundredth of this. */

@@ -13,7 +13,7 @@ import { backed, ownClearinghouse, takeReport } from "./clearinghouse";
 const SECRET = "a-secret-of-more-than-thirty-two-characters";
 const NOW = Date.UTC(2026, 11, 26, 12);
 const ADDRESS = `0x${"ab".repeat(20)}`;
-const setup = { step: "eth", limit_usd: 50, wallet: "new", address: ADDRESS, send_eth: "0.1521", send_usd: 241, reserve_usd: 190, arrived_eth: null, problem: null };
+const setup = { step: "eth", limit_usd: 50, wallet: "new", address: ADDRESS, send_eth: "0.0821", send_usd: 129, reserve_usd: 79, arrived_eth: null, problem: null };
 const config = { ...preset("full"), payments: { mode: "owner" as const } };
 
 useTestDatabase();

@@ -22,17 +22,17 @@ refuses to pay meanwhile. Run it once to ask and once to finish.
 ## How much ETH
 
 - **For jobs:** the limit, at Chainlink's price for ETH.
-- **Reserve:** 0.12 ETH. An orchestrator can claim a hundredth of it and turns a job away when that is less than one ticket pays
-  out. The control center's tickets were 0.001053 ETH, so 0.1053 ETH is the least (R12 in `docs/engine-requests.md`). It is
-  paid from only once the deposit runs out.
+- **Reserve:** 0.05 ETH. An orchestrator can claim a hundredth of it and sizes its tickets to fit, so that has to cover the
+  dearest single job the signer pays for: `MaxBatchEV` in `deploy/config/signer.toml`, 0.0003 ETH. 0.03 ETH is too little and
+  0.035 ETH is enough (R12 in `docs/engine-requests.md`). It is paid from only once the deposit runs out.
 - **Fees:** 0.0005 ETH stays in the wallet.
 
 A deposit within a tenth of what was asked for is enough, since exchanges take a fee from what is sent.
 
-**Check the ticket size before anyone relies on this.** Orchestrators changed their tickets by 25 December 2026, and theirs
-couldn't be read again when this was written. If they are larger, the reserve has to be too (`RESERVE_WEI` in
-`packages/cli/lib/clearinghouse.mjs` and `CLEARINGHOUSE_RESERVE_ETH` in `packages/api-client/src/operator/clearinghouse.ts`,
-which a test keeps equal).
+**If `MaxBatchEV` goes up, the reserve has to as well**: `RESERVE_WEI` in `packages/cli/lib/clearinghouse.mjs` and
+`CLEARINGHOUSE_RESERVE_ETH` in `packages/api-client/src/operator/clearinghouse.ts`, which a test keeps equal. It also relies on
+orchestrators running livepeer/node v1.0.11 or later. An older one asks for tickets of a fixed size, which can be too large
+for this reserve.
 
 ## The wallet
 

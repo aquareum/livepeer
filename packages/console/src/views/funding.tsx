@@ -149,7 +149,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
     >
       <BalanceNow standing={standing} />
       {justConnected ? (
-        <p role="status" className="mb-4 flex items-center gap-2.5 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]"><span aria-hidden className="flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-fill text-background"><Check className="size-2.5" strokeWidth={3} /></span>{startGrant ? "Your clearinghouse is connected. This instance can run jobs now." : "Your clearinghouse is connected. Choose a starting budget, and jobs can run."}</p>
+        <p role="status" className="mb-4 flex items-center gap-2.5 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]"><span aria-hidden className="flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-fill text-background"><Check className="size-2.5" strokeWidth={3} /></span>{startGrant ? "Payments are set up. This instance can run jobs now." : "Payments are set up. Choose a starting budget, and jobs can run."}</p>
       ) : null}
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       {standing ? (

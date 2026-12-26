@@ -185,7 +185,7 @@ async function addMore({ chain, rpc, address, terminal: ask, tell }) {
   }
   const more = parts.deposit + parts.reserve;
   if (more < FEES_WEI) {
-    say(`Your clearinghouse is set up. To add money, send ETH on Arbitrum One to\n${address}\nthen run this again. Raise the spending limit in the console, under Funding.`);
+    say(`Payments are set up. To add money, send ETH on Arbitrum One to\n${address}\nthen run this again. Raise the spending limit in the console, under Funding.`);
     return;
   }
   say(`Your wallet has ${eth(more)} ETH (about ${dollars(usdOf(more, price))}) that isn't set aside for jobs yet.`);
@@ -324,7 +324,7 @@ export async function clearinghouse({ action, limit, rpcUrl, folder, settingUp, 
     }
 
     await tell({ step: "starting", address });
-    say("Starting your clearinghouse. This takes several minutes the first time.");
+    say("Starting payments. This takes several minutes the first time.");
     tools.save({ BATTERIES_ONCHAIN_LISTENER: "true", PAYER_ADDRESS: address });
     for (const args of [["setup", "--network"], ["connect-engine", "--grant-usd", String(limit)], ["setup", "--network"]]) {
       const done = await tools.livepeer(args);

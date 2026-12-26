@@ -91,7 +91,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Money | `/console/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
 | Money | `/console/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
 | Money | `/console/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
-| Money | `/console/funding/clearinghouse` | Set up your clearinghouse: the one command to run on the server, and where it has got to. Its `/progress` answers the page every few seconds | a role that may manage grants, in the Compose bundle, where nothing is sold, until one is connected. 404 otherwise | live, on sample data too |
+| Money | `/console/funding/clearinghouse` | Set up payments: the one command to run on the server, and where it has got to. Its `/progress` answers the page every few seconds | a role that may manage grants, in the Compose bundle, where nothing is sold, until one is connected. 404 otherwise | live, on sample data too |
 | Network | `/console/models` | Models: what is offered and at what markup, grouped by type. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
 | Network | `/console/models/[...app]` | One model: as in the app, and for a role what the network asks, how often it worked, how long it took and who ran it. A role also sees one that isn't offered | as Models | live (discovery, jobs) |
 | Network | `/console/compute` | Compute | a role | live (runners) + mock |

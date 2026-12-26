@@ -21,12 +21,12 @@ const none = { balance: 0n, deposit: 0n, reserve: 0n };
 
 test("a limit takes what jobs may spend, the reserve and a little for fees", () => {
   const need = funding({ limitUsd: 50, price: PRICE, ...none });
-  assert.deepEqual([eth(need.deposit), eth(need.reserve), eth(need.send)], ["0.0250", "0.1200", "0.1455"]);
+  assert.deepEqual([eth(need.deposit), eth(need.reserve), eth(need.send)], ["0.0250", "0.0500", "0.0755"]);
   assert.equal(usdOf(weiOf(50, PRICE), PRICE), 50);
 });
 
 test("what the wallet holds and what is already set aside is not asked for again", () => {
-  assert.equal(eth(funding({ limitUsd: 50, price: PRICE, balance: ETH / 10n, deposit: 0n, reserve: 0n }).send), "0.0455");
+  assert.equal(eth(funding({ limitUsd: 50, price: PRICE, balance: ETH / 20n, deposit: 0n, reserve: 0n }).send), "0.0255");
   assert.equal(funding({ limitUsd: 50, price: PRICE, balance: 0n, deposit: ETH, reserve: RESERVE_WEI }).send, 0n);
   assert.equal(funding({ limitUsd: 50, price: PRICE, balance: ETH, ...{ deposit: 0n, reserve: 0n } }).send, 0n);
 });
@@ -44,7 +44,7 @@ test("what arrives fills the reserve first, and an exchange's fee doesn't hold i
 test("adding ETH later fills a reserve that was taken back before anything goes to jobs", () => {
   assert.deepEqual(topUp({ balance: ETH / 10n + FEES_WEI, reserve: RESERVE_WEI }), { reserve: 0n, deposit: ETH / 10n, short: 0n });
   assert.deepEqual(topUp({ balance: ETH / 5n + FEES_WEI, reserve: 0n }), { reserve: RESERVE_WEI, deposit: ETH / 5n - RESERVE_WEI, short: 0n });
-  assert.equal(eth(topUp({ balance: ETH / 10n + FEES_WEI, reserve: 0n }).short), "0.0220");
+  assert.equal(eth(topUp({ balance: ETH / 25n + FEES_WEI, reserve: 0n }).short), "0.0120");
   assert.equal(topUp({ balance: 0n, reserve: RESERVE_WEI }).short, 0n);
 });
 

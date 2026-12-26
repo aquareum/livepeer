@@ -1,7 +1,7 @@
 "use client";
 
 import type { ClearinghouseFunds, ClearinghouseTakingBack } from "@livepeer/api-client";
-import { Badge, Button, Sheet } from "@livepeer/ui";
+import { Button, Sheet } from "@livepeer/ui";
 import { ChevronDown, Landmark } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
@@ -52,7 +52,7 @@ function Manage({ address, readFunds, open, close }: { address: string; readFund
     readFunds().then(setFunds, () => setFunds(null));
   }
   return (
-    <Sheet open={open} onOpenChange={(now) => { if (!now) { close(); setAsked(false); setFunds(undefined); setBack(false); } }} title="Your clearinghouse" description="It pays for each job from this wallet, on Arbitrum One.">
+    <Sheet open={open} onOpenChange={(now) => { if (!now) { close(); setAsked(false); setFunds(undefined); setBack(false); } }} title="Paying with ETH" description="Your self-hosted clearinghouse pays for each job from this wallet, on Arbitrum One.">
       <div className="flex flex-col gap-4 text-[13px]">
         <div>
           <dl className="divide-y divide-hairline"><Amount name="Ready to pay for jobs" amount={funds === null ? null : funds?.deposit} /><Amount name="Reserve, used only if that runs out" amount={funds === null ? null : funds?.reserve} /></dl>
@@ -80,8 +80,8 @@ export function NoClearinghouse({ setUp }: { setUp: NonNullable<OwnClearinghouse
   return (
     <section className="flex flex-col items-center rounded-card border border-hairline bg-card px-6 py-16 text-center">
       <span aria-hidden className="flex size-12 items-center justify-center rounded-full bg-muted"><Landmark className="size-5" strokeWidth={1.75} /></span>
-      <h2 className="mt-4 text-[16px] font-semibold leading-6">{mine ? "Set up your clearinghouse" : "No clearinghouse yet"}</h2>
-      <p className="mt-1 max-w-[44ch] text-[13px] leading-5 text-muted-foreground">It pays for each job from a wallet on your server. Until there is one, everything here runs on sample data.</p>
+      <h2 className="mt-4 text-[16px] font-semibold leading-6">{mine ? "Set up payments" : "Payments aren\u2019t set up yet"}</h2>
+      <p className="mt-1 max-w-[44ch] text-[13px] leading-5 text-muted-foreground">A service called a clearinghouse pays for each job, from a wallet on your server. Until it&rsquo;s set up, everything here runs on sample data.</p>
       {mine ? <Button variant="primary" className="mt-5" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button> : null}
     </section>
   );
@@ -92,10 +92,10 @@ export function OwnClearinghouse({ setUp, address, takingBack, readFunds }: OwnC
   const can = useOperatorCan();
   const [managing, setManaging] = useState(false);
   if (!can("manage_grants") || (!setUp && !address)) return null;
-  if (setUp) return <SettingRow icon={Landmark} title="Set up your clearinghouse" about="It pays for each job from a wallet on your server." action={<Button size="sm" variant="outline" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button>} />;
+  if (setUp) return <SettingRow icon={Landmark} title="Set up payments" about="Each job is paid for from a wallet on your server." action={<Button size="sm" variant="outline" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button>} />;
   return (
     <>
-      <SettingRow icon={Landmark} title="Your clearinghouse" badge={<Badge className="whitespace-nowrap">Self-hosted</Badge>} live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : "It pays for each job from your wallet."} action={<Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button>} />
+      <SettingRow icon={Landmark} title="Paying with ETH" live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : "Your self-hosted clearinghouse pays for each job from your wallet."} action={<Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button>} />
       {address ? <Manage address={address} readFunds={readFunds} open={managing} close={() => setManaging(false)} /> : null}
     </>
   );

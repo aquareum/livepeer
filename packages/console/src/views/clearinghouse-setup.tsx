@@ -46,7 +46,7 @@ const PROBLEMS: Record<NonNullable<ClearinghouseSetup["problem"]>, { title: stri
   disk: { title: "Setup stopped: your server is out of disk space", about: "Free up some space, then run the same command again. It carries on from where it stopped." },
   rpc: { title: "Setup stopped: it couldn\u2019t reach Arbitrum One", about: "Your terminal says why. Run the same command again to carry on." },
   build: { title: "Setup stopped: the payment service couldn\u2019t be built", about: "Your terminal says why. Run the same command again to carry on." },
-  start: { title: "Setup stopped: your clearinghouse didn\u2019t start", about: "Your terminal says why. Run the same command again to carry on. Your ETH is safe." },
+  start: { title: "Setup stopped: payments didn\u2019t start", about: "Your terminal says why. Run the same command again to carry on. Your ETH is safe." },
   other: { title: "Setup stopped", about: "Your terminal says why. Run the same command again to carry on." },
   quiet: { title: "Setup isn\u2019t running any more", about: "If you closed the terminal, run the same command again. It carries on from where it stopped." },
 };
@@ -54,7 +54,12 @@ const PROBLEMS: Record<NonNullable<ClearinghouseSetup["problem"]>, { title: stri
 function Command({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    await navigator.clipboard.writeText(command);
+    // A browser refuses this on a page that isn't served over HTTPS. The command is on screen to select by hand.
+    try {
+      await navigator.clipboard.writeText(command);
+    } catch {
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -128,7 +133,7 @@ export function ClearinghouseSetupView({ setup: initial, read, finished, reserve
   const actions = <Button size="sm" variant="ghost" asChild><a href={back}><ArrowLeft />Back</a></Button>;
   if (testSignIn) {
     return (
-      <ConsolePage narrow title="Set up your clearinghouse" description="Give this instance its own sign-in first." actions={actions}>
+      <ConsolePage narrow title="Set up payments" description="Give this instance its own sign-in first." actions={actions}>
         <div className="rounded-card border border-hairline bg-card p-5 text-[13px] leading-5">
           <p>This instance still uses the test sign-in, which stops working once it pays for jobs. Run this in your Livepeer folder, sign in again, then come back here.</p>
           <Command command="./livepeer setup --identity" />
@@ -137,7 +142,7 @@ export function ClearinghouseSetupView({ setup: initial, read, finished, reserve
     );
   }
   return (
-    <ConsolePage narrow title="Set up your clearinghouse" description="Run one command on your server, then send ETH to your wallet." actions={actions}>
+    <ConsolePage narrow title="Set up payments" description="Run one command on your server, then send ETH to your wallet." actions={actions}>
       <ol className="divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px] leading-5">
         <Step n={1} title="Run one command on your server" standing={standing(1)} result={`$${limit} limit`}>
           {stopped ?? (setup ? (
@@ -157,6 +162,7 @@ export function ClearinghouseSetupView({ setup: initial, read, finished, reserve
               </p>
               <p className="mt-5">Run this in your Livepeer folder</p>
               <Command command={command} />
+              <p className="mt-2 text-muted-foreground">It starts your clearinghouse, the service that pays for each job.</p>
               <Waiting>Waiting for your server</Waiting>
             </>
           ))}
@@ -197,8 +203,8 @@ export function ClearinghouseSetupView({ setup: initial, read, finished, reserve
         <Step n={4} title="Ready to run jobs" standing={standing(4)}>
           {stopped ?? (
             <>
-              <p className="mt-3 text-muted-foreground">Your ETH arrived. Your clearinghouse is starting, which takes several minutes the first time. This page may lose touch with your server for a moment while it does.</p>
-              <Waiting>Starting your clearinghouse</Waiting>
+              <p className="mt-3 text-muted-foreground">Your ETH arrived. Payments are starting, which takes several minutes the first time. This page may lose touch with your server for a moment while it does.</p>
+              <Waiting>Starting payments</Waiting>
             </>
           )}
         </Step>

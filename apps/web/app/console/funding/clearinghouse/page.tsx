@@ -8,7 +8,7 @@ import { instance } from "@/lib/instance";
 import { ownClearinghouse } from "@/lib/operator/clearinghouse";
 import { requireOperator } from "@/lib/operator/client";
 
-export const metadata: Metadata = { title: "Set up your clearinghouse" };
+export const metadata: Metadata = { title: "Set up payments" };
 
 export default async function Page() {
   const { role } = await requireOperator();

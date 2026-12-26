@@ -14,7 +14,7 @@ const TICKET_BROKER = "0xa8bB618B1520E284046F3dFc448851A1Ff26e41B";
 const GET_SENDER_INFO = "0xe1a589da";
 
 /** What `livepeer clearinghouse` keeps in reserve, and leaves in the wallet for fees (packages/cli/lib/clearinghouse.mjs). */
-export const CLEARINGHOUSE_RESERVE_ETH = 0.12;
+export const CLEARINGHOUSE_RESERVE_ETH = 0.05;
 export const CLEARINGHOUSE_FEES_ETH = 0.0005;
 
 async function call(to: string, data: string): Promise<string> {
