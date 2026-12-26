@@ -1,13 +1,13 @@
 "use client";
 
-import { ranMs, wasCancelled, type DataSource, type EngineJob, type EngineJobCost, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
+import { ranMs, type DataSource, type EngineJob, type EngineJobCost, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
 import { Button, Chip, Sheet, cn } from "@livepeer/ui";
 import { Bot, ChevronRight } from "lucide-react";
 import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode } from "react";
 
-import { count, host, label, span, usd } from "../components/format";
-import { JobFacts, type DetailState } from "../components/job-detail";
-import { ConsolePage, GapNote, JobStatus, ModelName, wasPaid } from "../components/parts";
+import { count, label, span, usd } from "../components/format";
+import { JobOpened, type DetailState } from "../components/job-detail";
+import { ConsolePage, GapNote, JobStatus, ModelName } from "../components/parts";
 import { SearchField } from "../components/search-field";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
@@ -128,7 +128,7 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
   };
 
   return (
-    <ConsolePage title="Jobs" description="Every job, newest first, with the attempts the engine made and why a job failed." sources={sources} note="What was asked for and what was made are never shown here. Live sessions are not served by the engine yet, so they aren't listed.">
+    <ConsolePage title="Jobs" description="Everything people asked this instance to make, newest first." sources={sources} note="What was asked for and what was made are never shown here. Live sessions are not served by the engine yet, so they aren't listed.">
       <SearchField label="Search jobs" search={search} placeholder="Search by person, model or job id" searching={searching} onSearch={onSearch} />
       <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
         {FILTERS.map((value) => (
@@ -192,36 +192,15 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                     </tr>
                     {expanded ? (
                       <tr className="bg-muted">
-                        <td colSpan={7} className="px-4 py-3">
-                          <p className="break-all font-mono text-[11px] text-subtle-foreground">{job.id} · {job.app}</p>
-                          {agents[job.id] ? <p className="mt-2 text-[13px] text-foreground">{agents[job.id]} is looking into this. You can still act on it yourself.</p> : null}
-                          <JobFacts job={job} detail={details[job.id] ?? { state: "loading" }} again={() => read(job.id)} />
-                          {job.state === "uncertain" ? (
-                            <p className="mt-2 max-w-[80ch] text-[13px] text-foreground">
-                              {wasPaid(job) ? "A runner was paid, and no answer came back." : "A payment may have been sent, and no answer came back."} The work may have been done. The engine doesn’t run it again by itself, so it can’t pay twice.
-                              {accounts[job.actor_id] ? <> To give the fee back, top up <Link href={accounts[job.actor_id] as string} className="underline underline-offset-2">{names[job.actor_id] ?? job.actor_id}</Link>.</> : null}
-                            </p>
-                          ) : null}
-                          {wasCancelled(job) ? <p className="mt-2 text-[13px] text-muted-foreground">Cancelled while it waited. Nothing ran and nothing was paid.</p> : job.failure ? (
-                            <p className="mt-2 text-[13px] text-destructive">
-                              {job.failure.kind}: {job.failure.message}
-                              {job.failure.payment_sent ? " Payment had already been sent." : ""}
-                            </p>
-                          ) : null}
-                          <ol className="mt-2 flex flex-col gap-1">
-                            {job.attempts.map((attempt) => (
-                              <li key={attempt.number} className="flex flex-wrap items-center gap-x-3 font-mono text-[12px] text-muted-foreground">
-                                <span>attempt {attempt.number}</span>
-                                <span>{attempt.orchestrator_url ? host(attempt.orchestrator_url) : "no operator"}</span>
-                                <span>{attempt.outcome}{attempt.status_code ? ` (${attempt.status_code})` : ""}</span>
-                                {attempt.timings?.response_ms ? <span>{attempt.timings.response_ms} ms</span> : null}
-                                <span>{attempt.payment_sent ? "paid" : "unpaid"}</span>
-                              </li>
-                            ))}
-                          </ol>
-                          {can("cancel_job") && job.state === "queued" ? (
-                            <Button size="sm" variant="outline" className="mt-3" onClick={() => setAsking(job)}>Cancel</Button>
-                          ) : null}
+                        <td colSpan={7} className="py-3 pl-4 pr-4 md:pl-14">
+                          <JobOpened
+                            job={job}
+                            detail={details[job.id] ?? { state: "loading" }}
+                            again={() => read(job.id)}
+                            account={accounts[job.actor_id] ? <Link href={accounts[job.actor_id] as string} className="text-foreground underline underline-offset-2">{names[job.actor_id] ?? job.actor_id}</Link> : null}
+                            agent={agents[job.id]}
+                            action={can("cancel_job") && job.state === "queued" ? <Button size="sm" variant="outline" onClick={() => setAsking(job)}>Cancel</Button> : undefined}
+                          />
                         </td>
                       </tr>
                     ) : null}

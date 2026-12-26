@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EngineError, OPERATOR_DATA_SOURCES, createMockProvider, createOperatorClient, memoryGenerations, operatorCan, type EngineJob, type EngineJobCost, type GenerationRecord, type JobOutcome } from "../index";
-import { costClasses, giveBack, ranMs, resultHold, waitedMs, wasCancelled } from "./jobs";
+import { costClasses, giveBack, ranMs, resultHold, waitedMs, wasCancelled, whatHappened } from "./jobs";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -202,5 +202,23 @@ describe("who may cancel", () => {
   it("is an owner and a member, not a viewer", () => {
     expect([operatorCan("owner", "cancel_job"), operatorCan("member", "cancel_job"), operatorCan("viewer", "cancel_job")]).toEqual([true, true, false]);
     expect(OPERATOR_DATA_SOURCES).toMatchObject({ cancelJob: "live", getJobDetail: "live", listUncertainJobs: "live", getGenerationTally: "live" });
+  });
+});
+
+describe("what happened to a job, in a sentence", () => {
+  const failed = (kind: string, reason: string | null = null) => whatHappened({ state: "failed", attempts: [], failure: { kind, message: "HTTP 502 from https://orch.example.test", status_code: 502, body: "their words", payment_sent: true, reason } });
+
+  it("says why, without the engine's or a runner's words", () => {
+    expect(failed("no_capacity")).toBe("Everyone running this model was busy.");
+    expect(failed("payment", "allowance_exhausted")).toBe("This account ran out of credit.");
+    expect(failed("payment", "signer_unavailable")).toBe("The payment didn’t go through.");
+    expect(failed("abandoned", "cancelled")).toBe("Cancelled while it waited. Nothing was paid.");
+    expect(failed("something_new")).toBe("This job failed.");
+  });
+
+  it("says whether money went out for one nobody knows the end of", () => {
+    const attempt = { payment_sent: true } as EngineJob["attempts"][number];
+    expect(whatHappened({ state: "uncertain", failure: null, attempts: [attempt] })).toContain("was paid");
+    expect(whatHappened({ state: "uncertain", failure: null, attempts: [{ ...attempt, payment_sent: false }] })).toContain("may have been paid");
   });
 });

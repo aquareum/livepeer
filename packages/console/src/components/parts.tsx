@@ -167,7 +167,7 @@ export function Queue({ health }: { health: Pick<EngineHealth, "queued_jobs" | "
 }
 
 /** Whether any runner was paid for a job. */
-export const wasPaid = (job: Pick<EngineJob, "attempts">): boolean => job.attempts.some((attempt) => attempt.payment_sent);
+const wasPaid = (job: Pick<EngineJob, "attempts">): boolean => job.attempts.some((attempt) => attempt.payment_sent);
 
 /** A short notice inside a view, such as why a panel is empty. Page-wide caveats go in ConsolePage's note. */
 export function GapNote({ children, className }: { children: ReactNode; className?: string }) {
