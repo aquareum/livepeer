@@ -304,6 +304,15 @@ served 26 orchestrators and 222 app names, 175 of them `storyboard/fal-*` and 17
 keeps its tag, so the `discovery` service has to be redeployed by hand to take it. No job was run on the
 new orchestrators, and none of their app names is on the capability list.
 
+**Current payment software (26 December 2026).** The pins moved to livepeer/node v1.0.14 (`9edd18d`) and Clearinghouse
+Batteries v0.0.4 (`c2a5aaa`), the pair the pinned engine is built and tested with. Neither has a database migration or needs a new
+setting. The control center's answer has grown to about 5.6 MiB and the stock limit to 3 MiB, so the discovery patch stays.
+Both images get new tags, so an instance here takes them when its config is next applied, which restarts `paid` and
+`discovery`: jobs can't be paid for while `paid` restarts. Applied to the live
+instance the same day, after backups of `paid-state`, `engine-data` and `db`: payments were down for about 4 seconds, the
+engine was not restarted, and it reads balances through the new version. No paid job was run. The apply also removed the
+app's old `STUDIO_APP` variable, which nothing reads since Studio became its own app.
+
 **One more operator, and a larger ticket (25 December 2026).** `discovery.toml` adds
 `https://ai3.eliteencoder.net:8936`, which serves `text-to-image`, and `signer.toml` sets `MaxTicketEV`. Both files
 are built into images whose tags don't change with them (`discovery` and `paid`), so each service has to be
