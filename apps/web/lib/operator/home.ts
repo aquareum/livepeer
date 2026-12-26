@@ -1,10 +1,10 @@
 import "server-only";
 
-import { adminOpenToAll, modeOf, pricingOf, type InstanceConfig } from "@livepeer/config";
-import type { EngineHealth, Grant, OwnJob, PersonApiKey } from "@livepeer/api-client";
+import { adminOpenToAll, pricingOf, type InstanceConfig } from "@livepeer/config";
+import type { EngineHealth, Grant, OwnJob } from "@livepeer/api-client";
 import type { SetupStep } from "@livepeer/console";
 
-import { ADMIN_PATHS, ALERT_SETTINGS_PATH } from "../admin-paths";
+import { ADMIN_PATHS, CLEARINGHOUSE_SETUP_PATH } from "../admin-paths";
 
 /** The markup an instance starts with, in both presets. */
 const USUAL_MARKUP = 1.3;
@@ -25,29 +25,38 @@ function sellingSteps(config: InstanceConfig, customers: boolean): SetupStep[] {
   ];
 }
 
+export interface SetupInput {
+  config: InstanceConfig;
+  health: Pick<EngineHealth, "ready">;
+  /** Null when they couldn't be read, which isn't said to be missing money. */
+  grants: ReadonlyArray<Pick<Grant, "funded">> | null;
+  ranAnything: boolean;
+  /** Whether anyone is a customer yet. Null where the instance doesn't sell, or can't tell. */
+  customers: boolean | null;
+  /** Whether what new people start with is chosen. Null where this instance gives out no budgets. */
+  newPeople: boolean | null;
+  /** Setting up a clearinghouse of the instance's own, where nothing pays for jobs until it is done, and whether it has begun. */
+  clearinghouse: { begun: boolean } | null;
+}
+
 /**
- * What a new instance still needs, worked out from what is already there and kept nowhere. A step that is
- * undone later, as when the only key is revoked, comes back.
+ * What a new instance still needs, worked out from what is already there and kept nowhere: something to pay for jobs
+ * with, and one job run. The engine is a step only while it isn't answering, which nothing gets past.
  */
-export function setupSteps({ config, health, grants, keys, ranAnything, email, customers, newPeople }: { config: InstanceConfig; health: Pick<EngineHealth, "ready">; grants: ReadonlyArray<Pick<Grant, "funded">> | null; keys: ReadonlyArray<Pick<PersonApiKey, "status">>; ranAnything: boolean; /** Whether the instance can send email. */ email: boolean; /** Whether anyone is a customer yet. Null where the instance doesn't sell, or can't tell. */ customers: boolean | null; /** Whether what new people start with is chosen. Null where this instance gives out no budgets. */ newPeople: boolean | null }): SetupStep[] {
-  const { api, mcp } = config.surfaces;
-  // With only the MCP server on there is no code to write: what is left is to connect an agent.
-  const last = api
-    ? { title: "Make your first call", about: "The API page has one ready to copy.", href: ADMIN_PATHS.api, action: "See how" }
-    : mcp
-      ? { title: "Connect your agent", about: "Then ask it to make something.", href: ADMIN_PATHS.connect, action: "Connect" }
-      : { title: "Run your first job", about: "Generate something in Studio.", href: "/studio", action: "Open Studio" };
+export function setupSteps({ config, health, grants, ranAnything, customers, newPeople, clearinghouse }: SetupInput): SetupStep[] {
+  const money = !clearinghouse && (grants === null || grants.some((grant) => Number(grant.funded.amount) > 0));
+  // Someone with no budget can run nothing, whoever they are. An instance that runs jobs by shared keys alone needs none.
+  const budget = newPeople !== false || ranAnything;
+  const title = "Set up payments";
   return [
-    { done: health.ready, title: "Connect the engine", about: "It isn't answering. System says what to check.", href: ADMIN_PATHS.system, action: "Open System" },
-    { done: grants === null || grants.some((grant) => Number(grant.funded.amount) > 0), title: "Fund the instance", about: "Jobs are paid for from this, so nothing runs until there is some.", href: ADMIN_PATHS.funding, action: "Open Funding" },
-    // Someone with no budget can run nothing, whoever they are. An instance that runs jobs by shared keys alone needs none.
-    ...(newPeople === null ? [] : [{ done: newPeople || ranAnything, title: "Give people a budget", about: "Everyone who signs in starts with it, you included. Until it's set, nobody can run anything.", href: ADMIN_PATHS.funding, action: "Open Funding" }]),
-    ...(api
-      ? [{ done: ranAnything || keys.some((key) => key.status === "active"), title: "Make your first key", about: modeOf(config) === "merchant" ? "Your app's backend uses it to run jobs." : "Your code uses it to run jobs.", href: ADMIN_PATHS.api, action: "Make a key" }]
-      : []),
-    { done: ranAnything, ...last },
+    ...(health.ready ? [] : [{ done: false, title: "Start the engine", about: "It isn't answering. System says what to check.", href: ADMIN_PATHS.system, action: "Open System" }]),
+    clearinghouse
+      ? { done: false, title, about: "Choose how much this instance can spend on jobs, then send ETH to pay for them.", href: CLEARINGHOUSE_SETUP_PATH, action: clearinghouse.begun ? "Continue" : "Set up" }
+      : money
+        ? { done: budget, title, about: "There's money to spend. Now choose how much each new person gets, you included.", href: ADMIN_PATHS.funding, action: "Choose amount" }
+        : { done: false, title, about: "Jobs are paid for from this instance's funding, and there is none yet.", href: ADMIN_PATHS.funding, action: "Open Funding" },
+    { done: ranAnything, title: "Run your first job", about: "Pick a model and see what it makes.", href: ADMIN_PATHS.playground, action: "Open Playground" },
     ...(customers === null ? [] : sellingSteps(config, customers)),
-    { done: email, optional: true, title: "Get alerts by email", about: "Hear when funds run low or the engine stops. Optional.", href: ALERT_SETTINGS_PATH, action: "Set up email" },
   ];
 }
 
