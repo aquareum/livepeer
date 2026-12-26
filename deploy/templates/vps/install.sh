@@ -1,8 +1,9 @@
 #!/bin/sh
 # Installs an instance on a fresh Debian or Ubuntu VPS. Run as root from a checkout of this repository:
 #   DOMAIN=video.example.com sh deploy/templates/vps/install.sh
-# The instance starts with the presets' test sign-in, which answers only on this server: visitors at DOMAIN
-# are told it needs an identity provider. Connect one (deploy/README.md, "Sign-in on a public address").
+# At a terminal it asks you to save the wallet that will pay for jobs, and ends with a link to your console. From a script the
+# instance starts on sample data with the presets' test sign-in, which answers only on this server: visitors at DOMAIN are
+# told it needs an identity provider. Connect one (deploy/README.md, "Sign-in on a public address").
 set -eu
 
 : "${DOMAIN:?Set DOMAIN to the hostname that points at this server}"
@@ -15,7 +16,7 @@ command -v node >/dev/null 2>&1 || {
 }
 command -v caddy >/dev/null 2>&1 || apt-get install -y caddy
 
-./livepeer setup --preset "$PRESET"
+./livepeer setup --preset "$PRESET" --domain "$DOMAIN"
 
 sed "s/{\$DOMAIN}/$DOMAIN/" deploy/templates/vps/Caddyfile > /etc/caddy/Caddyfile
 systemctl reload caddy

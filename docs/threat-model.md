@@ -50,11 +50,17 @@ extra defence.
   what only the host can. Calls are signed, except to Slack, Discord and Teams, whose addresses are the secret. Redirects
   aren't followed, and nothing the receiver answers is kept or shown but its status. Discord is told to mention nobody.
 
-- The wallet that pays for jobs never reaches the app, the console or a log. `./livepeer clearinghouse` makes it on the
-  server, offline, shows its file and password once in the terminal and clears the screen. Only the signer is given it.
-- That command tells the console where to send ETH, so a forged report could send someone's ETH elsewhere. The app takes one
-  only in the Compose bundle, signed with a `SESSION_SECRET` that was really set, within five minutes and not older than the
-  last (`apps/web/lib/operator/clearinghouse.ts`). It keeps the fields it knows and nothing else.
+- The wallet that pays for jobs never reaches the app, the console or a log. `./livepeer` makes it on the server, offline,
+  shows its file and password once in the terminal and clears the screen. Two programs are given it, the signer and the one
+  that sets its ETH aside (`wallet` in `deploy/compose.yaml`). Whoever gets into the server can take all of it, reserve
+  included, which the terminal and the page both say.
+- The one that sets ETH aside has no port, no other secret, no volume and no say over Docker, and nothing can ask it for
+  anything. It makes one kind of transaction, from the wallet to that wallet's own deposit and reserve. It stops when the
+  file beside the wallet says so, which only `./livepeer clearinghouse withdraw` writes, so ETH on its way back stays out.
+- The address people send ETH to comes from `PAYER_ADDRESS` in `.env`, which only someone on the server can write, and no
+  request can change it. It is never shown on sample data.
+- When the ETH for a first amount is there, the app raises the grant to what an owner chose, whoever's visit finds it so. It
+  is that amount and no other, once: the engine is given the same reference each time.
 
 - A shared key's app can be told that a generation has ended, at an address an owner gives in the console. That owner may
   not hold the host, so the address must not reach what only the host can: `https` by name, every address the name has on

@@ -120,7 +120,6 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 |-------|---------|
 | `/api/health` | Health check for the bundle and `doctor`: engine, database (`ok`, `behind`, `unreachable`, `embedded`) and whether the checks behind alerts are running |
 | `/api/cron/alerts` | Runs one round of the checks behind operators' alerts, for a scheduler on a host with no server between requests. 404 unless the request carries `Authorization: Bearer $CRON_SECRET` |
-| `/api/setup/clearinghouse` | Where `./livepeer clearinghouse` says how far it has got. 404 outside the Compose bundle, and unless the request is signed with the instance's `SESSION_SECRET` in the last five minutes |
 | `/api/generations/{id}` | Something the signed-in person asked for in the Playground, as JSON, so that it is followed from whichever page they go on to. Served with the API off too. 401 without a session; null for one that isn't in the account they are working in |
 | `/api/v1` | Index of every operation, readable without a key |
 | `/api/v1/*` | The instance's REST API: 139 operations (89 for users, 50 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. The key of an agent on the team opens eleven of those: ten reads, and posting what it found. |
