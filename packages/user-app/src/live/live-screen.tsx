@@ -374,7 +374,7 @@ function AddDestination({ open, onOpenChange, add }: { open: boolean; onOpenChan
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Add a destination" description="Your stream key is stored on the server and never shown again.">
-      <form onSubmit={submit} className="flex min-w-0 flex-col gap-4">
+      <form onSubmit={submit} className="flex flex-col gap-4">
         <Segmented
           label="Platform"
           size="sm"
