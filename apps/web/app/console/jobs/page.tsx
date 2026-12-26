@@ -38,7 +38,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     client.listActors(),
     client.provider.features.workspaces ? client.provider.workspaces.list() : [],
     client.provider.features.customers ? client.provider.customers.list() : [],
-    jobClaims().list(),
+    // Only a mark beside a job, so the list is shown without them when they can't be read.
+    jobClaims().list().catch(() => []),
   ]);
   const names = await actorNames(client, actors.data);
   const found = jobs.data.filter((job) => matchesJob(job, search, names[job.actor_id]));
