@@ -43,13 +43,13 @@ description: ${JSON.stringify(`Connect to ${name} and make video, pictures and a
 
 ${name} makes and edits video, pictures and audio, at ${origin}. You use it through its MCP server, signed in as the person you work for. What you make goes in their library and is paid for from their balance.
 
-If you already have its tools (\`list_studio_mediums\`, \`quote_generation\`, \`create_generation\`), go to "Make something". Otherwise start here.
+If you already have its tools (\`list_studio_mediums\`, \`quote_generation\`, \`create_generation\`), go to "Make something". Otherwise start here. The person may have another server or connector with a similar name. Only the one at ${server} is this one, so don't use the other's tools in its place.
 
 ## Connect
 
 Do as much of this as you can yourself. The person signs in, and that is the only part they have to do.
 
-- **You can run commands on their computer:** find yourself below and run the commands. Signing in opens their browser, so tell them first. They press Connect, on a page at ${origin}. If the sign-in command says it needs an interactive terminal, ask them to run that one command in a terminal of their own, and go on when they say it's done.
+- **You can run commands on their computer:** find yourself below and run the commands. Signing in opens their browser, so tell them first. They press Connect, on a page at ${origin}. A sign-in command may need a terminal that someone types in. If yours isn't one, ask them to run that one command in a terminal of their own, and go on when they say it's done.
 - **You can't run commands, as in a chat app:** give them the steps below for the app they are in, one at a time.
 - **You run on a server or in a temporary session:** their browser can't send the sign-in back to you. Use an API key, under "Other". They make it at ${origin}/developers and put it in your settings or environment themselves. Never ask them to paste a key into the chat.
 ${onTheInternet(origin) ? "" : `
@@ -59,7 +59,7 @@ ${agentSetups({ server, instanceName: name }).map(steps).join("\n\n")}
 
 ### Check that it works
 
-Call \`list_studio_mediums\` and \`get_balance\`. If the tools aren't there yet, most agents load a new server only when they start: ask the person to restart you, or open a new chat, and to say "Make a video with ${name}".
+Call \`list_studio_mediums\` and \`get_balance\`. Most agents load a new server only when they start, so expect the tools to be missing in the session that added it. Ask the person to restart you, or open a new chat, and to say "Make a video with ${name}".
 
 Then tell them, in two or three lines, that it is connected, what they can make here and what their balance is, and ask what they would like to make first. If they already said, go straight to "Make something" with that. If they have no idea yet, suggest one short shot about whatever they are working on.
 
@@ -75,17 +75,17 @@ One generation is one shot. For something longer, propose a short list of shots,
 
 ### 2. Choose how to make it
 
-Call \`list_studio_mediums\`. Each medium has modes. A mode names the capability it runs (\`app\`), whether anything offers it now (\`available\`), the lengths it takes and its inputs. The medium has the shapes and resolutions: wide is \`16:9\`, tall \`9:16\` and square \`1:1\`. Offer only what is there and available. Never name a capability, length, price or limit from memory or from this file: they change.
+Call \`list_studio_mediums\`. Each medium has modes. A mode names the capability it runs (\`app\`), whether anything offers it now (\`available\`), the lengths it takes and its inputs. The medium has the shapes and resolutions: wide is \`16:9\`, tall \`9:16\` and square \`1:1\`. Offer only what is there and available. The shapes, lengths and resolutions are what the medium can take, and a capability may not have them all: a quote refused with \`not_available\` means that one isn't offered, so try a lower resolution or another length, and don't offer what was refused. Shape doesn't change the price. Never name a capability, length, price or limit from memory or from this file: they change.
 
 Pick a resolution that suits where it will be shown, and tell them which. The list doesn't say whether a video comes with sound, so don't promise any.
 
 - **From words alone:** a mode with no required input, with its \`app\`.
-- **From a picture:** use this when the opening matters or something must look exact. If the mode has an \`input_app\`, that is the capability to use once you give it an input.
+- **From a picture:** use this when the opening matters or something must look exact. It works only where the mode lists \`inputs\`. With none listed, nothing can start from a picture now, so don't offer it. If the mode has an \`input_app\`, that is the capability to use once you give it an input.
   - \`first_frame\` is the exact picture the shot opens on, and \`last_frame\` the one it ends on.
   - \`references\` keep a person, a product or a style the same. The shot doesn't open on them. Send every input with the role \`reference\` in this one list.
 - **Changing something that exists:** an edit mode, with the video or picture as \`source\`.
 
-Inputs are ids from their library. Find them with \`search_library\`. You can also make a picture first, and use its \`media_id\`. A picture usually costs much less than a video, so for a shot that matters offer to make the first frame, and let them approve it before any video. Starting from a picture uses another capability, which can have another price, so quote the picture and the video together. You can't upload a file for them${studio ? `: they add it at ${origin}/studio/library, and then you search for it` : ""}.
+Inputs are ids from their library. Find them with \`search_library\`. You can also make a picture first, and use its \`media_id\`. A picture usually costs much less than a video, so for a shot that matters, and where the mode takes a \`first_frame\`, offer to make that picture first, and let them approve it before any video. Starting from a picture uses another capability, which can have another price, so quote the picture and the video together. You can't upload a file for them${studio ? `: they add it at ${origin}/studio/library, and then you search for it` : ""}.
 
 ### 3. Write the prompt
 
@@ -132,7 +132,7 @@ To stop one, call \`cancel_generation\`. That works only while it is waiting, an
 
 ### 7. Hand it over
 
-When \`state\` is \`succeeded\`, give them the link in \`video\` or \`image\`, and say what it cost (\`credits_charged\`, or \`usd\` when that is what the tool gives; it is an estimate until \`credits_final\` is true).${studio ? ` It is also in their library, at ${origin}/studio/library, which is where to send them when there is no link.` : ""} The link opens for them. Don't upload the file anywhere else. Unless you have opened it yourself, don't say how it looks: say you haven't seen it.
+When \`state\` is \`succeeded\`, give them the link in \`video\` or \`image\`, and say what it cost (\`credits_charged\`, or \`usd\` when that is what the tool gives; it is an estimate until \`credits_final\` is true, which can be a few seconds after the result, so check once more if it is false).${studio ? ` It is also in their library, at ${origin}/studio/library, which is where to send them when there is no link.` : ""} The link opens without signing in, for anyone who has it, so give it to nobody else and tell them that before they share it. Don't upload the file anywhere else. Unless you have opened it yourself, don't say how it looks: say you haven't seen it.
 
 Ask what they would change. To change one thing, keep the prompt and change only that. A second version is a new generation, so quote it and ask again.
 

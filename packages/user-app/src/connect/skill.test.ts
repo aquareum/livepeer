@@ -49,6 +49,15 @@ describe("the skill an instance serves", () => {
     expect(paidFor).toContain("Whoever runs Harbour Films sets their budget");
   });
 
+  it("offers to start from a picture only where a mode takes one", () => {
+    expect(skill).toContain("It works only where the mode lists `inputs`.");
+  });
+
+  it("says who can open a result, and when its cost is final", () => {
+    expect(skill).toContain("without signing in, for anyone who has it");
+    expect(skill).toContain("check once more if it is false");
+  });
+
   it("says when the instance can't be reached from the internet", () => {
     expect(skill).not.toContain("private network");
     expect(agentSkill({ ...at, origin: "http://localhost:3100", sells: true, studio: true })).toContain("private network");
