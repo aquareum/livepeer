@@ -2670,7 +2670,7 @@ What was left of #217, on both phones.
 
 - **Run.** An Android 17 emulator and an iOS 26 simulator, each against a mock-only instance on GitHub's machines: a reply
   reported from Chat, then in the console the queue, that kind of reply read, and a picture shown, dark and light. On
-  Android the reply's report was closed and the picture deleted. The emulator signed with a key held in memory and the
+  both, the reply's report was closed and the picture deleted. The emulator signed with a key held in memory and the
   simulator with its Face ID prompt off, so the prompt itself was not part of the run.
 - **Tests.** 138 unit tests pass on Android and 108 on iOS. `MainFlowsTests` reports a reply on both.
 - **Not seen.** A reported video or sound playing, a result its owner has deleted, and a viewer's page. The
