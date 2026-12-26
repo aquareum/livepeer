@@ -41,7 +41,7 @@ const post = (key: string, title: string, words = detail) => call(key, "findings
 
 describe("what an agent on the team found", () => {
   it("is posted under its name, read by the team, and closed by a person", async () => {
-    const { key } = await teamAgents().add(priya, "Night watch");
+    const { key } = await teamAgents().add(priya, "Night watch", 90);
     const posted = await post(key, "  Eight jobs\nfailed\u202e at one GPU operator ");
     expect(posted).toMatchObject({ status: 200, body: { agent: "Night watch", title: "Eight jobs failed at one GPU operator", detail, closed_at: null } });
     const { id } = posted.body;
@@ -56,7 +56,7 @@ describe("what an agent on the team found", () => {
   });
 
   it("stays after the agent is removed", async () => {
-    const { id, key } = await teamAgents().add(priya, "Night watch");
+    const { id, key } = await teamAgents().add(priya, "Night watch", 90);
     await post(key, "Costs stopped syncing");
     await teamAgents().remove(priya, id);
     expect(await agentFindings().list("open")).toMatchObject([{ agent: "Night watch" }]);
@@ -68,7 +68,7 @@ describe("what an agent on the team found", () => {
   });
 
   it("is refused while the same one is open, whichever agent posted it", async () => {
-    const [first, second] = [await teamAgents().add(priya, "Night watch"), await teamAgents().add(priya, "Day watch")];
+    const [first, second] = [await teamAgents().add(priya, "Night watch", 90), await teamAgents().add(priya, "Day watch", 90)];
     const { id } = (await post(first.key, "Costs stopped syncing")).body;
     expect(await post(second.key, "costs stopped  syncing")).toMatchObject({ status: 409, body: { error: { code: "already_reported" } } });
     await agentFindings().close(priya, id);
@@ -77,7 +77,7 @@ describe("what an agent on the team found", () => {
   });
 
   it("has a title that no mail program makes a link of, and words of a fair length", async () => {
-    const { key } = await teamAgents().add(priya, "Night watch");
+    const { key } = await teamAgents().add(priya, "Night watch", 90);
     for (const title of ["", "x".repeat(TITLE_MAX + 1), "Sign in at https://bad", "Go to refunds.example now", "Write to help@pay.example"]) expect((await post(key, title)).status, title).toBe(400);
     for (const words of ["", "x".repeat(DETAIL_MAX + 1)]) expect((await post(key, "Costs stopped syncing", words)).status).toBe(400);
     expect((await post(key, "wan-2.5 has no runners. Jobs wait 14.2 minutes.")).status).toBe(200);
@@ -85,7 +85,7 @@ describe("what an agent on the team found", () => {
 
   it("is limited in a day, even when several are posted at once, and in how many are open", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const { id, key } = await teamAgents().add(priya, "Night watch");
+    const { id, key } = await teamAgents().add(priya, "Night watch", 90);
     const answers = await Promise.all(Array.from({ length: FINDINGS_PER_DAY + 3 }, (_, index) => post(key, `Problem ${index}`)));
     expect(answers.filter(({ status }) => status === 200)).toHaveLength(FINDINGS_PER_DAY);
     expect(answers.filter(({ status, body }) => status === 429 && body.error.code === "finding_limit")).toHaveLength(3);

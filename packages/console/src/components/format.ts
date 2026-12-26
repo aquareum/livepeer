@@ -40,6 +40,14 @@ export function span(ms: number): string {
   return minutes % 60 === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+/** "Key expires in 3 days", in its last week. Null before that, and once it is over. */
+export function keyEnding(at: string | null, now = Date.now()): string | null {
+  const left = at ? Date.parse(at) - now : 0;
+  if (left <= 0 || left > 7 * 86_400_000) return null;
+  const days = Math.ceil(left / 86_400_000);
+  return `Key expires in ${days === 1 ? "less than a day" : `${days} days`}`;
+}
+
 /** How long something will last, in days: "about 4 days", "about 7 weeks". Rounded down, since running out early is the worse surprise. */
 export function lasting(days: number): string {
   if (days < 1) return "less than a day";

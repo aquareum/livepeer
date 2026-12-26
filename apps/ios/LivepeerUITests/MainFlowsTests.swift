@@ -17,6 +17,12 @@ final class MainFlowsTests: XCTestCase {
 
     private func tab(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
 
+    /// The account button, once it says whose account it is. It is drawn before that is known and drawn again after, and a
+    /// tap in between is lost.
+    private var accountButton: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label BEGINSWITH %@", "Account, ", "Account, signed in")).firstMatch
+    }
+
     /// Generate reads its price with it, as in "Generate, 55 credits".
     private var generate: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Generate")).firstMatch }
 
@@ -115,7 +121,6 @@ final class MainFlowsTests: XCTestCase {
 
     func testSettingsShowThePlanAndCredits() throws {
         try launch(signedIn: true)
-        let accountButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Account, ")).firstMatch
         XCTAssertTrue(accountButton.waitForExistence(timeout: patience))
         accountButton.tap()
         // The tray swaps who's signed in for the workspace switcher once the accounts arrive, which moves Settings
@@ -129,7 +134,6 @@ final class MainFlowsTests: XCTestCase {
     func testSwitchingToAWorkspaceAndBack() throws {
         try launch(signedIn: true)
         let labelled = { (format: String, text: String) in self.app.buttons.matching(NSPredicate(format: format, text)).firstMatch }
-        let accountButton = labelled("label BEGINSWITH %@", "Account, ")
         XCTAssertTrue(accountButton.waitForExistence(timeout: patience))
         accountButton.tap()
 
@@ -155,7 +159,6 @@ final class MainFlowsTests: XCTestCase {
     func testJoiningAWorkspaceFromAnInvitation() throws {
         try launch(signedIn: true)
         let labelled = { (format: String, text: String) in self.app.buttons.matching(NSPredicate(format: format, text)).firstMatch }
-        let accountButton = labelled("label BEGINSWITH %@", "Account, ")
         XCTAssertTrue(accountButton.waitForExistence(timeout: patience))
         accountButton.tap()
 

@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, TeamAgent, TrustedApp } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, EngineJob, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
@@ -28,6 +28,7 @@ import { change, finishPausedChange, type AskAgain } from "./change";
 import { operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { pausedChanges } from "./paused-changes";
+import { agentKeyDays } from "../public-api/operations";
 import { TeamAgentRefused, teamAgents } from "../team-agents";
 import { TrustedAppRefused, trustedApps } from "../agents/trusted";
 import { newAccountsChosen } from "../builder-keys";
@@ -555,10 +556,10 @@ type AgentKeyed = { ok: true; agents: TeamAgent[]; name: string; key: string } |
 const AGENT_GONE = { ok: false as const, error: "That agent isn't on the team any more. Reload the page." };
 const agentKeyShown = (result: AgentKeyed) => (result.ok ? { title: "Copy the key now", description: "It's shown once. Give it only to this agent.", value: result.key, kind: "secret" as const } : null);
 
-export const addTeamAgentAction = change("addTeamAgent", { doing: "Adding the agent", done: "Agent added.", shown: agentKeyShown }, async (name: string): Promise<AgentKeyed> => {
+export const addTeamAgentAction = change("addTeamAgent", { doing: "Adding the agent", done: "Agent added.", shown: agentKeyShown }, async (name: string, days: TeamAgentKeyDays): Promise<AgentKeyed> => {
   const { session } = await requireOperator("manage_team");
   try {
-    const { key, name: called } = await teamAgents().add(actorOf(session), String(name));
+    const { key, name: called } = await teamAgents().add(actorOf(session), String(name), agentKeyDays({ days }));
     return { ok: true, agents: await teamAgents().list(), name: called, key };
   } catch (error) {
     if (error instanceof TeamAgentRefused) return { ok: false, error: error.message };
@@ -572,9 +573,9 @@ export const setTeamAgentPausedAction = change("setTeamAgentPaused", { doing: "U
   return { ok: true, agents: await teamAgents().list() };
 });
 
-export const replaceTeamAgentKeyAction = change("replaceTeamAgentKey", { doing: "Replacing the key", done: "Key replaced.", shown: agentKeyShown }, async (id: string): Promise<AgentKeyed> => {
+export const replaceTeamAgentKeyAction = change("replaceTeamAgentKey", { doing: "Replacing the key", done: "Key replaced.", shown: agentKeyShown }, async (id: string, days: TeamAgentKeyDays): Promise<AgentKeyed> => {
   const { session } = await requireOperator("manage_team");
-  const agent = await teamAgents().replaceKey(actorOf(session), String(id));
+  const agent = await teamAgents().replaceKey(actorOf(session), String(id), agentKeyDays({ days }));
   return agent ? { ok: true, agents: await teamAgents().list(), name: agent.name, key: agent.key } : AGENT_GONE;
 });
 
