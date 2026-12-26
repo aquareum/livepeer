@@ -1,0 +1,109 @@
+import "server-only";
+
+import { createHmac, randomBytes } from "node:crypto";
+
+import type { NewTeamAgent, TeamAgent } from "@livepeer/api-client";
+import { and, count, desc, eq, isNull, lte, or, schema, type Database } from "@livepeer/db";
+
+import { sessionSecret } from "../auth/secret";
+import { storeOver } from "../data/database";
+import { operatorAudit } from "../operator-devices";
+import { operators } from "../operators";
+import type { TeamAgentAccess } from "../public-api/operations";
+
+const { teamAgents: agents } = schema;
+
+/** The key of an agent on the team starts with this, so one is never mistaken for a person's key and a leaked one is recognisable. */
+export const TEAM_AGENT_TOKEN_PREFIX = "aqt_";
+
+const MAX_NAME = 40;
+/** More than any team would run. It keeps a script from filling the table. */
+export const MAX_TEAM_AGENTS = 20;
+/** "Last used" is written at most this often. */
+const TOUCH_MS = 60_000;
+
+/** An agent that can't be added as asked, in words for whoever asked. */
+export class TeamAgentRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TeamAgentRefused";
+  }
+}
+
+export interface TeamAgents extends TeamAgentAccess {
+  /** The agent a key belongs to. Marks it used, unless it is paused. */
+  find(key: string): Promise<{ id: string; name: string; paused: boolean } | null>;
+}
+
+/**
+ * The agents an owner put on the team (`docs/team-agents.md`). A key is kept as an HMAC keyed with
+ * SESSION_SECRET, as our other tokens are: the table alone opens nothing.
+ */
+function teamAgentsOver(db: Database, secret: string): TeamAgents {
+  const newKey = () => `${TEAM_AGENT_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+  const hash = (key: string) => createHmac("sha256", secret).update(key).digest("base64url");
+  const wrote = (actor: { userId: string; name: string }, operation: string, target: string, detail: string) => operatorAudit().write("change", { ...actor, deviceId: null, deviceName: null }, { operation, target, detail });
+  const shown = (row: typeof agents.$inferSelect, names: ReadonlyMap<string, string>): TeamAgent => ({
+    id: row.id,
+    name: row.name,
+    status: row.pausedAt ? "paused" : "active",
+    added_by: names.get(row.addedBy) ?? null,
+    created_at: row.createdAt.toISOString(),
+    last_used_at: row.lastUsedAt?.toISOString() ?? null,
+    last_refused: row.refusedOperation && row.refusedAt ? { operation: row.refusedOperation, at: row.refusedAt.toISOString() } : null,
+  });
+  const teamNames = async () => new Map((await operators().operators()).map(({ user_id, name }) => [user_id, name]));
+
+  return {
+    async list() {
+      const [rows, names] = await Promise.all([db.select().from(agents).orderBy(desc(agents.createdAt), desc(agents.id)), teamNames()]);
+      return rows.map((row) => shown(row, names));
+    },
+    async add(actor, typed): Promise<NewTeamAgent> {
+      const name = typed.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").trim();
+      if (!name || name.length > MAX_NAME) throw new TeamAgentRefused(`Give the agent a name of up to ${MAX_NAME} characters.`);
+      const [held] = await db.select({ value: count() }).from(agents);
+      if ((held?.value ?? 0) >= MAX_TEAM_AGENTS) throw new TeamAgentRefused(`A team has up to ${MAX_TEAM_AGENTS} agents. Remove one first.`);
+      const key = newKey();
+      const [row] = await db.insert(agents).values({ id: `tag_${randomBytes(9).toString("base64url")}`, name, tokenHash: hash(key), addedBy: actor.userId, createdAt: new Date() }).returning();
+      if (!row) throw new Error("The agent wasn't recorded.");
+      await wrote(actor, "operator_add_team_agent", row.id, name);
+      return { ...shown(row, await teamNames()), key };
+    },
+    async setPaused(actor, id, paused) {
+      const [row] = await db.update(agents).set({ pausedAt: paused ? new Date() : null }).where(eq(agents.id, id)).returning();
+      if (!row) return null;
+      await wrote(actor, "operator_set_team_agent_status", id, `${row.name}: ${paused ? "paused" : "resumed"}`);
+      return shown(row, await teamNames());
+    },
+    async replaceKey(actor, id) {
+      const key = newKey();
+      const [row] = await db.update(agents).set({ tokenHash: hash(key) }).where(eq(agents.id, id)).returning();
+      if (!row) return null;
+      await wrote(actor, "operator_replace_team_agent_key", id, row.name);
+      return { ...shown(row, await teamNames()), key };
+    },
+    async remove(actor, id) {
+      const [row] = await db.delete(agents).where(eq(agents.id, id)).returning();
+      if (!row) return false;
+      await wrote(actor, "operator_remove_team_agent", id, row.name);
+      return true;
+    },
+    async noteRefused(id, operation) {
+      await db.update(agents).set({ refusedOperation: operation, refusedAt: new Date() }).where(eq(agents.id, id));
+    },
+    async find(key) {
+      const [row] = await db.select().from(agents).where(eq(agents.tokenHash, hash(key)));
+      if (!row) return null;
+      if (!row.pausedAt) {
+        const now = Date.now();
+        await db.update(agents).set({ lastUsedAt: new Date(now) }).where(and(eq(agents.id, row.id), or(isNull(agents.lastUsedAt), lte(agents.lastUsedAt, new Date(now - TOUCH_MS)))));
+      }
+      return { id: row.id, name: row.name, paused: row.pausedAt !== null };
+    },
+  };
+}
+
+const store = storeOver(teamAgentsOver);
+
+export const teamAgents = (): TeamAgents => store(sessionSecret());

@@ -11,6 +11,8 @@ import { failureOf, missingFrom } from "@/lib/public-api/failure";
 import { publicOrigin } from "@/lib/public-api/instance";
 import { withOpenableMedia } from "@/lib/agents/media";
 import { ApiError, OPERATIONS } from "@/lib/public-api/operations";
+import { teamAgentInstructions } from "@/lib/team-agents/instructions";
+import { TEAM_AGENT_READS } from "@/lib/team-agents/reads";
 
 export const dynamic = "force-dynamic";
 
@@ -45,8 +47,8 @@ export async function POST(request: NextRequest) {
     caller = await authenticate(request, { audience: "mcp" });
   } catch (cause) {
     if (!(cause instanceof ApiError)) throw cause;
-    // A key that is known and refused (its person is suspended, or it is used too fast) is told why.
-    if (cause.code === "account_suspended" || cause.code === "rate_limited") return NextResponse.json(failure(null, -32001, cause.message, cause.code), { status: cause.status });
+    // A key that is known and refused (its person is suspended, it is paused, or it is used too fast) is told why.
+    if (cause.code === "account_suspended" || cause.code === "agent_paused" || cause.code === "rate_limited") return NextResponse.json(failure(null, -32001, cause.message, cause.code), { status: cause.status });
     caller = null;
   }
   // The console on a phone speaks the REST API only: its session is never an agent's.
@@ -74,7 +76,7 @@ export async function POST(request: NextRequest) {
           protocolVersion: typeof rpc.params?.protocolVersion === "string" ? rpc.params.protocolVersion : PROTOCOL,
           capabilities: { tools: {} },
           serverInfo: { name: (await instance()).name, version: "0.1.0" },
-          instructions: agentInstructions({ origin: await publicOrigin(request), instanceName: (await instance()).name }),
+          instructions: caller.teamAgent ? teamAgentInstructions((await instance()).name) : agentInstructions({ origin: await publicOrigin(request), instanceName: (await instance()).name }),
         }),
       );
     case "ping":
@@ -83,7 +85,7 @@ export async function POST(request: NextRequest) {
       const [characters, buysPlans] = [await charactersEnabled(), modeOf(await instance()) === "merchant"];
       return NextResponse.json(
         result(rpc.id, {
-          tools: TOOLS.filter((operation) => (!operation.operator || caller.operator) && (!operation.characters || characters) && (!operation.plans || buysPlans) && !(operation.unpriced && caller.agent?.limitCredits != null)).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
+          tools: TOOLS.filter((operation) => (!caller.teamAgent || operation.name in TEAM_AGENT_READS) && (!operation.operator || caller.operator) && (!operation.characters || characters) && (!operation.plans || buysPlans) && !(operation.unpriced && caller.agent?.limitCredits != null)).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
         }),
       );
     }

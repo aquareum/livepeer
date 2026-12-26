@@ -918,6 +918,26 @@ export interface NewOperatorInvitation extends OperatorInvitation {
   path: string;
 }
 
+/** An agent on the team that runs the instance. It looks and changes nothing. */
+export interface TeamAgent {
+  id: string;
+  /** The owner's name for it. */
+  name: string;
+  /** Paused: its key is refused until it is resumed. */
+  status: "active" | "paused";
+  /** Who added it, by name. Null for someone no longer on the team. */
+  added_by: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  /** The last operation it asked for that an agent may not use. Null when it never has. */
+  last_refused: { operation: string; at: string } | null;
+}
+
+/** A team agent with the one sight of its key: when it is added, and when its key is replaced. */
+export interface NewTeamAgent extends TeamAgent {
+  key: string;
+}
+
 /** One line of the record of what operators' phones did and were refused. */
 export interface OperatorAuditEntry {
   id: string;
