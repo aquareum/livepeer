@@ -127,12 +127,15 @@ class MainFlowsTest {
     }
 
     @Test
-    fun aReplyInAChatCanBeReported() {
+    fun aReplyInAChatCanBeCopiedAndReported() {
         launch(signedIn = true)
         waitFor(hasContentDescription("Describe what you want to make"))
         compose.onNode(hasContentDescription("Describe what you want to make")).performTextReplacement("Write three lines for a rainy chase")
         compose.onNode(hasContentDescription("Send")).performClick()
         waitFor(hasContentDescription("Report this reply"), 30)
+        compose.onNode(hasContentDescription("Share this reply")).assertExists()
+        compose.onNode(hasContentDescription("Copy this reply")).performScrollTo().performClick()
+        waitFor(hasContentDescription("Copied"), 5)
         compose.onNode(hasContentDescription("Report this reply")).performScrollTo().performClick()
         waitFor(hasText("the message it answers", substring = true), 5)
         compose.onNode(hasText("Hateful or harassing")).performClick()

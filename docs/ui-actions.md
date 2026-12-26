@@ -61,6 +61,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Library | List, search by content, filter by type | `listMedia` | Built (slice 4) |
 | Library | Delete | `deleteMedia` | Built (slice 4) |
 | Create, Chat, Library | Report a picture, video or audio clip made here, with a reason | `report_result`, which apps and agents call too, and `get_result_report`, which is theirs alone (instance-owned, `apps/web/lib/moderation`); on the web `reportResultAction` | iOS and Android: a flag on a finished tile in Create and Chat, and in a library item's tray (`Features/Reporting`, `reporting/`) |
+| Chat | Copy a finished reply, or share its words | Client only: the clipboard, and the device's own share sheet. Share isn't shown in a browser that has none | iOS and Android: the same two beside the flag, for a guest too |
 | Chat | Report one of the agent's replies, with a reason | `report_reply` (instance-owned, `apps/web/lib/moderation`); on the web `reportReplyAction` | iOS and Android: a flag under a finished reply |
 | Library | Open in Create | Navigation with the item's prompt | Built (slice 4) |
 | Library | Ask about it | `createConversation` with the item in `attachment_ids` | Built (slice 4) |

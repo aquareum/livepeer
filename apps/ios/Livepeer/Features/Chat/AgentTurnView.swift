@@ -68,7 +68,7 @@ struct AgentTurnView: View {
                         .textSelection(.enabled)
                         .transition(.opacity)
                 }
-                if let reply { ReplyFlag(reply: reply) }
+                if let reply { ReplyActions(reply: reply) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -107,31 +107,56 @@ struct AgentTurnView: View {
     }
 }
 
-/// Reports the reply above it. Not there for a guest, who has nobody to report as.
-private struct ReplyFlag: View {
+/// What can be done with the reply above: copy its words, share them, or report it. A guest has nobody to report as,
+/// so they have the first two.
+private struct ReplyActions: View {
     let reply: ReplyToReport
+    @State private var copies = 0
+    @State private var copied = false
     @State private var reported: ReplyToReport?
     @Environment(\.resultReporting) private var reporting
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button {
+                UIPasteboard.general.string = reply.text
+                copies += 1
+            } label: { ReplyActionMark(symbol: copied ? "checkmark" : "doc.on.doc") }
+                .accessibilityLabel(copied ? "Copied" : "Copy this reply")
+                .sensoryFeedback(.success, trigger: copies)
+                .task(id: copies) {
+                    guard copies > 0 else { return }
+                    copied = true
+                    try? await Task.sleep(for: .seconds(1.6))
+                    if !Task.isCancelled { copied = false }
+                }
+            ShareLink(item: reply.text) { ReplyActionMark(symbol: "square.and.arrow.up") }
+                .accessibilityLabel("Share this reply")
+            if let reporting {
+                Button { reported = reply } label: { ReplyActionMark(symbol: "flag") }
+                    .accessibilityLabel(ReplyToReport.title)
+                    .tray(item: $reported, title: { _ in ReplyToReport.title }) { reply in
+                        ReplyReportForm(reply: reply, reporting: reporting) { reported = nil }
+                    }
+            }
+        }
+        .buttonStyle(PressStyle(round: true))
+        // Each target is a full 44; the first mark lines up with the words above it.
+        .padding(.leading, -14)
+        .padding(.vertical, -12)
+    }
+}
+
+private struct ReplyActionMark: View {
+    let symbol: String
     @Environment(\.palette) private var palette
 
     var body: some View {
-        if let reporting {
-            Button { reported = reply } label: {
-                Image(systemName: "flag")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(palette.subtleForeground)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(PressStyle(round: true))
-            .accessibilityLabel(ReplyToReport.title)
-            // The target is a full 44; the mark lines up with the words above it.
-            .padding(.leading, -14)
-            .padding(.vertical, -12)
-            .tray(item: $reported, title: { _ in ReplyToReport.title }) { reply in
-                ReplyReportForm(reply: reply, reporting: reporting) { reported = nil }
-            }
-        }
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(palette.subtleForeground)
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
     }
 }
 

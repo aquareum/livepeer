@@ -52,7 +52,7 @@ final class MainFlowsTests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
     }
 
-    func testAReplyInAChatCanBeReported() throws {
+    func testAReplyInAChatCanBeCopiedAndReported() throws {
         try launch(signedIn: true)
         let prompt = app.textFields["Describe what you want to make"]
         XCTAssertTrue(prompt.waitForExistence(timeout: patience))
@@ -61,6 +61,9 @@ final class MainFlowsTests: XCTestCase {
         app.buttons["Send"].firstMatch.tap()
         let flag = app.buttons["Report this reply"].firstMatch
         XCTAssertTrue(flag.waitForExistence(timeout: patience))
+        XCTAssertTrue(app.buttons["Share this reply"].firstMatch.exists)
+        app.buttons["Copy this reply"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Copied"].firstMatch.waitForExistence(timeout: patience))
         flag.tap()
         let words = { (text: String) in self.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
         XCTAssertTrue(words("the message it answers").waitForExistence(timeout: patience))

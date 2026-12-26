@@ -201,7 +201,7 @@ const FLOWS = [
     },
   },
   {
-    name: "a reported reply is read and closed",
+    name: "a reply is copied and reported, then read and closed",
     role: "user",
     async run(page) {
       const words = `Reply reported by verify ${Date.now()}`;
@@ -212,6 +212,11 @@ const FLOWS = [
       await page.waitForURL(/\/studio\/chat\/./, { timeout: 30_000 });
       const flag = page.getByRole("button", { name: "Report this reply" });
       await flag.waitFor({ state: "attached", timeout: 45_000 });
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.getByRole("button", { name: "Copy this reply" }).click();
+      await page.getByRole("button", { name: "Copied" }).waitFor();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      if (!copied || !(await page.getByText(copied, { exact: true }).count())) throw new Error("what was copied isn't the reply");
       await flag.click();
       await page.getByRole("radio", { name: "Something else" }).click();
       await page.getByRole("textbox", { name: "Anything to add" }).fill(words);

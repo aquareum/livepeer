@@ -2,11 +2,12 @@
 
 import type { AgentMessage, AgentStep, AppModel, Generation, VideoMoment } from "@livepeer/api-client/types";
 import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
-import { Check, ChevronDown, Clapperboard, Eye, Flag, ListTree, NotebookPen, Wrench } from "lucide-react";
+import { Check, ChevronDown, Clapperboard, Eye, Flag, ListTree, NotebookPen, Share, Wrench } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ThinkingOrb } from "thinking-orbs";
 
+import { CopyButton } from "../developers/code-block";
 import { agentOrbState } from "../lib/agent-orb";
 import { workLabel } from "../lib/capability-menu";
 import { REPLY_REPORT_TITLE, ReplyReportSheet, type ReplyToReport, type ResultReporting } from "../reporting/result-report";
@@ -103,22 +104,42 @@ function MemoryNote({ label, texts, startOpen = false }: { label: string; texts:
   );
 }
 
-/** Reports the reply above it. It keeps its place and shows on hover, or always where nothing hovers. */
-function ReplyFlag({ reply, reporting }: { reply: ReplyToReport; reporting: ResultReporting }) {
+const REPLY_ACTION = "inline-flex size-8 items-center justify-center rounded-full text-subtle-foreground transition-[background-color,color,transform] duration-200 hover:bg-hover hover:text-foreground active:scale-[0.92] [&_svg]:size-3.5";
+
+const never = () => () => {};
+
+/** Hands the reply's words to the device's own share sheet. Not there in a browser that has none. */
+function ShareReply({ text }: { text: string }) {
+  const shares = useSyncExternalStore(never, () => typeof navigator.share === "function", () => false);
+  if (!shares) return null;
+  return (
+    // Closing the sheet without choosing anywhere is refused like a failure, and needs nothing said.
+    <button type="button" onClick={() => void navigator.share({ text }).catch(() => {})} aria-label="Share this reply" title="Share this reply" className={REPLY_ACTION}>
+      <Share aria-hidden />
+    </button>
+  );
+}
+
+function ReportReply({ reply, reporting }: { reply: ReplyToReport; reporting: ResultReporting }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={REPLY_REPORT_TITLE}
-        title={REPLY_REPORT_TITLE}
-        className="-ml-2 mt-1 inline-flex size-8 items-center justify-center rounded-full text-subtle-foreground opacity-0 transition-[color,opacity,background-color] duration-150 hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover/turn:opacity-100 [@media(hover:none)]:opacity-100"
-      >
-        <Flag className="size-3.5" aria-hidden />
+      <button type="button" onClick={() => setOpen(true)} aria-label={REPLY_REPORT_TITLE} title={REPLY_REPORT_TITLE} className={REPLY_ACTION}>
+        <Flag aria-hidden />
       </button>
       <ReplyReportSheet open={open} onOpenChange={setOpen} reply={reply} reporting={reporting} />
     </>
+  );
+}
+
+/** What can be done with the reply above. The row keeps its place and shows on hover, or always where nothing hovers. */
+function ReplyActions({ reply, reporting }: { reply: ReplyToReport; reporting: ResultReporting | undefined }) {
+  return (
+    <div className="-ml-2 mt-1 flex opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/turn:opacity-100 [@media(hover:none)]:opacity-100">
+      <CopyButton text={reply.text} what="this reply" className={REPLY_ACTION} />
+      <ShareReply text={reply.text} />
+      {reporting ? <ReportReply reply={reply} reporting={reporting} /> : null}
+    </div>
   );
 }
 
@@ -213,7 +234,7 @@ export function AgentTurn({ message, generations, models, onOpenInStudio, onCanc
             {message.text}
           </motion.p>
         ) : null}
-        {!working && message.text && reporting ? <ReplyFlag reply={{ conversationId, messageId: message.id, text: message.text, asked }} reporting={reporting} /> : null}
+        {!working && message.text ? <ReplyActions reply={{ conversationId, messageId: message.id, text: message.text, asked }} reporting={reporting} /> : null}
 
         {!working && told && told.length > 0 ? <MemoryNote label={`Used ${told.length} ${told.length === 1 ? "memory" : "memories"}`} texts={told} /> : null}
         {!working && remembered && remembered.length > 0 ? <MemoryNote label="Remembered for next time" texts={remembered} startOpen /> : null}

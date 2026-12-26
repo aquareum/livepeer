@@ -2666,6 +2666,8 @@ What was left of #217, on both phones.
 - **A reply's page** shows that reply and the message it answers, and can only be closed.
 - **A flag under a finished reply** in Chat opens the same form as a result's, with its own words. `report_reply`
   sends the reply and what it answers, which the instance reads only when it no longer has the conversation.
+- **Copy and Share** sit beside that flag. Copy ticks for a moment; Share hands the words to the system's sheet. A guest
+  has both, and no flag.
 - **A viewer** sees that there is a report and what it is about, and none of what was reported.
 
 - **Run.** An Android 17 emulator and an iOS 26 simulator, each against a mock-only instance on GitHub's machines: a reply
