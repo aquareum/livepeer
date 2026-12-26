@@ -208,6 +208,42 @@ const FLOWS = [
     },
   },
   {
+    name: "an owner invites someone to the team, and someone with no role",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/team`);
+      const waiting = page.getByRole("list", { name: "People" }).getByRole("button", { name: /Waiting for them/ });
+      const before = await waiting.count();
+      const card = page.getByRole("group", { name: "Invitation" });
+      const invite = page.getByRole("button", { name: "Invite", exact: true });
+      await invite.click();
+      await card.locator("label").filter({ hasText: /^Viewer/ }).click();
+      await card.getByRole("button", { name: "Make link" }).click();
+      await card.getByText("/join/operator/").waitFor();
+      // Closing without copying says what it costs, once.
+      await card.getByRole("button", { name: "Close" }).click();
+      await card.getByText("Not copied yet.").waitFor();
+      await card.getByRole("button", { name: "Close" }).click();
+      await card.waitFor({ state: "detached" });
+      if ((await waiting.count()) !== before + 1) throw new Error("the invitation isn't on the list");
+      await waiting.last().click();
+      await page.getByRole("button", { name: "Revoke", exact: true }).click();
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      const none = card.locator("label").filter({ hasText: /^None/ });
+      await invite.click();
+      if ((await none.count()) === 0) return;
+      const name = `Verify ${Date.now()}`;
+      await none.click();
+      await card.getByRole("textbox", { name: "Name" }).fill(name);
+      await card.getByRole("button", { name: "Make link" }).click();
+      // The card forgot what happened to the link before it.
+      await card.getByRole("button", { name: "Copy link" }).waitFor();
+      await card.getByRole("button", { name: "Close" }).click();
+      await card.getByRole("button", { name: "Close" }).click();
+      await page.getByRole("cell").filter({ hasText: name }).first().waitFor();
+    },
+  },
+  {
     name: "a reported picture is reviewed and deleted",
     role: "user",
     async run(page) {

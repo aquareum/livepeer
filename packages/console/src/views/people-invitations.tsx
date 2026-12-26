@@ -61,13 +61,13 @@ export const joinedOf = (invitation: Pick<PersonInvitation, "used" | "max_uses">
  * closed beta. A link is shown once, when it is made.
  *
  * Returned in parts, because the button sits in the page's header and the list further down, and because Team
- * asks for a role first, in the same sheet as the form: it takes `list` and `form` and leaves `action` and `panel`.
+ * asks for a role first, on the same card as the form: it takes `list` and `form` and leaves `action` and `panel`.
  */
 export function usePeopleInvitations({ invitations: initial, signUp, origin, create, revoke, Link }: PeopleInvitationsProps, title = "Invitations"): {
   action: ReactNode;
   panel: ReactNode;
   list: ReactNode;
-  form: { start: () => void; close: () => void; open: boolean; made: boolean; body: ReactNode };
+  form: { start: () => void; close: () => void; fields: ReactNode; /** A link is being made or withdrawn. */ busy: boolean; made: { link: string; says: string } | null };
 } {
   const can = useOperatorCan();
   const [invitations, setInvitations] = useState(initial);
@@ -110,12 +110,12 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
 
   const action = can("invite_people") ? <Button size="sm" variant="primary" onClick={open}><UserPlus />Invite people</Button> : null;
 
-  const body = draft?.made ? (
+  const says = draft?.made ? `${draft.made.max_uses === 1 ? "One person" : `Up to ${count(draft.made.max_uses)} people`} can make an account with it until it runs out on ${day(draft.made.expires_at)}.` : "";
+
+  const handOver = (
     <div className="flex flex-col gap-3">
       <p className="break-all rounded-field bg-muted px-3 py-2.5 font-mono text-[12px]">{link}</p>
-      <p className="text-caption text-muted-foreground">
-        {draft.made.max_uses === 1 ? "One person" : `Up to ${count(draft.made.max_uses)} people`} can make an account with it until it runs out on {day(draft.made.expires_at)}.
-      </p>
+      <p className="text-caption text-muted-foreground">{says}</p>
       <div className="flex gap-2">
         <Button
           className="flex-1"
@@ -130,7 +130,9 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
         <Button variant="primary" className="flex-1" onClick={close}>Done</Button>
       </div>
     </div>
-  ) : draft ? (
+  );
+
+  const fields = draft ? (
     <form
       className="flex flex-col gap-4"
       onSubmit={(event) => {
@@ -239,10 +241,10 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
         title={draft?.made ? "Copy the link now" : "Invite people"}
         description={draft?.made ? "It's shown once. Send it to the people you're inviting." : "You'll get a link to send. Whoever opens it signs in and gets an ordinary account, with no place on the team."}
       >
-        {body}
+        {draft?.made ? handOver : fields}
       </Sheet>
     </>
   );
 
-  return { action, panel, list, form: { start: open, close, open: draft !== null, made: Boolean(draft?.made), body } };
+  return { action, panel, list, form: { start: open, close, fields, busy, made: draft?.made ? { link, says } : null } };
 }
