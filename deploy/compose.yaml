@@ -208,6 +208,20 @@ services:
     cap_drop: [ALL]
     restart: unless-stopped
 
+  # The two services below keep their state in one volume. This gives it to the account they run as, then exits. It is
+  # the only part of the pair that is root, and it has no network and no secrets.
+  paid-state-owner:
+    profiles: [network]
+    image: postgres:17-alpine
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH]
+    entrypoint: [chown, -R, "${NETWORK_USER:-10001:10001}", /state]
+    volumes: [paid-state:/state]
+
   clearinghouse:
     profiles: [network]
     image: ${REGISTRY}/${ORG}/livepeer-clearinghouse:${PROVIDER_REF}
@@ -215,8 +229,10 @@ services:
       context: https://github.com/${PROVIDER_REPO}.git#${PROVIDER_REF}
       dockerfile: examples/compose/Dockerfile
     command: [serve, --config-file, /etc/clearinghouse.toml]
-    # Root, as in the one-container image: setup makes its credentials readable by their owner only.
-    user: "0:0"
+    # The account that owns the secret files, which only it can read. Setup writes it to .env; never root.
+    user: "${NETWORK_USER:-10001:10001}"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     environment:
       CLEARINGHOUSE_ENABLE_ONCHAIN_LISTENER: ${BATTERIES_ONCHAIN_LISTENER:-false}
       CLEARINGHOUSE_SIGNER_ADDRESSES: ${PAYER_ADDRESS:-}
@@ -224,7 +240,10 @@ services:
     volumes:
       - paid-state:/data
       - ./config/clearinghouse.toml:/etc/clearinghouse.toml:ro
-      - ${NETWORK_DIR:-.}/secrets:/run/secrets:ro
+      # Its own secrets and not the signer's: the wallet is never here.
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/clearinghouse.toml", target: /run/secrets/clearinghouse.toml, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/rpc-url", target: /run/secrets/rpc-url, read_only: true, bind: { create_host_path: false } }
+    depends_on: { paid-state-owner: { condition: service_completed_successfully } }
     healthcheck: { test: [CMD, curl, -fsS, http://127.0.0.1:8081/readyz], interval: 5s, retries: 12 }
     restart: unless-stopped
 
@@ -234,14 +253,22 @@ services:
     build:
       context: https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}
       dockerfile: docker/Dockerfile
-    user: "0:0"
+    user: "${NETWORK_USER:-10001:10001}"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     network_mode: service:clearinghouse
     entrypoint: ["/usr/local/bin/livepeer-signer"]
     command: [--data-dir, /data/node, --config, /etc/signer.toml]
     volumes:
       - paid-state:/data
       - ./config/signer.toml:/etc/signer.toml:ro
-      - ${NETWORK_DIR:-.}/secrets:/run/secrets:ro
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/keystore.json", target: /run/secrets/keystore.json, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/keystore-password", target: /run/secrets/keystore-password, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/rpc-url", target: /run/secrets/rpc-url, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/webhook-url", target: /run/secrets/webhook-url, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/webhook-headers", target: /run/secrets/webhook-headers, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/kafka-username", target: /run/secrets/kafka-username, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${NETWORK_DIR:-.}/secrets/kafka-password", target: /run/secrets/kafka-password, read_only: true, bind: { create_host_path: false } }
     depends_on: { clearinghouse: { condition: service_healthy } }
     restart: unless-stopped
 

@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { credentialsFile, networkFiles } from "../lib/network-files.mjs";
+import { credentialsFile, networkFiles, networkUser } from "../lib/network-files.mjs";
 
 const bin = fileURLToPath(new URL("../bin/livepeer.mjs", import.meta.url));
 const fresh = () => mkdtempSync(path.join(tmpdir(), "livepeer-network-"));
@@ -56,12 +56,28 @@ test("credentials whose other half is gone are refused, and nothing is written",
   assert.ok(!existsSync(path.join(dir, "secrets/clearinghouse.toml")));
 });
 
+test("the services run as the account that owns the files, and never as root", () => {
+  const dir = fresh();
+  networkFiles(dir);
+  const { uid, gid } = statSync(path.join(dir, "secrets"));
+  if (uid === 0) {
+    assert.equal(networkUser(dir), "10001:10001");
+    for (const name of ALL.slice(0, -1)) assert.equal(statSync(path.join(dir, name)).uid, 10001, name);
+    assert.equal(networkUser(dir), "10001:10001");
+    assert.throws(() => networkUser(dir, { uid: 1000, gid: 1000 }), /must belong to you/);
+  } else {
+    assert.equal(networkUser(dir), `${uid}:${gid}`);
+    assert.throws(() => networkUser(dir, { uid: uid + 1, gid }), /must belong to you/);
+  }
+});
+
 test("setup --network makes them, prints none of them, and stops before starting while the wallet is missing", () => {
   const dir = fresh();
   const setup = (...args) => spawnSync(process.execPath, [bin, "setup", "--network", "--json", "--dir", dir, ...args], { encoding: "utf8", env: { ...process.env, NETWORK_DIR: dir } });
   const written = setup("--no-start");
   assert.equal(written.status, 0, written.stderr);
   assert.deepEqual(JSON.parse(written.stdout).network, { made: ALL, missing: ["keystore.json", "keystore-password", "rpc-url"].map((name) => path.join(dir, "secrets", name)) });
+  assert.match(read(dir, ".env"), /^NETWORK_USER=[1-9]\d*:\d+$/m);
   assert.doesNotMatch(written.stdout, new RegExp(secretOf(read(dir, "secrets/clearinghouse.toml"), "operator")));
   writeFileSync(path.join(dir, "secrets/keystore.json"), "{}");
   const stopped = setup();

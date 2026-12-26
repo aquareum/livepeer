@@ -15,7 +15,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
 import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names.mjs";
-import { networkFiles } from "../lib/network-files.mjs";
+import { networkFiles, networkUser } from "../lib/network-files.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -171,12 +171,16 @@ function compose(dir, args, { network = false, identity = false, capture = false
 
 /**
  * Makes the credentials the engine, payment provider and signer share, beside compose.yaml unless NETWORK_DIR says
- * where. Compose reads the same variable. Never prints a value.
+ * where. Compose reads the same variable. Never prints a value. The account the services read them as goes in .env.
  */
-function prepareNetwork(json, say) {
+function prepareNetwork(dir, json, say) {
+  const folder = path.resolve(process.env.NETWORK_DIR || path.join(ROOT, "deploy"));
+  const envFile = path.join(dir, ".env");
   let files;
   try {
-    files = networkFiles(path.resolve(process.env.NETWORK_DIR || path.join(ROOT, "deploy")));
+    files = networkFiles(folder);
+    const env = mergeEnv(readFileSync(envFile, "utf8"), { NETWORK_USER: networkUser(folder) }, { overwrite: ["NETWORK_USER"] });
+    writeFileSync(envFile, env.text, { mode: 0o600 });
   } catch (error) {
     fail(EXIT.config, error.message, json);
   }
@@ -471,7 +475,7 @@ async function setup(options) {
   const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", payments_mode: modeOf(config), sign_up: signUpOf(config), url: `http://localhost:${port}`, started: false };
 
   if (options.network) {
-    const { made, missing } = prepareNetwork(json, say);
+    const { made, missing } = prepareNetwork(dir, json, say);
     result.network = { made, missing: missing.map(({ file }) => file) };
     if (missing.length > 0 && !options["no-start"]) fail(EXIT.config, stillNeeded(missing), json);
     if (missing.length > 0) say(stillNeeded(missing));
@@ -967,7 +971,7 @@ async function upgrade(options) {
   const merged = mergeEnv(readFileSync(envFile, "utf8"), { ...pins, POSTGRES_PASSWORD: randomBytes(24).toString("base64url"), ...storageSecrets() }, { overwrite: Object.keys(pins) });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
   if (options.network) {
-    const { missing } = prepareNetwork(json, (message) => json || process.stdout.write(`${message}\n`));
+    const { missing } = prepareNetwork(dir, json, (message) => json || process.stdout.write(`${message}\n`));
     if (missing.length > 0) fail(EXIT.config, stillNeeded(missing), json);
   }
   if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required.", json);

@@ -136,6 +136,11 @@ that are there, and stops before starting anything while one of your three is mi
 up with `.env`: the engine can't read what it has sealed without its `LPB_SECRET_KEY`. To keep them somewhere else, set
 `NETWORK_DIR` to that folder whenever you run `./livepeer` or Compose.
 
+Only the account that owns `deploy/secrets/` can read what is in it. The payment provider and the signer run as that account,
+never as root, and each is given its own files: only the signer sees the wallet. Setup writes the account to `.env` as
+`NETWORK_USER`. Run as root, setup gives the files to an account number of their own, 10001. With rootless Docker, set
+`NETWORK_USER=0:0` in your shell, which wins over `.env`: there, root inside a container is your own account outside it.
+
 `connect-engine` asks the bundle's engine for its first admin key, makes the instance's tenant with a
 grant of that many dollars, issues the admin key and the reader key the instance uses, and writes them to
 `.env`. It prints none of them. The amount is the most the instance may give out, and it is bookkeeping:
