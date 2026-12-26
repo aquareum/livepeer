@@ -52,21 +52,24 @@ struct ReportingTests {
     @Test func aReportNamesTheResultAndTheReason() async throws {
         let result = try #require(Reportable(try item()))
         Wire.answer = (200, try data("report_result"))
-        #expect(await reporting.report(result, reason: .spam, note: "  Pushes the same shop.  "))
+        #expect(await reporting.report(result, reason: .spam, note: "  Pushes the same shop.  ") == nil)
         #expect(Wire.asked == "POST http://instance.test/api/v1/library/med_1/report")
         #expect(Wire.sent == ["reason": "spam", "note": "Pushes the same shop."])
 
         // A note with nothing in it isn't sent.
-        #expect(await reporting.report(result, reason: .other, note: "   "))
+        #expect(await reporting.report(result, reason: .other, note: "   ") == nil)
         #expect(Wire.sent == ["reason": "other"])
     }
 
     @Test func aReportThatDidntArriveIsNotSaidToHave() async throws {
         let result = try #require(Reportable(try item()))
         Wire.answer = nil
-        #expect(await reporting.report(result, reason: .spam, note: "") == false)
+        #expect(await reporting.report(result, reason: .spam, note: "") == ReportForm.didntSend)
         Wire.answer = (404, Data(#"{"error":{"status":404,"message":"Result not found.","code":"not_found"}}"#.utf8))
-        #expect(await reporting.report(result, reason: .spam, note: "") == false)
+        #expect(await reporting.report(result, reason: .spam, note: "") == ReportForm.didntSend)
+        // Turned away by a rule: the instance's own words.
+        Wire.answer = (409, Data(#"{"error":{"status":409,"message":"You have 20 reports waiting for a decision.","code":"too_many"}}"#.utf8))
+        #expect(await reporting.report(result, reason: .spam, note: "") == "You have 20 reports waiting for a decision.")
     }
 
     @Test func aReplyIsReportedWithItsWordsAndWhatItAnswers() async throws {
@@ -77,7 +80,7 @@ struct ReportingTests {
         #expect(reply.asked == "A slow push along a fishing harbour at first light, mist lifting off the water")
 
         Wire.answer = (200, try data("report_reply"))
-        #expect(await reporting.report(reply, reason: .hateful, note: " "))
+        #expect(await reporting.report(reply, reason: .hateful, note: " ") == nil)
         #expect(Wire.asked == "POST http://instance.test/api/v1/conversations/\(conversation.id)/messages/\(turn.id)/report")
         #expect(Wire.sent == ["reason": "hateful", "text": reply.text, "asked": reply.asked])
         #expect(try fixture("report_reply", as: ResultReport.self).kind == .reply)

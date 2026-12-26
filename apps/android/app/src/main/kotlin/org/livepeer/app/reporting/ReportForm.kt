@@ -42,20 +42,23 @@ import org.livepeer.app.generated.ReportReason
 import org.livepeer.app.generated.TypeSize
 import kotlinx.coroutines.launch
 
+/** What a report that never arrived says. */
+const val REPORT_DIDNT_SEND = "That didn't send. Check your connection and try again."
+
 /**
  * Why someone is reporting something, and anything they want to add: the same for a character and for a result.
- * It sits in a tray. [note] is said before anything is sent and [thanks] once it has been. [send] is true once the
- * instance has the report.
+ * It sits in a tray. [note] is said before anything is sent and [thanks] once it has been. [send] answers null once
+ * the instance has the report, or what the person is told instead.
  */
 @Composable
-fun ReportForm(thanks: String, send: suspend (ReportReason, String) -> Boolean, close: () -> Unit, note: String? = null) {
+fun ReportForm(thanks: String, send: suspend (ReportReason, String) -> String?, close: () -> Unit, note: String? = null) {
     val palette = LocalPalette.current
     val scope = rememberCoroutineScope()
     var reason by rememberSaveable { mutableStateOf<ReportReason?>(null) }
     var words by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var sent by rememberSaveable { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
 
     if (sent) {
         BasicText(thanks, style = TypeSize.Body.style().copy(color = palette.foreground), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -90,14 +93,14 @@ fun ReportForm(thanks: String, send: suspend (ReportReason, String) -> Boolean, 
             }
         },
     )
-    if (failed) BasicText("That didn't send. Check your connection and try again.", style = TypeSize.Caption.style().copy(color = palette.destructive), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    failure?.let { BasicText(it, style = TypeSize.Caption.style().copy(color = palette.destructive), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     PrimaryButton("Send report", enabled = reason != null, busy = sending) {
         val chosen = reason ?: return@PrimaryButton
         sending = true
-        failed = false
+        failure = null
         scope.launch {
-            sent = send(chosen, words)
-            failed = !sent
+            failure = send(chosen, words)
+            sent = failure == null
             sending = false
         }
     }

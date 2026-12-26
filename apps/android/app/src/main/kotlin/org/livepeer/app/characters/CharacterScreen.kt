@@ -62,6 +62,7 @@ import org.livepeer.app.generated.Character
 import org.livepeer.app.generated.CharacterVisibility
 import org.livepeer.app.generated.Radius
 import org.livepeer.app.generated.TypeSize
+import org.livepeer.app.reporting.REPORT_DIDNT_SEND
 import org.livepeer.app.reporting.ReportForm
 import kotlinx.coroutines.launch
 
@@ -169,7 +170,7 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
         Tray("Report ${character.name}", onDismiss = { reporting = false }) { close ->
             ReportForm(
                 thanks = "Thanks. The people who run $instanceName will look at it. You can also block ${character.name} so you don't see them again.",
-                send = { reason, note -> model.report(character, reason, note) },
+                send = { reason, note -> if (model.report(character, reason, note)) null else REPORT_DIDNT_SEND },
                 close = close,
             )
         }

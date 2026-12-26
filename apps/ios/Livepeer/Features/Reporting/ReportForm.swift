@@ -7,17 +7,17 @@ struct ReportForm: View {
     var note: String?
     /// What they are told once it has been.
     let thanks: String
-    /// Sends the report. True once the instance has it.
-    let send: (ReportReason, String) async -> Bool
+    /// Sends the report. Nil once the instance has it, or what the person is told instead.
+    let send: (ReportReason, String) async -> String?
     let close: () -> Void
     @State private var reason: ReportReason?
     @State private var words = ""
     @State private var sending = false
     @State private var sent = false
-    @State private var failed = false
+    @State private var failure: String?
     @Environment(\.palette) private var palette
 
-    private static let failure = "That didn't send. Check your connection and try again."
+    static let didntSend = "That didn't send. Check your connection and try again."
 
     var body: some View {
         if sent {
@@ -37,18 +37,18 @@ struct ReportForm: View {
                     .padding(12)
                     .background(palette.muted, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
                     .onChange(of: words) { _, value in if value.count > ReportReason.noteLimit { words = String(value.prefix(ReportReason.noteLimit)) } }
-                if failed {
-                    Text(Self.failure).text(.caption).foregroundStyle(palette.destructive)
+                if let failure {
+                    Text(failure).text(.caption).foregroundStyle(palette.destructive).fixedSize(horizontal: false, vertical: true)
                 }
                 PrimaryButton(label: "Send report", busy: sending) {
                     guard let reason else { return }
                     sending = true
-                    failed = false
+                    failure = nil
                     Task {
-                        sent = await send(reason, words)
-                        failed = !sent
+                        failure = await send(reason, words)
+                        sent = failure == nil
                         sending = false
-                        AccessibilityNotification.Announcement(sent ? thanks : Self.failure).post()
+                        AccessibilityNotification.Announcement(failure ?? thanks).post()
                     }
                 }
                 .disabled(reason == nil || sending)

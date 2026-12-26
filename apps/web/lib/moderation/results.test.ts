@@ -13,7 +13,7 @@ import { emptyDatabase, testDatabase, useTestDatabase } from "../data/testing";
 import { fileReport, reportableReply, reportableResult, waitingReports, wordsOf } from "./filing";
 import { moderation } from "./moderation";
 import { postgresModerationStore } from "./postgres";
-import { ReplyIsNotKept, resultReports, type ResultPlace } from "./results";
+import { MAX_OPEN_REPORTS, ReplyIsNotKept, resultReports, TooManyReports, type ResultPlace } from "./results";
 import { postgresResultReportStore } from "./results-postgres";
 
 useTestDatabase();
@@ -257,6 +257,27 @@ describe("a report of a reply", () => {
     expect(await desk.waiting()).toBe(2);
     await desk.forget("u1");
     expect((await desk.list(true, nobody)).map((entry) => [entry.there, entry.reply, entry.prompt])).toEqual([[false, null, null], [false, null, null]]);
+  });
+
+  it("lets one person have only so many open, and never holds back an app that reports for its users", async () => {
+    const { desk } = setup();
+    const send = (from: string, index: number, key: string | null = null) => desk.reportReply({ ...home(from), key }, { ...reply, messageId: `msg_${index}` }, words("spam"));
+    // All at once, and still no more than the limit.
+    const sent = await Promise.allSettled(Array.from({ length: MAX_OPEN_REPORTS + 5 }, (_, index) => send("u1", index)));
+    const kept = sent.flatMap((entry, index) => (entry.status === "fulfilled" ? [{ index, id: entry.value.id }] : []));
+    expect(kept).toHaveLength(MAX_OPEN_REPORTS);
+    expect(await desk.waiting()).toBe(MAX_OPEN_REPORTS);
+    await expect(send("u1", 100)).rejects.toThrow(TooManyReports);
+    // Changing one that is open is not a new one, and nobody else is held back.
+    expect((await send("u1", kept[0]!.index)).id).toBe(kept[0]!.id);
+    await send("u2", 100);
+    for (let index = 0; index <= MAX_OPEN_REPORTS; index++) await send("u3", index, "Card app");
+    // A key's reports don't use up its owner's own.
+    await send("u3", 200);
+    // Once one is decided there is room for another.
+    await desk.resolve(kept[0]!.id, "dismissed");
+    await send("u1", 100);
+    await expect(send("u1", 101)).rejects.toThrow(TooManyReports);
   });
 
   it("takes the instance's own words where it has them, and the device's once it doesn't", async () => {
