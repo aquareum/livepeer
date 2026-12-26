@@ -105,7 +105,7 @@ export async function ethPrice(url) {
   return price;
 }
 
-/** What the signature on a report covers. The app checks the same words (apps/web/lib/operator/clearinghouse-setup.ts). */
+/** What the signature on a report covers. The app checks the same words (apps/web/lib/operator/clearinghouse.ts). */
 export const reportMessage = (at, body) => `clearinghouse-setup.v1:${at}.${body}`;
 
 /**

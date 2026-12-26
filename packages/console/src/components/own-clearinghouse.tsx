@@ -3,7 +3,7 @@
 import type { ClearinghouseFunds, ClearinghouseTakingBack } from "@livepeer/api-client";
 import { Button, RaisedSurface, Sheet } from "@livepeer/ui";
 import { ChevronDown, Landmark } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { useOperatorCan } from "../shell/role";
 import { CarriesAcross, PAYMENTS_MARK, PAYMENTS_SURFACE } from "./carries-across";
@@ -47,14 +47,20 @@ function Amount({ name, amount }: { name: string; amount: ClearinghouseFunds["de
 function Manage({ address, readFunds, open, close }: { address: string; readFunds: OwnClearinghouseProps["readFunds"]; open: boolean; close: () => void }) {
   // Undefined while it is read, and null when it couldn't be.
   const [funds, setFunds] = useState<ClearinghouseFunds | null | undefined>(undefined);
-  const [asked, setAsked] = useState(false);
   const [back, setBack] = useState(false);
-  if (open && !asked) {
-    setAsked(true);
-    readFunds().then(setFunds, () => setFunds(null));
-  }
+  useEffect(() => {
+    if (!open) return;
+    let left = false;
+    const show = (read: ClearinghouseFunds | null) => {
+      if (!left) setFunds(read);
+    };
+    readFunds().then(show, () => show(null));
+    return () => {
+      left = true;
+    };
+  }, [open, readFunds]);
   return (
-    <Sheet open={open} onOpenChange={(now) => { if (!now) { close(); setAsked(false); setFunds(undefined); setBack(false); } }} title="Paying with ETH" description="Your self-hosted clearinghouse pays for each job from this wallet, on Arbitrum One.">
+    <Sheet open={open} onOpenChange={(now) => { if (!now) { close(); setFunds(undefined); setBack(false); } }} title="Paying with ETH" description="Your self-hosted clearinghouse pays for each job from this wallet, on Arbitrum One.">
       <div className="flex flex-col gap-4 text-[13px]">
         <div>
           <dl className="divide-y divide-hairline"><Amount name="Ready to pay for jobs" amount={funds === null ? null : funds?.deposit} /><Amount name="Reserve, used only if that runs out" amount={funds === null ? null : funds?.reserve} /></dl>
