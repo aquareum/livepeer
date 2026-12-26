@@ -2,6 +2,8 @@ import { cn } from "@livepeer/ui";
 import { ChevronRight } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
+import { ArrivingDetail, ArrivingName, ArrivingPortrait, EmptyPortrait } from "./portrait";
+
 type PageLink = ComponentType<{ href: string; className?: string; children: ReactNode }>;
 
 /** A short list of people or things, a line each. For the few that are looked at one by one; a list to compare or scan is a `Table`. */
@@ -16,9 +18,13 @@ export function Mark({ children }: { children: ReactNode }) {
 }
 
 /** One line: who or what it is, one thing about it, and one more at the end. The whole line opens the rest. */
-export function Entry({ mark, name, badge, detail, aside, onOpen, link }: {
-  /** Initials, or a picture. */
+export function Entry({ id, mark, name, arriving = false, badge, detail, aside, onOpen, link }: {
+  /** Marks its picture, so that `lift` can find where to go. */
+  id?: string;
+  /** Initials, or a picture. Null is a place kept for someone who isn't here yet. */
   mark: ReactNode;
+  /** They came since the list was last looked at. */
+  arriving?: boolean;
   name: string;
   badge?: ReactNode;
   detail: ReactNode;
@@ -27,10 +33,10 @@ export function Entry({ mark, name, badge, detail, aside, onOpen, link }: {
   const line = "flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors duration-150 hover:bg-hover focus-visible:bg-hover";
   const body = (
     <>
-      <Mark>{mark}</Mark>
+      {mark === null ? <span data-entry={id} className="block size-9 shrink-0 text-subtle-foreground"><EmptyPortrait /></span> : arriving && typeof mark === "string" ? <ArrivingPortrait initials={mark} /> : <Mark>{mark}</Mark>}
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 text-[13px] font-medium leading-[18px] text-foreground"><span className="truncate">{name}</span>{badge}</span>
-        <span className="mt-0.5 block truncate text-[12px] leading-4 text-muted-foreground">{detail}</span>
+        <span className="flex items-center gap-2 text-[13px] font-medium leading-[18px] text-foreground"><span className="truncate">{arriving ? <ArrivingName>{name}</ArrivingName> : name}</span>{badge}</span>
+        <span className="mt-0.5 block truncate text-[12px] leading-4 text-muted-foreground">{arriving ? <ArrivingDetail>{detail}</ArrivingDetail> : detail}</span>
       </span>
       <span className="shrink-0 text-right text-[13px] leading-[18px] text-muted-foreground">{aside}</span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" strokeWidth={1.75} />
