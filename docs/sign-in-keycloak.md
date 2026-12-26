@@ -66,7 +66,7 @@ Someone who would sooner not run it can still point the instance at any OIDC pro
 ## Not in this plan
 
 - Supporting an engine that pays through someone else's clearinghouse. That waits on Mike's answer about
-  allotting over HTTP (`docs/research/engine.md` section 9, item 4).
+  allotting over HTTP (R15 in `docs/engine-requests.md`).
 - Removing the unused `pymthouse` value from `payments.provider`.
 - Workspaces, which were shaped around PymtHouse and stay on sample data.
 
