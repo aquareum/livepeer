@@ -19,7 +19,7 @@ const SCREENS = [
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
   "/console", "/console/jobs", "/console/reports", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
-  "/console/settings", "/console/team", "/console/alerts", "/console/system",
+  "/console/settings", "/console/team", "/console/activity", "/console/alerts", "/console/system",
 ];
 const THEMES = ["dark", "light"];
 const SIZES = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844 } };
@@ -260,6 +260,13 @@ const FLOWS = [
       await offer.click();
       await offer.waitFor({ state: "detached" });
       await page.waitForLoadState("networkidle");
+      // Both changes are in the console's record, the latest first.
+      await page.goto(`${base}/console/activity`);
+      await settle(page);
+      for (const [row, said] of [[1, "Switched on"], [2, "Switched off"]]) {
+        const cells = await page.getByRole("row").nth(row).innerText();
+        if (!cells.includes("Change model") || !cells.includes(said)) throw new Error(`Activity says "${cells.replace(/\s+/g, " ")}" where the model was ${said.toLowerCase()}`);
+      }
     },
   },
   {

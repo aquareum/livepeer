@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { OperatorAuditEntry } from "@livepeer/api-client";
-import { and, count, desc, eq, gte, inArray, isNull, like, lte, ne, schema, sql, type Database } from "@livepeer/db";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, like, lte, ne, or, schema, sql, type Database } from "@livepeer/db";
 
 import { identitySeal } from "../data/identity";
 import type { AuditStore, OperatorDeviceRecord, OperatorDeviceStore, PendingOperatorCode } from "./store";
@@ -200,10 +200,17 @@ export function postgresAuditStore(db: Database, secret: string): AuditStore {
         target: entry.target,
         detail: entry.detail,
       });
-      await db.delete(audit).where(sql`${audit.seq} <= (select ${audit.seq} from ${audit} order by ${audit.seq} desc offset ${keep} limit 1)`);
+      const sort = entry.event === "change" ? eq(audit.event, "change") : ne(audit.event, "change");
+      await db.delete(audit).where(and(sort, sql`${audit.seq} <= (select ${audit.seq} from ${audit} where ${sort} order by ${audit.seq} desc offset ${keep} limit 1)`));
     },
-    async newest(limit) {
-      const rows = await db.select().from(audit).orderBy(desc(audit.seq)).limit(limit);
+    async newest(limit, { only, userId, before } = {}) {
+      const wanted = and(
+        // What a phone changed is on both lists: it is a change, and something a phone did.
+        only === "changes" ? eq(audit.event, "change") : only === "phones" ? or(ne(audit.event, "change"), isNotNull(audit.deviceId)) : undefined,
+        userId === undefined ? undefined : eq(audit.userId, userId),
+        before === undefined ? undefined : sql`${audit.seq} < (select ${audit.seq} from ${audit} where ${eq(audit.id, before)})`,
+      );
+      const rows = await db.select().from(audit).where(wanted).orderBy(desc(audit.seq)).limit(limit);
       return rows.map(
         (row): OperatorAuditEntry => ({
           id: row.id,
@@ -218,6 +225,10 @@ export function postgresAuditStore(db: Database, secret: string): AuditStore {
           detail: row.detail,
         }),
       );
+    },
+    async changers() {
+      const latest = await db.selectDistinctOn([audit.userId], { id: audit.userId, seq: audit.seq, sealed: audit.actorSealed }).from(audit).where(eq(audit.event, "change")).orderBy(audit.userId, desc(audit.seq));
+      return latest.sort((a, b) => b.seq - a.seq).map((row) => ({ id: row.id, name: identity.open(row.sealed, row.id).name }));
     },
     async countSince({ event, deviceId, detailStartsWith, since }) {
       const [row] = await db

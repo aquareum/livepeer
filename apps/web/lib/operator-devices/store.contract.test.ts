@@ -194,6 +194,27 @@ describe.each(implementations)("the operator device store over %s", (_kind, open
     expect(await opened.audit.newest(1)).toEqual([entry("aud_5")]);
   });
 
+  it("keeps changes apart from the rest, so a busy phone never pushes out who changed what", async () => {
+    await opened.audit.append(entry("aud_1", { event: "change" }), 2);
+    for (const id of ["aud_2", "aud_3", "aud_4"]) await opened.audit.append(entry(id, { event: "unlock" }), 2);
+    expect((await opened.audit.newest(10)).map((kept) => kept.id)).toEqual(["aud_4", "aud_3", "aud_1"]);
+  });
+
+  it("reads one sort, one person's, and the ones before an entry", async () => {
+    await opened.audit.append(entry("aud_1", { event: "change", device_id: null, user_id: "usr_ola", user_name: "Ola" }), 100);
+    await opened.audit.append(entry("aud_2", { event: "change" }), 100);
+    await opened.audit.append(entry("aud_3", { event: "unlock" }), 100);
+    await opened.audit.append(entry("aud_4", { event: "change", device_id: null, user_id: "usr_ola", user_name: "Ola Operator" }), 100);
+    const ids = async (...read: Parameters<AuditStore["newest"]>) => (await opened.audit.newest(...read)).map((kept) => kept.id);
+    expect(await ids(10, { only: "changes" })).toEqual(["aud_4", "aud_2", "aud_1"]);
+    // What a phone changed is something it did as well.
+    expect(await ids(10, { only: "phones" })).toEqual(["aud_3", "aud_2"]);
+    expect(await ids(10, { userId: "usr_ola" })).toEqual(["aud_4", "aud_1"]);
+    expect(await ids(1, { only: "changes", before: "aud_4" })).toEqual(["aud_2"]);
+    expect(await ids(10, { before: "aud_gone" })).toEqual([]);
+    expect(await opened.audit.changers()).toEqual([{ id: "usr_ola", name: "Ola Operator" }, { id: "usr_sam", name: "Sam Whitfield" }]);
+  });
+
   it("counts a phone's entries of one kind since a time, by how their detail starts", async () => {
     await opened.audit.append(entry("aud_1", { event: "alert", detail: "test: sent", at: at(-7_200_000) }), 100);
     await opened.audit.append(entry("aud_2", { event: "alert", detail: "test: sent" }), 100);

@@ -18,6 +18,8 @@ vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Sent(t
 
 import { CHANGE_HOURS, SIGN_IN_AGAIN } from "../auth/fresh";
 import { emptyDatabase, rowsOf, useTestDatabase } from "../data/testing";
+import { operatorAudit } from "../operator-devices";
+import { noteDetail } from "../operator-devices/recording";
 import { operators } from "../operators";
 import { change, finishPausedChange, pendingChange } from "./change";
 import { requireOperator } from "./client";
@@ -62,6 +64,17 @@ const breaks = change("test_breaks", { doing: "Saving", done: "Saved." }, async 
   await requireOperator("change_settings");
   throw new Error("connect ECONNREFUSED 10.0.0.4:5432");
 });
+
+const notes = change("test_notes", { doing: "Saving", done: "Saved.", record: (id: string, _note: string | null) => `Saved ${id}.` }, async (_id: string, note: string | null): Promise<void> => {
+  await requireOperator("change_settings");
+  if (note) noteDetail(note);
+});
+const writesItsOwn = change("test_own_entry", { doing: "Saving", done: "Saved." }, async (): Promise<void> => {
+  const { session } = await requireOperator("manage_team");
+  await operatorAudit().write("change", { userId: session.userId, name: session.name, deviceId: null, deviceName: null }, { operation: "operator_create_invitation", target: "inv_1", detail: "member" });
+});
+/** The console's record, newest first, as who, what, to what and how it ended. */
+const record = async () => (await operatorAudit().list(20)).map(({ user_name, operation, target, detail }) => [user_name, operation, target, detail]);
 
 /** Presses a change with an old sign-in, and answers where the browser was sent. */
 async function pressed(press: () => Promise<unknown>): Promise<string> {
@@ -210,5 +223,54 @@ describe("a change in the console", () => {
 
   it("refuses two changes of one name, since the name is how a paused one is found again", () => {
     expect(() => change("test_refund", { doing: "", done: "" }, async () => undefined)).toThrow("Two changes are named test_refund");
+  });
+});
+
+describe("the console's record of changes", () => {
+  it("says who changed what, to what, and what was done", async () => {
+    browser.session = sam("web_1", 1);
+    await addCredit("usr_demo_priya", 50);
+    await issueKey("Build server");
+    await notes("text-to-video", null);
+    await notes("text-to-video", "Markup 1.4.");
+    expect(await record()).toEqual([
+      ["Sam Whitfield", "test_notes", "text-to-video", "Markup 1.4."],
+      ["Sam Whitfield", "test_notes", "text-to-video", "Saved text-to-video."],
+      ["Sam Whitfield", "test_issue_key", "Build server", "Key issued."],
+      ["Sam Whitfield", "test_add_credit", "usr_demo_priya", "$50.00 of credit added."],
+    ]);
+    // What a change answers with once is never written down.
+    expect(JSON.stringify(await rowsOf("operator_audit"))).not.toContain("lpk_test_only");
+  });
+
+  it("says when one failed, without the words of an error nobody wrote for the page", async () => {
+    browser.session = sam("web_1", 1);
+    await addCredit("usr_demo_priya", 5000);
+    await refund("pay_gone");
+    await expect(breaks()).rejects.toThrow();
+    expect((await record()).map(([, , , detail]) => detail)).toEqual([
+      "failed: it didn't go through",
+      "failed: That is no longer there. Nothing was changed.",
+      "failed: The grant doesn't have that much left to give out. Nothing was added.",
+    ]);
+  });
+
+  it("writes a paused change once, when it is carried out", async () => {
+    browser.session = sam("web_old", OLD);
+    await pressed(() => addCredit("usr_demo_priya", 50));
+    expect(await record()).toEqual([]);
+    await confirmAs(sam("web_new", 0));
+    await finishPausedChange();
+    expect(await record()).toEqual([["Sam Whitfield", "test_add_credit", "usr_demo_priya", "$50.00 of credit added."]]);
+  });
+
+  it("leaves alone a change that writes its own entry, and one nobody was allowed to make", async () => {
+    browser.session = sam("web_1", 1);
+    await writesItsOwn();
+    browser.session = sam("web_2", 1, { role: "user" });
+    expect(await addCredit("usr_demo_priya", 50)).toEqual({ ok: false, error: "Operator role required" });
+    browser.session = null;
+    await addCredit("usr_demo_priya", 50);
+    expect(await record()).toEqual([["Sam Whitfield", "operator_create_invitation", "inv_1", "member"]]);
   });
 });

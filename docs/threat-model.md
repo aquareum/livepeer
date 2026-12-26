@@ -70,6 +70,8 @@ extra defence.
   sends, so a report is what someone says they were told, not proof of it.
 - A phone is given a reported file's signed address, which works for a few minutes for anyone who has it.
   It asks for one only when someone taps to see it, and keeps no copy.
+- Every change to the instance is in the audit log with who made it, whether it was made on the web, a phone or the API
+  (`docs/team-agents.md`). Everyone with a role can read it. It never holds a key or a secret.
 - Someone removed from the team loses the console on their next request, not at their next sign-in.
 
 **How recent a sign-in must be**

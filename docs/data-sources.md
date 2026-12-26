@@ -197,7 +197,7 @@ deletion (`docs/web-sessions.md`).
 
 **Operator device sessions** (`aqo_…`) are what let an operator's phone open the console (`docs/mobile/plan.md`
 §18). They are a separate record, token and file from users' device sessions: `apps/web/lib/operator-devices`
-keeps sessions, pending sign-ins and pending nonces, and the audit log (the newest 2,000 entries), behind
+keeps sessions, pending sign-ins and pending nonces, and the audit log (the newest 10,000 changes, and 2,000 other entries), behind
 `OperatorDeviceStore` and `AuditStore`: in Postgres (`operator_device_sessions`, `operator_sign_in_codes`,
 `operator_challenges`, `operator_push_tokens`, `operator_phone_notice_dismissals`, `operator_audit`). A person's name and email are sealed with
 `SESSION_SECRET`, never in the clear.
@@ -222,7 +222,7 @@ console. A phone sends its `aqo_` token and, for a change, an `X-Operator-Proof`
 | `operator_new_accounts` | What a new account starts with, in one sentence, and the grant it comes from (`provider.budgets.listGrants` and the console's saved choice, the same two the web's Funding page reads). Read only: choosing is `setNewAccountsAction` on the web | the operator role; on a phone, unlocked | iOS and Android: the top of More ▸ Grants |
 | `operator_resolve_report`, `operator_resolve_result_report`, `operator_set_user_status` | The three changes about reports and people that a phone may make | the operator role; on a phone, a proof each time | iOS and Android |
 | `operator_list_devices`, `operator_revoke_device`, `operator_revoke_all_devices` | The phones enrolled for the console, each with whether alerts reach it; revoke one or all | the operator role, web or API only | Not on mobile |
-| `operator_list_audit` | What operators' phones did and were refused, and each alert sent to one | the operator role, web or API only | Not on mobile |
+| `operator_list_audit` | Every change made in the console, from the web, a phone or the API, and what the team's phones did and were refused, with each alert sent to one | the operator role, web or API only | Not on mobile |
 | `operator_get_alerts` | This phone's alerts: whether the instance can send to its platform, which kinds are on, when they end. Never the push token | its operator device session, unlocked | iOS and Android: More ▸ Alerts (plan §18.8) |
 | `operator_set_alerts` | Chooses the kinds and where to send them (`kinds`, `push_token`, on iOS `environment`); no kinds turns alerts off | its operator device session, a proof each time, bound to the push token | iOS and Android: More ▸ Alerts |
 | `operator_test_alert` | Sends this phone "Alerts reach this phone.", three an hour | its operator device session, a proof each time | iOS and Android: More ▸ Alerts |
