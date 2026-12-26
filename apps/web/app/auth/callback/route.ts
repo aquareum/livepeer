@@ -7,7 +7,7 @@ import { seal, unseal } from "@/lib/auth/seal";
 import { admitted } from "@/lib/auth/sign-up";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import type { Identity } from "@/lib/auth/types";
-import { FLOW_COOKIE, SESSION_COOKIE, SESSION_COOKIE_OPTIONS, SIGNED_OUT_COOKIE, authProvider, readSessionValue, sessionSecret, startSession } from "@/lib/auth/session";
+import { FLOW_COOKIE, SESSION_COOKIE, STUDIO_COOKIE, SESSION_COOKIE_OPTIONS, SIGNED_OUT_COOKIE, authProvider, readSessionValue, sessionSecret, startSession } from "@/lib/auth/session";
 import { browserSessions } from "@/lib/browser-sessions";
 import { builderKeyFor } from "@/lib/builder-keys";
 import { appCallback, devices, mobileEnabled } from "@/lib/devices";
@@ -17,7 +17,6 @@ import { mobileConsoleEnabled, operatorDevices } from "@/lib/operator-devices";
 import { pausedChanges } from "@/lib/operator/paused-changes";
 import { operators } from "@/lib/operators";
 import { publicOrigin } from "@/lib/public-api/instance";
-import { STUDIO_COOKIE } from "@/lib/studio-app";
 
 interface Flow {
   state: string;

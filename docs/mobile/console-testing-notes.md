@@ -7,7 +7,7 @@ rule: `CLAUDE.md` and the plan hold those.
 ## A mock instance to test against
 
 - Start one with `MOCK_ONLY=1 INSTANCE_CONFIG=docs/mobile/dev.instance.config.json`, a `SESSION_SECRET` of 32 or
-  more characters, and `corepack pnpm --filter @livepeer/web exec next dev --port <port>`. The dev config has
+  more characters, and `PORT=<port> corepack pnpm dev`. The dev config has
   both `surfaces.mobile` and `surfaces.mobileConsole` on.
 - Port 3100 is the default and may belong to another checkout. `next dev` allows one dev server per checkout,
   so a second config in the same checkout needs the first stopped.

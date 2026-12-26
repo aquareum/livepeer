@@ -7,7 +7,7 @@ import { instance } from "@/lib/instance";
 import { firstOwnerOpen } from "@/lib/operators/first-owner";
 import { SETUP_PATH } from "@/lib/operators/links";
 import { publicOrigin } from "@/lib/public-api/instance";
-import { isStudioPath, passToStudio, studioAddress } from "@/lib/studio-app";
+import { isStudioPath, passToStudio } from "@/lib/studio-app";
 import { developerConsole, guestsMayLook, homePath, surfacePathServed } from "@/lib/surfaces";
 
 /**
@@ -34,9 +34,8 @@ export async function proxy(request: NextRequest) {
   if (moved) return NextResponse.redirect(new URL(`${moved}${request.nextUrl.search}`, request.url));
   if (!surfacePathServed(pathname, surfaces)) return new NextResponse("Not found", { status: 404 });
   if (isApi) return NextResponse.next();
-  const studio = isStudioPath(pathname) ? studioAddress() : null;
   // Studio has its own guard, and reads everything through the API, which checks who is asking.
-  if (studio) return passToStudio(request, studio, await publicOrigin(request), session !== null);
+  if (isStudioPath(pathname)) return passToStudio(request, await publicOrigin(request), session !== null);
 
   const inAdmin = pathname === "/console" || pathname.startsWith("/console/");
   // A page the mode doesn't serve answers like one that was never there, whoever asks.

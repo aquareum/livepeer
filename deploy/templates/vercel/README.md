@@ -59,7 +59,13 @@ What does not, until the functions behind it go live (`docs/data-sources.md` say
 5. **Deploy.** The build runs `pnpm -w run db:migrate && pnpm run build`: it brings the database to this
    release's schema first, and a failed migration changes nothing and fails the build, so the previous
    deployment keeps serving. `https://<your-domain>/api/health` then answers `"database":"ok"`.
-6. **Make yourself the owner.** Sign in and open `https://<your-domain>/operator`. While the instance has
+6. **Add Studio**, if your instance has it on. It is an app of its own, so on Vercel it is a second project from the
+   same fork, with Root Directory `apps/studio`. Set `LIVEPEER_URL` and `APP_URL` there, both to
+   `https://<your-domain>`, and `APP_SECRET` (`openssl rand -base64 32`). Turn off its Deployment Protection, which would
+   refuse the instance. Then set `STUDIO_URL` on the first project to the second one's address and deploy it again. People
+   open Studio at `https://<your-domain>/studio`. Until this is done that address answers "Studio isn't running".
+   This step hasn't been tried on Vercel yet.
+7. **Make yourself the owner.** Sign in and open `https://<your-domain>/operator`. While the instance has
    no owner and no `ENGINE_ADMIN_TOKEN`, it offers to make you its owner, once. Do this before you add the
    engine's tokens. If the admin token is already set, run `./livepeer invite-operator --url
    https://<your-domain>` from a checkout with the project's `SESSION_SECRET` in the environment, and open
@@ -76,6 +82,7 @@ Each is described in `.env.example`.
 | `CRON_SECRET` | Set it on every plan: `openssl rand -hex 32`. Vercel Cron sends it to `/api/cron/alerts`, and it tells the app not to start its own timer, which a function can't keep running. Vercel reads it when it builds, so redeploy after changing it. |
 | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_ENDPOINT` | Your bucket, for uploads. `.env.example` says what each holds. |
 | `INSTANCE_CONFIG_JSON` | Your instance config as JSON on one line. There is no file to mount, so `INSTANCE_CONFIG` and `instance.config.json` are not read here. Empty: the built-in `full` preset. |
+| `STUDIO_URL` | Your Studio project's address, when Studio is on (step 6). |
 | `ENGINE_URL`, `ENGINE_READER_TOKEN`, `ENGINE_ADMIN_TOKEN` | The engine you run elsewhere. Or `MOCK_ONLY=1` and none of the three. |
 | `OIDC_CLIENT_SECRET`, `OPERATOR_API_TOKEN`, `SMTP_*`, `EMAIL_FROM`, `ALERT_WEBHOOK_*`, `APNS_*`, `FCM_SERVICE_ACCOUNT` | As anywhere else, if you use them. |
 

@@ -8,8 +8,8 @@ app. Later that day the owner approved moving all of it. This records the direct
 Studio becomes its own app in this repository, using only the public API. The hosted one can have its own address.
 Whoever runs their own instance still gets it by default from the same setup.
 
-Today Studio and the console are one web app. Studio's pages call the server's own code through `apps/web/lib/api.ts`
-and `apps/web/lib/actions.ts`. The phone apps already use only `/api/v1`, so much of what Studio needs is there.
+Until 25 December 2026 Studio and the console were one web app, and Studio's pages called the server's own code. "How it
+runs now" says what replaced that; the sections before it are how it got there.
 
 ## The test app
 
@@ -58,28 +58,27 @@ An app the owner runs works while the API is off for everyone else, as the phone
 `apps/studio` has every Studio page, on `/api/v1` alone. `lib/apart.test.ts` fails if it takes anything from the instance
 but how things look and the API's types.
 
-An instance passes `/studio` on to it when it is told where it is (`apps/web/lib/studio-app.ts`). People open Studio where
-it always was, and see one site.
+An instance passes `/studio` on to it (`apps/web/lib/studio-app.ts`). People open Studio where it always was, and see one
+site. The API pages, invitations, sign-in and the console stay with the instance.
 
-| | Beside the instance | Somewhere else |
+| | Beside the instance (the default) | Somewhere else |
 |---|---|---|
-| Who starts it | The image does, with `STUDIO_APP=1` (`apps/web/start.mjs`) | You do, from `apps/studio` |
-| Settings | None. It works out its addresses from what the instance passes on | `LIVEPEER_URL`, `APP_URL`, `APP_SECRET` |
-| Letting it sign people in | Built in, and not in the console's list | Add it to "Your apps" on the console's API page |
-| Chats and memories kept in a browser | Still there, since the address is the same | Left behind at the instance's address |
+| Who starts it | `apps/web/start.mjs`, in the image and in `pnpm dev` | You do, from `apps/studio` |
+| Settings | None. It works out its addresses from what the instance passes on | On Studio: `LIVEPEER_URL`, `APP_URL`, `APP_SECRET`. On the instance, `STUDIO_URL` if it should pass `/studio` on |
+| Letting it sign people in | Built in, and not in the console's list | Built in at the instance's address. At its own, add it to "Your apps" on the console's API page |
+| Chats and memories kept in a browser | Still there, since the address is the same | Left behind if the address people open changes |
 
 Beside the instance it is a process of its own. It is given no credential, database address or config the instance holds,
-never receives the instance's cookies, and only this machine can reach it. If it stops it is started again, and the console and the API go on
-meanwhile.
+never receives the instance's cookies, and only this machine can reach it. If it stops it is started again, and the console
+and the API go on meanwhile.
 
-**It is off unless `STUDIO_APP` is 1.** Without it an instance serves its own Studio pages, as before.
+Someone in a workspace is in it in both. Switching in Studio switches the instance's pages in that browser, and the other way
+round, so a key made on the API page belongs to the account Studio shows. Another app an owner runs keeps its own.
 
 ## Next
 
-1. Ask the owner before people are switched over.
-2. Then make it the default, delete the instance's own Studio pages and what only they used, and drop the switch.
-3. For a Studio at an address of its own: files on the instance's own disk are refused to another site's pages, and
-   what a browser kept at the old address needs a way across.
+For a Studio people open at an address of its own: files on the instance's own disk are refused to another site's pages,
+and what a browser kept at the old address needs a way across.
 
 ## Decided
 

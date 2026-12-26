@@ -50,7 +50,7 @@ export class GrantRefused extends Error {
 
 export interface AgentConnections {
   /** A person said yes. Answers with the code their agent trades for its tokens. */
-  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; audience: Audience; trusted?: { appId: string; person: { name: string; email: string | null }; browserSessionId: string } }): Promise<string>;
+  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; audience: Audience; trusted?: { appId: string; person: { name: string; email: string | null }; browserSessionId: string; workspaceId: string | null } }): Promise<string>;
   /** Trades a code for tokens, once. Replaces what the same registration of the agent had before. */
   /** `audience` is what the request named, or null when it named nothing. It has to be what the person approved. */
   redeem(input: { code: string; verifier: string; clientId: string; redirectUri: string; audience: Audience | null }): Promise<AgentTokens>;
@@ -126,7 +126,7 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       await store.sweep({ idleSince: iso(now() - AGENT_IDLE_DAYS * DAY_MS), expiredBefore: iso(now()) });
       const code = token(CODE_PREFIX);
       const at = iso(now());
-      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, audience, trustedAppId: trusted?.appId ?? null, person: trusted?.person ?? null, browserSessionId: trusted?.browserSessionId ?? null, workspaceId: null });
+      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, audience, trustedAppId: trusted?.appId ?? null, person: trusted?.person ?? null, browserSessionId: trusted?.browserSessionId ?? null, workspaceId: trusted?.workspaceId ?? null });
       return code;
     },
 

@@ -13,6 +13,8 @@ const RECENTS = 12;
 const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/developers", "/console"];
 
 function Link({ href, ...props }: LinkProps) {
+  // Studio is another app, so its pages are opened and not fetched into this one.
+  if (href === "/" || href.startsWith("/studio")) return <a href={href} {...props} />;
   return <NextLink href={href} {...props} />;
 }
 

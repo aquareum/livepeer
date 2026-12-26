@@ -1,5 +1,5 @@
-# The app image: user app, operator console, API and MCP in one Next.js server, and Studio as an app of its own, which
-# apps/web/start.mjs runs beside it when STUDIO_APP is 1.
+# The app image: user app, operator console, API and MCP in one Next.js server, and Studio, an app of its own.
+# apps/web/start.mjs runs the two together.
 FROM node:22-alpine AS base
 RUN corepack enable
 WORKDIR /app

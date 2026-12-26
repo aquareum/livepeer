@@ -10,6 +10,8 @@ import { useMemo, useTransition, type ReactNode } from "react";
 import { createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
 export function ConsoleLink({ href, ...props }: ConsoleLinkProps) {
+  // Studio is another app, so its pages are opened and not fetched into this one.
+  if (href === "/" || href.startsWith("/studio")) return <a href={href} {...props} />;
   return <NextLink href={href} {...props} />;
 }
 

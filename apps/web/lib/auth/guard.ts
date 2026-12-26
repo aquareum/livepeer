@@ -18,17 +18,10 @@ const OPEN = [
 ];
 
 /**
- * Paths a guest may look around. Home, Create, the public characters, their own (empty) library and
- * the developer docs. Doing anything asks them to sign in (`lib/actions.ts`). Pages that only make sense
- * for an account (chats, settings, keys, creating or calling a character) still need one.
+ * Paths a guest may look around: the developer docs. Doing anything asks them to sign in (`lib/actions.ts`). Pages that
+ * only make sense for an account still need one. Studio's pages are its own to guard (`apps/studio/lib/paths.ts`).
  */
 const LOOK_AROUND = [
-  /^\/studio$/,
-  /^\/studio\/create(\/[^/]+)?$/,
-  /^\/studio\/characters$/,
-  /^\/studio\/characters\/(?!new$)[^/]+$/,
-  /^\/studio\/library$/,
-  /^\/studio\/connect$/,
   /^\/developers$/,
   /^\/developers\/(models|playground)(\/.*)?$/,
 ];

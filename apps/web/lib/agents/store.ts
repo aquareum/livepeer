@@ -2,6 +2,9 @@ import "server-only";
 
 import type { Audience } from "./audience";
 
+/** The instance's own Studio among the apps that sign people in (`trusted.ts`). It is part of the instance to its people. */
+export const STUDIO_APP_ID = "app_studio";
+
 /** An agent's connection as the instance keeps it. Codes and tokens are only ever here as keyed hashes. */
 export interface AgentRecord {
   id: string;
@@ -48,6 +51,7 @@ export interface AgentStore {
   rotate(id: string, input: { from: string; to: string; at: string }): Promise<boolean>;
   /** Marks it used, and the browser it was signed in to from with it, which would otherwise lapse while an app is in use. */
   touch(id: string, at: string): Promise<void>;
+  /** The instance's own Studio takes the browser it was signed in to from with it, so the two show one account. */
   setWorkspace(id: string, workspaceId: string | null): Promise<boolean>;
   /** A browser's session was replaced by a new sign-in: what was signed in to from it stays signed in. */
   moveBrowser(from: string, to: string): Promise<void>;

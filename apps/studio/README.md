@@ -1,38 +1,24 @@
 # Studio, as an app of its own
 
-Every Studio page, as an app of its own (`docs/studio-as-an-app.md`). An instance still serves its own copy until it is
-told to use this one.
+Every Studio page, as an app of its own (`docs/studio-as-an-app.md`). An instance starts it and passes `/studio` on to it.
 
 What it knows and does goes through the instance's public API, as another team's app would. It shares how things look
 (`@livepeer/ui`, the screens in `@livepeer/user-app`) and the API's types, and `lib/apart.test.ts` fails if it takes anything else.
 
 ## Run it
 
-From the repository's root, start an instance on sample data and then Studio, each in its own terminal:
+`corepack pnpm dev` at the repository's root starts an instance and Studio with it, at http://localhost:3100/studio.
+
+To run it at an address of its own, as another team would, start an instance with `MOCK_ONLY=1 PORT=3100 corepack pnpm dev`
+and Studio in another terminal:
 
 ```bash
-MOCK_ONLY=1 corepack pnpm dev
-```
-
-```bash
-corepack pnpm --filter @livepeer/studio dev
+LIVEPEER_URL=http://localhost:3100 APP_URL=http://localhost:3400 corepack pnpm --filter @livepeer/studio exec next dev --port 3400
 ```
 
 Then let it sign people in, once: sign in at http://localhost:3100/auth/start?method=operator&next=/console/api, and
-under "Your apps" add "Livepeer Studio" with the return address `http://localhost:3300/studio/callback`.
-
-Open http://localhost:3300. `.env.example` lists the variables. The instance needs its Studio, or its API, on.
-
-To run it beside the instance at one address, as the image does with `STUDIO_APP=1`, there is nothing to add. Start the two
-like this and open http://localhost:3100/studio:
-
-```bash
-STUDIO_URL=http://localhost:3300 MOCK_ONLY=1 corepack pnpm dev
-```
-
-```bash
-LIVEPEER_INTERNAL_URL=http://localhost:3100 corepack pnpm --filter @livepeer/studio dev
-```
+under "Your apps" add "Livepeer Studio" with the return address `http://localhost:3400/studio/callback`.
+`.env.example` lists the variables.
 
 ## How it works
 

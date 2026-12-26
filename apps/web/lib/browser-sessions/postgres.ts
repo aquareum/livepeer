@@ -2,10 +2,11 @@ import "server-only";
 
 import { and, eq, lte, ne, or, schema, type Database } from "@livepeer/db";
 
+import { STUDIO_APP_ID } from "../agents/store";
 import { identitySeal } from "../data/identity";
 import type { BrowserRecord, BrowserSessionStore } from "./store";
 
-const { browserSessions: sessions } = schema;
+const { agentConnections: apps, browserSessions: sessions } = schema;
 
 /** Browser sessions in Postgres: a row per signed-in browser, found by one indexed read. */
 export function postgresBrowserSessionStore(db: Database, secret: string): BrowserSessionStore {
@@ -51,7 +52,10 @@ export function postgresBrowserSessionStore(db: Database, secret: string): Brows
       await db.update(sessions).set({ lastUsedAt: new Date(at) }).where(eq(sessions.id, id));
     },
     async change(id, { role, operatorSource, workspaceId }) {
-      return (await db.update(sessions).set({ role, operatorSource, workspaceId }).where(eq(sessions.id, id)).returning({ id: sessions.id })).length > 0;
+      const found = (await db.update(sessions).set({ role, operatorSource, workspaceId }).where(eq(sessions.id, id)).returning({ id: sessions.id })).length > 0;
+      // Studio is part of the instance to its people, so it is in the account they switched to here.
+      if (found) await db.update(apps).set({ workspaceId }).where(and(eq(apps.browserSessionId, id), eq(apps.trustedAppId, STUDIO_APP_ID)));
+      return found;
     },
     async listForUser(userId) {
       return (await db.select().from(sessions).where(eq(sessions.userId, userId))).map(record);

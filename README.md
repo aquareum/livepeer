@@ -101,7 +101,7 @@ Agents: see [AGENTS.md](AGENTS.md) for exact commands, expected output and failu
 
 ```bash
 corepack pnpm install
-corepack pnpm dev            # http://localhost:3100, reads the root .env
+corepack pnpm dev            # http://localhost:3100, Studio with it, reads the root .env
 MOCK_ONLY=1 corepack pnpm dev
 corepack pnpm embeddings:fetch   # once: the 23 MB model memory's vectors are made with (docs/memory.md)
 corepack pnpm test           # runs every package's tests
@@ -124,7 +124,7 @@ the plan and what is built.
 
 ```
 apps/web                  Next.js host: routes, sessions, role guard, /api/v1, /api/mcp, /api/health
-apps/studio               Studio as an app of its own, on /api/v1 alone. Off until STUDIO_APP is 1; until then apps/web serves its own
+apps/studio               Studio as an app of its own, on /api/v1 alone. apps/web starts it and passes /studio on to it
 apps/example              Postcard, a small app built from outside on /api/v1 alone
 apps/ios                  Native iOS app (Swift, SwiftUI): a client of an instance's /api/v1
 apps/android              Native Android app (Kotlin, Compose): a client of an instance's /api/v1

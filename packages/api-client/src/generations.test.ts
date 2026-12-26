@@ -12,7 +12,8 @@ const refused = (code: GenerationRefused["code"]) => expect.objectContaining({ n
 
 beforeEach(() => {
   forgetStoredGenerations();
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  // Half past, because the sample jobs are stamped on the hour: one that began while a test ran would be newer than what the test made.
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date().setMinutes(30, 0, 0) });
 });
 afterEach(() => {
   vi.useRealTimers();

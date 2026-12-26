@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @livepeer/web dev",
-    "build": "pnpm --filter @livepeer/web build",
+    "build": "pnpm --filter @livepeer/web --filter @livepeer/studio build",
     "start": "pnpm --filter @livepeer/web start",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",

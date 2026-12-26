@@ -7,6 +7,8 @@ const config: NextConfig = {
   assetPrefix: "/studio",
   output: "standalone",
   transpilePackages: ["@livepeer/api-client", "@livepeer/ui", "@livepeer/user-app"],
+  // Studio's pages post to it from the address people open. A host that hides that address behind its own has to be told it is the same site.
+  ...(process.env.APP_URL ? { experimental: { serverActions: { allowedOrigins: [new URL(process.env.APP_URL).host] } } } : {}),
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
 };
 
