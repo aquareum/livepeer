@@ -6,9 +6,10 @@ import { Bot, ChevronRight } from "lucide-react";
 import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode } from "react";
 
 import { count, label, span, usd } from "../components/format";
-import { JobOpened, type DetailState } from "../components/job-detail";
+import { JobOpened, ON_OPEN_ROW, type DetailState } from "../components/job-detail";
 import { ConsolePage, GapNote, JobStatus, ModelName } from "../components/parts";
 import { SearchField } from "../components/search-field";
+import { Unfold } from "../components/unfold";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
@@ -79,6 +80,8 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
   const jobs = listed.map((job) => changed[job.id] ?? job);
   const [filter, setFilter] = useState<JobsFilter>(FILTERS.find((value) => value === status) ?? "all");
   const [open, setOpen] = useState<string | null>(null);
+  /** The row on its way shut, which is still there until it is. */
+  const [closing, setClosing] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, DetailState>>({});
   const [asking, setAsking] = useState<EngineJob | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -105,6 +108,7 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
   };
 
   const toggle = (id: string) => {
+    setClosing(open);
     if (open === id) return setOpen(null);
     setOpen(id);
     // Asked for each time it opens: a cost becomes final, and a fee is given back, after a job has ended.
@@ -168,7 +172,11 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                 const expanded = open === job.id;
                 return (
                   <Fragment key={job.id}>
-                    <tr className="transition-colors duration-150 hover:bg-hover">
+                    {/* The arrow is what opens it for a keyboard. For a pointer the whole row does. */}
+                    <tr
+                      onClick={(event) => !(event.target as Element).closest("a, button") && toggle(job.id)}
+                      className={cn("cursor-pointer transition-colors duration-200 hover:bg-hover", expanded && "bg-hover", (expanded || closing === job.id) && "border-b-0")}
+                    >
                       <td className="pl-3">
                         <button type="button" aria-expanded={expanded} aria-label={`Details for job ${job.id}`} onClick={() => toggle(job.id)} className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground">
                           <ChevronRight className={`size-3.5 transition-transform duration-200 ${expanded ? "rotate-90" : ""}`} />
@@ -190,17 +198,23 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                       <td className="hidden h-10 whitespace-nowrap px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{costOf(job)}</td>
                       <td className="hidden h-10 whitespace-nowrap px-3 pr-4 text-right font-mono text-[12px] text-muted-foreground md:table-cell"><When at={job.created_at} /></td>
                     </tr>
-                    {expanded ? (
-                      <tr className="bg-muted">
-                        <td colSpan={7} className="py-3 pl-4 pr-4 md:pl-14">
-                          <JobOpened
-                            job={job}
-                            detail={details[job.id] ?? { state: "loading" }}
-                            again={() => read(job.id)}
-                            account={accounts[job.actor_id] ? <Link href={accounts[job.actor_id] as string} className="text-foreground underline underline-offset-2">{names[job.actor_id] ?? job.actor_id}</Link> : null}
-                            agent={agents[job.id]}
-                            action={can("cancel_job") && job.state === "queued" ? <Button size="sm" variant="outline" onClick={() => setAsking(job)}>Cancel</Button> : undefined}
-                          />
+                    {expanded || closing === job.id ? (
+                      <tr className={cn("transition-colors duration-200", expanded && "bg-hover")}>
+                        <td colSpan={7} className="p-0">
+                          <Unfold open={expanded} onClosed={() => setClosing((current) => (current === job.id ? null : current))}>
+                            {/* In line with the model's name, so the row and what it opens to read as one. */}
+                            <div className="pb-4 pl-[82px] pr-4 pt-1">
+                              <JobOpened
+                                job={job}
+                                detail={details[job.id] ?? { state: "loading" }}
+                                again={() => read(job.id)}
+                                account={accounts[job.actor_id]}
+                                agent={agents[job.id]}
+                                action={can("cancel_job") && job.state === "queued" ? <Button size="sm" className={ON_OPEN_ROW} onClick={() => setAsking(job)}>Cancel</Button> : undefined}
+                                Link={Link}
+                              />
+                            </div>
+                          </Unfold>
                         </td>
                       </tr>
                     ) : null}
