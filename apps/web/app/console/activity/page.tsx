@@ -6,6 +6,7 @@ import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { operatorApi } from "@/lib/operator/client";
 import { namesOf } from "@/lib/operator/users";
 import { operatorAudit } from "@/lib/operator-devices";
+import { teamAgents } from "@/lib/team-agents";
 
 export const metadata: Metadata = { title: "Activity" };
 
@@ -35,6 +36,6 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   // Whoever has made a change is named by the record. The rest are asked for, and an id is shown where nobody says.
   const known = new Map(people.map(({ id, name }) => [id, name]));
   const unnamed = entries.flatMap(({ operation, target }) => (operation && target && TO_A_PERSON.has(operation) && !known.has(target) ? [target] : []));
-  const names = Object.fromEntries([...known, ...(await namesOf(client, unnamed).catch(() => new Map<string, string>()))]);
+  const names = Object.fromEntries([...known, ...(await teamAgents().list()).map(({ id, name }) => [id, name] as const), ...(await namesOf(client, unnamed).catch(() => new Map<string, string>()))]);
   return <ActivityView entries={entries} people={people} person={person} names={names} older={last ? hrefOf(person, last.id) : null} newest={before ? hrefOf(person) : null} hrefOf={(id) => hrefOf(id)} Link={ConsoleLink} />;
 }

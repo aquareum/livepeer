@@ -1,0 +1,170 @@
+"use client";
+
+import type { TeamAgent } from "@livepeer/api-client";
+import { Button, Field, Input, Sheet } from "@livepeer/ui";
+import { Bot, Check, Copy } from "lucide-react";
+import { useState, type FormEvent } from "react";
+
+import { Panel, Status } from "../components/parts";
+import { Table } from "../components/table";
+import { When } from "../components/when";
+import { useOperatorCan } from "../shell/role";
+import { changeName } from "./activity";
+
+type Changed = { ok: true; agents: TeamAgent[] } | { ok: false; error: string };
+type Keyed = { ok: true; agents: TeamAgent[]; name: string; key: string } | { ok: false; error: string };
+
+export interface TeamAgentsProps {
+  agents: TeamAgent[];
+  /** The instance's public address. Blank to use the address the console is open at. */
+  origin: string;
+  /** Where an agent can connect: each is off when its surface is. */
+  mcp: boolean;
+  api: boolean;
+  add: (name: string) => Promise<Keyed>;
+  setPaused: (id: string, paused: boolean) => Promise<Changed>;
+  replaceKey: (id: string) => Promise<Keyed>;
+  remove: (id: string) => Promise<Changed>;
+}
+
+/** What an agent lists the instance as: the agent's own name, in letters every shell and agent takes. */
+export const listedAs = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "team-agent";
+
+/** Something to copy, with its own button. */
+function Copyable({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="text-caption font-medium">{label}</span>
+        <Button size="sm" variant="ghost" aria-label={`Copy: ${label}`} onClick={() => void copy()}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy"}</Button>
+      </div>
+      <p className="break-all rounded-field bg-muted px-3 py-2.5 font-mono text-[12px]">{value}</p>
+    </div>
+  );
+}
+
+/** The agents on the team. An owner adds, pauses, gives a new key and removes; everyone else on the team sees them. */
+export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, replaceKey, remove }: TeamAgentsProps) {
+  const owner = useOperatorCan()("manage_team");
+  const [agents, setAgents] = useState(initial);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [made, setMade] = useState<{ name: string; key: string } | null>(null);
+  const [managing, setManaging] = useState<{ agent: TeamAgent; step: "manage" | "key" | "remove" } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const close = () => {
+    setAdding(null);
+    setMade(null);
+    setManaging(null);
+    setError(null);
+  };
+  /** Makes a change and shows the agents it answers with. A new key stays on screen until it is dismissed. */
+  const run = async (change: () => Promise<Changed | Keyed>) => {
+    setBusy(true);
+    setError(null);
+    const result = await change().catch((): Changed => ({ ok: false, error: "That didn’t go through. Look at the list before trying again." }));
+    setBusy(false);
+    if (!result.ok) return setError(result.error);
+    setAgents(result.agents);
+    close();
+    if ("key" in result) setMade({ name: result.name, key: result.key });
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (adding !== null) void run(() => add(adding));
+  };
+
+  // Only read once a key exists, which is after a click, so the address is the browser's own.
+  const address = made ? origin || window.location.origin : "";
+  const agent = managing?.agent;
+  const problem = error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null;
+
+  return (
+    <Panel
+      title={`Agents (${agents.length})`}
+      description="An agent watches this instance and tells you what is wrong. It can’t change anything, and it doesn’t see people’s names, emails or what they asked for."
+      actions={owner ? <Button size="sm" onClick={() => setAdding("")}><Bot />Add an agent</Button> : undefined}
+    >
+      <Table
+        caption="Agents on the team"
+        rows={agents}
+        rowKey={(row) => row.id}
+        empty="No agents yet."
+        columns={[
+          {
+            key: "name", header: "Agent",
+            cell: (row) => (
+              <span className="flex flex-col">
+                <span className="font-medium">{row.name}</span>
+                {row.last_refused ? <span className="text-[12px] text-muted-foreground">Last refused: {changeName(row.last_refused.operation).toLowerCase()}, <When at={row.last_refused.at} /></span> : null}
+              </span>
+            ),
+          },
+          { key: "status", header: "Status", cell: (row) => <Status value={row.status} /> },
+          { key: "by", header: "Added by", cell: (row) => <span className="text-muted-foreground">{row.added_by ?? "A former owner"}</span>, wide: true },
+          { key: "used", header: "Last used", cell: (row) => (row.last_used_at ? <When at={row.last_used_at} /> : "Never"), mono: true, align: "right", wide: true },
+          ...(owner ? [{ key: "act", header: "", align: "right" as const, cell: (row: TeamAgent) => <Button size="sm" variant="ghost" aria-label={`Manage ${row.name}`} onClick={() => setManaging({ agent: row, step: "manage" })}>Manage</Button> }] : []),
+        ]}
+      />
+
+      <Sheet open={adding !== null} onOpenChange={(open) => !open && close()} title="Add an agent" description="You’ll get a key to give it. It can look at health, jobs, costs, models and funding, and change nothing.">
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          {mcp || api ? null : <p className="text-caption text-muted-foreground">The MCP server and the API are both off in Settings, so an agent can’t connect until you switch one on.</p>}
+          <Field label="Name" hint="What it’s called here, such as Night watch.">
+            <Input value={adding ?? ""} onChange={(event) => setAdding(event.target.value)} maxLength={40} required autoFocus />
+          </Field>
+          {problem}
+          <Button type="submit" variant="primary" disabled={busy || !adding?.trim()}>{busy ? "Adding…" : "Add agent"}</Button>
+        </form>
+      </Sheet>
+
+      <Sheet open={made !== null} onOpenChange={(open) => !open && close()} title="Copy the key now" description="It’s shown once. Give it only to this agent.">
+        {made ? (
+          <div className="flex flex-col gap-4">
+            <Copyable label="Key" value={made.key} />
+            {mcp ? <Copyable label="To connect Claude Code, run this" value={`claude mcp add --transport http ${listedAs(made.name)} ${address}/api/mcp --header "Authorization: Bearer ${made.key}"`} /> : null}
+            <p className="text-caption text-muted-foreground">
+              {mcp ? <>Another agent needs the address <span className="break-all font-mono">{address}/api/mcp</span> and the key as a bearer token.</> : api ? <>The MCP server is off. The key works as a bearer token at <span className="break-all font-mono">{address}/api/v1</span>.</> : "The MCP server and the API are both off in Settings, so the key opens nothing until you switch one on."}
+            </p>
+            <Button variant="primary" onClick={close}>Done</Button>
+          </div>
+        ) : null}
+      </Sheet>
+
+      <Sheet
+        open={managing !== null}
+        onOpenChange={(open) => !open && close()}
+        title={managing?.step === "remove" ? `Remove ${agent?.name}?` : managing?.step === "key" ? `Give ${agent?.name} a new key?` : (agent?.name ?? "")}
+        description={managing?.step === "remove" ? "Its key stops working straight away." : managing?.step === "key" ? "The key it has now stops working straight away." : "A paused agent’s key is refused until you resume it."}
+      >
+        {agent && managing?.step === "manage" ? (
+          <div className="flex flex-col gap-2">
+            {problem}
+            <Button disabled={busy} onClick={() => void run(() => setPaused(agent.id, agent.status === "active"))}>{agent.status === "active" ? "Pause" : "Resume"}</Button>
+            <Button disabled={busy} onClick={() => setManaging({ agent, step: "key" })}>Replace the key</Button>
+            <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setManaging({ agent, step: "remove" })}>Remove from the team</Button>
+          </div>
+        ) : agent ? (
+          <div className="flex flex-col gap-3">
+            {problem}
+            <div className="flex gap-2">
+              <Button className="flex-1" onClick={close}>Keep it</Button>
+              {managing?.step === "key" ? (
+                <Button variant="primary" className="flex-1" disabled={busy} onClick={() => void run(() => replaceKey(agent.id))}>{busy ? "Replacing…" : "Replace key"}</Button>
+              ) : (
+                <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => void run(() => remove(agent.id))}>{busy ? "Removing…" : "Remove"}</Button>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </Sheet>
+    </Panel>
+  );
+}

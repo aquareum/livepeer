@@ -271,6 +271,31 @@ const FLOWS = [
     },
   },
   {
+    name: "an agent added to the team can look and change nothing",
+    role: "operator",
+    async run(page) {
+      const name = `Watch ${Date.now()}`;
+      await page.goto(`${base}/console/team`);
+      await page.getByRole("button", { name: "Add an agent" }).click();
+      await page.getByLabel("Name").fill(name);
+      await page.getByRole("button", { name: "Add agent" }).click();
+      const key = await page.getByText(/^aqt_/).textContent();
+      const ask = (path, options = {}) => fetch(`${base}/api/v1/operator/${path}`, { ...options, headers: { Authorization: `Bearer ${key}` } }).then(({ status }) => status);
+      if ((await ask("status")) !== 200) throw new Error("its key didn't open the status");
+      if ((await ask("users")) !== 403) throw new Error("its key opened the list of people");
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("button", { name: `Manage ${name}` }).click();
+      await page.getByRole("button", { name: "Pause" }).click();
+      await page.getByRole("row", { name }).getByText("paused").waitFor();
+      if ((await ask("status")) !== 403) throw new Error("its key worked while it was paused");
+      await page.getByRole("button", { name: `Manage ${name}` }).click();
+      await page.getByRole("button", { name: "Remove from the team" }).click();
+      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await page.getByRole("row", { name }).waitFor({ state: "detached" });
+      if ((await ask("status")) !== 401) throw new Error("its key worked after it was removed");
+    },
+  },
+  {
     name: "a guest is asked to sign in for the console",
     role: "guest",
     async run(page) {

@@ -3,6 +3,7 @@ import { OutcomeUnknown } from "@livepeer/api-client";
 import { runForAgent } from "../agents/spending";
 import { SIGN_IN_AGAIN } from "../auth/fresh";
 import { FAILED, recorded } from "../operator-devices/recording";
+import { runForTeamAgent } from "../team-agents/reads";
 import { inDollars, ownerPays } from "./dollars";
 import { ApiError, changedBy, roleRefused, type Context, type Operation } from "./operations";
 
@@ -26,6 +27,7 @@ const target = (input: Record<string, unknown>): string | null => [input.id, inp
  * only); the caller's role on the team allows it; a read needs an unlocked session; a change needs its own unused proof for exactly this operation
  * and input. Refusals and changes are written to the audit log. The `operator(context)` guard inside each
  * operator operation stays as the second line.
+ * An agent on the team may only look, at what agents are allowed to see (`runForTeamAgent`).
  * An agent someone signed in to is held to its spending limit (`runForAgent`).
  * Where the owner pays, what is sold there (plans) is refused and the answer carries dollars.
  */
@@ -35,6 +37,7 @@ export async function runOperation(operation: Operation, context: Context, input
 }
 
 async function carryOut(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
+  if (context.via === "team_agent") return runForTeamAgent(operation, context, input, (given) => operation.run(context, given));
   if (context.via !== "operator_device") {
     if (operation.characters && !context.instance.content.characters) throw new ApiError(403, "This instance doesn't offer characters.", "characters_off");
     if (operation.plans === "refused" && ownerPays(context.instance)) throw new ApiError(403, NO_PLANS, "selling_off");

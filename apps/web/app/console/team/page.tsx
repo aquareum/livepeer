@@ -8,6 +8,7 @@ import { operatorApi, requireOperator } from "@/lib/operator/client";
 import { personInvitationRows } from "@/lib/operator/invitations";
 import { userRows } from "@/lib/operator/users";
 import { teamManagement } from "@/lib/operators/manage";
+import { teamAgents } from "@/lib/team-agents";
 import { afterLeavingTeam } from "@/lib/surfaces";
 
 export const metadata: Metadata = { title: "Team" };
@@ -15,8 +16,8 @@ export const metadata: Metadata = { title: "Team" };
 export default async function TeamPage() {
   const { session, role } = await requireOperator();
   const config = await instance();
-  const { domain } = config;
-  return <TeamPanel people={adminOpenToAll(config) ? await everyoneElse(config.auth?.signUp ?? "invite") : null} team={await teamManagement().view(role)} me={session.userId} origin={domain ? `https://${domain}` : ""} leftTo={afterLeavingTeam(config)} />;
+  const { domain, surfaces } = config;
+  return <TeamPanel people={adminOpenToAll(config) ? await everyoneElse(config.auth?.signUp ?? "invite") : null} team={await teamManagement().view(role)} agents={await teamAgents().list()} reach={{ mcp: surfaces.mcp, api: surfaces.api }} me={session.userId} origin={domain ? `https://${domain}` : ""} leftTo={afterLeavingTeam(config)} />;
 }
 
 /** Those who belong and have no role, and everyone's budget. Where customers sign in, people are on Customers instead. */

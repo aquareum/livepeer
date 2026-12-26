@@ -72,6 +72,10 @@ extra defence.
   It asks for one only when someone taps to see it, and keeps no copy.
 - Every change to the instance is in the audit log with who made it, whether it was made on the web, a phone or the API
   (`docs/team-agents.md`). Everyone with a role can read it. It never holds a key or a secret.
+- An agent on the team has its own key, which opens only what `apps/web/lib/team-agents/reads.ts` lists: how the service
+  is doing, and no person's name, email, words or report. It changes nothing and holds no role. An owner pauses it, gives
+  it a new key or removes it, from its next request. What it reads can include text written by a stranger, such as a
+  failed job's message, so nothing it could do with bad advice is offered to it.
 - Someone removed from the team loses the console on their next request, not at their next sign-in.
 
 **How recent a sign-in must be**

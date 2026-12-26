@@ -338,6 +338,25 @@ export const operatorInvitations = pgTable(
   (table) => [uniqueIndex("operator_invitations_token_hash").on(table.tokenHash), index("operator_invitations_expires_at").on(table.expiresAt)],
 );
 
+/**
+ * An agent an owner put on the team (`docs/team-agents.md`). It has a key of its own and nobody's role. Only the
+ * HMAC of the key is kept, so replacing it or deleting the row ends it at once.
+ */
+export const teamAgents = pgTable("team_agents", {
+  id: text("id").primaryKey(),
+  /** The owner's name for it, which the team page and the record of changes say. */
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  /** The owner who added it. */
+  addedBy: text("added_by").notNull(),
+  createdAt: time("created_at").notNull(),
+  pausedAt: time("paused_at"),
+  lastUsedAt: time("last_used_at"),
+  /** The last thing it asked for that it isn't allowed, by the operation's name, and when. */
+  refusedOperation: text("refused_operation"),
+  refusedAt: time("refused_at"),
+});
+
 /** A report of a shared character, for the operator to decide. */
 export const characterReports = pgTable(
   "character_reports",
