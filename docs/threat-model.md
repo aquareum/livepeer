@@ -50,6 +50,12 @@ extra defence.
   what only the host can. Calls are signed, except to Slack, Discord and Teams, whose addresses are the secret. Redirects
   aren't followed, and nothing the receiver answers is kept or shown but its status. Discord is told to mention nobody.
 
+- The wallet that pays for jobs never reaches the app, the console or a log. `./livepeer clearinghouse` makes it on the
+  server, offline, shows its file and password once in the terminal and clears the screen. Only the signer is given it.
+- That command tells the console where to send ETH, so a forged report could send someone's ETH elsewhere. The app takes one
+  only in the Compose bundle, signed with a `SESSION_SECRET` that was really set, within five minutes and not older than the
+  last (`apps/web/lib/operator/clearinghouse.ts`). It keeps the fields it knows and nothing else.
+
 - A shared key's app can be told that a generation has ended, at an address an owner gives in the console. That owner may
   not hold the host, so the address must not reach what only the host can: `https` by name, every address the name has on
   the public internet and checked for each connection, no redirect followed, nothing read of the answer but its status.
@@ -142,6 +148,9 @@ extra defence.
   them, and are not hidden from the host. We say so; we don't pretend otherwise.
 - **A GPU operator sees the job it runs,** and isn't bound to forget it. Compute that can't see content is planned,
   not available.
+- **Whoever gets into a server that runs its own clearinghouse can take its wallet's money,** what is set aside and the
+  reserve included. Payments are signed with nobody there, so the key and its password are on it. We say so where ETH is
+  sent, and advise a wallet used for nothing else.
 - **Someone with both the database and `SESSION_SECRET` has everything.** We defend each on its own, not the pair.
 - **A library file's address works for whoever has it,** for as long as the file exists. Its id is long, random and given
   only to the person whose library it is in, and each use is answered with a storage address that soon lapses. That is

@@ -123,7 +123,7 @@ The bundle runs its own identity provider, Keycloak, so this step needs no accou
 2. `./livepeer setup --identity --json`. It starts the service, points `auth` in the config at
    `https://<domain>/identity`, generates its secrets into `.env`, and waits for it.
 3. If only the team should get in for now, run `./livepeer setup --sign-up closed --json`. A headless
-   instance is closed already unless A4 changed it. While sign-up is open, whatever New people gives on the
+   instance is closed already unless A4 changed it. While sign-up is open, whatever Starting budget gives on the
    admin's Funding page (A9) goes to anyone who signs in, and `doctor` warns about it. If the admin's
    Settings page has been saved, it decides who may sign in and `doctor` says so. Change it there.
 
@@ -212,7 +212,7 @@ signer, and from then on jobs cost real money.
 - **Give people a way to pay for what they run (Person decides the amounts).** Each person gets an engine
   key of their own the first time they sign in, and an allowance to start from. `connect-engine` has set
   `payments.provider` to `batteries` for this; run `./livepeer setup --network --json` so the app starts with it. The
-  person then opens Funding in the admin, and under New people chooses the fund and sets what each
+  person then opens Funding in the admin, and under Starting budget chooses what each
   new person starts with. That is real money per sign-up, so it is theirs to decide. `doctor` then has
   a row "keys for new sign-ins" that must pass. Without it people can sign in and look around, but nothing
   they ask for runs on the network. Nobody creates or pastes a builder key by hand: `BUILDER_API_KEY` is

@@ -9,7 +9,8 @@
     "@livepeer/api-client": "workspace:*",
     "@livepeer/ui": "workspace:*",
     "lucide-react": "catalog:",
-    "motion": "catalog:"
+    "motion": "catalog:",
+    "qrcode-generator": "^2.0.4"
   },
   "peerDependencies": { "react": "^19.2.1", "react-dom": "^19.2.1" },
   "devDependencies": { "@types/node": "catalog:", "@types/react": "catalog:", "@types/react-dom": "catalog:", "typescript": "catalog:" }

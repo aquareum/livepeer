@@ -116,7 +116,20 @@ Back up a bucket of your own with your provider's tools, alongside the database.
 
 ## Running the network profile
 
-The network services pay for compute on Arbitrum One. Three files only you can give, in `deploy/secrets/`:
+The network services pay for compute on Arbitrum One. One command sets them up, wallet included:
+
+```bash
+./livepeer clearinghouse --limit 50
+```
+
+It asks which wallet should pay, waits for you to send ETH to it, sets that aside on the network and starts everything. The
+console shows the same command under Funding and follows it. Stop it whenever you like and run it again: it carries on from
+where it was. The instance needs its own sign-in first (`./livepeer setup --identity`) and can't be one that sells.
+How it works, what it costs and how to take ETH back is in [`docs/clearinghouse-setup.md`](../docs/clearinghouse-setup.md).
+
+### With files instead
+
+To run it from a script, or with a wallet you have already funded, put three files that only you can give in `deploy/secrets/`:
 
 1. `keystore.json`: an Ethereum keystore with a funded TicketBroker deposit and reserve.
 2. `keystore-password`: its password, with no line break after it.

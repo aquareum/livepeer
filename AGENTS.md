@@ -45,6 +45,9 @@ and an existing `instance.config.json` are kept (`"config":"kept"`, `"env":[]`).
 | `--dir <path>` | Instance directory holding `.env` and `instance.config.json` (default: repository root). |
 | `--json` | One JSON line on stdout; errors as `{"ok":false,"error":"…","exitCode":n}`. |
 
+`./livepeer clearinghouse` sets up the network services with a wallet, and needs a person at a terminal: it shows a wallet to
+save and waits for ETH to be sent. Don't run it for someone. Give them the command, or use `--network` with their three files.
+
 ## Verify
 
 ```bash

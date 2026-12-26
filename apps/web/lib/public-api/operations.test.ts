@@ -630,8 +630,8 @@ describe("public API operations", () => {
     const grants = [{ id: "grt_launch", label: "Launch credits" }];
     const start = { grantId: "grt_launch", allowance: { amount: "5", currency: "USD" as const } };
     expect(describeNewAccounts(start, grants, true)).toEqual({ grant_id: "grt_launch", summary: "Each new person starts with $5.00 from Launch credits.", live: true });
-    expect(describeNewAccounts({ ...start, grantId: "grt_gone" }, grants, true)).toMatchObject({ grant_id: null, summary: expect.stringContaining("no longer on the engine") });
-    expect(describeNewAccounts(null, grants, false)).toEqual({ grant_id: null, summary: "No grant is chosen, so nobody new can run anything.", live: false });
+    expect(describeNewAccounts({ ...start, grantId: "grt_gone" }, grants, true)).toMatchObject({ grant_id: null, summary: expect.stringContaining("is gone") });
+    expect(describeNewAccounts(null, grants, false)).toEqual({ grant_id: null, summary: "No starting budget is set, so people who join can't run jobs.", live: false });
     const read = OPERATIONS.find((operation) => operation.name === "operator_new_accounts")!;
     expect(read.mobile).toBe("read");
     await expect(read.run(base, {})).rejects.toBeInstanceOf(ApiError);

@@ -2,15 +2,17 @@
 
 import type { DataSource, Grant, NewAccounts, SpendStanding } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
-import { Plus } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { Plus, Users } from "lucide-react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
-import { usd } from "../components/format";
-import { ConsolePage, GapNote, Panel, Stat } from "../components/parts";
-import { SpendHint, SpendMeter, spendNeeds } from "../components/spend-state";
+import { CarriesAcross, PAYMENTS_AMOUNT, PAYMENTS_SURFACE } from "../components/carries-across";
+import { lasting, usd } from "../components/format";
+import { NoClearinghouse, OwnClearinghouse, type OwnClearinghouseProps } from "../components/own-clearinghouse";
+import { ConsolePage, GapNote, Panel } from "../components/parts";
+import { SettingRow } from "../components/setting-row";
+import { SpendBadge, SpendMeter, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
-import { When } from "../components/when";
 import { BalanceNow } from "../shell/balance";
 import { useOperatorCan } from "../shell/role";
 
@@ -33,10 +35,18 @@ export interface FundingViewProps {
   setNewAccounts: (input: { grantId: string; allowanceUsd: number }) => Promise<NewAccounts>;
   /** Whether a person who signs in is really given an allowance and a key: not on sample data. */
   newAccountsLive: boolean;
+  /** A clearinghouse of the instance's own, on the same server. */
+  clearinghouse: OwnClearinghouseProps;
+  /** Whether setting that up has just finished, and its surface settles into this page. */
+  justConnected: boolean;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, sources }: FundingViewProps) {
+function Detail({ name, children }: { name: string; children: ReactNode }) {
+  return <div className="flex gap-1.5"><dt className="text-muted-foreground">{name}</dt><dd className="tabular-nums">{children}</dd></div>;
+}
+
+export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, justConnected, sources }: FundingViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
   const [start, setStart] = useState(newAccounts);
@@ -59,6 +69,9 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   };
 
   const total = (what: "funded" | "spent" | "allocated") => grants.reduce((sum, grant) => sum + Number(grant[what].amount), 0);
+  const single = grants.length === 1 ? grants[0]! : null;
+  // The engine counts a limit. With a wallet of the instance's own the money is its ETH, which is added there.
+  const adding = clearinghouse.address ? "Raise limit" : "Add funding";
   const startGrant = start ? grants.find((grant) => grant.id === start.grantId) : undefined;
   const chosen = grants.find((grant) => grant.id === startGrantId);
   const openStart = () => {
@@ -103,75 +116,115 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
     }
   };
 
+  const lasts = standing?.days_left != null && !clearinghouse.takingBack ? lasting(standing.days_left) : null;
+  const newFund = can("manage_grants") && canCreate && !unavailable ? <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "create" })}>New fund</Button> : null;
+
+  // Nothing pays for jobs yet, so there is no money to show: only how to change that.
+  if (clearinghouse.setUp?.unpaid) {
+    return (
+      <ConsolePage title="Funding" sources={sources}>
+        <BalanceNow standing={standing} />
+        <NoClearinghouse setUp={clearinghouse.setUp} />
+      </ConsolePage>
+    );
+  }
+
+  const mayManage = can("manage_grants");
+  const back = clearinghouse.takingBack;
+  const low = standing && !back ? spendNeeds(standing) : null;
+  const needs = low && clearinghouse.address ? (standing?.state === "blocked" ? "Raise the limit and add ETH for it, and jobs can run again." : "Raise the limit and add ETH for it, or jobs will stop.") : low;
+  // One thing to do next at a time: put money in, then say how much each person gets, then nothing until it runs low.
+  const next = unavailable || back ? null : grants.length === 0 || needs ? "money" : !startGrant ? "budget" : null;
+  const add = !mayManage || back || unavailable ? null : single && canFund ? () => setSheet({ mode: "fund", grant: single }) : grants.length === 0 && canCreate ? () => setSheet({ mode: "create" }) : null;
+  const startsFrom = startGrant && start ? null
+    : grants.length === 0 ? "Once there\u2019s money here, choose how much each person can spend."
+    : start ? "The fund this came from is gone, so people who join can\u2019t run jobs. Choose the amount again."
+    : "People can\u2019t run jobs until you choose how much each one can spend.";
+
   return (
     <ConsolePage
       title="Funding"
-      description={selling ? "The money you have put in to pay the network, and what is left of it. Customers pay you, and what they pay doesn't refill it. Their credit is set aside from it." : "The money you have put in to pay the network, and what is left of it. Budgets for people and customers are set aside from it."}
+      {...(selling ? { description: "What you pay the network for jobs. What customers pay you doesn\u2019t refill it." } : {})}
       sources={sources}
-      note={newAccountsLive ? undefined : "New accounts are given nothing yet: this instance is on sample data. The choice takes effect once it runs on the network with Clearinghouse Batteries."}
-      actions={can("manage_grants") && canCreate ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />Add a fund</Button> : null}
+      note={newAccountsLive ? undefined : "Nobody is given a budget yet: this instance is on sample data. The choice takes effect once it runs on the network with Clearinghouse Batteries."}
     >
       <BalanceNow standing={standing} />
+      {justConnected ? <CarriesAcross /> : null}
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       {standing ? (
-        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Stat label={selling ? "Left to pay the network" : "Left to spend"} value={usd(standing.left_usd)} hint={<SpendHint standing={standing} />} meter={<SpendMeter standing={standing} />} />
-          <Stat label="Spent" value={usd(total("spent"))} />
-          <Stat label="Set aside for people" value={usd(total("allocated"))} about="What has been given out as budgets, spent or not. The rest is free to give." />
-        </div>
+        <section aria-label={selling ? "Left to pay the network" : "Left to spend"} style={justConnected ? PAYMENTS_SURFACE : undefined} className="mb-4 rounded-card border border-hairline bg-card p-5">
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+            <div className="min-w-0">
+              <p className="flex min-h-5 flex-wrap items-center gap-2 text-[13px] text-muted-foreground">{selling ? "Left to pay the network" : "Left to spend"}{standing.state === "active" || standing.funded_usd === 0 ? null : <SpendBadge state={standing.state} />}</p>
+              <p style={justConnected ? PAYMENTS_AMOUNT : undefined} className="mt-1 w-fit text-[36px] font-semibold leading-[44px] tabular-nums tracking-[-0.02em]">{usd(standing.left_usd)}</p>
+            </div>
+            {add ? <Button variant={next === "money" ? "primary" : "outline"} onClick={add}><Plus />{adding}</Button> : null}
+          </div>
+          {standing.funded_usd > 0 ? (
+            <>
+              <div className="mt-4"><SpendMeter standing={standing} /></div>
+              <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+                <Detail name="Spent">{usd(total("spent"))}</Detail>
+                {back ? null : <Detail name="Given to people">{usd(total("allocated"))}</Detail>}
+                {lasts ? <Detail name="Lasts">{lasts}</Detail> : null}
+              </dl>
+            </>
+          ) : null}
+          {needs ? <p role="status" className="mt-3 text-[13px]">{needs}</p> : null}
+        </section>
       ) : null}
-      {standing && spendNeeds(standing) ? <p role="status" className="mb-6 rounded-card border border-hairline bg-muted px-4 py-2.5 text-[13px]">{spendNeeds(standing)}</p> : null}
-      <Panel title="New people">
-        {/* One row in a card, like the grants under it: what newcomers get, and the button that changes it beside it. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-hairline bg-card py-2.5 pl-4 pr-3">
-          <p className="min-w-0 max-w-[80ch] text-[13px]">
-            {startGrant && start ? (
-              <>Each new person starts with <span className="font-mono font-medium">{usd(start.allowance.amount)}</span> from {startGrant.label}.</>
-            ) : start ? (
-              "The fund new people started from is no longer on the engine, so nobody new can run anything. Choose another."
-            ) : canCreate && grants.length === 0 ? (
-              "No fund is chosen, so nobody new can run anything. Add a fund first."
-            ) : (
-              "No fund is chosen, so nobody new can run anything."
-            )}
-          </p>
-          {can("manage_grants") && grants.length > 0 ? <Button size="sm" className="shrink-0" onClick={openStart}>{startGrant ? "Change" : "Choose a fund"}</Button> : null}
-        </div>
-      </Panel>
-      <Panel title={canCreate ? "Funds" : "Fund"}>
-        {canFund || unavailable ? null : <GapNote>Funding is added on the host that runs the engine, which is also where the money itself is paid in. To add it from here, as an owner, set ENGINE_CLEARINGHOUSE_TOKEN to a clearinghouse admin key.</GapNote>}
-        <Table
-          caption="Funds"
-          rows={grants}
-          rowKey={(grant) => grant.id}
-          empty={unavailable ? "Funds can't be listed until the reader token is fixed." : canCreate ? "No funds yet. Add one so jobs can run." : "The engine has no fund for this instance yet."}
-          columns={[
-            { key: "label", header: "Fund", cell: (grant) => <span className="inline-flex items-center gap-2 font-medium">{grant.label}{start?.grantId === grant.id ? <Badge tone="live" className="shrink-0 whitespace-nowrap">New people</Badge> : null}</span> },
-            { key: "funded", header: "Funded", cell: (grant) => usd(grant.funded.amount), mono: true, align: "right" },
-            { key: "allocated", header: "Set aside", cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right" },
-            { key: "spent", header: "Spent", cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
-            { key: "free", header: "Free", cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.allocated.amount)), mono: true, align: "right", wide: true },
-            { key: "created", header: "Created", cell: (grant) => (grant.created_at ? <When at={grant.created_at} /> : "—"), mono: true, align: "right", wide: true },
-            ...(can("manage_grants") && canFund ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>Add funding</Button> }] : []),
-          ]}
-        />
-      </Panel>
+      {canFund || unavailable ? null : <GapNote>Money is added on the server that runs the engine. To add it here instead, set ENGINE_CLEARINGHOUSE_TOKEN there.</GapNote>}
+
+      <div className="mb-6 divide-y divide-hairline rounded-card border border-hairline bg-card empty:hidden">
+        {/* With the ETH on its way back there is nothing for a budget to come out of. */}
+        {back || unavailable ? null : (
+          <SettingRow
+            icon={Users}
+            title="Starting budget"
+            about={startsFrom ?? `Each new person gets this much to spend, once, when they first sign in. You do too.${single || !startGrant ? "" : ` It comes out of ${startGrant.label}.`}`}
+            value={startGrant && start ? <span className="font-mono">{usd(start.allowance.amount)}</span> : null}
+            action={mayManage && grants.length > 0 ? <Button size="sm" variant={next === "budget" ? "primary" : "outline"} onClick={openStart}>{startGrant ? "Change" : "Choose amount"}</Button> : null}
+          />
+        )}
+        <OwnClearinghouse {...clearinghouse} />
+      </div>
+
+      {/* One fund is simply the instance's money, which the card at the top already tells. */}
+      {grants.length < 2 || back ? null : (
+        <Panel title="Funds" description="Money kept apart, such as a fund for each project. Budgets for people come out of a fund." actions={newFund}>
+          <Table
+            caption="Funds"
+            rows={grants}
+            rowKey={(grant) => grant.id}
+            empty={null}
+            columns={[
+              { key: "label", header: "Fund", cell: (grant) => <span className="inline-flex items-center gap-2 font-medium">{grant.label}{start?.grantId === grant.id ? <Badge tone="live" className="shrink-0 whitespace-nowrap">Starting budget</Badge> : null}</span> },
+              { key: "left", header: "Left", cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.spent.amount)), mono: true, align: "right" },
+              { key: "spent", header: "Spent", cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
+              { key: "allocated", header: "Given to people", cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right", wide: true },
+              { key: "free", header: "Free to give", cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.allocated.amount)), mono: true, align: "right", wide: true },
+              ...(mayManage && canFund ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>{adding}</Button> }] : []),
+            ]}
+          />
+        </Panel>
+      )}
+      {single && !back && newFund ? <p className="flex flex-wrap items-center gap-x-1 text-[13px] text-muted-foreground">Want to keep some money apart, such as for a project?{newFund}</p> : null}
 
       <Sheet
         open={sheet !== null}
         onOpenChange={(open) => !open && close()}
-        title={review ? "Review" : sheet?.mode === "fund" ? `Add funding to ${sheet.grant.label}` : sheet?.mode === "start" ? "What new people start with" : "New fund"}
-        description={sheet?.mode === "start" ? (review ? "From now on, each person who signs in for the first time takes this much from the fund." : "What each person gets the first time they sign in. People who already have an account keep what they have.") : review ? "Check this before it's recorded. Funding can't be taken back out." : undefined}
+        title={review ? "Review" : sheet?.mode === "fund" ? (clearinghouse.address ? "Raise the spending limit" : single ? "Add funding" : `Add funding to ${sheet.grant.label}`) : sheet?.mode === "start" ? "Starting budget" : "New fund"}
+        description={sheet?.mode === "start" ? (review ? "From now on, each person gets this much the first time they sign in." : "Each new person gets this much to spend when they first sign in. They get it once, and you can add more for anyone later. Changing it affects only people who haven\u2019t had it yet.") : review ? (sheet?.mode === "fund" && clearinghouse.address ? "Check this before it\u2019s recorded. The limit can\u2019t be lowered again." : "Check this before it's recorded. Funding can't be taken back out.") : sheet?.mode === "fund" && clearinghouse.address ? "How much more this instance may spend. It\u2019s paid from your wallet, so add the ETH for it too, under Manage." : undefined}
       >
         <form onSubmit={submit} className="flex flex-col gap-3">
           {review ? (
             <dl className="divide-y divide-hairline rounded-card border border-hairline text-[13px]">
-              <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">Fund</dt><dd>{sheet?.mode === "create" ? label : sheet?.mode === "fund" ? sheet.grant.label : chosen?.label}</dd></div>
-              <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">{sheet?.mode === "fund" ? "Add" : sheet?.mode === "start" ? "Each new person" : "Fund with"}</dt><dd className="font-mono">{usd(amount)}</dd></div>
+              {single && sheet?.mode !== "create" ? null : <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">Fund</dt><dd>{sheet?.mode === "create" ? label : sheet?.mode === "fund" ? sheet.grant.label : chosen?.label}</dd></div>}
+              <div className="flex h-10 items-center justify-between px-3"><dt className="text-muted-foreground">{sheet?.mode === "fund" ? "Add" : sheet?.mode === "start" ? "Each person" : "Fund with"}</dt><dd className="font-mono">{usd(amount)}</dd></div>
             </dl>
           ) : (
             <>
-              {sheet?.mode === "start" ? (
+              {sheet?.mode === "start" && !single ? (
                 <fieldset className="flex flex-col gap-1.5">
                   <legend className="mb-1.5 text-caption text-muted-foreground">Fund</legend>
                   {grants.map((grant, index) => (
@@ -185,7 +238,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
                 </fieldset>
               ) : null}
               {sheet?.mode === "create" ? <Field label="Name"><Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Launch credits" required /></Field> : null}
-              <Field label={sheet?.mode === "start" ? "Starting allowance (USD)" : "Amount (USD)"}><Input type="number" min={sheet?.mode === "start" ? "0.01" : "1"} step={sheet?.mode === "start" ? "0.01" : "1"} value={amount} onChange={(event) => setAmount(event.target.value)} required className="font-mono" /></Field>
+              <Field label={sheet?.mode === "start" ? "Each person (USD)" : "Amount (USD)"}><Input type="number" min={sheet?.mode === "start" ? "0.01" : "1"} step={sheet?.mode === "start" ? "0.01" : "1"} value={amount} onChange={(event) => setAmount(event.target.value)} required className="font-mono" /></Field>
             </>
           )}
           {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * livepeer setup | doctor | upgrade | invite-operator | connect-engine | grant-names
+ * livepeer setup | doctor | upgrade | clearinghouse | invite-operator | connect-engine | grant-names
  *
  * Non-interactive, safe to run twice, JSON on request. Exit codes:
  *   0 ok · 1 doctor found problems · 2 bad usage · 3 invalid config · 4 Docker unavailable
@@ -14,6 +14,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
+import { clearinghouse, run, setupUnfinished } from "../lib/clearinghouse-setup.mjs";
 import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names.mjs";
 import { networkFiles, networkUser } from "../lib/network-files.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
@@ -35,6 +36,8 @@ Commands
   setup             Write .env and instance.config.json, then start the bundle
   doctor            Check config, keys, engine and provider; say what to fix
   upgrade           Move the app and its pinned engine to this checkout's release, then restart
+  clearinghouse     Set up a clearinghouse of your own, wallet included, so this instance can pay for jobs. Run again to set aside ETH you add
+  clearinghouse withdraw  Take unspent ETH back to its wallet
   invite-operator   Print a link that makes whoever opens it an owner of the instance, once
   connect-engine    Give the instance its place on the engine: its grant, and the keys it reads and writes with
   grant-names       Let the console read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
@@ -53,6 +56,8 @@ Options
   --url <address>            The instance's public address (invite-operator; default: its domain, or localhost)
   --identity-url <address>   Where this machine reaches Keycloak, up to /realms (grant-names; default: the bundle's own, or the config's issuer)
   --admin-user <name>        Keycloak's admin (grant-names; default: admin). Its password is read from IDENTITY_ADMIN_PASSWORD
+  --limit <dollars>          The most this instance may spend to start with (clearinghouse; asked if left out)
+  --rpc-url <address>        An Arbitrum One RPC address of your own (clearinghouse; default: Arbitrum's public one, which limits how often it is asked)
   --grant-usd <amount>       What the instance's grant starts with, in US dollars (connect-engine)
   --name <name>              The grant's name (connect-engine; default: the instance's name)
   --engine-url <address>     Where this machine reaches the engine (connect-engine; default: the bundle's own)
@@ -726,8 +731,8 @@ async function doctor(options) {
   // nothing. The app is asked, since the grant can be chosen in the console as well as in the config.
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
-    const detail = { set: "a fund is chosen for new people", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no fund is chosen for new people, so nobody who signs in has a budget and they can run nothing" }[state] ?? "could not be read";
-    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Funding page, choose a fund under New people and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+    const detail = { set: "a starting budget is set", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no starting budget is set, so people who sign in can't run jobs" }[state] ?? "could not be read";
+    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Funding page, choose an amount under Starting budget. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
   // The developer console, where people make keys: whether it is served and who can reach it. The running app
@@ -961,6 +966,69 @@ async function grantNamesCommand(options) {
   else process.stdout.write(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the console can already read names and emails from sign-in\n");
 }
 
+/**
+ * Sets up a clearinghouse on this server and connects the instance to it, asking for what only a person can say. The
+ * console's Funding page shows this command and follows it (docs/clearinghouse-setup.md).
+ */
+async function clearinghouseCommand(options, action) {
+  const { json } = options;
+  if (action !== undefined && action !== "withdraw") fail(EXIT.usage, `unknown "clearinghouse ${action}". Run: livepeer clearinghouse, or livepeer clearinghouse withdraw`, json);
+  if (json || !process.stdin.isTTY || !process.stdout.isTTY) fail(EXIT.usage, "this asks about your wallet, so it needs a person at a terminal. To do it with files instead, see deploy/README.md, \"Running the network profile\"", json);
+  const dir = path.resolve(options.dir ?? ROOT);
+  const envFile = path.join(dir, ".env");
+  const configFile = path.join(dir, "instance.config.json");
+  if (!existsSync(envFile) || !existsSync(configFile)) fail(EXIT.usage, "there is no instance here yet. Run: livepeer setup", json);
+  const env = () => parseEnv(readFileSync(envFile, "utf8"));
+  const config = readJson(configFile);
+  const folder = path.resolve(process.env.NETWORK_DIR || path.join(ROOT, "deploy"));
+  const settingUp = action === undefined && (!env().ENGINE_ADMIN_TOKEN || setupUnfinished(folder));
+  if (settingUp) {
+    if (sells(config)) fail(EXIT.config, `${CANT_SELL}. Turn selling off with livepeer setup --mode owner, then run this again`, json);
+    // Once the instance is on the network the test sign-in stops, and its owner would be locked out half way through.
+    if (!(config.auth?.provider === "oidc" && config.auth.oidc)) fail(EXIT.config, "this instance uses the test sign-in, which works only on sample data. Run: livepeer setup --identity, sign in, then run this again", json);
+  }
+  if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required, and has to be running.", json);
+
+  let limit = options.limit;
+  if (settingUp && limit === undefined) {
+    const terminal = createInterface({ input: process.stdin, output: process.stdout });
+    limit = (await terminal.question("How many dollars may this instance spend to start with? (50) ")).trim().replace(/^\$/, "") || "50";
+    terminal.close();
+  }
+  if (limit !== undefined && (!/^\d+(\.\d{1,2})?$/.test(limit) || Number(limit) < 1)) fail(EXIT.usage, "--limit is in US dollars, 1 or more, such as 50", json);
+
+  const save = (values) => writeFileSync(envFile, mergeEnv(readFileSync(envFile, "utf8"), values, { overwrite: Object.keys(values) }).text, { mode: 0o600 });
+  const { REGISTRY, ORG, SIGNER_REF, APP_PORT } = { ...release(), ...env() };
+  const within = { cwd: dir, env: { INSTANCE_DIR: dir } };
+  try {
+    await clearinghouse({
+      action,
+      limit: limit === undefined ? null : Number(limit),
+      rpcUrl: options["rpc-url"],
+      folder,
+      settingUp,
+      tools: {
+        env,
+        save,
+        image: `${REGISTRY}/${ORG}/livepeer-signer:${SIGNER_REF}`,
+        url: `http://127.0.0.1:${APP_PORT || 3000}`,
+        compose: (args) => run("docker", ["compose", "-f", path.join(ROOT, "deploy/compose.yaml"), "--env-file", envFile, "--profile", "network", ...args], within),
+        async livepeer(args) {
+          const { ok, stdout, stderr } = await run(process.execPath, [fileURLToPath(import.meta.url), ...args, "--json", "--dir", dir], within);
+          if (ok) return { ok };
+          try {
+            return { ok, error: JSON.parse(stdout.trim().split("\n").at(-1)).error };
+          } catch {
+            return { ok, error: stderr.trim().split("\n").at(-1) || "it stopped without saying why" };
+          }
+        },
+      },
+    });
+  } catch (error) {
+    fail(EXIT.problems, `${error.message}. Run the same command again to carry on from here.`, json);
+  }
+}
+
 async function upgrade(options) {
   const { json } = options;
   const dir = path.resolve(options.dir ?? ROOT);
@@ -1000,6 +1068,8 @@ try {
       dir: { type: "string" },
       port: { type: "string" },
       url: { type: "string" },
+      limit: { type: "string" },
+      "rpc-url": { type: "string" },
       "grant-usd": { type: "string" },
       name: { type: "string" },
       "engine-url": { type: "string" },
@@ -1019,11 +1089,11 @@ try {
   fail(EXIT.usage, error.message, process.argv.includes("--json"));
 }
 
-const [command] = parsed.positionals;
-const commands = { setup, doctor, upgrade, "invite-operator": inviteOperator, "connect-engine": connectEngine, "grant-names": grantNamesCommand };
+const [command, action] = parsed.positionals;
+const commands = { setup, doctor, upgrade, clearinghouse: clearinghouseCommand, "invite-operator": inviteOperator, "connect-engine": connectEngine, "grant-names": grantNamesCommand };
 if (parsed.values.help || !command) {
   process.stdout.write(`${USAGE}\n`);
   process.exit(command || parsed.values.help ? EXIT.ok : EXIT.usage);
 }
 if (!(command in commands)) fail(EXIT.usage, `unknown command "${command}". Run: livepeer --help`, parsed.values.json);
-await commands[command](parsed.values);
+await commands[command](parsed.values, action);

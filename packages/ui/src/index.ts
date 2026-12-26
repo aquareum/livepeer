@@ -7,6 +7,8 @@ export { Segmented, type SegmentedOption, type SegmentedProps } from "./componen
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/popover";
 export { Select, type SelectProps } from "./components/select";
 export type { SelectGroup, SelectOption } from "./lib/filter-options";
+export { GrowingSurface, RaisedSurface, SurfacePart, Travels } from "./components/growing-surface";
+export { StatusPill, type StatusPillProps } from "./components/status-pill";
 export { RollingNumber, type RollingNumberProps } from "./components/rolling-number";
 export { BrandProvider, BrandSymbol, BrandWordmark, type Brand } from "./components/logo";
 export { THEME_COOKIE } from "./lib/theme-cookie";

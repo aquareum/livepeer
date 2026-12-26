@@ -1,0 +1,109 @@
+"use client";
+
+import type { ClearinghouseFunds, ClearinghouseTakingBack } from "@livepeer/api-client";
+import { Button, RaisedSurface, Sheet } from "@livepeer/ui";
+import { ChevronDown, Landmark } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+
+import { useOperatorCan } from "../shell/role";
+import { CarriesAcross, PAYMENTS_MARK, PAYMENTS_SURFACE } from "./carries-across";
+import { Copyable } from "./copyable";
+import { EthMark } from "./eth-mark";
+import { SettingRow } from "./setting-row";
+import { Unfold } from "./unfold";
+import { When } from "./when";
+
+export interface OwnClearinghouseProps {
+  /** Where one is set up, or null when it can't be from here. */
+  setUp: { href: string; begun: boolean; /** Whether nothing pays for jobs until then. */ unpaid: boolean } | null;
+  /** The wallet of the one that pays for this instance's jobs. Null when there is none that setup made. */
+  address: string | null;
+  takingBack: ClearinghouseTakingBack | null;
+  /** What the wallet has set aside, read when Manage is opened. */
+  readFunds: () => Promise<ClearinghouseFunds>;
+}
+
+const never = () => () => {};
+
+/** What is happening with ETH someone asked for back, so that nobody has to remember to finish it. */
+function TakingBack({ eth, ready_at, done }: ClearinghouseTakingBack) {
+  // Whether it is time is the reader's clock's to say, once there is one.
+  const ready = useSyncExternalStore(never, () => Date.parse(ready_at) <= Date.now(), () => false);
+  if (done) return <>Your {eth} ETH is back in your wallet. Jobs can&rsquo;t run until you add ETH again.</>;
+  if (ready) return <>Your {eth} ETH is ready. Run <code className="font-mono">./livepeer clearinghouse withdraw</code> to finish.</>;
+  return <>{eth} ETH is on its way back, ready by <When at={ready_at} />. Jobs can&rsquo;t run until you add ETH again.</>;
+}
+
+function Amount({ name, amount }: { name: string; amount: ClearinghouseFunds["deposit"] | null | undefined }) {
+  return (
+    <div className="flex items-start justify-between gap-6 py-3">
+      <dt className="text-muted-foreground">{name}</dt>
+      {/* Two lines whether or not they have come, so nothing moves when they do. */}
+      <dd className="h-10 shrink-0 text-right leading-5">{amount === undefined ? <span aria-hidden className="mt-1 block h-3 w-16 rounded bg-muted motion-safe:animate-pulse" /> : amount === null ? "\u2014" : <>about ${amount.usd}<span className="block font-mono text-[12px] text-muted-foreground">{amount.eth} ETH</span></>}</dd>
+    </div>
+  );
+}
+
+function Manage({ address, readFunds, open, close }: { address: string; readFunds: OwnClearinghouseProps["readFunds"]; open: boolean; close: () => void }) {
+  // Undefined while it is read, and null when it couldn't be.
+  const [funds, setFunds] = useState<ClearinghouseFunds | null | undefined>(undefined);
+  const [asked, setAsked] = useState(false);
+  const [back, setBack] = useState(false);
+  if (open && !asked) {
+    setAsked(true);
+    readFunds().then(setFunds, () => setFunds(null));
+  }
+  return (
+    <Sheet open={open} onOpenChange={(now) => { if (!now) { close(); setAsked(false); setFunds(undefined); setBack(false); } }} title="Paying with ETH" description="Your self-hosted clearinghouse pays for each job from this wallet, on Arbitrum One.">
+      <div className="flex flex-col gap-4 text-[13px]">
+        <div>
+          <dl className="divide-y divide-hairline"><Amount name="Ready to pay for jobs" amount={funds === null ? null : funds?.deposit} /><Amount name="Reserve, used only if that runs out" amount={funds === null ? null : funds?.reserve} /></dl>
+          {funds === null ? <p role="alert" className="text-muted-foreground">Arbitrum One didn&rsquo;t answer, so the amounts aren&rsquo;t here. Close this and open it again to retry.</p> : null}
+        </div>
+        <div className="border-t border-hairline pt-4">
+          <p className="mb-3 font-medium">Add ETH</p>
+          <div className="flex flex-col gap-3"><Copyable label="1. Send it on Arbitrum One to" value={address} /><Copyable label="2. Then run in your Livepeer folder" value="./livepeer clearinghouse" /></div>
+        </div>
+        <div className="border-t border-hairline pt-2">
+          <button type="button" aria-expanded={back} onClick={() => setBack(!back)} className="flex h-10 w-full items-center justify-between font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring">Take your ETH back<ChevronDown aria-hidden className={`size-4 text-muted-foreground transition-transform ${back ? "rotate-180" : ""}`} /></button>
+          <Unfold open={back}>
+            <p className="mb-3 text-muted-foreground">What isn&rsquo;t spent goes back to your wallet, reserve included, in about two days. Jobs stop as soon as you ask.</p>
+            <Copyable label="Run in your Livepeer folder" value="./livepeer clearinghouse withdraw" />
+          </Unfold>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** In place of the money, on an instance where nothing pays for jobs yet. */
+export function NoClearinghouse({ setUp }: { setUp: NonNullable<OwnClearinghouseProps["setUp"]> }) {
+  const mine = useOperatorCan()("manage_grants");
+  return (
+    <section className="pt-2 md:pt-6">
+      <CarriesAcross />
+      <RaisedSurface style={PAYMENTS_SURFACE}>
+        <div className="px-6 pb-6 pt-8 text-center">
+          <div style={PAYMENTS_MARK} className="mx-auto size-28"><EthMark className="size-full" /></div>
+          <h2 className="mt-1 text-[20px] font-semibold leading-7 tracking-[-0.016em]">{mine ? "Set up payments" : "Payments aren\u2019t set up yet"}</h2>
+          <p className="mx-auto mt-1 max-w-[40ch] text-balance text-[14px] leading-5 text-muted-foreground">A service called a clearinghouse pays for each job, from a wallet on your server. Until it&rsquo;s set up, everything here runs on sample data.</p>
+          {mine ? <Button size="lg" variant="primary" className="mt-6 w-full" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button> : null}
+        </div>
+      </RaisedSurface>
+    </section>
+  );
+}
+
+/** The clearinghouse someone runs beside this instance, as a line among what is set: going on with it, or what there is to do with it afterwards. */
+export function OwnClearinghouse({ setUp, address, takingBack, readFunds }: OwnClearinghouseProps) {
+  const can = useOperatorCan();
+  const [managing, setManaging] = useState(false);
+  if (!can("manage_grants") || (!setUp && !address)) return null;
+  if (setUp) return <SettingRow icon={Landmark} title="Set up payments" about="Each job is paid for from a wallet on your server." action={<Button size="sm" variant="outline" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button>} />;
+  return (
+    <>
+      <SettingRow icon={Landmark} title="Paying with ETH" live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : "Your self-hosted clearinghouse pays for each job from your wallet."} action={<Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button>} />
+      {address ? <Manage address={address} readFunds={readFunds} open={managing} close={() => setManaging(false)} /> : null}
+    </>
+  );
+}

@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { emailSetup } from "@/lib/email";
 import { instance } from "@/lib/instance";
+import { backed, ownClearinghouse } from "@/lib/operator/clearinghouse";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
 import { setupSteps, todayOf } from "@/lib/operator/home";
 import { actorNames } from "@/lib/operator/names";
@@ -26,7 +27,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const client = await operatorApi();
   const config = await instance();
   const selling = knowsSales(config, client.provider);
-  const [stats, health, jobs, actors, keys, shared, grants] = await Promise.all([
+  const [stats, health, jobs, actors, keys, shared, grants, own] = await Promise.all([
     client.getOverview(),
     client.getEngineHealth(),
     client.listJobs(8),
@@ -34,6 +35,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     client.listPeopleApiKeys(),
     client.listSharedApiKeys(),
     client.provider.budgets.listGrants().catch((): Grant[] | null => null),
+    ownClearinghouse(config),
   ]);
   // A customer's key is no sign that whoever runs the instance has made one.
   const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
@@ -42,7 +44,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const sold = !selling ? null : team ? actors.data.some((actor) => !team.includes(actor.actor_id) && !isSharedAccount(actor.actor_id)) : made.length > 0;
   // Sample data has always been in use, so a local server can be asked to show Home as a new instance has it.
   const asNew = previewAvailable() && (await searchParams).start === "1";
-  const steps = setupSteps({ config: asNew && config.auth ? { ...config, auth: { ...config.auth, signUp: "invite" } } : config, health: health.data, grants: asNew ? [] : grants, keys: asNew ? [] : [...teamKeys(keys.data, team), ...(shared.data ?? [])], ranAnything: !asNew && jobs.data.length > 0, email: !asNew && emailSetup().state === "ready", customers: sold && !asNew, newPeople: asNew ? false : (await builderAccess()) ? (await newAccounts()) !== null : null });
+  const steps = setupSteps({ config: asNew && config.auth ? { ...config, auth: { ...config.auth, signUp: "invite" } } : config, health: health.data, grants: asNew || own.unpaid ? [] : grants, keys: asNew ? [] : [...teamKeys(keys.data, team), ...(shared.data ?? [])], ranAnything: !asNew && jobs.data.length > 0, email: !asNew && emailSetup().state === "ready", customers: sold && !asNew, newPeople: asNew ? false : (await builderAccess()) ? (await newAccounts()) !== null : null });
   const nothing = { active_users: 0, jobs_today: 0, jobs_failed_today: 0, revenue_usd: 0, wholesale_usd: 0, margin_usd: 0, pending_usd: 0 };
   const shown = asNew ? { ...stats.data, ...nothing, series: stats.data.series.map(({ day }) => ({ day, revenue_usd: 0, wholesale_usd: 0 })) } : stats.data;
   return (
@@ -51,7 +53,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       health={health.data}
       recent={asNew ? [] : jobs.data}
       names={await actorNames(client, actors.data)}
-      standing={asNew ? spendStanding([]) : grants && spendStanding(grants, { perDay: stats.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd })}
+      standing={asNew ? spendStanding([]) : grants && backed(spendStanding(grants, { perDay: stats.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd }), own)}
       steps={steps}
       selling={selling}
       links={{

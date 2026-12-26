@@ -1,7 +1,7 @@
 "use server";
 
-import { OPERATOR_ROLES, PROPOSALS } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
+import { OPERATOR_ROLES, PROPOSALS, readClearinghouseFunds } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, ClearinghouseFunds, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
@@ -21,6 +21,7 @@ import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
 import { addMoney, explain, setAccountStatus } from "./carry-out";
 import { change, finishPausedChange, type AskAgain } from "./change";
+import { ownClearinghouse } from "./clearinghouse";
 import { buildOperatorClient, operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { pausedChanges } from "./paused-changes";
@@ -172,11 +173,19 @@ export const fundGrantAction = change("fundGrant", { doing: "Adding funding", do
   return result;
 });
 
+/** What the clearinghouse's wallet has set aside, read when someone opens Manage. The address is the one setup reported, never the browser's. */
+export async function readClearinghouseFundsAction(): Promise<ClearinghouseFunds> {
+  await requireOperator("manage_grants");
+  const { address } = await ownClearinghouse(await instance());
+  if (!address) throw new Error("This instance has no clearinghouse of its own.");
+  return readClearinghouseFunds(address);
+}
+
 /**
  * Chooses the grant new accounts start from and what each one gets. From then on a person who signs in for the
  * first time is given that allowance and an engine key of their own, with nobody making either by hand.
  */
-export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving what new people start with", done: "Saved. New people start from this.", record: (input) => `New people start with ${dollars(input.allowanceUsd)}.` }, async (input: { grantId: string; allowanceUsd: number }): Promise<NewAccounts> => {
+export const setNewAccountsAction = change("setNewAccounts", { doing: "Saving the starting budget", done: "Saved. Each person who joins starts with this.", record: (input) => `New people start with ${dollars(input.allowanceUsd)}.` }, async (input: { grantId: string; allowanceUsd: number }): Promise<NewAccounts> => {
   const { provider } = await operatorApi("manage_grants");
   if (!Number.isFinite(input.allowanceUsd) || input.allowanceUsd <= 0) throw new Error("The allowance has to be more than nothing.");
   let grants;
