@@ -8,6 +8,11 @@ export function EntryList({ label, empty, children }: { label: string; /** Shown
   return <ul aria-label={label} className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-card">{children}</ul>;
 }
 
+/** Someone's initials, or a picture of what a line is about. */
+export function Mark({ children }: { children: ReactNode }) {
+  return <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-[12px] font-medium text-muted-foreground [&_svg]:size-4 [&_svg]:stroke-[1.75]">{children}</span>;
+}
+
 /** One line: who or what it is, one thing about it, and one more at the end. The whole line opens the rest. */
 export function Entry({ mark, name, badge, detail, aside, onOpen, link }: {
   /** Initials, or a picture. */
@@ -20,7 +25,7 @@ export function Entry({ mark, name, badge, detail, aside, onOpen, link }: {
   const line = "flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors duration-150 hover:bg-hover focus-visible:bg-hover";
   const body = (
     <>
-      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-[12px] font-medium text-muted-foreground [&_svg]:size-4 [&_svg]:stroke-[1.75]">{mark}</span>
+      <Mark>{mark}</Mark>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 text-[13px] font-medium leading-[18px] text-foreground"><span className="truncate">{name}</span>{badge}</span>
         <span className="mt-0.5 block truncate text-[12px] leading-4 text-muted-foreground">{detail}</span>

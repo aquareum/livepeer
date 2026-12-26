@@ -1,11 +1,11 @@
 "use client";
 
 import { OPERATOR_ROLES, OPERATOR_ROLE_COPY, type NewOperatorInvitation, type OperatorInvitation, type OperatorRole, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
-import { Badge, Button, Segmented, Sheet, cn } from "@livepeer/ui";
+import { Badge, Button, Sheet, cn } from "@livepeer/ui";
 import { Check, Copy, Link2, Plus } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
-import { Entry, EntryList, Facts } from "../components/entry-list";
+import { Entry, EntryList, Facts, Mark } from "../components/entry-list";
 import { day, usd } from "../components/format";
 import { ConsolePage, Panel } from "../components/parts";
 import { Expiring, When } from "../components/when";
@@ -63,8 +63,6 @@ const money = (amount: number | null | undefined): string => (amount === null ||
 const refused = () => Promise.resolve({ ok: false as const, error: "This instance invites people from Customers." });
 const NO_INVITATIONS: PeopleInvitationsProps = { invitations: [], signUp: "closed", origin: "", create: refused, revoke: refused, Link: () => null };
 
-const ROLE_OPTIONS = OPERATOR_ROLES.map((role) => ({ value: role, label: OPERATOR_ROLE_COPY[role].name }));
-
 const pageOf = (id: string): string => `/console/team/${encodeURIComponent(id)}`;
 
 /** The end of someone's line: their role, and what is left of their budget where the owner pays for everyone. */
@@ -85,17 +83,34 @@ export function joined(operator: Pick<TeamOperator, "via" | "added_by">): string
   return operator.via === "invitation" ? `Invited by ${by}` : `Added by ${by}`;
 }
 
+/** The same after a date: "Dec 26, invited by Sam". */
+const came = (operator: TeamOperator): string => (operator.via === "setup" ? "as the first owner" : joined(operator).replace(/^./, (first) => first.toLowerCase()));
+
 /** What someone invited may do: run the instance in a role, or only use it. */
 type Place = OperatorRole | "none";
-const NO_ROLE = { name: "None", can: "Uses the instance, and sees their own keys, usage and jobs." };
-const placeCopy = (place: Place) => (place === "none" ? NO_ROLE : OPERATOR_ROLE_COPY[place]);
+/** Each in a line, to be read against the others. The whole of what a member may do is on their own page. */
+const PLACES: Record<Place, { name: string; line: string }> = {
+  none: { name: "None", line: "Uses the instance, and sees only what's theirs." },
+  owner: { name: OPERATOR_ROLE_COPY.owner.name, line: OPERATOR_ROLE_COPY.owner.can },
+  member: { name: OPERATOR_ROLE_COPY.member.name, line: "Runs the day to day: people, top-ups, jobs and reports." },
+  viewer: { name: OPERATOR_ROLE_COPY.viewer.name, line: OPERATOR_ROLE_COPY.viewer.can },
+};
 
-function RolePicker<T extends Place>({ value, options, onChange }: { value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (role: T) => void }) {
+/** Every role with what it can do, so they can be compared before one is chosen. */
+function RolePicker<T extends Place>({ value, options, onChange }: { value: T; options: readonly T[]; onChange: (role: T) => void }) {
+  const name = useId();
   return (
-    <div>
-      <span className="mb-1.5 block text-caption font-medium text-foreground">Role</span>
-      <Segmented label="Role" options={options} value={value} onValueChange={onChange} />
-      <p className="mt-2 text-caption text-muted-foreground">{placeCopy(value).can}</p>
+    <div role="radiogroup" aria-label="Role" className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline">
+      {options.map((place) => (
+        <label key={place} className="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-hover has-[:focus-visible]:bg-hover">
+          <input type="radio" name={name} value={place} checked={place === value} onChange={() => onChange(place)} className="sr-only" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-medium leading-[18px]">{PLACES[place].name}</span>
+            <span className="mt-0.5 block text-[12px] leading-4 text-muted-foreground">{PLACES[place].line}</span>
+          </span>
+          <Check aria-hidden className={cn("size-4 shrink-0 transition-opacity duration-150", place === value ? "opacity-100" : "opacity-0")} />
+        </label>
+      ))}
     </div>
   );
 }
@@ -112,7 +127,7 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
   const owner = team.role === "owner";
   // Only an owner gives a role. Where the team also has people with none, whoever may invite people invites those.
   const invitesPeople = useOperatorCan()("invite_people") && people !== undefined;
-  const places: Array<{ value: Place; label: string }> = [...(invitesPeople ? [{ value: "none" as const, label: NO_ROLE.name }] : []), ...(owner ? ROLE_OPTIONS : [])];
+  const places: Place[] = [...(invitesPeople ? (["none"] as const) : []), ...(owner ? OPERATOR_ROLES : [])];
   const letIn = usePeopleInvitations(people ? { ...people.invitations, Link } : NO_INVITATIONS, "Invitations without a role");
   const rows: Row[] = [
     ...team.operators.map((operator) => ({ id: operator.user_id, name: operator.name, email: operator.email, operator, budget: people?.budgets[operator.user_id] ?? null })),
@@ -247,7 +262,8 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
       <Sheet
         open={managing !== null}
         onOpenChange={(open) => !open && closeManage()}
-        title={managing?.step === "remove" ? (leaving ? "Leave the team?" : `Remove ${managed?.name ?? ""}?`) : (managed?.name ?? "")}
+        lead={managed ? <Mark>{initials(managed.name)}</Mark> : null}
+        title={managing?.step === "remove" ? (leaving ? "Leave the team?" : `Remove ${managed?.name ?? ""}?`) : managing?.step === "role" ? `Change ${managed?.name ?? ""}’s role` : (managed?.name ?? "")}
         description={
           managing?.step === "person"
             ? (managed?.email ?? undefined)
@@ -263,21 +279,21 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
             <Facts
               className="mb-3"
               facts={[
-                ["Role", OPERATOR_ROLE_COPY[managed.role].name],
-                ["Joined", joined(managed)],
-                ["Since", day(managed.since)],
+                [
+                  "Role",
+                  <span key="role">
+                    {OPERATOR_ROLE_COPY[managed.role].name}
+                    {/* The identity provider decides for its own people, so the console offers nothing for them. */}
+                    {owner && !leaving && managed.via !== "provider" ? <button type="button" aria-label="Change role" className="-my-2 -mr-2 ml-1 rounded-full px-2 py-2 text-muted-foreground underline decoration-input underline-offset-4 outline-none transition-colors duration-150 hover:text-foreground focus-visible:text-foreground focus-visible:decoration-foreground" onClick={() => setManaging({ ...managing, step: "role" })}>Change</button> : null}
+                  </span>,
+                ],
+                ["Joined", `${day(managed.since)}, ${came(managed)}`],
                 ["Spent", people ? money(people.budgets[managed.user_id]?.spent) : null],
                 ["Left", people ? money(people.budgets[managed.user_id]?.remaining) : null],
               ]}
             />
             <Button asChild><Link href={pageOf(managed.user_id)}>{leaving ? "See your jobs and spending" : "See their jobs and spending"}</Link></Button>
-            {/* The identity provider decides for its own people, so the console offers nothing for them. */}
-            {managed.via === "provider" ? null : (
-              <>
-                {owner && !leaving ? <Button onClick={() => setManaging({ ...managing, step: "role" })}>Change role</Button> : null}
-                {owner || leaving ? <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setManaging({ ...managing, step: "remove" })}>{leaving ? "Leave the team" : "Remove from the team"}</Button> : null}
-              </>
-            )}
+            {managed.via !== "provider" && (owner || leaving) ? <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setManaging({ ...managing, step: "remove" })}>{leaving ? "Leave the team" : "Remove from the team"}</Button> : null}
           </div>
         ) : managing?.step === "remove" && managed ? (
           <div className="flex flex-col gap-3">
@@ -291,7 +307,7 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
           </div>
         ) : managing && managed ? (
           <div className="flex flex-col gap-4">
-            <RolePicker value={managing.role} options={ROLE_OPTIONS} onChange={(role) => setManaging({ ...managing, role })} />
+            <RolePicker value={managing.role} options={OPERATOR_ROLES} onChange={(role) => setManaging({ ...managing, role })} />
             {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
             <Button variant="primary" disabled={busy || managing.role === managed.role} onClick={() => void run(() => setRole(managed.user_id, managing.role), closeManage)}>
               {busy ? "Saving…" : "Save role"}
