@@ -9,6 +9,8 @@ import { useCredits } from "../shell/credits";
 /** How often one is asked about while Create is open, and while the person is on another page. */
 const POLL_MS = 700;
 const POLL_AWAY_MS = 3000;
+/** How many times in a row one can't be read before it is let go. Each wait is twice the one before, so this is minutes. */
+const MISSES = 8;
 
 export const isOpen = ({ state }: Generation): boolean => state === "queued" || state === "running";
 
@@ -71,6 +73,7 @@ export function ShotsProvider({ read, children }: { read: (id: string) => Promis
   const track = useCallback(
     async (id: string) => {
       const ended = startUnderway();
+      let misses = 0;
       for (;;) {
         const now = held.current.get(id);
         if (!mounted.current || !now || !isOpen(now)) {
@@ -79,13 +82,15 @@ export function ShotsProvider({ read, children }: { read: (id: string) => Promis
           else if (now?.state === "succeeded" && mounted.current) setReady(now);
           return;
         }
-        await new Promise((resolve) => setTimeout(resolve, watching.current > 0 ? POLL_MS : POLL_AWAY_MS));
-        // One that can't be read now is asked about again. It goes on being made either way.
-        const next = await read(id).catch(() => null);
-        if (next && held.current.has(id) && isOpen(held.current.get(id) ?? next)) update(next);
+        await new Promise((resolve) => setTimeout(resolve, (watching.current > 0 ? POLL_MS : POLL_AWAY_MS) * 2 ** misses));
+        // One that can't be read now is asked about again. It goes on being made either way, and is in the library when it is.
+        const next = await read(id).catch(() => undefined);
+        misses = next === undefined ? misses + 1 : 0;
+        if (next === null || misses === MISSES) forget(id);
+        else if (next && held.current.has(id) && isOpen(held.current.get(id) ?? next)) update(next);
       }
     },
-    [read, update],
+    [read, update, forget],
   );
 
   const follow = useCallback(
