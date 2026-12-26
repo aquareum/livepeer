@@ -192,9 +192,10 @@ describe("public API operations", () => {
     expect((await provider.plans.getUserPlan("usr_demo_priya"))?.id).toBe("pln_studio");
   });
 
-  it("every operator operation that changes something says what role it needs, and no read does", async () => {
+  it("every operator operation that changes something says what role it needs, and no read does but the one that opens something private", async () => {
     for (const operation of OPERATIONS.filter((entry) => entry.operator)) {
-      if (operation.method === "GET") expect(operation.needs, operation.name).toBeUndefined();
+      if (operation.name === "operator_open_reported_result") expect(operation.needs).toBe("resolve_report");
+      else if (operation.method === "GET") expect(operation.needs, operation.name).toBeUndefined();
       else expect(operation.needs, operation.name).toBeDefined();
     }
     expect(OPERATIONS.filter((operation) => operation.needs && !operation.operator)).toEqual([]);
@@ -344,8 +345,8 @@ describe("public API operations", () => {
       expect(operation.method === "GET", operation.name).toBe(operation.mobile === "read");
     }
     const marked = (mark: "read" | "confirm") => OPERATIONS.filter((operation) => operation.mobile === mark).map((operation) => operation.name).sort();
-    expect(marked("read")).toEqual(["operator_costs", "operator_get_alerts", "operator_health", "operator_list_capabilities", "operator_list_compute", "operator_list_grants", "operator_list_jobs", "operator_list_plans", "operator_list_reports", "operator_list_users", "operator_new_accounts", "operator_overview", "operator_status"]);
-    expect(marked("confirm")).toEqual(["operator_resolve_report", "operator_set_alerts", "operator_set_user_status", "operator_test_alert"]);
+    expect(marked("read")).toEqual(["operator_costs", "operator_get_alerts", "operator_health", "operator_list_capabilities", "operator_list_compute", "operator_list_grants", "operator_list_jobs", "operator_list_plans", "operator_list_reports", "operator_list_result_reports", "operator_list_users", "operator_new_accounts", "operator_open_reported_result", "operator_overview", "operator_status"]);
+    expect(marked("confirm")).toEqual(["operator_resolve_report", "operator_resolve_result_report", "operator_set_alerts", "operator_set_user_status", "operator_test_alert"]);
   });
 
   it("answers the Status screen in one call, and says what needs the operator", async () => {
@@ -694,16 +695,37 @@ describe("public API operations", () => {
     expect(report).toMatchObject({ kind: "image", reason: "sexual", note: "Not what I asked for", state: "open" });
     expect(report).not.toHaveProperty("prompt");
 
-    // The console on a phone has no page for it yet, so there it isn't counted.
     const waiting = async (as: Partial<Context>) => ((await run("operator_status", {}, { ...owner, ...as })) as { attention: Array<{ kind: string; count: number | null }> }).attention.find((entry) => entry.kind === "reports_waiting")?.count ?? 0;
-    expect((await waiting({})) - (await waiting({ operatorDevice: { id: "opd_1" } as never }))).toBe(1);
+    expect(await waiting({ operatorDevice: { id: "opd_1" } as never })).toBe(await waiting({}));
 
     await expect(run("operator_list_result_reports", {})).rejects.toMatchObject({ status: 403 });
     expect(await run("operator_list_result_reports", {}, seat("viewer"))).toEqual([expect.objectContaining({ id: report.id, prompt: null, image: null })]);
     expect(await run("operator_list_result_reports", {}, seat("member"))).toEqual([expect.objectContaining({ id: report.id, prompt: "What it was made from", image: `/console/${report.id}` })]);
+    // A phone is given where the file is, for as long as the report is open.
+    expect(await run("operator_open_reported_result", { id: report.id }, owner)).toEqual({ address: "/file" });
+    await expect(run("operator_open_reported_result", { id: report.id })).rejects.toMatchObject({ status: 403 });
     await expect(run("operator_resolve_result_report", { id: report.id, outcome: "hidden" }, owner)).rejects.toMatchObject({ status: 400 });
     expect(await run("operator_resolve_result_report", { id: report.id, outcome: "removed" }, owner)).toMatchObject({ state: "removed" });
     expect(removeResult).toHaveBeenCalledOnce();
+    await expect(run("operator_open_reported_result", { id: report.id }, owner)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("lets a person report a reply, which those who decide can read until they have, and never delete", async () => {
+    const run = (name: string, input: Record<string, unknown>, as: Partial<Context> = { account: adam, sender: { id: adam.user.id, workspaceId: null, key: null } }) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, ...as }, input);
+    // One the instance no longer has, so the words are the device's.
+    const reply = { id: "conv_gone", message_id: "msg_2", reason: "hateful", text: "Something unkind", asked: "Plan a chase" };
+    await expect(run("report_reply", reply, { sender: null })).rejects.toMatchObject({ status: 403, code: "account_required" });
+    await expect(run("report_reply", { ...reply, text: undefined })).rejects.toMatchObject({ status: 404 });
+    const report = (await run("report_reply", reply)) as { id: string };
+    expect(report).toMatchObject({ kind: "reply", reason: "hateful", state: "open" });
+    expect(report).not.toHaveProperty("reply");
+    const seen = async (as: Partial<Context>) => ((await run("operator_list_result_reports", {}, as)) as Array<{ id: string }>).find((entry) => entry.id === report.id);
+    expect(await seen(seat("viewer"))).toMatchObject({ reply: null, prompt: null });
+    expect(await seen(seat("member"))).toMatchObject({ reply: "Something unkind", prompt: "Plan a chase" });
+    await expect(run("operator_open_reported_result", { id: report.id }, owner)).rejects.toMatchObject({ status: 404 });
+    await expect(run("operator_resolve_result_report", { id: report.id, outcome: "removed" }, owner)).rejects.toMatchObject({ status: 400 });
+    expect(await run("operator_resolve_result_report", { id: report.id, outcome: "dismissed" }, owner)).toMatchObject({ state: "dismissed" });
+    expect(await run("get_result_report", { id: report.id })).toMatchObject({ state: "dismissed" });
   });
 
   it("takes a report from an app with its key, for its own user, and lets it follow the decision", async () => {

@@ -88,6 +88,18 @@ class OperatorApi(private val transport: OperatorTransport) {
     suspend fun operatorResolveReport(id: String, outcome: String, proof: OperatorProof): CharacterReport =
         transport.send(CharacterReport.serializer(), "POST", "/operator/reports/${ApiTransport.escape(id)}", query = emptyMap(), body = mapOf("outcome" to JsonPrimitive(outcome)), proof = proof)
 
+    /** Operator: reports of what people made here and of the agent's replies, open ones first. While a report is open it carries the words the result was made from, or the reply and what it answers, for a role that decides reports. Needs the console unlocked on this phone. */
+    suspend fun operatorListResultReports(): List<ReportedResult> =
+        transport.send(ListSerializer(ReportedResult.serializer()), "GET", "/operator/reports/results", query = emptyMap(), body = null, proof = null)
+
+    /** Operator: where to read a reported picture, video or audio clip, for a few minutes. Only while its report is open, and only for a role that decides reports. Needs the console unlocked on this phone. */
+    suspend fun operatorOpenReportedResult(id: String): ReportedFile =
+        transport.send(ReportedFile.serializer(), "GET", "/operator/reports/results/${ApiTransport.escape(id)}/file", query = emptyMap(), body = null, proof = null)
+
+    /** Operator: decide a report of a result or a reply. Dismiss leaves it where it is; remove deletes a result from the library it is in, for good. A reply is kept by whoever got it, so it can only be dismissed. Needs its own proof: a nonce for exactly this input, signed after a face or fingerprint. */
+    suspend fun operatorResolveResultReport(id: String, outcome: String, proof: OperatorProof): ResultReport =
+        transport.send(ResultReport.serializer(), "POST", "/operator/reports/results/${ApiTransport.escape(id)}", query = emptyMap(), body = mapOf("outcome" to JsonPrimitive(outcome)), proof = proof)
+
     /** Operator: grants and their funding. Needs the console unlocked on this phone. */
     suspend fun operatorListGrants(): List<Grant> =
         transport.send(ListSerializer(Grant.serializer()), "GET", "/operator/grants", query = emptyMap(), body = null, proof = null)
@@ -127,6 +139,10 @@ class OperatorApi(private val transport: OperatorTransport) {
 
         /** The input of operatorResolveReport as the instance hashes it, for createOperatorChallenge. */
         fun operatorResolveReportInput(id: String, outcome: String): Map<String, JsonElement> =
+            mapOf("id" to JsonPrimitive(id), "outcome" to JsonPrimitive(outcome)).filterNotNullValues()
+
+        /** The input of operatorResolveResultReport as the instance hashes it, for createOperatorChallenge. */
+        fun operatorResolveResultReportInput(id: String, outcome: String): Map<String, JsonElement> =
             mapOf("id" to JsonPrimitive(id), "outcome" to JsonPrimitive(outcome)).filterNotNullValues()
 
         /** The input of operatorSetAlerts as the instance hashes it, for createOperatorChallenge. */

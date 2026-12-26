@@ -1,6 +1,6 @@
 "use client";
 
-import type { CharacterReport, MediaKind, ReportedResult, ReportReason } from "@livepeer/api-client";
+import type { CharacterReport, ReportedKind, ReportedResult, ReportReason } from "@livepeer/api-client";
 import { Button, Sheet, VideoPlayer } from "@livepeer/ui";
 import { useState } from "react";
 
@@ -34,17 +34,17 @@ const REASON_LABEL: Record<ReportReason, string> = {
 };
 
 const STATE_LABEL: Record<Entry["report"]["state"], string> = { open: "open", dismissed: "kept", hidden: "taken down", removed: "deleted" };
-const KIND_LABEL: Record<MediaKind, string> = { image: "Picture", video: "Video", audio: "Audio clip" };
+const KIND_LABEL: Record<ReportedKind, string> = { image: "Picture", video: "Video", audio: "Audio clip", reply: "Reply" };
 
 const nameOf = (entry: Entry): string => (entry.about === "character" ? entry.report.character_name : KIND_LABEL[entry.report.kind]);
 /** What kind of thing it is about, and who or what is behind it. */
 const about = (entry: Entry): string => {
   if (entry.about === "character") return entry.report.author ? `Character by ${entry.report.author}` : "Character";
-  const made = entry.report.app ? `Made with ${label(entry.report.app)}` : "Made here";
+  const made = entry.report.kind === "reply" ? "In a chat" : entry.report.app ? `Made with ${label(entry.report.app)}` : "Made here";
   return entry.report.sent_with ? `${made} · reported through “${entry.report.sent_with.name}”` : made;
 };
 
-/** Reports of what people made and of the characters they share, in one queue. The app stores require that each one gets a decision. */
+/** Reports of what people made, of the agent's replies and of the characters people share, in one queue. The app stores require that each one gets a decision. */
 export function ReportsView({ reports: initial, resolveCharacter, resolveResult }: ReportsViewProps) {
   const can = useOperatorCan();
   const [reports, setReports] = useState(initial);
@@ -102,7 +102,7 @@ export function ReportsView({ reports: initial, resolveCharacter, resolveResult 
     );
 
   return (
-    <ConsolePage title="Reports" description="What people here made or shared, and someone reported. Leave it as it is, or take it away.">
+    <ConsolePage title="Reports" description="What people here made, shared or were told in a chat, and someone reported. Leave it as it is, or take it away.">
       {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
       <Panel title={open.length === 0 ? "Open" : `Open (${open.length})`} description={open.length === 0 ? undefined : "People who report something here are never named. One sent through the API shows the key it came with."}>
         <Table
@@ -130,7 +130,7 @@ export function ReportsView({ reports: initial, resolveCharacter, resolveResult 
               { key: "what", header: "Reported", cell: what },
               { key: "reason", header: "Reason", cell: (entry) => REASON_LABEL[entry.report.reason], wide: true },
               { key: "created", header: "When", cell: (entry) => <When at={entry.report.created_at} />, mono: true, wide: true },
-              { key: "state", header: "Decision", align: "right", cell: (entry) => <Status value={STATE_LABEL[entry.report.state]} /> },
+              { key: "state", header: "Decision", align: "right", cell: (entry) => <Status value={entry.about === "result" && entry.report.kind === "reply" ? "closed" : STATE_LABEL[entry.report.state]} /> },
             ]}
           />
         </Panel>
@@ -159,6 +159,7 @@ export function ReportsView({ reports: initial, resolveCharacter, resolveResult 
 function ResultReview({ report, busy, onClose, onDecide }: { report: ReportedResult; busy: boolean; onClose: () => void; onDecide: (outcome: "dismissed" | "removed") => void }) {
   const [deleting, setDeleting] = useState(false);
   const thing = KIND_LABEL[report.kind].toLowerCase();
+  const isReply = report.kind === "reply";
   const keyOwner = report.sent_with && (report.sent_with.account_name ?? report.sent_with.account_id);
   if (deleting) {
     return (
@@ -171,9 +172,11 @@ function ResultReview({ report, busy, onClose, onDecide }: { report: ReportedRes
     );
   }
   return (
-    <Sheet open onOpenChange={(value) => !value && onClose()} title={`Reported ${thing}`} description={report.there ? "This is private to whoever made it. You can open it until you decide." : "Whoever made it has deleted it since, so there is nothing left to open."}>
+    <Sheet open onOpenChange={(value) => !value && onClose()} title={`Reported ${thing}`} description={isReply ? (report.there ? "It is in a private chat. You can read it, and nothing else said there, until you decide." : "Its words are gone, because whoever reported it has deleted their account.") : report.there ? "This is private to whoever made it. You can open it until you decide." : "Whoever made it has deleted it since, so there is nothing left to open."}>
       <div className="flex flex-col gap-4">
-        {report.video ? (
+        {report.reply ? (
+          <p tabIndex={0} aria-label="The reported reply" className="max-h-[40dvh] overflow-y-auto whitespace-pre-wrap break-words rounded-media bg-muted px-4 py-3 text-body text-foreground">{report.reply}</p>
+        ) : report.video ? (
           <div className="relative aspect-video w-full overflow-hidden rounded-media ring-1 ring-hairline"><VideoPlayer src={report.video} className="absolute inset-0" /></div>
         ) : report.image ? (
           // eslint-disable-next-line @next/next/no-img-element -- a private file behind a short-lived address, which an image optimiser must not keep
@@ -184,7 +187,7 @@ function ResultReview({ report, busy, onClose, onDecide }: { report: ReportedRes
           <p className="rounded-media bg-muted px-4 py-6 text-center text-body text-muted-foreground">This {thing} has no file that can be shown here. The words it was made from are below.</p>
         ) : null}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-body">
-          {report.prompt ? <Fact wide term="Made from" value={report.prompt} /> : null}
+          {report.prompt ? <Fact wide term={isReply ? "Answers" : "Made from"} value={report.prompt} /> : null}
           {report.app ? <Fact term="Made with" value={label(report.app)} /> : null}
           <Fact term="Reported as" value={REASON_LABEL[report.reason]} />
           {report.note ? <Fact wide term="Their words" value={report.note} /> : null}
@@ -193,8 +196,8 @@ function ResultReview({ report, busy, onClose, onDecide }: { report: ReportedRes
           {report.end_user ? <Fact wide term="Their id for who reported it" value={report.end_user} /> : null}
         </dl>
         <div className="flex gap-2">
-          <Button className="flex-1" disabled={busy} onClick={() => onDecide("dismissed")}>{report.there ? "Leave it" : "Close the report"}</Button>
-          {report.there ? <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => setDeleting(true)}>Delete it</Button> : null}
+          <Button className="flex-1" disabled={busy} onClick={() => onDecide("dismissed")}>{report.there && !isReply ? "Leave it" : "Close the report"}</Button>
+          {report.there && !isReply ? <Button variant="destructive" className="flex-1" disabled={busy} onClick={() => setDeleting(true)}>Delete it</Button> : null}
         </div>
       </div>
     </Sheet>

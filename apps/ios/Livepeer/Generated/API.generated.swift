@@ -229,7 +229,12 @@ struct API: Sendable {
         try await transport.send("POST", "/library/\(APITransport.escape(id))/report", query: [:], body: ["reason": .string(reason), "note": note.map { .string($0) }, "end_user": endUser.map { .string($0) }])
     }
 
-    /// Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.
+    /// Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. Follow the decision with get_result_report. As an agent, send it only when the person asks.
+    func reportReply(id: String, messageId: String, reason: String, note: String? = nil, text: String? = nil, asked: String? = nil, endUser: String? = nil) async throws -> ResultReport {
+        try await transport.send("POST", "/conversations/\(APITransport.escape(id))/messages/\(APITransport.escape(messageId))/report", query: [:], body: ["reason": .string(reason), "note": note.map { .string($0) }, "text": text.map { .string($0) }, "asked": asked.map { .string($0) }, "end_user": endUser.map { .string($0) }])
+    }
+
+    /// Follow a report you sent with report_result or report_reply. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.
     func getResultReport(id: String) async throws -> ResultReport {
         try await transport.send("GET", "/reports/\(APITransport.escape(id))", query: [:], body: nil)
     }

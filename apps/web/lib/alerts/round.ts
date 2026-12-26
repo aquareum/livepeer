@@ -86,8 +86,7 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
     if (funds?.sure) await service.observe({ type: "funds", state: funds.standing.state, fundedUsd: funds.standing.funded_usd });
   }
 
-  const reports = await waitingReports(reportDesk(), await instance());
-  await service.observe({ type: "reports", waiting: reports.all, onPhones: reports.onPhones });
+  await service.observe({ type: "reports", waiting: await waitingReports(reportDesk(), await instance()) });
   await service.endings();
 }
 

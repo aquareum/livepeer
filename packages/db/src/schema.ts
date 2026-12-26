@@ -364,16 +364,23 @@ export const characterReports = pgTable(
   ],
 );
 
-/** A report of something made here, for the operator to decide. The words and the file stay in the library and are never copied. */
+/**
+ * A report of something made here, for the operator to decide. A file and its words stay in the library and are
+ * never copied. A reply in a chat may be kept nowhere but on a device, so its words are here until the decision.
+ */
 export const resultReports = pgTable(
   "result_reports",
   {
     id: text("id").primaryKey(),
-    /** The library item's id (`media_files.media_id`). */
+    /** The library item's id (`media_files.media_id`), or for a reply its conversation's and its own. */
     mediaId: text("media_id").notNull(),
     /** The workspace whose library it is in. Null: the reporter's own. */
     workspaceId: text("workspace_id"),
-    kind: text("kind", { enum: ["video", "image", "audio"] }).notNull(),
+    kind: text("kind", { enum: ["video", "image", "audio", "reply"] }).notNull(),
+    /** For a reply: its words. Erased once it is decided, or when whoever reported it is deleted. */
+    reply: text("reply"),
+    /** For a reply: the message it answers. Erased with it. */
+    asked: text("asked"),
     app: text("app"),
     reason: text("reason").notNull(),
     note: text("note"),

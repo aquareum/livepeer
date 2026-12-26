@@ -119,11 +119,10 @@ export function alertsService({ store, sessions, audit, sender, emails, webhook,
   };
 
   const deliverToPhones = async (alert: Alert, told: string[]): Promise<string[]> => {
-    // A report no phone can open yet is for the web, email and the webhook alone.
-    if (!(await enabled()) || alert.onPhones === 0) return [];
+    if (!(await enabled())) return [];
     const targets = await sessions().alertTargets(alert.kind === "phone_added" ? null : alert.kind, { ...(alert.except ? { except: alert.except } : {}), ...(alert.over ? { only: told } : {}) });
     const title = await name();
-    return sendAll(targets, () => alertNotification(title, { ...alert, count: alert.onPhones ?? alert.count }), alert.over ? `${alert.kind}, over` : alert.kind);
+    return sendAll(targets, () => alertNotification(title, alert), alert.over ? `${alert.kind}, over` : alert.kind);
   };
 
   const deliver = async (alert: Alert, told: string[]): Promise<void> => {
@@ -158,7 +157,7 @@ export function alertsService({ store, sessions, audit, sender, emails, webhook,
   return {
     offered: async (platform) => (await sender()).offers(platform),
     accepts: validPushToken,
-    reportFiled: ({ all, onPhones }) => background(observe({ type: "report_filed", waiting: all, onPhones })),
+    reportFiled: (waiting) => background(observe({ type: "report_filed", waiting })),
     phoneAdded: (sessionId) => background(observe({ type: "phone_added", sessionId })),
 
     async test(session: OperatorDeviceRecord) {

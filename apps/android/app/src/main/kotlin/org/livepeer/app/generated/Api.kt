@@ -183,7 +183,11 @@ class Api(private val transport: ApiTransport) {
     suspend fun reportResult(id: String, reason: String, note: String? = null, endUser: String? = null): ResultReport =
         transport.send(ResultReport.serializer(), "POST", "/library/${ApiTransport.escape(id)}/report", query = emptyMap(), body = mapOf("reason" to JsonPrimitive(reason), "note" to note?.let { JsonPrimitive(it) }, "end_user" to endUser?.let { JsonPrimitive(it) }))
 
-    /** Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too. */
+    /** Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. Follow the decision with get_result_report. As an agent, send it only when the person asks. */
+    suspend fun reportReply(id: String, messageId: String, reason: String, note: String? = null, text: String? = null, asked: String? = null, endUser: String? = null): ResultReport =
+        transport.send(ResultReport.serializer(), "POST", "/conversations/${ApiTransport.escape(id)}/messages/${ApiTransport.escape(messageId)}/report", query = emptyMap(), body = mapOf("reason" to JsonPrimitive(reason), "note" to note?.let { JsonPrimitive(it) }, "text" to text?.let { JsonPrimitive(it) }, "asked" to asked?.let { JsonPrimitive(it) }, "end_user" to endUser?.let { JsonPrimitive(it) }))
+
+    /** Follow a report you sent with report_result or report_reply. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too. */
     suspend fun getResultReport(id: String): ResultReport =
         transport.send(ResultReport.serializer(), "GET", "/reports/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 

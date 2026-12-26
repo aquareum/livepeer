@@ -10,10 +10,10 @@ vi.mock("@/lib/moderation", () => ({ resultReports: () => kept.results }));
 
 import { GET } from "../../app/console/reports/results/[id]/file/route";
 import { emptyDatabase, testDatabase, useTestDatabase } from "../data/testing";
-import { fileReport, reportableResult, waitingReports, wordsOf } from "./filing";
+import { fileReport, reportableReply, reportableResult, waitingReports, wordsOf } from "./filing";
 import { moderation } from "./moderation";
 import { postgresModerationStore } from "./postgres";
-import { resultReports, type ResultPlace } from "./results";
+import { ReplyIsNotKept, resultReports, type ResultPlace } from "./results";
 import { postgresResultReportStore } from "./results-postgres";
 
 useTestDatabase();
@@ -57,7 +57,7 @@ describe("reports of results", () => {
     const { desk, files } = setup();
     const { id } = await desk.report(home("u1"), picture, words("sexual"));
     const only = async (mayOpen: boolean): Promise<ReportedResult> => (await desk.list(mayOpen, nobody))[0]!;
-    const closed = { there: false, prompt: null, image: null, video: null, audio: null };
+    const closed = { there: false, prompt: null, reply: null, image: null, video: null, audio: null };
     expect(await only(true)).toMatchObject({ there: true, prompt: "A harbour at dawn", image: `/console/reports/results/${id}/file`, video: null });
     expect(await only(false)).toMatchObject(closed);
     expect(await desk.file(id)).toBe("https://storage.example/med_1?signed");
@@ -143,25 +143,25 @@ describe("a reported file", () => {
 
 describe("filing a report", () => {
   const surfaces = { app: true, console: true, api: true, mcp: true };
-  it("tells the team of a new one, saying how many a phone can show, and nobody when an open one changes", async () => {
+  it("tells the team of a new one, and nobody when an open one changes", async () => {
     const { desk } = setup();
     const both = { moderation: moderation(postgresModerationStore(testDatabase())), results: desk };
     const reportFiled = vi.fn();
     const file = (note: string) => fileReport(both, { surfaces }, { reportFiled }, () => desk.report(home("u1"), picture, words("sexual", note)));
     await file("one");
-    expect(reportFiled).toHaveBeenCalledExactlyOnceWith({ all: 1, onPhones: 0 });
+    expect(reportFiled).toHaveBeenCalledExactlyOnceWith(1);
     await file("two");
     expect(reportFiled).toHaveBeenCalledOnce();
 
     const mara = { slug: "mara", name: "Mara", author: "studio-north" } as never;
     await fileReport(both, { surfaces }, { reportFiled }, () => both.moderation.report("u1", mara, "spam", null));
-    expect(reportFiled).toHaveBeenLastCalledWith({ all: 2, onPhones: 1 });
+    expect(reportFiled).toHaveBeenLastCalledWith(2);
     // With characters off their reports lead nowhere.
-    expect(await waitingReports(both, { surfaces, content: { characters: false } })).toEqual({ all: 1, onPhones: 0 });
+    expect(await waitingReports(both, { surfaces, content: { characters: false } })).toEqual(1);
     // With no Studio, what apps and agents report still waits. With nothing on that makes anything, nothing does.
-    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false } })).toEqual({ all: 1, onPhones: 0 });
-    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false, mcp: false } })).toEqual({ all: 1, onPhones: 0 });
-    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false, api: false, mcp: false } })).toEqual({ all: 0, onPhones: 0 });
+    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false } })).toEqual(1);
+    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false, mcp: false } })).toEqual(1);
+    expect(await waitingReports(both, { surfaces: { ...surfaces, app: false, api: false, mcp: false } })).toEqual(0);
   });
 
   it("takes one of our reasons, and a note cut to its length", () => {
@@ -223,5 +223,52 @@ describe("a report from an app", () => {
     await desk.forget("u1");
     expect((await desk.list(true, nobody)).map(({ end_user, sent_with }) => [end_user, sent_with])).toEqual([[null, null], [null, null]]);
     expect(await desk.sent(id, app)).toBeNull();
+  });
+});
+
+describe("a report of a reply", () => {
+  const reply = { conversationId: "conv_1", messageId: "msg_2", text: "Something nobody should be told", asked: "Plan a chase" };
+
+  it("carries that reply and what it answers until it is decided, then keeps neither", async () => {
+    const { desk, removed } = setup();
+    const { id, ...sent } = await desk.reportReply(home("u1"), reply, words("hateful"));
+    expect(sent).toEqual({ kind: "reply", app: null, reason: "hateful", note: null, created_at: expect.any(String), state: "open", end_user: null });
+    const only = async (mayOpen: boolean) => (await desk.list(mayOpen, nobody))[0]!;
+    expect(await only(true)).toMatchObject({ there: true, prompt: "Plan a chase", reply: reply.text, image: null, video: null, audio: null });
+    expect(await only(false)).toMatchObject({ there: false, prompt: null, reply: null });
+    expect(JSON.stringify(await only(true))).not.toMatch(/u1|conv_1|msg_2/);
+    expect(await desk.file(id)).toBeNull();
+
+    // There is nothing here to delete, so asking to changes nothing.
+    await expect(desk.resolve(id, "removed")).rejects.toThrow(ReplyIsNotKept);
+    expect(await desk.waiting()).toBe(1);
+    expect(removed).toEqual([]);
+
+    expect(await desk.resolve(id, "dismissed")).toMatchObject({ state: "dismissed" });
+    expect(await only(true)).toMatchObject({ there: false, prompt: null, reply: null });
+    expect(JSON.stringify(await postgresResultReportStore(testDatabase()).all())).not.toMatch(/nobody should be told|Plan a chase/);
+  });
+
+  it("is one report for each person and reply, and loses its words with their account", async () => {
+    const { desk } = setup();
+    const first = await desk.reportReply(home("u1"), reply, words("hateful"));
+    expect((await desk.reportReply(home("u1"), reply, words("other", "Worse than I said"))).id).toBe(first.id);
+    await desk.reportReply(home("u1"), { ...reply, messageId: "msg_4" }, words("other"));
+    expect(await desk.waiting()).toBe(2);
+    await desk.forget("u1");
+    expect((await desk.list(true, nobody)).map((entry) => [entry.there, entry.reply, entry.prompt])).toEqual([[false, null, null], [false, null, null]]);
+  });
+
+  it("takes the instance's own words where it has them, and the device's once it doesn't", async () => {
+    const messages = [{ id: "m1", role: "user", text: "Plan a chase" }, { id: "m2", role: "agent", text: "What was really said" }, { id: "m3", role: "agent", text: null }];
+    const client = { getConversation: async (id: string) => ({ data: id === "conv_1" ? { messages } : null, source: "mock" }) } as never;
+    const sent = { text: "  What the device says  ", asked: "Asked there" };
+    expect(await reportableReply(client, "conv_1", "m2", sent)).toEqual({ conversationId: "conv_1", messageId: "m2", text: "What was really said", asked: "Plan a chase" });
+    // Not their own message, and not a reply still being written.
+    expect(await reportableReply(client, "conv_1", "m1", sent)).toBeNull();
+    expect(await reportableReply(client, "conv_1", "m3", sent)).toBeNull();
+    expect(await reportableReply(client, "conv_old", "m2", sent)).toEqual({ conversationId: "conv_old", messageId: "m2", text: "What the device says", asked: "Asked there" });
+    expect(await reportableReply(client, "conv_old", "m2", { text: "x".repeat(9000), asked: 3 })).toMatchObject({ text: "x".repeat(8000), asked: null });
+    expect(await reportableReply(client, "conv_old", "m2", { text: " ", asked: "Asked there" })).toBeNull();
   });
 });
