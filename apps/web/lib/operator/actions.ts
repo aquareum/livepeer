@@ -588,7 +588,6 @@ export const removeTeamAgentAction = change("removeTeamAgent", { doing: "Removin
 export const closeFindingAction = change("closeFinding", { doing: "Marking it done", done: "Marked as done." }, async (id: string): Promise<{ ok: true } | { ok: false; error: string }> => {
   const { session } = await requireOperator("close_finding");
   const closed = await agentFindings().close(actorOf(session), String(id));
-  revalidatePath("/console");
   return closed ? { ok: true } : { ok: false, error: "That is no longer there. Reload the page." };
 });
 

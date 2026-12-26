@@ -250,12 +250,19 @@ const FLOWS = [
       const finding = { method: "POST", body: JSON.stringify({ title, detail: "Since 14:10. The last cost sync failed." }) };
       if ((await ask("findings", finding)) !== 200) throw new Error("its key couldn't post what it found");
       if ((await ask("findings", finding)) !== 409) throw new Error("it could post the same thing twice");
-      await page.goto(`${base}/console`);
-      await page.getByRole("button", { name: title }).click();
+      // The bell is on every page, not only Home.
+      await page.goto(`${base}/console/jobs`);
+      const bell = page.getByRole("button", { name: /^Notifications/ }).filter({ visible: true });
+      const list = page.getByRole("dialog", { name: "Notifications" });
+      await bell.click();
+      await list.getByRole("button", { name: title }).click();
       await page.getByRole("dialog", { name: title }).getByRole("button", { name: "Mark as done" }).click();
-      await page.getByText(title).first().waitFor({ state: "detached" });
-      await page.reload();
-      if (await page.getByText(title).count()) throw new Error("what it found was back on Home after it was marked done");
+      await page.getByRole("dialog", { name: title }).waitFor({ state: "detached" });
+      await bell.click();
+      await list.getByRole("button", { name: "Show done" }).waitFor();
+      if (await list.getByText(title).count()) throw new Error("what it found was still open after it was marked done");
+      await list.getByRole("button", { name: "Show done" }).click();
+      await list.getByRole("button", { name: title }).waitFor();
       await page.goto(`${base}/console/team`);
       await page.getByRole("button", { name: `Manage ${name}` }).click();
       await page.getByRole("button", { name: "Pause" }).click();

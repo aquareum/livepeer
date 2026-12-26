@@ -7,6 +7,7 @@ import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { entryOf, grouped, isCurrent, type AdminNavItem } from "./admin-nav";
 import { Balance, BalanceProvider, useBalance } from "./balance";
 import { ConsoleAccountMenu, type ConsoleAccount } from "./account-menu";
+import { NoticesBell, useNotices, type NoticesProps } from "./notices";
 import { OperatorRoleProvider } from "./role";
 
 export interface ConsoleLinkProps {
@@ -38,6 +39,8 @@ export interface ConsoleShellProps {
   marks?: Readonly<Record<string, string>>;
   /** Reads what the instance has left, which Funding's entry shows. Null for someone who can't open Funding. */
   readBalance: (() => Promise<SpendStanding | null>) | null;
+  /** What the bell holds, for someone who runs the instance. Null for anyone else, who gets no bell. */
+  notices: NoticesProps | null;
   /** What the signed-in person may do. Null for a teammate who uses the instance and doesn't run it. */
   role: OperatorRole | null;
   /** Who is signed in, for the account menu at the foot of the sidebar. */
@@ -53,7 +56,7 @@ const ROLE_LINE: Partial<Record<OperatorRole, string>> = {
 };
 
 /** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
-export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, readBalance, role, account, signOutAction, children }: ConsoleShellProps) {
+export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, readBalance, notices, role, account, signOutAction, children }: ConsoleShellProps) {
   // On a phone the open page's entry may be past the end of the bar, as System is.
   const bar = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -65,6 +68,9 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
   }, [pathname]);
 
   const balance = useBalance(pathname, readBalance);
+
+  const { notices: held, failed, reload } = useNotices(notices?.read ?? null);
+  const bell = (place: { side: "top" | "bottom"; align: "start" | "end" }) => (notices ? <OperatorRoleProvider role={role ?? "viewer"}><NoticesBell notices={held} failed={failed} reload={reload} close={notices.close} Link={Link} {...place} /></OperatorRoleProvider> : null);
 
   const menu = { account, role, Link, elsewhere, signOutAction };
   const entry = (item: AdminNavItem) => {
@@ -112,8 +118,9 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
             <div className="flex flex-col gap-0.5">{nav.map(entry)}</div>
           )}
         </div>
-        <div className="shrink-0 pt-2">
-          <ConsoleAccountMenu {...menu} expanded />
+        <div className="flex shrink-0 items-center gap-1 pt-2">
+          <div className="min-w-0 flex-1"><ConsoleAccountMenu {...menu} expanded /></div>
+          {bell({ side: "top", align: "start" })}
         </div>
       </nav>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
@@ -131,6 +138,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
               );
             })}
           </nav>
+          {bell({ side: "bottom", align: "end" })}
           <ConsoleAccountMenu {...menu} side="bottom" align="end" />
         </div>
         {/* `relative`, so the hidden inputs behind switches and file pickers scroll with the page and don't make the document taller. */}

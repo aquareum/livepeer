@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, AgentFinding, TeamAgent, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, AgentFinding, TeamAgent, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -1891,32 +1891,43 @@ export const failedInLastHour = (jobs: EngineJob[], now: number): number => jobs
 /** The widest list of jobs the engine is asked for when counting failures. */
 export const FAILURES_WINDOW = JOBS_WINDOW;
 
-/** What the Status screen shows. What counts as wrong is decided here, so the web and phones agree. */
-async function status(client: OperatorClient, role: OperatorRole, waiting: number, readFunds: Context["funds"], operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
-  const [health, overview, jobs, funds] = await Promise.all([client.getEngineHealth(), client.getOverview(1), client.listJobs(JOBS_WINDOW), readFunds()]);
-  const service = health.data;
-  const failedLastHour = failedInLastHour(jobs.data, now);
-  const syncedAgo = service.cost_sync_at ? now - Date.parse(service.cost_sync_at) : null;
+/**
+ * What is wrong, most pressing first. It is decided here, so Status, the phones and the web console's bell agree.
+ * `service` is null when the engine couldn't be read, and `funds` when what is left couldn't.
+ */
+export function attentionIn(service: { health: EngineHealth; jobs: EngineJob[] } | null, funds: SpendStanding | null, waiting: number, now: number): OperatorAttention[] {
   const attention: OperatorAttention[] = [];
-  if (!service.ready) attention.push({ kind: "engine_not_ready", message: ATTENTION.engineNotReady, count: null, opens: "status" });
-  if (!service.discovery_fresh) attention.push({ kind: "discovery_stale", message: "Discovery is out of date", count: null, opens: "status" });
-  if (service.cost_sync_error || syncedAgo === null || syncedAgo > COST_SYNC_LATE_MS) {
-    const hours = syncedAgo === null ? null : Math.floor(syncedAgo / 3600_000);
-    attention.push({ kind: "costs_not_synced", message: hours === null ? "Costs have never synced" : hours < 1 ? "Cost sync is failing" : `Costs haven't synced for ${hours} h`, count: hours, opens: "status" });
-  }
-  if (failedLastHour >= FAILING_JOBS) attention.push({ kind: "jobs_failing", message: ATTENTION.jobsFailing(failedLastHour), count: failedLastHour, opens: "jobs" });
-  if (service.oldest_queued_s !== null && service.oldest_queued_s >= LONG_WAIT_S) {
-    const minutes = Math.floor(service.oldest_queued_s / 60);
-    attention.push({ kind: "jobs_waiting", message: ATTENTION.jobsWaiting(minutes), count: minutes, opens: "jobs" });
+  if (service) {
+    const { health, jobs } = service;
+    const failedLastHour = failedInLastHour(jobs, now);
+    const syncedAgo = health.cost_sync_at ? now - Date.parse(health.cost_sync_at) : null;
+    if (!health.ready) attention.push({ kind: "engine_not_ready", message: ATTENTION.engineNotReady, count: null, opens: "status" });
+    if (!health.discovery_fresh) attention.push({ kind: "discovery_stale", message: "Discovery is out of date", count: null, opens: "status" });
+    if (health.cost_sync_error || syncedAgo === null || syncedAgo > COST_SYNC_LATE_MS) {
+      const hours = syncedAgo === null ? null : Math.floor(syncedAgo / 3600_000);
+      attention.push({ kind: "costs_not_synced", message: hours === null ? "Costs have never synced" : hours < 1 ? "Cost sync is failing" : `Costs haven't synced for ${hours} h`, count: hours, opens: "status" });
+    }
+    if (failedLastHour >= FAILING_JOBS) attention.push({ kind: "jobs_failing", message: ATTENTION.jobsFailing(failedLastHour), count: failedLastHour, opens: "jobs" });
+    if (health.oldest_queued_s !== null && health.oldest_queued_s >= LONG_WAIT_S) {
+      const minutes = Math.floor(health.oldest_queued_s / 60);
+      attention.push({ kind: "jobs_waiting", message: ATTENTION.jobsWaiting(minutes), count: minutes, opens: "jobs" });
+    }
   }
   // Before anything is put in nothing has run out: adding the first funds is asked for on the web.
   if (funds && funds.funded_usd > 0 && funds.state !== "active") attention.push({ kind: "funds_low", message: funds.state === "blocked" ? ATTENTION.fundsOut : ATTENTION.fundsLow, count: null, opens: "status" });
   if (waiting > 0) attention.push({ kind: "reports_waiting", message: ATTENTION.reportsWaiting(waiting), count: waiting, opens: "reports" });
+  return attention;
+}
+
+/** What the Status screen shows. */
+async function status(client: OperatorClient, role: OperatorRole, waiting: number, readFunds: Context["funds"], operator: OperatorStatus["operator"], now: number = Date.now()): Promise<OperatorStatus> {
+  const [health, overview, jobs, funds] = await Promise.all([client.getEngineHealth(), client.getOverview(1), client.listJobs(JOBS_WINDOW), readFunds()]);
+  const service = health.data;
   return {
     checked_at: new Date(now).toISOString(),
     role,
     operator,
-    attention,
+    attention: attentionIn({ health: service, jobs: jobs.data }, funds, waiting, now),
     today: { active_users: overview.data.active_users, jobs: overview.data.jobs_today, failed: overview.data.jobs_failed_today, revenue_usd: overview.data.revenue_usd, wholesale_usd: overview.data.wholesale_usd, margin_usd: overview.data.margin_usd, revenue_estimated: overview.data.revenue_estimated },
     service: { engine_ready: service.ready, discovery_fresh: service.discovery_fresh, discovery_observed_at: service.discovery_observed_at, cost_sync_at: service.cost_sync_at, cost_sync_error: service.cost_sync_error, running_jobs: service.running_jobs, queued_jobs: service.queued_jobs, oldest_queued_s: service.oldest_queued_s, engine_version: service.version },
   };
