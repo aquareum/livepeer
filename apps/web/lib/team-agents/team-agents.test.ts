@@ -77,7 +77,13 @@ describe("an agent's key", () => {
   it("is refused past its requests a minute", async () => {
     const { key } = await add();
     let last = 200;
-    for (let count = 0; count <= 120; count += 1) last = (await mcp(key, "ping")).status;
+    // The count starts again with each minute of the clock, so the clock stands still.
+    vi.useFakeTimers({ now: Date.parse("2026-12-04T09:00:10Z"), toFake: ["Date"] });
+    try {
+      for (let count = 0; count <= 120; count += 1) last = (await mcp(key, "ping")).status;
+    } finally {
+      vi.useRealTimers();
+    }
     expect(last).toBe(429);
   });
 

@@ -16,9 +16,7 @@ export function CharacterDetail({ character, signedIn, instanceName }: { charact
       moderation={{
         instanceName,
         signInHref: signedIn ? undefined : signInHref(`/studio/characters/${character.slug}`),
-        report: async (reason, note) => {
-          await reportCharacterAction(character.slug, reason, note);
-        },
+        report: (reason, note) => reportCharacterAction(character.slug, reason, note),
         block: async () => {
           await blockCharacterAction(character.slug);
           router.push("/studio/characters");

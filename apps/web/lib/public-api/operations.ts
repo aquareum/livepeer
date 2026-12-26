@@ -418,6 +418,13 @@ const sender = (context: Context): ReportSender => {
   return context.sender;
 };
 
+/** A person with too many reports open is told so in words an app shows as they are. */
+const filed = <T>(work: Promise<T>): Promise<T> =>
+  work.catch((cause: unknown) => {
+    // By its name: this file is also read by the client generator, which imports only types.
+    throw cause instanceof Error && cause.name === "TooManyReports" ? new ApiError(409, cause.message, "too_many") : cause;
+  });
+
 /** Changes to a workspace, a plan or a balance refuse in sentences written for the person, which an app shows as they are. */
 async function refusable<T>(work: Promise<{ data: T }>): Promise<T> {
   try {
@@ -912,7 +919,7 @@ export const OPERATIONS: Operation[] = [
   { name: "delete_media", description: "Delete an item from the library. This can't be undone.", method: "DELETE", path: "/library/{id}", output: "Deleted", input: object({ id: text("Library item id") }, ["id"]), run: async ({ client }, input) => ({ deleted: (await client.deleteMedia(str(input, "id"))).data }) },
   {
     name: "report_result",
-    description: "Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks.",
+    description: "Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. A person can have 20 of their own open at once; one more is refused with too_many. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks.",
     method: "POST",
     path: "/library/{id}/report",
     output: "ResultReport",
@@ -921,12 +928,12 @@ export const OPERATIONS: Operation[] = [
       const from = sender(context);
       const words = { ...reportWords(input), endUser: endUserOf(input) };
       const item = found(await reportableResult(context.client, str(input, "id")), "Result");
-      return fileReport(desk(context), context.instance, context.alerts, () => context.results.report(from, item, words));
+      return fileReport(desk(context), context.instance, context.alerts, () => filed(context.results.report(from, item, words)));
     },
   },
   {
     name: "report_reply",
-    description: "Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. Follow the decision with get_result_report. As an agent, send it only when the person asks.",
+    description: "Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. A person can have 20 of their own open at once; one more is refused with too_many. Follow the decision with get_result_report. As an agent, send it only when the person asks.",
     method: "POST",
     path: "/conversations/{id}/messages/{message_id}/report",
     output: "ResultReport",
@@ -935,7 +942,7 @@ export const OPERATIONS: Operation[] = [
       const from = sender(context);
       const words = { ...reportWords(input), endUser: endUserOf(input) };
       const reply = found(await reportableReply(context.client, str(input, "id"), str(input, "message_id"), { text: input.text, asked: input.asked }), "Reply");
-      return fileReport(desk(context), context.instance, context.alerts, () => context.results.reportReply(from, reply, words));
+      return fileReport(desk(context), context.instance, context.alerts, () => filed(context.results.reportReply(from, reply, words)));
     },
   },
   {

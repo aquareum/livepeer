@@ -69,6 +69,8 @@ extra defence.
   be kept on a device alone, so those words are copied into the report. They are erased when it is decided or when
   whoever sent it deletes their account. Where the instance no longer has the chat the words are the ones the device
   sends, so a report is what someone says they were told, not proof of it.
+- One person can have 20 reports open at once. Whoever reports is never named, so the team couldn't stop someone who
+  fills the queue. An API key isn't limited: the team sees whose it is and can revoke it.
 - A phone is given a reported file's signed address, which works for a few minutes for anyone who has it.
   It asks for one only when someone taps to see it, and keeps no copy.
 - Every change to the instance is in the audit log with who made it, whether it was made on the web, a phone or the API

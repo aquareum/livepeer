@@ -224,12 +224,12 @@ struct API: Sendable {
         try await transport.send("DELETE", "/library/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
-    /// Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks.
+    /// Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. A person can have 20 of their own open at once; one more is refused with too_many. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks.
     func reportResult(id: String, reason: String, note: String? = nil, endUser: String? = nil) async throws -> ResultReport {
         try await transport.send("POST", "/library/\(APITransport.escape(id))/report", query: [:], body: ["reason": .string(reason), "note": note.map { .string($0) }, "end_user": endUser.map { .string($0) }])
     }
 
-    /// Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. Follow the decision with get_result_report. As an agent, send it only when the person asks.
+    /// Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. A person can have 20 of their own open at once; one more is refused with too_many. Follow the decision with get_result_report. As an agent, send it only when the person asks.
     func reportReply(id: String, messageId: String, reason: String, note: String? = nil, text: String? = nil, asked: String? = nil, endUser: String? = nil) async throws -> ResultReport {
         try await transport.send("POST", "/conversations/\(APITransport.escape(id))/messages/\(APITransport.escape(messageId))/report", query: [:], body: ["reason": .string(reason), "note": note.map { .string($0) }, "text": text.map { .string($0) }, "asked": asked.map { .string($0) }, "end_user": endUser.map { .string($0) }])
     }

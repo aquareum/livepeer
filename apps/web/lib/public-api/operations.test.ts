@@ -752,6 +752,13 @@ describe("public API operations", () => {
     expect(await run("get_result_report", { id: report.id })).toMatchObject({ state: "dismissed" });
   });
 
+  it("tells a person who has too many reports open, in words an app can show", async () => {
+    const sender = { id: "usr_flood", workspaceId: null, key: null };
+    const send = (index: number) => OPERATIONS.find((operation) => operation.name === "report_reply")!.run({ ...base, account: adam, sender }, { id: "conv_gone", message_id: `msg_${index}`, reason: "spam", text: "Words" });
+    for (let index = 0; index < 20; index++) await send(index);
+    await expect(send(20)).rejects.toMatchObject({ status: 409, code: "too_many", message: expect.stringMatching(/^You have 20 reports waiting/) });
+  });
+
   it("takes a report from an app with its key, for its own user, and lets it follow the decision", async () => {
     const run = (name: string, input: Record<string, unknown>, as: Partial<Context> = {}) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, ...as }, input);
     const [made] = (await run("search_library", { kind: "video" })) as Array<{ id: string }>;

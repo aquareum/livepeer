@@ -53,7 +53,8 @@ const wordsIn = (value: unknown): string | null => (typeof value === "string" &&
 
 /**
  * A reply the caller can report, with the message it answers. The instance's own copy of the conversation comes
- * first. It keeps one only for a while, so after that the words are the ones the device sent. Null when there are none.
+ * first. It keeps one only for a while, and carries one on from its last messages alone, so for the rest the words are
+ * the ones the device sent. Null when there are none.
  */
 export async function reportableReply(client: Pick<ApiClient, "getConversation">, conversationId: string, messageId: string, sent: { text: unknown; asked: unknown }): Promise<ReportedReply | null> {
   const messages = (await client.getConversation(conversationId)).data?.messages ?? [];

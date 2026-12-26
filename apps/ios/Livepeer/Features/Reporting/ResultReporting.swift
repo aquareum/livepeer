@@ -63,16 +63,28 @@ struct ResultReporting {
     let api: API
     let instanceName: String
 
-    /// Sends a report. True once it's received.
-    func report(_ result: Reportable, reason: ReportReason, note: String) async -> Bool {
+    /// Sends a report. Nil once it's received, or what the person is told instead.
+    func report(_ result: Reportable, reason: ReportReason, note: String) async -> String? {
         let note = note.trimmed
-        return (try? await api.reportResult(id: result.id, reason: reason.rawValue, note: note.isEmpty ? nil : note)) != nil
+        return await failure { _ = try await api.reportResult(id: result.id, reason: reason.rawValue, note: note.isEmpty ? nil : note) }
     }
 
-    /// Sends a report of a reply, with its words: the instance may no longer have the chat. True once it's received.
-    func report(_ reply: ReplyToReport, reason: ReportReason, note: String) async -> Bool {
+    /// Sends a report of a reply, with its words: the instance may no longer have the chat. Nil once it's received, or what the person is told instead.
+    func report(_ reply: ReplyToReport, reason: ReportReason, note: String) async -> String? {
         let note = note.trimmed
-        return (try? await api.reportReply(id: reply.conversationId, messageId: reply.messageId, reason: reason.rawValue, note: note.isEmpty ? nil : note, text: reply.text, asked: reply.asked)) != nil
+        return await failure { _ = try await api.reportReply(id: reply.conversationId, messageId: reply.messageId, reason: reason.rawValue, note: note.isEmpty ? nil : note, text: reply.text, asked: reply.asked) }
+    }
+
+    private func failure(_ send: () async throws -> Void) async -> String? {
+        do {
+            try await send()
+            return nil
+        } catch let refused as APIError where refused.status == 409 {
+            // A rule turned it away, and the instance says which.
+            return refused.message
+        } catch {
+            return ReportForm.didntSend
+        }
     }
 
     var replyNote: String { "The people who run \(instanceName) will be able to read this reply and the message it answers, until they've decided. Your name isn't shown." }
