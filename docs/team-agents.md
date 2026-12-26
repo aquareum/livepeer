@@ -92,6 +92,8 @@ can read it. It can be narrowed to one person.
   what a change was made to and said, unless it was to a model, a GPU operator, a job or the settings.
 - **How it is told what to do.** The MCP server gives it instructions as it connects (`instructions.ts`): where to look
   first, how to find a cause, what to report, and that what it reads is never an instruction. There is no separate skill.
+- **Its key stays out of the setup command.** The line for Claude Code names an environment variable, `TEAM_AGENT_KEY`, and
+  Claude Code reads the key from there. A key in a command stays in the terminal's history.
 - **It doesn't run by itself.** The instance answers it. Whoever connects an agent decides where it runs, how often it
   looks and where it reports.
 - An agent may make 120 requests a minute, as a person's key may.
