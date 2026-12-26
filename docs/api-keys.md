@@ -380,8 +380,10 @@ address, and the owner would never see where notices go.
 
 **Checked.** Tests of the limits, of sending, trying again and giving up, of the address rules against a real local
 server, of who is given back how much, and of the stores over Postgres and memory. The page by hand on sample data.
-**Not run against a live engine**,
-and no notice has been sent to a server on the internet.
+
+**Live check, 26 December 2026.** On the Railway instance, approved by the owner: a shared key with a $0.50 budget, a
+test notice, then one 5-second video for 15 credits, as quoted. One notice arrived, 5 seconds after the video was done
+and 33 after it was asked for, and agreed with the API. It was signed, but the signature wasn't checked there.
 
 ## Built so far
 
