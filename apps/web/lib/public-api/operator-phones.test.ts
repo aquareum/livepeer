@@ -549,7 +549,7 @@ describe("alerts on an operator's phone", () => {
     await turnOn(device, ["reports_waiting"]);
     const before = (await bodies()).length;
     const mail = vi.spyOn(email, "emailSender").mockReturnValue(null);
-    const calls = vi.spyOn(webhook, "alertWebhook").mockReturnValue(null);
+    const calls = vi.spyOn(webhook, "alertSenders").mockResolvedValue([]);
     configure({ mobile: true, mobileConsole: false });
     try {
       alerts().reportFiled(9);

@@ -5,12 +5,12 @@ import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, EngineError, OutcomeUnknown, PersonInvitationRefused, isOperationRef, type NewPersonInvitation } from "@livepeer/api-client";
-import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type WebhookChanged } from "@livepeer/console";
+import { UNCONFIRMED_ADDITION, type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type DestinationAdded, type DestinationsChanged } from "@livepeer/console";
 import { revalidatePath } from "next/cache";
 
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
-import { alertEmails, alertWebhook } from "../alerts";
+import { alertEmails, alertWebhooks } from "../alerts";
 import { agentConnections } from "../agents";
 import { holdApiKeys } from "../api-keys";
 import { browserSessions } from "../browser-sessions";
@@ -22,13 +22,15 @@ import { moderation, resultReports } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { agentFindings } from "../team-agents/findings";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
-import { kindsOf, ownEmail, webhookState } from "./alert-views";
+import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
 import { change, finishPausedChange, type AskAgain } from "./change";
 import { operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { pausedChanges } from "./paused-changes";
 import { agentKeyDays } from "../public-api/operations";
+import { DestinationRefused, addDestination, removeDestination } from "../webhook";
+import { SERVICE_NAMES, type WebhookService } from "../webhook/settings";
 import { TeamAgentRefused, teamAgents } from "../team-agents";
 import { TrustedAppRefused, trustedApps } from "../agents/trusted";
 import { newAccountsChosen } from "../builder-keys";
@@ -463,21 +465,56 @@ export async function testEmailAlertAction(): Promise<EmailAlertsChanged> {
   return result.sent ? { ok: true, email } : { ok: false, error: `The test wasn't sent: ${result.problem}.`, email };
 }
 
-/** Chooses what the instance's webhook is told of. The instance's and not one person's, so an owner's. */
-export const chooseWebhookAlertsAction = change("chooseWebhookAlerts", { doing: "Saving it", done: "Saved.", record: (kinds) => `The webhook is told of ${kindsOf(kinds).length} kinds of alert.` }, async (kinds: string[]): Promise<WebhookChanged> => {
+const DESTINATION_GONE = "Alerts don't go there any more. Reload the page.";
+const SERVICES: readonly WebhookService[] = ["slack", "discord", "teams", "other"];
+
+/** Chooses what one of the team's destinations is told of. The instance's and not one person's, so an owner's. */
+export const chooseDestinationAlertsAction = change("chooseDestinationAlerts", { doing: "Saving it", done: "Saved.", record: (_id, kinds) => `It is told of ${kindsOf(kinds).length} kinds of alert.` }, async (id: string, kinds: string[]): Promise<DestinationsChanged> => {
   await requireOperator("change_settings");
-  await alertWebhook().choose(kindsOf(kinds));
+  await alertWebhooks().choose(String(id), kindsOf(kinds));
   revalidatePath("/console/alerts/settings");
-  return { ok: true, webhook: await webhookState() };
+  return { ok: true, destinations: await teamDestinations() };
 });
 
-/** Sends the instance's webhook a test. */
-export const testWebhookAction = change("testWebhook", { doing: "Sending a test", done: "Test sent." }, async (): Promise<WebhookChanged> => {
+/**
+ * Adds a place the whole team's alerts go. Its address can be all it takes to post there, so it is never said again:
+ * what is asked for is one value, which the record doesn't take for what the change was made to.
+ */
+export const addDestinationAction = change("addDestination", {
+  doing: "Adding it",
+  done: "Added.",
+  record: ({ service }) => `Alerts also go to ${SERVICE_NAMES[SERVICES.find((entry) => entry === service) ?? "other"]}.`,
+  shown: (result: DestinationAdded) => (result.ok && result.secret ? { title: "Copy the signing secret now", description: "It's shown once. Your server checks each call with it.", value: result.secret, kind: "secret" as const } : null),
+}, async (input: { service: WebhookService; name: string; address: string }): Promise<DestinationAdded> => {
   await requireOperator("change_settings");
-  const result = await alertWebhook().test();
+  const service = SERVICES.find((entry) => entry === input.service);
+  if (!service) return { ok: false, error: "Choose where alerts go." };
+  try {
+    const { id, secret } = await addDestination({ service, name: String(input.name), address: String(input.address) });
+    revalidatePath("/console/alerts/settings");
+    return { ok: true, destinations: await teamDestinations(), id, secret };
+  } catch (error) {
+    if (error instanceof DestinationRefused) return { ok: false, error: error.message };
+    throw error;
+  }
+});
+
+/** Stops sending the team's alerts to one place, and forgets its address. */
+export const removeDestinationAction = change("removeDestination", { doing: "Removing it", done: "Removed." }, async (id: string): Promise<DestinationsChanged> => {
+  await requireOperator("change_settings");
+  const removed = await removeDestination(String(id));
   revalidatePath("/console/alerts/settings");
-  const webhook = await webhookState();
-  return result.sent ? { ok: true, webhook } : { ok: false, error: `The test didn't arrive: ${result.problem}.`, webhook };
+  const destinations = await teamDestinations();
+  return removed === null ? { ok: false, error: DESTINATION_GONE, destinations } : { ok: true, destinations };
+});
+
+/** Sends one of the team's destinations a test. */
+export const testDestinationAction = change("testDestination", { doing: "Sending a test", done: "Test sent." }, async (id: string): Promise<DestinationsChanged> => {
+  await requireOperator("change_settings");
+  const result = await alertWebhooks().test(String(id));
+  revalidatePath("/console/alerts/settings");
+  const destinations = await teamDestinations();
+  return result.sent ? { ok: true, destinations } : { ok: false, error: `The test didn't arrive: ${result.problem}.`, destinations };
 });
 
 /** What a change to the team answers with: the team as it now is, or why nothing changed. */

@@ -8,7 +8,7 @@ import { instance } from "../instance";
 import { mobileConsoleEnabled, operatorAudit, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
 import { pushSender } from "../push";
-import { alertWebhook as webhookSender } from "../webhook";
+import { alertSenders } from "../webhook";
 import { emailAlerts, type EmailAlerts } from "./email";
 import { postgresEmailChoiceStore } from "./email-postgres";
 import { postgresAlertsStore } from "./postgres";
@@ -35,9 +35,9 @@ export function alertEmails(): EmailAlerts {
   });
 }
 
-/** The instance's alerts to its webhook, looked up the same way. */
-export function alertWebhook(): WebhookAlerts {
-  return webhookAlerts({ store: calls(), sender: webhookSender, name, base });
+/** The instance's alerts to the team's destinations, looked up the same way. */
+export function alertWebhooks(): WebhookAlerts {
+  return webhookAlerts({ store: calls(), senders: alertSenders, name, base });
 }
 
 let built: { store: ReturnType<typeof store>; alerts: Alerts } | null = null;
@@ -58,7 +58,7 @@ export function alerts(): Alerts {
         audit: operatorAudit,
         sender: pushSender,
         emails: alertEmails,
-        webhook: alertWebhook,
+        webhooks: alertWebhooks,
         enabled: mobileConsoleEnabled,
         name,
         // A send a request sets off is finished after the answer has gone. On a host that stops between

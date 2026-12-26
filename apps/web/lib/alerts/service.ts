@@ -53,8 +53,8 @@ export interface AlertsDependencies {
   sender: () => Promise<PushSender>;
   /** The same alerts by email, to the people who run the instance. */
   emails: () => EmailAlerts;
-  /** The same alerts as calls to the instance's webhook. */
-  webhook: () => WebhookAlerts;
+  /** The same alerts as calls to the team's destinations. */
+  webhooks: () => WebhookAlerts;
   /** Whether the instance offers the console on phones. While it doesn't, no phone is sent anything. */
   enabled: () => Promise<boolean>;
   /** The instance's name: every notification's title. */
@@ -90,7 +90,7 @@ export interface Alerts extends AlertsAccess {
  * push token never is. What became of an email is kept beside its person (`email.ts`),
  * and of a call to the webhook with the call (`webhook.ts`).
  */
-export function alertsService({ store, sessions, audit, sender, emails, webhook, enabled, name, keepAlive, now = Date.now }: AlertsDependencies): Alerts {
+export function alertsService({ store, sessions, audit, sender, emails, webhooks, enabled, name, keepAlive, now = Date.now }: AlertsDependencies): Alerts {
   const sending = new Set<Promise<unknown>>();
 
   /** Sends one notification to one phone and deals with the answer. True when Apple or Google took it. */
@@ -127,7 +127,7 @@ export function alertsService({ store, sessions, audit, sender, emails, webhook,
 
   const deliver = async (alert: Alert, told: string[]): Promise<void> => {
     // At once, so a mail server or a webhook that is slow to answer doesn't hold up a phone.
-    const reached = (await Promise.all([deliverToPhones(alert, told), emails().deliver(alert, told), webhook().deliver(alert, told)])).flat();
+    const reached = (await Promise.all([deliverToPhones(alert, told), emails().deliver(alert, told), webhooks().deliver(alert, told)])).flat();
     // "Ready again" and "topped up" go only to those who were told of what they end.
     if (alert.kind === "engine_not_ready") await store.setEngineTold(alert.over ? [] : reached);
     // Low and then gone are two alerts with one end, so whoever was told of either is kept.
@@ -136,7 +136,7 @@ export function alertsService({ store, sessions, audit, sender, emails, webhook,
 
   const observe = async (observation: Observation): Promise<void> => {
     // With nobody to tell nothing is noticed, so nothing is used up before there is.
-    if (!(await enabled()) && !emails().on() && !webhook().on()) return;
+    if (!(await enabled()) && !emails().on() && !(await webhooks().on())) return;
     const step = await store.advance((state) => {
       const next = decide(state, observation, now());
       return { state: next.state, result: { alerts: next.alerts, told: observation.type === "funds" ? state.funds.told : state.engine.told } };
@@ -160,7 +160,7 @@ export function alertsService({ store, sessions, audit, sender, emails, webhook,
     reportFiled: (waiting) => background(observe({ type: "report_filed", waiting })),
     phoneAdded: (sessionId) => background(observe({ type: "phone_added", sessionId })),
     // No phone: a notification takes no words but our own, and a phone's console has nowhere to show the rest.
-    agentFound: ({ agent, title }) => background(Promise.all([emails().deliverFinding({ agent, title }), webhook().deliverFinding({ agent, title })])),
+    agentFound: ({ agent, title }) => background(Promise.all([emails().deliverFinding({ agent, title }), webhooks().deliverFinding({ agent, title })])),
 
     async test(session: OperatorDeviceRecord) {
       const alerts = sessions().alerts(session);

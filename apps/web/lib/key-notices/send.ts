@@ -27,19 +27,33 @@ export function publicLookup(isPublic: (address: string) => boolean = isPublicAd
   };
 }
 
-export interface NoticeSenderOptions {
-  now?: () => number;
+export interface PublicCallOptions {
   /** For tests, which call a server of their own. */
   request?: typeof https.request;
   lookup?: LookupFunction;
 }
 
 /**
- * Calls the address an owner gave a key. It was typed by someone who may not hold the host, so it must not reach
- * what only the host can: https alone, public addresses alone, followed nowhere else, and nothing it answers is read
- * but its status.
+ * Calls an address that was typed into the console by someone who may not hold the host, so it must not reach what only
+ * the host can: https alone, public addresses alone, followed nowhere else, and nothing it answers is read but its status.
  */
-export function noticeSender({ now = Date.now, request = https.request, lookup = publicLookup() }: NoticeSenderOptions = {}): SendNotice {
+export function callPublic(url: URL, headers: Record<string, string>, body: string, { request = https.request, lookup = publicLookup() }: PublicCallOptions = {}): Promise<NoticeResult> {
+  return new Promise<NoticeResult>((done) => {
+    const failed = (cause: Error): void =>
+      done({ sent: false, problem: cause instanceof NotPublic ? "the address isn't on the public internet" : cause.name === "TimeoutError" || cause.name === "AbortError" ? "the server took too long to answer" : "the server couldn't be reached" });
+    const call = request(url, { method: "POST", headers: { ...headers, "content-length": Buffer.byteLength(body) }, lookup, agent: false, signal: AbortSignal.timeout(ANSWER_MS) }, (answer) => {
+      const status = answer.statusCode ?? 0;
+      answer.destroy();
+      if (status >= 200 && status < 300) return done({ sent: true });
+      done({ sent: false, problem: status >= 300 && status < 400 ? "the server sent it on to another address, which isn't followed" : `the server answered ${status}` });
+    });
+    call.on("error", failed);
+    call.end(body);
+  });
+}
+
+/** Calls the address an owner gave a key, signed. */
+export function noticeSender({ now = Date.now, ...options }: PublicCallOptions & { now?: () => number } = {}): SendNotice {
   return (to, id, notice) => {
     const address = noticeAddress(to.url);
     if (!address.ok) return Promise.resolve({ sent: false, problem: "the address can't be used" });
@@ -47,22 +61,10 @@ export function noticeSender({ now = Date.now, request = https.request, lookup =
     const seconds = Math.floor(now() / 1000);
     const headers = {
       "content-type": "application/json",
-      "content-length": Buffer.byteLength(body),
       "webhook-id": id,
       "webhook-timestamp": String(seconds),
       "webhook-signature": signature(Buffer.from(to.secret.replace(/^whsec_/, ""), "base64"), id, seconds, body),
     };
-    return new Promise<NoticeResult>((done) => {
-      const failed = (cause: Error): void =>
-        done({ sent: false, problem: cause instanceof NotPublic ? "the address isn't on the public internet" : cause.name === "TimeoutError" || cause.name === "AbortError" ? "the server took too long to answer" : "the server couldn't be reached" });
-      const call = request(address.url, { method: "POST", headers, lookup, agent: false, signal: AbortSignal.timeout(ANSWER_MS) }, (answer) => {
-        const status = answer.statusCode ?? 0;
-        answer.destroy();
-        if (status >= 200 && status < 300) return done({ sent: true });
-        done({ sent: false, problem: status >= 300 && status < 400 ? "the server sent it on to another address, which isn't followed" : `the server answered ${status}` });
-      });
-      call.on("error", failed);
-      call.end(body);
-    });
+    return callPublic(address.url, headers, body, options);
   };
 }

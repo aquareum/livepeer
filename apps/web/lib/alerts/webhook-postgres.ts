@@ -1,35 +1,41 @@
 import "server-only";
 
-import { and, desc, eq, isNotNull, lte, schema, sql, type Database } from "@livepeer/db";
+import { and, desc, eq, isNotNull, isNull, lte, or, schema, sql, type Database } from "@livepeer/db";
 
 import type { WebhookMessage } from "../webhook/send";
+import { SET_IN_ENV } from "../webhook/settings";
 import type { WebhookStore } from "./webhook";
 
-const { alertState, webhookDeliveries } = schema;
-/** The one row of `alert_state`, which is about the instance and not a person. */
+const { alertDestinations, alertState, webhookDeliveries } = schema;
+/** The one row of `alert_state`, which is about the instance and not a person. The destination set in the environment is kept there. */
 const ONLY = "alerts";
-/** The newest calls that are kept, whatever became of them. */
+/** The newest calls that are kept for each destination, whatever became of them. */
 const KEPT = 50;
 
-/** The instance's webhook: what it is told of, and the calls made to it. */
+/** The team's destinations: what each is told of, and the calls made to it. */
 export function postgresWebhookStore(db: Database): WebhookStore {
   const ensure = () => db.insert(alertState).values({ id: ONLY }).onConflictDoNothing();
   return {
-    async kinds() {
-      const [row] = await db.select({ kinds: alertState.webhookAlerts }).from(alertState).where(eq(alertState.id, ONLY));
+    async kinds(to) {
+      const [row] =
+        to === SET_IN_ENV
+          ? await db.select({ kinds: alertState.webhookAlerts }).from(alertState).where(eq(alertState.id, ONLY))
+          : await db.select({ kinds: alertDestinations.kinds }).from(alertDestinations).where(eq(alertDestinations.id, to));
       return row?.kinds ?? null;
     },
-    async choose(kinds) {
+    async choose(to, kinds) {
+      if (to !== SET_IN_ENV) return void (await db.update(alertDestinations).set({ kinds }).where(eq(alertDestinations.id, to)));
       await ensure();
       await db.update(alertState).set({ webhookAlerts: kinds }).where(eq(alertState.id, ONLY));
     },
-    async add({ id, message }, now, until) {
+    async add(to, { id, message }, now, until) {
       await db.transaction(async (tx) => {
         const kind = message.data.kind;
+        const own = eq(webhookDeliveries.destination, to);
         // Each thing an agent found is news of its own, and a newer one doesn't make it out of date.
-        if (kind && kind !== "agent_finding") await tx.update(webhookDeliveries).set({ nextAt: null }).where(and(eq(webhookDeliveries.kind, kind), isNotNull(webhookDeliveries.nextAt)));
-        await tx.insert(webhookDeliveries).values({ id, kind, message, at: new Date(now), nextAt: new Date(until) });
-        await tx.delete(webhookDeliveries).where(sql`${webhookDeliveries.seq} <= (select ${webhookDeliveries.seq} from ${webhookDeliveries} order by ${webhookDeliveries.seq} desc offset ${KEPT} limit 1)`);
+        if (kind && kind !== "agent_finding") await tx.update(webhookDeliveries).set({ nextAt: null }).where(and(own, eq(webhookDeliveries.kind, kind), isNotNull(webhookDeliveries.nextAt)));
+        await tx.insert(webhookDeliveries).values({ id, destination: to, kind, message, at: new Date(now), nextAt: new Date(until) });
+        await tx.delete(webhookDeliveries).where(and(own, sql`${webhookDeliveries.seq} <= (select ${webhookDeliveries.seq} from ${webhookDeliveries} where ${own} order by ${webhookDeliveries.seq} desc offset ${KEPT} limit 1)`));
       });
     },
     async tried(id, at, problem, next) {
@@ -39,20 +45,29 @@ export function postgresWebhookStore(db: Database): WebhookStore {
         // One that a newer call has made out of date since stays given up.
         .where(and(eq(webhookDeliveries.id, id), isNotNull(webhookDeliveries.nextAt)));
     },
-    async takeDue(now, until) {
-      const rows = await db.update(webhookDeliveries).set({ nextAt: new Date(until) }).where(lte(webhookDeliveries.nextAt, new Date(now))).returning();
+    async takeDue(to, now, until) {
+      const rows = await db.update(webhookDeliveries).set({ nextAt: new Date(until) }).where(and(eq(webhookDeliveries.destination, to), lte(webhookDeliveries.nextAt, new Date(now)))).returning();
       return rows.map(({ id, message, failures }) => ({ id, message: message as WebhookMessage, failures }));
     },
-    async last() {
-      const [row] = await db.select().from(webhookDeliveries).orderBy(desc(webhookDeliveries.seq)).limit(1);
+    async last(to) {
+      const [row] = await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.destination, to)).orderBy(desc(webhookDeliveries.seq)).limit(1);
       return row ? { at: row.at.toISOString(), problem: row.problem, again: row.nextAt !== null } : null;
     },
-    async claimTest(now, every) {
+    async claimTest(to, now, every) {
+      const before = new Date(now - every);
+      if (to !== SET_IN_ENV) {
+        const claimed = await db
+          .update(alertDestinations)
+          .set({ testedAt: new Date(now) })
+          .where(and(eq(alertDestinations.id, to), or(isNull(alertDestinations.testedAt), lte(alertDestinations.testedAt, before))))
+          .returning({ id: alertDestinations.id });
+        return claimed.length > 0;
+      }
       await ensure();
       const claimed = await db
         .update(alertState)
         .set({ webhookTestedAt: new Date(now) })
-        .where(and(eq(alertState.id, ONLY), sql`(${alertState.webhookTestedAt} is null or ${alertState.webhookTestedAt} <= ${new Date(now - every).toISOString()}::timestamptz)`))
+        .where(and(eq(alertState.id, ONLY), or(isNull(alertState.webhookTestedAt), lte(alertState.webhookTestedAt, before))))
         .returning({ id: alertState.id });
       return claimed.length > 0;
     },

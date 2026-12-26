@@ -14,7 +14,7 @@ import { mobileConsoleEnabled, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
 import { FAILURES_WINDOW, failedInLastHour } from "../public-api/operations";
 import type { Observation } from "./decide";
-import { alertEmails, alerts, alertWebhook } from "./index";
+import { alertEmails, alerts, alertWebhooks } from "./index";
 import { serviceAlerts } from "./service-alerts";
 
 /** How often recent jobs are read for failures, and what is left to pay the network with. */
@@ -49,8 +49,8 @@ export async function runAlertRound(): Promise<boolean> {
   // What people asked for, followed and collected with nobody watching. Beside the checks, so neither holds up the other.
   const generations = generationRound().catch((cause: unknown) => console.error(`[generations] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
-  // Calls the webhook didn't take before. Beside the checks as well: its receiver may be slow to answer.
-  const retried = alertWebhook().retry().catch((cause: unknown) => console.error(`[alerts] trying the webhook again failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
+  // Calls a destination didn't take before. Beside the checks as well: a receiver may be slow to answer.
+  const retried = alertWebhooks().retry().catch((cause: unknown) => console.error(`[alerts] trying a destination again failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
   // Apps waiting to hear that something has ended. A server that stays running does this every few seconds itself.
   const told = env("CRON_SECRET") ? keyNoticeRound().catch((cause: unknown) => console.error(`[key-notices] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`)) : null;
@@ -68,7 +68,7 @@ export async function runAlertRound(): Promise<boolean> {
  * page still says what went wrong overnight, so the engine is read all the same, as often as recent jobs are.
  */
 async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: number | null }, now: number): Promise<void> {
-  const listening = ((await mobileConsoleEnabled()) && (await operatorDevices().anyAlerts())) || (await alertEmails().anyone()) || (await alertWebhook().anyone());
+  const listening = ((await mobileConsoleEnabled()) && (await operatorDevices().anyAlerts())) || (await alertEmails().anyone()) || (await alertWebhooks().anyone());
   const jobsDue = round.jobsReadAt === null || now - round.jobsReadAt >= JOBS_EVERY_MS;
   if (!listening && !jobsDue) return;
   const tell = async (observation: Observation) => {
@@ -113,7 +113,7 @@ export type RoundStatus = "off" | "running" | "starting" | "overdue";
  * set) there is no such moment, since how long this process has been up says nothing about the scheduler.
  */
 export async function roundStatus(now: number = Date.now()): Promise<{ status: RoundStatus; lastAt: number | null }> {
-  if (!(await mobileConsoleEnabled()) && !alertEmails().on() && !alertWebhook().on()) return { status: "off", lastAt: null };
+  if (!(await mobileConsoleEnabled()) && !alertEmails().on() && !(await alertWebhooks().on())) return { status: "off", lastAt: null };
   const lastAt = await alerts().lastRoundAt();
   if (lastAt !== null && now - lastAt < ROUND_OVERDUE_MS) return { status: "running", lastAt };
   return { status: !env("CRON_SECRET") && process.uptime() * 1000 < STARTING_MS ? "starting" : "overdue", lastAt };
