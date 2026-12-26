@@ -119,6 +119,10 @@ class Api(private val transport: ApiTransport) {
     suspend fun runCapability(app: String, request: JsonElement? = null): CapabilityRun =
         transport.send(CapabilityRun.serializer(), "POST", "/run", query = emptyMap(), body = mapOf("app" to JsonPrimitive(app), "request" to request?.let { it }))
 
+    /** What a run made with run_capability cost, by its job_id. `credits_final` is false until it has settled, which can take a minute: ask again. */
+    suspend fun getRunCost(id: String): RunCost =
+        transport.send(RunCost.serializer(), "GET", "/run/${ApiTransport.escape(id)}/cost", query = emptyMap(), body = null)
+
     /** List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions. Open to guests. */
     suspend fun listStudioMediums(): List<StudioMedium> =
         transport.send(ListSerializer(StudioMedium.serializer()), "GET", "/studio", query = emptyMap(), body = null)

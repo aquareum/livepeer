@@ -147,6 +147,11 @@ struct API: Sendable {
         try await transport.send("POST", "/run", query: [:], body: ["app": .string(app), "request": request.map { $0 }])
     }
 
+    /// What a run made with run_capability cost, by its job_id. `credits_final` is false until it has settled, which can take a minute: ask again.
+    func getRunCost(id: String) async throws -> RunCost {
+        try await transport.send("GET", "/run/\(APITransport.escape(id))/cost", query: [:], body: nil)
+    }
+
     /// List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.
     /// Open to guests.
     func listStudioMediums() async throws -> [StudioMedium] {

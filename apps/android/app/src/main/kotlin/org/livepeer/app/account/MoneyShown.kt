@@ -6,6 +6,7 @@ import org.livepeer.app.generated.InstanceDescription
 import org.livepeer.app.generated.InstanceDescriptionPaymentsMode
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.floor
 
 /**
  * How this instance shows money: credits where people buy them, and dollars where its owner pays the network's
@@ -18,10 +19,13 @@ data class MoneyShown(val creditsPerUsd: Double?) {
     val ownerPays: Boolean get() = creditsPerUsd != null
 
     /** An amount as a bare figure: "1,250", or "$12.50". */
-    fun figure(credits: Double): String = creditsPerUsd?.let { usd(credits / it) } ?: NumberFormat.getIntegerInstance(Locale.ENGLISH).format(credits.toLong())
+    fun figure(credits: Double): String = creditsPerUsd?.let { price(credits / it) } ?: NumberFormat.getIntegerInstance(Locale.ENGLISH).format(credits.toLong())
 
     /** The same, in a sentence: "1,250 credits", or "$12.50". */
     fun amount(credits: Double): String = if (ownerPays) figure(credits) else "${figure(credits)} ${if (credits.toLong() == 1L) "credit" else "credits"}"
+
+    /** What someone has left, never said as more than it is: to the cent below, or the whole credit. */
+    fun balance(credits: Double): String = creditsPerUsd?.let { usd(floor(credits / it * 100 + 1e-9) / 100) } ?: figure(credits)
 
     companion object {
         val Credits = MoneyShown(null)
@@ -29,6 +33,9 @@ data class MoneyShown(val creditsPerUsd: Double?) {
         /** An instance of an earlier version doesn't give the rate. Its amounts stay in credits, so none is wrong. */
         fun of(description: InstanceDescription?): MoneyShown =
             MoneyShown(description?.creditsPerUsd?.takeIf { it > 0 && description.paymentsMode == InstanceDescriptionPaymentsMode.Owner })
+
+        /** A third place is shown only where it says something: a picture can cost $0.024. */
+        fun price(amount: Double): String = NumberFormat.getCurrencyInstance(Locale.US).apply { maximumFractionDigits = 3 }.format(amount)
 
         fun usd(amount: Double): String = NumberFormat.getCurrencyInstance(Locale.US).format(amount)
     }

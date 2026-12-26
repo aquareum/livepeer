@@ -125,6 +125,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Characters | Call, end call | `startCall`, `endCall` | Planned, after live sessions |
 | API · Playground | See what a picture or a video costs before it is run | `quoteGeneration` (`quoteInPlaygroundAction`) | Not on mobile |
 | API · Playground | Make a picture or a video, and follow it until it is made | `createGeneration`, `getGeneration` (`makeInPlaygroundAction`) | Not on mobile |
+| API · Playground | See what a run cost, once the engine has worked it out (asked by itself, for up to two minutes) | `getRunCost` (`getRunCostAction`) | Not on mobile |
 | API | See your keys, or the team's with a role, and copy a call that works | `listApiKeys`, `listPeopleApiKeys`, `listOfferings` | Not on mobile |
 | API | Copy the instance's API address | Client only: the address the page is served from, with `/api/v1` | Not on mobile |
 | Developers | With no user app: see the credit balance on the first page, with a link to Usage | `getCreditBalance` | Not on mobile |

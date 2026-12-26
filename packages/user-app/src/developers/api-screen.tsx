@@ -66,13 +66,13 @@ export function ApiScreen({ list, signInHref, surfaces, use }: ApiScreenProps) {
   const app = useAppAvailable();
   const base = useApiViewBase();
   const { credits } = useCredits();
-  const { ownerPays, amount } = useMoney();
+  const { ownerPays, balance } = useMoney();
   return (
     <div className="flex flex-col gap-8">
       {/* With no app this is the front door, so a signed-in person also sees what they have to spend. */}
       {!app && list && base === "/developers" ? (
         <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-4">
-          <p className="text-body font-semibold">{ownerPays ? amount(credits) : <><span className="font-mono"><RollingNumber value={credits} /></span> credits</>}</p>
+          <p className="text-body font-semibold">{ownerPays ? balance(credits) : <><span className="font-mono"><RollingNumber value={credits} /></span> credits</>}</p>
           <Link href="/settings/usage" className="text-body text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground">See what you’ve used</Link>
         </Card>
       ) : null}

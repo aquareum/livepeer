@@ -12,7 +12,7 @@ export function networkPrice({ rate_low: low }: Pick<Offering, "rate_low">): str
   if (!low?.price_usd) return "—";
   const perSecond = low.unit === "seconds";
   const amount = Number(low.price_usd) * (perSecond ? 3600 : 1);
-  return `$${amount < 0.01 ? amount.toPrecision(1) : amount.toFixed(2)}${perSecond ? "/hr" : ""}`;
+  return `$${amount < 0.01 ? amount.toPrecision(1) : amount.toFixed(3).replace(/0$/, "")}${perSecond ? "/hr" : ""}`;
 }
 
 export const count = (value: number): string => new Intl.NumberFormat("en").format(value);

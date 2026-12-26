@@ -343,9 +343,15 @@ export interface MarkupRule {
 /** The rule an instance starts with, for whoever isn't told another. */
 export const USUAL_PRICING: MarkupRule = { creditsPerUsd: 100, default: 1.3 };
 
+/** Dollars as a person reads them: "$0.42", with a third place only where it says something, and "$0.00012" for less than a tenth of a cent. */
+export function dollarWords(usd: number): string {
+  const places = usd > 0 && usd < 0.001 ? { maximumSignificantDigits: 2 } : { minimumFractionDigits: 2, maximumFractionDigits: 3 };
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", ...places }).format(usd);
+}
+
 /** An amount held in credits, as a sentence says it: "42 credits", or "$0.42" where the owner pays. */
 export function amountWords(credits: number, rule: Pick<MarkupRule, "creditsPerUsd" | "inDollars">): string {
-  if (rule.inDollars) return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(credits / rule.creditsPerUsd);
+  if (rule.inDollars) return dollarWords(credits / rule.creditsPerUsd);
   return credits === 1 ? "1 credit" : `${credits} credits`;
 }
 
@@ -354,9 +360,29 @@ export function markupFor(app: string, rule: Pick<MarkupRule, "default" | "perAp
   return rule.perApp?.[app] ?? rule.perApp?.[modelOf(app)] ?? rule.default;
 }
 
-/** A retail price: wholesale cost in USD, marked up, converted to credits and rounded up. */
+/**
+ * Dollars held in credits where the owner pays. Nobody buys credits there, so there is nothing to round to: a credit
+ * is only how a dollar amount is carried, and $0.024 is 2.4 of them.
+ */
+const exactCredits = (usd: number, { creditsPerUsd }: Pick<MarkupRule, "creditsPerUsd">): number => Number((usd * creditsPerUsd).toFixed(4));
+
+/** A retail price: wholesale cost in USD, marked up, converted to credits and rounded up. Exact where the owner pays. */
 export function creditsFor(wholesaleUsd: number, app: string, rule: MarkupRule): number {
+  if (rule.inDollars) return exactCredits(wholesaleUsd * markupFor(app, rule), rule);
   return Math.ceil(wholesaleUsd * markupFor(app, rule) * rule.creditsPerUsd - 1e-9);
+}
+
+/** What leaves the balance for a price the network asks. The engine debits that price, so no markup is added. */
+export const debitedCredits = (usd: number, rule: MarkupRule): number => (rule.inDollars ? exactCredits(usd, rule) : Math.max(0, Math.ceil(usd * rule.creditsPerUsd - 1e-9)));
+
+/**
+ * A fee the engine has settled, as the person was charged it. A fee is turned into dollars as it is paid, so a fixed
+ * $0.02 ends as $0.02002: that is said to the nearest credit, or to a tenth of a cent where the owner pays, unless the
+ * whole fee is less than a cent.
+ */
+export function settledCredits(usd: number, rule: MarkupRule): number {
+  if (rule.inDollars) return exactCredits(usd >= 0.01 ? Number(usd.toFixed(3)) : usd, rule);
+  return usd > 0 ? Math.max(1, Math.round(usd * rule.creditsPerUsd)) : 0;
 }
 
 /**
@@ -371,9 +397,10 @@ export function topUpCredits(amountUsd: number, packs: ReadonlyArray<CreditPack>
   return Math.floor(amountUsd * rate + 1e-9);
 }
 
-/** A user's credit balance is their allocation's available amount, at the instance's rate. */
+/** A user's credit balance is their allocation's available amount, at the instance's rate: whole credits, or exact where the owner pays. */
 export function balanceInCredits(allocation: Pick<Allocation, "available">, rule: MarkupRule): number {
-  return Math.max(0, Math.floor(Number(allocation.available.amount) * rule.creditsPerUsd + 1e-9));
+  const usd = Number(allocation.available.amount);
+  return Math.max(0, rule.inDollars ? exactCredits(usd, rule) : Math.floor(usd * rule.creditsPerUsd + 1e-9));
 }
 
 /** Whether a value can name one addition of money: 1 to 200 printable characters, as the engine takes them. */

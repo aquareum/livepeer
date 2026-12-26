@@ -48,6 +48,8 @@ class SettingsTest {
         val owner = instance.copy(paymentsMode = InstanceDescriptionPaymentsMode.Owner, creditsPerUsd = 100.0)
         assertEquals("$12.50", MoneyShown.of(owner).figure(1250.0))
         assertEquals("$0.01", MoneyShown.of(owner).amount(1.0))
+        assertEquals("$0.024", MoneyShown.of(owner).amount(2.4))
+        assertEquals("$4.97", MoneyShown.of(owner).balance(497.6))
         assertEquals(MoneyShown.Credits, MoneyShown.of(owner.copy(creditsPerUsd = null)))
     }
 

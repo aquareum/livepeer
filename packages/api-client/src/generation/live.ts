@@ -1,6 +1,6 @@
 import { EngineError, cancelJob, openSession, readAllowance, readJob, readJobCost, submitJob, type EngineConfig, type SessionBody } from "../live/engine";
 import type { MediaStore } from "../media";
-import { amountWords, type MarkupRule } from "../provider/types";
+import { amountWords, balanceInCredits, debitedCredits, settledCredits, type MarkupRule } from "../provider/types";
 import type { Generation, GenerationFailure, GenerationFailureCode, GenerationFilter, GenerationInput, GenerationRequest, MediaItem, Offering, Quote } from "../types";
 import { createFollower, ended, refusedOutright } from "./follow";
 import type { AppProfile } from "./profiles";
@@ -94,9 +94,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   const offering = async ({ app, resolution, duration_seconds: seconds }: Pick<GenerationRequest, "app" | "resolution" | "duration_seconds">): Promise<Offering | undefined> => offeringFor(app, { resolution, seconds }, await (read ??= options.offerings()));
 
   /** What leaves the balance: the engine debits the wholesale price, so that is what is quoted (G5). */
-  const credits = (usd: number): number => Math.max(0, Math.ceil(usd * pricing.creditsPerUsd - 1e-9));
-  /** What a job took, to the nearest credit. A fee is turned into dollars as it is paid, so a fixed $0.02 ends as $0.02002. */
-  const took = (usd: number): number => (usd > 0 ? Math.max(1, Math.round(usd * pricing.creditsPerUsd)) : 0);
+  const credits = (usd: number): number => debitedCredits(usd, pricing);
   const price = async (app: string, from: Offering | undefined): Promise<{ credits: number; approximate: boolean } | null> => {
     const rate = from?.rate_high;
     const usd = Number(rate?.price_usd ?? Number.NaN);
@@ -114,7 +112,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   /** The person's balance in credits and whether it can be spent. Null when they have no allocation. */
   const balance = async (): Promise<{ credits: number; active: boolean } | null> => {
     const allowance = await readAllowance(engine);
-    return allowance ? { credits: Math.max(0, Math.floor(Number(allowance.available?.amount ?? 0) * pricing.creditsPerUsd + 1e-9)), active: allowance.status !== "paused" && allowance.status !== "revoked" } : null;
+    return allowance ? { credits: balanceInCredits({ available: allowance.available ?? { amount: "0", currency: "USD" } }, pricing), active: allowance.status !== "paused" && allowance.status !== "revoked" } : null;
   };
 
   const owns = (record: GenerationRecord): boolean => (account.workspaceId ? record.workspace_id === account.workspaceId : record.workspace_id === null && record.user_id === account.userId);
@@ -145,7 +143,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     if (withCost && !returned && ended(record) && record.paid && record.job_id && record.user_id === account.userId) {
       const cost = await readJobCost(engine, record.job_id).catch(() => null);
       const usd = Number(cost?.fees.fee_usd ?? Number.NaN);
-      if (cost && cost.status !== "pending" && Number.isFinite(usd)) charged = { credits: took(usd), final: true };
+      if (cost && cost.status !== "pending" && Number.isFinite(usd)) charged = { credits: settledCredits(usd, pricing), final: true };
     }
     return {
       id: record.id,

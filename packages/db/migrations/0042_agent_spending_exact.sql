@@ -1,0 +1,1 @@
+ALTER TABLE "agent_spending" ALTER COLUMN "credits" SET DATA TYPE numeric(14, 4);

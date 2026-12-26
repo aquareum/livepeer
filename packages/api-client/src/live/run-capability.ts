@@ -1,7 +1,7 @@
-import { creditsFor, type MarkupRule } from "../provider/types";
-import type { CapabilityRun } from "../types";
+import { creditsFor, settledCredits, type MarkupRule } from "../provider/types";
+import type { CapabilityRun, RunCost } from "../types";
 import { NotAvailable } from "../generation/refusals";
-import { EngineError, readJobCost, runJobRaw, type EngineConfig, type RawJobAnswer } from "./engine";
+import { EngineError, readJob, readJobCost, runJobRaw, type EngineConfig, type RawJobAnswer } from "./engine";
 
 /** How long one run may take: room for a video model, inside the engine's own limit on a job. */
 const RUN_TIMEOUT_S = 300;
@@ -28,19 +28,39 @@ export async function runCapabilityLive(config: EngineConfig, app: string, reque
     throw refused(app, cause, pricing);
   });
   const elapsed = Date.now() - started;
-  const cost = answer.job_id ? await readJobCost(config, answer.job_id).catch(() => null) : null;
-  const usd = Number(cost?.fees.fee_usd ?? Number.NaN);
-  const settled = cost !== null && cost.status !== "pending" && Number.isFinite(usd);
+  const cost = answer.job_id ? await readRunCost(config, answer.job_id, app, pricing).catch(() => UNSETTLED) : UNSETTLED;
   return {
+    job_id: answer.job_id || null,
     app,
     request,
     response: readAnswer(answer),
     status: answer.status,
     elapsed_ms: elapsed,
-    // `creditsFor` rounds a free run to -0.
-    credits_charged: settled ? Math.max(0, creditsFor(usd, app, pricing)) : 0,
-    credits_final: settled,
+    ...cost,
   };
+}
+
+const UNSETTLED: RunCost = { credits_charged: 0, credits_final: false };
+
+/** What a run cost, from `GET /v1/jobs/{id}/cost` with the person's own key, which reads nobody else's jobs. */
+export async function readRunCost(config: EngineConfig, jobId: string, app: string, pricing: MarkupRule): Promise<RunCost> {
+  const cost = await readJobCost(config, jobId);
+  const usd = Number(cost.fees.fee_usd ?? Number.NaN);
+  return cost.status !== "pending" && Number.isFinite(usd) ? { credits_charged: charged(usd, app, pricing), credits_final: true } : UNSETTLED;
+}
+
+/** What a settled run is charged. `creditsFor` rounds a free run to -0. */
+const charged = (usd: number, app: string, pricing: MarkupRule): number => (pricing.inDollars ? settledCredits(usd, pricing) : Math.max(0, creditsFor(usd, app, pricing)));
+
+/** The same for a run made earlier, by its job. Null when the key's own account has no such job. */
+export async function readRunCostById(config: EngineConfig, jobId: string, pricing: MarkupRule): Promise<RunCost | null> {
+  try {
+    const { app } = await readJob(config, jobId);
+    return await readRunCost(config, jobId, app ?? "", pricing);
+  } catch (cause) {
+    if (cause instanceof EngineError && (cause.status === 404 || cause.status === 403)) return null;
+    throw cause;
+  }
 }
 
 /**

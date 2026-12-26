@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, doublePrecision, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 /**
  * The instance's tables, as Drizzle definitions. This file is the source of the row types and of every
@@ -137,8 +137,8 @@ export const agentSpending = pgTable(
     ref: text("ref").notNull(),
     /** Null until it has started. */
     generationId: text("generation_id"),
-    /** The quoted price, and what it took once that is known. */
-    credits: integer("credits").notNull(),
+    /** The quoted price, and what it took once that is known. Part of a credit where the owner pays. */
+    credits: numeric("credits", { precision: 14, scale: 4, mode: "number" }).notNull(),
     createdAt: time("created_at").notNull(),
   },
   (table) => [primaryKey({ columns: [table.agentId, table.ref] }), index("agent_spending_agent_created").on(table.agentId, table.createdAt)],

@@ -5,7 +5,7 @@ import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, type 
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { listOwnJobs, ownJob, readOwnUsage } from "./live/own-jobs";
-import { runCapabilityLive } from "./live/run-capability";
+import { readRunCostById, runCapabilityLive } from "./live/run-capability";
 import { mockJobDetail, mockJobs } from "./operator/mock";
 import { mockSharedKeys } from "./mock/shared-keys";
 import { createStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
@@ -44,7 +44,7 @@ import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore, type JobApps } from "./mock/conversations";
 import { isSessionApp, sessionAppsServing } from "@livepeer/config/session-apps";
 import type { Owner } from "./mock/shared";
-import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, noteCapabilityRun, quoteCredits, readStoredGeneration } from "./mock/store";
+import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, madeJobs, noteCapabilityRun, quoteCredits, readStoredGeneration } from "./mock/store";
 import { createLiveGenerations } from "./generation/live";
 import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
@@ -81,6 +81,7 @@ import type {
   AppModel,
   OwnJob,
   CapabilityRun,
+  RunCost,
   Character,
   CharacterCall,
   CharacterInput,
@@ -256,6 +257,8 @@ export interface ApiClient {
   /** The language models the agent can run on, for the model menu on Home and in chat. */
   listAgentModels(): Promise<Sourced<AgentModel[]>>;
   runCapability(app: string, request: unknown): Promise<Sourced<CapabilityRun>>;
+  /** What a run cost, asked again until it is final. Null when the person has no such job. */
+  getRunCost(jobId: string): Promise<Sourced<RunCost | null>>;
   listShowcase(): Promise<Sourced<ShowcaseItem[]>>;
   listPromptStarters(): Promise<Sourced<PromptStarter[]>>;
 
@@ -943,8 +946,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const rate = MOCK_OFFERINGS.find((offering) => offering.app === app)?.rate_low;
       const cost = (seconds: number) => Number(rate?.price_usd ?? 0) * (rate?.unit === "seconds" ? seconds : 1);
       const run = runStoredCapability(app, request, (seconds) => creditsFor(cost(seconds), app, pricing));
-      noteCapabilityRun({ account: accountId, app, cost: cost(run.elapsed_ms / 1000), elapsedMs: run.elapsed_ms });
-      return mock(run);
+      const job_id = noteCapabilityRun({ account: accountId, app, cost: cost(run.elapsed_ms / 1000), elapsedMs: run.elapsed_ms });
+      return mock({ ...run, job_id });
+    },
+    async getRunCost(jobId) {
+      if (onTheNetwork && engine && resolveSource("getRunCost", env) === "live") {
+        return { data: options.builderKey ? await readRunCostById({ url: engine.url, token: options.builderKey }, jobId, pricing) : null, source: "live" };
+      }
+      await latency(60, 140);
+      const job = madeJobs().find(({ id, account }) => id === jobId && account === accountId);
+      return mock(job ? { credits_charged: creditsFor(job.cost, job.app, pricing), credits_final: true } : null);
     },
     async listShowcase() {
       await latency();

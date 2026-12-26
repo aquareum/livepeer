@@ -121,7 +121,7 @@ struct AccountTray: View {
                             }
                             Spacer(minLength: 8)
                             // The current account's balance is the live one; the others are as last read.
-                            Text(instance.money.figure(current ? account.me?.balance.credits ?? entry.credits : entry.credits))
+                            Text(instance.money.balance(current ? account.me?.balance.credits ?? entry.credits : entry.credits))
                                 .text(.caption, mono: true).foregroundStyle(palette.mutedForeground)
                             if account.switchingTo == entry.id {
                                 ProgressView().controlSize(.small).frame(width: 18)
@@ -188,7 +188,7 @@ struct AccountTray: View {
             }
             Spacer(minLength: 8)
             if let credits = account.me?.balance.credits {
-                (Text(instance.money.figure(credits)).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)) + Text(instance.money.ownerPays ? " left" : " credits"))
+                (Text(instance.money.balance(credits)).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)) + Text(instance.money.ownerPays ? " left" : " credits"))
                     .text(.body)
                     .foregroundStyle(palette.foreground)
                     .contentTransition(.numericText(value: credits))
@@ -370,7 +370,7 @@ enum AccountWords {
 
     static func spoken(_ account: AccountSummary, current: Bool, money: MoneyShown = .credits) -> String {
         let what = account.kind == .workspace ? "\(account.name), workspace, \(role(account.role).lowercased())" : "\(account.name), personal account"
-        return "\(what), \(money.amount(account.credits))" + (current ? ", current" : "")
+        return "\(what), \(money.ownerPays ? money.balance(account.credits) : money.amount(account.credits))" + (current ? ", current" : "")
     }
 }
 

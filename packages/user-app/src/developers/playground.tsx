@@ -1,7 +1,7 @@
 "use client";
 
 import { byModelGroup, makes } from "@livepeer/api-client/makes";
-import type { CapabilityRun, Generation, Quote } from "@livepeer/api-client/types";
+import type { CapabilityRun, Generation, Quote, RunCost } from "@livepeer/api-client/types";
 import { Button, Card, EmptyState, MakesIcon, Segmented, Select, Textarea, VideoPlayer } from "@livepeer/ui";
 import { Blocks, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -21,6 +21,8 @@ export interface PlaygroundProps {
   /** Whether the instance serves its REST API. Without it there is no code to copy. */
   api: boolean;
   run: (app: string, request: Record<string, unknown>) => Promise<{ run: CapabilityRun } | { refused: string }>;
+  /** What a run cost, once it was over: asked again until it is final. */
+  getRunCost: (jobId: string) => Promise<RunCost | null>;
   make: (app: string, kind: "image" | "video", request: Record<string, unknown>) => Promise<{ generation: Generation } | { refused: string }>;
   /** What a picture or a video would cost as it is asked for. Null when nobody is saying. */
   quote: (app: string, kind: "image" | "video", request: Record<string, unknown>) => Promise<Quote | null>;
@@ -34,6 +36,9 @@ export interface PlaygroundProps {
 type Answer = { run: CapabilityRun } | { generation: Generation; ms: number };
 
 const POLL_MS = 1500;
+/** The engine works out what jobs cost every half a minute, so one is asked about often enough to seem prompt, for two minutes. */
+const COST_POLL_MS = 4000;
+const COST_ASKS = 30;
 /** How long typing has to stop before the price of what was typed is asked for. */
 const QUOTE_AFTER_MS = 400;
 const asText = (request: Record<string, unknown>) => JSON.stringify(request, null, 2);
@@ -52,7 +57,7 @@ function parse(text: string): Record<string, unknown> | null {
  * Run any model that answers a single request, for real, and copy the code that does the same. The
  * network doesn't say what each one takes (engine request R1), so the request is JSON.
  */
-export function Playground({ models, initial, origin, api, run, make, quote, getGeneration, jobs, signInHref }: PlaygroundProps) {
+export function Playground({ models, initial, origin, api, run, getRunCost, make, quote, getGeneration, jobs, signInHref }: PlaygroundProps) {
   const Link = useLink();
   const money = useMoney();
   const [model, setModel] = useState(() => models.find(({ app }) => app === initial) ?? models[0]);
@@ -68,6 +73,32 @@ export function Playground({ models, initial, origin, api, run, make, quote, get
   // Leaving the page, or asking for something else, stops this page following what it asked for before.
   const asked = useRef(0);
   useEffect(() => () => void (asked.current += 1), []);
+
+  // What it cost is settled after the answer is here. The result is shown at once, and its cost when it is known.
+  const unsettled = answer === null || isFinal(answer) ? null : "run" in answer ? answer.run.job_id : answer.generation.id;
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    setGaveUp(false);
+    if (unsettled === null) return;
+    let asks = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    let gone = false;
+    const ask = async () => {
+      const [generation, cost] = answer !== null && "run" in answer ? [null, await getRunCost(unsettled).catch(() => null)] : [await getGeneration(unsettled).catch(() => null), null];
+      if (gone) return;
+      if (generation?.credits_final) return setAnswer((held) => (held && "generation" in held ? { ...held, generation: { ...held.generation, credits_charged: generation.credits_charged, credits_final: true } } : held));
+      if (cost?.credits_final) return setAnswer((held) => (held && "run" in held ? { run: { ...held.run, ...cost } } : held));
+      if ((asks += 1) >= COST_ASKS) return setGaveUp(true);
+      timer = setTimeout(() => void ask(), COST_POLL_MS);
+    };
+    timer = setTimeout(() => void ask(), COST_POLL_MS);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+    // Only what is asked about matters: the answer itself changes once, when its cost arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unsettled, getRunCost, getGeneration]);
 
   // A picture or a video costs by what is asked for, such as its length, so its price follows the request.
   const [quoted, setQuoted] = useState<{ for: string; quote: Quote | null } | null>(null);
@@ -166,7 +197,7 @@ export function Playground({ models, initial, origin, api, run, make, quote, get
         {api && pane === "code" ? (
           request ? <CallCode call={callFor(model, request)} origin={origin} /> : <p className="text-body text-muted-foreground">Write the request as a JSON object to see the code for it.</p>
         ) : answer ? (
-          <Result answer={answer} cost={money.amount} jobs={<Link href={jobs.href} className="text-foreground underline underline-offset-2">{jobs.label}</Link>} />
+          <Result answer={answer} waiting={unsettled !== null && !gaveUp} cost={money.amount} jobs={<Link href={jobs.href} className="text-foreground underline underline-offset-2">{jobs.label}</Link>} />
         ) : (
           <div role="status" className={`flex min-h-[240px] items-center justify-center rounded-media border border-hairline bg-muted px-6 text-center text-body text-muted-foreground ${running ? "animate-pulse" : ""}`}>{running ? (model.makes === "video" ? "Making it. A video can take a few minutes." : "Waiting for the answer…") : "What comes back appears here."}</div>
         )}
@@ -175,14 +206,16 @@ export function Playground({ models, initial, origin, api, run, make, quote, get
   );
 }
 
-function Result({ answer, cost, jobs }: { answer: Answer; cost: (credits: number) => string; jobs: React.ReactNode }) {
-  const { credits_charged: credits, credits_final: final } = "run" in answer ? answer.run : answer.generation;
+const isFinal = (answer: Answer): boolean => ("run" in answer ? answer.run : answer.generation).credits_final;
+
+function Result({ answer, waiting, cost, jobs }: { answer: Answer; /** Whether the cost is still being asked about. */ waiting: boolean; cost: (credits: number) => string; jobs: React.ReactNode }) {
+  const { credits_charged: credits } = "run" in answer ? answer.run : answer.generation;
   const ms = "run" in answer ? answer.run.elapsed_ms : answer.ms;
   return (
     <>
       {"run" in answer ? <CodeBlock code={JSON.stringify(answer.run.response, null, 2)} /> : <Made generation={answer.generation} />}
       <p className="mt-3 flex flex-wrap items-center justify-between gap-x-4 text-caption text-muted-foreground">
-        <span>{"run" in answer && answer.run.status >= 400 ? `Refused with status ${answer.run.status} · ` : ""}{(ms / 1000).toFixed(1)} s · {final ? cost(credits) : "cost not settled yet"}</span>
+        <span>{"run" in answer && answer.run.status >= 400 ? `Refused with status ${answer.run.status} · ` : ""}{(ms / 1000).toFixed(1)} s · <span aria-live="polite">{isFinal(answer) ? cost(credits) : waiting ? "Working out the cost…" : "Cost not known yet"}</span></span>
         {jobs}
       </p>
     </>
