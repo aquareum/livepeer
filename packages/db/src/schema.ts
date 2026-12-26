@@ -347,6 +347,8 @@ export const teamAgents = pgTable("team_agents", {
   /** The owner's name for it, which the team page and the record of changes say. */
   name: text("name").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
+  /** When its key stops working. Null for one given out before keys ended, until it is replaced. */
+  expiresAt: time("expires_at"),
   /** The owner who added it. */
   addedBy: text("added_by").notNull(),
   createdAt: time("created_at").notNull(),
@@ -356,6 +358,21 @@ export const teamAgents = pgTable("team_agents", {
   refusedOperation: text("refused_operation"),
   refusedAt: time("refused_at"),
 });
+
+/**
+ * A job an agent on the team is looking into, so no other agent does at the same time. It lapses by itself, and counts
+ * only while the agent's key works.
+ */
+export const teamAgentClaims = pgTable(
+  "team_agent_claims",
+  {
+    jobId: text("job_id").primaryKey(),
+    agentId: text("agent_id").notNull().references(() => teamAgents.id, { onDelete: "cascade" }),
+    claimedAt: time("claimed_at").notNull(),
+    until: time("until").notNull(),
+  },
+  (table) => [index("team_agent_claims_agent").on(table.agentId)],
+);
 
 /**
  * Something an agent on the team found wrong and posted for the people on it. It keeps the agent's name as it was, so

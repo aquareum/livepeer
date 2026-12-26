@@ -1,7 +1,7 @@
 # Agents on the team
 
-A plan, written on 25 December 2026, when the owner asked to bring issue #202 forward. Slices 1 and 2 are built, and so is
-posting what an agent finds (section 7). The rest isn't.
+A plan, written on 25 December 2026, when the owner asked to bring issue #202 forward. Slices 1 and 2 are built, and so are
+posting what an agent finds (section 7), keys that end and one agent to a job (section 8). The rest isn't.
 
 **The outcome:** an agent has its own place on the team, with its own name and role. It can look after an instance: see
 what is wrong and say so, and later try failed jobs again. Whoever runs the instance can see everything it did and stop
@@ -48,7 +48,8 @@ its line on Team and not in the record: an agent that keeps asking would fill it
 
 | Risk | Answer |
 |---|---|
-| The key leaks | It opens only the operations above. It is kept as an HMAC, like our other tokens, and can be paused or replaced at once |
+| The key leaks | It opens only the operations above. It is kept as an HMAC, like our other tokens, can be paused or replaced at once, and stops by itself after a year at most |
+| Two agents act on the same job | One takes it first, and the other is refused (section 8) |
 | Something it reads tells it what to do. A failed job's error is written by whoever ran the job | It has nothing worth stealing and little to break. That is why money, keys and people's accounts are never offered, not even as a setting |
 | It retries for ever, and each try costs money | A limit on tries a day, set when it is added, and at most one try of the same job by an agent. Past it, it is refused and told to ask a person |
 | Nobody notices what it did | The record, and a line on Home when an agent was refused or reached its limit |
@@ -59,6 +60,7 @@ its line on Team and not in the record: an agent that keeps asking would fill it
 2. **An agent that watches.** Built: see section 6. It can change nothing.
 3. **An agent that looks after jobs.** Operations for trying again and cancelling, open to people too, then the second
    choice and its limit. Trying it on a live instance is a paid job, so it needs the owner's yes.
+   What it stands on, keys that end and one agent to a job, is built: see section 8.
 4. **Avoiding a GPU operator that keeps failing.** Waits for the engine: the console keeps who is blocked, and jobs still
    go to them (#223).
 
@@ -83,8 +85,8 @@ can read it. It can be narrowed to one person.
 
 ## 6. An agent that watches
 
-- **Its place** is a row in `team_agents`: a name, the HMAC of its key (`aqt_…`), who added it, whether it is paused, when
-  it was last used, and the last thing it was refused. `apps/web/lib/team-agents/index.ts`. A team has up to 20.
+- **Its place** is a row in `team_agents`: a name, the HMAC of its key (`aqt_…`), who added it, when its key ends,
+  whether it is paused, when it was last used, and the last thing it was refused. `apps/web/lib/team-agents/index.ts`. A team has up to 20.
 - **What it reads** is in `apps/web/lib/team-agents/reads.ts`: status, today's figures, engine health, jobs, costs, GPU
   operators, models, funding and the record of changes. It reads with the reader token, so nothing it asks for could
   change the engine even by mistake.
@@ -120,3 +122,23 @@ team that has set nothing up still sees it in the console.
 - **An agent reads what was found before** (`operator_list_findings`), so one that starts again without its memory
   doesn't report the same thing.
 - It is in `apps/web/lib/team-agents/findings.ts`, kept in `team_agent_findings`.
+
+## 8. Keys that end, and one agent to a job
+
+Both are here before an agent can change anything, because both matter more once it can.
+
+- **A key works for 30 days, 90 days or a year**, chosen when it is made: 90 days unless someone says otherwise. "For
+  ever" isn't offered. A key nobody remembers giving out ends by itself.
+- **The team is told a week before**, behind the bell and on Alerts: "Night watch's key expires in 5 days". It is one
+  alert for all agents, leads to Team, and ends once the key is replaced. A paused agent is left out.
+- **After that the agent is refused** with a code of its own, `agent_key_expired`, so it can say why it stopped. A new key
+  lets it work again, with its name and what it found as they were.
+- **Keys given out before this have no end** and go on working. Replacing one gives it an end.
+- **An agent takes a job before it looks into it** (`operator_claim_job`). Another that asks is refused and told who has
+  it and until when. It lapses after 30 minutes unless the agent asks again, so one that stopped halfway doesn't keep it.
+  An agent has up to 5 at a time and can let go of one (`operator_release_job`).
+- **It holds only while the agent's key works.** Pausing or removing the agent frees its jobs at once.
+- **People are never held up by it.** Jobs says "Night watch is looking into this", and everything a person can do there
+  still works.
+- Taking a job isn't in the record of changes: nothing about the job changes.
+- It is in `apps/web/lib/team-agents/claims.ts`, kept in `team_agent_claims`.

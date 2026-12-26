@@ -2,7 +2,7 @@
 
 import { ranMs, wasCancelled, type DataSource, type EngineJob, type EngineJobCost, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
 import { Button, Chip, Sheet, cn } from "@livepeer/ui";
-import { ChevronRight, RotateCw } from "lucide-react";
+import { Bot, ChevronRight, RotateCw } from "lucide-react";
 import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode } from "react";
 
 import { count, host, label, span, usd } from "../components/format";
@@ -37,6 +37,8 @@ export interface JobsViewProps {
   /** Display names by actor id. */
   names: Record<string, string>;
   retry: (id: string) => Promise<EngineJob | null>;
+  /** The team's agent looking into a job now, by the job's id. */
+  agents: Record<string, string>;
   /** The status to open on, when a link from another view asked for one. Anything that isn't a filter is ignored. */
   status?: string | undefined;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
@@ -71,7 +73,7 @@ function Fee({ id, costs }: { id: string; costs: JobsViewProps["costs"] }) {
   return fee(use(costs)[id]);
 }
 
-export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, accounts, readDetail, cancel, retry, status, Link, sources }: JobsViewProps) {
+export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, agents, accounts, readDetail, cancel, retry, status, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
   /** Jobs changed from here since the list was read, by id. */
   const [changed, setChanged] = useState<Record<string, EngineJob>>({});
@@ -184,6 +186,7 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                       <td className="h-10 px-3 max-md:py-2">
                         <ModelName app={job.app}>
                           {label(job.app)}
+                          {agents[job.id] ? <span role="img" aria-label={`${agents[job.id]} is looking into this`} title={`${agents[job.id]} is looking into this`} className="ml-1.5 inline-flex align-[-2px] text-muted-foreground"><Bot aria-hidden className="size-3.5" strokeWidth={1.75} /></span> : null}
                           {/* On a phone's width the time sits under the name, so the table never scrolls sideways. */}
                           <span className="block whitespace-nowrap font-mono text-[11px] text-subtle-foreground md:hidden"><When at={job.created_at} /></span>
                         </ModelName>
@@ -200,6 +203,7 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                       <tr className="bg-muted">
                         <td colSpan={7} className="px-4 py-3">
                           <p className="break-all font-mono text-[11px] text-subtle-foreground">{job.id} · {job.app}</p>
+                          {agents[job.id] ? <p className="mt-2 text-[13px] text-foreground">{agents[job.id]} is looking into this. You can still act on it yourself.</p> : null}
                           <JobFacts job={job} detail={details[job.id] ?? { state: "loading" }} again={() => read(job.id)} />
                           {job.state === "uncertain" ? (
                             <p className="mt-2 max-w-[80ch] text-[13px] text-foreground">

@@ -45,6 +45,7 @@ const WHERE: Record<ServiceAlert["kind"], string> = {
   jobs_waiting: ADMIN_PATHS.jobs,
   funds_low: ADMIN_PATHS.funding,
   reports_waiting: ADMIN_PATHS.reports,
+  agent_key_ending: ADMIN_PATHS.team,
 };
 
 /** What is wrong with the service and what the team's agents found, as one list. Callers must have checked the operator role first. */

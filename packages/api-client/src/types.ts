@@ -943,8 +943,10 @@ export interface TeamAgent {
   id: string;
   /** The owner's name for it. */
   name: string;
-  /** Paused: its key is refused until it is resumed. */
-  status: "active" | "paused";
+  /** Paused: its key is refused until it is resumed. Expired: until it is given a new one. */
+  status: "active" | "paused" | "expired";
+  /** When its key stops working. Null for one given out before keys ended. */
+  key_expires_at: string | null;
   /** Who added it, by name. Null for someone no longer on the team. */
   added_by: string | null;
   created_at: string;
@@ -956,6 +958,19 @@ export interface TeamAgent {
 /** A team agent with the one sight of its key: when it is added, and when its key is replaced. */
 export interface NewTeamAgent extends TeamAgent {
   key: string;
+}
+
+/** How many days a team agent's key can be made to last. */
+export type TeamAgentKeyDays = 30 | 90 | 365;
+
+/** A job one of the team's agents is looking into. No other agent takes it until then. People are never held up by it. */
+export interface AgentJobClaim {
+  job_id: string;
+  /** The agent's name. */
+  agent: string;
+  claimed_at: string;
+  /** When it lapses by itself. */
+  until: string;
 }
 
 /** Something an agent on the team found wrong and posted for the people on it. The words are the agent's own. */
@@ -1005,7 +1020,7 @@ export interface OperatorAttention {
 export interface ServiceAlert {
   id: string;
   /** As in `OperatorAttention`, or that the engine couldn't be reached at all. */
-  kind: OperatorAttention["kind"] | "engine_unreachable";
+  kind: OperatorAttention["kind"] | "engine_unreachable" | "agent_key_ending";
   /** The line to show, as it was last said. */
   message: string;
   started_at: string;
