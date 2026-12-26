@@ -57,6 +57,17 @@ test("with a live engine it says charging isn't available yet", () => {
   assert.match(result.stdout, /selling: off\..*isn't available yet with a live engine/);
 });
 
+test("setup and doctor say when nobody can sign in, and not on sample data", () => {
+  // Each instance's own .env decides, whatever the tests themselves are run with.
+  const { MOCK_ONLY: _ours, ...env } = process.env;
+  const spoken = (dir, ...args) => spawnSync(process.execPath, [bin, ...args, "--dir", dir], { encoding: "utf8", env }).stdout;
+  const [live, sample] = [fresh(), fresh()];
+  assert.match(spoken(live, "setup", "--no-start", "--network"), /sign-in: no sign-in service is connected, so nobody can sign in/);
+  assert.match(spoken(live, "doctor"), /sign-in.*no sign-in service is connected/);
+  assert.doesNotMatch(spoken(sample, "setup", "--no-start"), /no sign-in service/);
+  assert.doesNotMatch(spoken(sample, "doctor"), /no sign-in service/);
+});
+
 test("--mode owner closes open sign-up to invitations, unless sign-up is named too", () => {
   const dir = fresh();
   assert.equal(run(dir, "--mode", "owner").status, 0);

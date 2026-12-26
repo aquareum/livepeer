@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { appBeyond } from "@/lib/agents/trusted";
 import { signInMethods } from "@/lib/auth/methods";
 import { returnPath } from "@/lib/auth/return-path";
-import { authProvider, getSession, signInAtProvider } from "@/lib/auth/session";
+import { authProvider, getSession, signInAtProvider, signInConnected } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
 import { developerConsole, guestsMayLook } from "@/lib/surfaces";
 import { invitationIn } from "@/lib/operators/links";
@@ -54,11 +54,12 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   // Someone on their way to an app the owner runs is signing in to that app, as far as they know.
   const app = await appBeyond(next, await origin());
   const name = app?.name ?? config.name;
-  const offered: string[] = atProvider ? [] : await signInMethods();
+  const connected = await signInConnected();
+  const offered: string[] = atProvider || !connected ? [] : await signInMethods();
   const providers = PROVIDERS.filter((provider) => offered.includes(provider.method));
   const email = offered.includes("email");
   const passkey = offered.includes("passkey");
-  const development = (await authProvider()).id === "mock";
+  const development = connected && (await authProvider()).id === "mock";
   const signUp = config.auth?.signUp ?? "open";
   const start = (method: string) => `/auth/start?method=${method}&next=${encodeURIComponent(next)}${again ? "&fresh=1" : ""}`;
 
@@ -70,7 +71,11 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             <BrandSymbol brand={brandOf(config)} className="h-7 w-auto" />
           </div>
           <h1 className="mt-6 text-balance text-center text-title font-semibold tracking-[-0.01em]">{again ? `Sign in again to ${name}` : `Sign in to ${name}`}</h1>
-          {error ? (
+          {!connected ? (
+            <p role="alert" className="mt-3 text-pretty text-center text-body text-muted-foreground">
+              Nobody can sign in here yet, because no sign-in service is connected. If you run this instance, ./livepeer doctor on its server says how to connect one.
+            </p>
+          ) : error ? (
             <p role="alert" className="mt-3 text-center text-body text-destructive">
               {atProvider && !(error in ERRORS && error !== "failed") ? "Sign-in didn’t complete." : (ERRORS[error] ?? ERRORS.failed)}
             </p>
@@ -137,7 +142,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
 
         <div className="border-t border-hairline bg-muted px-8 py-5 text-center text-body text-muted-foreground">
           {invited ? <p>You’re signing in to answer an invitation. A first sign-in makes your account.</p> : null}
-          {!invited && signUp === "open" && !atProvider ? <p>New here? Signing in for the first time creates your account.</p> : null}
+          {!invited && signUp === "open" && !atProvider && connected ? <p>New here? Signing in for the first time creates your account.</p> : null}
           {!invited && signUp === "invite" ? <p>This instance is invitation only. Open the link you were sent to join.</p> : null}
           {!invited && signUp === "closed" ? <p>This instance isn’t taking new accounts.</p> : null}
           {config.surfaces.app && !app ? (

@@ -61,6 +61,31 @@ export async function keptBuilderKey(userId: string): Promise<string | null> {
   return shortcut ?? (await store(sessionSecret()).get(userId))?.token ?? null;
 }
 
+/** How long someone who couldn't be given a key is left before the engine is asked again. */
+const ASK_AGAIN_MS = 30_000;
+const asked = new Map<string, { at: number; key: Promise<string | null> }>();
+
+/**
+ * The engine key of someone already signed in, whose session began before the instance could give them one:
+ * whoever set it up is signed in before they choose what new people start with. The key kept for them, or
+ * one made now, so nobody has to sign out and in. Pages ask for it together, and share one answer.
+ */
+export async function lateBuilderKey(userId: string): Promise<string | null> {
+  if (mockMode()) return null;
+  const kept = await keptBuilderKey(userId);
+  // A shared key was given a budget and a key of its own when it was made, and never starts from the people's.
+  if (kept || isSharedAccount(userId)) return kept;
+  const before = asked.get(userId);
+  if (before && Date.now() - before.at < ASK_AGAIN_MS) return before.key;
+  for (const [id, { at }] of asked) if (Date.now() - at >= ASK_AGAIN_MS) asked.delete(id);
+  const key = builderKeyFor({ userId });
+  asked.set(userId, { at: Date.now(), key });
+  return key;
+}
+
+/** Asks again at once for whoever had no key: what new people start with has just been chosen. */
+export const newAccountsChosen = (): void => asked.clear();
+
 /**
  * The engine key a person's session carries, made for them the first time they sign in. Null when the
  * instance can't give one; the reason goes to the server's log, where the operator can read it, and the

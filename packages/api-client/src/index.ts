@@ -4,7 +4,7 @@ import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model
 import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
-import { listOwnJobs, ownJob } from "./live/own-jobs";
+import { listOwnJobs, ownJob, readOwnUsage } from "./live/own-jobs";
 import { runCapabilityLive } from "./live/run-capability";
 import { mockJobDetail, mockJobs } from "./operator/mock";
 import { mockSharedKeys } from "./mock/shared-keys";
@@ -48,7 +48,7 @@ import { cancelStoredGeneration, createStoredGeneration, generationOwner, latenc
 import { createLiveGenerations } from "./generation/live";
 import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
-import { GenerationRefused, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
+import { GenerationRefused, NO_BUDGET, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
 import type { ApiKeys } from "./api-keys";
 import type { KeptPreferences } from "./preferences";
 import type { GenerationStore } from "./generation/store";
@@ -470,6 +470,8 @@ export const CONVERSATION_IDLE_MS = 60 * 60_000;
 
 /** The most of their own jobs a person is listed at once: each one's cost is a read of its own. */
 const OWN_JOBS_MAX = 100;
+/** How many recent jobs come with a person's usage. */
+const USAGE_ENTRIES = 25;
 const DEMO_USER = { id: "usr_demo_adam", name: "Adam Soffer" };
 
 /**
@@ -657,7 +659,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       : null;
   const live = options.builderKey && mediaAccount ? network : null;
   const mustBeAble = (app: string): never => {
-    throw new NotAvailable(app, "This account can’t make anything here yet. Sign out and in again, or ask whoever runs this service.");
+    throw new NotAvailable(app, NO_BUDGET);
   };
   /** The generations of the account being worked in, with each finished one saved to its library. */
   const generationsHere = (filter?: GenerationFilter): Generation[] => {
@@ -697,8 +699,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   const agentWith = async (input: SendMessageInput): Promise<AgentOptions> => {
     const asking = agentEngine();
-    // With no key to ask with on the network, nothing is made and nothing is made up.
-    if (!asking && onTheNetwork) return { can: { image: false, video: false, film: false, animate: false, watch: false } };
+    // With no key to ask with on the network, nothing is made and nothing is made up: the turn says why.
+    if (!asking && onTheNetwork) return { can: { image: false, video: false, film: false, animate: false, watch: false }, think: async () => mustBeAble("chat") };
     if (!asking) return { can: { image: offers("text-to-image"), video: offers("text-to-video"), film: offers("text-to-video"), animate: offers("image-to-video"), watch: true } };
     // An instance on the network makes only what a runner offers, and says so about the rest. A picture is
     // made with a session model that stands in for the capability or, failing that, the capability's own
@@ -910,7 +912,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async listAgentModels() {
-      if (resolveSource("listAgentModels", env) === "live" && agentEngine()) {
+      if (resolveSource("listAgentModels", env) === "live" && onTheNetwork) {
         return { data: await liveAgentModels(), source: "live" };
       }
       await latency(80, 200);
@@ -1208,10 +1210,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(await provider.plans.assignPlan(accountId, planId));
     },
     async getUsage() {
+      const spender = workspaceId ? null : engineFor("getUsage");
+      if (spender) return { data: await readOwnUsage(spender, user.id, pricing, USAGE_ENTRIES), source: "live" };
       await latency(160, 320);
       // In a workspace, a member sees what they used themselves; owners and admins see all of it.
       const filter = { userId: accountId, pricing, ...(workspaceId && !can(await role(), "view_all_usage") ? { memberId: user.id } : {}) };
-      const [summary, entries] = await Promise.all([provider.usage.getUsageSummary(filter), provider.usage.listUsage({ ...filter, limit: 25 })]);
+      const [summary, entries] = await Promise.all([provider.usage.getUsageSummary(filter), provider.usage.listUsage({ ...filter, limit: USAGE_ENTRIES })]);
       return mock({ summary, entries });
     },
     async listJobs(limit = 50) {
