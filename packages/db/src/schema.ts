@@ -349,8 +349,6 @@ export const teamAgents = pgTable("team_agents", {
   tokenHash: text("token_hash").notNull().unique(),
   /** When its key stops working. Null for one given out before keys ended, until it is replaced. */
   expiresAt: time("expires_at"),
-  /** How many stuck jobs it may cancel in 24 hours. 0: it only watches. */
-  cancelsPerDay: integer("cancels_per_day").notNull().default(0),
   /** The owner who added it. */
   addedBy: text("added_by").notNull(),
   createdAt: time("created_at").notNull(),
@@ -374,17 +372,6 @@ export const teamAgentClaims = pgTable(
     until: time("until").notNull(),
   },
   (table) => [index("team_agent_claims_agent").on(table.agentId)],
-);
-
-/** The jobs agents on the team cancelled in the last 24 hours, which is what their limits count. The record of changes says who cancelled what. */
-export const teamAgentCancels = pgTable(
-  "team_agent_cancels",
-  {
-    jobId: text("job_id").primaryKey(),
-    agentId: text("agent_id").notNull().references(() => teamAgents.id, { onDelete: "cascade" }),
-    at: time("at").notNull(),
-  },
-  (table) => [index("team_agent_cancels_agent_at").on(table.agentId, table.at)],
 );
 
 /**

@@ -270,14 +270,13 @@ const FLOWS = [
     },
   },
   {
-    name: "an agent added to the team can look, post what it found, and cancel only a stuck job",
+    name: "an agent added to the team can look, post what it found, and change nothing",
     role: "operator",
     async run(page) {
       const name = `Watch ${Date.now()}`;
       await page.goto(`${base}/console/team`);
       await page.getByRole("button", { name: "Add an agent" }).click();
       await page.getByLabel("Name").fill(name);
-      await page.getByRole("radiogroup", { name: "Stuck jobs it can cancel a day" }).getByText("5", { exact: true }).click();
       await page.getByRole("button", { name: "Add agent" }).click();
       const key = await page.getByText(/^aqt_/).textContent();
       await page.getByRole("button", { name: "Done" }).click();
@@ -291,8 +290,6 @@ const FLOWS = [
       // One left by a run that stopped halfway may still have a job.
       for (const each of jobs) if (!job && (await ask(`job-claims/${each.id}`, { method: "POST" })) === 200) job = each;
       if (!job) throw new Error("it couldn't take a job to look into");
-      const [waiting] = await fetch(`${base}/api/v1/operator/jobs?status=queued`, { headers: { Authorization: `Bearer ${key}` } }).then((answer) => answer.json());
-      if (waiting && (await ask(`jobs/${waiting.id}/cancel`, { method: "POST" })) !== 409) throw new Error("it could cancel a job that hadn't waited long");
       await page.goto(`${base}/console/jobs?status=failed`);
       await page.getByRole("button", { name: `Details for job ${job.id}` }).click();
       await page.getByText(`${name} is looking into this.`).waitFor();
@@ -316,12 +313,6 @@ const FLOWS = [
       await page.getByRole("link", { name: "Done", exact: true }).click();
       await page.getByRole("button", { name: title }).waitFor();
       await page.goto(`${base}/console/team`);
-      await page.getByRole("button", { name: `Manage ${name}` }).click();
-      await page.getByRole("button", { name: "Change its cancel limit" }).click();
-      await page.getByRole("radiogroup", { name: "Stuck jobs it can cancel a day" }).getByText("None", { exact: true }).click();
-      await page.getByRole("button", { name: "Save" }).click();
-      await page.getByRole("row", { name }).getByText("Cancels up to").waitFor({ state: "detached" });
-      if (waiting && (await ask(`jobs/${waiting.id}/cancel`, { method: "POST" })) !== 403) throw new Error("it could still ask to cancel a job once it was told it may cancel none");
       await page.getByRole("button", { name: `Manage ${name}` }).click();
       await page.getByRole("button", { name: "Pause" }).click();
       await page.getByRole("row", { name }).getByText("paused").waitFor();

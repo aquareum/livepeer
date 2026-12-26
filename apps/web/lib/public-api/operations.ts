@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, TeamAgent, TeamAgentCancels, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, TeamAgent, TeamAgentKeyDays, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -89,12 +89,6 @@ export interface JobClaimAccess {
   release(agentId: string, jobId: string): Promise<boolean>;
 }
 
-/** Cancelling a stuck job for an agent on the team, within its limit. */
-export interface JobCancelAccess {
-  /** Throws `CancelRefused` when the agent may not cancel this one now. Null when the agent is no longer on the team. */
-  cancel(agentId: string, job: EngineJob): Promise<JobCancellation | null>;
-}
-
 /** What was wrong with the service, and when. Nothing here is closed by hand: it ends once it is right again. */
 export interface ServiceAlertAccess {
   /** Newest first. */
@@ -105,11 +99,9 @@ export interface ServiceAlertAccess {
 export interface TeamAgentAccess {
   list(): Promise<TeamAgent[]>;
   /** `days` is how long its key works, as below. */
-  add(actor: { userId: string; name: string }, name: string, days: TeamAgentKeyDays, cancels: TeamAgentCancels): Promise<NewTeamAgent>;
-  /** Null when there is no such agent, as for the three below. */
+  add(actor: { userId: string; name: string }, name: string, days: TeamAgentKeyDays): Promise<NewTeamAgent>;
+  /** Null when there is no such agent, as for the two below. */
   setPaused(actor: { userId: string; name: string }, id: string, paused: boolean): Promise<TeamAgent | null>;
-  /** Sets how many stuck jobs it may cancel in 24 hours. */
-  setCancels(actor: { userId: string; name: string }, id: string, cancels: TeamAgentCancels): Promise<TeamAgent | null>;
   replaceKey(actor: { userId: string; name: string }, id: string, days: TeamAgentKeyDays): Promise<NewTeamAgent | null>;
   remove(actor: { userId: string; name: string }, id: string): Promise<boolean>;
   /** Notes that one asked for something it may not use, for the team page to show. */
@@ -176,10 +168,9 @@ export interface Context {
   /** The agent, or the owner's own app, that is calling, when one is. */
   agent: CallingAgent | null;
   /** The agent on the team that is calling, when one is. It is held to `TEAM_AGENT_READS` in `runOperation`. */
-  teamAgent?: { id: string; name: string; cancelsPerDay: number };
+  teamAgent?: { id: string; name: string };
   teamAgents: TeamAgentAccess;
   jobClaims: JobClaimAccess;
-  jobCancels: JobCancelAccess;
   findings: AgentFindingAccess;
   serviceAlerts: ServiceAlertAccess;
   devices: DeviceAccess;
@@ -399,15 +390,6 @@ export function agentKeyDays(input: Record<string, unknown>): TeamAgentKeyDays {
   const days = AGENT_KEY_DAYS.find((entry) => entry === input.days);
   if (!days) throw new ApiError(400, `days is one of ${AGENT_KEY_DAYS.join(", ")}.`);
   return days;
-}
-
-const AGENT_CANCELS: readonly TeamAgentCancels[] = [0, 5, 20, 100];
-const AGENT_CANCELS_WORDS = "How many stuck jobs it may cancel in 24 hours: 0 to only watch, 5, 20 or 100. A job is stuck once it has waited 10 minutes for a runner";
-
-export function agentCancels(input: Record<string, unknown>): TeamAgentCancels {
-  const cancels = AGENT_CANCELS.find((entry) => entry === input.cancels_per_day);
-  if (cancels === undefined) throw new ApiError(400, `cancels_per_day is one of ${AGENT_CANCELS.join(", ")}.`);
-  return cancels;
 }
 
 const TEAM_ROLES: readonly OperatorRole[] = ["owner", "member", "viewer"];
@@ -1765,17 +1747,17 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_add_team_agent",
-    description: "Operator: put an agent on the team. It can see how the instance is doing, and changes nothing unless it is let cancel stuck jobs. Answers with its key, which is shown only now.",
+    description: "Operator: put an agent on the team. It can see how the instance is doing and changes nothing. Answers with its key, which is shown only now.",
     method: "POST",
     path: "/operator/team-agents",
     output: "NewTeamAgent",
-    input: object({ name: text("What to call it, 1 to 40 characters"), days: AGENT_KEY_DAYS_INPUT, cancels_per_day: { type: "number", enum: [...AGENT_CANCELS], default: 0, description: AGENT_CANCELS_WORDS } }, ["name"]),
+    input: object({ name: text("What to call it, 1 to 40 characters"), days: AGENT_KEY_DAYS_INPUT }, ["name"]),
     operator: true,
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
       try {
-        return await context.teamAgents.add(changedBy(context), str(input, "name"), agentKeyDays(input), input.cancels_per_day === undefined ? 0 : agentCancels(input));
+        return await context.teamAgents.add(changedBy(context), str(input, "name"), agentKeyDays(input));
       } catch (cause) {
         if (cause instanceof Error && cause.name === "TeamAgentRefused") throw new ApiError(400, cause.message);
         throw cause;
@@ -1795,20 +1777,6 @@ export const OPERATIONS: Operation[] = [
       operator(context);
       if (input.status !== "active" && input.status !== "paused") throw new ApiError(400, "status is active or paused.");
       return found(await context.teamAgents.setPaused(changedBy(context), str(input, "id"), input.status === "paused"), "Agent");
-    },
-  },
-  {
-    name: "operator_set_team_agent_cancels",
-    description: "Operator: choose how many stuck jobs an agent on the team may cancel a day, or 0 to have it only watch. It counts from its next request.",
-    method: "POST",
-    path: "/operator/team-agents/{id}/cancels",
-    output: "TeamAgent",
-    input: object({ id: text("Agent id, from operator_list_team_agents"), cancels_per_day: { type: "number", enum: [...AGENT_CANCELS], description: AGENT_CANCELS_WORDS } }, ["id", "cancels_per_day"]),
-    operator: true,
-    needs: "manage_team",
-    run: async (context, input) => {
-      operator(context);
-      return found(await context.teamAgents.setCancels(changedBy(context), str(input, "id"), agentCancels(input)), "Agent");
     },
   },
   {
@@ -1887,31 +1855,6 @@ export const OPERATIONS: Operation[] = [
         if (cause instanceof Error && cause.name === "FindingRefused") {
           const code = (cause as Error & { code: string }).code;
           throw new ApiError(code === "invalid_finding" ? 400 : code === "already_reported" ? 409 : 429, cause.message, code);
-        }
-        throw cause;
-      }
-    },
-  },
-  {
-    name: "operator_cancel_job",
-    description: "Operator: cancel a job that is still waiting for a runner. It costs nothing, and whoever asked for it can ask again. One a runner has taken can't be cancelled. An agent on the team takes the job first, and cancels only one that has waited 10 minutes, up to its limit for the day.",
-    method: "POST",
-    path: "/operator/jobs/{id}/cancel",
-    output: "EngineJob",
-    input: object({ id: text("Job id, from operator_list_jobs") }, ["id"]),
-    operator: true,
-    needs: "cancel_job",
-    run: async (context, input) => {
-      const client = operator(context);
-      const job = found((await client.listJobs(JOBS_WINDOW)).data.find((entry) => entry.id === str(input, "id")) ?? null, "Job");
-      try {
-        const ended = context.teamAgent ? found(await context.jobCancels.cancel(context.teamAgent.id, job), "Agent") : (await client.cancelJob(job.id)).data;
-        if (!ended.cancelled || !ended.job) throw new ApiError(409, "This job isn't waiting any more, so it wasn't cancelled.", "job_not_waiting");
-        return ended.job;
-      } catch (cause) {
-        if (cause instanceof Error && cause.name === "CancelRefused") {
-          const code = (cause as Error & { code: string }).code;
-          throw new ApiError(code === "cancel_limit" ? 429 : 409, cause.message, code);
         }
         throw cause;
       }

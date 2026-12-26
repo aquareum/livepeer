@@ -281,13 +281,6 @@
       "when": 1798294676390,
       "tag": "0039_alert_destinations",
       "breakpoints": true
-    },
-    {
-      "idx": 40,
-      "version": "7",
-      "when": 1798298289724,
-      "tag": "0040_agent_cancels",
-      "breakpoints": true
     }
   ]
 }
