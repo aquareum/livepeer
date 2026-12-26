@@ -204,6 +204,7 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
+| `team_agent_findings` | `id`, `agent_id`, `agent_name` (as it was), `title`, `detail`, `created_at`, `closed_at` null, `closed_by` null | PK `id`; (`agent_id`, `created_at`); `closed_at`. What the agents on the team found (`docs/team-agents.md`, migration `0035_agent_findings`). No foreign key, so removing an agent leaves what it said. Closed ones go after 90 days |
 | `alert_state` | One row: `engine_down`, `engine_streak`, `jobs_failing`, `jobs_last_seen_at`, `jobs_read_at`, `queue_waiting`, `queue_last_seen_at`, `reports_last_sent_at`, `reports_unannounced`, `round_claimed_at`, `webhook_alerts` text[] null (every kind), `webhook_tested_at` | PK a constant |
 | `push_refusals` | `platform`, `at`, `detail` | PK `platform` |
 | `push_outbox` | `id`, `at`, `platform`, `environment`, `payload` jsonb | PK `id`. Mock-only; newest 50 kept |

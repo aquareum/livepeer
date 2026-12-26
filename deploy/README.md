@@ -163,7 +163,8 @@ builder-core-console's stack and has not been run here, because it needs a funde
 
 With a mail server connected, every owner is emailed when funds run low, run out or are topped up, when the
 engine stops being ready, and when jobs are failing. Everyone on the team chooses their own on the console's
-Alerts page, which also sends a test and says whether the last one went.
+Alerts page, which also sends a test and says whether the last one went. What an agent on
+the team finds is emailed only to people who switch that on there.
 
 - Any mail service with SMTP works: Resend, Postmark, Amazon SES, or your company's own. Put what it gives you in
   `.env` as `SMTP_HOST`, `SMTP_USERNAME` and `SMTP_PASSWORD`, with `EMAIL_FROM` as the address alerts come from,
@@ -203,7 +204,7 @@ Each call is a `POST` of JSON:
 ```
 
 `type` is `test` for a test, with `kind` null. `kind` is `engine_not_ready`, `jobs_failing`, `jobs_waiting`,
-`funds_low` or `reports_waiting`. `over` is true when what an earlier call told of has ended.
+`funds_low`, `reports_waiting` or `agent_finding`, whose title is an agent's own words. `over` is true when what an earlier call told of has ended.
 `url` is null until `domain` is set in the config. As with email, on Vercel these need `CRON_SECRET`.
 
 Calls are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, in the `webhook-id`,

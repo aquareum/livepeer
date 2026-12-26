@@ -39,7 +39,8 @@ extra defence.
   names and emails, push tokens) is sealed with the same secret. A copied database without the secret signs nobody in
   and names nobody.
 - The mail server in `SMTP_*` is given the addresses of the people alerts are emailed to, and what the alert says:
-  a sentence with at most a count, the instance's name and a link, never an amount, an error or someone's name. Its
+  a sentence with at most a count, the instance's name and a link, never an amount, an error or someone's name. The one
+  exception is the title of what an agent on the team found, which is the agent's own words. Its
   password is sent only over an encrypted connection to a trusted certificate. A test goes only to the address of
   whoever asked for it, once a minute.
 - The webhook in `ALERT_WEBHOOK_URL` is given the same sentence and link. Its address is a credential, so only its
@@ -67,9 +68,12 @@ extra defence.
 - Every change to the instance is in the audit log with who made it, whether it was made on the web, a phone or the API
   (`docs/team-agents.md`). Everyone with a role can read it. It never holds a key or a secret.
 - An agent on the team has its own key, which opens only what `apps/web/lib/team-agents/reads.ts` lists: how the service
-  is doing, and no person's name, email, words or report. It changes nothing and holds no role. An owner pauses it, gives
+  is doing, and no person's name, email, words or report. It holds no role, and all it can write is what it found. An owner pauses it, gives
   it a new key or removes it, from its next request. What it reads can include text written by a stranger, such as a
   failed job's message, so nothing it could do with bad advice is offered to it.
+- What an agent posts may repeat that stranger's words. The console shows it as plain text under the agent's name, with
+  no links. Only its title is emailed or sent to the webhook, always as "{agent} says", and one that holds a web address
+  is refused. It never goes to a phone. An agent posts up to 10 in 24 hours.
 - Someone removed from the team loses the console on their next request, not at their next sign-in.
 
 **How recent a sign-in must be**

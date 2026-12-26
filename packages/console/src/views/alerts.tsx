@@ -1,6 +1,6 @@
 "use client";
 
-import type { OperatorAlertChoice, OperatorAlertKind } from "@livepeer/api-client";
+import type { TeamAlertChoice, TeamAlertKind } from "@livepeer/api-client";
 import { Badge, Button, Switch } from "@livepeer/ui";
 import { useState, type ReactNode } from "react";
 
@@ -16,14 +16,14 @@ export type WebhookChanged = { ok: true; webhook: WebhookState } | { ok: false; 
 export interface OwnEmail {
   /** The address they sign in with. Null when sign-in gives none. */
   address: string | null;
-  choices: OperatorAlertChoice[];
+  choices: TeamAlertChoice[];
   /** The last email to them: when it was handed over, or why it couldn't be. */
   last: { at: string; problem: string | null } | null;
 }
 
 /** What the instance's webhook is told of. */
 export interface WebhookState {
-  choices: OperatorAlertChoice[];
+  choices: TeamAlertChoice[];
   /** The last call: when it was made or last tried, why it didn't arrive, and whether it will be tried again. */
   last: { at: string; problem: string | null; again: boolean } | null;
 }
@@ -37,7 +37,7 @@ interface Connection {
 interface Channel<State, Changed> {
   initial: State;
   connection: Connection;
-  choose: (kinds: OperatorAlertKind[]) => Promise<Changed>;
+  choose: (kinds: TeamAlertKind[]) => Promise<Changed>;
   test: () => Promise<Changed>;
 }
 
@@ -88,7 +88,7 @@ function Connect({ connection, title, settings, children }: { connection: Connec
  * What one way of sending is told of: its state, and changing it. A switch moves at once and is put back if
  * it isn't kept; what a change or a test came to is said in one line until the next.
  */
-function useChannel<State extends { choices: OperatorAlertChoice[] }, Changed extends { ok: true } | { ok: false; error: string }>({ initial, choose, test }: Channel<State, Changed>, stateIn: (changed: Changed) => State | undefined) {
+function useChannel<State extends { choices: TeamAlertChoice[] }, Changed extends { ok: true } | { ok: false; error: string }>({ initial, choose, test }: Channel<State, Changed>, stateIn: (changed: Changed) => State | undefined) {
   const [state, setState] = useState(initial);
   const [busy, setBusy] = useState<"choose" | "test" | null>(null);
   const [said, setSaid] = useState<{ error: boolean; words: string } | null>(null);
@@ -101,7 +101,7 @@ function useChannel<State extends { choices: OperatorAlertChoice[] }, Changed ex
     setBusy(null);
     setState((result && stateIn(result)) ?? state);
   };
-  const flip = (kind: OperatorAlertKind, on: boolean) => {
+  const flip = (kind: TeamAlertKind, on: boolean) => {
     const choices = state.choices.map((choice) => (choice.kind === kind ? { ...choice, on } : choice));
     setState({ ...state, choices });
     void run("choose", choose(choices.filter((choice) => choice.on).map((choice) => choice.kind)), null);
@@ -109,7 +109,7 @@ function useChannel<State extends { choices: OperatorAlertChoice[] }, Changed ex
   return { state, busy, said, flip, sendTest: (done: string) => void run("test", test(), done) };
 }
 
-function Choices({ choices, disabled, by, flip }: { choices: OperatorAlertChoice[]; disabled: boolean; /** Tells the two lists' switches apart for a screen reader. */ by: string; flip: (kind: OperatorAlertKind, on: boolean) => void }) {
+function Choices({ choices, disabled, by, flip }: { choices: TeamAlertChoice[]; disabled: boolean; /** Tells the two lists' switches apart for a screen reader. */ by: string; flip: (kind: TeamAlertKind, on: boolean) => void }) {
   return (
     <ul className="divide-y divide-hairline rounded-card border border-hairline bg-card">
       {choices.map((choice) => (

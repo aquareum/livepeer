@@ -1,4 +1,4 @@
-import type { DataSource, EngineHealth, EngineJob, OverviewStats, OwnJob, SpendStanding } from "@livepeer/api-client";
+import type { AgentFinding, DataSource, EngineHealth, EngineJob, OverviewStats, OwnJob, SpendStanding } from "@livepeer/api-client";
 import { Badge, cn, Tooltip } from "@livepeer/ui";
 import { ArrowRight, Check } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
@@ -9,6 +9,7 @@ import { SpendBadge, SpendHint, SpendMeter, spendNeeds } from "../components/spe
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { BalanceNow } from "../shell/balance";
+import { AgentFindings, type AgentFindingsProps } from "./agent-findings";
 import { OwnJobsTable } from "./own-jobs";
 
 type LinkType = ComponentType<{ href: string; className?: string; children: ReactNode }>;
@@ -33,6 +34,9 @@ export interface HomeProps {
   /** What is left to pay the network with. Null when it couldn't be read. */
   standing: SpendStanding | null;
   steps: ReadonlyArray<SetupStep>;
+  /** What agents on the team found that nobody has closed, newest first. */
+  findings: ReadonlyArray<AgentFinding>;
+  closeFinding: AgentFindingsProps["close"];
   /** Whether the instance sells what it runs, which is when revenue and margin mean something. */
   selling: boolean;
   /** Where each figure is acted on. */
@@ -223,7 +227,7 @@ function Figure({ label: name, value, hint, meter, href, Link, wide = false }: {
 }
 
 /** Home for the people who run the instance: whether it works, whether there is money left, and what ran lately. */
-export function HomeView({ stats, health, recent, names, standing, steps, selling, links, Link, sources }: HomeProps) {
+export function HomeView({ stats, health, recent, names, standing, steps, findings, closeFinding, selling, links, Link, sources }: HomeProps) {
   const started = steps.every((step) => step.done || step.optional);
   const spent = stats.series.reduce((total, day) => total + day.wholesale_usd, 0);
   const estimate = stats.revenue_estimated ? "estimated" : undefined;
@@ -233,6 +237,7 @@ export function HomeView({ stats, health, recent, names, standing, steps, sellin
     <ConsolePage title="Home" sources={sources} actions={selling && standing?.state === "at_risk" ? <RunningLow standing={standing} href={links.funding} Link={Link} /> : null}>
       <BalanceNow standing={standing} />
       {started ? null : <GettingStarted steps={steps} Link={Link} />}
+      {findings.length > 0 ? <AgentFindings findings={findings} close={closeFinding} /> : null}
       {selling ? (
         <>
           <NoFunding standing={standing} href={links.funding} Link={Link} />

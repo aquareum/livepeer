@@ -5,6 +5,8 @@ import type { Metadata } from "next";
 
 import { ConsoleLink } from "@/components/console";
 import { ACCOUNT_PATH, ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
+import { closeFindingAction } from "@/lib/operator/actions";
+import { agentFindings } from "@/lib/team-agents/findings";
 import { api } from "@/lib/api";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { emailSetup } from "@/lib/email";
@@ -26,7 +28,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const client = await operatorApi();
   const config = await instance();
   const selling = knowsSales(config, client.provider);
-  const [stats, health, jobs, actors, keys, shared, grants] = await Promise.all([
+  const [stats, health, jobs, actors, keys, shared, grants, findings] = await Promise.all([
     client.getOverview(),
     client.getEngineHealth(),
     client.listJobs(8),
@@ -34,6 +36,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     client.listPeopleApiKeys(),
     client.listSharedApiKeys(),
     client.provider.budgets.listGrants().catch((): Grant[] | null => null),
+    agentFindings().list("open"),
   ]);
   // A customer's key is no sign that whoever runs the instance has made one.
   const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
@@ -53,6 +56,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       names={await actorNames(client, actors.data)}
       standing={asNew ? spendStanding([]) : grants && spendStanding(grants, { perDay: stats.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd })}
       steps={steps}
+      findings={asNew ? [] : findings}
+      closeFinding={closeFindingAction}
       selling={selling}
       links={{
         funding: ADMIN_PATHS.funding,
