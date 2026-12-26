@@ -52,7 +52,7 @@ final class WalkTests: XCTestCase {
         reach(close); close.tap()
         see(app.staticTexts["Close this report?"]); shot("console-reply-close")
         if last {
-            app.buttons.matching(identifier: "Close the report").allElementsBoundByIndex.last!.tap()
+            app.buttons.matching(identifier: "Close the report").allElementsBoundByIndex.last { $0.isHittable }!.tap()
             see(app.staticTexts["Closed"]); shot("console-reply-closed")
         } else {
             app.buttons["Close"].firstMatch.tap()
@@ -67,7 +67,7 @@ final class WalkTests: XCTestCase {
         reach(gone); gone.tap()
         see(app.staticTexts["Delete this picture?"]); shot("console-result-delete")
         if last {
-            app.buttons.matching(identifier: "Delete it").allElementsBoundByIndex.last!.tap()
+            app.buttons.matching(identifier: "Delete it").allElementsBoundByIndex.last { $0.isHittable }!.tap()
             see(app.staticTexts["Deleted"]); shot("console-result-deleted")
         }
     }
