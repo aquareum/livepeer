@@ -1,3 +1,5 @@
+import type { AgentFinding } from "@livepeer/api-client";
+
 import { ADMIN_PATHS } from "../admin-paths";
 import type { EmailMessage } from "../email/types";
 import { alertNotification } from "./compose";
@@ -29,9 +31,18 @@ export function alertDetails(alert: Alert): { about: string; page: string; open:
   }
 }
 
+/**
+ * Something an agent on the team found, as an email or a webhook says it. Its title is the one piece of an alert that
+ * isn't written here, so it is always said to be the agent's, and what it wrote underneath stays in the console: it may
+ * repeat words a stranger chose.
+ */
+export function findingDetails({ agent, title }: Pick<AgentFinding, "agent" | "title">): { title: string; about: string; page: string; open: string } {
+  return { title: `${agent} says: ${title}`, about: `${agent} is an agent on your team. Home has the rest of what it found, and what it would do.`, page: ADMIN_PATHS.home, open: "Open Home" };
+}
+
 const escape = (text: string): string => text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
 
-/** The same few lines as plain text and as a page. The instance's name is all in it that isn't written here. */
+/** The same few lines as plain text and as a page. The instance's name, and what an agent found, are all in it that isn't written here. */
 function message(name: string, base: ConsoleBase, { title, about, page, open, why }: { title: string; about: string; page: string; open: string; why: string }): EmailMessage {
   const link = base ? `${base}${page}` : null;
   const choose = base ? `${base}${ADMIN_PATHS.alerts}` : null;
@@ -60,6 +71,11 @@ const WHY = (name: string) => `You're on the team that runs ${name}.`;
 export function alertEmail(name: string, base: ConsoleBase, alert: Alert): EmailMessage | null {
   const rest = alertDetails(alert);
   return rest && message(name, base, { title: alertNotification(name, alert).body, ...rest, why: WHY(name) });
+}
+
+/** Something an agent on the team found, as an email. */
+export function findingEmail(name: string, base: ConsoleBase, finding: Pick<AgentFinding, "agent" | "title">): EmailMessage {
+  return message(name, base, { ...findingDetails(finding), why: WHY(name) });
 }
 
 /** What "Send a test" sends. */

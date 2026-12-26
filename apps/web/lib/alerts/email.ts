@@ -1,14 +1,14 @@
 import "server-only";
 
-import type { OperatorAlertKind, OperatorRole, TeamOperator } from "@livepeer/api-client";
+import type { AgentFinding, OperatorRole, TeamAlertKind, TeamOperator } from "@livepeer/api-client";
 
 import { isAddress } from "../email/settings";
 import type { EmailMessage, EmailSender } from "../email/types";
 import type { Alert } from "./decide";
-import { alertEmail, testEmail, type ConsoleBase } from "./email-compose";
+import { alertEmail, findingEmail, testEmail, type ConsoleBase } from "./email-compose";
 
-/** What an owner is emailed until they choose for themselves: what stops everyone's jobs, or is about to. */
-export const OWNER_DEFAULTS: readonly OperatorAlertKind[] = ["engine_not_ready", "jobs_failing", "funds_low"];
+/** What an owner is emailed until they choose for themselves: what stops everyone's jobs, or is about to. What an agent found waits on Home, so an inbox isn't where it piles up. */
+export const OWNER_DEFAULTS: readonly TeamAlertKind[] = ["engine_not_ready", "jobs_failing", "funds_low"];
 /** A person can ask for one test in this long. */
 export const TEST_EVERY_MS = 60_000;
 
@@ -24,7 +24,7 @@ export interface EmailChoice {
 /** Where each person's choices are kept: beside their place on the team, so leaving the team forgets them. */
 export interface EmailChoiceStore {
   all(): Promise<Map<string, EmailChoice>>;
-  choose(userId: string, kinds: OperatorAlertKind[]): Promise<void>;
+  choose(userId: string, kinds: TeamAlertKind[]): Promise<void>;
   noted(userId: string, at: number, problem: string | null): Promise<void>;
   /** True for the one caller that may send a test now. */
   claimTest(userId: string, now: number, every: number): Promise<boolean>;
@@ -45,7 +45,7 @@ export interface EmailAlertsDependencies {
 export interface OwnEmailAlerts {
   /** The address they sign in with. Null when sign-in gives none, and then nothing can be sent. */
   address: string | null;
-  kinds: OperatorAlertKind[];
+  kinds: TeamAlertKind[];
   last: { at: string; problem: string | null } | null;
 }
 
@@ -56,8 +56,10 @@ export interface EmailAlerts {
   anyone(): Promise<boolean>;
   /** Emails an alert to whoever chose it, or its end to those `told` of it. Answers with who was reached, as `told` names them. */
   deliver(alert: Alert, told: readonly string[]): Promise<string[]>;
+  /** Emails what an agent on the team found to whoever chose to be told. */
+  deliverFinding(finding: Pick<AgentFinding, "agent" | "title">): Promise<void>;
   own(userId: string): Promise<OwnEmailAlerts>;
-  choose(userId: string, kinds: OperatorAlertKind[]): Promise<void>;
+  choose(userId: string, kinds: TeamAlertKind[]): Promise<void>;
   /** Sends the person a test. A problem is why it didn't go. */
   test(userId: string): Promise<{ sent: true } | { sent: false; problem: string }>;
 }
@@ -65,7 +67,7 @@ export interface EmailAlerts {
 /** How someone emailed is named among those told of an alert, beside phones' sessions. */
 const toldAs = (userId: string): string => `email:${userId}`;
 
-const defaultsFor = (role: OperatorRole): readonly OperatorAlertKind[] => (role === "owner" ? OWNER_DEFAULTS : []);
+const defaultsFor = (role: OperatorRole): readonly TeamAlertKind[] => (role === "owner" ? OWNER_DEFAULTS : []);
 
 /**
  * The instance's alerts by email. An address is read from the person's place on the team at the moment of
@@ -79,7 +81,7 @@ export function emailAlerts({ store, team, sender, name, base, now = Date.now }:
       return {
         userId: member.user_id,
         address: isAddress(member.email) ? member.email : null,
-        kinds: (choice?.kinds ?? [...defaultsFor(member.role)]) as OperatorAlertKind[],
+        kinds: (choice?.kinds ?? [...defaultsFor(member.role)]) as TeamAlertKind[],
         last: choice?.at ? { at: choice.at, problem: choice.problem } : null,
       };
     });
@@ -107,6 +109,13 @@ export function emailAlerts({ store, team, sender, name, base, now = Date.now }:
         .filter((person) => person.kinds.some((chosen) => chosen === kind) && (!alert.over || told.includes(toldAs(person.userId))))
         .map(async ({ userId, address }) => (address && (await send(through, { userId, address }, message)).sent ? toldAs(userId) : null));
       return (await Promise.all(reached)).filter((id): id is string => id !== null);
+    },
+
+    async deliverFinding(finding) {
+      const through = sender();
+      if (!through) return;
+      const message = findingEmail(await name(), await base(), finding);
+      await Promise.all((await people()).map(async ({ userId, address, kinds }) => (address && kinds.includes("agent_finding") ? send(through, { userId, address }, message) : null)));
     },
 
     async own(userId) {

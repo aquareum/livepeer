@@ -2,14 +2,14 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import type { OperatorAlertKind } from "@livepeer/api-client";
+import type { AgentFinding, TeamAlertKind } from "@livepeer/api-client";
 
-import { ALERT_CHOICES } from "../public-api/operations";
+import { TEAM_ALERT_CHOICES } from "../public-api/operations";
 import type { WebhookMessage, WebhookResult, WebhookSender } from "../webhook/send";
 import { alertNotification } from "./compose";
 import type { Alert } from "./decide";
 import { TEST_EVERY_MS } from "./email";
-import { alertDetails, type ConsoleBase } from "./email-compose";
+import { alertDetails, findingDetails, type ConsoleBase } from "./email-compose";
 
 /** How long after each try that failed the next one is made. After the last it is given up. */
 export const RETRY_AFTER_MS: readonly number[] = [1, 5, 30, 120, 360].map((minutes) => minutes * 60_000);
@@ -36,7 +36,7 @@ export interface LastWebhook {
 export interface WebhookStore {
   /** Null until someone chooses, which is every kind. */
   kinds(): Promise<string[] | null>;
-  choose(kinds: OperatorAlertKind[]): Promise<void>;
+  choose(kinds: TeamAlertKind[]): Promise<void>;
   /** Keeps a call that is about to be made, and forgets any still waiting that it makes out of date: the same alert's. */
   add(delivery: WebhookDelivery, now: number, until: number): Promise<void>;
   /** Notes what became of a try. `next` is when to try again, or null for never. */
@@ -64,10 +64,12 @@ export interface WebhookAlerts {
   anyone(): Promise<boolean>;
   /** Tells the webhook of an alert it is set to be told of. Answers with it as `told` names it, once the call is kept: from then on it arrives or is given up. */
   deliver(alert: Alert, told: readonly string[]): Promise<string[]>;
+  /** Tells the webhook what an agent on the team found, if it is set to be told. */
+  deliverFinding(finding: Pick<AgentFinding, "agent" | "title">): Promise<void>;
   /** Makes the calls that are due another try. */
   retry(): Promise<void>;
-  view(): Promise<{ kinds: OperatorAlertKind[]; last: LastWebhook | null }>;
-  choose(kinds: OperatorAlertKind[]): Promise<void>;
+  view(): Promise<{ kinds: TeamAlertKind[]; last: LastWebhook | null }>;
+  choose(kinds: TeamAlertKind[]): Promise<void>;
   test(): Promise<WebhookResult>;
 }
 
@@ -77,9 +79,9 @@ export interface WebhookAlerts {
  * stops half way, doesn't lose it.
  */
 export function webhookAlerts({ store, sender, name, base, now = Date.now }: WebhookAlertsDependencies): WebhookAlerts {
-  const chosen = async (): Promise<OperatorAlertKind[]> => {
+  const chosen = async (): Promise<TeamAlertKind[]> => {
     const kinds = await store.kinds();
-    return ALERT_CHOICES.map((choice) => choice.kind).filter((kind) => kinds === null || kinds.includes(kind));
+    return TEAM_ALERT_CHOICES.map((choice) => choice.kind).filter((kind) => kinds === null || kinds.includes(kind));
   };
 
   const attempt = async (through: WebhookSender, { id, message, failures }: WebhookDelivery): Promise<WebhookResult> => {
@@ -108,6 +110,13 @@ export function webhookAlerts({ store, sender, name, base, now = Date.now }: Web
       if (!through || !details || !(await chosen()).some((kind) => kind === alert.kind) || (alert.over && !told.includes(TOLD))) return [];
       await make(through, "alert", { kind: alert.kind, over: alert.over, title: alertNotification(await name(), alert).body, about: details.about, url: await pageAt(details.page) });
       return [TOLD];
+    },
+
+    async deliverFinding(finding) {
+      const through = sender();
+      if (!through || !(await chosen()).includes("agent_finding")) return;
+      const { title, about, page } = findingDetails(finding);
+      await make(through, "alert", { kind: "agent_finding", over: false, title, about, url: await pageAt(page) });
     },
 
     async retry() {

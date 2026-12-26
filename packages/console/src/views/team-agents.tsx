@@ -95,7 +95,7 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
   return (
     <Panel
       title={`Agents (${agents.length})`}
-      description="An agent watches this instance and tells you what is wrong. It can’t change anything, and it doesn’t see people’s names, emails or what they asked for."
+      description="An agent watches this instance and posts what is wrong on Home, and wherever you choose on Alerts. It can’t change anything, and it doesn’t see people’s names, emails or what they asked for."
       actions={owner ? <Button size="sm" onClick={() => setAdding("")}><Bot />Add an agent</Button> : undefined}
     >
       <Table
@@ -120,7 +120,7 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
         ]}
       />
 
-      <Sheet open={adding !== null} onOpenChange={(open) => !open && close()} title="Add an agent" description="You’ll get a key to give it. It can look at health, jobs, costs, models and funding, and change nothing.">
+      <Sheet open={adding !== null} onOpenChange={(open) => !open && close()} title="Add an agent" description="You’ll get a key to give it. It can look at health, jobs, costs, models and funding, and post what it finds.">
         <form onSubmit={submit} className="flex flex-col gap-4">
           {mcp || api ? null : <p className="text-caption text-muted-foreground">The MCP server and the API are both off in Settings, so an agent can’t connect until you switch one on.</p>}
           <Field label="Name" hint="What it’s called here, such as Night watch.">

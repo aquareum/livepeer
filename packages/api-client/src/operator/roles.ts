@@ -14,6 +14,8 @@ export type OperatorAction =
   | "retry_job"
   /** End a job that is still waiting (docs/generation.md, G12). */
   | "cancel_job"
+  /** Close what an agent on the team found. */
+  | "close_finding"
   /** Keep up or take down a reported character. */
   | "resolve_report"
   /** Switch a capability on or off. */
@@ -32,7 +34,7 @@ export type OperatorAction =
 /** Highest first. */
 export const OPERATOR_ROLES = ["owner", "member", "viewer"] as const satisfies readonly OperatorRole[];
 
-const MEMBER: readonly OperatorAction[] = ["suspend_account", "invite_people", "adjust_account", "retry_job", "cancel_job", "resolve_report", "switch_capability", "block_compute"];
+const MEMBER: readonly OperatorAction[] = ["suspend_account", "invite_people", "adjust_account", "retry_job", "cancel_job", "close_finding", "resolve_report", "switch_capability", "block_compute"];
 
 /**
  * Owners decide what the instance is, what it charges and who runs it. Members look after people and jobs.

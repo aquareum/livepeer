@@ -228,6 +228,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Team | Pause an agent, or resume it | `operator_set_team_agent_status` (`setTeamAgentPausedAction`); owners only | Not on mobile |
 | Operator · Team | Give an agent a new key, confirmed in a sheet | `operator_replace_team_agent_key` (`replaceTeamAgentKeyAction`); owners only | Not on mobile |
 | Operator · Team | Remove an agent, confirmed in a sheet | `operator_remove_team_agent` (`removeTeamAgentAction`); owners only | Not on mobile |
+| Operator · Home | See what the agents on the team found that nobody has closed | `operator_list_findings` (`agentFindings().list`); any role | Not on mobile |
+| Operator · Home | Close something an agent found, for everyone | `operator_close_finding` (`closeFindingAction`); owners and members | Not on mobile |
 | Set up this instance (`/setup`) | Become the owner of an instance nobody runs yet | `claimInstanceAction` (`operators().claim`), offered while `firstOwnerOpen` | Not on mobile |
 | Join the team (`/join/operator/<token>`) | Read an invitation, signed in or not | `operators().read` (`apps/web/lib/operators/team.ts`) | Not on mobile |
 | Join the team | Join, after a sign-in from the last five minutes | `acceptOperatorInvitationAction` (`operators().accept`) | Not on mobile |

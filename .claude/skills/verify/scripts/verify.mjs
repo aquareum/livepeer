@@ -224,17 +224,17 @@ const FLOWS = [
       await offer.click();
       await offer.waitFor({ state: "detached" });
       await page.waitForLoadState("networkidle");
-      // Both changes are in the console's record, the latest first.
+      // Both changes are in the console's record, the latest first. Other flows' changes can be among them.
       await page.goto(`${base}/console/activity`);
       await settle(page);
-      for (const [row, said] of [[1, "Switched on"], [2, "Switched off"]]) {
-        const cells = await page.getByRole("row").nth(row).innerText();
-        if (!cells.includes("Change model") || !cells.includes(said)) throw new Error(`Activity says "${cells.replace(/\s+/g, " ")}" where the model was ${said.toLowerCase()}`);
+      for (const [row, said] of [[0, "Switched on"], [1, "Switched off"]]) {
+        const cells = await page.getByRole("row").filter({ hasText: "Change model" }).nth(row).innerText();
+        if (!cells.includes(said)) throw new Error(`Activity says "${cells.replace(/\s+/g, " ")}" where the model was ${said.toLowerCase()}`);
       }
     },
   },
   {
-    name: "an agent added to the team can look and change nothing",
+    name: "an agent added to the team can look, post what it found, and change nothing",
     role: "operator",
     async run(page) {
       const name = `Watch ${Date.now()}`;
@@ -246,7 +246,16 @@ const FLOWS = [
       const ask = (path, options = {}) => fetch(`${base}/api/v1/operator/${path}`, { ...options, headers: { Authorization: `Bearer ${key}` } }).then(({ status }) => status);
       if ((await ask("status")) !== 200) throw new Error("its key didn't open the status");
       if ((await ask("users")) !== 403) throw new Error("its key opened the list of people");
-      await page.getByRole("button", { name: "Done" }).click();
+      const title = `${name} saw costs stop syncing`;
+      const finding = { method: "POST", body: JSON.stringify({ title, detail: "Since 14:10. The last cost sync failed." }) };
+      if ((await ask("findings", finding)) !== 200) throw new Error("its key couldn't post what it found");
+      if ((await ask("findings", finding)) !== 409) throw new Error("it could post the same thing twice");
+      await page.goto(`${base}/console`);
+      await page.getByRole("button", { name: `Close: ${title}` }).click();
+      await page.getByText(title).first().waitFor({ state: "detached" });
+      await page.reload();
+      if (await page.getByText(title).count()) throw new Error("what it found was back on Home after it was closed");
+      await page.goto(`${base}/console/team`);
       await page.getByRole("button", { name: `Manage ${name}` }).click();
       await page.getByRole("button", { name: "Pause" }).click();
       await page.getByRole("row", { name }).getByText("paused").waitFor();

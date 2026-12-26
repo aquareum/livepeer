@@ -26,7 +26,8 @@ export function postgresWebhookStore(db: Database): WebhookStore {
     async add({ id, message }, now, until) {
       await db.transaction(async (tx) => {
         const kind = message.data.kind;
-        if (kind) await tx.update(webhookDeliveries).set({ nextAt: null }).where(and(eq(webhookDeliveries.kind, kind), isNotNull(webhookDeliveries.nextAt)));
+        // Each thing an agent found is news of its own, and a newer one doesn't make it out of date.
+        if (kind && kind !== "agent_finding") await tx.update(webhookDeliveries).set({ nextAt: null }).where(and(eq(webhookDeliveries.kind, kind), isNotNull(webhookDeliveries.nextAt)));
         await tx.insert(webhookDeliveries).values({ id, kind, message, at: new Date(now), nextAt: new Date(until) });
         await tx.delete(webhookDeliveries).where(sql`${webhookDeliveries.seq} <= (select ${webhookDeliveries.seq} from ${webhookDeliveries} order by ${webhookDeliveries.seq} desc offset ${KEPT} limit 1)`);
       });

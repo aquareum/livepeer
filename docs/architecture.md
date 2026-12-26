@@ -302,6 +302,7 @@ row, and the address is read from it, unsealed, at the moment of sending, so lea
 `engine_told` and `funds_told` name people emailed (`email:` and their id) beside phones' sessions. A send is
 tried three times and what became of it is kept on the row, in our own words. Mock-only mode records to
 `email_outbox`, without the address. The round runs while a phone has alerts on or someone would be emailed.
+What an agent found isn't part of the round: it is sent as it is posted, by email and to the webhook, never to a phone.
 
 Everything the instance keeps is in Postgres, on every host (`packages/db`, plan and progress in
 `docs/database.md`). `DATABASE_URL` names the server; with none set, the app runs a Postgres inside its own
