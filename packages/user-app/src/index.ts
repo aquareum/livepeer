@@ -15,7 +15,7 @@ export { recall, rememberFrom, type MemoryCalls, type MemoryChoices } from "./me
 export type { KeptMemory } from "./memory/kept-memory";
 export { MEDIUM_ORDER, isMedium, type Medium } from "./studio/mediums";
 export { LibraryScreen, type LibraryScreenProps } from "./library/library-screen";
-export type { ResultReporting } from "./reporting/result-report";
+export type { ReplyToReport, ResultReporting } from "./reporting/result-report";
 export { CharactersScreen, type CharactersScreenProps } from "./characters/characters-screen";
 export { CharacterScreen, type CharacterScreenProps } from "./characters/character-screen";
 export { CharacterForm, type CharacterFormProps } from "./characters/character-form";

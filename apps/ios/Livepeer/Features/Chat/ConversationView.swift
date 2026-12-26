@@ -43,7 +43,7 @@ struct ConversationView: View {
                         ForEach(model.messages, id: \.id) { message in
                             switch message {
                             case .user(let sent): UserBubble(message: sent)
-                            case .agent(let turn): AgentTurnView(turn: turn, generations: model.generations, labels: model.labels, aspect: aspect) { waiting in Task { await model.cancel(waiting) } }
+                            case .agent(let turn): AgentTurnView(turn: turn, reply: ReplyToReport(turn, in: model.conversation), generations: model.generations, labels: model.labels, aspect: aspect) { waiting in Task { await model.cancel(waiting) } }
                             }
                         }
                         Color.clear.frame(height: 1).id("end")

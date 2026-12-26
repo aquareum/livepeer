@@ -27,7 +27,7 @@ describe("the console's alerts", () => {
     mocks.getEngineHealth.mockImplementation(async () => ({ data: { ready: true, discovery_fresh: true, cost_sync_at: new Date().toISOString(), cost_sync_error: null, oldest_queued_s: null } }));
     mocks.listJobs.mockResolvedValue({ data: [] });
     mocks.standing.mockResolvedValue({ funded_usd: 100, left_usd: 60, state: "active" });
-    mocks.waiting.mockResolvedValue({ all: 0 });
+    mocks.waiting.mockResolvedValue(0);
     mocks.findings.mockResolvedValue([]);
   });
 
@@ -42,9 +42,9 @@ describe("the console's alerts", () => {
   });
 
   it("are done once they are over, whatever ended last first", async () => {
-    mocks.waiting.mockResolvedValue({ all: 2 });
+    mocks.waiting.mockResolvedValue(2);
     await openAlerts();
-    mocks.waiting.mockResolvedValue({ all: 0 });
+    mocks.waiting.mockResolvedValue(0);
     mocks.findings.mockImplementation(async (which: string) => (which === "closed" ? [{ ...finding, closed_at: "2026-12-26T11:30:00Z" }] : []));
     expect(await openAlerts()).toEqual([]);
     expect((await doneAlerts()).map(({ from }) => from).sort()).toEqual(["agent", "service"]);

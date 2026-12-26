@@ -2288,7 +2288,104 @@ struct Quote: Codable, Sendable, Hashable {
     var affordable: Bool
 }
 
-/// Open until the operator acts: dismissed leaves the result where it is; removed deletes it.
+/// Where a phone can read a reported file, for a few minutes.
+struct ReportedFile: Codable, Sendable, Hashable {
+    var address: String
+}
+
+/// Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it.
+enum ReportedResultState: String, Codable, Sendable, Hashable, CaseIterable {
+    case open = "open"
+    case dismissed = "dismissed"
+    case removed = "removed"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// The same report as the operator reviews it. A result is private to whoever made it, so the operator can open it only while its report is open, and only with a role that decides reports.
+struct ReportedResult: Codable, Sendable, Hashable {
+    var id: String
+    /// What was made.
+    var kind: ReportedKind
+    /// What made it. Null for a reply.
+    var app: String?
+    var reason: ReportReason
+    /// What the person added in their own words.
+    var note: String?
+    var createdAt: String
+    /// Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it.
+    var state: ReportedResultState
+    /// For a report an app sent with an API key: that app's own id for whichever of its users reported it.
+    var endUser: String?
+    /// Whether it can be opened now. False once the report is decided, or its owner has deleted it.
+    var there: Bool
+    /// The words it was made from, or the message a reply answers, while it can be opened.
+    var prompt: String?
+    /// The words of a reply, while it can be read.
+    var reply: String?
+    /// Where the picture is, or a still of a video that has no file here, for a browser signed in to the console.
+    var image: String?
+    /// Where the video is, for a browser signed in to the console.
+    var video: String?
+    /// Where the sound is, for a browser signed in to the console.
+    var audio: String?
+    /// The API key an app sent it with, and whose key it is. Null when a person reported it themselves, who is never named.
+    var sentWith: ReportKey?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case kind
+        case app
+        case reason
+        case note
+        case createdAt = "created_at"
+        case state
+        case endUser = "end_user"
+        case there
+        case prompt
+        case reply
+        case image
+        case video
+        case audio
+        case sentWith = "sent_with"
+    }
+}
+
+/// What a report of something made here is about: a file in the library, or the agent's reply in a chat.
+enum ReportedKind: String, Codable, Sendable, Hashable, CaseIterable {
+    case video = "video"
+    case image = "image"
+    case audio = "audio"
+    case reply = "reply"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// The API key a report came with.
+struct ReportKey: Codable, Sendable, Hashable {
+    /// What the key is called.
+    var name: String
+    /// Whose key it is, by id. Null for a shared key, which is no one person's.
+    var accountId: String?
+    /// Their name, where sign-in has one.
+    var accountName: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case accountId = "account_id"
+        case accountName = "account_name"
+    }
+}
+
+/// Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it.
 enum ResultReportState: String, Codable, Sendable, Hashable, CaseIterable {
     case open = "open"
     case dismissed = "dismissed"
@@ -2305,14 +2402,14 @@ enum ResultReportState: String, Codable, Sendable, Hashable, CaseIterable {
 struct ResultReport: Codable, Sendable, Hashable {
     var id: String
     /// What was made.
-    var kind: MediaKind
-    /// What made it.
+    var kind: ReportedKind
+    /// What made it. Null for a reply.
     var app: String?
     var reason: ReportReason
     /// What the person added in their own words.
     var note: String?
     var createdAt: String
-    /// Open until the operator acts: dismissed leaves the result where it is; removed deletes it.
+    /// Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it.
     var state: ResultReportState
     /// For a report an app sent with an API key: that app's own id for whichever of its users reported it.
     var endUser: String?

@@ -7,7 +7,7 @@ import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preference
 import { MEMORY_LIMITS, MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 
 // The extension is for the phones' generator, which runs this file in Node as it is.
-import { REPORT_REASONS, fileReport, reportableResult, waitingReports, wordsOf, type ReportDesk, type WaitingReports } from "../moderation/filing.ts";
+import { REPORT_REASONS, fileReport, reportableReply, reportableResult, waitingReports, wordsOf, type ReportDesk } from "../moderation/filing.ts";
 import type { Moderation } from "../moderation/moderation";
 import type { ReportSender, ResultReports } from "../moderation/results";
 import type { AuditLog } from "../operator-devices/audit";
@@ -118,7 +118,7 @@ export interface AlertsAccess {
   /** Whether a push token looks like one of that platform's. */
   accepts(platform: "ios" | "android", pushToken: string): boolean;
   /** A new report was filed, and this many are waiting now. The team is told without holding up the answer. */
-  reportFiled(waiting: WaitingReports): void;
+  reportFiled(waiting: number): void;
   /** A phone was enrolled for the console. The other phones are told without holding up the answer. */
   phoneAdded(sessionId: string): void;
   /** An agent on the team posted something it found. The team is told by email and through the webhook, without holding up the answer. */
@@ -246,7 +246,7 @@ export interface Operation {
   /**
    * For an operator operation that changes something: what the caller's role on the team must allow, checked
    * in `runOperation`. "self" is a change to the caller's own place (their phone, their alerts), which any
-   * role may make. A read leaves it out. A test fails if a change has none.
+   * role may make. A read leaves it out, unless not every role may see what it answers. A test fails if a change has none.
    */
   needs?: OperatorAction | "self";
   /** Answers without a caller, as the instance's default account: what a guest can see on the web. */
@@ -313,6 +313,8 @@ const reportWords = (input: Record<string, unknown>) => {
   if (!words) throw new ApiError(400, `reason is one of ${REPORT_REASONS.join(", ")}.`);
   return words;
 };
+const END_USER: Schema = { type: "string", maxLength: 128, description: "With an API key: your own id for whichever of your users reported it, so that two of them count as two reports. An id, not a name or an email: the people who run the instance see it" };
+const endUserOf = (input: Record<string, unknown>) => str(input, "end_user").trim().slice(0, 128) || null;
 const desk = ({ moderation, results }: Context): ReportDesk => ({ moderation, results });
 const aspect = { enum: ["16:9", "9:16", "1:1"], default: "16:9" };
 const JOB_STATES = ["queued", "running", "succeeded", "failed", "uncertain"] as const;
@@ -914,21 +916,35 @@ export const OPERATIONS: Operation[] = [
     method: "POST",
     path: "/library/{id}/report",
     output: "ResultReport",
-    input: object({ id: text("Library item id: a finished generation's `media_id`"), ...REPORT_WORDS, end_user: { type: "string", maxLength: 128, description: "With an API key: your own id for whichever of your users reported it, so that two of them count as two reports. An id, not a name or an email: the people who run the instance see it" } }, ["id", "reason"]),
+    input: object({ id: text("Library item id: a finished generation's `media_id`"), ...REPORT_WORDS, end_user: END_USER }, ["id", "reason"]),
     run: async (context, input) => {
       const from = sender(context);
-      const words = { ...reportWords(input), endUser: str(input, "end_user").trim().slice(0, 128) || null };
+      const words = { ...reportWords(input), endUser: endUserOf(input) };
       const item = found(await reportableResult(context.client, str(input, "id")), "Result");
       return fileReport(desk(context), context.instance, context.alerts, () => context.results.report(from, item, words));
     },
   },
   {
+    name: "report_reply",
+    description: "Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. Follow the decision with get_result_report. As an agent, send it only when the person asks.",
+    method: "POST",
+    path: "/conversations/{id}/messages/{message_id}/report",
+    output: "ResultReport",
+    input: object({ id: text("Conversation id"), message_id: text("The reply's message id"), ...REPORT_WORDS, text: text("The reply's words, as the device kept them. Read only when the instance no longer has the conversation"), asked: text("The message it answers, as the device kept it. Read only with `text`"), end_user: END_USER }, ["id", "message_id", "reason"]),
+    run: async (context, input) => {
+      const from = sender(context);
+      const words = { ...reportWords(input), endUser: endUserOf(input) };
+      const reply = found(await reportableReply(context.client, str(input, "id"), str(input, "message_id"), { text: input.text, asked: input.asked }), "Reply");
+      return fileReport(desk(context), context.instance, context.alerts, () => context.results.reportReply(from, reply, words));
+    },
+  },
+  {
     name: "get_result_report",
-    description: "Follow a report you sent with report_result. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.",
+    description: "Follow a report you sent with report_result or report_reply. Its state is open until the people who run the instance decide, then dismissed, when they left the result as it is, or removed, when they deleted it here. If you kept a copy of a removed one, delete that too.",
     method: "GET",
     path: "/reports/{id}",
     output: "ResultReport",
-    input: object({ id: text("Report id, from report_result") }, ["id"]),
+    input: object({ id: text("Report id, from report_result or report_reply") }, ["id"]),
     run: async (context, input) => found(await context.results.sent(str(input, "id"), sender(context)), "Report"),
   },
   {
@@ -1270,7 +1286,7 @@ export const OPERATIONS: Operation[] = [
       if (!context.operatorRole) throw new ApiError(403, "This operation needs the operator role.");
       const person = context.account?.user ?? null;
       const role = context.describeRole(context.operatorRole);
-      return status(client, context.operatorRole, await waitingReports(desk(context), context.instance).then((waiting) => (context.operatorDevice ? waiting.onPhones : waiting.all)), context.funds, person && { name: person.name, email: person.email, role_name: role.name, role_can: role.can });
+      return status(client, context.operatorRole, await waitingReports(desk(context), context.instance), context.funds, person && { name: person.name, email: person.email, role_name: role.name, role_can: role.can });
     },
   },
   { name: "operator_overview", description: "Operator: active users, jobs today, revenue, wholesale cost and margin.", method: "GET", path: "/operator/overview", output: "OverviewStats", input: object({}), operator: true, mobile: "read", run: async (context) => (await operator(context).getOverview()).data },
@@ -1371,20 +1387,41 @@ export const OPERATIONS: Operation[] = [
       return found(await context.moderation.resolve(str(input, "id"), input.outcome === "hidden" ? "hidden" : "dismissed"), "Report");
     },
   },
-  { name: "operator_list_result_reports", description: "Operator: reports of what people made here, open ones first. While a report is open it carries the words the result was made from, for a role that decides reports.", method: "GET", path: "/operator/reports/results", input: object({}), output: ["ReportedResult"], operator: true, run: async (context) => { operator(context); return context.results.list(context.can("resolve_report"), context.namesOf); } },
+  { name: "operator_list_result_reports", description: "Operator: reports of what people made here and of the agent's replies, open ones first. While a report is open it carries the words the result was made from, or the reply and what it answers, for a role that decides reports.", method: "GET", path: "/operator/reports/results", input: object({}), output: ["ReportedResult"], operator: true, mobile: "read", run: async (context) => { operator(context); return context.results.list(context.can("resolve_report"), context.namesOf); } },
+  {
+    name: "operator_open_reported_result",
+    description: "Operator: where to read a reported picture, video or audio clip, for a few minutes. Only while its report is open, and only for a role that decides reports.",
+    method: "GET",
+    path: "/operator/reports/results/{id}/file",
+    output: "ReportedFile",
+    input: object({ id: text("Report id") }, ["id"]),
+    operator: true,
+    needs: "resolve_report",
+    mobile: "read",
+    run: async (context, input) => {
+      operator(context);
+      return { address: found(await context.results.file(str(input, "id")), "File") };
+    },
+  },
   {
     name: "operator_resolve_result_report",
-    description: "Operator: decide a report of a result. Dismiss leaves it where it is; remove deletes it from the library it is in, for good.",
+    description: "Operator: decide a report of a result or a reply. Dismiss leaves it where it is; remove deletes a result from the library it is in, for good. A reply is kept by whoever got it, so it can only be dismissed.",
     method: "POST",
     path: "/operator/reports/results/{id}",
     output: "ResultReport",
     input: object({ id: text("Report id"), outcome: { enum: ["dismissed", "removed"] } }, ["id", "outcome"]),
     operator: true,
     needs: "resolve_report",
+    mobile: "confirm",
     run: async (context, input) => {
       operator(context);
       if (input.outcome !== "dismissed" && input.outcome !== "removed") throw new ApiError(400, "outcome is dismissed or removed.");
-      return found(await context.results.resolve(str(input, "id"), input.outcome), "Report");
+      const decided = await context.results.resolve(str(input, "id"), input.outcome).catch((cause: unknown) => {
+        // By its name, as with uploads: this file is also read by the client generator, which imports only types.
+        if (cause instanceof Error && cause.name === "ReplyIsNotKept") throw new ApiError(400, "A reply can only be dismissed: it is kept by whoever got it.");
+        throw cause;
+      });
+      return found(decided, "Report");
     },
   },
   { name: "operator_list_grants", description: "Operator: grants and their funding.", method: "GET", path: "/operator/grants", output: ["Grant"], input: object({}), operator: true, mobile: "read", run: async (context) => operator(context).provider.budgets.listGrants() },

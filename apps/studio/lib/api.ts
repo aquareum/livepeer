@@ -1,5 +1,6 @@
 import type { Embeddings, MemberUsageRow, MemoryDraft, MemoryWindowEntry, PlanAndCredits, Usage, WorkspaceDetail } from "@livepeer/api-client";
 import type { Money, Workspace, WorkspaceInvitation, WorkspaceMember } from "@livepeer/api-client/provider";
+import type { ReplyToReport } from "@livepeer/user-app";
 import type {
   AccountList,
   AgentModel,
@@ -203,6 +204,8 @@ export const library = ({ query = "", kind }: { query?: string; kind?: MediaKind
 };
 export const remove = (id: string): Promise<boolean> => deleted(`/library/${at(id)}`);
 export const report = (id: string, reason: ReportReason, note: string | null): Promise<unknown> => call("POST", `/library/${at(id)}/report`, { body: { reason, ...(note ? { note } : {}) } });
+export const reportReply = ({ conversationId, messageId, text, asked }: ReplyToReport, reason: ReportReason, note: string | null): Promise<unknown> =>
+  call("POST", `/conversations/${at(conversationId)}/messages/${at(messageId)}/report`, { body: { reason, text, ...(asked ? { asked } : {}), ...(note ? { note } : {}) } });
 export const requestUpload = (request: UploadRequest): Promise<UploadTicket> => call("POST", "/uploads", { body: request });
 export const completeUpload = (id: string): Promise<MediaItem | null> => maybe(call<MediaItem>("POST", `/uploads/${at(id)}/complete`));
 

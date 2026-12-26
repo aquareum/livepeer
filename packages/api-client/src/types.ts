@@ -458,18 +458,21 @@ export interface CharacterReport {
   state: "open" | "dismissed" | "hidden";
 }
 
+/** What a report of something made here is about: a file in the library, or the agent's reply in a chat. */
+export type ReportedKind = "video" | "image" | "audio" | "reply";
+
 /** A report of something made here, as whoever sent it is answered. Who reported it is kept, never shown. */
 export interface ResultReport {
   id: string;
   /** What was made. */
-  kind: MediaKind;
-  /** What made it. */
+  kind: ReportedKind;
+  /** What made it. Null for a reply. */
   app: string | null;
   reason: ReportReason;
   /** What the person added in their own words. */
   note: string | null;
   created_at: string;
-  /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. */
+  /** Open until the operator acts: dismissed leaves the result where it is; removed deletes it. A reply is only ever dismissed, since it is kept by whoever got it. */
   state: "open" | "dismissed" | "removed";
   /** For a report an app sent with an API key: that app's own id for whichever of its users reported it. */
   end_user: string | null;
@@ -492,8 +495,10 @@ export interface ReportKey {
 export interface ReportedResult extends ResultReport {
   /** Whether it can be opened now. False once the report is decided, or its owner has deleted it. */
   there: boolean;
-  /** The words it was made from, while it can be opened. */
+  /** The words it was made from, or the message a reply answers, while it can be opened. */
   prompt: string | null;
+  /** The words of a reply, while it can be read. */
+  reply: string | null;
   /** Where the picture is, or a still of a video that has no file here, for a browser signed in to the console. */
   image: string | null;
   /** Where the video is, for a browser signed in to the console. */
@@ -502,6 +507,11 @@ export interface ReportedResult extends ResultReport {
   audio: string | null;
   /** The API key an app sent it with, and whose key it is. Null when a person reported it themselves, who is never named. */
   sent_with: ReportKey | null;
+}
+
+/** Where a phone can read a reported file, for a few minutes. */
+export interface ReportedFile {
+  address: string;
 }
 
 /** A character someone blocked: it, and everything else by its author, is hidden from them. */

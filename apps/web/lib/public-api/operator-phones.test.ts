@@ -182,7 +182,8 @@ describe("an operator device session", () => {
     const opened = await unlock(device);
     expect(opened.body).toEqual({ unlocked_until: expect.any(String) });
     expect(await lastAudit()).toMatchObject({ event: "unlock", device_id: device.id });
-    for (const operation of reads) expect((await call(operation, { token: device.token })).status, operation.name).toBe(200);
+    // The one that opens something named finds nothing under a made-up id.
+    for (const operation of reads) expect((await call(operation, { token: device.token })).status, operation.name).toBe(operation.path.includes("{") ? 404 : 200);
   });
 
   it("answers the phone's reads without a token, a key or a builder key in them", async () => {
@@ -551,7 +552,7 @@ describe("alerts on an operator's phone", () => {
     const calls = vi.spyOn(webhook, "alertWebhook").mockReturnValue(null);
     configure({ mobile: true, mobileConsole: false });
     try {
-      alerts().reportFiled({ all: 9, onPhones: 9 });
+      alerts().reportFiled(9);
       alerts().phoneAdded("opd_someone");
       await alerts().settled();
       await later(10 * 60_000);

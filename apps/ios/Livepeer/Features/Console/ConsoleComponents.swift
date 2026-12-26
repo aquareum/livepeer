@@ -139,7 +139,7 @@ struct FactRow<Accessory: View>: View {
         .contentShape(Rectangle())
         .contextMenu {
             if copies {
-                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = value }
+                Button("Copy", systemImage: "square.on.square") { UIPasteboard.general.string = value }
             }
         }
         .accessibilityElement(children: .combine)

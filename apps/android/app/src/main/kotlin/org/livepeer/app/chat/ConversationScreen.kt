@@ -1,5 +1,8 @@
 package org.livepeer.app.chat
 
+import android.content.ClipData
+import android.content.Intent
+import org.livepeer.app.design.CopyIcon
 import org.livepeer.app.design.orb.OrbState
 import org.livepeer.app.design.orb.ThinkingOrb
 import androidx.compose.animation.AnimatedVisibility
@@ -38,11 +41,13 @@ import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,6 +59,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -91,6 +102,13 @@ import org.livepeer.app.composer.AttachTray
 import org.livepeer.app.composer.CastTray
 import org.livepeer.app.composer.ComposerSupport
 import org.livepeer.app.composer.ComposerTray
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.OutlinedFlag
+import org.livepeer.app.reporting.LocalResultReporting
+import org.livepeer.app.reporting.ReplyReportForm
+import org.livepeer.app.reporting.ReplyToReport
+import org.livepeer.app.reporting.ResultReporting
+import org.livepeer.app.reporting.replyToReport
 import org.livepeer.app.design.Tray
 import org.livepeer.app.design.absolute
 import org.livepeer.app.home.Composer
@@ -100,6 +118,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @Composable
 fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, casting: Boolean, composerModifier: Modifier, startNew: () -> Unit, onBack: () -> Unit) {
@@ -151,7 +170,7 @@ fun ConversationScreen(model: ConversationViewModel, support: ComposerSupport, c
                     items(messages, key = { message -> when (message) { is Message.User -> message.value.id; is Message.Agent -> message.value.id } }) { message ->
                         when (message) {
                             is Message.User -> UserBubble(message.value)
-                            is Message.Agent -> AgentTurn(message.value, state.generations, state.labels, state.draft.aspect, model::cancel)
+                            is Message.Agent -> AgentTurn(message.value, state.conversation?.replyToReport(message.value), state.generations, state.labels, state.draft.aspect, model::cancel)
                         }
                     }
                 }
@@ -205,7 +224,7 @@ private fun UserBubble(message: UserMessage) {
  * to one line that opens again in place. Shots appear under the steps that made them.
  */
 @Composable
-private fun AgentTurn(turn: AgentMessage, generations: Map<String, Generation>, labels: Map<String, String>, aspect: String, cancel: (Generation) -> Unit) {
+private fun AgentTurn(turn: AgentMessage, reply: ReplyToReport?, generations: Map<String, Generation>, labels: Map<String, String>, aspect: String, cancel: (Generation) -> Unit) {
     val palette = LocalPalette.current
     val motion = rememberMotion()
     val working = turn.state == AgentMessageState.Working
@@ -248,7 +267,47 @@ private fun AgentTurn(turn: AgentMessage, generations: Map<String, Generation>, 
             }
             turn.analysis?.moments?.takeIf { it.isNotEmpty() }?.let { MomentList(it) }
             turn.text?.let { SelectionContainer { BasicText(it, style = TypeSize.Lead.style().copy(color = palette.foreground)) } }
+            if (reply != null) ReplyActions(reply)
         }
+    }
+}
+
+/**
+ * What can be done with the reply above: copy its words, share them, or report it. A guest has nobody to report as,
+ * so they have the first two.
+ */
+@Composable
+private fun ReplyActions(reply: ReplyToReport) {
+    val reporting = LocalResultReporting.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val haptics = LocalHapticFeedback.current
+    var copies by remember(reply.messageId) { mutableIntStateOf(0) }
+    var copied by remember(reply.messageId) { mutableStateOf(false) }
+    var open by rememberSaveable(reply.messageId) { mutableStateOf(false) }
+    LaunchedEffect(copies) {
+        if (copies == 0) return@LaunchedEffect
+        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Reply", reply.text)))
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        copied = true
+        delay(1_600)
+        copied = false
+    }
+    // Each target is a full 48; the first mark lines up with the words above it.
+    Row(Modifier.offset(x = (-16).dp, y = (-12).dp)) {
+        ReplyAction(if (copied) Icons.Rounded.Check else CopyIcon, if (copied) "Copied" else "Copy this reply") { copies++ }
+        ReplyAction(Icons.Rounded.Share, "Share this reply") {
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, reply.text), null))
+        }
+        if (reporting != null) ReplyAction(Icons.Rounded.OutlinedFlag, ResultReporting.REPLY_TITLE) { open = true }
+    }
+    if (reporting != null && open) Tray(ResultReporting.REPLY_TITLE, onDismiss = { open = false }) { close -> ReplyReportForm(reporting, reply, close) }
+}
+
+@Composable
+private fun ReplyAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(48.dp).pressable(round = true, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = LocalPalette.current.subtleForeground, modifier = Modifier.size(18.dp))
     }
 }
 

@@ -67,7 +67,7 @@ export async function openAlerts(now = Date.now()): Promise<ConsoleAlert[]> {
     keptStanding(now).catch(() => null),
     instance().then((config) => waitingReports(reportDesk(), config)),
   ]);
-  await serviceAlerts().note({ ...service, funds, waiting: waiting.all });
+  await serviceAlerts().note({ ...service, funds, waiting });
   return alertsKept("open");
 }
 

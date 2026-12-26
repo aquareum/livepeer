@@ -119,7 +119,7 @@ private struct FailureCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.destructive.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(palette.destructive.opacity(0.4), lineWidth: 1))
-        .contextMenu { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = failure.message } }
+        .contextMenu { Button("Copy", systemImage: "square.on.square") { UIPasteboard.general.string = failure.message } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Failure: \(failure.message) \(facts)")
     }

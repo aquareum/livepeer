@@ -42,14 +42,14 @@ final class InstanceStore {
         description.surfaces.mobileConsole && !description.surfaces.mobile
     }
 
-    /// Whether anyone can report a character here, which is when the console has Reports: characters are on, and
-    /// so is Studio, on the web or on phones. Before the first answer it can't be known, and Reports is shown.
+    /// Whether anyone can report something here, which is when the console has Reports: something can be made, in
+    /// Studio on the web or on phones, or by apps and agents. Before the first answer it can't be known, and Reports is shown.
     var takesReports: Bool {
         description.map(Self.takesReports) ?? true
     }
 
     static func takesReports(_ description: InstanceDescription) -> Bool {
-        description.content.characters && (description.surfaces.app || description.surfaces.mobile)
+        description.surfaces.app || description.surfaces.mobile || description.surfaces.api || description.surfaces.mcp
     }
 
     /// How balances and prices are shown here.

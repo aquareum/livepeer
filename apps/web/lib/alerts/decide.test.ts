@@ -122,14 +122,14 @@ describe("funds", () => {
 
 describe("reports", () => {
   it("alerts when one is filed and nobody has been told, with how many are waiting", () => {
-    expect(run([{ type: "report_filed", waiting: 1, onPhones: 1 }]).sent).toEqual([["reports_waiting 1"]]);
+    expect(run([{ type: "report_filed", waiting: 1 }]).sent).toEqual([["reports_waiting 1"]]);
     // Reports that were already waiting before anyone listened are counted too.
-    expect(run([{ type: "report_filed", waiting: 4, onPhones: 4 }]).sent).toEqual([["reports_waiting 4"]]);
+    expect(run([{ type: "report_filed", waiting: 4 }]).sent).toEqual([["reports_waiting 4"]]);
   });
 
   it("tells phones of more at most once an hour, and then says them together", () => {
     const hour = REPORTS_EVERY_MS / MINUTE;
-    const flood: Observation[] = Array.from({ length: hour + 2 }, (_, index) => (index < 20 ? { type: "report_filed", waiting: index + 1, onPhones: index + 1 } : { type: "reports", waiting: 20, onPhones: 20 }));
+    const flood: Observation[] = Array.from({ length: hour + 2 }, (_, index) => (index < 20 ? { type: "report_filed", waiting: index + 1 } : { type: "reports", waiting: 20 }));
     const { sent } = run(flood);
     expect(sent[0]).toEqual(["reports_waiting 1"]);
     expect(sent.slice(1, hour).flat()).toEqual([]);
@@ -138,12 +138,12 @@ describe("reports", () => {
   });
 
   it("says nothing on a check when nothing new was filed, however long reports wait", () => {
-    const told = run([{ type: "report_filed", waiting: 2, onPhones: 2 }]).state;
-    expect(run(Array.from({ length: 200 }, (): Observation => ({ type: "reports", waiting: 2, onPhones: 2 })), told).sent.flat()).toEqual([]);
+    const told = run([{ type: "report_filed", waiting: 2 }]).state;
+    expect(run(Array.from({ length: 200 }, (): Observation => ({ type: "reports", waiting: 2 })), told).sent.flat()).toEqual([]);
   });
 
   it("starts again once the queue has been emptied", () => {
-    expect(run([{ type: "report_filed", waiting: 1, onPhones: 1 }, { type: "reports", waiting: 0, onPhones: 0 }, { type: "report_filed", waiting: 1, onPhones: 1 }]).sent).toEqual([["reports_waiting 1"], [], ["reports_waiting 1"]]);
+    expect(run([{ type: "report_filed", waiting: 1 }, { type: "reports", waiting: 0 }, { type: "report_filed", waiting: 1 }]).sent).toEqual([["reports_waiting 1"], [], ["reports_waiting 1"]]);
   });
 });
 
@@ -161,6 +161,6 @@ it("never changes the state it was given", () => {
   decide(before, jobs(50), start);
   decide(before, { type: "queue", oldest: 5000 }, start);
   decide(before, { type: "funds", state: "blocked", fundedUsd: 100 }, start);
-  decide(before, { type: "report_filed", waiting: 3, onPhones: 3 }, start);
+  decide(before, { type: "report_filed", waiting: 3 }, start);
   expect(before).toEqual(quietState());
 });

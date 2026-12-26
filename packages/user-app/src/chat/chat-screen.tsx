@@ -218,7 +218,7 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-4 pb-10 pt-8 md:px-6">
-          {conversation.messages.map((message) =>
+          {conversation.messages.map((message, index) =>
             message.role === "user" ? (
               <div key={message.id} className="ml-auto flex max-w-[80%] flex-col items-end gap-1.5">
                 {message.cast ? <CastLabel cast={message.cast} /> : null}
@@ -234,6 +234,8 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
                 {...(cancel ? { onCancel: cancel } : {})}
                 onOpenMoment={onOpenMoment}
                 reporting={reporting}
+                conversationId={conversation.id}
+                asked={conversation.messages.slice(0, index).findLast((earlier) => earlier.role === "user")?.text ?? null}
                 {...(sent[message.id] ? { told: sent[message.id] } : {})}
                 {...(remembered?.messageId === message.id ? { remembered: remembered.texts } : {})}
               />
