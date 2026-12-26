@@ -2,6 +2,7 @@ package org.livepeer.app.reporting
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import org.livepeer.app.api.ApiError
 import org.livepeer.app.generated.AgentMessage
 import org.livepeer.app.generated.AgentMessageState
 import org.livepeer.app.generated.Api
@@ -23,20 +24,21 @@ fun Conversation.replyToReport(turn: AgentMessage): ReplyToReport? {
 
 /** How something made here is reported to the people who run the instance. */
 class ResultReporting(private val api: Api, private val instanceName: String) {
-    /** Sends a report of a library item. True once it's received. */
-    suspend fun report(mediaId: String, reason: ReportReason, note: String): Boolean = arrived { api.reportResult(mediaId, reason.value, note.trim().ifEmpty { null }) }
+    /** Sends a report of a library item. Null once it's received, or what the person is told instead. */
+    suspend fun report(mediaId: String, reason: ReportReason, note: String): String? = failure { api.reportResult(mediaId, reason.value, note.trim().ifEmpty { null }) }
 
-    /** Sends a report of a reply, with its words: the instance may no longer have the chat. True once it's received. */
-    suspend fun report(reply: ReplyToReport, reason: ReportReason, note: String): Boolean =
-        arrived { api.reportReply(reply.conversationId, reply.messageId, reason.value, note.trim().ifEmpty { null }, reply.text, reply.asked) }
+    /** Sends a report of a reply, with its words: the instance may no longer have the chat. Null once it's received, or what the person is told instead. */
+    suspend fun report(reply: ReplyToReport, reason: ReportReason, note: String): String? =
+        failure { api.reportReply(reply.conversationId, reply.messageId, reason.value, note.trim().ifEmpty { null }, reply.text, reply.asked) }
 
-    private suspend fun arrived(send: suspend () -> Unit): Boolean = try {
+    private suspend fun failure(send: suspend () -> Unit): String? = try {
         send()
-        true
+        null
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        false
+        // A rule turned it away, and the instance says which.
+        if (error is ApiError && error.status == 409) error.message else REPORT_DIDNT_SEND
     }
 
     /** What a person is told before they report something of their own: a result is private until they do. */

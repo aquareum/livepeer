@@ -3,7 +3,7 @@
 import type { MediaKind, ReportReason } from "@livepeer/api-client/types";
 import { Sheet } from "@livepeer/ui";
 
-import { ReportForm } from "./report-form";
+import { ReportForm, type ReportOutcome } from "./report-form";
 
 /** One of the agent's replies, with the message it answers. */
 export interface ReplyToReport {
@@ -18,9 +18,9 @@ export interface ResultReporting {
   /** The instance's name, so the person knows who reads the report. */
   instanceName: string;
   /** Sends a report of a library item. */
-  report: (mediaId: string, reason: ReportReason, note: string | null) => Promise<void>;
+  report: (mediaId: string, reason: ReportReason, note: string | null) => Promise<ReportOutcome>;
   /** Sends a report of a reply in a chat. */
-  reportReply: (reply: ReplyToReport, reason: ReportReason, note: string | null) => Promise<void>;
+  reportReply: (reply: ReplyToReport, reason: ReportReason, note: string | null) => Promise<ReportOutcome>;
 }
 
 const WHAT: Record<MediaKind, string> = { image: "picture", video: "video", audio: "audio clip" };

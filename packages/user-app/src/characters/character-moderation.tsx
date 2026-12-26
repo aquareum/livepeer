@@ -5,7 +5,7 @@ import { Button, cn, Popover, PopoverClose, PopoverContent, PopoverTrigger, Shee
 import { Ban, Flag, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 
-import { ReportForm } from "../reporting/report-form";
+import { ReportForm, type ReportOutcome } from "../reporting/report-form";
 import { useLink } from "../shell/link";
 
 export interface CharacterModerationProps {
@@ -14,7 +14,7 @@ export interface CharacterModerationProps {
   instanceName: string;
   /** Where a guest signs in first. Absent when someone is signed in. */
   signInHref?: string | undefined;
-  report: (reason: ReportReason, note: string | null) => Promise<void>;
+  report: (reason: ReportReason, note: string | null) => Promise<ReportOutcome>;
   block: () => Promise<void>;
 }
 

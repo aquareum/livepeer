@@ -179,11 +179,11 @@ class Api(private val transport: ApiTransport) {
     suspend fun deleteMedia(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/library/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
-    /** Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks. */
+    /** Report something made here, such as an offensive picture or video, to the people who run the instance. They can open that one result and the words it was made from until they have decided. A person can have 20 of their own open at once; one more is refused with too_many. From an app, send this when one of its users reports something, and follow the decision with get_result_report. As an agent, send it only when the person asks. */
     suspend fun reportResult(id: String, reason: String, note: String? = null, endUser: String? = null): ResultReport =
         transport.send(ResultReport.serializer(), "POST", "/library/${ApiTransport.escape(id)}/report", query = emptyMap(), body = mapOf("reason" to JsonPrimitive(reason), "note" to note?.let { JsonPrimitive(it) }, "end_user" to endUser?.let { JsonPrimitive(it) }))
 
-    /** Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. Follow the decision with get_result_report. As an agent, send it only when the person asks. */
+    /** Report one of the agent's replies in a conversation, such as offensive words, to the people who run the instance. They can read that one reply and the message it answers until they have decided. A person can have 20 of their own open at once; one more is refused with too_many. Follow the decision with get_result_report. As an agent, send it only when the person asks. */
     suspend fun reportReply(id: String, messageId: String, reason: String, note: String? = null, text: String? = null, asked: String? = null, endUser: String? = null): ResultReport =
         transport.send(ResultReport.serializer(), "POST", "/conversations/${ApiTransport.escape(id)}/messages/${ApiTransport.escape(messageId)}/report", query = emptyMap(), body = mapOf("reason" to JsonPrimitive(reason), "note" to note?.let { JsonPrimitive(it) }, "text" to text?.let { JsonPrimitive(it) }, "asked" to asked?.let { JsonPrimitive(it) }, "end_user" to endUser?.let { JsonPrimitive(it) }))
 

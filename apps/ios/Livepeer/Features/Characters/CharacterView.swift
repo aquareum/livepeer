@@ -88,7 +88,7 @@ struct CharacterView: View {
         .tray(item: $reporting, title: { "Report \($0.name)" }) { character in
             ReportForm(
                 thanks: "Thanks. The people who run \(instance.name) will look at it. You can also block \(character.name) so you don't see them again.",
-                send: { await model.report(character, reason: $0, note: $1) },
+                send: { await model.report(character, reason: $0, note: $1) ? nil : ReportForm.didntSend },
                 close: { reporting = nil }
             )
         }

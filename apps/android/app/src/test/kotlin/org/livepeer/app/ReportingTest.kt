@@ -10,8 +10,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.livepeer.app.api.ApiTransport
 import org.livepeer.app.generated.Api
@@ -23,6 +22,7 @@ import org.livepeer.app.generated.Message
 import org.livepeer.app.generated.ReportedKind
 import org.livepeer.app.generated.ResultReport
 import org.livepeer.app.generated.ResultReportState
+import org.livepeer.app.reporting.REPORT_DIDNT_SEND
 import org.livepeer.app.reporting.REPORT_REASONS
 import org.livepeer.app.reporting.ResultReporting
 import org.livepeer.app.reporting.label
@@ -51,7 +51,7 @@ class ReportingTest {
     @Test
     fun aReportNamesTheResultAndTheReason() = runBlocking {
         val wire = Wire(200, answer)
-        assertTrue(wire.reporting.report("med 1/2", ReportReason.Spam, "  Pushes the same shop.  "))
+        assertNull(wire.reporting.report("med 1/2", ReportReason.Spam, "  Pushes the same shop.  "))
         assertEquals("POST http://instance.test/api/v1/library/med%201%2F2/report", "${wire.request.method} ${wire.request.url}")
         assertEquals("""{"reason":"spam","note":"Pushes the same shop."}""", wire.sent)
     }
@@ -59,14 +59,17 @@ class ReportingTest {
     @Test
     fun anEmptyNoteIsNotSent() = runBlocking {
         val wire = Wire(200, answer)
-        assertTrue(wire.reporting.report("med_1", ReportReason.Other, "   "))
+        assertNull(wire.reporting.report("med_1", ReportReason.Other, "   "))
         assertEquals("""{"reason":"other"}""", wire.sent)
     }
 
     @Test
     fun aReportThatDidntArriveIsNotSaidToHave() = runBlocking {
-        assertFalse(Wire(null, "").reporting.report("med_1", ReportReason.Spam, ""))
-        assertFalse(Wire(404, """{"error":{"status":404,"message":"Result not found.","code":"not_found"}}""").reporting.report("med_1", ReportReason.Spam, ""))
+        assertEquals(REPORT_DIDNT_SEND, Wire(null, "").reporting.report("med_1", ReportReason.Spam, ""))
+        assertEquals(REPORT_DIDNT_SEND, Wire(404, """{"error":{"status":404,"message":"Result not found.","code":"not_found"}}""").reporting.report("med_1", ReportReason.Spam, ""))
+        // Turned away by a rule: the instance's own words.
+        val full = """{"error":{"status":409,"message":"You have 20 reports waiting for a decision.","code":"too_many"}}"""
+        assertEquals("You have 20 reports waiting for a decision.", Wire(409, full).reporting.report("med_1", ReportReason.Spam, ""))
     }
 
     @Test
@@ -84,7 +87,7 @@ class ReportingTest {
         assertEquals("A slow push along a fishing harbour at first light, mist lifting off the water", reply.asked)
 
         val wire = Wire(200, File("../../../docs/mobile/fixtures/report_reply.json").readText())
-        assertTrue(wire.reporting.report(reply.copy(text = "Unkind", asked = "Hello"), ReportReason.Hateful, " "))
+        assertNull(wire.reporting.report(reply.copy(text = "Unkind", asked = "Hello"), ReportReason.Hateful, " "))
         assertEquals("POST http://instance.test/api/v1/conversations/${conversation.id}/messages/${turn.id}/report", "${wire.request.method} ${wire.request.url}")
         assertEquals("""{"reason":"hateful","text":"Unkind","asked":"Hello"}""", wire.sent)
 

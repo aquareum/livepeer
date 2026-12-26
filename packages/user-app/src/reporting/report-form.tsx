@@ -6,12 +6,15 @@ import { useState } from "react";
 
 import { REPORT_NOTE_LIMIT, REPORT_REASONS } from "./report-reasons";
 
+/** What came of sending a report: nothing more to say, or why the instance wouldn't take it, in words for the person. */
+export type ReportOutcome = { refused: string } | null;
+
 export interface ReportFormProps {
   /** What the choice of reasons is called for a screen reader. */
   question: string;
   /** Said once it has been sent. */
   thanks: string;
-  report: (reason: ReportReason, note: string | null) => Promise<void>;
+  report: (reason: ReportReason, note: string | null) => Promise<ReportOutcome>;
   onDone: () => void;
 }
 
@@ -27,8 +30,9 @@ export function ReportForm({ question, thanks, report, onDone }: ReportFormProps
     setState("sending");
     setError(null);
     try {
-      await report(reason, note.trim() || null);
-      setState("sent");
+      const outcome = await report(reason, note.trim() || null);
+      if (outcome) setError(outcome.refused);
+      setState(outcome ? "writing" : "sent");
     } catch {
       setError("That didn't send. Check your connection and try again.");
       setState("writing");
