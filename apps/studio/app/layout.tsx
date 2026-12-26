@@ -1,7 +1,7 @@
 import "@fontsource-variable/inter";
 import "./globals.css";
 
-import { THEME_INIT_SCRIPT, ThemeProvider } from "@livepeer/ui";
+import { OutdatedPage, THEME_INIT_SCRIPT, ThemeProvider } from "@livepeer/ui";
 import { GeistMono } from "geist/font/mono";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
@@ -20,7 +20,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" data-theme="dark" suppressHydrationWarning className={GeistMono.variable}>
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          {children}
+          <OutdatedPage />
+        </ThemeProvider>
       </body>
     </html>
   );
