@@ -2673,7 +2673,7 @@ What was left of #217, on both phones.
   Android the reply's report was closed and the picture deleted. The emulator signed with a key held in memory and the
   simulator with its Face ID prompt off, so the prompt itself was not part of the run.
 - **Tests.** 138 unit tests pass on Android and 108 on iOS. `MainFlowsTests` reports a reply on both.
-- **Not seen.** A reported video or sound playing, a report its owner has deleted, and a viewer's page, which only unit
-  tests cover. The largest text size on the new pages. A real phone, VoiceOver, TalkBack, and a live instance.
+- **Not seen.** A reported video or sound playing, a result its owner has deleted, and a viewer's page. The
+  largest text size on the new pages. A real phone, VoiceOver, TalkBack, and a live instance.
 - **Captures.** `docs/screenshots/mobile/{ios,android}-chat-reply-flag-*`, `-reply-report-*`, `-console-reports-all-*`,
   `-console-reply-*` and `-console-result-*`.
