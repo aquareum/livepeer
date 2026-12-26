@@ -91,6 +91,7 @@ each calling one existing API client function unless marked **new**.
 | `update_character`, `delete_character` | `PATCH`, `DELETE /characters/{slug}` | `updateCharacter`, `deleteCharacter` | | 5 (`docs/characters.md`, slice 5) |
 | `report_character`, `block_character` | `POST /characters/{slug}/report`, `…/block` | **new** (section 12) | | 5 |
 | `report_result` | `POST /library/{id}/report` | **new**, December 2026. On the web, Android and iOS (section 23) | | |
+| `report_reply` | `POST /conversations/{id}/messages/{message_id}/report` | **new**, December 2026. On the web, Android and iOS (section 23.4) | | |
 | `get_account` | `GET /account` (answers with `PlanAndCredits`) | `getAccount` | | 6 |
 | `get_preferences`, `update_preferences` | `GET`, `PATCH /preferences` | `getPreferences`, `updatePreferences` | | 6 |
 | `delete_account` | `DELETE /me` | **new**, provider identity (section 12, question Q14) | | 6 |
@@ -1469,7 +1470,7 @@ Decided while building, where 18.9 left room:
 - **`operator_list_devices` answers with a new type, `OperatorPhone`.** The token answer's
   `OperatorDeviceSession` is unchanged, so the apps' enrolment models didn't move.
 - **A new report is recognised by counting** the open ones before and after, in `fileReport`. Phones are alerted to,
-  and count, only reports of characters, until their consoles can show a reported result (#217).
+  and count, every kind of report (section 23.4).
 
 Run for real, against a mock-only instance on this machine:
 
@@ -2652,7 +2653,19 @@ The same design and words, in `Features/Reporting`.
 - **Captures.** `docs/screenshots/mobile/ios-{chat,studio}-report-flag-*`, `-chat-report-typed-*`, `-library-item-*`
   and `-result-report-*`.
 
-### 23.4 Still to do for #217
+### 23.4 Reported results in the console, and replies (26 December 2026)
 
-- The consoles on both phones show and count only reports of characters.
-- Text replies in a chat can't be reported anywhere yet.
+What was left of #217, on both phones.
+
+- **One queue.** Reports lists characters, results and replies together, longest wait first, and the tab, Status and
+  alerts count all of them. It is there while anything can be made: Studio, the API or MCP, as on the web.
+- **A result's page** says it is private and shows the words it was made from. The picture, video or sound loads only
+  when someone taps Show or Play, since it may be hard to look at and a phone is used in public. It is read from a
+  signed address (`operator_open_reported_result`) that works for a few minutes, and no copy is kept. Leave it, or
+  Delete it, each in a tray and confirmed with a face or fingerprint. One its owner has deleted can only be closed.
+- **A reply's page** shows that reply and the message it answers, and can only be closed.
+- **A flag under a finished reply** in Chat opens the same form as a result's, with its own words. `report_reply`
+  sends the reply and what it answers, which the instance reads only when it no longer has the conversation.
+- **A viewer** sees that there is a report and what it is about, and none of what was reported.
+
+What was run is in the pull request until the captures are in.
