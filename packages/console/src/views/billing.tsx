@@ -1,7 +1,8 @@
 "use client";
 
 import type { BillingSettings, DataSource } from "@livepeer/api-client";
-import { Button, Switch } from "@livepeer/ui";
+import { Button, EmptyState, Switch } from "@livepeer/ui";
+import { CreditCard } from "lucide-react";
 import { useState } from "react";
 
 import { ConsolePage, Panel } from "../components/parts";
@@ -58,6 +59,15 @@ export function BillingView({ settings: initial, update, payments, refund, sourc
       </Panel>
       </OwnersOnly>
       <Received payments={payments} refund={refund} />
+    </ConsolePage>
+  );
+}
+
+/** Where nothing takes card payments yet. */
+export function NoBilling() {
+  return (
+    <ConsolePage title="Billing">
+      <EmptyState icon={CreditCard} title="Card payments aren’t available yet" body="Once they are, you connect your card processor here and see what customers paid. Until then, add credit to a customer from their own page." />
     </ConsolePage>
   );
 }

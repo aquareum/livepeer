@@ -14,7 +14,7 @@ export { ConsoleLoading } from "./components/loading";
 export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs";
 export { CostsTable, CostsTableLoading, CostsView, type CostsBy, type CostsTableProps, type CostsViewProps } from "./views/costs";
 export { PricingView, type PricingViewProps } from "./views/pricing";
-export { BillingView, type BillingViewProps } from "./views/billing";
+export { BillingView, NoBilling, type BillingViewProps } from "./views/billing";
 export { FundingView, type FundingViewProps } from "./views/funding";
 export { ModelsView, type CapabilityRow, type ModelsViewProps } from "./views/models";
 export { ModelRecordView } from "./views/model-record";
