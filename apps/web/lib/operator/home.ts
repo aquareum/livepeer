@@ -29,7 +29,7 @@ function sellingSteps(config: InstanceConfig, customers: boolean): SetupStep[] {
  * What a new instance still needs, worked out from what is already there and kept nowhere. A step that is
  * undone later, as when the only key is revoked, comes back.
  */
-export function setupSteps({ config, health, grants, keys, ranAnything, email, customers }: { config: InstanceConfig; health: Pick<EngineHealth, "ready">; grants: ReadonlyArray<Pick<Grant, "funded">> | null; keys: ReadonlyArray<Pick<PersonApiKey, "status">>; ranAnything: boolean; /** Whether the instance can send email. */ email: boolean; /** Whether anyone is a customer yet. Null where the instance doesn't sell, or can't tell. */ customers: boolean | null }): SetupStep[] {
+export function setupSteps({ config, health, grants, keys, ranAnything, email, customers, newPeople }: { config: InstanceConfig; health: Pick<EngineHealth, "ready">; grants: ReadonlyArray<Pick<Grant, "funded">> | null; keys: ReadonlyArray<Pick<PersonApiKey, "status">>; ranAnything: boolean; /** Whether the instance can send email. */ email: boolean; /** Whether anyone is a customer yet. Null where the instance doesn't sell, or can't tell. */ customers: boolean | null; /** Whether what new people start with is chosen. Null where this instance gives out no budgets. */ newPeople: boolean | null }): SetupStep[] {
   const { api, mcp } = config.surfaces;
   // With only the MCP server on there is no code to write: what is left is to connect an agent.
   const last = api
@@ -40,6 +40,8 @@ export function setupSteps({ config, health, grants, keys, ranAnything, email, c
   return [
     { done: health.ready, title: "Connect the engine", about: "It isn't answering. System says what to check.", href: ADMIN_PATHS.system, action: "Open System" },
     { done: grants === null || grants.some((grant) => Number(grant.funded.amount) > 0), title: "Fund the instance", about: "Jobs are paid for from this, so nothing runs until there is some.", href: ADMIN_PATHS.funding, action: "Open Funding" },
+    // Someone with no budget can run nothing, whoever they are. An instance that runs jobs by shared keys alone needs none.
+    ...(newPeople === null ? [] : [{ done: newPeople || ranAnything, title: "Give people a budget", about: "Everyone who signs in starts with it, you included. Until it's set, nobody can run anything.", href: ADMIN_PATHS.funding, action: "Open Funding" }]),
     ...(api
       ? [{ done: ranAnything || keys.some((key) => key.status === "active"), title: "Make your first key", about: modeOf(config) === "merchant" ? "Your app's backend uses it to run jobs." : "Your code uses it to run jobs.", href: ADMIN_PATHS.api, action: "Make a key" }]
       : []),

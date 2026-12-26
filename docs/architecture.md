@@ -114,12 +114,14 @@ person and account, removed when the person signs out or deletes the account.
 **A person's builder key is made at sign-in.** `/auth/callback` asks `builderKeyFor` (`apps/web/lib/builder-keys`)
 for the person's key before it writes the session. The first time, `createBuilderAccess`
 (`packages/api-client/src/builder-access.ts`) opens their allocation from the grant named in
-on the console's Grants page under New accounts, or failing that in `payments.newAccounts`
+on the console's Funding page under New people, or failing that in `payments.newAccounts`
 (`provisionAllocation`, the engine actor's id is the provider's user id) and issues an
 actor key with the admin token. The key is kept sealed in `builder_keys` and given back at the next sign-in
 after one read with the key itself to see the engine still accepts it. A key the engine no longer knows is
 replaced, so an engine that was rebuilt heals at the next sign-in. A paused or revoked allocation gets no key:
-that is the operator's off switch. Signing in never fails over a key. When none can be given the reason is in
+that is the operator's off switch. Someone already signed in when the instance couldn't give keys yet, as the
+owner setting it up is, gets theirs on their next page (`lateBuilderKey`), with no need to sign in again.
+Signing in never fails over a key. When none can be given the reason is in
 the server's log (`[auth] no engine key`), on the console's System page and in `livepeer doctor` ("Keys for new
 sign-ins"). Only Clearinghouse Batteries can open a budget today, so with any other provider people work on
 sample data.

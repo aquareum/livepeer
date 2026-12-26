@@ -23,6 +23,15 @@ export const STUDIO_COOKIE = "studio_session";
 export const SIGNED_OUT_COOKIE = "aq_signed_out";
 export const FLOW_COOKIE = "aq_auth_flow";
 
+/**
+ * Whether anyone can sign in here at all. The test sign-in runs only on sample data, so an instance on a live
+ * engine whose config names no identity provider has no way in, and says so on its sign-in page.
+ */
+export async function signInConnected(): Promise<boolean> {
+  const auth = (await instance()).auth;
+  return isDev || mockMode() || (auth?.provider === "oidc" && !!auth.oidc);
+}
+
 /** The mock provider is available in development and mock-only mode, never to real end users. */
 export async function authProvider(): Promise<AuthProvider> {
   const auth = (await instance()).auth;

@@ -229,6 +229,10 @@ function startFailure(dir, up) {
 const IDENTITY_REALM = "livepeer";
 const IDENTITY_CLIENT = "livepeer";
 
+/** Said by setup and doctor about an instance on a live engine that names no identity provider. */
+const NO_SIGN_IN = "no sign-in service is connected, so nobody can sign in. The test sign-in works only on sample data";
+const SIGN_IN_FIX = 'Run: livepeer setup --identity for the bundle\'s own, or set auth.provider to "oidc" with its issuer and client id in instance.config.json, and OIDC_CLIENT_SECRET in .env';
+
 /** An instance runs the bundle's own sign-in once setup has said where it is. */
 const hasIdentity = (env) => Boolean(env.IDENTITY_URL);
 
@@ -411,6 +415,7 @@ async function setup(options) {
   say(`instance.config.json ${configAction}`);
   say(sells(config) ? "selling: on. Customers pay for what they run, at your prices. Change it in the console, under Settings." : `selling: off. You pay for everything that runs here. ${mockOnly ? "Turn it on in the console, under Settings" : CANT_SELL}.`);
   say(`sign-up: ${signUpOf(config)}`);
+  if (!mockOnly && !(config.auth?.provider === "oidc" && config.auth.oidc)) say(`sign-in: ${NO_SIGN_IN}. ${SIGN_IN_FIX}`);
 
   // 2. .env: generate what can be generated, never overwrite a value that is already set.
   const updates = {
@@ -638,6 +643,9 @@ async function doctor(options) {
     }
   }
 
+  // The test sign-in answers only on sample data, so on a live engine without a provider nobody can sign in.
+  if (config && !mockOnly && !(config.auth?.provider === "oidc" && config.auth.oidc)) add("sign-in", false, NO_SIGN_IN, SIGN_IN_FIX);
+
   // Alerts to operators' phones go straight to Apple and Google with the publisher's own credentials.
   if (config?.surfaces?.mobileConsole === true) {
     const iphone = mockOnly ? { ok: true, detail: "recorded, not sent (mock-only mode)" } : alertsToIphone(env, config);
@@ -688,7 +696,7 @@ async function doctor(options) {
   // nothing. The app is asked, since the grant can be chosen in the console as well as in the config.
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
-    const detail = { set: "a grant is chosen for new accounts", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no grant is chosen, so a new person's builder account has nothing to start from" }[state] ?? "could not be read";
+    const detail = { set: "a fund is chosen for new people", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no fund is chosen for new people, so nobody who signs in has a budget and they can run nothing" }[state] ?? "could not be read";
     add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Funding page, choose a fund under New people and set what each new person starts with. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
