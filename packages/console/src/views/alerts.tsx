@@ -28,7 +28,7 @@ export function AlertsView({ alerts, showing, close, Link }: AlertsViewProps) {
   return (
     <ConsolePage
       title="Alerts"
-      description="What needs someone on your team, from the service and from your agents."
+      description="Problems with the service, and what your agents found. Each stays open until it’s dealt with."
       actions={<Button asChild size="sm"><Link href="/console/alerts/settings"><Settings2 aria-hidden />Settings</Link></Button>}
     >
       <div className="mb-3">
@@ -37,7 +37,7 @@ export function AlertsView({ alerts, showing, close, Link }: AlertsViewProps) {
       {done.error && !reading ? <p role="alert" className="mb-3 text-[13px] text-destructive">{done.error}</p> : null}
       {alerts.length === 0 ? (
         <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
-          {showing === "open" ? "Nothing needs you right now." : "Nothing here yet. Alerts are kept for 90 days once they are over."}
+          {showing === "open" ? "No open alerts. Nothing needs fixing." : "Nothing here yet. Alerts are kept for 90 days once they are over."}
         </div>
       ) : (
         <ul className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-card">

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import type { AgentFinding, TeamAlertKind } from "@livepeer/api-client";
 
+import { ALERT_SETTINGS_PATH } from "../admin-paths";
 import { TEAM_ALERT_CHOICES } from "../public-api/operations";
 import type { WebhookMessage, WebhookResult, WebhookSender } from "../webhook/send";
 import { alertNotification } from "./compose";
@@ -132,7 +133,7 @@ export function webhookAlerts({ store, sender, name, base, now = Date.now }: Web
       const through = sender();
       if (!through) return { sent: false, problem: "no webhook is connected" };
       if (!(await store.claimTest(now(), TEST_EVERY_MS))) return { sent: false, problem: "one was sent in the last minute" };
-      return make(through, "test", { kind: null, over: false, title: "Alerts reach this webhook", about: "This is a test sent from the console. Nothing needs doing.", url: await pageAt("/console/alerts") });
+      return make(through, "test", { kind: null, over: false, title: "Alerts reach this webhook", about: "This is a test sent from the console. Nothing needs doing.", url: await pageAt(ALERT_SETTINGS_PATH) });
     },
   };
 }

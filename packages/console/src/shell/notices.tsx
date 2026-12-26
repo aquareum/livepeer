@@ -97,6 +97,7 @@ function BellMenu({ alerts, failed, reload, close, Link, side, align }: Notices 
           <button
             type="button"
             aria-label={count === 0 ? "Alerts" : `Alerts, ${count} open`}
+            title="Alerts"
             className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-[background-color,color,transform] duration-200 hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.96] data-[state=open]:bg-hover data-[state=open]:text-foreground"
           >
             <Bell aria-hidden className="size-4" strokeWidth={1.75} />
@@ -105,7 +106,7 @@ function BellMenu({ alerts, failed, reload, close, Link, side, align }: Notices 
         </PopoverTrigger>
         <PopoverContent side={side} align={align} aria-label="Alerts" className="w-[min(380px,calc(100vw-24px))] overflow-hidden p-0">
           <div className="flex h-12 items-center justify-between border-b border-hairline pl-4 pr-2">
-            <p className="text-body font-semibold">Alerts</p>
+            <p className="text-body font-semibold">Alerts{count > 0 ? <span className="ml-2 text-[12px] font-normal text-subtle-foreground">{count} open</span> : null}</p>
             <Link href="/console/alerts/settings" aria-label="Alert settings" title="Alert settings" onClick={shut} className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring">
               <Settings2 aria-hidden className="size-4" strokeWidth={1.75} />
             </Link>
@@ -132,7 +133,7 @@ function BellMenu({ alerts, failed, reload, close, Link, side, align }: Notices 
           ) : (
             <div className="flex flex-col items-center px-6 py-9 text-center">
               {alerts ? <CircleCheck aria-hidden className="mb-2 size-5 text-subtle-foreground" strokeWidth={1.5} /> : null}
-              <p className="text-[13px] text-muted-foreground">{alerts ? "Nothing needs you right now." : failed ? "Alerts couldn’t be read. Try again in a minute." : "Looking…"}</p>
+              <p className="text-[13px] text-muted-foreground">{alerts ? "No open alerts. Nothing needs fixing." : failed ? "Alerts couldn’t be read. Try again in a minute." : "Looking…"}</p>
             </div>
           )}
           {done.error ? <p role="alert" className="border-t border-hairline px-4 py-2 text-[12px] text-destructive">{done.error}</p> : null}
