@@ -45,7 +45,7 @@ function Cost({ answer, costing, amount }: { answer: Answer; costing: boolean; a
 }
 
 function statusOf(model: PlaygroundModel, stage: RunStage | null, answer: Answer | null): { words: string; tone: "waiting" | "stopped" | "done" } | null {
-  if (stage) return { tone: "waiting", words: model.makes === null ? "Waiting for the answer" : stage === "queued" ? "Waiting for a GPU" : model.makes === "video" ? "Making your video" : "Making your picture" };
+  if (stage) return { tone: "waiting", words: model.makes === null ? "Waiting for the answer" : stage === "queued" ? "Waiting its turn" : model.makes === "video" ? "Making your video" : "Making your picture" };
   if (!answer) return null;
   if ("run" in answer) return answer.run.status >= 400 ? { tone: "stopped", words: `Refused with status ${answer.run.status}` } : { tone: "done", words: "Finished" };
   return { tone: "done", words: answer.first ? (model.makes === "video" ? "Your first video" : "Your first picture") : "Finished" };
