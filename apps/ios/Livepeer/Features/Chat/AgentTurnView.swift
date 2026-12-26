@@ -121,7 +121,7 @@ private struct ReplyActions: View {
             Button {
                 UIPasteboard.general.string = reply.text
                 copies += 1
-            } label: { ReplyActionMark(symbol: copied ? "checkmark" : "doc.on.doc") }
+            } label: { ReplyActionMark(symbol: copied ? "checkmark" : "square.on.square") }
                 .accessibilityLabel(copied ? "Copied" : "Copy this reply")
                 .sensoryFeedback(.success, trigger: copies)
                 .task(id: copies) {

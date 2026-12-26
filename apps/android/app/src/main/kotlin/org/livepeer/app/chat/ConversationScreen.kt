@@ -2,6 +2,7 @@ package org.livepeer.app.chat
 
 import android.content.ClipData
 import android.content.Intent
+import org.livepeer.app.design.CopyIcon
 import org.livepeer.app.design.orb.OrbState
 import org.livepeer.app.design.orb.ThinkingOrb
 import androidx.compose.animation.AnimatedVisibility
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
@@ -295,7 +295,7 @@ private fun ReplyActions(reply: ReplyToReport) {
     }
     // Each target is a full 48; the first mark lines up with the words above it.
     Row(Modifier.offset(x = (-16).dp, y = (-12).dp)) {
-        ReplyAction(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, if (copied) "Copied" else "Copy this reply") { copies++ }
+        ReplyAction(if (copied) Icons.Rounded.Check else CopyIcon, if (copied) "Copied" else "Copy this reply") { copies++ }
         ReplyAction(Icons.Rounded.Share, "Share this reply") {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, reply.text), null))
         }
