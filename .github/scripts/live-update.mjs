@@ -78,7 +78,9 @@ export const finished = (backup) => Boolean(backup && (backup.usedMB || backup.r
 export function progress(services) {
   const failed = services.filter((s) => ["FAILED", "CRASHED"].includes(s.latestDeployment?.status)).map((s) => s.serviceName);
   if (failed.length > 0) return failed;
-  return services.every((s) => ["SUCCESS", "SLEEPING"].includes(s.latestDeployment?.status)) ? "ready" : "waiting";
+  // A skipped or removed deployment, or none, isn't on its way up: the app's is skipped when CI fails on main.
+  const settled = ["SUCCESS", "SLEEPING", "SKIPPED", "REMOVED", undefined];
+  return services.every((s) => settled.includes(s.latestDeployment?.status)) ? "ready" : "waiting";
 }
 
 async function railwayApi(query, variables) {

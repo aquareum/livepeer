@@ -59,7 +59,7 @@ test("services are ready together, and one that failed is named", () => {
   const service = (serviceName, status) => ({ serviceName, latestDeployment: status && { status } });
   assert.equal(progress([service("app", "SUCCESS"), service("paid", "SLEEPING")]), "ready");
   assert.equal(progress([service("app", "SUCCESS"), service("paid", "DEPLOYING")]), "waiting");
-  assert.equal(progress([service("app")]), "waiting");
+  assert.equal(progress([service("app", "SKIPPED"), service("paid", "SUCCESS"), service("new")]), "ready");
   assert.deepEqual(progress([service("app", "DEPLOYING"), service("paid", "CRASHED")]), ["paid"]);
 });
 
