@@ -29,15 +29,16 @@ export interface UseAKeyProps {
   call: ApiCall | null;
   /** The key to write in, right after it is made. */
   secret?: string | null;
+  onCopied?: () => void;
 }
 
 /** How to call the instance with a key from code. Agents don't need one, and have a page of their own. */
-export function UseAKey({ origin, call, secret = null }: UseAKeyProps) {
+export function UseAKey({ origin, call, secret = null, onCopied }: UseAKeyProps) {
   const [way, setWay] = useState<CodeLanguage>("curl");
   return (
     <>
       {call ? <Segmented label="How to use the key" size="sm" options={LANGUAGES} value={way} onValueChange={setWay} className="mb-3 max-w-full overflow-x-auto" /> : null}
-      <CodeBlock code={call ? codeFor(way, call, { origin, secret }) : `curl ${origin}/api/v1/offerings \\\n  -H "Authorization: Bearer ${secret ?? "$API_KEY"}"`} />
+      <CodeBlock onCopied={onCopied} code={call ? codeFor(way, call, { origin, secret }) : `curl ${origin}/api/v1/offerings \\\n  -H "Authorization: Bearer ${secret ?? "$API_KEY"}"`} />
     </>
   );
 }
