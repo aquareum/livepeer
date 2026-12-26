@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandBadge, BrandWordmark, SIDEBAR, cn, type Brand } from "@livepeer/ui";
+import { BrandBadge, BrandWordmark, SIDEBAR, cn, seeUnderway, useUnderway, type Brand } from "@livepeer/ui";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 
@@ -25,6 +25,18 @@ function Mark({ says }: { says: string }) {
     <>
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-foreground" />
       <span className="sr-only">, {says}</span>
+    </>
+  );
+}
+
+/** Beside Jobs while something started in this tab is going, and a dot once it has finished, until Jobs is opened. */
+function JobsUnderway() {
+  const { going, finished } = useUnderway();
+  if (going === 0 && !finished) return null;
+  return (
+    <>
+      <span aria-hidden className={cn("size-3 shrink-0 rounded-full transition-[background-color,border-color,transform] duration-300 ease-out-expo", going > 0 ? "animate-spin border-2 border-hairline border-t-foreground" : "scale-[0.6] bg-brand-fill")} />
+      <span className="sr-only">, {going > 0 ? "a job is running" : "a job finished"}</span>
     </>
   );
 }
@@ -69,6 +81,13 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
     list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [pathname]);
 
+  // Opening Jobs is how someone sees what finished.
+  const { finished } = useUnderway();
+  const onJobs = nav.some((item) => item.page === "jobs" && isCurrent(pathname, item));
+  useEffect(() => {
+    if (onJobs && finished) seeUnderway();
+  }, [onJobs, finished]);
+
   const balance = useBalance(pathname, readBalance);
 
   const menu = { account, role, Link, elsewhere, signOutAction };
@@ -89,6 +108,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
         <Icon className={SIDEBAR.icon} strokeWidth={1.75} />
         <span className="flex-1">{label}</span>
         {item.page === "funding" ? <Balance standing={balance.standing} /> : null}
+        {item.page === "jobs" ? <JobsUnderway /> : null}
         {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
       </Link>
     );
@@ -134,6 +154,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
                     <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium", current ? "bg-active text-foreground" : "text-muted-foreground")}>
                       {entryOf(item.page).label}
                       {item.page === "funding" ? <Balance standing={balance.standing} /> : null}
+                      {item.page === "jobs" ? <JobsUnderway /> : null}
                       {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
                     </Link>
                   );

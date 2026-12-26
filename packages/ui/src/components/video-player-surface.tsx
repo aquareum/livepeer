@@ -35,7 +35,7 @@ const FADE = "transition-opacity duration-300 ease-out-expo not-data-visible:opa
  * The player itself: Video.js for state, keyboard and accessibility, our tokens for the look.
  * Screens import `VideoPlayer`, which loads this file only when a video is about to be watched.
  */
-export default function VideoPlayerSurface({ src, poster, autoPlay, preload = "metadata", onEnded, className }: VideoPlayerProps) {
+export default function VideoPlayerSurface({ src, poster, autoPlay, muted, loop, preload = "metadata", onEnded, className }: VideoPlayerProps) {
   const timeline = useRef<HTMLDivElement>(null);
 
   return (
@@ -45,6 +45,8 @@ export default function VideoPlayerSurface({ src, poster, autoPlay, preload = "m
           src={src}
           {...(poster ? { poster } : {})}
           {...(autoPlay ? { autoPlay } : {})}
+          {...(muted ? { muted } : {})}
+          {...(loop ? { loop } : {})}
           {...(onEnded ? { onEnded } : {})}
           preload={preload}
           playsInline

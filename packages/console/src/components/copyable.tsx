@@ -1,9 +1,7 @@
 "use client";
 
-import { Button } from "@livepeer/ui";
+import { Button, useCopied } from "@livepeer/ui";
 import { Check, Copy } from "lucide-react";
-
-import { useCopied } from "./use-copied";
 
 /** Something to copy, with its own button. */
 export function Copyable({ label, value }: { label: string; value: string }) {

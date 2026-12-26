@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const config = await instance();
   return (
     <DevelopersLayout current="/playground" surfaces={config.surfaces}>
-      <ApiPlayground model={(await searchParams).model} jobs={{ href: `${settingsPath(config)}/usage`, label: "See what you’ve used" }} />
+      <ApiPlayground model={(await searchParams).model} jobs={{ href: `${settingsPath(config)}/usage`, label: "Usage" }} />
     </DevelopersLayout>
   );
 }

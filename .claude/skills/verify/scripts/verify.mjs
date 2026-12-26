@@ -18,7 +18,7 @@ const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
-  "/console", "/console/jobs", "/console/reports", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console", "/console/jobs", "/console/reports", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
 const THEMES = ["dark", "light"];
@@ -164,6 +164,28 @@ const FLOWS = [
       await page.getByRole("textbox", { name: "Prompt" }).fill("A slow push along a harbour at first light");
       await page.getByRole("button", { name: /^Generate/ }).click();
       await page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Reuse these settings" }).first().waitFor({ state: "attached", timeout: 45_000 });
+    },
+  },
+  {
+    name: "the Playground makes a video, and Jobs says so on another page",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/playground`);
+      const jobs = page.getByRole("navigation").getByRole("link", { name: /^Jobs/ });
+      // The one with a price on it, and not "Run another".
+      const run = page.getByRole("button", { name: /^Run .*\d/ });
+      await run.click();
+      await page.getByText(/^(Your first video|Finished)$/).waitFor({ timeout: 45_000 });
+      await page.getByRole("button", { name: "Get the code" }).click();
+      await page.getByLabel("Code", { exact: true }).filter({ hasText: "/api/v1/generations" }).waitFor();
+      await page.getByRole("button", { name: "Close the code" }).click();
+      await page.getByRole("button", { name: "Run another" }).click();
+      await run.click();
+      await jobs.filter({ hasText: "a job is running" }).waitFor();
+      await jobs.click();
+      await page.waitForURL(/\/console\/jobs/);
+      await page.getByRole("navigation").getByRole("link", { name: /^Costs/ }).click();
+      await jobs.filter({ hasText: "a job finished" }).waitFor({ timeout: 45_000 });
     },
   },
   {

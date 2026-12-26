@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CodeBlock } from "./code-block";
 import { codeFor, type ApiCall, type CodeLanguage } from "./request-code";
 
-const LANGUAGES: ReadonlyArray<{ value: CodeLanguage; label: string }> = [
+export const LANGUAGES: ReadonlyArray<{ value: CodeLanguage; label: string }> = [
   { value: "curl", label: "cURL" },
   { value: "typescript", label: "TypeScript" },
   { value: "python", label: "Python" },

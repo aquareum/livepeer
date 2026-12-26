@@ -6,6 +6,9 @@ import { amountOf, figureOf, type MoneyShown } from "../shell/money";
 
 export type Medium = MediaKind;
 
+/** The shapes a picture or a video is made in. */
+export type Shape = "16:9" | "9:16" | "1:1";
+
 export interface SlotSpec {
   /** What the input is for, which is the request field it fills. */
   role: GenerationInputRole;
@@ -39,7 +42,7 @@ export interface MediumSpec {
   label: string;
   icon: LucideIcon;
   modes: ModeSpec[];
-  aspects: Array<"16:9" | "9:16" | "1:1"> | null;
+  aspects: Shape[] | null;
   resolutions: Array<"720p" | "1080p"> | null;
   promptLimit: number;
   /** How many at once. */
@@ -53,7 +56,7 @@ const reference: SlotSpec = { role: "reference", label: "Reference", icon: Image
 
 /** The shape and length a person likes a new video to start at. */
 export interface StudioDefaults {
-  aspect: "16:9" | "9:16" | "1:1";
+  aspect: Shape;
   durationSeconds: number;
 }
 

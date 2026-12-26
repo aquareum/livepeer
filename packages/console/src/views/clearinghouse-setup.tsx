@@ -1,7 +1,7 @@
 "use client";
 
 import type { ClearinghouseSetup } from "@livepeer/api-client";
-import { Button, cn, GrowingSurface, LAYOUT_SPRING, RollingNumber, StatusPill, SurfacePart, Travels, type StatusPillProps } from "@livepeer/ui";
+import { Button, cn, GrowingSurface, LAYOUT_SPRING, RollingNumber, StatusPill, SurfacePart, Travels, useCopied, type StatusPillProps } from "@livepeer/ui";
 import { ArrowLeft, Check, Copy } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -11,7 +11,6 @@ import { EthMark } from "../components/eth-mark";
 import { MoneyArrives } from "../components/money-arrives";
 import { ConsolePage } from "../components/parts";
 import { QrCode } from "../components/qr-code";
-import { useCopied } from "../components/use-copied";
 
 const LIMITS = [25, 50, 100, 250];
 

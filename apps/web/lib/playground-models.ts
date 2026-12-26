@@ -35,8 +35,8 @@ export function playgroundModel(offering: Offering, { name, session, known }: { 
   return { app, name, makes, request, price: runPrice(offering, rule) };
 }
 
-/** Pictures first, then videos, then the rest as they came: the first is the one to start on, and costs least to try. */
+/** Videos first, then pictures, then the rest as they came: the first is the one to start on, with its price on the button. */
 export const inOrder = (models: ReadonlyArray<PlaygroundModel>): PlaygroundModel[] => {
-  const rank = ({ makes }: PlaygroundModel) => (makes === "image" ? 0 : makes === "video" ? 1 : 2);
+  const rank = ({ makes }: PlaygroundModel) => (makes === "video" ? 0 : makes === "image" ? 1 : 2);
   return [...models].sort((a, b) => rank(a) - rank(b));
 };
