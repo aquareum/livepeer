@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { BACKUPS_KEPT, backup, finished, images, open, progress, removals, seal, unprotected } from "./live-update.mjs";
+
+const reviewed = {
+  can_admins_bypass: false,
+  protection_rules: [{ type: "required_reviewers", reviewers: [{ type: "User" }] }],
+  deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+};
+const main = [{ name: "main", type: "branch" }];
+
+test("the key is used only where a person approves, on main, with no way round it", () => {
+  assert.deepEqual(unprotected(reviewed, main), []);
+  assert.equal(unprotected({ ...reviewed, protection_rules: [] }, main).length, 1);
+  assert.equal(unprotected({ ...reviewed, can_admins_bypass: true }, main).length, 1);
+  assert.equal(unprotected({ ...reviewed, deployment_branch_policy: null }, []).length, 1);
+  assert.equal(unprotected(reviewed, [...main, { name: "claude/*", type: "branch" }]).length, 1);
+  assert.equal(unprotected(reviewed, [{ name: "main", type: "tag" }]).length, 1);
+  assert.equal(unprotected({}, []).length, 3);
+});
+
+test("a plan leaves the job sealed, and opens only whole and with the same key", () => {
+  const sealed = seal('{"value":"secret"}', "key");
+  assert.equal(sealed.includes("secret"), false);
+  assert.equal(open(sealed, "key"), '{"value":"secret"}');
+  assert.throws(() => open(sealed, "another"));
+  sealed[sealed.length - 1] ^= 1;
+  assert.throws(() => open(sealed, "key"));
+});
+
+test("a removal is never missed", () => {
+  assert.equal(removals({ destructive: false, changeSet: {} }), "nothing");
+  assert.equal(removals({ destructive: 0, changeSet: {} }), "nothing");
+  assert.equal(removals({ destructive: [], changeSet: {} }), "nothing");
+  assert.equal(removals({ destructive: true, changeSet: {} }), "settings");
+  assert.equal(removals({ destructive: ["app.STUDIO_APP"], changeSet: {} }), "settings");
+  assert.equal(removals({ changeSet: {} }), "settings");
+  assert.equal(removals({ destructive: false, changeSet: { changes: [{ kind: "resource.delete" }] } }), "resources");
+});
+
+test("only our own images are looked up", () => {
+  const changeSet = [{ to: "ghcr.io/o/livepeer-paid:abc" }, { to: "ghcr.io/o/livepeer-paid:abc" }, { to: "postgres:16" }, "ghcr.io/o/none"];
+  assert.deepEqual(images({ changeSet }, "ghcr.io/o"), ["ghcr.io/o/livepeer-paid:abc"]);
+});
+
+test("a backup counts once it has a size", () => {
+  assert.equal(finished(undefined), false);
+  assert.equal(finished({ name: "a", usedMB: null, referencedMB: null }), false);
+  assert.equal(finished({ name: "a", usedMB: 0, referencedMB: 12 }), true);
+});
+
+test("services are ready together, and one that failed is named", () => {
+  const service = (serviceName, status) => ({ serviceName, latestDeployment: status && { status } });
+  assert.equal(progress([service("app", "SUCCESS"), service("paid", "SLEEPING")]), "ready");
+  assert.equal(progress([service("app", "SUCCESS"), service("paid", "DEPLOYING")]), "waiting");
+  assert.equal(progress([service("app")]), "waiting");
+  assert.deepEqual(progress([service("app", "DEPLOYING"), service("paid", "CRASHED")]), ["paid"]);
+});
+
+/** Runs the plan step with a stand-in for Railway's command that saves `saved` and exits as the real one does. */
+function runPlan(saved, more = {}) {
+  const folder = mkdtempSync(join(tmpdir(), "live-update-"));
+  const command = (name, body) => {
+    writeFileSync(join(folder, name), `#!/usr/bin/env node\n${body}`);
+    chmodSync(join(folder, name), 0o755);
+  };
+  command(
+    "railway",
+    `const { writeFileSync } = require("node:fs");
+console.log("paid  image changes");
+const saved = ${JSON.stringify(saved)};
+if (saved) writeFileSync(process.argv[process.argv.indexOf("--out") + 1], JSON.stringify(saved));
+process.exit(saved ? 2 : 0);`,
+  );
+  command("docker", `process.exit(process.argv[4].endsWith(":missing") ? 1 : 0);`);
+  const env = {
+    PATH: `${folder}:${process.env.PATH}`,
+    RAILWAY_TOKEN: "key",
+    PLAN: join(folder, "plan.sealed"),
+    GITHUB_OUTPUT: join(folder, "output"),
+    GITHUB_STEP_SUMMARY: join(folder, "summary"),
+    ALLOW_REMOVALS: "false",
+    REGISTRY: "ghcr.io",
+    ORG: "o",
+    ...more,
+  };
+  const { status, stdout } = spawnSync(process.execPath, [fileURLToPath(new URL("live-update.mjs", import.meta.url)), "plan"], { env, encoding: "utf8" });
+  const text = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+  return { status, stdout, summary: text(env.GITHUB_STEP_SUMMARY), output: text(env.GITHUB_OUTPUT), sealed: existsSync(env.PLAN) ? readFileSync(env.PLAN) : null };
+}
+
+const change = (tag) => ({ destructive: false, changeSet: { image: `ghcr.io/o/livepeer-paid:${tag}`, hidden: "a-secret" } });
+
+test("a plan is shown and passed on whole, and what it hides stays hidden", () => {
+  const run = runPlan(change("new"));
+  assert.equal(run.status, 0, run.stdout);
+  assert.match(run.summary, /paid {2}image changes/);
+  assert.equal(run.output, "changes=true\n");
+  assert.deepEqual(JSON.parse(open(run.sealed, "key")), change("new"));
+  assert.doesNotMatch(run.stdout + run.summary, /a-secret/);
+});
+
+test("nothing is passed on when there is nothing to change, or it must stop", () => {
+  const stops = [
+    [runPlan(null), 0, /Nothing to change/],
+    [runPlan(change("missing")), 1, /isn't published yet/],
+    [runPlan({ ...change("new"), destructive: true }), 1, /remove a setting/],
+    [runPlan({ destructive: true, changeSet: ["resource.delete"] }, { ALLOW_REMOVALS: "true" }), 1, /never does that/],
+  ];
+  for (const [run, status, says] of stops) {
+    assert.equal(run.status, status);
+    assert.match(run.summary, says);
+    assert.equal(run.output, "");
+    assert.equal(run.sealed, null);
+  }
+  assert.equal(runPlan({ ...change("new"), destructive: true }, { ALLOW_REMOVALS: "true" }).output, "changes=true\n");
+});
+
+/** Stands in for Railway's API: two volumes, the first with `kept` backups made by hand. Returns what was made. */
+function fakeRailway(t, kept) {
+  const made = [];
+  const byHand = Array.from({ length: kept }, (_, i) => ({ name: `old-${i}`, usedMB: 1, scheduleId: null }));
+  t.mock.method(console, "log", () => {});
+  t.mock.method(globalThis, "fetch", async (_url, { body }) => {
+    const { query, variables } = JSON.parse(body);
+    const answer = () => {
+      if (query.includes("projectToken")) return { projectToken: { environmentId: "env" } };
+      if (query.includes("volumeInstances")) {
+        return { environment: { volumeInstances: { edges: ["paid-state", "db-volume"].map((name) => ({ node: { id: name, volume: { name } } })) } } };
+      }
+      if (query.includes("volumeInstanceBackupCreate")) {
+        made.push(variables);
+        return { volumeInstanceBackupCreate: { workflowId: "w" } };
+      }
+      const mine = made.filter((one) => one.id === variables.id).map((one) => ({ name: one.name, usedMB: 1, scheduleId: null }));
+      return { volumeInstanceBackupList: [...(variables.id === "paid-state" ? byHand : []), { name: "daily", usedMB: 1, scheduleId: "s" }, ...mine] };
+    };
+    return Response.json({ data: answer() });
+  });
+  return made;
+}
+
+test("every volume is backed up", async (t) => {
+  const made = fakeRailway(t, BACKUPS_KEPT - 1);
+  await backup({ BACKUP_NAME: "before-update-1-1" });
+  assert.deepEqual(made.map((one) => one.id), ["paid-state", "db-volume"]);
+});
+
+test("no backup is made when one volume has no room for it", async (t) => {
+  const made = fakeRailway(t, BACKUPS_KEPT);
+  await assert.rejects(backup({ BACKUP_NAME: "before-update-1-1" }), /paid-state already has 10/);
+  assert.deepEqual(made, []);
+});

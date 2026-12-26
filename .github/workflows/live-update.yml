@@ -1,0 +1,140 @@
+name: Update the live site
+
+# Moves the live Railway project to what main describes, without anyone's computer (docs/railway.md, "Updating
+# from GitHub"). It only ever starts by hand, and stops twice for a person's approval on GitHub:
+#
+#   1. before it may read the live project, to work out what would change
+#   2. before it backs up and makes exactly those changes
+#
+# The key is the secret RAILWAY_TOKEN of the environment `live`, not of the repository. GitHub gives it to a job only
+# after a reviewer approves that job, and only on main, so no pull request, fork or other workflow can use it alone.
+on:
+  workflow_dispatch:
+    inputs:
+      allow_removals:
+        description: Allow settings to be removed (never services, volumes or databases)
+        type: boolean
+        default: false
+      backup_only:
+        description: Only back up, and change nothing
+        type: boolean
+        default: false
+
+# One at a time, and never stopped halfway by a newer one.
+concurrency:
+  group: live-update
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  # What the live instance was made with. Leaving one out plans to delete what it added, volumes included.
+  LIVEPEER_NETWORK: "1"
+  LIVEPEER_APP_ENGINE: "1"
+  LIVEPEER_IDENTITY: "1"
+  LIVEPEER_FOLLOW_MAIN: "1"
+  ALLOW_REMOVALS: ${{ inputs.allow_removals }}
+  RAILWAY_NO_AUTO_UPDATE: "1"
+  RAILWAY_NO_TELEMETRY: "1"
+  # The same version in both jobs, since a saved plan is read by the version that wrote it.
+  RAILWAY_CLI: 5.91.2
+  RAILWAY_CLI_SHA256: eac856867cad046f08f02bf6e5ae009cd483fd0fd36a68033d0ec05de97403d9
+
+# Actions are named by commit, because these jobs hold a key to the live site.
+jobs:
+  plan:
+    name: See what would change
+    if: github.ref == 'refs/heads/main' && !inputs.backup_only
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: live
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: The key is protected
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ENVIRONMENT: live
+        run: node .github/scripts/live-update.mjs guard
+      - name: Railway's command line and SDK
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/railway.tgz" "https://github.com/railwayapp/cli/releases/download/v$RAILWAY_CLI/railway-v$RAILWAY_CLI-x86_64-unknown-linux-musl.tar.gz"
+          echo "$RAILWAY_CLI_SHA256  $RUNNER_TEMP/railway.tgz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/bin" && tar -xzf "$RUNNER_TEMP/railway.tgz" -C "$RUNNER_TEMP/bin" railway
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts --filter .
+      - name: Work out what would change
+        id: plan
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          PLAN: ${{ runner.temp }}/plan.sealed
+        run: |
+          export $(node deploy/images/pins.mjs | grep -E '^(REGISTRY|ORG)=')
+          node .github/scripts/live-update.mjs plan
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.plan.outputs.changes == 'true'
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan.sealed
+          retention-days: 7
+
+  apply:
+    name: ${{ inputs.backup_only && 'Back up' || 'Back up, then make the changes' }}
+    needs: plan
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((inputs.backup_only && needs.plan.result == 'skipped') || needs.plan.outputs.changes == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: live
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # The commit the run started on, so main moving on in the meantime changes nothing here.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: The key is protected
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ENVIRONMENT: live
+        run: node .github/scripts/live-update.mjs guard
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ !inputs.backup_only }}
+        with:
+          name: plan
+          path: ${{ runner.temp }}
+      - name: Railway's command line
+        if: ${{ !inputs.backup_only }}
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/railway.tgz" "https://github.com/railwayapp/cli/releases/download/v$RAILWAY_CLI/railway-v$RAILWAY_CLI-x86_64-unknown-linux-musl.tar.gz"
+          echo "$RAILWAY_CLI_SHA256  $RUNNER_TEMP/railway.tgz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/bin" && tar -xzf "$RUNNER_TEMP/railway.tgz" -C "$RUNNER_TEMP/bin" railway
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Back up every volume
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          BACKUP_NAME: before-update-${{ github.run_number }}-${{ github.run_attempt }}
+        run: node .github/scripts/live-update.mjs backup
+      - name: Make the changes and wait for every service
+        if: ${{ !inputs.backup_only }}
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          PLAN: ${{ runner.temp }}/plan.sealed
+        run: node .github/scripts/live-update.mjs apply
