@@ -41,7 +41,7 @@ struct LivepeerApp: App {
                 .environment(instance)
                 .environment(account)
                 .environment(console)
-                .task { await instance.refresh(); await console.walk() }
+                .task { await instance.refresh() }
         }
     }
 }
