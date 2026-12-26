@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { asc, eq, schema, type Database } from "@livepeer/db";
+import { asc, eq, schema, sql, type Database } from "@livepeer/db";
 
 import { seal, unseal } from "../auth/seal";
 import { sessionSecret } from "../auth/secret";
@@ -29,15 +29,21 @@ export interface AddedDestination {
 
 /** The destinations added in the console, sealed with SESSION_SECRET, oldest first. */
 function destinationsOver(db: Database, secret: string) {
+  const listIn = async (from: Pick<Database, "select">): Promise<AddedDestination[]> => {
+    const rows = await from.select().from(alertDestinations).orderBy(asc(alertDestinations.createdAt), asc(alertDestinations.id));
+    return rows.map(({ id, name, sealed }) => ({ id, name, webhook: unseal<ConnectedWebhook>(sealed, secret) ?? "unreadable" }));
+  };
   return {
-    async list(): Promise<AddedDestination[]> {
-      const rows = await db.select().from(alertDestinations).orderBy(asc(alertDestinations.createdAt), asc(alertDestinations.id));
-      return rows.map(({ id, name, sealed }) => ({ id, name, webhook: unseal<ConnectedWebhook>(sealed, secret) ?? "unreadable" }));
-    },
-    async add(name: string, webhook: ConnectedWebhook): Promise<string> {
-      const id = `ald_${randomUUID()}`;
-      await db.insert(alertDestinations).values({ id, name, sealed: seal(webhook, secret) });
-      return id;
+    list: () => listIn(db),
+    /** Adds one, unless `check` throws at those there are. Nobody else can add one in between. */
+    async add(name: string, webhook: ConnectedWebhook, check: (added: AddedDestination[]) => void): Promise<string> {
+      return db.transaction(async (tx) => {
+        await tx.execute(sql`lock table ${alertDestinations} in share row exclusive mode`);
+        check(await listIn(tx));
+        const id = `ald_${randomUUID()}`;
+        await tx.insert(alertDestinations).values({ id, name, sealed: seal(webhook, secret) });
+        return id;
+      });
     },
     /** Forgets one, and the calls still waiting for it. */
     async remove(id: string): Promise<string | null> {

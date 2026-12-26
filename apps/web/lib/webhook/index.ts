@@ -9,7 +9,7 @@ import { mockMode } from "../auth/secret";
 import { env } from "../env";
 import { instance } from "../instance";
 import { callPublic } from "../key-notices/send";
-import { addedDestinations, type ConnectedWebhook } from "./destinations";
+import { addedDestinations, type AddedDestination, type ConnectedWebhook } from "./destinations";
 import { SERVICE_NAMES, SET_IN_ENV, readWebhook, serviceAt, signingKey, type WebhookService, type WebhookSettings } from "./settings";
 import { testMessage, webhookSender, type Post, type WebhookSender } from "./send";
 
@@ -84,11 +84,14 @@ export async function addDestination({ service, name: typedName, address: typed 
   if (belongs !== "other" && belongs !== service) throw new DestinationRefused(`That address is ${SERVICE_NAMES[belongs]}'s. Choose ${SERVICE_NAMES[belongs]} above.`);
   const url = address.url.href;
   const set = readWebhook(env);
-  const added = await addedDestinations().list();
-  const same = added.find(({ webhook }) => webhook !== "unreadable" && webhook.url === url);
-  if (same) throw new DestinationRefused(`Alerts already go there, as ${same.name}.`);
   if (set?.ok && set.value.url === url) throw new DestinationRefused("Alerts already go there. It is set where the instance runs.");
-  if (added.length >= MOST_DESTINATIONS) throw new DestinationRefused(`Alerts can go to ${MOST_DESTINATIONS} places. Remove one first.`);
+  const check = (added: AddedDestination[]) => {
+    const same = added.find(({ webhook }) => webhook !== "unreadable" && webhook.url === url);
+    if (same) throw new DestinationRefused(`Alerts already go there, as ${same.name}.`);
+    if (added.length >= MOST_DESTINATIONS) throw new DestinationRefused(`Alerts can go to ${MOST_DESTINATIONS} places. Remove one first.`);
+  };
+  // Before the test is sent, and again as it is kept: another owner may have added one meanwhile.
+  check(await addedDestinations().list());
 
   const webhook: ConnectedWebhook = { service, url, secret: service === "other" ? `whsec_${randomBytes(32).toString("base64")}` : null };
   if (webhook.secret === null) {
@@ -96,7 +99,7 @@ export async function addDestination({ service, name: typedName, address: typed 
     const result = await senderFor(settingsOf(webhook), guarded).send(`msg_${randomUUID()}`, testMessage(called, domain ? `https://${domain}${ALERT_SETTINGS_PATH}` : null, Date.now()));
     if (!result.sent) throw new DestinationRefused(`A test didn't arrive, so nothing was added: ${result.problem}.`);
   }
-  return { id: await addedDestinations().add(name, webhook), secret: webhook.secret };
+  return { id: await addedDestinations().add(name, webhook, check), secret: webhook.secret };
 }
 
 /** Forgets one added in the console. Answers with its name, or null when there is none. */

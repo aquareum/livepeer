@@ -222,7 +222,8 @@ export function AlertSettingsView({ email, team, phones, Link }: AlertSettingsVi
     const choices = flipped(to.choices, kind, on);
     setDestinations(destinations.map((each) => (each.id === to.id ? { ...each, choices } : each)));
     const problem = await run("choose", () => team.choose(to.id, chosen(choices)), takeTeam);
-    if (problem) setDestinations(destinations);
+    // Only this choice is put back: the answer may say that another owner has changed the list.
+    if (problem) setDestinations((now) => now.map((each) => (each.id === to.id ? { ...each, choices: to.choices } : each)));
     setSaid(problem);
   };
 
