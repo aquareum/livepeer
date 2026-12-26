@@ -21,7 +21,7 @@ const MESSAGE_MAX = 300;
 const job = ({ id, actor_id, mode, app, capability, model, state, category, recovery, attempts, failure, created_at, started_at, completed_at }: EngineJob) => ({
   id, actor_id, mode, app, capability, model, state, category, recovery, created_at, started_at, completed_at,
   attempts: attempts.map(({ number, runner_url, orchestrator_url, payment_sent, outcome, status_code, started_at, ended_at, timings }) => ({ number, runner_url, orchestrator_url, payment_sent, outcome, status_code, started_at, ended_at, timings })),
-  failure: failure && { kind: failure.kind, message: failure.message.slice(0, MESSAGE_MAX), status_code: failure.status_code, payment_sent: failure.payment_sent, reason: failure.reason },
+  failure: failure && { kind: failure.kind, message: failure.message.slice(0, MESSAGE_MAX), status_code: failure.status_code, payment_sent: failure.payment_sent, reason: failure.reason?.slice(0, MESSAGE_MAX) ?? null },
 });
 
 /** The changes whose target and words are about models, GPU operators, jobs and settings. Others can hold a person's name or address. */
