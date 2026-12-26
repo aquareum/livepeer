@@ -849,6 +849,16 @@ export interface OperatorPhone extends OperatorDeviceSession {
 /** Something an operator's phone can choose to be told about. The names are the ones Status uses. */
 export type OperatorAlertKind = "engine_not_ready" | "jobs_failing" | "jobs_waiting" | "funds_low" | "reports_waiting";
 
+/** What the team can be told by email and through the webhook: the same, and what its agents find, which no phone can show. */
+export type TeamAlertKind = OperatorAlertKind | "agent_finding";
+
+/** One of the Alerts page's choices, with the words for its switch. */
+export interface TeamAlertChoice {
+  kind: TeamAlertKind;
+  label: string;
+  on: boolean;
+}
+
 /** One choice on a phone's Alerts page, with the words for its switch. */
 export interface OperatorAlertChoice {
   kind: OperatorAlertKind;
@@ -946,6 +956,22 @@ export interface TeamAgent {
 /** A team agent with the one sight of its key: when it is added, and when its key is replaced. */
 export interface NewTeamAgent extends TeamAgent {
   key: string;
+}
+
+/** Something an agent on the team found wrong and posted for the people on it. The words are the agent's own. */
+export interface AgentFinding {
+  id: string;
+  /** The agent's name when it posted this. */
+  agent: string;
+  /** What is wrong, in one line. */
+  title: string;
+  /** What it saw, the likely cause and what it would do. Plain text, with line breaks. */
+  detail: string;
+  created_at: string;
+  /** When someone on the team closed it. Null while it is open. */
+  closed_at: string | null;
+  /** Who closed it, by name. Null while it is open, and for someone no longer on the team. */
+  closed_by: string | null;
 }
 
 /** One line of the record of what operators' phones did and were refused. */

@@ -95,6 +95,52 @@ const engineUp = async (alerts: ReturnType<typeof setup>["alerts"]) => {
   await alerts.observe({ type: "engine", ready: true });
 };
 
+describe("what an agent on the team found", () => {
+  const found = { agent: "Night watch", title: "Eight <b>video</b> jobs failed at one GPU operator" };
+
+  it("goes to the webhook and to whoever asked for it by email, as the agent's words, and to no phone", async () => {
+    const { alerts, enrol, sent, emails, emailed, calls, receiver, mail, team } = setup();
+    receiver.connected = mail.connected = true;
+    await team.add(sam, "owner", "setup");
+    await team.add(rae, "member", sam.userId);
+    await emails.choose(rae.userId, ["agent_finding"]);
+    await enrol(sam, "Sam's iPhone");
+    alerts.agentFound(found);
+    await alerts.settled();
+    expect(sent).toEqual([]);
+    // Not Sam, an owner who has chosen nothing: an owner isn't emailed what agents find without asking.
+    expect(emailed.map(({ to }) => to)).toEqual([rae.email]);
+    expect(emailed[0]?.message.subject).toBe(`Livepeer: Night watch says: ${found.title}`);
+    expect(emailed[0]?.message.html).not.toContain("<b>");
+    expect(emailed[0]?.message.text).toContain("Open Home: https://video.example.test/console");
+    expect(calls[0]?.message.data).toMatchObject({ kind: "agent_finding", over: false, title: `Night watch says: ${found.title}`, url: "https://video.example.test/console" });
+  });
+
+  it("isn't sent to someone who turned it off, and goes on without the webhook when that is", async () => {
+    const { alerts, emails, webhook, emailed, calls, receiver, mail, team } = setup();
+    receiver.connected = mail.connected = true;
+    await team.add(sam, "owner", "setup");
+    await emails.choose(sam.userId, ["funds_low"]);
+    await webhook.choose(["funds_low"]);
+    alerts.agentFound(found);
+    await alerts.settled();
+    expect([emailed.length, calls.length]).toEqual([0, 0]);
+  });
+
+  it("is each tried again by itself: a second one doesn't take the first one's place", async () => {
+    const { alerts, webhook, calls, receiver, clock } = setup();
+    Object.assign(receiver, { connected: true, problem: "the receiver answered 500" });
+    alerts.agentFound(found);
+    await alerts.settled();
+    alerts.agentFound({ ...found, title: "Costs stopped syncing" });
+    await alerts.settled();
+    receiver.problem = null;
+    clock.now += 2 * 60_000;
+    await webhook.retry();
+    expect(new Set(calls.slice(2).map((call) => call.message.data.title)).size).toBe(2);
+  });
+});
+
 describe("who is told", () => {
   it("every phone that chose the kind, and no phone that switched it off", async () => {
     const { alerts, enrol, to } = setup();

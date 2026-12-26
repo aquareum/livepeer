@@ -357,6 +357,27 @@ export const teamAgents = pgTable("team_agents", {
   refusedAt: time("refused_at"),
 });
 
+/**
+ * Something an agent on the team found wrong and posted for the people on it. It keeps the agent's name as it was, so
+ * removing the agent leaves what it said.
+ */
+export const teamAgentFindings = pgTable(
+  "team_agent_findings",
+  {
+    id: text("id").primaryKey(),
+    agentId: text("agent_id").notNull(),
+    agentName: text("agent_name").notNull(),
+    /** The agent's own words, both of them, as plain text. */
+    title: text("title").notNull(),
+    detail: text("detail").notNull(),
+    createdAt: time("created_at").notNull(),
+    /** When someone on the team closed it, and who. Null while it is open. */
+    closedAt: time("closed_at"),
+    closedBy: text("closed_by"),
+  },
+  (table) => [index("team_agent_findings_agent").on(table.agentId, table.createdAt), index("team_agent_findings_open").on(table.closedAt)],
+);
+
 /** A report of a shared character, for the operator to decide. */
 export const characterReports = pgTable(
   "character_reports",

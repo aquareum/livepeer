@@ -159,6 +159,8 @@ export function alertsService({ store, sessions, audit, sender, emails, webhook,
     accepts: validPushToken,
     reportFiled: (waiting) => background(observe({ type: "report_filed", waiting })),
     phoneAdded: (sessionId) => background(observe({ type: "phone_added", sessionId })),
+    // No phone: a notification takes no words but our own, and a phone's console has nowhere to show the rest.
+    agentFound: ({ agent, title }) => background(Promise.all([emails().deliverFinding({ agent, title }), webhook().deliverFinding({ agent, title })])),
 
     async test(session: OperatorDeviceRecord) {
       const alerts = sessions().alerts(session);

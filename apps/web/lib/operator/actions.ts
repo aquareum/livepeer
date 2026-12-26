@@ -20,6 +20,7 @@ import { afterLeavingTeam } from "../surfaces";
 import { devices } from "../devices";
 import { moderation, resultReports } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
+import { agentFindings } from "../team-agents/findings";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { kindsOf, ownEmail, webhookState } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
@@ -581,6 +582,14 @@ export const removeTeamAgentAction = change("removeTeamAgent", { doing: "Removin
   const { session } = await requireOperator("manage_team");
   if (!await teamAgents().remove(actorOf(session), String(id))) return AGENT_GONE;
   return { ok: true, agents: await teamAgents().list() };
+});
+
+/** Closes something an agent on the team found, for everyone. */
+export const closeFindingAction = change("closeFinding", { doing: "Marking it done", done: "Marked as done." }, async (id: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+  const { session } = await requireOperator("close_finding");
+  const closed = await agentFindings().close(actorOf(session), String(id));
+  revalidatePath("/console");
+  return closed ? { ok: true } : { ok: false, error: "That is no longer there. Reload the page." };
 });
 
 /** Carries out the change this operator has just confirmed by signing in again, once. Null when there is none. */

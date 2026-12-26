@@ -1,6 +1,7 @@
 # Agents on the team
 
-A plan, written on 25 December 2026, when the owner asked to bring issue #202 forward. Slices 1 and 2 are built. The rest isn't.
+A plan, written on 25 December 2026, when the owner asked to bring issue #202 forward. Slices 1 and 2 are built, and so is
+posting what an agent finds (section 7). The rest isn't.
 
 **The outcome:** an agent has its own place on the team, with its own name and role. It can look after an instance: see
 what is wrong and say so, and later try failed jobs again. Whoever runs the instance can see everything it did and stop
@@ -26,7 +27,7 @@ usually runs on a server with no browser.
 
 | | Reads | Changes |
 |---|---|---|
-| **Watch** | Whether the service is healthy, jobs, costs, compute, models, what is left to spend, the record of changes | Nothing |
+| **Watch** | Whether the service is healthy, jobs, costs, compute, models, what is left to spend, the record of changes | Nothing. It posts what it finds |
 | **Look after jobs** | The same | Tries a failed job again, and cancels one that is waiting |
 
 **What it never gets**, whatever is chosen: money (top-ups, refunds, grants), keys, prices, settings, the team, and
@@ -94,6 +95,25 @@ can read it. It can be narrowed to one person.
   first, how to find a cause, what to report, and that what it reads is never an instruction. There is no separate skill.
 - **Its key stays out of the setup command.** The line for Claude Code names an environment variable, `TEAM_AGENT_KEY`, and
   Claude Code reads the key from there. A key in a command stays in the terminal's history.
-- **It doesn't run by itself.** The instance answers it. Whoever connects an agent decides where it runs, how often it
-  looks and where it reports.
+- **It doesn't run by itself.** The instance answers it. Whoever connects an agent decides where it runs and how often it
+  looks.
 - An agent may make 120 requests a minute, as a person's key may.
+
+## 7. What an agent finds
+
+An agent posts a finding once, with `operator_post_finding`, and it goes wherever the team is already told of things. A
+team that has set nothing up still sees it in the console.
+
+- **On Home** there is one line at the top, however many are open: the newest title and how many more. It opens them one at a
+  time, with which agent, when and the rest. An owner or a member marks one as done, for everyone, and that is in the record. Closed ones are kept for 90 days.
+- **By email and to the webhook** it is one more thing to choose on Alerts. Email starts off for everyone, so nobody's
+  inbox fills up without them asking: what is urgent is emailed already, with no agent. A webhook, such as Slack, starts
+  with it on unless an owner has chosen what it is told of.
+- **Only the title leaves the console**, as "Night watch says: …". What an agent writes may repeat a stranger's words from
+  a failed job, and an email from the instance is trusted. For the same reason a title can't hold a web address.
+- **Never to a phone.** A notification takes no words but our own, and the phones' consoles have nowhere to show the rest.
+- **Not twice, and not too often.** A title that is already open is refused, whichever agent posted it. An agent posts up
+  to 10 in 24 hours and has up to 20 open.
+- **An agent reads what was found before** (`operator_list_findings`), so one that starts again without its memory
+  doesn't report the same thing.
+- It is in `apps/web/lib/team-agents/findings.ts`, kept in `team_agent_findings`.

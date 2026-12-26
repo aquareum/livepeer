@@ -1,4 +1,4 @@
-import type { ComputeOperator, CostSummary, EngineHealth, EngineJob, Grant, OfferedCapability, OperatorAuditEntry, OperatorStatus, OverviewStats } from "@livepeer/api-client";
+import type { AgentFinding, ComputeOperator, CostSummary, EngineHealth, EngineJob, Grant, OfferedCapability, OperatorAuditEntry, OperatorStatus, OverviewStats } from "@livepeer/api-client";
 
 import { ApiError, type Context, type Operation } from "../public-api/operations";
 
@@ -24,6 +24,9 @@ const job = ({ id, actor_id, mode, app, capability, model, state, category, reco
   failure: failure && { kind: failure.kind, message: failure.message.slice(0, MESSAGE_MAX), status_code: failure.status_code, payment_sent: failure.payment_sent, reason: failure.reason?.slice(0, MESSAGE_MAX) ?? null },
 });
 
+/** A finding without who closed it by name. */
+const finding = ({ id, agent, title, detail, created_at, closed_at }: AgentFinding) => ({ id, agent, title, detail, created_at, closed_at });
+
 /** The changes whose target and words are about models, GPU operators, jobs and settings. Others can hold a person's name or address. */
 const ABOUT_THE_SERVICE: ReadonlySet<string> = new Set([
   "updateCapability", "resetCapabilities", "operator_set_capability", "operator_set_capability_enabled", "operator_reset_capabilities",
@@ -37,8 +40,8 @@ const changed = ({ id, at, user_id, operation, target, detail }: OperatorAuditEn
 };
 
 /**
- * Everything an agent on the team may call, and there is nothing else: an operation that isn't here is refused,
- * so a new one is closed to agents until someone decides otherwise (`docs/team-agents.md`). None of them changes
+ * Everything an agent on the team may read. With `TEAM_AGENT_POSTS` it is all it may call: an operation that isn't here is refused,
+ * so a new one is closed to agents until someone decides otherwise (`docs/team-agents.md`). None of these changes
  * anything, and none shows a person's name or email, what they asked for, or a report.
  */
 export const TEAM_AGENT_READS: Readonly<Record<string, Read>> = {
@@ -51,15 +54,24 @@ export const TEAM_AGENT_READS: Readonly<Record<string, Read>> = {
   operator_list_capabilities: read((capabilities: OfferedCapability[]) => capabilities),
   operator_list_grants: read((grants: Grant[]) => grants.map(({ id, label, funded, allocated, spent }) => ({ id, label, funded, allocated, spent }))),
   operator_list_audit: read((entries: OperatorAuditEntry[]) => entries.map(changed), { only: "changes" }),
+  operator_list_findings: read((findings: AgentFinding[]) => findings.map(finding)),
 };
+
+/** The one thing it may write: what it found, for the people on the team to read. */
+export const TEAM_AGENT_POSTS: Readonly<Record<string, Read>> = { operator_post_finding: read(finding) };
+
+const ALLOWED: ReadonlyMap<string, Read> = new Map([...Object.entries(TEAM_AGENT_READS), ...Object.entries(TEAM_AGENT_POSTS)]);
+
+/** Whether an agent on the team may call an operation, for what the MCP server lists. */
+export const openToTeamAgents = (operation: string): boolean => ALLOWED.has(operation);
 
 /** Runs an operation for an agent on the team with `run`, or refuses it and notes that for the team page. */
 export async function runForTeamAgent(operation: Operation, context: Context, input: Record<string, unknown>, run: (given: Record<string, unknown>) => Promise<unknown>): Promise<unknown> {
   if (!context.teamAgent) throw new ApiError(401, "That key isn't valid, or it has been replaced.", "signed_out");
-  const allowed = Object.hasOwn(TEAM_AGENT_READS, operation.name) ? TEAM_AGENT_READS[operation.name] : undefined;
+  const allowed = ALLOWED.get(operation.name);
   if (!allowed) {
     await context.teamAgents.noteRefused(context.teamAgent.id, operation.name);
-    throw new ApiError(403, "An agent on the team can't do this. Tell a person on the team what you found, and what you would do.", "not_for_agents");
+    throw new ApiError(403, "An agent on the team can't do this. Post what you found with operator_post_finding, and say what you would do.", "not_for_agents");
   }
   return allowed.show(await run({ ...input, ...allowed.held }));
 }

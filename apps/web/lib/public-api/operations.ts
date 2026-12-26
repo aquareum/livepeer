@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, TeamAgent, NewTeamAgent, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, AgentFinding, TeamAgent, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -69,6 +69,16 @@ export interface TrustedAppAccess {
   remove(actor: { userId: string; name: string }, id: string): Promise<boolean>;
 }
 
+/** What the team's agents found, as the operations read, post and close it. */
+export interface AgentFindingAccess {
+  /** Newest first. */
+  list(which?: "open" | "closed"): Promise<AgentFinding[]>;
+  /** Null when the agent is no longer on the team. */
+  post(agentId: string, input: { title: string; detail: string }): Promise<AgentFinding | null>;
+  /** Null when there is no such finding. One that is closed already stays as it was. */
+  close(actor: { userId: string; name: string }, id: string): Promise<AgentFinding | null>;
+}
+
 /** The agents on the team, as the operations change them. Each change is written to the audit log. */
 export interface TeamAgentAccess {
   list(): Promise<TeamAgent[]>;
@@ -105,6 +115,8 @@ export interface AlertsAccess {
   reportFiled(waiting: number): void;
   /** A phone was enrolled for the console. The other phones are told without holding up the answer. */
   phoneAdded(sessionId: string): void;
+  /** An agent on the team posted something it found. The team is told by email and through the webhook, without holding up the answer. */
+  agentFound(finding: Pick<AgentFinding, "agent" | "title">): void;
   /** Sends one phone a test. */
   test(session: OperatorDeviceRecord): Promise<"sent" | "off" | "limited" | "not_delivered">;
 }
@@ -141,6 +153,7 @@ export interface Context {
   /** The agent on the team that is calling, when one is. It is held to `TEAM_AGENT_READS` in `runOperation`. */
   teamAgent?: { id: string; name: string };
   teamAgents: TeamAgentAccess;
+  findings: AgentFindingAccess;
   devices: DeviceAccess;
   /** The operator device session making the request, when it comes from the console on a phone. */
   operatorDevice: OperatorDeviceRecord | null;
@@ -336,6 +349,9 @@ export const ALERT_CHOICES: ReadonlyArray<{ kind: OperatorAlertKind; label: stri
   { kind: "funds_low", label: "Funds are running low" },
   { kind: "reports_waiting", label: "A report is waiting" },
 ];
+
+/** What each person can be emailed and the webhook told of. A phone's console has nowhere to show what an agent found, so no phone is offered it. */
+export const TEAM_ALERT_CHOICES: ReadonlyArray<{ kind: TeamAlertKind; label: string }> = [...ALERT_CHOICES, { kind: "agent_finding", label: "An agent on the team finds something" }];
 
 /** A phone's alerts as its Alerts page reads them. It never holds the push token. */
 const alertsOf = async (context: Context, session: OperatorDeviceRecord, state: PhoneAlertState): Promise<OperatorAlerts> => ({
@@ -1753,6 +1769,58 @@ export const OPERATIONS: Operation[] = [
       operator(context);
       if (!await context.teamAgents.remove(changedBy(context), str(input, "id"))) throw new ApiError(404, "Agent not found");
       return { deleted: true };
+    },
+  },
+  {
+    name: "operator_list_findings",
+    description: "Operator: what the agents on the team found wrong and posted, newest first: each with the agent's name, its own words, and whether someone closed it.",
+    method: "GET",
+    path: "/operator/findings",
+    output: ["AgentFinding"],
+    input: object({ status: { enum: ["open", "closed"], description: "Leave out for both" } }),
+    operator: true,
+    run: async (context, input) => {
+      operator(context);
+      if (input.status !== undefined && input.status !== "open" && input.status !== "closed") throw new ApiError(400, "status is open or closed.");
+      return context.findings.list(input.status);
+    },
+  },
+  {
+    name: "operator_post_finding",
+    description: "For an agent on the team: tell the team about something wrong. It is shown in the console, and its title goes to whoever the team's alerts reach. Post a problem once: one with the title of an open finding is refused.",
+    method: "POST",
+    path: "/operator/findings",
+    output: "AgentFinding",
+    input: object({ title: text("What is wrong, in one line of up to 140 characters, with no web address in it"), detail: text("Since when, how many jobs or accounts it reaches, the likely cause, what you checked and what you would do about it. Plain text, up to 2,000 characters") }, ["title", "detail"]),
+    operator: true,
+    run: async (context, input) => {
+      operator(context);
+      if (!context.teamAgent) throw new ApiError(403, "Only an agent on the team posts what it found.", "team_agent_required");
+      try {
+        const posted = found(await context.findings.post(context.teamAgent.id, { title: str(input, "title"), detail: str(input, "detail") }), "Agent");
+        context.alerts.agentFound(posted);
+        return posted;
+      } catch (cause) {
+        if (cause instanceof Error && cause.name === "FindingRefused") {
+          const code = (cause as Error & { code: string }).code;
+          throw new ApiError(code === "invalid_finding" ? 400 : code === "already_reported" ? 409 : 429, cause.message, code);
+        }
+        throw cause;
+      }
+    },
+  },
+  {
+    name: "operator_close_finding",
+    description: "Operator: close something an agent on the team found, once it is dealt with or isn't worth acting on. It leaves the console's Home for everyone.",
+    method: "POST",
+    path: "/operator/findings/{id}/close",
+    output: "AgentFinding",
+    input: object({ id: text("Finding id, from operator_list_findings") }, ["id"]),
+    operator: true,
+    needs: "close_finding",
+    run: async (context, input) => {
+      operator(context);
+      return found(await context.findings.close(changedBy(context), str(input, "id")), "Finding");
     },
   },
   {

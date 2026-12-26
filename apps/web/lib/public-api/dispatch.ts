@@ -27,7 +27,7 @@ const target = (input: Record<string, unknown>): string | null => [input.id, inp
  * only); the caller's role on the team allows it; a read needs an unlocked session; a change needs its own unused proof for exactly this operation
  * and input. Refusals and changes are written to the audit log. The `operator(context)` guard inside each
  * operator operation stays as the second line.
- * An agent on the team may only look, at what agents are allowed to see (`runForTeamAgent`).
+ * An agent on the team may look at what agents are allowed to see and post what it found, and nothing else (`runForTeamAgent`).
  * An agent someone signed in to is held to its spending limit (`runForAgent`).
  * Where the owner pays, what is sold there (plans) is refused and the answer carries dollars.
  */

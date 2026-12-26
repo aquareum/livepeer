@@ -14,7 +14,7 @@ import { operatorAudit } from "../operator-devices";
 import { OPERATIONS } from "../public-api/operations";
 import { MAX_TEAM_AGENTS, TEAM_AGENT_TOKEN_PREFIX, teamAgents } from "./index";
 import { teamAgentInstructions } from "./instructions";
-import { TEAM_AGENT_READS } from "./reads";
+import { TEAM_AGENT_POSTS, TEAM_AGENT_READS, openToTeamAgents } from "./reads";
 
 const dir = mkdtempSync(path.join(tmpdir(), "livepeer-team-agents-"));
 const config = path.join(dir, "instance.json");
@@ -106,7 +106,8 @@ describe("an agent's key", () => {
 });
 
 describe("what an agent on the team may do", () => {
-  it("is only to look, at operations that are there", () => {
+  it("is to post what it found, and otherwise only to look, at operations that are there", () => {
+    expect(Object.keys(TEAM_AGENT_POSTS)).toEqual(["operator_post_finding"]);
     for (const name of Object.keys(TEAM_AGENT_READS)) {
       const operation = OPERATIONS.find((entry) => entry.name === name);
       expect(operation, name).toMatchObject({ method: "GET", operator: true });
@@ -116,7 +117,7 @@ describe("what an agent on the team may do", () => {
 
   it("refuses every other operation, and the team page can say which was asked for last", async () => {
     const { key } = await add();
-    for (const operation of OPERATIONS.filter(({ name, mcp }) => mcp !== false && !(name in TEAM_AGENT_READS))) {
+    for (const operation of OPERATIONS.filter(({ name, mcp }) => mcp !== false && !openToTeamAgents(name))) {
       // Its key is asked for more than a minute allows, so each has a minute of its own.
       vi.setSystemTime(Date.now() + 60_000);
       const required = (operation.input.required ?? []) as string[];
@@ -134,11 +135,11 @@ describe("what an agent on the team may do", () => {
   it("offers it only those tools, and tells it how to look after the instance", async () => {
     const { key } = await add();
     const tools = (await mcp(key, "tools/list")).body.result.tools as Array<{ name: string }>;
-    expect(tools.map(({ name }) => name).sort()).toEqual(Object.keys(TEAM_AGENT_READS).sort());
+    expect(tools.map(({ name }) => name).sort()).toEqual([...Object.keys(TEAM_AGENT_READS), ...Object.keys(TEAM_AGENT_POSTS)].sort());
     const { instructions } = (await mcp(key, "initialize")).body.result as { instructions: string };
     expect(instructions).toBe(teamAgentInstructions("Harbour Films"));
     expect(instructions.length).toBeLessThan(2000);
-    for (const [name] of instructions.matchAll(/operator_\w+/g)) expect(TEAM_AGENT_READS, name).toHaveProperty(name);
+    for (const [name] of instructions.matchAll(/operator_\w+/g)) expect(openToTeamAgents(name), name).toBe(true);
   });
 
   it("answers every one of them", async () => {
