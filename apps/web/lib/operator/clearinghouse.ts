@@ -17,13 +17,25 @@ interface ClearinghouseRecord {
   done: boolean;
 }
 
+/** What the first version of this kept: how far the command it followed had got. */
+interface EarlierRecord {
+  setup: { step: string; limit_usd: number } | null;
+}
+
+/** An earlier record counts when its setup was finished, and otherwise an amount is asked for again. */
+function recordOf(kept: ClearinghouseRecord | EarlierRecord | undefined): ClearinghouseRecord | null {
+  if (!kept) return null;
+  if ("deposit_eth" in kept) return kept;
+  return kept.setup?.step === "ready" ? { limit_usd: kept.setup.limit_usd, deposit_eth: "0.0000", done: true } : null;
+}
+
 const { instanceSettings } = schema;
 const ROW = "clearinghouse";
 
 const store = storeOver((db: Database) => ({
   async read(): Promise<ClearinghouseRecord | null> {
     const [row] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, ROW));
-    return (row?.settings as ClearinghouseRecord | undefined) ?? null;
+    return recordOf(row?.settings as ClearinghouseRecord | EarlierRecord | undefined);
   },
   async save(record: ClearinghouseRecord): Promise<void> {
     const values = { settings: record, updatedAt: new Date() };
@@ -103,8 +115,10 @@ function finish(record: ClearinghouseRecord): Promise<boolean> {
     try {
       const { budgets, features } = await paymentProvider();
       const [grant] = await budgets.listGrants();
-      const more = grant ? record.limit_usd - Number(grant.funded.amount) : 0;
-      if (grant && more > 0 && features.fund_grants) await budgets.fundGrant(grant.id, { amount: more.toFixed(2), currency: "USD" }, "clearinghouse-setup-limit");
+      if (!grant) throw new Error("the engine has no grant for this instance yet");
+      const more = record.limit_usd - Number(grant.funded.amount);
+      if (more > 0 && !features.fund_grants) throw new Error("the payment provider doesn't let this instance raise its grant");
+      if (more > 0) await budgets.fundGrant(grant.id, { amount: more.toFixed(2), currency: "USD" }, "clearinghouse-setup-limit");
       await store().save({ ...record, done: true });
       return true;
     } catch (error) {

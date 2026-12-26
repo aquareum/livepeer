@@ -4,13 +4,14 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 const WEI = 10n ** 18n;
 const ADDRESS = `0x${"ab".repeat(20)}`;
 /** Arbitrum One, as each test has it, and the engine's one grant. */
-const { chain, budgets } = vi.hoisted(() => ({
+const { chain, budgets, features } = vi.hoisted(() => ({
+  features: { fund_grants: true },
   chain: { wallet: null as null | { balance: bigint; deposit: bigint; reserve: bigint; returns_at: string | null }, price: 2000 as number | null },
   budgets: { funded: 0.01, listGrants: vi.fn(), fundGrant: vi.fn() },
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("./client", () => ({ paymentProvider: async () => ({ budgets, features: { fund_grants: true } }) }));
+vi.mock("./client", () => ({ paymentProvider: async () => ({ budgets, features }) }));
 vi.mock("@livepeer/api-client", async (original) => ({
   ...(await original<typeof import("@livepeer/api-client")>()),
   readClearinghouseWallet: async () => chain.wallet ?? Promise.reject(new Error("Arbitrum One didn't answer")),
@@ -41,6 +42,7 @@ beforeEach(async () => {
   vi.stubEnv("PAYER_ADDRESS", ADDRESS);
   chain.price = 2000;
   budgets.funded = 0.01;
+  features.fund_grants = true;
   budgets.listGrants.mockReset().mockImplementation(async () => [{ id: "g", funded: { amount: String(budgets.funded), currency: "USD" } }]);
   budgets.fundGrant.mockReset().mockImplementation(async (_id: string, { amount }: { amount: string }) => {
     budgets.funded += Number(amount);
@@ -96,6 +98,30 @@ describe("setting up payments", () => {
     const paid = { deposit: eth(0.025), reserve: eth(0.05) };
     expect(await now(paid)).toMatchObject({ unpaid: true, setup: { step: "starting" } });
     expect((await now(paid)).setup?.step).toBe("ready");
+  });
+
+  it("isn't done while the limit can't be raised, or there is no grant to raise", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await now({});
+    await chooseFirstLimit(config, 50);
+    const paid = { deposit: eth(0.025), reserve: eth(0.05) };
+    budgets.listGrants.mockResolvedValueOnce([]);
+    expect((await now(paid)).setup?.step).toBe("starting");
+    features.fund_grants = false;
+    expect((await now(paid)).setup?.step).toBe("starting");
+    features.fund_grants = true;
+    expect((await now(paid)).setup?.step).toBe("ready");
+  });
+
+  it("carries on from what the first version kept", async () => {
+    const keep = async (step: string) => {
+      const settings = { setup: { step, limit_usd: 50 }, taking_back: null, heard: 1 };
+      await testDatabase().insert(schema.instanceSettings).values({ id: "clearinghouse", settings, updatedAt: new Date() }).onConflictDoUpdate({ target: schema.instanceSettings.id, set: { settings } });
+    };
+    await keep("eth");
+    expect(await now({})).toMatchObject({ open: true, setup: null });
+    await keep("ready");
+    expect(await now({ deposit: eth(0.025), reserve: eth(0.05) })).toMatchObject({ open: false, unpaid: false, address: ADDRESS, setup: { step: "ready", limit_usd: 50 } });
   });
 
   it("doesn't go on saying the wallet is empty when another part of the app has found that it isn't", async () => {
