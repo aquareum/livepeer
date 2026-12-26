@@ -2,10 +2,11 @@
 
 import type { DataSource, Grant, NewAccounts, SpendStanding } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
-import { Check, Plus, Users } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
+import { CarriesAcross, PAYMENTS_AMOUNT, PAYMENTS_SURFACE } from "../components/carries-across";
 import { lasting, usd } from "../components/format";
 import { NoClearinghouse, OwnClearinghouse, type OwnClearinghouseProps } from "../components/own-clearinghouse";
 import { ConsolePage, GapNote, Panel } from "../components/parts";
@@ -36,7 +37,7 @@ export interface FundingViewProps {
   newAccountsLive: boolean;
   /** A clearinghouse of the instance's own, on the same server. */
   clearinghouse: OwnClearinghouseProps;
-  /** Whether setting that up has just finished. */
+  /** Whether setting that up has just finished, and its surface settles into this page. */
   justConnected: boolean;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
@@ -148,16 +149,14 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
       note={newAccountsLive ? undefined : "Nobody is given a budget yet: this instance is on sample data. The choice takes effect once it runs on the network with Clearinghouse Batteries."}
     >
       <BalanceNow standing={standing} />
-      {justConnected ? (
-        <p role="status" className="mb-4 flex items-center gap-2.5 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]"><span aria-hidden className="flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-fill text-background"><Check className="size-2.5" strokeWidth={3} /></span>{startGrant ? "Payments are set up. This instance can run jobs now." : "Payments are set up. Choose a starting budget, and jobs can run."}</p>
-      ) : null}
+      {justConnected ? <CarriesAcross /> : null}
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       {standing ? (
-        <section aria-label={selling ? "Left to pay the network" : "Left to spend"} className="mb-4 rounded-card border border-hairline bg-card p-5">
+        <section aria-label={selling ? "Left to pay the network" : "Left to spend"} style={justConnected ? PAYMENTS_SURFACE : undefined} className="mb-4 rounded-card border border-hairline bg-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
             <div className="min-w-0">
               <p className="flex min-h-5 flex-wrap items-center gap-2 text-[13px] text-muted-foreground">{selling ? "Left to pay the network" : "Left to spend"}{standing.state === "active" || standing.funded_usd === 0 ? null : <SpendBadge state={standing.state} />}</p>
-              <p className="mt-1 text-[36px] font-semibold leading-[44px] tabular-nums tracking-[-0.02em]">{usd(standing.left_usd)}</p>
+              <p style={justConnected ? PAYMENTS_AMOUNT : undefined} className="mt-1 w-fit text-[36px] font-semibold leading-[44px] tabular-nums tracking-[-0.02em]">{usd(standing.left_usd)}</p>
             </div>
             {add ? <Button variant={next === "money" ? "primary" : "outline"} onClick={add}><Plus />{adding}</Button> : null}
           </div>

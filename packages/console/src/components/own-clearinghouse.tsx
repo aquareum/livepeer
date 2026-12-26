@@ -1,12 +1,14 @@
 "use client";
 
 import type { ClearinghouseFunds, ClearinghouseTakingBack } from "@livepeer/api-client";
-import { Button, Sheet } from "@livepeer/ui";
+import { Button, RaisedSurface, Sheet } from "@livepeer/ui";
 import { ChevronDown, Landmark } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { useOperatorCan } from "../shell/role";
+import { CarriesAcross, PAYMENTS_MARK, PAYMENTS_SURFACE } from "./carries-across";
 import { Copyable } from "./copyable";
+import { EthMark } from "./eth-mark";
 import { SettingRow } from "./setting-row";
 import { Unfold } from "./unfold";
 import { When } from "./when";
@@ -78,11 +80,16 @@ function Manage({ address, readFunds, open, close }: { address: string; readFund
 export function NoClearinghouse({ setUp }: { setUp: NonNullable<OwnClearinghouseProps["setUp"]> }) {
   const mine = useOperatorCan()("manage_grants");
   return (
-    <section className="flex flex-col items-center rounded-card border border-hairline bg-card px-6 py-16 text-center">
-      <span aria-hidden className="flex size-12 items-center justify-center rounded-full bg-muted"><Landmark className="size-5" strokeWidth={1.75} /></span>
-      <h2 className="mt-4 text-[16px] font-semibold leading-6">{mine ? "Set up payments" : "Payments aren\u2019t set up yet"}</h2>
-      <p className="mt-1 max-w-[44ch] text-[13px] leading-5 text-muted-foreground">A service called a clearinghouse pays for each job, from a wallet on your server. Until it&rsquo;s set up, everything here runs on sample data.</p>
-      {mine ? <Button variant="primary" className="mt-5" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button> : null}
+    <section className="pt-2 md:pt-6">
+      <CarriesAcross />
+      <RaisedSurface style={PAYMENTS_SURFACE}>
+        <div className="px-6 pb-6 pt-8 text-center">
+          <div style={PAYMENTS_MARK} className="mx-auto size-28"><EthMark className="size-full" /></div>
+          <h2 className="mt-1 text-[20px] font-semibold leading-7 tracking-[-0.016em]">{mine ? "Set up payments" : "Payments aren\u2019t set up yet"}</h2>
+          <p className="mx-auto mt-1 max-w-[40ch] text-balance text-[14px] leading-5 text-muted-foreground">A service called a clearinghouse pays for each job, from a wallet on your server. Until it&rsquo;s set up, everything here runs on sample data.</p>
+          {mine ? <Button size="lg" variant="primary" className="mt-6 w-full" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button> : null}
+        </div>
+      </RaisedSurface>
     </section>
   );
 }

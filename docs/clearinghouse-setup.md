@@ -50,7 +50,8 @@ A file made by Foundry's `cast` is refused: the signer needs the `address` in it
 The command posts to `/api/setup/clearinghouse` at each step and every ten seconds, signed with `SESSION_SECRET`. The app keeps the
 last report in `instance_settings`. It holds amounts and the wallet's public address, never a key. With nothing heard for a minute
 the page says setup isn't running (four minutes while the network starts, since the app restarts then). The page only shows
-what it is told: a report that is lost stops nothing.
+what it is told: a report that is lost stops nothing. Once payments run it says so and stays there until Done is pressed, which
+loads Funding afresh, since the app has restarted on the network.
 
 The page is served only in the bundle (`LIVEPEER_BUNDLE=1`, which Compose sets), on an instance that doesn't sell, to whoever may
 manage grants. An instance on the test sign-in is asked to run `./livepeer setup --identity` first, because the test sign-in
@@ -65,6 +66,6 @@ in steady use should have its own. An RPC address often has a key in it, so no m
 
 On 26 December 2026, with the pinned signer's own `livepeer-chain` against a local copy of Arbitrum One and pretend ETH: a new
 wallet and one of your own, wrong passwords, too little ETH and then the rest, setting aside, asking for it back, finishing
-after two rounds, and adding ETH again. The console's page followed a whole run, through the app's restart, to Funding.
+after two rounds, and adding ETH again. The runs with a new wallet were repeated with v1.0.14 and the 0.05 ETH reserve. The console's page followed a whole run, through the app's restart, to Funding.
 The wallet tool ran in Docker under the rules above. The engine, Batteries and the start of the network were stand-ins. Not
 tried: the real images started together, real ETH, or a paid job.

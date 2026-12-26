@@ -1,77 +1,127 @@
 "use client";
 
 import type { ClearinghouseSetup } from "@livepeer/api-client";
-import { Button, Chip } from "@livepeer/ui";
-import { ArrowLeft, Check, Copy, LoaderCircle, TriangleAlert } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Button, cn, GrowingSurface, LAYOUT_SPRING, RollingNumber, StatusPill, SurfacePart, Travels, type StatusPillProps } from "@livepeer/ui";
+import { ArrowLeft, Check, Copy } from "lucide-react";
+import { motion } from "motion/react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { Copyable } from "../components/copyable";
+import { CarriesAcross, PAYMENTS_MARK, PAYMENTS_SURFACE } from "../components/carries-across";
+import { EthMark } from "../components/eth-mark";
+import { MoneyArrives } from "../components/money-arrives";
 import { ConsolePage } from "../components/parts";
 import { QrCode } from "../components/qr-code";
+import { useCopied } from "../components/use-copied";
 
 const LIMITS = [25, 50, 100, 250];
 
-type Standing = "done" | "now" | "next";
-
-/** One step. Only the current one is open: a finished one keeps its result in a line, a later one only its name. */
-function Step({ n, title, standing, result, children }: { n: number; title: string; standing: Standing; result?: string | null; children?: ReactNode }) {
-  const mark = { done: "bg-brand-fill text-background", now: "bg-foreground text-background", next: "border border-hairline text-muted-foreground" }[standing];
-  return (
-    <li aria-current={standing === "now" ? "step" : undefined} className="flex gap-3 p-5 md:gap-4">
-      <span aria-hidden className={`flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-[12px] ${mark}`}>{standing === "done" ? <Check className="size-3.5" strokeWidth={3} /> : n}</span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <h2 className={`text-[14px] leading-6 ${standing === "next" ? "font-medium text-muted-foreground" : "font-semibold"}`}>{title}{standing === "done" ? <span className="sr-only"> (done)</span> : null}</h2>
-          {standing === "done" && result ? <span className="text-[13px] text-muted-foreground">{result}</span> : null}
-        </div>
-        {standing === "now" ? children : null}
-      </div>
-    </li>
-  );
-}
-
-const Waiting = ({ children }: { children: ReactNode }) => (
-  <p role="status" className="mt-5 flex items-center gap-2 border-t border-hairline pt-4"><LoaderCircle aria-hidden className="size-4 shrink-0 text-muted-foreground motion-safe:animate-spin" />{children}</p>
-);
-
-const Notice = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div role="alert" className="mt-4 flex gap-2.5 rounded-field bg-muted p-3">
-    <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-    <div><p className="font-medium">{title}</p><p className="mt-0.5 text-muted-foreground">{children}</p></div>
-  </div>
-);
+/** The steps as a person counts them. The first is theirs alone; the rest is where setup has got to. */
+const COUNTED = { amount: 1, command: 2, preparing: 2, wallet: 3, eth: 4, starting: 4, ready: 4 } as const;
+type StepName = keyof typeof COUNTED;
 
 /** What setup says went wrong, in words that say what to do. The terminal has the detail. */
+const AGAIN = "Your terminal says why. Run the same command again to carry on.";
 const PROBLEMS: Record<NonNullable<ClearinghouseSetup["problem"]>, { title: string; about: string }> = {
-  disk: { title: "Setup stopped: your server is out of disk space", about: "Free up some space, then run the same command again. It carries on from where it stopped." },
-  rpc: { title: "Setup stopped: it couldn\u2019t reach Arbitrum One", about: "Your terminal says why. Run the same command again to carry on." },
-  build: { title: "Setup stopped: the payment service couldn\u2019t be built", about: "Your terminal says why. Run the same command again to carry on." },
-  start: { title: "Setup stopped: payments didn\u2019t start", about: "Your terminal says why. Run the same command again to carry on. Your ETH is safe." },
-  other: { title: "Setup stopped", about: "Your terminal says why. Run the same command again to carry on." },
+  disk: { title: "Your server is out of disk space", about: "Free up some space, then run the same command again. It carries on from where it stopped." },
+  rpc: { title: "Setup couldn\u2019t reach Arbitrum One", about: AGAIN },
+  build: { title: "The payment service couldn\u2019t be built", about: AGAIN },
+  start: { title: "Payments didn\u2019t start", about: `${AGAIN} Your ETH is safe.` },
+  other: { title: "Setup stopped", about: AGAIN },
   quiet: { title: "Setup isn\u2019t running any more", about: "If you closed the terminal, run the same command again. It carries on from where it stopped." },
 };
 
-function Command({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    // A browser refuses this on a page that isn't served over HTTPS. The command is on screen to select by hand.
-    try {
-      await navigator.clipboard.writeText(command);
-    } catch {
-      return;
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+function Mark({ small = false }: { small?: boolean }) {
+  return <Travels name="mark" resizes className={cn("mx-auto", small ? "size-[72px]" : "size-28")}><div style={PAYMENTS_MARK} className="size-full"><EthMark className="size-full" /></div></Travels>;
+}
+
+/** The way back, and how far along this is. */
+function Top({ step, back }: { step: StepName; back: string | (() => void) }) {
+  const at = COUNTED[step];
+  const arrow = <ArrowLeft aria-hidden />;
   return (
-    <div className="mt-2 flex items-center gap-2 rounded-field bg-muted py-2 pl-3 pr-2">
-      <code className="min-w-0 flex-1 break-words font-mono text-[12.5px] leading-6">{command}</code>
-      <Button size="sm" variant="primary" aria-label="Copy the command" onClick={() => void copy()}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy"}</Button>
+    <div className="-mx-2.5 grid h-9 grid-cols-[36px_1fr_36px] items-center">
+      {typeof back === "string" ? <Button size="icon-sm" variant="ghost" asChild><a href={back} aria-label="Back to Funding">{arrow}</a></Button> : <Button size="icon-sm" variant="ghost" aria-label="Back" onClick={back}>{arrow}</Button>}
+      <div role="img" aria-label={`Step ${at} of 4`} className="flex justify-center gap-[5px]">
+        {[1, 2, 3, 4].map((n) => <span key={n} className={cn("h-[3px] w-[18px] rounded-full", n <= at ? "bg-foreground" : "bg-foreground/10")} />)}
+      </div>
     </div>
   );
 }
 
-const STEPS: Record<ClearinghouseSetup["step"], number> = { preparing: 1, wallet: 2, eth: 3, starting: 4, ready: 5 };
+function Heading({ children, about }: { children: ReactNode; about?: ReactNode }) {
+  return (
+    <SurfacePart>
+      <h2 tabIndex={-1} className="text-balance text-[18px] font-semibold leading-[26px] tracking-[-0.014em] outline-none">{children}</h2>
+      {about ? <p className="mt-1 text-balance text-muted-foreground">{about}</p> : null}
+    </SurfacePart>
+  );
+}
+
+/** What is being waited for. It is one thing on the surface the whole way through, and only its words change. */
+function Status({ first = false, ...props }: StatusPillProps & { /** On the step where it is first seen, it arrives like everything else. */ first?: boolean }) {
+  const pill = <StatusPill {...props} />;
+  return <Travels name="status" className="mt-5 flex justify-center">{first ? <SurfacePart>{pill}</SurfacePart> : pill}</Travels>;
+}
+
+/** A long address over two even lines, which is easier to check against another. Selected by hand, it is still one word. */
+function Halves({ children }: { children: string }) {
+  const middle = Math.ceil(children.length / 2);
+  return <><span className="inline-block">{children.slice(0, middle)}</span><span className="inline-block">{children.slice(middle)}</span></>;
+}
+
+/** Words to copy exactly, with the button that does. */
+function Exactly({ value, what, copied, copy, quiet = false }: { value: string; what: string; copied: boolean; copy: () => void; /** For something that isn't the one thing to do here. */ quiet?: boolean }) {
+  return (
+    <div className={cn("mt-[18px] flex gap-2 rounded-2xl border border-hairline bg-muted text-left", quiet ? "items-center py-2 pl-4 pr-2" : "flex-col p-2 pt-3 sm:flex-row sm:items-center sm:py-2 sm:pl-4")}>
+      <code className={cn("min-w-0 flex-1 font-mono leading-5", quiet ? "break-all text-[13px]" : "break-words px-2 text-[12px] sm:px-0 sm:text-[13px]")}>{quiet ? <Halves>{value}</Halves> : value}</code>
+      <Button size="sm" variant={quiet ? "outline" : "primary"} className={quiet ? "bg-card" : undefined} aria-label={`Copy the ${what}`} onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy"}</Button>
+    </div>
+  );
+}
+
+function Command({ command }: { command: string }) {
+  return <SurfacePart><Exactly value={command} what="command" {...useCopied(command)} /></SurfacePart>;
+}
+
+function Amounts({ chosen, choose }: { chosen: number; choose: (amount: number) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="mt-3.5 grid grid-cols-4 rounded-full border border-hairline bg-muted p-1">
+      <legend className="sr-only">How much jobs may spend</legend>
+      {LIMITS.map((amount) => (
+        <label key={amount} className={cn("relative flex h-10 cursor-pointer select-none items-center justify-center rounded-full text-[14px] font-medium transition-colors duration-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring", amount === chosen ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
+          <input type="radio" name={name} value={amount} checked={amount === chosen} onChange={() => choose(amount)} className="sr-only" />
+          {amount === chosen ? <motion.span layoutId={`${name}-thumb`} transition={LAYOUT_SPRING} className="absolute inset-0 rounded-full border border-hairline bg-card shadow-(--surface-lifted-depth)" /> : null}
+          <span className="relative">${amount}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function SendEth({ setup, address, limit }: { setup: ClearinghouseSetup; address: string; limit: number }) {
+  const { copied, copy } = useCopied(address);
+  const more = setup.arrived_eth !== null;
+  return (
+    <>
+      <Heading about={more ? `${setup.arrived_eth} ETH arrived, and is safe in your wallet.` : undefined}>{more ? "Send a little more ETH" : "Send ETH to your wallet"}</Heading>
+      <SurfacePart className="mt-3.5 flex justify-center">
+        <QrCode value={address} label="Copy the wallet’s address" onPress={copy}>
+          <Travels name="mark" resizes className="size-full"><EthMark className="size-full" on="white" /></Travels>
+        </QrCode>
+      </SurfacePart>
+      <SurfacePart>
+        <p className="mt-3.5 flex flex-wrap items-baseline justify-center gap-x-2"><span className="text-[32px] font-semibold leading-10 tabular-nums tracking-[-0.03em]">{setup.send_eth} ETH{more ? " more" : ""}</span> <span className="text-[15px] text-muted-foreground">about ${setup.send_usd}</span></p>
+        {more ? null : <p className="mt-1 text-balance text-muted-foreground"><span className="font-medium text-foreground">${limit} for jobs.</span> {setup.reserve_usd ? `About $${setup.reserve_usd} is a reserve you can take back.` : "The rest is a reserve you can take back."}</p>}
+      </SurfacePart>
+      <SurfacePart>
+        <Exactly value={address} what="address" copied={copied} copy={copy} quiet />
+        <p className="mt-3 text-balance text-[13px] text-muted-foreground"><span className="font-medium text-foreground">Send it on Arbitrum One.</span> Any wallet can, multisig and hardware ones too. Anyone who gets into your server could take all of it, reserve included.</p>
+      </SurfacePart>
+      <Status>{more ? "Waiting for the rest" : "Waiting for your ETH"}</Status>
+    </>
+  );
+}
 
 /** How often the page asks where setup has got to. */
 const ASK_MS = 3000;
@@ -88,7 +138,7 @@ export interface ClearinghouseSetupViewProps {
   setup: ClearinghouseSetup | null;
   /** Asks again. It fails while the instance restarts, which setup makes it do, and is then just asked again. */
   read: () => Promise<ClearinghouseProgress>;
-  /** Goes on to Funding, once jobs can be paid for. */
+  /** Goes on to Funding, once jobs can be paid for and that has been seen. */
   finished: () => void;
   /** What has to be in the wallet besides what jobs may spend, in ETH: the reserve, and the network's fees. */
   reserveEth: number;
@@ -106,6 +156,10 @@ export interface ClearinghouseSetupViewProps {
 export function ClearinghouseSetupView({ setup: initial, read, finished, reserveEth, feesEth, testSignIn, back }: ClearinghouseSetupViewProps) {
   const [{ setup, eth_usd }, setProgress] = useState<Omit<ClearinghouseProgress, "eth_usd"> & { eth_usd?: number | null }>({ setup: initial });
   const [chosen, setChosen] = useState(50);
+  const [picked, setPicked] = useState(false);
+  const [counted, setCounted] = useState(false);
+  const surface = useRef<HTMLDivElement>(null);
+  const isCounted = useCallback(() => setCounted(true), []);
   useEffect(() => {
     if (testSignIn) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -114,101 +168,138 @@ export function ClearinghouseSetupView({ setup: initial, read, finished, reserve
       const now = await read().catch(() => null);
       if (left) return;
       if (now) setProgress(now);
-      if (now?.setup?.step === "ready") finished();
-      else timer = setTimeout(() => void ask(), ASK_MS);
+      if (now?.setup?.step !== "ready") timer = setTimeout(() => void ask(), ASK_MS);
     };
     void ask();
     return () => {
       left = true;
       clearTimeout(timer);
     };
-  }, [read, finished, testSignIn]);
+  }, [read, testSignIn]);
+
   const limit = setup?.limit_usd ?? chosen;
   const command = `./livepeer clearinghouse --limit ${limit}`;
-  const at = setup ? STEPS[setup.step] : 1;
-  const standing = (n: number): Standing => (n < at ? "done" : n === at ? "now" : "next");
   const problem = setup?.problem ? PROBLEMS[setup.problem] : null;
-  // A step that stopped says so where it stopped, with the command that carries it on.
-  const stopped = problem ? <><Notice title={problem.title}>{problem.about}</Notice><div className="mt-4"><Command command={command} /></div></> : null;
-  const actions = <Button size="sm" variant="ghost" asChild><a href={back}><ArrowLeft />Back</a></Button>;
-  if (testSignIn) {
-    return (
-      <ConsolePage narrow title="Set up payments" description="Give this instance its own sign-in first." actions={actions}>
-        <div className="rounded-card border border-hairline bg-card p-5 text-[13px] leading-5">
-          <p>This instance still uses the test sign-in, which stops working once it pays for jobs. Run this in your Livepeer folder, sign in again, then come back here.</p>
+  const step: StepName = setup?.step ?? (picked ? "command" : "amount");
+  const shown = testSignIn ? "sign-in" : problem ? `${step}-stopped` : step;
+  // Each step is read from its heading, whoever moved it on. The one that is leaving is still there, before the new one.
+  const before = useRef(shown);
+  useEffect(() => {
+    if (before.current === shown) return;
+    before.current = shown;
+    [...(surface.current?.querySelectorAll<HTMLElement>("h2") ?? [])].at(-1)?.focus({ preventScroll: true });
+  }, [shown]);
+
+  const content = () => {
+    if (testSignIn) {
+      return (
+        <>
+          <Top step="amount" back={back} />
+          <Mark small />
+          <Heading about="It still uses the test sign-in, which stops working once it pays for jobs. Run this in your Livepeer folder, sign in again, then come back here.">Give this instance its own sign-in first</Heading>
           <Command command="./livepeer setup --identity" />
-        </div>
-      </ConsolePage>
-    );
-  }
-  return (
-    <ConsolePage narrow title="Set up payments" description="Run one command on your server, then send ETH to your wallet." actions={actions}>
-      <ol className="divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px] leading-5">
-        <Step n={1} title="Run one command on your server" standing={standing(1)} result={`$${limit} limit`}>
-          {stopped ?? (setup ? (
-            <>
-              <p className="mt-3 text-muted-foreground">Your server is connected. It&rsquo;s getting the payment service ready, which takes several minutes the first time.</p>
-              <Waiting>Getting ready</Waiting>
-            </>
-          ) : (
-            <>
-              <p id="limit" className="mt-3">How much may this instance spend to start with?</p>
-              <div className="mt-2 grid max-w-sm grid-cols-4 gap-2" role="radiogroup" aria-labelledby="limit">
-                {LIMITS.map((amount) => <Chip key={amount} role="radio" aria-checked={amount === limit} selected={amount === limit} className="justify-center" onClick={() => setChosen(amount)}>${amount}</Chip>)}
-              </div>
-              <p className="mt-2.5 min-h-5 text-muted-foreground">
-                {/* Nothing until the price has been asked for, so the words don't change under the reader. */}
-                {eth_usd === undefined ? null : eth_usd ? <><span className="text-foreground">${limit} for jobs, about ${Math.round(limit + (reserveEth + feesEth) * eth_usd)} to start.</span> The rest is a reserve you can take back.</> : <><span className="text-foreground">${limit} for jobs, plus {reserveEth} ETH to start.</span> The ETH is a reserve you can take back.</>}
+        </>
+      );
+    }
+    if (problem) {
+      return (
+        <>
+          <Top step={step} back={back} />
+          <Mark small />
+          <div role="alert"><Heading about={problem.about}>{problem.title}</Heading></div>
+          <Command command={command} />
+          <Status tone="stopped">Setup stopped</Status>
+        </>
+      );
+    }
+    switch (step) {
+      case "amount":
+        return (
+          <>
+            <Top step={step} back={back} />
+            <Mark />
+            <Heading>How much for jobs?</Heading>
+            <SurfacePart><p className="text-[60px] font-semibold leading-[68px] tracking-[-0.045em]"><RollingNumber value={chosen} format={(value) => `$${value}`} /></p></SurfacePart>
+            <SurfacePart><Amounts chosen={chosen} choose={setChosen} /></SurfacePart>
+            <SurfacePart>
+              {/* Empty until the price has been asked for, so the words don't change under the reader. */}
+              <p className="mt-3.5 min-h-5 text-balance text-muted-foreground">
+                {eth_usd === undefined ? null : eth_usd ? <><span className="font-medium text-foreground">About ${Math.round(chosen + (reserveEth + feesEth) * eth_usd)} to start.</span> The rest is a reserve you can take back.</> : <><span className="font-medium text-foreground">${chosen} and {reserveEth} ETH to start.</span> The ETH is a reserve you can take back.</>}
               </p>
-              <p className="mt-5">Run this in your Livepeer folder</p>
-              <Command command={command} />
-              <p className="mt-2 text-muted-foreground">It starts your clearinghouse, the service that pays for each job.</p>
-              <Waiting>Waiting for your server</Waiting>
-            </>
-          ))}
-        </Step>
-        <Step n={2} title="Choose a wallet in your terminal" standing={standing(2)} result={setup?.wallet === "new" ? "New wallet, saved" : setup?.wallet === "own" ? "Your own wallet" : null}>
-          {stopped ?? (
-            <>
-              <p className="mt-3 text-muted-foreground"><span className="font-medium text-foreground">Make a new one</span> is what we recommend. It&rsquo;s made on your server, and you save its file and password in your password manager.</p>
-              <p className="mt-2 text-muted-foreground"><span className="font-medium text-foreground">Use my own</span> takes the file and password of a wallet you use for nothing else.</p>
-              <p className="mt-2 text-muted-foreground">The key stays on your server. This page never sees it.</p>
-              <Waiting>Waiting for you in the terminal</Waiting>
-            </>
-          )}
-        </Step>
-        <Step n={3} title={setup?.arrived_eth ? "Send a little more ETH" : "Send ETH to your wallet"} standing={standing(3)}>
-          {stopped ?? (setup?.address && setup.send_eth ? (
-            <>
-              {setup.arrived_eth ? <Notice title={`${setup.arrived_eth} ETH arrived. Send ${setup.send_eth} ETH more`}>What you sent is safe in your wallet.</Notice> : null}
-              <div className="mt-4 flex flex-col gap-5 sm:flex-row">
-                <div className="self-center sm:self-start"><QrCode value={setup.address} label="QR code of the wallet’s address" /></div>
-                <div className="flex min-w-0 flex-1 flex-col gap-4">
-                  <div>
-                    <p className="text-muted-foreground">Send</p>
-                    <p className="text-lead font-semibold">{setup.send_eth} ETH <span className="text-[13px] font-normal text-muted-foreground">about ${setup.send_usd}</span></p>
-                  </div>
-                  <Copyable label="On Arbitrum One, to" value={setup.address} />
-                </div>
-              </div>
-              <dl className="mt-5 divide-y divide-hairline rounded-field border border-hairline">
-                <div className="flex items-start justify-between gap-6 p-3"><dt className="font-medium">For jobs</dt><dd className="shrink-0 font-medium">${limit}</dd></div>
-                {setup.reserve_usd ? <div className="flex items-start justify-between gap-6 p-3"><dt><span className="font-medium">Reserve</span><span className="block text-muted-foreground">GPU operators ask for it. You can take it back.</span></dt><dd className="shrink-0 font-medium">about ${setup.reserve_usd}</dd></div> : null}
+            </SurfacePart>
+            <SurfacePart><Button size="lg" variant="primary" className="mt-[18px] w-full" onClick={() => setPicked(true)}>Continue</Button></SurfacePart>
+          </>
+        );
+      case "command":
+        return (
+          <>
+            <Top step={step} back={() => setPicked(false)} />
+            <Mark small />
+            <Heading about="Run it in your Livepeer folder. It starts your clearinghouse, the service that pays for each job.">Run one command on your server</Heading>
+            <Command command={command} />
+            <Status first>Waiting for your server</Status>
+          </>
+        );
+      case "preparing":
+        return (
+          <>
+            <Top step={step} back={back} />
+            <Mark small />
+            <Heading about="It&rsquo;s getting the payment service ready, which takes several minutes the first time.">Your server is connected</Heading>
+            <Status>Getting ready</Status>
+          </>
+        );
+      case "wallet":
+        return (
+          <>
+            <Top step={step} back={back} />
+            <Mark small />
+            <Heading about="The key stays on your server. This page never sees it.">Choose a wallet in your terminal</Heading>
+            <SurfacePart>
+              <dl className="mt-[18px] grid gap-1.5 text-left">
+                <div className="rounded-2xl bg-muted px-4 py-3"><dt className="font-medium">Make a new one</dt><dd className="text-[13px] text-muted-foreground">What we recommend. You save its file and password in your password manager.</dd></div>
+                <div className="rounded-2xl bg-muted px-4 py-3"><dt className="font-medium">Use my own</dt><dd className="text-[13px] text-muted-foreground">The file and password of one you use for nothing else.</dd></div>
               </dl>
-              <p className="mt-4 text-muted-foreground">Any wallet can send it, multisig and hardware ones too. Anyone who gets into your server could take all of it, reserve included.</p>
-              <Waiting>{setup.arrived_eth ? "Waiting for the rest" : "Waiting for your ETH"}</Waiting>
-            </>
-          ) : null)}
-        </Step>
-        <Step n={4} title="Ready to run jobs" standing={standing(4)}>
-          {stopped ?? (
-            <>
-              <p className="mt-3 text-muted-foreground">Your ETH arrived. Payments are starting, which takes several minutes the first time. This page may lose touch with your server for a moment while it does.</p>
-              <Waiting>Starting payments</Waiting>
-            </>
-          )}
-        </Step>
-      </ol>
+            </SurfacePart>
+            <Status>Waiting for you in the terminal</Status>
+          </>
+        );
+      case "eth":
+        return (
+          <>
+            <Top step={step} back={back} />
+            {setup?.address ? <SendEth setup={setup} address={setup.address} limit={limit} /> : null}
+          </>
+        );
+      case "starting":
+        return (
+          <>
+            <Top step={step} back={back} />
+            <Mark />
+            <Heading about="The first start takes several minutes. This page may lose touch with your server for a moment.">Your ETH arrived</Heading>
+            <Status>Starting payments</Status>
+          </>
+        );
+      case "ready":
+        return (
+          <>
+            <MoneyArrives amount={limit} mark={<EthMark className="size-full" />} onCounted={isCounted} />
+            <h2 tabIndex={-1} className="sr-only">Payments are set up</h2>
+            <Status tone={counted ? "done" : "waiting"}>{counted ? "Payments are set up" : "Starting payments"}</Status>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: counted ? 1 : 0 }} transition={{ duration: 0.3 }}><Button size="lg" variant="primary" className="mt-[18px] w-full" onClick={finished}>Done</Button></motion.div>
+          </>
+        );
+    }
+  };
+
+  return (
+    <ConsolePage title="Set up payments">
+      <CarriesAcross />
+      <div ref={surface} className="pt-2 text-[14px] leading-5 md:pt-6">
+        <GrowingSurface step={shown} style={PAYMENTS_SURFACE}>
+          <div className={cn("px-6 pb-6 text-center", step !== "ready" && "pt-3.5")}>{content()}</div>
+        </GrowingSurface>
+      </div>
     </ConsolePage>
   );
 }
