@@ -3,14 +3,14 @@
 import type { AgentPermission, TeamAgent, TeamAgentKeyDays } from "@livepeer/api-client";
 import { PERMISSIONS, permissionWords } from "@livepeer/api-client/proposals";
 import { Button, Field, Input, Segmented, Select, Sheet } from "@livepeer/ui";
-import { Bot } from "lucide-react";
+import { Bot, Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
 import { Copyable } from "../components/copyable";
+import { Entry, EntryList, Facts } from "../components/entry-list";
 import { Panel, Status } from "../components/parts";
-import { Table } from "../components/table";
 import { KeyEnds } from "../components/key-ends";
-import { When } from "../components/when";
+import { Ago, When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 import { changeName } from "./activity";
 
@@ -82,8 +82,17 @@ function Permissions({ value, onChange }: { value: readonly AgentPermission[]; o
   );
 }
 
-/** What an agent does without asking, in a few words: "On its own: jobs, models". */
-const ownWork = (permissions: readonly AgentPermission[]): string => permissions.filter(({ mode }) => mode === "own").map(({ kind }) => PERMISSIONS[kind].short).join(", ");
+/** What an agent does without asking, in a few words: "On its own: jobs, models", or "Asks first". */
+function howItWorks(permissions: readonly AgentPermission[]): string {
+  const own = permissions.filter(({ mode }) => mode === "own").map(({ kind }) => PERMISSIONS[kind].short);
+  return own.length > 0 ? `On its own: ${own.join(", ")}` : "Asks first";
+}
+
+/** The one thing to know about an agent now: that its key is refused or soon will be, or else when it last used it. */
+function Now({ agent }: { agent: TeamAgent }) {
+  if (agent.status !== "active") return <Status value={agent.status} />;
+  return <KeyEnds at={agent.key_expires_at} soon otherwise={agent.last_used_at ? <>Used <Ago at={agent.last_used_at} /></> : "Never used"} />;
+}
 
 /** The agents on the team. An owner adds, pauses, gives a new key and removes; everyone else on the team sees them. */
 export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, setPermissions, replaceKey, remove }: TeamAgentsProps) {
@@ -126,35 +135,10 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
   const problem = error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null;
 
   return (
-    <Panel
-      title={`Agents (${agents.length})`}
-      description="They watch this instance and post what’s wrong on Alerts. They never see names, emails or what people asked for."
-      actions={owner ? <Button size="sm" onClick={() => setAdding("")}><Bot />Add an agent</Button> : undefined}
-    >
-      <Table
-        caption="Agents on the team"
-        rows={agents}
-        rowKey={(row) => row.id}
-        empty="No agents yet."
-        columns={[
-          {
-            key: "name", header: "Agent",
-            cell: (row) => (
-              <span className="flex flex-col">
-                <span className="font-medium">{row.name}</span>
-                {ownWork(row.permissions) ? <span className="text-[12px] text-muted-foreground">On its own: {ownWork(row.permissions)}</span> : null}
-                {row.last_refused ? <span className="text-[12px] text-muted-foreground">Last refused: {changeName(row.last_refused.operation).toLowerCase()}, <When at={row.last_refused.at} /></span> : null}
-                {row.status === "active" ? <KeyEnds at={row.key_expires_at} soon /> : null}
-              </span>
-            ),
-          },
-          { key: "status", header: "Status", cell: (row) => <Status value={row.status} /> },
-          { key: "by", header: "Added by", cell: (row) => <span className="text-muted-foreground">{row.added_by ?? "A former owner"}</span>, wide: true },
-          { key: "used", header: "Last used", cell: (row) => (row.last_used_at ? <When at={row.last_used_at} /> : "Never"), mono: true, align: "right", wide: true },
-          { key: "expires", header: "Key expires", cell: (row) => <KeyEnds at={row.key_expires_at} />, mono: true, align: "right", wide: true },
-          ...(owner ? [{ key: "act", header: "", align: "right" as const, cell: (row: TeamAgent) => <Button size="sm" variant="ghost" aria-label={`Manage ${row.name}`} onClick={() => setManaging({ agent: row, step: "manage" })}>Manage</Button> }] : []),
-        ]}
-      />
+    <Panel title="Agents" className="mt-8" actions={owner ? <Button size="sm" onClick={() => setAdding("")}><Plus />Add an agent</Button> : undefined}>
+      <EntryList label="Agents" empty={agents.length === 0 ? "An agent watches this instance and posts what’s wrong on Alerts." : undefined}>
+        {agents.map((row) => <Entry key={row.id} mark={<Bot />} name={row.name} detail={howItWorks(row.permissions)} aside={<Now agent={row} />} onOpen={() => setManaging({ agent: row, step: "manage" })} />)}
+      </EntryList>
 
       <Sheet open={adding !== null} onOpenChange={(open) => !open && close()} title="Add an agent" description="You’ll get a key to give it. It asks before it changes anything.">
         <form onSubmit={submit} className="flex flex-col gap-4">
@@ -185,15 +169,28 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
         open={managing !== null}
         onOpenChange={(open) => !open && close()}
         title={managing?.step === "remove" ? `Remove ${agent?.name}?` : managing?.step === "key" ? `Give ${agent?.name} a new key?` : managing?.step === "permissions" ? `What ${agent?.name} can do` : (agent?.name ?? "")}
-        description={managing?.step === "remove" ? "Its key stops working straight away." : managing?.step === "key" ? "The key it has now stops working straight away." : managing?.step === "permissions" ? "Past a daily limit, it asks first." : agent?.status === "expired" ? "Its key has expired. Give it a new one to let it work again." : "A paused agent’s key is refused until you resume it."}
+        description={managing?.step === "remove" ? "Its key stops working straight away." : managing?.step === "key" ? "The key it has now stops working straight away." : managing?.step === "permissions" ? "Past a daily limit, it asks first." : agent?.status === "expired" ? "Its key has expired, so it can’t work until it has a new one." : agent?.status === "paused" ? "It’s paused, so its key is refused." : undefined}
       >
         {agent && managing?.step === "manage" ? (
           <div className="flex flex-col gap-2">
+            <Facts
+              className="mb-3"
+              facts={[
+                ["Last used", agent.last_used_at ? <When key="used" at={agent.last_used_at} /> : "Never"],
+                ["Key expires", <KeyEnds key="ends" at={agent.key_expires_at} />],
+                ["Added by", agent.added_by ?? "A former owner"],
+                ["Last refused", agent.last_refused && <>{changeName(agent.last_refused.operation)}, <When at={agent.last_refused.at} /></>],
+              ]}
+            />
             {problem}
-            <Button disabled={busy} onClick={() => void run(() => setPaused(agent.id, agent.status !== "paused"))}>{agent.status === "paused" ? "Resume" : "Pause"}</Button>
-            <Button disabled={busy} onClick={() => { setChosen(agent.permissions); setManaging({ agent, step: "permissions" }); }}>Choose what it can do</Button>
-            <Button disabled={busy} onClick={() => setManaging({ agent, step: "key" })}>Replace the key</Button>
-            <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setManaging({ agent, step: "remove" })}>Remove from the team</Button>
+            {owner ? (
+              <>
+                <Button disabled={busy} onClick={() => { setChosen(agent.permissions); setManaging({ agent, step: "permissions" }); }}>Choose what it can do</Button>
+                <Button disabled={busy} onClick={() => void run(() => setPaused(agent.id, agent.status !== "paused"))}>{agent.status === "paused" ? "Resume" : "Pause"}</Button>
+                <Button disabled={busy} onClick={() => setManaging({ agent, step: "key" })}>Replace the key</Button>
+                <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setManaging({ agent, step: "remove" })}>Remove from the team</Button>
+              </>
+            ) : null}
           </div>
         ) : agent ? (
           <div className="flex flex-col gap-4">

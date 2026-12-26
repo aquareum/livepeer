@@ -281,19 +281,21 @@ const FLOWS = [
       const key = await page.getByText(/^aqt_/).textContent();
       await page.getByRole("button", { name: "Done" }).click();
       const ends = new Intl.DateTimeFormat("en", { year: "numeric", month: "short", day: "numeric" }).format(Date.now() + 90 * 86_400_000);
-      await page.getByRole("row", { name }).getByText(ends).waitFor();
+      await page.getByRole("list", { name: "Agents" }).getByRole("button", { name }).click();
+      await page.getByRole("dialog", { name }).getByText(ends).waitFor();
+      await page.keyboard.press("Escape");
       /** Chooses, as an owner, what it may do about one kind of change. */
       const choose = async (kind, choice) => {
         await page.goto(`${base}/console/team`);
-        await page.getByRole("button", { name: `Manage ${name}` }).click();
+        await page.getByRole("list", { name: "Agents" }).getByRole("button", { name }).click();
         await page.getByRole("button", { name: "Choose what it can do" }).click();
         await page.getByRole("combobox", { name: kind }).click();
         await page.getByRole("option", { name: choice, exact: true }).click();
         await page.getByRole("button", { name: "Save" }).click();
-        await page.getByRole("dialog").waitFor({ state: "detached" });
+        await page.getByRole("dialog", { name: `What ${name} can do` }).waitFor({ state: "detached" });
       };
       await choose("Cancel stuck jobs", "On its own, 5 a day");
-      await page.getByRole("row", { name }).getByText("On its own: jobs").waitFor();
+      await page.getByRole("list", { name: "Agents" }).getByRole("listitem").filter({ hasText: name }).getByText("On its own: jobs").waitFor();
       const ask = (path, options = {}) => fetch(`${base}/api/v1/operator/${path}`, { ...options, headers: { Authorization: `Bearer ${key}` } }).then(({ status }) => status);
       if ((await ask("status")) !== 200) throw new Error("its key didn't open the status");
       if ((await ask("users")) !== 403) throw new Error("its key opened the list of people");
@@ -355,17 +357,17 @@ const FLOWS = [
       await page.getByRole("button", { name: `${name} switched ${isOn ? "off" : "on"}` }).waitFor();
       await choose("Switch models", "Never");
       await choose("Cancel stuck jobs", "Asks first");
-      await page.getByRole("row", { name }).getByText("On its own").waitFor({ state: "detached" });
+      await page.getByRole("list", { name: "Agents" }).getByRole("listitem").filter({ hasText: name }).getByText("On its own").waitFor({ state: "detached" });
       if ((await post("switch_model_on")).error?.code !== "change_not_allowed") throw new Error("it could propose what an owner ruled out");
       if (waiting && (await ask(`jobs/${waiting.id}/cancel`, { method: "POST" })) !== 403) throw new Error("it could still ask to cancel a job once it was told to ask first");
-      await page.getByRole("button", { name: `Manage ${name}` }).click();
+      await page.getByRole("list", { name: "Agents" }).getByRole("button", { name }).click();
       await page.getByRole("button", { name: "Pause" }).click();
-      await page.getByRole("row", { name }).getByText("paused").waitFor();
+      await page.getByRole("list", { name: "Agents" }).getByRole("listitem").filter({ hasText: name }).getByText("paused").waitFor();
       if ((await ask("status")) !== 403) throw new Error("its key worked while it was paused");
-      await page.getByRole("button", { name: `Manage ${name}` }).click();
+      await page.getByRole("list", { name: "Agents" }).getByRole("button", { name }).click();
       await page.getByRole("button", { name: "Remove from the team" }).click();
       await page.getByRole("button", { name: "Remove", exact: true }).click();
-      await page.getByRole("row", { name }).waitFor({ state: "detached" });
+      await page.getByRole("list", { name: "Agents" }).getByRole("listitem").filter({ hasText: name }).waitFor({ state: "detached" });
       if ((await ask("status")) !== 401) throw new Error("its key worked after it was removed");
     },
   },

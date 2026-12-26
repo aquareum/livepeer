@@ -1,14 +1,15 @@
 "use client";
 
 import { OPERATOR_ROLES, OPERATOR_ROLE_COPY, type NewOperatorInvitation, type OperatorInvitation, type OperatorRole, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
-import { Badge, Button, Segmented, Sheet } from "@livepeer/ui";
-import { Check, Copy, UserPlus } from "lucide-react";
+import { Badge, Button, Segmented, Sheet, cn } from "@livepeer/ui";
+import { Check, Copy, Link2, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { Entry, EntryList, Facts } from "../components/entry-list";
 import { day, usd } from "../components/format";
 import { ConsolePage, Panel } from "../components/parts";
-import { Table } from "../components/table";
-import { When } from "../components/when";
+import { Expiring, When } from "../components/when";
+import { initials } from "../shell/account-menu";
 import { useOperatorCan } from "../shell/role";
 import { NamesNote, type PeopleNames, type SignInConsole } from "../components/names-note";
 import { usePeopleInvitations, type PeopleInvitationsProps } from "./people-invitations";
@@ -64,6 +65,18 @@ const NO_INVITATIONS: PeopleInvitationsProps = { invitations: [], signUp: "close
 
 const ROLE_OPTIONS = OPERATOR_ROLES.map((role) => ({ value: role, label: OPERATOR_ROLE_COPY[role].name }));
 
+const pageOf = (id: string): string => `/console/team/${encodeURIComponent(id)}`;
+
+/** The end of someone's line: their role, and what is left of their budget where the owner pays for everyone. */
+function Standing({ role, left }: { role: OperatorRole | null; left: number | null | undefined }) {
+  return (
+    <>
+      {role ? <span className="block">{OPERATOR_ROLE_COPY[role].name}</span> : null}
+      {left === undefined || left === null ? null : <span className={cn("block font-mono text-[12px]", role && "text-subtle-foreground")}>{usd(left)} left</span>}
+    </>
+  );
+}
+
 /** How someone came to be on the team, in a few words. */
 export function joined(operator: Pick<TeamOperator, "via" | "added_by">): string {
   if (operator.via === "provider") return "From your identity provider";
@@ -94,7 +107,7 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
   const [error, setError] = useState<string | null>(null);
   const [inviting, setInviting] = useState<{ role: Place; made: NewOperatorInvitation | null } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [managing, setManaging] = useState<{ operator: TeamOperator; role: OperatorRole; step: "role" | "remove" } | null>(null);
+  const [managing, setManaging] = useState<{ operator: TeamOperator; role: OperatorRole; step: "person" | "role" | "remove" } | null>(null);
   const [revoking, setRevoking] = useState<OperatorInvitation | null>(null);
   const owner = team.role === "owner";
   // Only an owner gives a role. Where the team also has people with none, whoever may invite people invites those.
@@ -169,94 +182,27 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
   return (
     <ConsolePage
       title="Team"
-      description={people ? "Everyone who belongs to this instance. Those with a role run it; everyone else uses it." : "The people who run this instance, and what each may do."}
+      narrow
       actions={
-        places.length > 0 ? <Button size="sm" variant="primary" onClick={startInviting}><UserPlus />Invite</Button> : null
+        places.length > 0 ? <Button size="sm" variant="primary" onClick={startInviting}><Plus />Invite</Button> : null
       }
     >
       {people ? <NamesNote names={people.names} signIn={people.signIn} /> : null}
-      <Panel title={`${people ? "People" : "Members"} (${rows.length})`}>
-        <Table
-          caption="Team"
-          rows={rows}
-          rowKey={(row) => row.id}
-          empty="Nobody is on the team."
-          columns={[
-            {
-              key: "name",
-              header: "Person",
-              cell: (row) => (
-                <span className="flex items-center gap-2 whitespace-nowrap font-medium">
-                  <Link href={`/console/team/${encodeURIComponent(row.id)}`} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>
-                  {row.id === me ? <Badge>You</Badge> : null}
-                </span>
-              ),
-            },
-            { key: "email", header: "Email", cell: (row) => <span className="text-muted-foreground">{row.email ?? "—"}</span>, wide: true },
-            { key: "role", header: "Role", cell: (row) => (row.operator ? OPERATOR_ROLE_COPY[row.operator.role].name : <span className="text-muted-foreground">None</span>) },
-            ...(people
-              ? [
-                  { key: "spent", header: "Spent", cell: (row: Row) => money(row.budget?.spent), mono: true, align: "right" as const, wide: true },
-                  { key: "left", header: "Left", cell: (row: Row) => money(row.budget?.remaining), mono: true, align: "right" as const },
-                ]
-              : [
-                  { key: "joined", header: "Joined", cell: (row: Row) => <span className="text-muted-foreground">{row.operator ? joined(row.operator) : ""}</span>, wide: true },
-                  { key: "since", header: "Since", cell: (row: Row) => day(row.operator?.since), mono: true, align: "right" as const, wide: true },
-                ]),
-            {
-              key: "act",
-              header: "",
-              align: "right",
-              cell: ({ operator }) =>
-                // The identity provider decides for its own people, so the admin offers nothing for them.
-                !operator || operator.via === "provider" ? null : owner && operator.user_id !== me ? (
-                  <Button size="sm" variant="ghost" onClick={() => setManaging({ operator, role: operator.role, step: "role" })}>Manage</Button>
-                ) : operator.user_id === me ? (
-                  <Button size="sm" variant="ghost" onClick={() => setManaging({ operator, role: operator.role, step: "remove" })}>Leave</Button>
-                ) : null,
-            },
-          ]}
-        />
+      <Panel title="People">
+        <EntryList label="People">
+          {rows.map((row) => {
+            const line = { mark: initials(row.name), name: row.name, badge: row.id === me ? <Badge>You</Badge> : undefined, detail: row.email ?? (row.operator ? joined(row.operator) : "No email"), aside: <Standing role={row.operator?.role ?? null} left={people ? row.budget?.remaining : undefined} /> };
+            const { operator } = row;
+            // Someone with no role has nothing to manage here, so their line leads straight to their page.
+            return operator ? <Entry key={row.id} {...line} onOpen={() => setManaging({ operator, role: operator.role, step: "person" })} /> : <Entry key={row.id} {...line} link={{ href: pageOf(row.id), Link }} />;
+          })}
+          {owner ? team.invitations.map((invitation) => <Entry key={invitation.id} mark={<Link2 />} name="Invitation link" detail={<Expiring at={invitation.expires_at} />} aside={OPERATOR_ROLE_COPY[invitation.role].name} onOpen={() => setRevoking(invitation)} />) : null}
+        </EntryList>
       </Panel>
-
-      {owner && (team.invitations.length > 0 || !people) ? (
-        <Panel title={people ? "Invitations with a role" : "Invitations waiting"} description="Each link works once and lasts 72 hours. A link is shown when it's made and not again, so revoke one and make another if it goes astray.">
-          <Table
-            caption="Invitations waiting"
-            rows={team.invitations}
-            rowKey={(invitation) => invitation.id}
-            empty="No invitations waiting."
-            columns={[
-              { key: "role", header: "Role", cell: (invitation) => OPERATOR_ROLE_COPY[invitation.role].name },
-              { key: "by", header: "Invited by", cell: (invitation) => invitation.invited_by ?? "A former owner", wide: true },
-              { key: "made", header: "Made", cell: (invitation) => <When at={invitation.created_at} />, mono: true, align: "right", wide: true },
-              { key: "expires", header: "Expires", cell: (invitation) => <When at={invitation.expires_at} />, mono: true, align: "right" },
-              { key: "act", header: "", align: "right", cell: (invitation) => <Button size="sm" variant="ghost" onClick={() => setRevoking(invitation)}>Revoke</Button> },
-            ]}
-          />
-        </Panel>
-      ) : null}
 
       {people ? letIn.list : null}
 
       {agents}
-
-      <Panel title="What each role can do">
-        <dl className="divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px]">
-          {OPERATOR_ROLES.map((role) => (
-            <div key={role} className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
-              <dt className="w-[88px] shrink-0 font-medium">{OPERATOR_ROLE_COPY[role].name}</dt>
-              <dd className="text-muted-foreground">{OPERATOR_ROLE_COPY[role].can}</dd>
-            </div>
-          ))}
-          {people ? (
-            <div className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
-              <dt className="w-[88px] shrink-0 font-medium">{NO_ROLE.name}</dt>
-              <dd className="text-muted-foreground">{NO_ROLE.can}</dd>
-            </div>
-          ) : null}
-        </dl>
-      </Panel>
 
       <Sheet
         open={inviting !== null && (inviting.role !== "none" || letIn.form.open)}
@@ -303,14 +249,37 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
         onOpenChange={(open) => !open && closeManage()}
         title={managing?.step === "remove" ? (leaving ? "Leave the team?" : `Remove ${managed?.name ?? ""}?`) : (managed?.name ?? "")}
         description={
-          managing?.step === "remove"
+          managing?.step === "person"
+            ? (managed?.email ?? undefined)
+            : managing?.step === "remove"
             ? leaving
               ? "You lose the console straight away, here and on your phone. Your account stays as it is."
               : "They lose the console straight away, on the web and on their phone. Their account stays as it is."
             : undefined
         }
       >
-        {managing?.step === "remove" && managed ? (
+        {managing?.step === "person" && managed ? (
+          <div className="flex flex-col gap-2">
+            <Facts
+              className="mb-3"
+              facts={[
+                ["Role", OPERATOR_ROLE_COPY[managed.role].name],
+                ["Joined", joined(managed)],
+                ["Since", day(managed.since)],
+                ["Spent", people ? money(people.budgets[managed.user_id]?.spent) : null],
+                ["Left", people ? money(people.budgets[managed.user_id]?.remaining) : null],
+              ]}
+            />
+            <Button asChild><Link href={pageOf(managed.user_id)}>{leaving ? "See your jobs and spending" : "See their jobs and spending"}</Link></Button>
+            {/* The identity provider decides for its own people, so the console offers nothing for them. */}
+            {managed.via === "provider" ? null : (
+              <>
+                {owner && !leaving ? <Button onClick={() => setManaging({ ...managing, step: "role" })}>Change role</Button> : null}
+                {owner || leaving ? <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setManaging({ ...managing, step: "remove" })}>{leaving ? "Leave the team" : "Remove from the team"}</Button> : null}
+              </>
+            )}
+          </div>
+        ) : managing?.step === "remove" && managed ? (
           <div className="flex flex-col gap-3">
             {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
             <div className="flex gap-2">
@@ -327,13 +296,13 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
             <Button variant="primary" disabled={busy || managing.role === managed.role} onClick={() => void run(() => setRole(managed.user_id, managing.role), closeManage)}>
               {busy ? "Saving…" : "Save role"}
             </Button>
-            <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setManaging({ ...managing, step: "remove" })}>Remove from the team</Button>
           </div>
         ) : null}
       </Sheet>
 
-      <Sheet open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)} title="Revoke this invitation?" description="Its link stops working. Anyone you sent it to will need a new one.">
+      <Sheet open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)} title="Invitation link" description="It works once, and can’t be shown again. If it went astray, revoke it and invite again.">
         <div className="flex flex-col gap-3">
+          {revoking ? <Facts facts={[["Role", OPERATOR_ROLE_COPY[revoking.role].name], ["Invited by", revoking.invited_by ?? "A former owner"], ["Expires", <When key="ends" at={revoking.expires_at} />]]} /> : null}
           {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
           <div className="flex gap-2">
             <Button className="flex-1" onClick={() => setRevoking(null)}>Keep it</Button>

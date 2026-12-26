@@ -48,6 +48,14 @@ export function keyEnding(at: string | null, now = Date.now()): string | null {
   return `Key expires in ${days === 1 ? "less than a day" : `${days} days`}`;
 }
 
+/** "Expires in 2 days", or in hours on its last day. */
+export function expiring(at: string, now = Date.now()): string {
+  const hours = Math.ceil((Date.parse(at) - now) / 3_600_000);
+  if (hours <= 0) return "Expired";
+  const [amount, unit] = hours > 24 ? [Math.round(hours / 24), "day"] : [hours, "hour"];
+  return `Expires in ${amount} ${unit}${amount === 1 ? "" : "s"}`;
+}
+
 /** How long something will last, in days: "about 4 days", "about 7 weeks". Rounded down, since running out early is the worse surprise. */
 export function lasting(days: number): string {
   if (days < 1) return "less than a day";

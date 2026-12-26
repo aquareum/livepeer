@@ -1,0 +1,47 @@
+import { cn } from "@livepeer/ui";
+import { ChevronRight } from "lucide-react";
+import type { ComponentType, ReactNode } from "react";
+
+/** A short list of people or things, a line each. For the few that are looked at one by one; a list to compare or scan is a `Table`. */
+export function EntryList({ label, empty, children }: { label: string; /** Shown in place of the list, when there is nothing in it. */ empty?: ReactNode; children: ReactNode }) {
+  if (empty) return <div className="rounded-card border border-dashed border-input px-6 py-8 text-center text-[13px] text-muted-foreground">{empty}</div>;
+  return <ul aria-label={label} className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-card">{children}</ul>;
+}
+
+/** One line: who or what it is, one thing about it, and one more at the end. The whole line opens the rest. */
+export function Entry({ mark, name, badge, detail, aside, onOpen, link }: {
+  /** Initials, or a picture. */
+  mark: ReactNode;
+  name: string;
+  badge?: ReactNode;
+  detail: ReactNode;
+  aside: ReactNode;
+} & ({ onOpen: () => void; link?: never } | { onOpen?: never; link: { href: string; Link: ComponentType<{ href: string; className?: string; children: ReactNode }> } })) {
+  const line = "flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors duration-150 hover:bg-hover focus-visible:bg-hover";
+  const body = (
+    <>
+      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-[12px] font-medium text-muted-foreground [&_svg]:size-4 [&_svg]:stroke-[1.75]">{mark}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-[13px] font-medium leading-[18px] text-foreground"><span className="truncate">{name}</span>{badge}</span>
+        <span className="mt-0.5 block truncate text-[12px] leading-4 text-muted-foreground">{detail}</span>
+      </span>
+      <span className="shrink-0 text-right text-[13px] leading-[18px] text-muted-foreground">{aside}</span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" strokeWidth={1.75} />
+    </>
+  );
+  return <li>{link ? <link.Link href={link.href} className={line}>{body}</link.Link> : <button type="button" className={line} onClick={onOpen}>{body}</button>}</li>;
+}
+
+/** What a line leaves out, in the sheet it opens. One that is null isn't shown. */
+export function Facts({ facts, className }: { facts: ReadonlyArray<readonly [label: string, value: ReactNode]>; className?: string }) {
+  return (
+    <dl className={cn("divide-y divide-hairline border-y border-hairline text-[13px]", className)}>
+      {facts.filter(([, value]) => value !== null).map(([label, value]) => (
+        <div key={label} className="flex items-baseline justify-between gap-6 py-2.5">
+          <dt className="shrink-0 text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words text-right">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
