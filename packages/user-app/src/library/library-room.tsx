@@ -58,8 +58,10 @@ function useWindow(): { width: number; height: number } {
  * Something from the library, with the lights down. It grows out of its tile and goes back to it. The ones beside it are
  * a swipe, an arrow key or a button away, and pulling it up or down puts it back.
  */
-export function LibraryRoom({ items, item, onLook, onGone, workspace, mediaActions, remove, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryRoomProps) {
+export function LibraryRoom({ items: listed, item, onLook, onGone, workspace, mediaActions, remove, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryRoomProps) {
   const calm = useReducedMotion() ?? false;
+  // A search that answers late can leave it out of the list. Then there is only this one to look at.
+  const items = listed.some(({ id }) => id === item.id) ? listed : [item];
   const size = useWindow();
   const drag = useDragControls();
   const x = useMotionValue(0);

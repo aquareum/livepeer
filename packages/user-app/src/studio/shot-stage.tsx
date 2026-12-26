@@ -132,7 +132,7 @@ export function ShotStage({ spec, shots, onCancel, onRetry, onReuse, onAnother, 
   const inPlace = () => place.current?.parentElement?.querySelector<HTMLElement>("[data-made]") ?? null;
 
   const file = only && done ? (only.image ?? only.video) : null;
-  const status = failed ? "Didn’t finish" : making.length > 0 ? (making.every(({ state }) => state === "queued") ? "Waiting for a GPU" : made.length > 0 ? `${made.length} of ${shots.length} made` : "Making it") : made.some(({ media_id }) => media_id) ? "In your library" : "Finished";
+  const status = failed ? "Didn’t finish" : making.length > 0 ? (making.every(({ state }) => state === "queued") ? "Waiting its turn" : made.length > 0 ? `${made.length} of ${shots.length} made` : "Making it") : made.some(({ media_id }) => media_id) ? "In your library" : "Finished";
 
   return (
     <>
