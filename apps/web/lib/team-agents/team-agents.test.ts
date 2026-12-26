@@ -2,14 +2,15 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { schema } from "@livepeer/db";
 import { NextRequest } from "next/server";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
 import { GET as apiGet, POST as apiPost } from "../../app/api/v1/[...path]/route";
 import { POST as mcpPost } from "../../app/api/mcp/route";
-import { emptyDatabase, everythingKept, useTestDatabase } from "../data/testing";
+import { emptyDatabase, everythingKept, testDatabase, useTestDatabase } from "../data/testing";
 import { operatorAudit } from "../operator-devices";
 import { OPERATIONS } from "../public-api/operations";
 import { MAX_TEAM_AGENTS, TEAM_AGENT_TOKEN_PREFIX, teamAgents } from "./index";
@@ -24,13 +25,15 @@ vi.stubEnv("MOCK_ONLY", "1");
 
 useTestDatabase();
 beforeEach(emptyDatabase);
+afterEach(() => vi.useRealTimers());
 afterAll(() => {
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
 });
 
+const DAY_MS = 24 * 60 * 60_000;
 const priya = { userId: "usr_priya", name: "Priya Raman" };
-const add = (name = "Night watch") => teamAgents().add(priya, name);
+const add = (name = "Night watch") => teamAgents().add(priya, name, 90);
 
 const request = (url: string, key: string, body?: unknown) => new NextRequest(`http://localhost:3100${url}`, { method: body === undefined ? "GET" : "POST", headers: { authorization: `Bearer ${key}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const rest = async (key: string, url: string, body?: unknown) => {
@@ -63,15 +66,37 @@ describe("an agent's key", () => {
     await teamAgents().setPaused(priya, id, false);
     expect((await rest(key, "operator/health")).status).toBe(200);
 
-    const replaced = await teamAgents().replaceKey(priya, id);
+    const replaced = await teamAgents().replaceKey(priya, id, 90);
     expect((await rest(key, "operator/health")).status).toBe(401);
     expect((await rest(replaced?.key as string, "operator/health")).status).toBe(200);
 
     expect(await teamAgents().remove(priya, id)).toBe(true);
     expect((await rest(replaced?.key as string, "operator/health")).status).toBe(401);
     expect(await teamAgents().remove(priya, id)).toBe(false);
-    expect(await teamAgents().replaceKey(priya, id)).toBeNull();
+    expect(await teamAgents().replaceKey(priya, id, 90)).toBeNull();
     expect(await teamAgents().setPaused(priya, id, true)).toBeNull();
+  });
+
+  it("stops when its time is up, says so, and works again with a new one", async () => {
+    const { id, key, key_expires_at } = await teamAgents().add(priya, "Night watch", 30);
+    expect(Date.parse(key_expires_at as string) - Date.now()).toBeGreaterThan(29.9 * DAY_MS);
+    vi.setSystemTime(Date.parse(key_expires_at as string) - 1);
+    expect((await rest(key, "operator/health")).status).toBe(200);
+    vi.setSystemTime(Date.parse(key_expires_at as string));
+    expect(await rest(key, "operator/health")).toMatchObject({ status: 401, body: { error: { code: "agent_key_expired" } } });
+    expect(await mcp(key, "tools/list")).toMatchObject({ status: 401, body: { error: { data: { code: "agent_key_expired" } } } });
+    expect((await teamAgents().list())[0]?.status).toBe("expired");
+    const replaced = await teamAgents().replaceKey(priya, id, 365);
+    expect(replaced?.status).toBe("active");
+    expect((await rest(replaced?.key as string, "operator/health")).status).toBe(200);
+  });
+
+  it("goes on working when it was given out before keys ended", async () => {
+    const { key } = await add();
+    await testDatabase().update(schema.teamAgents).set({ expiresAt: null });
+    vi.setSystemTime(Date.now() + 1000 * DAY_MS);
+    expect((await rest(key, "operator/health")).status).toBe(200);
+    expect((await teamAgents().list())[0]).toMatchObject({ status: "active", key_expires_at: null });
   });
 
   it("is refused past its requests a minute", async () => {
@@ -91,14 +116,14 @@ describe("an agent's key", () => {
   it("leaves a record of who added, paused, rekeyed and removed it, and never the key", async () => {
     const { id, key } = await add();
     await teamAgents().setPaused(priya, id, true);
-    await teamAgents().replaceKey(priya, id);
+    await teamAgents().replaceKey(priya, id, 30);
     await teamAgents().remove(priya, id);
     const entries = await operatorAudit().list(10, { only: "changes" });
     expect(entries.map(({ operation, detail }) => [operation, detail])).toEqual([
       ["operator_remove_team_agent", "Night watch"],
-      ["operator_replace_team_agent_key", "Night watch"],
+      ["operator_replace_team_agent_key", "Night watch: key for 30 days"],
       ["operator_set_team_agent_status", "Night watch: paused"],
-      ["operator_add_team_agent", "Night watch"],
+      ["operator_add_team_agent", "Night watch: key for 90 days"],
     ]);
     expect(entries.every((entry) => entry.target === id && entry.user_name === "Priya Raman")).toBe(true);
     expect(JSON.stringify(entries)).not.toContain(key);
@@ -106,8 +131,8 @@ describe("an agent's key", () => {
 });
 
 describe("what an agent on the team may do", () => {
-  it("is to post what it found, and otherwise only to look, at operations that are there", () => {
-    expect(Object.keys(TEAM_AGENT_POSTS)).toEqual(["operator_post_finding"]);
+  it("is to post what it found, say which job it has, and otherwise only to look, at operations that are there", () => {
+    expect(Object.keys(TEAM_AGENT_POSTS)).toEqual(["operator_post_finding", "operator_claim_job", "operator_release_job"]);
     for (const name of Object.keys(TEAM_AGENT_READS)) {
       const operation = OPERATIONS.find((entry) => entry.name === name);
       expect(operation, name).toMatchObject({ method: "GET", operator: true });
@@ -186,5 +211,21 @@ describe("what an agent on the team is shown", () => {
       { operation: "operator_add_team_agent", target: null, detail: null },
     ]);
     expect(JSON.stringify(body)).not.toMatch(/dana|priya'?s|raman/i);
+  });
+});
+
+describe("an agent taking a job", () => {
+  it("keeps other agents off it, is seen by the team, and is refused for a job that isn't there", async () => {
+    const [night, day] = [await add(), await add("Day watch")];
+    const [job] = (await rest(night.key, "operator/jobs?status=failed")).body as Array<{ id: string }>;
+    const url = `operator/job-claims/${job?.id}`;
+    expect(await rest(night.key, url, {})).toMatchObject({ status: 200, body: { job_id: job?.id, agent: "Night watch" } });
+    expect(await rest(day.key, url, {})).toMatchObject({ status: 409, body: { error: { code: "job_held" } } });
+    expect((await rest(day.key, "operator/job-claims")).body).toMatchObject([{ job_id: job?.id, agent: "Night watch" }]);
+    expect((await rest(night.key, "operator/job-claims/job_nowhere", {})).status).toBe(404);
+    expect((await mcp(night.key, "tools/call", { name: "operator_release_job", arguments: { id: job?.id } })).body.result.structuredContent).toMatchObject({ released: true });
+    expect((await rest(day.key, url, {})).status).toBe(200);
+    // Taking a job changes nothing about it, so only the two agents' adding is on the record.
+    expect(await operatorAudit().list(10, { only: "changes" })).toHaveLength(2);
   });
 });

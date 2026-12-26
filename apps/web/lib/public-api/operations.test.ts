@@ -19,7 +19,9 @@ import { operators } from "../operators";
 import { teamManagement } from "../operators/manage";
 import { teamAgents } from "../team-agents";
 import { serviceAlerts } from "../alerts/service-alerts";
+import { jobClaims } from "../team-agents/claims";
 import { agentFindings } from "../team-agents/findings";
+import { TEAM_AGENT_POSTS } from "../team-agents/reads";
 import { runOperation } from "./dispatch";
 import { failureOf } from "./failure";
 import { ApiError, OPERATIONS, describeNewAccounts, matchOperation, type Account, type AlertsAccess, type Context, type DeviceAccess } from "./operations";
@@ -66,7 +68,7 @@ const holdCharacters = vi.fn(async () => {});
 const browsers = browserSessions(postgresBrowserSessionStore(testDatabase(), TEST_SECRET), TEST_SECRET);
 const agents = { list: vi.fn(async () => []), revoke: vi.fn(async () => false), setWorkspace: vi.fn(async () => true), setLimit: vi.fn(async () => null), hold: vi.fn(async () => {}), endAll: vi.fn(async () => 0) };
 const trustedApps = { list: vi.fn(async () => []), add: vi.fn(), remove: vi.fn(async () => false) };
-const base: Context = { via: "api_key", agent: null, trustedApps, teamAgents: teamAgents(), findings: agentFindings(), serviceAlerts: serviceAlerts(), client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, offeredIn: async () => [], models: async () => [], adultShown: async () => false, owners: async () => [{ name: "Sam Whitfield", email: "sam@example.test" }], agentModelMenu, chatAvailability, studioMediums };
+const base: Context = { via: "api_key", agent: null, trustedApps, teamAgents: teamAgents(), jobClaims: jobClaims(), findings: agentFindings(), serviceAlerts: serviceAlerts(), client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, offeredIn: async () => [], models: async () => [], adultShown: async () => false, owners: async () => [{ name: "Sam Whitfield", email: "sam@example.test" }], agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -198,8 +200,8 @@ describe("public API operations", () => {
   it("every operator operation that changes something says what role it needs, and no read does", async () => {
     for (const operation of OPERATIONS.filter((entry) => entry.operator)) {
       if (operation.method === "GET") expect(operation.needs, operation.name).toBeUndefined();
-      // An agent on the team has no role. Its post is refused to everyone else by the operation itself.
-      else if (operation.name === "operator_post_finding") expect(operation.needs).toBeUndefined();
+      // An agent on the team has no role. What it may write is refused to everyone else by the operation itself.
+      else if (operation.name in TEAM_AGENT_POSTS) expect(operation.needs).toBeUndefined();
       else expect(operation.needs, operation.name).toBeDefined();
     }
     expect(OPERATIONS.filter((operation) => operation.needs && !operation.operator)).toEqual([]);

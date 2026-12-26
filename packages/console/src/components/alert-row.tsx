@@ -2,7 +2,7 @@
 
 import type { AgentFinding, ServiceAlert } from "@livepeer/api-client";
 import { Button, Sheet, cn } from "@livepeer/ui";
-import { Bot, Check, Clock, Flag, ServerCrash, TriangleAlert, WalletMinimal, type LucideIcon } from "lucide-react";
+import { Bot, Check, Clock, Flag, KeyRound, ServerCrash, TriangleAlert, WalletMinimal, type LucideIcon } from "lucide-react";
 import { useState, type ComponentType } from "react";
 
 import type { ConsoleLinkProps } from "../shell/console-shell";
@@ -31,6 +31,7 @@ const ABOUT: Record<ServiceAlert["kind"], { icon: LucideIcon; name: string }> = 
   jobs_waiting: { icon: Clock, name: "Jobs" },
   funds_low: { icon: WalletMinimal, name: "Funding" },
   reports_waiting: { icon: Flag, name: "Reports" },
+  agent_key_ending: { icon: KeyRound, name: "Team" },
 };
 
 /** Marks what an agent found as done, one at a time, and says why when that didn't go through. */

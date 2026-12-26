@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({}));
 
 import { emptyDatabase, useTestDatabase } from "../data/testing";
 import type { ServiceReading } from "../public-api/operations";
+import { teamAgents } from "../team-agents";
 import { SAME_ALERT_MS, serviceAlerts } from "./service-alerts";
 
 useTestDatabase();
@@ -42,6 +43,26 @@ describe("what was wrong with the service", () => {
     await serviceAlerts().note(reading());
     expect(await kinds("open")).toEqual([]);
     expect(await serviceAlerts().list("ended")).toMatchObject([{ kind: "reports_waiting", ended_at: "2026-12-26T12:09:00.000Z" }]);
+  });
+
+  it("says when an agent's key is about to expire, until it has a new one", async () => {
+    const priya = { userId: "usr_priya", name: "Priya Raman" };
+    const night = await teamAgents().add(priya, "Night watch", 30);
+    const said = async (days: number) => {
+      at(days * 24 * 60 * MINUTE);
+      await serviceAlerts().note(reading());
+      return (await serviceAlerts().list("open")).map(({ kind, message }) => [kind, message]);
+    };
+    expect(await said(22)).toEqual([]);
+    expect(await said(25)).toEqual([["agent_key_ending", "Night watch's key expires in 5 days"]]);
+    expect(await said(29.5)).toEqual([["agent_key_ending", "Night watch's key expires in less than a day"]]);
+    expect(await said(30)).toEqual([["agent_key_ending", "Night watch's key has expired"]]);
+    at(1 * MINUTE);
+    const day = await teamAgents().add(priya, "Day watch", 30);
+    expect(await said(30)).toEqual([["agent_key_ending", "The keys of 2 agents have expired or soon will"]]);
+    await teamAgents().setPaused(priya, day.id, true);
+    await teamAgents().replaceKey(priya, night.id, 90);
+    expect(await said(30)).toEqual([]);
   });
 
   it("goes on as the same one when it is back soon, and is a new one later", async () => {

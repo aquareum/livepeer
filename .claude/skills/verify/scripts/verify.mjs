@@ -243,9 +243,17 @@ const FLOWS = [
       await page.getByLabel("Name").fill(name);
       await page.getByRole("button", { name: "Add agent" }).click();
       const key = await page.getByText(/^aqt_/).textContent();
+      await page.getByRole("button", { name: "Done" }).click();
+      const ends = new Intl.DateTimeFormat("en", { year: "numeric", month: "short", day: "numeric" }).format(Date.now() + 90 * 86_400_000);
+      await page.getByRole("row", { name }).getByText(ends).waitFor();
       const ask = (path, options = {}) => fetch(`${base}/api/v1/operator/${path}`, { ...options, headers: { Authorization: `Bearer ${key}` } }).then(({ status }) => status);
       if ((await ask("status")) !== 200) throw new Error("its key didn't open the status");
       if ((await ask("users")) !== 403) throw new Error("its key opened the list of people");
+      const [job] = await fetch(`${base}/api/v1/operator/jobs?status=failed`, { headers: { Authorization: `Bearer ${key}` } }).then((answer) => answer.json());
+      if ((await ask(`job-claims/${job.id}`, { method: "POST" })) !== 200) throw new Error("it couldn't take a job to look into");
+      await page.goto(`${base}/console/jobs?status=failed`);
+      await page.getByRole("button", { name: `Details for job ${job.id}` }).click();
+      await page.getByText(`${name} is looking into this.`).waitFor();
       const title = `${name} saw costs stop syncing`;
       const finding = { method: "POST", body: JSON.stringify({ title, detail: "Since 14:10. The last cost sync failed." }) };
       if ((await ask("findings", finding)) !== 200) throw new Error("its key couldn't post what it found");

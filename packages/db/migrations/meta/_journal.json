@@ -260,6 +260,13 @@
       "when": 1798290862234,
       "tag": "0036_service_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798292690614,
+      "tag": "0037_agent_keys_end",
+      "breakpoints": true
     }
   ]
 }

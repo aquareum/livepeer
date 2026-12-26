@@ -1,4 +1,4 @@
-import type { AgentFinding, ComputeOperator, CostSummary, EngineHealth, EngineJob, Grant, OfferedCapability, OperatorAuditEntry, OperatorStatus, OverviewStats } from "@livepeer/api-client";
+import type { AgentFinding, AgentJobClaim, ComputeOperator, CostSummary, EngineHealth, EngineJob, Grant, OfferedCapability, OperatorAuditEntry, OperatorStatus, OverviewStats } from "@livepeer/api-client";
 
 import { ApiError, type Context, type Operation } from "../public-api/operations";
 
@@ -26,6 +26,8 @@ const job = ({ id, actor_id, mode, app, capability, model, state, category, reco
 
 /** A finding without who closed it by name. */
 const finding = ({ id, agent, title, detail, created_at, closed_at }: AgentFinding) => ({ id, agent, title, detail, created_at, closed_at });
+
+const claim = ({ job_id, agent, claimed_at, until }: AgentJobClaim) => ({ job_id, agent, claimed_at, until });
 
 /** The changes whose target and words are about models, GPU operators, jobs and settings. Others can hold a person's name or address. */
 const ABOUT_THE_SERVICE: ReadonlySet<string> = new Set([
@@ -55,10 +57,15 @@ export const TEAM_AGENT_READS: Readonly<Record<string, Read>> = {
   operator_list_grants: read((grants: Grant[]) => grants.map(({ id, label, funded, allocated, spent }) => ({ id, label, funded, allocated, spent }))),
   operator_list_audit: read((entries: OperatorAuditEntry[]) => entries.map(changed), { only: "changes" }),
   operator_list_findings: read((findings: AgentFinding[]) => findings.map(finding)),
+  operator_list_job_claims: read((claims: AgentJobClaim[]) => claims.map(claim)),
 };
 
-/** The one thing it may write: what it found, for the people on the team to read. */
-export const TEAM_AGENT_POSTS: Readonly<Record<string, Read>> = { operator_post_finding: read(finding) };
+/** All it may write: what it found, for the people on the team to read, and which job it is looking into, for the other agents. */
+export const TEAM_AGENT_POSTS: Readonly<Record<string, Read>> = {
+  operator_post_finding: read(finding),
+  operator_claim_job: read(claim),
+  operator_release_job: read(({ released }: { released: boolean }) => ({ released })),
+};
 
 const ALLOWED: ReadonlyMap<string, Read> = new Map([...Object.entries(TEAM_AGENT_READS), ...Object.entries(TEAM_AGENT_POSTS)]);
 

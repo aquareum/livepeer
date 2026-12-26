@@ -13,6 +13,7 @@ import { matchesJob } from "@/lib/operator/job-search";
 import { actorNames } from "@/lib/operator/names";
 import { adminViewer } from "@/lib/operator/standing";
 import { operators } from "@/lib/operators";
+import { jobClaims } from "@/lib/team-agents/claims";
 
 export const metadata: Metadata = { title: "Jobs" };
 
@@ -31,12 +32,13 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const search = (Array.isArray(q) ? q[0] : q)?.trim().slice(0, 100) ?? "";
   const client = await operatorApi();
   const config = await instance();
-  const [jobs, uncertain, actors, workspaces, customers] = await Promise.all([
+  const [jobs, uncertain, actors, workspaces, customers, claims] = await Promise.all([
     client.listJobs(WINDOW),
     client.listUncertainJobs().catch(() => null),
     client.listActors(),
     client.provider.features.workspaces ? client.provider.workspaces.list() : [],
     client.provider.features.customers ? client.provider.customers.list() : [],
+    jobClaims().list(),
   ]);
   const names = await actorNames(client, actors.data);
   const found = jobs.data.filter((job) => matchesJob(job, search, names[job.actor_id]));
@@ -56,6 +58,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       search={search}
       uncertain={uncertain?.data.filter(({ job }) => matchesJob(job, search, names[job.actor_id])) ?? null}
       names={names}
+      agents={Object.fromEntries(claims.map(({ job_id, agent }) => [job_id, agent]))}
       accounts={Object.fromEntries([...actors.data.map(({ actor_id: id }) => isSharedAccount(id) ? ([id, ADMIN_PATHS.api] as const) : pageOf(id, shared.has(id) ? ADMIN_PATHS.workspaces : personAt(id))), ...customers.map(({ id }) => pageOf(id, ADMIN_PATHS.customers))])}
       readDetail={readJobDetailAction}
       cancel={cancelJobAction}

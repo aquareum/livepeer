@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, TeamAgent, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, TeamAgent, TeamAgentKeyDays, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
@@ -79,6 +79,16 @@ export interface AgentFindingAccess {
   close(actor: { userId: string; name: string }, id: string): Promise<AgentFinding | null>;
 }
 
+/** The jobs the team's agents are looking into, as the operations read, take and let go of them. */
+export interface JobClaimAccess {
+  /** The ones that hold now, newest first. */
+  list(): Promise<AgentJobClaim[]>;
+  /** Takes a job for a while, or for longer when this agent has it already. Null when the agent is no longer on the team. */
+  claim(agentId: string, jobId: string): Promise<AgentJobClaim | null>;
+  /** Whether this agent had it. */
+  release(agentId: string, jobId: string): Promise<boolean>;
+}
+
 /** What was wrong with the service, and when. Nothing here is closed by hand: it ends once it is right again. */
 export interface ServiceAlertAccess {
   /** Newest first. */
@@ -88,10 +98,11 @@ export interface ServiceAlertAccess {
 /** The agents on the team, as the operations change them. Each change is written to the audit log. */
 export interface TeamAgentAccess {
   list(): Promise<TeamAgent[]>;
-  add(actor: { userId: string; name: string }, name: string): Promise<NewTeamAgent>;
+  /** `days` is how long its key works, as below. */
+  add(actor: { userId: string; name: string }, name: string, days: TeamAgentKeyDays): Promise<NewTeamAgent>;
   /** Null when there is no such agent, as for the two below. */
   setPaused(actor: { userId: string; name: string }, id: string, paused: boolean): Promise<TeamAgent | null>;
-  replaceKey(actor: { userId: string; name: string }, id: string): Promise<NewTeamAgent | null>;
+  replaceKey(actor: { userId: string; name: string }, id: string, days: TeamAgentKeyDays): Promise<NewTeamAgent | null>;
   remove(actor: { userId: string; name: string }, id: string): Promise<boolean>;
   /** Notes that one asked for something it may not use, for the team page to show. */
   noteRefused(id: string, operation: string): Promise<void>;
@@ -159,6 +170,7 @@ export interface Context {
   /** The agent on the team that is calling, when one is. It is held to `TEAM_AGENT_READS` in `runOperation`. */
   teamAgent?: { id: string; name: string };
   teamAgents: TeamAgentAccess;
+  jobClaims: JobClaimAccess;
   findings: AgentFindingAccess;
   serviceAlerts: ServiceAlertAccess;
   devices: DeviceAccess;
@@ -366,6 +378,17 @@ const alertsOf = async (context: Context, session: OperatorDeviceRecord, state: 
   until: state.until,
   last_alert_at: state.lastAlertAt,
 });
+
+/** How long a team agent's key can be made to last. Always for a time: one that is lost ends by itself. */
+const AGENT_KEY_DAYS: readonly TeamAgentKeyDays[] = [30, 90, 365];
+const AGENT_KEY_DAYS_INPUT = { type: "number", enum: [...AGENT_KEY_DAYS], default: 90, description: "How many days the key works: 30, 90 or 365" };
+
+export function agentKeyDays(input: Record<string, unknown>): TeamAgentKeyDays {
+  if (input.days === undefined) return 90;
+  const days = AGENT_KEY_DAYS.find((entry) => entry === input.days);
+  if (!days) throw new ApiError(400, `days is one of ${AGENT_KEY_DAYS.join(", ")}.`);
+  return days;
+}
 
 const TEAM_ROLES: readonly OperatorRole[] = ["owner", "member", "viewer"];
 const teamRole = (input: Record<string, unknown>): OperatorRole => {
@@ -1667,7 +1690,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_list_team_agents",
-    description: "Operator: the agents on the team, each with who added it, whether it is paused, when it was last used and the last thing it was refused.",
+    description: "Operator: the agents on the team, each with who added it, whether it is paused, when its key expires, when it was last used and the last thing it was refused.",
     method: "GET",
     path: "/operator/team-agents",
     output: ["TeamAgent"],
@@ -1684,13 +1707,13 @@ export const OPERATIONS: Operation[] = [
     method: "POST",
     path: "/operator/team-agents",
     output: "NewTeamAgent",
-    input: object({ name: text("What to call it, 1 to 40 characters") }, ["name"]),
+    input: object({ name: text("What to call it, 1 to 40 characters"), days: AGENT_KEY_DAYS_INPUT }, ["name"]),
     operator: true,
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
       try {
-        return await context.teamAgents.add(changedBy(context), str(input, "name"));
+        return await context.teamAgents.add(changedBy(context), str(input, "name"), agentKeyDays(input));
       } catch (cause) {
         if (cause instanceof Error && cause.name === "TeamAgentRefused") throw new ApiError(400, cause.message);
         throw cause;
@@ -1718,12 +1741,12 @@ export const OPERATIONS: Operation[] = [
     method: "POST",
     path: "/operator/team-agents/{id}/key",
     output: "NewTeamAgent",
-    input: object({ id: text("Agent id, from operator_list_team_agents") }, ["id"]),
+    input: object({ id: text("Agent id, from operator_list_team_agents"), days: AGENT_KEY_DAYS_INPUT }, ["id"]),
     operator: true,
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
-      return found(await context.teamAgents.replaceKey(changedBy(context), str(input, "id")), "Agent");
+      return found(await context.teamAgents.replaceKey(changedBy(context), str(input, "id"), agentKeyDays(input)), "Agent");
     },
   },
   {
@@ -1794,8 +1817,57 @@ export const OPERATIONS: Operation[] = [
     },
   },
   {
+    name: "operator_list_job_claims",
+    description: "Operator: the jobs the agents on the team are looking into now: each with the agent's name and when it lapses.",
+    method: "GET",
+    path: "/operator/job-claims",
+    output: ["AgentJobClaim"],
+    input: object({}),
+    operator: true,
+    run: async (context) => {
+      operator(context);
+      return context.jobClaims.list();
+    },
+  },
+  {
+    name: "operator_claim_job",
+    description: "For an agent on the team: take a job before looking into it, so no other agent does at the same time. It is yours for 30 minutes. Call again to keep it for longer. One another agent has is refused, with who has it and until when.",
+    method: "POST",
+    path: "/operator/job-claims/{id}",
+    output: "AgentJobClaim",
+    input: object({ id: text("Job id, from operator_list_jobs") }, ["id"]),
+    operator: true,
+    run: async (context, input) => {
+      const client = operator(context);
+      if (!context.teamAgent) throw new ApiError(403, "Only an agent on the team takes a job this way.", "team_agent_required");
+      const job = found((await client.listJobs(JOBS_WINDOW)).data.find((entry) => entry.id === str(input, "id")) ?? null, "Job");
+      try {
+        return found(await context.jobClaims.claim(context.teamAgent.id, job.id), "Agent");
+      } catch (cause) {
+        if (cause instanceof Error && cause.name === "ClaimRefused") {
+          const code = (cause as Error & { code: string }).code;
+          throw new ApiError(code === "job_held" ? 409 : 429, cause.message, code);
+        }
+        throw cause;
+      }
+    },
+  },
+  {
+    name: "operator_release_job",
+    description: "For an agent on the team: let go of a job you took, once you are done with it, so another agent can take it.",
+    method: "DELETE",
+    path: "/operator/job-claims/{id}",
+    input: object({ id: text("Job id, from operator_list_job_claims") }, ["id"]),
+    operator: true,
+    run: async (context, input) => {
+      operator(context);
+      if (!context.teamAgent) throw new ApiError(403, "Only an agent on the team lets go of a job.", "team_agent_required");
+      return { released: await context.jobClaims.release(context.teamAgent.id, str(input, "id")) };
+    },
+  },
+  {
     name: "operator_close_finding",
-    description: "Operator: close something an agent on the team found, once it is dealt with or isn't worth acting on. It leaves the console's Home for everyone.",
+    description: "Operator: close something an agent on the team found, once it is dealt with or isn't worth acting on. It is done for everyone, and moves to Done on Alerts.",
     method: "POST",
     path: "/operator/findings/{id}/close",
     output: "AgentFinding",
