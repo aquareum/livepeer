@@ -72,7 +72,8 @@ describe("what an agent on the team found", () => {
     const { id } = (await post(first.key, "Costs stopped syncing")).body;
     expect(await post(second.key, "costs stopped  syncing")).toMatchObject({ status: 409, body: { error: { code: "already_reported" } } });
     await agentFindings().close(priya, id);
-    expect((await post(second.key, "Costs stopped syncing")).status).toBe(200);
+    const both = await Promise.all([first, second].map(({ key }) => post(key, "Costs stopped syncing")));
+    expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
   });
 
   it("has a title that no mail program makes a link of, and words of a fair length", async () => {

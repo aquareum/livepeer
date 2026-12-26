@@ -104,8 +104,8 @@ can read it. It can be narrowed to one person.
 An agent posts a finding once, with `operator_post_finding`, and it goes wherever the team is already told of things. A
 team that has set nothing up still sees it in the console.
 
-- **On Home** it is at the top until someone closes it: the title, which agent, when, and the rest under Details. An owner
-  or a member closes it, for everyone, and that is in the record. Closed ones are kept for 90 days.
+- **On Home** there is one line at the top, however many are open: the newest title and how many more. It opens them one at a
+  time, with which agent, when and the rest. An owner or a member marks one as done, for everyone, and that is in the record. Closed ones are kept for 90 days.
 - **By email and to the webhook** it is one more thing to choose on Alerts. Email starts off for everyone, so nobody's
   inbox fills up without them asking: what is urgent is emailed already, with no agent. A webhook, such as Slack, starts
   with it on unless an owner has chosen what it is told of.

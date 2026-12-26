@@ -3,7 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 import type { AgentFinding } from "@livepeer/api-client";
-import { and, desc, eq, gt, isNotNull, isNull, lte, schema, type Database } from "@livepeer/db";
+import { and, desc, eq, gt, isNotNull, isNull, lte, schema, sql, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
 import { operatorAudit } from "../operator-devices";
@@ -72,8 +72,9 @@ function agentFindingsOver(db: Database, now: () => number): AgentFindingAccess 
       if (!detail || detail.length > DETAIL_MAX) throw new FindingRefused(`detail is up to ${DETAIL_MAX} characters.`, "invalid_finding");
       const at = now();
       const row = await db.transaction(async (tx) => {
-        // Holding the agent's row makes its posts wait for each other, so two at once can't both be the last one allowed.
-        const [agent] = await tx.select({ name: agents.name }).from(agents).where(eq(agents.id, agentId)).for("update");
+        // Posts wait for each other, so two at once can't both be the last one allowed or say the same thing.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('team_agent_findings'))`);
+        const [agent] = await tx.select({ name: agents.name }).from(agents).where(eq(agents.id, agentId));
         if (!agent) return null;
         const open = await tx.select({ agentId: findings.agentId, title: findings.title }).from(findings).where(isNull(findings.closedAt));
         if (open.some((finding) => finding.title.toLowerCase() === title.toLowerCase())) throw new FindingRefused("The team has this already, and it is still open. Post again only when something else is wrong.", "already_reported");
