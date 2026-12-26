@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./migrate": "./src/migrate.ts",
     "./testing": "./src/testing.ts",
+    "./testing-setup": "./src/testing-setup.ts",
     "./embedded": "./src/embedded.ts"
   },
   "scripts": {
