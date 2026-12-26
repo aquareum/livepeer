@@ -96,6 +96,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Network | `/console/compute` | Compute | a role | live (runners) + mock |
 | Instance | `/console/settings` | Settings, including whether the instance sells | a role | config |
 | Instance | `/console/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role | a role | instance (Postgres) |
+| Instance | `/console/activity` | Activity: every change made to the instance, from the web, a phone or the API, with who made it (`docs/team-agents.md`). `?person=` narrows it to one | a role | instance (Postgres) |
 | Instance | `/console/alerts` | Alerts: what the person signed in is emailed, what the instance's webhook is told of, a test of each, and how to connect them | a role | instance (Postgres) |
 | Instance | `/console/system` | System | a role | live |
 

@@ -11,7 +11,7 @@ import { rowsOf, testDatabase, useTestDatabase } from "../data/testing";
 import { effectiveInstance, forgetInstance, instance } from "../instance";
 import { readSettings, settingsOf, withCapabilities, withSettings } from "../instance-overrides";
 import { postgresConversationStore } from "../conversations/postgres";
-import { currentSettings, resetSettings, saveSettings } from "./settings";
+import { currentSettings, resetSettings, saveSettings, settingsChange } from "./settings";
 import { postgresSettingsStore, settingsStore } from "./settings-store";
 
 const dir = mkdtempSync(path.join(tmpdir(), "livepeer-settings-"));
@@ -89,6 +89,13 @@ describe("settings saved from the console", () => {
     const kept = (await instance()).logo?.symbol ?? "";
     expect(Buffer.from(kept.split(",")[1] ?? "", "base64").toString()).toContain("<circle");
     expect(Buffer.from(kept.split(",")[1] ?? "", "base64").toString()).not.toContain("script");
+  });
+
+  it("says which settings a save changed, and only names a logo", async () => {
+    const { settings } = await currentSettings();
+    const after = { ...settings, signUp: "open" as const, logoSymbol: "data:image/png;base64,AAAA", surfaces: { ...settings.surfaces, mcp: !settings.surfaces.mcp } };
+    expect(settingsChange(settings, after)).toBe(`Changed sign-up to open, symbol, MCP server ${after.surfaces.mcp ? "on" : "off"}.`);
+    expect(settingsChange(settings, settings)).toBe("Saved with nothing changed.");
   });
 
   it("resets to the deployed config", async () => {

@@ -16,6 +16,7 @@ export const ADMIN_PATHS: Record<AdminPage, string> = {
   compute: "/console/compute",
   settings: "/console/settings",
   team: "/console/team",
+  activity: "/console/activity",
   alerts: "/console/alerts",
   system: "/console/system",
   connect: "/console/connect",

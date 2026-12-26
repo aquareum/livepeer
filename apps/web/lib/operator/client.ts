@@ -15,6 +15,7 @@ import { keyNotices } from "../key-notices";
 import { personInvitations } from "../invitations";
 import { instanceMedia } from "../media";
 import { operators } from "../operators";
+import { noteActor } from "../operator-devices/recording";
 import { noteSignInTooOld } from "./change";
 import { customersOf, knowsSales } from "./sales";
 import { configCapabilityStore } from "./settings";
@@ -66,6 +67,7 @@ export async function requireOperator(action?: OperatorAction): Promise<Operator
     noteSignInTooOld();
     throw new Error(SIGN_IN_AGAIN);
   }
+  noteActor({ userId: session.userId, name: session.name, deviceId: null, deviceName: null });
   return { session, role };
 }
 

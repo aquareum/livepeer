@@ -1,0 +1,80 @@
+# Agents on the team
+
+A plan, written on 25 December 2026, when the owner asked to bring issue #202 forward. Slice 1 is built. The rest isn't.
+
+**The outcome:** an agent has its own place on the team, with its own name and role. It can look after an instance: see
+what is wrong and say so, and later try failed jobs again. Whoever runs the instance can see everything it did and stop
+it at once.
+
+## 1. What is true today
+
+- An agent connects as a person and works in that person's library (`docs/agents.md`). It never gets the console's
+  tools, whoever connected it. That stays: a person's agent and the team's agent are two different things.
+- The one way for a program to run the console is `OPERATOR_API_TOKEN`. It is one token with everything an owner has, it
+  has no name in the record, and changing it means a restart. It is too much for an agent.
+- The console has three roles (`packages/api-client/src/operator/roles.ts`), which are for people. A member may top up,
+  refund and suspend. An agent shouldn't start with any of those.
+- Trying a job again and cancelling one are only in the web console. No operation does either, so an agent can't.
+
+## 2. How it works
+
+**Adding one.** On Team, an owner presses "Add an agent", names it ("Night watch") and chooses what it may do. They get a
+key, shown once, and one line to paste into the agent. A key and not a sign-in, because an agent that watches an instance
+usually runs on a server with no browser.
+
+**What it may do** is one of two, and neither is a person's role:
+
+| | Reads | Changes |
+|---|---|---|
+| **Watch** | Whether the service is healthy, jobs, costs, compute, models, what is left to spend, the record of changes | Nothing |
+| **Look after jobs** | The same | Tries a failed job again, and cancels one that is waiting |
+
+**What it never gets**, whatever is chosen: money (top-ups, refunds, grants), keys, prices, settings, the team, and
+people's accounts. It doesn't see people's names and emails, what they asked for, or anything reported. Where a job
+names its person, the agent sees the account's id.
+
+**Where it works.** At `/api/mcp` and `/api/v1`, on the operations marked for it and no others. No mark means refused, as
+with the console on phones, so a new operation is closed to agents until someone decides.
+
+**On the team page** it is listed under the people, with what it may do, who added it and when it was last used. An
+owner can pause it, change what it may do, replace its key or remove it. Each works on its next request.
+
+**In the record** each of its changes is under its own name, and so is anything it was refused.
+
+## 3. The risks, and what answers them
+
+| Risk | Answer |
+|---|---|
+| The key leaks | It opens only the operations above. It is kept as an HMAC, like our other tokens, and can be paused or replaced at once |
+| Something it reads tells it what to do. A failed job's error is written by whoever ran the job | It has nothing worth stealing and little to break. That is why money, keys and people's accounts are never offered, not even as a setting |
+| It retries for ever, and each try costs money | A limit on tries a day, set when it is added, and at most one try of the same job by an agent. Past it, it is refused and told to ask a person |
+| Nobody notices what it did | The record, and a line on Home when an agent was refused or reached its limit |
+
+## 4. Slices
+
+1. **The record of changes** (#232). Built: see section 5.
+2. **An agent that watches.** The agent's place, its key, the marks on operations, the Team page, and a skill that says how
+   to look after an instance. It can change nothing.
+3. **An agent that looks after jobs.** Operations for trying again and cancelling, open to people too, then the second
+   choice and its limit. Trying it on a live instance is a paid job, so it needs the owner's yes.
+4. **Avoiding a GPU operator that keeps failing.** Waits for the engine: the console keeps who is blocked, and jobs still
+   go to them (#223).
+
+## 5. The record of changes
+
+`/console/activity` lists every change with who made it, what it was, what it was made to and when. Everyone with a role
+can read it. It can be narrowed to one person.
+
+- **Every change is written in one place.** The web console's changes are all made with `change()`
+  (`apps/web/lib/operator/change.ts`), and the API's all go through `runOperation`. A new one is recorded without
+  anyone remembering to.
+- **A change that says more about itself writes its own entry,** as those to the team do, and isn't written twice.
+- **A failure is written too,** since money may have moved. One nobody was allowed to make isn't, and neither is a request
+  that asked for something impossible.
+- **It holds names, ids, amounts and what was chosen.** Never a key, an address with a secret in it, or an error's own
+  words from outside.
+- **The newest 10,000 changes are kept,** apart from the 2,000 entries about phones, so unlocking a phone never pushes one
+  out.
+- A change someone makes to what is only theirs, such as which alerts they are emailed, isn't in it.
+- Changes made before this was built are there only if they were to the team, an invitation, a trusted app or a report,
+  or came from a phone.

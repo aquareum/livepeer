@@ -289,6 +289,19 @@ describe("public API operations", () => {
     expect(await run("owner", "operator_list_person_invitations")).toMatchObject([{ status: "revoked" }]);
   });
 
+  it("writes down an operator's change over the API, with what it was, and nothing for someone not on the team", async () => {
+    const sam: Account = { user: { id: "usr_demo_sam", name: "Sam Whitfield", email: null }, role: "operator", deviceId: null };
+    const run = (role: OperatorRole | null, name: string, input: Record<string, unknown>) => runOperation(OPERATIONS.find((operation) => operation.name === name)!, { ...base, ...(role ? seat(role) : {}), account: sam }, input, null);
+    const before = (await audit.list(100)).length;
+    await run("owner", "operator_top_up_user", { id: "usr_demo_priya", amount_usd: 5, operation_ref: "record-1" });
+    expect((await audit.list(1))[0]).toMatchObject({ event: "change", user_id: "usr_demo_sam", device_id: null, operation: "operator_top_up_user", target: "usr_demo_priya", detail: "$5.00" });
+    await run("owner", "operator_set_capability", { app: "text-to-video", enabled: false });
+    expect((await audit.list(1))[0]).toMatchObject({ operation: "operator_set_capability", target: "text-to-video", detail: "switched off" });
+    await expect(run("viewer", "operator_top_up_user", { id: "usr_demo_priya", amount_usd: 5, operation_ref: "record-2" })).rejects.toMatchObject({ code: "role" });
+    await expect(run(null, "operator_top_up_user", { id: "usr_demo_priya", amount_usd: 5, operation_ref: "record-3" })).rejects.toMatchObject({ status: 403 });
+    expect(await audit.list(100)).toHaveLength(before + 2);
+  });
+
   it("runs the team: invite, add, change a role and remove, each written down, and only an owner may", async () => {
     const sam: Account = { user: { id: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test" }, role: "operator", deviceId: null };
     const priya: Account = { user: { id: "usr_demo_priya", name: "Priya", email: null }, role: "operator", deviceId: null };

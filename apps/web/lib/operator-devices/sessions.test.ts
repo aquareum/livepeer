@@ -338,7 +338,9 @@ describe("operator audit log", () => {
     // A log already at its limit: one more entry and the oldest goes.
     await testDatabase().execute(sql.raw(`insert into operator_audit (id, at, event, user_id, actor_sealed) select 'aud_fill_' || n, now(), 'sign_in', 'usr_demo_sam', 'x' from generate_series(1, ${AUDIT_LIMIT}) n`));
     await audit.write("unlock", actor);
-    expect(await rowsOf("operator_audit")).toHaveLength(AUDIT_LIMIT);
+    // The one change above is counted apart, so it is still there.
+    expect(await rowsOf("operator_audit")).toHaveLength(AUDIT_LIMIT + 1);
+    expect(await audit.list(10, { only: "changes" })).toHaveLength(1);
     expect((await audit.list(AUDIT_LIMIT + 10)).length).toBe(AUDIT_LIMIT);
     expect((await audit.list(1))[0]?.event).toBe("unlock");
   });
