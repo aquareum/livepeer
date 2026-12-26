@@ -288,6 +288,13 @@
       "when": 1798298289724,
       "tag": "0040_agent_cancels",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798300307672,
+      "tag": "0041_agent_proposals",
+      "breakpoints": true
     }
   ]
 }

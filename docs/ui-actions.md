@@ -236,6 +236,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Team | Remove an agent, confirmed in a sheet | `operator_remove_team_agent` (`removeTeamAgentAction`); owners only | Not on mobile |
 | Console · every page | See behind the bell what is wrong now and what the agents on the team found | `operator_list_service_alerts` and `operator_list_findings`, through `openAlerts` at `/console/alerts/open`; any role | Status shows what is wrong now |
 | Operator · Alerts | See every open alert, and those of the last 90 days that are over | The same two, through `openAlerts` and `doneAlerts`; any role | Not on mobile |
+| Console · the bell, and Alerts | Approve a change an agent on the team proposes, in its sheet. It is made at once | `operator_approve_proposal` (`approveProposalAction`); whoever may make the change themselves | Not on mobile |
+| Console · the bell, and Alerts | Decline a change an agent proposes | `operator_close_finding` (`closeFindingAction`); owners and members | Not on mobile |
 | Console · the bell, and Alerts | Mark something an agent found as done, for everyone | `operator_close_finding` (`closeFindingAction`); owners and members | Not on mobile |
 | Set up this instance (`/setup`) | Become the owner of an instance nobody runs yet | `claimInstanceAction` (`operators().claim`), offered while `firstOwnerOpen` | Not on mobile |
 | Join the team (`/join/operator/<token>`) | Read an invitation, signed in or not | `operators().read` (`apps/web/lib/operators/team.ts`) | Not on mobile |

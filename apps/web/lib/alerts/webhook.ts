@@ -2,10 +2,10 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import type { AgentFinding, TeamAlertKind } from "@livepeer/api-client";
+import type { TeamAlertKind } from "@livepeer/api-client";
 
 import { ALERT_SETTINGS_PATH } from "../admin-paths";
-import { TEAM_ALERT_CHOICES } from "../public-api/operations";
+import { TEAM_ALERT_CHOICES, type PostedFinding } from "../public-api/operations";
 import { SET_IN_ENV } from "../webhook/settings";
 import { testMessage, type WebhookMessage, type WebhookResult, type WebhookSender } from "../webhook/send";
 import { alertNotification } from "./compose";
@@ -75,7 +75,7 @@ export interface WebhookAlerts {
   /** Tells each destination of an alert it is set to be told of. Answers with those as `told` names them, once their calls are kept: from then on each arrives or is given up. */
   deliver(alert: Alert, told: readonly string[]): Promise<string[]>;
   /** Tells each destination set to hear it what an agent on the team found. */
-  deliverFinding(finding: Pick<AgentFinding, "agent" | "title">): Promise<void>;
+  deliverFinding(finding: PostedFinding): Promise<void>;
   /** Makes the calls that are due another try. */
   retry(): Promise<void>;
   view(to: string): Promise<{ kinds: TeamAlertKind[]; last: LastWebhook | null }>;

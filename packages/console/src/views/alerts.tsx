@@ -5,7 +5,7 @@ import { Button } from "@livepeer/ui";
 import { Settings2 } from "lucide-react";
 import { useState, type ComponentType } from "react";
 
-import { AlertRow, FindingSheet, useMarkDone, type CloseFinding, type ConsoleAlert } from "../components/alert-row";
+import { AlertRow, FindingSheet, useAnswer, type ConsoleAlert, type FindingAnswers } from "../components/alert-row";
 import { LinkSwitch } from "../components/link-switch";
 import { ConsolePage } from "../components/parts";
 import type { ConsoleLinkProps } from "../shell/console-shell";
@@ -15,26 +15,26 @@ import { useOperatorCan } from "../shell/role";
 export interface AlertsViewProps {
   alerts: ReadonlyArray<ConsoleAlert>;
   showing: "open" | "done";
-  close: CloseFinding;
+  answers: FindingAnswers;
   Link: ComponentType<ConsoleLinkProps>;
 }
 
 /** Everything that needs someone on the team, and what did in the last 90 days. */
-export function AlertsView({ alerts, showing, close, Link }: AlertsViewProps) {
+export function AlertsView({ alerts, showing, answers, Link }: AlertsViewProps) {
   const mayClose = useOperatorCan()("close_finding");
-  const done = useMarkDone(close, useReloadNotices());
+  const answer = useAnswer(answers, useReloadNotices());
   const [finding, setFinding] = useState<AgentFinding | null>(null);
   const [reading, setReading] = useState(false);
   return (
     <ConsolePage
       title="Alerts"
-      description="Problems with the service, and what your agents found. Each stays open until it’s dealt with."
+      description="What’s wrong with the service, and what your agents want to do about it."
       actions={<Button asChild size="sm"><Link href="/console/alerts/settings"><Settings2 aria-hidden />Settings</Link></Button>}
     >
       <div className="mb-3">
         <LinkSwitch name="Alerts shown" value={showing} options={[{ value: "open", label: "Open", href: "/console/alerts" }, { value: "done", label: "Done", href: "/console/alerts?show=done" }]} Link={Link} />
       </div>
-      {done.error && !reading ? <p role="alert" className="mb-3 text-[13px] text-destructive">{done.error}</p> : null}
+      {answer.error && !reading ? <p role="alert" className="mb-3 text-[13px] text-destructive">{answer.error}</p> : null}
       {alerts.length === 0 ? (
         <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
           {showing === "open" ? "No open alerts. Nothing needs fixing." : "Nothing here yet. Alerts are kept for 90 days once they are over."}
@@ -47,10 +47,10 @@ export function AlertsView({ alerts, showing, close, Link }: AlertsViewProps) {
               alert={alert}
               Link={Link}
               className="px-4 py-3"
-              busy={done.busy !== null}
-              onDone={mayClose ? (id) => void done.mark(id) : undefined}
+              busy={answer.busy !== null}
+              onDone={mayClose ? (id) => void answer.answer("close", id) : undefined}
               onOpen={(next) => {
-                done.clear();
+                answer.clear();
                 setFinding(next);
                 setReading(true);
               }}
@@ -58,7 +58,7 @@ export function AlertsView({ alerts, showing, close, Link }: AlertsViewProps) {
           ))}
         </ul>
       )}
-      <FindingSheet finding={finding} open={reading} onOpenChange={setReading} done={done} />
+      <FindingSheet finding={finding} open={reading} onOpenChange={setReading} answers={answer} />
     </ConsolePage>
   );
 }

@@ -64,6 +64,7 @@ import type {
 } from "./types";
 
 export * from "./jobs";
+export * from "./proposals";
 export * from "./roles";
 export * from "./types";
 export * from "./spend";

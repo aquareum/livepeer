@@ -978,6 +978,24 @@ export interface AgentJobClaim {
   until: string;
 }
 
+/** A change an agent on the team can propose. */
+export type AgentProposalChange = "switch_model_off" | "switch_model_on" | "set_markup" | "suspend_account" | "resume_account" | "add_credit" | "cancel_job";
+
+/** A change an agent on the team proposes with what it found. Nothing happens until a person approves it. */
+export interface AgentProposal {
+  change: AgentProposalChange;
+  /** What it would be made to: a model's name on the network, an account's id or a job's. */
+  target: string;
+  /** For `add_credit`, US dollars. For `set_markup`, the multiple. Null for the others. */
+  amount: number | null;
+  /** The change in the console's own words, to read on from "Night watch wants to": "switch off Text to image". */
+  asks: string;
+  /** What approving it means, in one sentence. */
+  effect: string;
+  /** What became of it. Null while it waits for someone. One nobody answers in 7 days expires. */
+  decision: "approved" | "declined" | "expired" | null;
+}
+
 /** Something an agent on the team found wrong and posted for the people on it. The words are the agent's own. */
 export interface AgentFinding {
   id: string;
@@ -992,6 +1010,8 @@ export interface AgentFinding {
   closed_at: string | null;
   /** Who closed it, by name. Null while it is open, and for someone no longer on the team. */
   closed_by: string | null;
+  /** The change it proposes. Null for one that only tells. Approving or declining it closes the finding. */
+  proposal: AgentProposal | null;
 }
 
 /** One line of the record of what operators' phones did and were refused. */

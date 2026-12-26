@@ -1,5 +1,6 @@
 "use client";
 
+import { PROPOSALS } from "@livepeer/api-client/proposals";
 import type { AgentFinding, ServiceAlert } from "@livepeer/api-client";
 import { Button, Sheet, cn } from "@livepeer/ui";
 import { Bot, Check, Clock, Flag, KeyRound, ServerCrash, TriangleAlert, WalletMinimal, type LucideIcon } from "lucide-react";
@@ -19,7 +20,13 @@ export type ConsoleAlert = {
   ended_at: string | null;
 } & ({ from: "service"; kind: ServiceAlert["kind"]; /** Where it is dealt with. */ href: string } | { from: "agent"; finding: AgentFinding });
 
-export type CloseFinding = (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+type Answered = { ok: true } | { ok: false; error: string };
+
+/** What someone can answer an agent with. Closing one that proposes a change declines it. */
+export interface FindingAnswers {
+  close: (id: string) => Promise<Answered>;
+  approve: (id: string) => Promise<Answered>;
+}
 
 /** What each kind is about, in the sidebar's own words, and its picture. */
 const ABOUT: Record<ServiceAlert["kind"], { icon: LucideIcon; name: string }> = {
@@ -34,21 +41,30 @@ const ABOUT: Record<ServiceAlert["kind"], { icon: LucideIcon; name: string }> = 
   agent_key_ending: { icon: KeyRound, name: "Team" },
 };
 
-/** Marks what an agent found as done, one at a time, and says why when that didn't go through. */
-export function useMarkDone(close: CloseFinding, after?: () => Promise<void>) {
-  const [busy, setBusy] = useState<string | null>(null);
+/** Answers what an agent found, one at a time, and says why when that didn't go through. */
+export function useAnswer(answers: FindingAnswers, after?: () => Promise<void>) {
+  const [busy, setBusy] = useState<keyof FindingAnswers | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const mark = async (id: string): Promise<boolean> => {
-    setBusy(id);
+  const answer = async (how: keyof FindingAnswers, id: string): Promise<boolean> => {
+    setBusy(how);
     setError(null);
-    const result = await close(id).catch(() => ({ ok: false as const, error: "That didn’t go through. Try again." }));
+    const result = await answers[how](id).catch(() => ({ ok: false as const, error: "That didn’t go through. Try again." }));
     if (result.ok) await after?.();
     else setError(result.error);
     setBusy(null);
     return result.ok;
   };
-  return { busy, error, mark, clear: () => setError(null) };
+  return { busy, error, answer, clear: () => setError(null) };
 }
+
+const DECIDED = { approved: "Approved", declined: "Declined", expired: "Expired, nobody answered" } as const;
+
+/** How something an agent posted ended: "Approved by Priya Raman 2m ago". */
+function Ending({ finding, at }: { finding: AgentFinding; at: string }) {
+  return <>{finding.proposal?.decision ? DECIDED[finding.proposal.decision] : "Done"} {finding.closed_by ? `by ${finding.closed_by} ` : ""}<Ago at={at} /></>;
+}
+
+const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 const ROW = "flex w-full items-start gap-3 text-left outline-none transition-colors duration-150 hover:bg-hover focus-visible:bg-hover";
 
@@ -69,18 +85,21 @@ export function AlertRow({ alert, Link, onOpen, onFollow, onDone, busy = false, 
 }) {
   const over = alert.ended_at !== null;
   const { icon: Icon, name } = alert.from === "agent" ? { icon: Bot, name: alert.finding.agent } : ABOUT[alert.kind];
-  const quick = alert.from === "agent" && !over && onDone ? onDone : null;
+  const proposal = alert.from === "agent" ? alert.finding.proposal : null;
+  const quick = alert.from === "agent" && !proposal && !over && onDone ? onDone : null;
   const body = (
     <>
       <span aria-hidden className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", over || alert.from === "agent" ? "bg-secondary text-muted-foreground" : "bg-caution/12 text-caution")}>
         <Icon className="size-4" strokeWidth={1.75} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn("line-clamp-2 break-words text-[13px] font-medium leading-[18px]", over && "text-muted-foreground")}>{alert.title}</span>
-        <span className="mt-0.5 block truncate text-[12px] leading-4 text-subtle-foreground">
-          {name} · {alert.ended_at === null ? <Ago at={alert.started_at} /> : alert.from === "agent" ? <>Done {alert.finding.closed_by ? `by ${alert.finding.closed_by} ` : ""}<Ago at={alert.ended_at} /></> : <>Ended <Ago at={alert.ended_at} />, after {span(Math.max(60_000, Date.parse(alert.ended_at) - Date.parse(alert.started_at)))}</>}
+        <span className={cn("line-clamp-2 break-words text-[13px] font-medium leading-[18px]", over && "text-muted-foreground")}>{proposal ? `${name} ${over ? "wanted" : "wants"} to ${proposal.asks}` : alert.title}</span>
+        <span className="mt-0.5 flex text-[12px] leading-4 text-subtle-foreground">
+          <span className="truncate">{proposal ? alert.title : name}</span>
+          <span className="shrink-0 whitespace-pre"> · {alert.ended_at === null ? <Ago at={alert.started_at} /> : alert.from === "agent" ? <Ending finding={alert.finding} at={alert.ended_at} /> : <>Ended <Ago at={alert.ended_at} />, after {span(Math.max(60_000, Date.parse(alert.ended_at) - Date.parse(alert.started_at)))}</>}</span>
         </span>
       </span>
+      {proposal && !over ? <span aria-hidden className="shrink-0 self-center rounded-full bg-secondary px-3 py-1.5 text-[12px] font-medium leading-4 transition-colors duration-150 group-hover:bg-active">Review</span> : null}
     </>
   );
   const row = cn(ROW, className, quick && "pointer-fine:pr-12");
@@ -109,23 +128,39 @@ export function AlertRow({ alert, Link, onOpen, onFollow, onDone, busy = false, 
   );
 }
 
-/** What an agent found, in full. `finding` stays while the sheet closes, so the words don't vanish before it does. */
-export function FindingSheet({ finding, open, onOpenChange, done }: { finding: AgentFinding | null; open: boolean; onOpenChange: (open: boolean) => void; done: ReturnType<typeof useMarkDone> }) {
-  const mayClose = useOperatorCan()("close_finding");
+/**
+ * What an agent found, in full, and what it wants to do about it. The change is in the console's words and comes first;
+ * the agent's own are under it, so what it says can't pass for what will happen. `finding` stays while the sheet
+ * closes, so the words don't vanish before it does.
+ */
+export function FindingSheet({ finding, open, onOpenChange, answers }: { finding: AgentFinding | null; open: boolean; onOpenChange: (open: boolean) => void; answers: ReturnType<typeof useAnswer> }) {
+  const can = useOperatorCan();
+  const proposal = finding?.proposal ?? null;
+  const { busy, error, answer } = answers;
+  const give = (how: keyof FindingAnswers) => () => void (finding && answer(how, finding.id).then((ok) => ok && onOpenChange(false)));
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title={finding?.title ?? ""}>
+    <Sheet open={open} onOpenChange={onOpenChange} title={proposal ? sentence(proposal.asks) : (finding?.title ?? "")} description={proposal && !proposal.decision ? proposal.effect : undefined}>
       {finding ? (
         <>
-          <p className="-mt-3 text-caption text-muted-foreground">{finding.agent} · <Ago at={finding.created_at} /></p>
-          <p className="mt-4 max-h-[45dvh] overflow-y-auto whitespace-pre-line break-words text-body">{finding.detail}</p>
-          {done.error ? <p role="alert" className="mt-3 text-caption text-destructive">{done.error}</p> : null}
+          <div className={cn(proposal ? "rounded-card bg-secondary p-4" : "-mt-3")}>
+            <p className="text-caption text-muted-foreground">{finding.agent} · <Ago at={finding.created_at} /></p>
+            {proposal ? <p className="mt-2 break-words text-body font-medium">{finding.title}</p> : null}
+            <p className={cn("max-h-[45dvh] overflow-y-auto whitespace-pre-line break-words text-body", proposal ? "mt-1 max-h-[32dvh] text-muted-foreground" : "mt-4")}>{finding.detail}</p>
+          </div>
+          {error ? <p role="alert" className="mt-3 text-caption text-destructive">{error}</p> : null}
           {finding.closed_at ? (
-            <p className="mt-6 text-caption text-muted-foreground">Done {finding.closed_by ? `by ${finding.closed_by} ` : ""}<Ago at={finding.closed_at} /></p>
-          ) : mayClose ? (
-            <div className="mt-6 flex justify-end">
-              <Button variant="primary" disabled={done.busy !== null} onClick={() => void done.mark(finding.id).then((ok) => ok && onOpenChange(false))}>{done.busy ? "Marking…" : "Mark as done"}</Button>
+            <p className="mt-6 text-caption text-muted-foreground"><Ending finding={finding} at={finding.closed_at} /></p>
+          ) : !can("close_finding") ? null : proposal ? (
+            <div className="mt-6 flex items-center justify-end gap-2">
+              {can(PROPOSALS[proposal.change].needs) ? null : <p className="mr-auto text-caption text-muted-foreground">Only an owner can approve this.</p>}
+              <Button disabled={busy !== null} onClick={give("close")}>{busy === "close" ? "Declining…" : "Decline"}</Button>
+              {can(PROPOSALS[proposal.change].needs) ? <Button variant="primary" disabled={busy !== null} onClick={give("approve")}>{busy === "approve" ? "Approving…" : "Approve"}</Button> : null}
             </div>
-          ) : null}
+          ) : (
+            <div className="mt-6 flex justify-end">
+              <Button variant="primary" disabled={busy !== null} onClick={give("close")}>{busy ? "Marking…" : "Mark as done"}</Button>
+            </div>
+          )}
         </>
       ) : null}
     </Sheet>

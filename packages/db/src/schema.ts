@@ -404,6 +404,12 @@ export const teamAgentFindings = pgTable(
     /** When someone on the team closed it, and who. Null while it is open. */
     closedAt: time("closed_at"),
     closedBy: text("closed_by"),
+    /** The change it proposes, what to and how much. Null for one that only tells. */
+    change: text("change", { enum: ["switch_model_off", "switch_model_on", "set_markup", "suspend_account", "resume_account", "add_credit", "cancel_job"] }),
+    target: text("target"),
+    amount: doublePrecision("amount"),
+    /** What became of the change. Null while it waits. */
+    decision: text("decision", { enum: ["approved", "declined", "expired"] }),
   },
   (table) => [index("team_agent_findings_agent").on(table.agentId, table.createdAt), index("team_agent_findings_open").on(table.closedAt)],
 );
