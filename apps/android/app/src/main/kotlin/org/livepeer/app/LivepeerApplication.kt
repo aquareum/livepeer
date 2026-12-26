@@ -81,7 +81,7 @@ class AppContainer(context: Context) {
             session = ConsoleSession(
                 api = OperatorApi(ConsoleTransport(BuildConfig.INSTANCE_URL, token = { operatorVault.token }, client = http)),
                 vault = operatorVault,
-                key = DeviceKey(context),
+                key = org.livepeer.app.console.SoftKey,
                 scope = MainScope(),
                 baseUrl = BuildConfig.INSTANCE_URL,
                 deviceName = deviceName(context),

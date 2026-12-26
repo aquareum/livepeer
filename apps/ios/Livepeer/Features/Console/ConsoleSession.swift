@@ -222,7 +222,7 @@ final class ConsoleSession {
         }
     }
 
-    private func enrol(with method: SignInMethodName, email: String?, using web: WebAuthenticationSession) async throws {
+    private func enrol(with method: SignInMethodName, email: String?, using web: WebAuthenticationSession?) async throws {
         guard DeviceKey.biometry != nil else { throw DeviceKey.Failure.unavailable }
         let publicKey = try key.create()
         let verifier = Account.randomText(bytes: 32)
@@ -238,7 +238,11 @@ final class ConsoleSession {
             URLQueryItem(name: "state", value: state),
         ] + (email.map { [URLQueryItem(name: "email", value: $0)] } ?? [])
         let callback: URL
-        do {
+        walked: do {
+            guard let web else {
+                callback = try await Walk.follow(start.url!)
+                break walked
+            }
             callback = try await web.authenticate(using: start.url!, callback: .customScheme(scheme), additionalHeaderFields: [:])
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             throw CancellationError()
@@ -314,5 +318,37 @@ final class ConsoleSession {
         key.delete()
         stage = .signedOut
         onForgotten()
+    }
+}
+
+// TEMPORARY: signs the console in without a browser, to photograph it in CI. Removed before review.
+extension ConsoleSession {
+    func walk() async {
+        guard ProcessInfo.processInfo.environment["LIVEPEER_WALK"] != nil else { return }
+        vault.set(nil)
+        do {
+            try await enrol(with: .email, email: "sam@example.test", using: nil)
+            await unlock()
+        } catch { failure = "walk: \(error)" }
+        presented = true
+    }
+}
+
+nonisolated enum Walk {
+    static func follow(_ start: URL) async throws -> URL {
+        let stop = Stop()
+        let session = URLSession(configuration: .ephemeral, delegate: stop, delegateQueue: nil)
+        _ = try? await session.data(from: start)
+        guard let app = stop.app else { throw URLError(.badServerResponse) }
+        return app
+    }
+    final class Stop: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        nonisolated(unsafe) var app: URL?
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            guard request.url?.scheme?.hasPrefix("http") == true else { app = request.url; return completionHandler(nil) }
+            var next = request
+            if let cookie = response.value(forHTTPHeaderField: "Set-Cookie")?.split(separator: ";").first { next.setValue(String(cookie), forHTTPHeaderField: "Cookie") }
+            completionHandler(next)
+        }
     }
 }
