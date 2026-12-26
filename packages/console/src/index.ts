@@ -38,4 +38,5 @@ export { TeamAgents, type TeamAgentsProps } from "./views/team-agents";
 export { JoinTeam, type JoinTeamInvitation, type JoinTeamProps } from "./views/join-team";
 export { ClaimInstance, type ClaimInstanceProps } from "./views/claim-instance";
 export { label, networkPrice } from "./components/format";
+export { ClearinghouseSetupView, type ClearinghouseProgress, type ClearinghouseSetupViewProps } from "./views/clearinghouse-setup";
 export { ConsolePage } from "./components/parts";

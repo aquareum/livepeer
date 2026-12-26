@@ -39,6 +39,9 @@ export const settingsPath = (config: InstanceConfig): string => (config.surfaces
 /** What each person is told, and how. Under Alerts, so whoever may open one may open the other. */
 export const ALERT_SETTINGS_PATH = `${ADMIN_PATHS.alerts}/settings`;
 
+/** Setting up a clearinghouse of the instance's own. Under Funding, so whoever may open one may open the other. */
+export const CLEARINGHOUSE_SETUP_PATH = `${ADMIN_PATHS.funding}/clearinghouse`;
+
 /** Costs, customer by customer: where they are listed on an instance that sells nothing. */
 export const COSTS_BY_CUSTOMER = `${ADMIN_PATHS.costs}?by=customer`;
 

@@ -91,6 +91,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Money | `/console/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
 | Money | `/console/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
 | Money | `/console/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
+| Money | `/console/funding/clearinghouse` | Set up your clearinghouse: the one command to run on the server, and where it has got to. Its `/progress` answers the page every few seconds | a role that may manage grants, in the Compose bundle, where nothing is sold, until one is connected. 404 otherwise | live, on sample data too |
 | Network | `/console/models` | Models: what is offered and at what markup, grouped by type. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
 | Network | `/console/models/[...app]` | One model: as in the app, and for a role what the network asks, how often it worked, how long it took and who ran it. A role also sees one that isn't offered | as Models | live (discovery, jobs) |
 | Network | `/console/compute` | Compute | a role | live (runners) + mock |
@@ -119,6 +120,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 |-------|---------|
 | `/api/health` | Health check for the bundle and `doctor`: engine, database (`ok`, `behind`, `unreachable`, `embedded`) and whether the checks behind alerts are running |
 | `/api/cron/alerts` | Runs one round of the checks behind operators' alerts, for a scheduler on a host with no server between requests. 404 unless the request carries `Authorization: Bearer $CRON_SECRET` |
+| `/api/setup/clearinghouse` | Where `./livepeer clearinghouse` says how far it has got. 404 outside the Compose bundle, and unless the request is signed with the instance's `SESSION_SECRET` in the last five minutes |
 | `/api/v1` | Index of every operation, readable without a key |
 | `/api/v1/*` | The instance's REST API: 139 operations (89 for users, 50 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. The key of an agent on the team opens eleven of those: ten reads, and posting what it found. |
 | `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools. Takes an API key, the sign-in of an agent, or the key of an agent on the team |

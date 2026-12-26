@@ -2,11 +2,12 @@
 
 import type { DataSource, Grant, NewAccounts, SpendStanding } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
-import { Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { usd } from "../components/format";
+import { OwnClearinghouse, type OwnClearinghouseProps } from "../components/own-clearinghouse";
 import { ConsolePage, GapNote, Panel, Stat } from "../components/parts";
 import { SpendHint, SpendMeter, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
@@ -33,10 +34,14 @@ export interface FundingViewProps {
   setNewAccounts: (input: { grantId: string; allowanceUsd: number }) => Promise<NewAccounts>;
   /** Whether a person who signs in is really given an allowance and a key: not on sample data. */
   newAccountsLive: boolean;
+  /** A clearinghouse of the instance's own, on the same server. */
+  clearinghouse: OwnClearinghouseProps;
+  /** Whether setting that up has just finished. */
+  justConnected: boolean;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, sources }: FundingViewProps) {
+export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, justConnected, sources }: FundingViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
   const [start, setStart] = useState(newAccounts);
@@ -109,9 +114,12 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
       description={selling ? "The money you have put in to pay the network, and what is left of it. Customers pay you, and what they pay doesn't refill it. Their credit is set aside from it." : "The money you have put in to pay the network, and what is left of it. Budgets for people and customers are set aside from it."}
       sources={sources}
       note={newAccountsLive ? undefined : "New accounts are given nothing yet: this instance is on sample data. The choice takes effect once it runs on the network with Clearinghouse Batteries."}
-      actions={can("manage_grants") && canCreate ? <Button size="sm" variant="primary" disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />Add a fund</Button> : null}
+      actions={can("manage_grants") && canCreate ? <Button size="sm" variant={clearinghouse.setUp ? "outline" : "primary"} disabled={unavailable !== null} onClick={() => setSheet({ mode: "create" })}><Plus />Add a fund</Button> : null}
     >
       <BalanceNow standing={standing} />
+      {justConnected ? (
+        <p role="status" className="mb-6 flex items-center gap-2.5 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]"><span aria-hidden className="flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-fill text-background"><Check className="size-2.5" strokeWidth={3} /></span>{startGrant ? "Your clearinghouse is connected. This instance can run jobs now." : "Your clearinghouse is connected. Choose what each new person may spend, and jobs can run."}</p>
+      ) : null}
       {unavailable ? <GapNote>{unavailable}</GapNote> : null}
       {standing ? (
         <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -121,6 +129,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
         </div>
       ) : null}
       {standing && spendNeeds(standing) ? <p role="status" className="mb-6 rounded-card border border-hairline bg-muted px-4 py-2.5 text-[13px]">{spendNeeds(standing)}</p> : null}
+      <OwnClearinghouse {...clearinghouse} />
       <Panel title="New people">
         {/* One row in a card, like the grants under it: what newcomers get, and the button that changes it beside it. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-hairline bg-card py-2.5 pl-4 pr-3">
@@ -135,7 +144,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
               "No fund is chosen, so nobody new can run anything."
             )}
           </p>
-          {can("manage_grants") && grants.length > 0 ? <Button size="sm" className="shrink-0" onClick={openStart}>{startGrant ? "Change" : "Choose a fund"}</Button> : null}
+          {can("manage_grants") && grants.length > 0 ? <Button size="sm" variant={justConnected && !startGrant ? "primary" : undefined} className="shrink-0" onClick={openStart}>{startGrant ? "Change" : "Choose a fund"}</Button> : null}
         </div>
       </Panel>
       <Panel title={canCreate ? "Funds" : "Fund"}>

@@ -347,3 +347,42 @@ export interface OperatorWorkspaceDetail extends OperatorWorkspace {
   /** What the workspace's API keys and people who have left used. */
   other_usage: Array<{ kind: "key" | "former_member"; id: string; credits: number; jobs: number; last_used_at: string | null }>;
 }
+
+/**
+ * How far `livepeer clearinghouse` has got on the server, as it tells the instance while it runs. It carries no key or
+ * password: the wallet's address is public, and the amounts are what is still to be sent.
+ */
+export interface ClearinghouseSetup {
+  step: "preparing" | "wallet" | "eth" | "starting" | "ready";
+  /** What the instance may spend to start with, in US dollars. */
+  limit_usd: number;
+  /** Which wallet was chosen. Null until one is, and for one that was already there. */
+  wallet: "new" | "own" | null;
+  address: string | null;
+  /** What is still to be sent, in ETH to four places and in dollars. Null when nothing is. */
+  send_eth: string | null;
+  send_usd: number | null;
+  /** The part of it that is held in reserve rather than spent. */
+  reserve_usd: number | null;
+  /** What has arrived so far, when it wasn't enough. */
+  arrived_eth: string | null;
+  /** Why it stopped. "quiet" is the instance's own word for a command that hasn't been heard from. */
+  problem: "disk" | "rpc" | "build" | "start" | "other" | "quiet" | null;
+}
+
+/** ETH on its way back to the wallet, as `livepeer clearinghouse withdraw` tells the instance. */
+export interface ClearinghouseTakingBack {
+  /** How much, in ETH to four places. */
+  eth: string;
+  /** When the network lets go of it, at the latest. */
+  ready_at: string;
+  /** Whether it is back in the wallet. Until more is set aside, nothing can be paid for. */
+  done: boolean;
+}
+
+/** What a clearinghouse's wallet has set aside on the network to pay for jobs. */
+export interface ClearinghouseFunds {
+  deposit: { eth: string; usd: number };
+  /** Paid from only once the deposit runs out. */
+  reserve: { eth: string; usd: number };
+}
