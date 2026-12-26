@@ -135,7 +135,7 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
                         BasicText(AccountWords.kind(entry), style = TypeSize.Caption.style().copy(color = palette.subtleForeground))
                     }
                     // The current account's balance is the live one; the others are as last read.
-                    BasicText(money.figure((if (current) me?.balance?.credits else null) ?: entry.credits), style = TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground))
+                    BasicText(money.balance((if (current) me?.balance?.credits else null) ?: entry.credits), style = TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground))
                     Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
                         if (switchingTo == entry.id) {
                             CircularProgressIndicator(Modifier.size(16.dp), color = palette.mutedForeground, strokeWidth = 2.dp)
@@ -155,7 +155,7 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
             me?.balance?.credits?.let { credits ->
                 BasicText(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium)) { append(money.figure(credits)) }
+                        withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium)) { append(money.balance(credits)) }
                         append(if (money.ownerPays) " left" else " credits")
                     },
                     style = TypeSize.Body.style().copy(color = palette.foreground),

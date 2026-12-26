@@ -99,8 +99,8 @@ data class StudioState(
     fun withInput(index: Int, item: MediaItem?): StudioDraft =
         if (index !in slots.indices) draft else draft.copy(inputs = slots.indices.map { if (it == index) item else draft.inputs.getOrNull(it) })
     /** What one result of the current draft costs, once quoted. */
-    val quote: Int? get() = quoted?.credits?.toInt()
-    val cost: Int? get() = quote?.let { it * draft.variants }
+    val quote: Double? get() = quoted?.credits
+    val cost: Double? get() = quote?.let { it * draft.variants }
     val rendering: Boolean get() = made.values.flatten().any { it.inFlight }
 
     /**
@@ -116,7 +116,7 @@ data class StudioState(
     fun shortfall(balance: Double?, money: MoneyShown = MoneyShown.Credits): String {
         val needs = cost
         if (needs == null || balance == null || needs <= balance) return "Your ${if (money.ownerPays) "budget" else "credits"} can’t pay for this right now."
-        return "You have ${money.amount(balance)}. This needs ${money.figure(needs.toDouble())}."
+        return "You have ${money.amount(balance)}. This needs ${money.figure(needs)}."
     }
 
     /** With work that was started elsewhere, or before the app closed. Still in flight, so it goes before anything finished here, in the order the instance lists it. */

@@ -116,25 +116,30 @@ Back up a bucket of your own with your provider's tools, alongside the database.
 
 ## Running the network profile
 
-The network services pay for compute on Arbitrum One, so they need keys this repository cannot generate:
+The network services pay for compute on Arbitrum One. Three files only you can give, in `deploy/secrets/`:
 
-1. `deploy/secrets/keystore.json` and `deploy/secrets/keystore-password`: an Ethereum keystore with a
-   funded TicketBroker deposit and reserve.
-2. `deploy/secrets/rpc-url`: an Arbitrum One RPC URL.
-3. The payment provider's and the signer's own credentials, also in `deploy/secrets/`: `clearinghouse.toml`,
-   `webhook-url`, `webhook-headers`, `kafka-username` and `kafka-password`. Nothing generates them for Compose
-   yet. `deploy/images/paid/entrypoint.sh` writes the same files from environment variables for a host that
-   runs both in one container, and shows what each one holds.
-4. `deploy/network.env`: the engine's `LPB_*` settings (engine id, the two Batteries tokens
-   `LPB_BATTERIES_TOKEN` and `LPB_BATTERIES_GRANTS_TOKEN`, and `LPB_SECRET_KEY`). The reference for these is
-   the engine's own `deploy/dev-stack/.env.example`.
+1. `keystore.json`: an Ethereum keystore with a funded TicketBroker deposit and reserve.
+2. `keystore-password`: its password, with no line break after it.
+3. `rpc-url`: an Arbitrum One RPC address, the same way.
 
 Then start it, and give the instance its place on the engine:
 
 ```bash
 ./livepeer setup --network
 ./livepeer connect-engine --grant-usd 50
+./livepeer setup --network
 ```
+
+The first `setup --network` makes every other credential: what the payment provider, the signer and the engine know each
+other by, in `deploy/secrets/` and `deploy/network.env`. It says which files it made and never what is in them, keeps any
+that are there, and stops before starting anything while one of your three is missing. Git ignores both places. Back them
+up with `.env`: the engine can't read what it has sealed without its `LPB_SECRET_KEY`. To keep them somewhere else, set
+`NETWORK_DIR` to that folder whenever you run `./livepeer` or Compose.
+
+Only the account that owns `deploy/secrets/` can read what is in it. The payment provider and the signer run as that account,
+never as root, and each is given its own files: only the signer sees the wallet. Setup writes the account to `.env` as
+`NETWORK_USER`. Run as root, setup gives the files to an account number of their own, 10001. With rootless Docker, set
+`NETWORK_USER=0:0` in your shell, which wins over `.env`: there, root inside a container is your own account outside it.
 
 `connect-engine` asks the bundle's engine for its first admin key, makes the instance's tenant with a
 grant of that many dollars, issues the admin key and the reader key the instance uses, and writes them to
@@ -142,8 +147,8 @@ grant of that many dollars, issues the admin key and the reader key the instance
 the money is what the signer's wallet holds on chain. An engine issues its first admin key once, so the
 command keeps it, in `.env` as `ENGINE_CLEARINGHOUSE_TOKEN` so an Owner can add to the grant from the
 console, or with `--host-top-up` in `.env.clearinghouse-admin`, which the app does not read. Run again, it
-changes nothing. After it, set `"payments": { "provider": "batteries" }` in `instance.config.json` and run
-`./livepeer setup`.
+changes nothing. It also sets `payments.provider` to `batteries` in `instance.config.json`, so that people's jobs are paid
+through the engine, unless the instance sells. The last `setup --network` restarts the app with all of it.
 
 Versions are pinned in `release.config.json` and copied into `.env` by `setup` and `upgrade`. The engine
 and Clearinghouse Batteries don't publish images yet, so Compose builds them from the pinned Git commits on

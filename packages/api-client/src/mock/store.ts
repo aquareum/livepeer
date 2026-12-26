@@ -166,10 +166,13 @@ export interface MadeJob {
 const capabilityRuns = shared("capability-runs", (): MadeJob[] => []);
 
 /** Notes a capability that was run and answered at once, so it is among the instance's jobs. */
-export function noteCapabilityRun(run: Pick<MadeJob, "account" | "app" | "cost"> & { elapsedMs: number }): void {
+/** Remembers a run, and answers with the id of its job. */
+export function noteCapabilityRun(run: Pick<MadeJob, "account" | "app" | "cost"> & { elapsedMs: number }): string {
   const endedAt = Date.now();
   const startedAt = endedAt - run.elapsedMs;
-  capabilityRuns.push({ id: `run_${endedAt.toString(36)}${capabilityRuns.length.toString(36)}`, account: run.account, app: run.app, cost: run.cost, state: "succeeded", cancelled: false, createdAt: startedAt, startedAt, endedAt });
+  const id = `run_${endedAt.toString(36)}${capabilityRuns.length.toString(36)}`;
+  capabilityRuns.push({ id, account: run.account, app: run.app, cost: run.cost, state: "succeeded", cancelled: false, createdAt: startedAt, startedAt, endedAt });
+  return id;
 }
 
 /** Every job run here since this process started, beside the sample ones. */

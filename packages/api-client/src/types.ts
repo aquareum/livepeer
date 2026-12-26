@@ -564,15 +564,21 @@ export interface Preferences {
   makeMemories: boolean;
 }
 
-export interface CapabilityRun {
+/** What a run or a job cost, as far as is known. */
+export interface RunCost {
+  credits_charged: number;
+  /** Whether `credits_charged` is what it finally cost. False until the engine has settled it. */
+  credits_final: boolean;
+}
+
+export interface CapabilityRun extends RunCost {
+  /** The job it ran as, to ask for its cost with once it settles. Null when no job was named. */
+  job_id: string | null;
   app: string;
   request: unknown;
   response: unknown;
   status: number;
   elapsed_ms: number;
-  credits_charged: number;
-  /** Whether `credits_charged` is what the run finally cost. False until the engine has settled it. */
-  credits_final: boolean;
 }
 
 /** A moment an understanding capability found in a video. */

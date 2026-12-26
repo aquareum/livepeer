@@ -19,7 +19,7 @@ export function BudgetSettings({ allowance, ask }: {
   ask: ReadonlyArray<{ name: string; email: string | null }>;
 }) {
   const { credits } = useCredits();
-  const { figure } = useMoney();
+  const { balance } = useMoney();
   const granted = Number(allowance.granted);
   if (granted <= 0) {
     return <EmptyState icon={Wallet} title="No budget yet" body={ask.length > 0 ? `Nothing can run until you have one. Ask ${names(ask)}.` : "Nothing can run until you have one. Give yourself one on the Team page in the console."} />;
@@ -28,7 +28,7 @@ export function BudgetSettings({ allowance, ask }: {
   return (
     <Card className="p-5">
       <p className="text-caption font-medium text-subtle-foreground">Left to spend</p>
-      <p className="mt-1 text-display font-semibold tracking-[-0.02em]"><RollingNumber value={credits} format={figure} /></p>
+      <p className="mt-1 text-display font-semibold tracking-[-0.02em]"><RollingNumber value={credits} format={balance} /></p>
       <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-secondary" role="meter" aria-label="Budget used" aria-valuemin={0} aria-valuemax={granted} aria-valuenow={Number(allowance.spent)}>
         <div className="h-full rounded-full bg-foreground/70" style={{ width: `${share * 100}%` }} />
       </div>

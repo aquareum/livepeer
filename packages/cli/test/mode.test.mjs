@@ -52,7 +52,7 @@ test("setup and doctor say whether it sells, and never which kind of business it
 });
 
 test("with a live engine it says charging isn't available yet", () => {
-  const result = spawnSync(process.execPath, [bin, "setup", "--no-start", "--network", "--dir", fresh()], { encoding: "utf8" });
+  const result = spawnSync(process.execPath, [bin, "setup", "--no-start", "--network", "--dir", fresh()], { encoding: "utf8", env: { ...process.env, NETWORK_DIR: fresh() } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /selling: off\..*isn't available yet with a live engine/);
 });
@@ -60,7 +60,7 @@ test("with a live engine it says charging isn't available yet", () => {
 test("setup and doctor say when nobody can sign in, and not on sample data", () => {
   // Each instance's own .env decides, whatever the tests themselves are run with.
   const { MOCK_ONLY: _ours, ...env } = process.env;
-  const spoken = (dir, ...args) => spawnSync(process.execPath, [bin, ...args, "--dir", dir], { encoding: "utf8", env }).stdout;
+  const spoken = (dir, ...args) => spawnSync(process.execPath, [bin, ...args, "--dir", dir], { encoding: "utf8", env: { ...env, NETWORK_DIR: dir } }).stdout;
   const [live, sample] = [fresh(), fresh()];
   assert.match(spoken(live, "setup", "--no-start", "--network"), /sign-in: no sign-in service is connected, so nobody can sign in/);
   assert.match(spoken(live, "doctor"), /sign-in.*no sign-in service is connected/);

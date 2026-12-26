@@ -56,7 +56,7 @@ final class StudioModel {
     /// The instance's price for one result of the current draft, once quoted.
     private(set) var quoted: Quote?
     /// What one result of the current draft costs, once quoted.
-    var quote: Int? { quoted.map { Int($0.credits) } }
+    var quote: Double? { quoted?.credits }
     /// False when the instance says the balance doesn't cover one result. Nil until it has said.
     var affordable: Bool? { quoted?.affordable }
     private(set) var generating = false
@@ -142,7 +142,7 @@ final class StudioModel {
         guard self.kind == kind, draft.mode == mode else { return }
         set(item, at: index)
     }
-    var cost: Int? { quote.map { $0 * draft.variants } }
+    var cost: Double? { quote.map { $0 * Double(draft.variants) } }
 
     func load() async {
         do {
@@ -331,9 +331,9 @@ final class StudioModel {
 
 /// Why Generate is off when the balance is short: what the person has and what the draft needs. When the
 /// balance would cover it, the instance has said no for another reason, and no numbers are given.
-func shortfallWords(credits: Double?, cost: Int?, money: MoneyShown = .credits) -> String {
-    guard let credits, let cost, Double(cost) > credits else { return "Your \(money.ownerPays ? "budget" : "credits") can’t pay for this right now." }
-    return "You have \(money.amount(credits)). This needs \(money.figure(Double(cost)))."
+func shortfallWords(credits: Double?, cost: Double?, money: MoneyShown = .credits) -> String {
+    guard let credits, let cost, cost > credits else { return "Your \(money.ownerPays ? "budget" : "credits") can’t pay for this right now." }
+    return "You have \(money.amount(credits)). This needs \(money.figure(cost))."
 }
 
 /// The rule for where a studio draft starts, apart from the model so it can be checked on its own.

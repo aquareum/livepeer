@@ -78,7 +78,7 @@ const SAMPLE_RESPONSES: Array<[RegExp, unknown]> = [
 ];
 
 /** `price` says what a run that took so many seconds is charged, so that a sample costs what it said it would. */
-export function runStoredCapability(app: string, request: unknown, price: (seconds: number) => number): CapabilityRun {
+export function runStoredCapability(app: string, request: unknown, price: (seconds: number) => number): Omit<CapabilityRun, "job_id"> {
   const elapsed_ms = 640 + (app.length % 7) * 90;
   const sample = SAMPLE_RESPONSES.find(([pattern]) => pattern.test(app))?.[1] ?? { output: { url: "https://media.example.test/out/3a91.bin" } };
   return { app, request, response: sample, status: 200, elapsed_ms, credits_charged: price(elapsed_ms / 1000), credits_final: true };

@@ -136,7 +136,7 @@ class StudioTest {
         val quote = Quote(credits = 4.0, approximate = false, affordable = true)
         val start = StudioState(loading = false, mediums = mediums, kind = MediaKind.Image, quoted = quote)
         val three = start.copy(drafts = mapOf(MediaKind.Image to start.draft.copy(variants = 3)))
-        assertEquals(12, three.cost)
+        assertEquals(12.0, three.cost)
         assertFalse(three.short(12.0))
         // The instance prices one; how many is checked here.
         assertTrue(three.short(11.0))

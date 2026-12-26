@@ -2,6 +2,10 @@
 .env*
 !.env.example
 
+# the wallet, and the credentials `./livepeer setup --network` makes for the services that use it
+/deploy/secrets/
+/deploy/network.env
+
 # the operator's own config, written by `./livepeer setup` (presets and the mobile dev config live elsewhere)
 /instance.config.json
 
