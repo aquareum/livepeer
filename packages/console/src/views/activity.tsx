@@ -46,7 +46,7 @@ const NAMED: Readonly<Record<string, string>> = {
   resolveReport: "Decide report",
 };
 
-/** A change's name in words: "retryJob" and "operator_retry_job" are both "Retry job". */
+/** A change's name in words: "cancelJob" and "operator_cancel_job" are both "Cancel job". */
 export function changeName(operation: string | null): string {
   if (!operation) return "Change";
   const words = NAMED[operation] ?? operation.replace(/^operator_/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();

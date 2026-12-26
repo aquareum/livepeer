@@ -201,6 +201,6 @@ describe("the same functions on the mock", () => {
 describe("who may cancel", () => {
   it("is an owner and a member, not a viewer", () => {
     expect([operatorCan("owner", "cancel_job"), operatorCan("member", "cancel_job"), operatorCan("viewer", "cancel_job")]).toEqual([true, true, false]);
-    expect(OPERATOR_DATA_SOURCES).toMatchObject({ cancelJob: "live", getJobDetail: "live", listUncertainJobs: "live", getGenerationTally: "live", retryJob: "mock" });
+    expect(OPERATOR_DATA_SOURCES).toMatchObject({ cancelJob: "live", getJobDetail: "live", listUncertainJobs: "live", getGenerationTally: "live" });
   });
 });

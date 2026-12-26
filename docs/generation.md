@@ -101,7 +101,7 @@ reading what it sees, and the runner's description, before anything is built aga
 | Operator `listJobs` | Live | Unchanged. Async jobs appear with their `queued` state | `GET /v1/jobs` | reader |
 | Operator `getEngineHealth` | Live | Also reads `queued_jobs` and `oldest_queued_s` | `GET /readyz` | none |
 | Operator `cancelJob` (new) | | Cancels a waiting job (G12) | `POST /v1/jobs/{id}/cancel` | admin |
-| Operator `retryJob` | Mock | Unchanged. The engine has no retry route |  | |
+| Operator `retryJob` | Removed | The engine has no retry route, so the button did nothing (decision 307) |  | |
 
 In `MOCK_ONLY` every one of these answers from the mock, in the same shapes, kept in memory. Nothing
 made up goes into the database, as with conversations.
@@ -287,7 +287,7 @@ page shows that it happened.
   it waited, whether its result is still held and until when, its cost class, and whether the fee was
   given back. A waiting job has Cancel (G12).
 - **Phones.** `operator_list_jobs` takes `queued` as a status. Cancelling from a phone is not added.
-- `retryJob` stays mocked and `uncertain` jobs are listed for a decision, with the fee.
+- `retryJob` is gone from the console until the engine can retry a job (decision 307), and `uncertain` jobs are listed for a decision, with the fee.
 
 ## 11. The native apps
 

@@ -2,7 +2,7 @@
 
 import { ranMs, wasCancelled, type DataSource, type EngineJob, type EngineJobCost, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
 import { Button, Chip, Sheet, cn } from "@livepeer/ui";
-import { Bot, ChevronRight, RotateCw } from "lucide-react";
+import { Bot, ChevronRight } from "lucide-react";
 import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode } from "react";
 
 import { count, host, label, span, usd } from "../components/format";
@@ -36,7 +36,6 @@ export interface JobsViewProps {
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   /** Display names by actor id. */
   names: Record<string, string>;
-  retry: (id: string) => Promise<EngineJob | null>;
   /** The team's agent looking into a job now, by the job's id. */
   agents: Record<string, string>;
   /** The status to open on, when a link from another view asked for one. Anything that isn't a filter is ignored. */
@@ -73,14 +72,13 @@ function Fee({ id, costs }: { id: string; costs: JobsViewProps["costs"] }) {
   return fee(use(costs)[id]);
 }
 
-export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, agents, accounts, readDetail, cancel, retry, status, Link, sources }: JobsViewProps) {
+export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, agents, accounts, readDetail, cancel, status, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
   /** Jobs changed from here since the list was read, by id. */
   const [changed, setChanged] = useState<Record<string, EngineJob>>({});
   const jobs = listed.map((job) => changed[job.id] ?? job);
   const [filter, setFilter] = useState<JobsFilter>(FILTERS.find((value) => value === status) ?? "all");
   const [open, setOpen] = useState<string | null>(null);
-  const [retrying, setRetrying] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, DetailState>>({});
   const [asking, setAsking] = useState<EngineJob | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -129,15 +127,8 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
     if (result.cancelled) read(id);
   };
 
-  const onRetry = async (id: string) => {
-    setRetrying(id);
-    const next = await retry(id).catch(() => null);
-    if (next) setChanged((current) => ({ ...current, [id]: next }));
-    setRetrying(null);
-  };
-
   return (
-    <ConsolePage title="Jobs" description="Every job, newest first, with the attempts the engine made and why a job failed." sources={sources} note="What was asked for and what was made are never shown here. Live sessions and retry are not served by the engine yet: sessions aren't listed, and Retry is simulated.">
+    <ConsolePage title="Jobs" description="Every job, newest first, with the attempts the engine made and why a job failed." sources={sources} note="What was asked for and what was made are never shown here. Live sessions are not served by the engine yet, so they aren't listed.">
       <SearchField label="Search jobs" search={search} placeholder="Search by person, model or job id" searching={searching} onSearch={onSearch} />
       <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
         {FILTERS.map((value) => (
@@ -230,11 +221,6 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                           </ol>
                           {can("cancel_job") && job.state === "queued" ? (
                             <Button size="sm" variant="outline" className="mt-3" onClick={() => setAsking(job)}>Cancel</Button>
-                          ) : null}
-                          {can("retry_job") && !wasCancelled(job) && (job.state === "failed" || job.state === "uncertain") ? (
-                            <Button size="sm" variant="outline" className="mt-3" disabled={retrying === job.id} onClick={() => onRetry(job.id)}>
-                              <RotateCw />{retrying === job.id ? "Retrying…" : "Retry"}
-                            </Button>
                           ) : null}
                         </td>
                       </tr>

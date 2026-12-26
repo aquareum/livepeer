@@ -118,7 +118,6 @@ Reads use `ENGINE_READER_TOKEN`; writes use `ENGINE_ADMIN_TOKEN`.
 | `listComputeOperators` | derived from `listJobs` | — | reader | Live when jobs are live. |
 | `getModelRecord` | derived from `listJobs` | `GET /v1/jobs` | reader | One model's part of the latest 200 jobs. The engine can't filter jobs by app, so a model used rarely may have none among them. Live when jobs are live. |
 | `setComputeOperatorBlocked` | mock | — | — | The engine has no allow or block list for routing. |
-| `retryJob` | mock | — | — | No retry route. |
 | `listPayments`, `refundPayment`, `getBillingSettings`, `updateBillingSettings` | mock | provider or card processor | — | Who collects payment is open question Q2. |
 | `getCapabilitySetting`, `updateCapabilitySetting`, `resetCapabilitySettings` | live (the instance's own state) | What the console saved, laid over the config the instance was deployed with (`capability_settings`), through the `CapabilityStore`; reset forgets it. In the effective config: switched off is an exact entry in `capabilities.block`, markup is `pricing.markup.perApp[app]` | — | Users are served and priced from the same file, so a change applies on their next request. |
 | Provider: grants, allocations, plans, credit packs (list, create, edit), usage, users | per `payments.provider` | see the provider interface | reader / admin | `mock` by default; `batteries` reads allocations and grants through the engine. |
