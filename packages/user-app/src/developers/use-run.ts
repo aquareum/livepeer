@@ -8,6 +8,9 @@ import type { PlaygroundModel } from "./playground-model";
 
 export type Medium = "image" | "video";
 
+/** Waiting for its turn, or being made. */
+export type Stage = "queued" | "running";
+
 export interface RunActions {
   run: (app: string, request: Record<string, unknown>) => Promise<{ run: CapabilityRun } | { refused: string }>;
   /** What a run cost, once it was over: asked again until it is final. */
@@ -21,6 +24,8 @@ export type Answer = { run: CapabilityRun } | { generation: Generation; ms: numb
 const POLL_MS = 1500;
 /** Once nobody is looking at it, a job is only followed for the mark beside Jobs. */
 const POLL_AWAY_MS = 5000;
+/** Something that never ends, because whatever was making it is gone, isn't followed for ever. */
+const FOLLOWED_MS = 60 * 60_000;
 /** The engine works out what jobs cost every half a minute, so one is asked about often enough to seem prompt, for two minutes. */
 const COST_POLL_MS = 4000;
 const COST_ASKS = 30;
@@ -43,7 +48,7 @@ export const isFinal = (answer: Answer): boolean => ("run" in answer ? answer.ru
 /** Runs a model and follows it until it is over and its cost is known. Something left behind is still followed, for the navigation. */
 export function useRun({ run, getRunCost, make }: RunActions, madeBefore: ReadonlyArray<Medium>) {
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const [stage, setStage] = useState<"queued" | "running" | null>(null);
+  const [stage, setStage] = useState<Stage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const made = useRef(new Set(madeBefore));
   // Leaving the page, or asking for something else, stops this page showing what it asked for before.
@@ -116,7 +121,7 @@ export function useRun({ run, getRunCost, make }: RunActions, madeBefore: Readon
         await new Promise((resolve) => setTimeout(resolve, current() ? POLL_MS : POLL_AWAY_MS));
         const now = await getGeneration(generation.id).catch(() => null);
         misses = now ? 0 : misses + 1;
-        if (misses > MISSES) throw new Error("It stopped being answered for.");
+        if (misses > MISSES || Date.now() - started > FOLLOWED_MS) throw new Error("It stopped being answered for.");
         generation = now ?? generation;
       }
       if (generation.state === "failed") return fail(generation.failure?.message ?? "It wasn't made.");

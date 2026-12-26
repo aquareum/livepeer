@@ -1,7 +1,7 @@
 "use client";
 
 import type { Quote } from "@livepeer/api-client/types";
-import { EmptyState, GrowingSurface } from "@livepeer/ui";
+import { Card, EmptyState } from "@livepeer/ui";
 import { Blocks } from "lucide-react";
 import { AnimatePresence, MotionConfig } from "motion/react";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +11,7 @@ import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
 import { Ask } from "./playground-ask";
 import { callFor, priceWords, type PlaygroundModel } from "./playground-model";
-import { Done, Making, TheCode } from "./playground-result";
+import { Stage } from "./playground-stage";
 import { parseRequest } from "./playground-words";
 import { useRun, type Medium, type RunActions } from "./use-run";
 
@@ -39,7 +39,7 @@ const asText = (request: Record<string, unknown>) => JSON.stringify(request, nul
 /**
  * Run any model that answers a single request, for real, and copy the code that does the same. A picture or a video is
  * asked for in a sentence. The network doesn't say what the others take (engine request R1), so theirs is JSON. What is
- * sent is the JSON either way. It is one surface, where the words become what was made.
+ * sent is the JSON either way. Two even halves: what is asked for, and the frame its words go to and become.
  */
 export function Playground({ models, initial, madeBefore, origin, api, quote, jobs, signInHref, ...actions }: PlaygroundProps) {
   const Link = useLink();
@@ -47,9 +47,12 @@ export function Playground({ models, initial, madeBefore, origin, api, quote, jo
   const [model, setModel] = useState(() => models.find(({ app }) => app === initial) ?? models[0]);
   const [text, setText] = useState(() => (model ? asText(model.request) : ""));
   const [asJson, setAsJson] = useState(false);
-  const [coding, setCoding] = useState(false);
   const { answer, stage, error, setError, costing, start, clear } = useRun(actions, madeBefore);
-  const surface = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLTextAreaElement>(null);
+  const half = useRef<HTMLDivElement>(null);
+  const [from, setFrom] = useState<DOMRect | null>(null);
+  // While it is being made the same thing can't be asked for twice by accident. Something else can, and takes its place here.
+  const [sent, setSent] = useState<{ for: string; request: Record<string, unknown> } | null>(null);
 
   // A picture or a video costs by what is asked for, such as its length, so its price follows the request.
   const [quoted, setQuoted] = useState<{ for: string; app: string; quote: Quote | null } | null>(null);
@@ -67,15 +70,6 @@ export function Playground({ models, initial, madeBefore, origin, api, quote, jo
       clearTimeout(timer);
     };
   }, [model, text, asking, quote]);
-
-  const step = coding ? "code" : stage ? "making" : answer ? "done" : "ask";
-  // Each step is read from its heading, whoever moved it on. The one that is leaving is still there, before the new one.
-  const before = useRef(step);
-  useEffect(() => {
-    if (before.current === step) return;
-    before.current = step;
-    [...(surface.current?.querySelectorAll<HTMLElement>("h2") ?? [])].at(-1)?.focus({ preventScroll: true });
-  }, [step]);
 
   if (!model) return <EmptyState icon={Blocks} title="Nothing to run right now" body="No model that answers a single request is being offered. Try again later." />;
   const request = parseRequest(text);
@@ -99,47 +93,54 @@ export function Playground({ models, initial, madeBefore, origin, api, quote, jo
 
   const run = () => {
     if (!request) return setError("The request has to be a JSON object.");
+    setFrom(words.current?.getBoundingClientRect() ?? null);
+    setSent({ for: asking, request });
     void start(model, request);
-  };
-  const code = api ? () => (request ? setCoding(true) : setError("Write the request as a JSON object to see the code for it.")) : null;
-
-  const content = () => {
-    // The request can't change on the later steps, so it is always whole there.
-    if (step === "ask" || !request) {
-      return (
-        <Ask
-          models={models}
-          model={model}
-          choose={choose}
-          text={text}
-          request={request}
-          write={write}
-          change={(fields) => write(asText({ ...request, ...fields }))}
-          asJson={asJson}
-          setAsJson={setAsJson}
-          price={priced ? { credits: priced.credits, approximate: priced.approximate, stale: held?.for !== asking } : null}
-          amount={money.amount}
-          priceNote={model.makes === null || (held && !priced) ? priceWords(model.price, money) : null}
-          error={error}
-          signInHref={signInHref}
-          run={run}
-          code={code}
-        />
-      );
-    }
-    if (step === "code") return <TheCode model={model} request={request} answer={answer} call={callFor(model, request)} origin={origin} back={() => setCoding(false)} />;
-    if (step === "making" && stage) return <Making model={model} request={request} stage={stage} another={clear} jobs={<Link href={jobs.href} className="text-foreground underline underline-offset-2">{jobs.label}</Link>} />;
-    return answer ? <Done model={model} request={request} answer={answer} costing={costing} amount={money.amount} another={clear} code={code} /> : null;
+    // On a phone the other half is further down.
+    half.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
 
   return (
-    <div ref={surface} className="relative isolate mx-auto w-full max-w-[640px] md:mt-4">
-      <MotionConfig reducedMotion="user">
-        <AnimatePresence>{answer && "generation" in answer ? <Glow key={answer.generation.id} footage={answer.generation} first={answer.first} /> : null}</AnimatePresence>
-      </MotionConfig>
-      <GrowingSurface step={step} style={{ maxWidth: 640 }}>
-        <div className="p-3.5 text-[14px] leading-5 sm:p-[18px]">{content()}</div>
-      </GrowingSurface>
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="relative isolate grid gap-4 text-[14px] leading-5 lg:grid-cols-2">
+        <Card className="flex min-w-0 flex-col p-3.5 sm:p-[18px]">
+          <Ask
+            models={models}
+            model={model}
+            choose={choose}
+            text={text}
+            request={request}
+            write={write}
+            change={(fields) => write(asText({ ...request, ...fields }))}
+            asJson={asJson}
+            setAsJson={setAsJson}
+            price={priced ? { credits: priced.credits, approximate: priced.approximate, stale: held?.for !== asking } : null}
+            amount={money.amount}
+            priceNote={model.makes === null || (held && !priced) ? priceWords(model.price, money) : null}
+            error={error}
+            signInHref={signInHref}
+            running={stage !== null && sent?.for === asking}
+            run={run}
+            words={words}
+          />
+        </Card>
+        <div ref={half} className="relative min-w-0 scroll-my-4">
+          <AnimatePresence>{answer && "generation" in answer ? <Glow key={answer.generation.id} footage={answer.generation} first={answer.first} /> : null}</AnimatePresence>
+          <Card className="relative flex h-full flex-col p-3.5 sm:p-[18px]">
+            <Stage
+              model={model}
+              request={stage && sent ? sent.request : request}
+              stage={stage}
+              answer={answer}
+              costing={costing}
+              amount={money.amount}
+              from={from}
+              jobs={<Link href={jobs.href} className="text-foreground underline underline-offset-2">{jobs.label}</Link>}
+              code={api ? { call: request ? callFor(model, request) : null, origin } : null}
+            />
+          </Card>
+        </div>
+      </div>
+    </MotionConfig>
   );
 }

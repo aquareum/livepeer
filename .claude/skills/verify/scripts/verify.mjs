@@ -172,15 +172,13 @@ const FLOWS = [
     async run(page) {
       await page.goto(`${base}/console/playground`);
       const jobs = page.getByRole("navigation").getByRole("link", { name: /^Jobs/ });
-      // The one with a price on it, and not "Run another".
+      // Once its price is on it.
       const run = page.getByRole("button", { name: /^Run .*\d/ });
       await run.click();
       await page.getByText(/^(Your first video|Finished)$/).waitFor({ timeout: 45_000 });
       await page.getByRole("button", { name: "Get the code" }).click();
       await page.getByLabel("Code", { exact: true }).filter({ hasText: "/api/v1/generations" }).waitFor();
       await page.getByRole("button", { name: "Close the code" }).click();
-      // The step before may still be leaving. The new one is after it.
-      await page.getByRole("button", { name: "Run another" }).last().click();
       await run.click();
       await jobs.filter({ hasText: "a job is running" }).waitFor();
       await jobs.click();

@@ -76,14 +76,16 @@ the two marked moments; everything else is quiet.
 every day. A first result, a new key and someone joining are moments; Home, Jobs, Costs and Models are not, and
 stay quick. What a moment follows:
 
-1. *One thing changes; pages don't replace each other.* The steps share one surface that grows to fit
+1. *One thing changes; pages don't replace each other.* A flow of steps shares one surface that grows to fit
    (`GrowingSurface`), and what a person made or typed travels to its next place (`Travels`).
 2. *The delight is made of the person's own thing*: their picture's light, their key's name. No confetti.
 3. *Waiting says what is happening and can be left.* One pill whose words change (`StatusPill`), and a mark in the
    navigation that is still right on another page (`startUnderway`).
 4. *Green is for when it worked*, and never before.
 5. *The first time is bigger; after that it is quick.* Nothing is slower to use for being nicer to look at.
-6. *Asked for less motion, every step is simply there.* Nothing is only said by movement or colour.
+6. *It keeps the page's edges.* A page someone works in stays flush with its heading, in even halves. A narrow surface in
+   the middle is for a flow of steps done once.
+7. *Asked for less motion, every step is simply there.* Nothing is only said by movement or colour.
 
 **Operator console.** Same tokens, denser. *Simplicity*: each view answers one question (what did it cost,
 who is over budget); one primary action per view; writes are fill in → review → result in a tray whose tint
