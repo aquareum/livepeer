@@ -14,7 +14,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { clearinghouse, run, setupUnfinished } from "../lib/clearinghouse-setup.mjs";
+import { clearinghouse, installPayments, run } from "../lib/clearinghouse-setup.mjs";
 import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names.mjs";
 import { networkFiles, networkUser } from "../lib/network-files.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
@@ -33,10 +33,10 @@ const ADMIN_TOKEN_FILE = ".env.clearinghouse-admin";
 const USAGE = `livepeer <command> [options]
 
 Commands
-  setup             Write .env and instance.config.json, then start the bundle
+  setup             Set the instance up and start it. In a terminal, a new one gets everything it needs to run real jobs, a wallet included; with --json or --mock-only it runs on sample data
   doctor            Check config, keys, engine and provider; say what to fix
   upgrade           Move the app and its pinned engine to this checkout's release, then restart
-  clearinghouse     Set up a clearinghouse of your own, wallet included, so this instance can pay for jobs. Run again to set aside ETH you add
+  clearinghouse     Say what the wallet that pays for jobs has, and start payments again after taking ETH back. On an instance that runs on sample data, make that wallet and move to real jobs
   clearinghouse withdraw  Take unspent ETH back to its wallet
   invite-operator   Print a link that makes whoever opens it an owner of the instance, once
   connect-engine    Give the instance its place on the engine: its grant, and the keys it reads and writes with
@@ -47,17 +47,17 @@ Options
   --config <file>            Use this instance config instead of a preset (setup)
   --mode <owner|merchant>    Whether people are charged for what they run: merchant if they are, owner if you pay for everything (setup; asked in a terminal, else owner, or what the config says)
   --sign-up <open|invite|closed>  Who may make an account: anyone, people you invite, or only your team (setup; default: invite, or closed with --preset headless, or what the config says). open needs --mode merchant
-  --mock-only                Run without engine keys; every function is mocked (setup)
+  --mock-only                Run on sample data, with no engine and no wallet (setup)
   --network                  Also start the engine, payment provider and signer (setup, upgrade)
   --identity                 Also start the bundle's own sign-in (Keycloak) and point the instance at it (setup; kept on afterwards)
+  --domain <name>            The address people will reach it at, such as video.example.com (setup; asked in a terminal, else what the config says)
   --no-start                 Write files but don't start containers (setup)
   --port <n>                 Port for the app (setup; default: 3000)
   --dir <path>               Instance directory (default: the repository root)
   --url <address>            The instance's public address (invite-operator; default: its domain, or localhost)
   --identity-url <address>   Where this machine reaches Keycloak, up to /realms (grant-names; default: the bundle's own, or the config's issuer)
   --admin-user <name>        Keycloak's admin (grant-names; default: admin). Its password is read from IDENTITY_ADMIN_PASSWORD
-  --limit <dollars>          The most this instance may spend to start with (clearinghouse; asked if left out)
-  --rpc-url <address>        An Arbitrum One RPC address of your own (clearinghouse; default: Arbitrum's public one, which limits how often it is asked)
+  --rpc-url <address>        An Arbitrum One RPC address of your own (setup, clearinghouse; default: Arbitrum's public one, which limits how often it is asked)
   --grant-usd <amount>       What the instance's grant starts with, in US dollars (connect-engine)
   --name <name>              The grant's name (connect-engine; default: the instance's name)
   --engine-url <address>     Where this machine reaches the engine (connect-engine; default: the bundle's own)
@@ -174,12 +174,14 @@ function compose(dir, args, { network = false, identity = false, capture = false
   });
 }
 
+/** Where the network's credentials and the wallet are kept. Compose reads the same variable. */
+const networkFolder = () => path.resolve(process.env.NETWORK_DIR || path.join(ROOT, "deploy"));
+
 /**
- * Makes the credentials the engine, payment provider and signer share, beside compose.yaml unless NETWORK_DIR says
- * where. Compose reads the same variable. Never prints a value. The account the services read them as goes in .env.
+ * Makes the credentials the engine, payment provider and signer share. Never prints a value. The account the services read them as goes in .env.
  */
 function prepareNetwork(dir, json, say) {
-  const folder = path.resolve(process.env.NETWORK_DIR || path.join(ROOT, "deploy"));
+  const folder = networkFolder();
   const envFile = path.join(dir, ".env");
   let files;
   try {
@@ -302,20 +304,35 @@ const CANT_SELL = "Charging people isn't available yet with a live engine: it ne
 
 const sells = (config) => modeOf(config) === "merchant";
 
-/** Whether the person setting up will charge people. Enter is no. */
-async function askSelling() {
+/** Asks until the answer is one that `read` makes something of. */
+async function ask(about, question, read) {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    process.stdout.write("You can change this later in the console, under Settings. Say no if you bill people in your own product.\n");
+    process.stdout.write(`${about}\n`);
     for (;;) {
-      const answer = (await terminal.question("Will you charge people through this instance? (y/N) ")).trim().toLowerCase();
-      if (["", "n", "no"].includes(answer)) return false;
-      if (["y", "yes"].includes(answer)) return true;
+      const answer = read((await terminal.question(`${question} `)).trim().toLowerCase());
+      if (answer !== undefined) return answer;
     }
   } finally {
     terminal.close();
   }
 }
+
+/** Whether the person setting up will charge people. Enter is no. */
+const askSelling = () => ask("You can change this later in the console, under Settings. Say no if you bill people in your own product.", "Will you charge people through this instance? (y/N)", (answer) => (["", "n", "no"].includes(answer) ? false : ["y", "yes"].includes(answer) ? true : undefined));
+
+const DOMAIN = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+
+/** The address people will reach it at, or null for this machine only. Sign-in is made for one address, so it is asked before that is. */
+const askDomain = () => ask("\nIf a domain points at this server, type it, such as video.example.com. Press Enter to use this computer only.", "Domain:", (answer) => (answer === "" ? null : DOMAIN.test(answer) ? answer : undefined));
+
+/** Where the app finds the bundle's own engine. */
+const BUNDLE_ENGINE = "http://engine:8080";
+/** An instance whose payments `setup` began and hasn't finished: on the bundle's engine, with no place on it yet. */
+const unfinished = (env) => env.ENGINE_URL === BUNDLE_ENGINE && !env.ENGINE_ADMIN_TOKEN;
+/** One whose wallet and network services are this bundle's, made by `setup`. */
+const paysHere = (env) => env.ENGINE_URL === BUNDLE_ENGINE && Boolean(env.PAYER_ADDRESS);
+const atTerminal = (json) => !json && Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
 /** The developer console, where people make keys, is served while the API or the MCP server is. */
 const developerConsole = (config) => config?.surfaces?.api === true || config?.surfaces?.mcp === true;
@@ -363,10 +380,12 @@ async function waitForIdentity(port, seconds) {
   return false;
 }
 
-async function setup(options) {
+async function setup(given) {
+  let options = given;
   const { json } = options;
   const dir = path.resolve(options.dir ?? ROOT);
-  const say = (message) => json || process.stdout.write(`${message}\n`);
+  let quiet = json;
+  const say = (message) => quiet || process.stdout.write(`${message}\n`);
 
   if (options.preset && options.config) fail(EXIT.usage, "use --preset or --config, not both", json);
   const presetName = options.preset ?? "full";
@@ -403,6 +422,28 @@ async function setup(options) {
   const template = existsSync(envFile) ? readFileSync(envFile, "utf8") : readFileSync(path.join(ROOT, ".env.example"), "utf8");
   const current = parseEnv(template);
 
+  if (options.domain !== undefined && !DOMAIN.test(options.domain)) fail(EXIT.usage, `--domain is a name such as video.example.com, with no https:// (got "${options.domain}")`, json);
+
+  // Whether this instance sells is asked first, since one that does can't run real jobs yet. A new instance doesn't
+  // unless someone says so: a person is asked once, and a script passes --mode. The preset isn't asked, because an
+  // instance with no config file runs on it as it is, and those must not change.
+  const isNew = configAction === "written" && !options.config;
+  const asks = atTerminal(json) && !options["mock-only"] && !options.network && !options["no-start"];
+  const mode = options.mode ?? (isNew && atTerminal(json) && !options.network && (await askSelling()) ? "merchant" : isNew ? "owner" : undefined);
+  // A person setting up gets an instance that runs real jobs, or finishes one they began. Anything a script starts, and
+  // anything asked to be on sample data, is on sample data.
+  const real = asks && (existsSync(envFile) ? unfinished(current) : !current.ENGINE_URL) && (mode ?? modeOf(config)) !== "merchant";
+  if (real || (paysHere(current) && !options["mock-only"])) options = { ...options, network: true };
+  // Its own sign-in, unless it has another: the test one works only on sample data.
+  if (real && !(config.auth?.provider === "oidc" && config.auth.oidc)) options = { ...options, identity: true };
+  // They are told what they have to do and what was made for them, and not each file it was written to.
+  quiet ||= real;
+  const domain = options.domain ?? (real && isNew && !config.domain ? await askDomain() : null);
+  if (domain && config.domain !== domain) {
+    config = { ...config, domain };
+    if (configAction === "kept") configAction = "updated (domain)";
+  }
+
   // The bundle's own sign-in: asked for now, or already this instance's. Asking for it points the config
   // at it, unless the config already names an identity provider, which is then left as it is.
   const identity = options.identity || hasIdentity(current);
@@ -411,15 +452,10 @@ async function setup(options) {
   if (options.identity && config.auth?.provider !== "oidc") {
     config = { ...config, auth: { ...config.auth, provider: "oidc", oidc: { issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, clientId: IDENTITY_CLIENT, methodParam: "kc_idp_hint", signInPage: "provider" }, methods: ["email", "passkey"] } };
     if (configAction === "kept") configAction = "updated (sign-in)";
+    else if (configAction.startsWith("updated")) configAction = configAction.replace(")", ", sign-in)");
   }
   const haveEngine = Boolean(current.ENGINE_URL);
   const mockOnly = options["mock-only"] || (!haveEngine && !options.network);
-  // Whether it sells. A new instance doesn't unless someone says so: a person is asked once, where money could be
-  // collected, and a script passes --mode. The preset isn't asked, because an instance with no config file runs
-  // on it as it is, and those must not change.
-  const isNew = configAction === "written" && !options.config;
-  const asks = isNew && options.mode === undefined && mockOnly && !json && process.stdin.isTTY && process.stdout.isTTY;
-  const mode = options.mode ?? (asks && (await askSelling()) ? "merchant" : isNew ? "owner" : undefined);
   if (mode !== undefined && (config.payments?.mode !== mode)) {
     config = { ...config, payments: { ...config.payments, mode } };
     if (configAction === "kept") configAction = "updated (mode)";
@@ -467,14 +503,14 @@ async function setup(options) {
         }
       : {}),
   };
-  if (options.network && !haveEngine) updates.ENGINE_URL = "http://engine:8080";
+  if (options.network && !haveEngine) updates.ENGINE_URL = BUNDLE_ENGINE;
   const pins = Object.keys(release());
   // How the sign-in pages look follows the config every time, unlike what the realm is made with.
   const look = identity ? Object.keys(identityLook(config, "")) : [];
   const merged = mergeEnv(template, updates, { overwrite: [...pins, ...look, "MOCK_ONLY", ...(options.port ? ["APP_PORT"] : [])] });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
   say(`.env ${merged.changed.length > 0 ? `updated (${merged.changed.join(", ")})` : "unchanged"}`);
-  if (mockOnly) say("data: mock-only (no engine keys needed; add ENGINE_URL and tokens to .env, then run setup again)");
+  if (mockOnly) say(`data: samples. ${sells(config) ? CANT_SELL : "To run real jobs, run in a terminal: ./livepeer clearinghouse"}.`);
 
   const port = parseEnv(merged.text).APP_PORT;
   const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", payments_mode: modeOf(config), sign_up: signUpOf(config), url: `http://localhost:${port}`, started: false };
@@ -482,12 +518,17 @@ async function setup(options) {
   if (options.network) {
     const { made, missing } = prepareNetwork(dir, json, say);
     result.network = { made, missing: missing.map(({ file }) => file) };
-    if (missing.length > 0 && !options["no-start"]) fail(EXIT.config, stillNeeded(missing), json);
-    if (missing.length > 0) say(stillNeeded(missing));
+    if (missing.length > 0 && !options["no-start"] && !real) fail(EXIT.config, stillNeeded(missing), json);
+    if (missing.length > 0 && !real) say(stillNeeded(missing));
   }
 
   // 3. Start the bundle and wait for the health check.
   let names = null;
+  if (real) {
+    await goReal(dir, options, json);
+    printOwnerLink(dir, config);
+    return;
+  }
   if (!options["no-start"]) {
     if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required. Install Docker, or pass --no-start.", json);
     const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity, capture: json });
@@ -515,6 +556,27 @@ async function setup(options) {
     say(`first owner: open this link, sign in, and the console is yours. It works once, for ${LINK_HOURS} hours.\n  ${link.url}\n  For another later: livepeer invite-operator`);
   }
   if (json) process.stdout.write(`${JSON.stringify(result)}\n`);
+}
+
+/** The way into a new instance's console, and what to do there. */
+function printOwnerLink(dir, config) {
+  const env = parseEnv(readFileSync(path.join(dir, ".env"), "utf8"));
+  const link = operatorLink({ secret: env.SESSION_SECRET, origin: publicAddress(config, env.APP_PORT) });
+  process.stdout.write(`\nOpen this link to finish in your console. Make an account, and the console is yours. Then choose how much to spend and send the ETH for it.\n  ${link.url}\nIt works once, for ${LINK_HOURS} hours. For another: ./livepeer invite-operator\n`);
+  if (config.domain) process.stdout.write(`${config.domain} has to reach this server over https first. deploy/templates/vps/Caddyfile does that with Caddy.\n`);
+}
+
+/** Makes the wallet and starts everything that real jobs need. */
+async function goReal(dir, options, json) {
+  if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required, and has to be running. Install or start it, then run this again.", json);
+  const { auth } = readJson(path.join(dir, "instance.config.json"));
+  const tools = networkTools(dir);
+  try {
+    // Another provider of theirs keeps signing people in. The test sign-in can't: it works only on sample data.
+    await installPayments({ folder: networkFolder(), rpcUrl: options["rpc-url"], ownSignIn: hasIdentity(tools.env()) || auth?.provider !== "oidc", tools });
+  } catch (error) {
+    fail(EXIT.start, `${error.message}. Run the same command again to carry on from here.`, json);
+  }
 }
 
 async function probe(url, headers = {}) {
@@ -705,19 +767,27 @@ async function doctor(options) {
     add("engine", true, "skipped (mock-only mode)");
     add("provider", true, "skipped (mock-only mode)");
   } else if (env.ENGINE_URL) {
-    const ready = await probe(new URL("/readyz", env.ENGINE_URL));
+    // The bundle's own answers to its name only inside the bundle. This is its port on this machine.
+    const engine = env.ENGINE_URL === BUNDLE_ENGINE ? `http://127.0.0.1:${env.ENGINE_PORT || 8090}` : env.ENGINE_URL;
+    const ready = await probe(new URL("/readyz", engine));
     const version = ready.body?.version ? ` (version ${ready.body.version})` : "";
     add("engine", ready.status === 200, ready.status === 200 ? `reachable${version}` : `not ready: ${ready.error ?? `HTTP ${ready.status}`}`, `Check that the engine is running at ${env.ENGINE_URL}. With the bundle: livepeer setup --network`);
     if (ready.status === 200 && env.ENGINE_READER_TOKEN) {
-      const jobs = await probe(new URL("/v1/jobs?limit=1", env.ENGINE_URL), { authorization: `Bearer ${env.ENGINE_READER_TOKEN}` });
+      const jobs = await probe(new URL("/v1/jobs?limit=1", engine), { authorization: `Bearer ${env.ENGINE_READER_TOKEN}` });
       add("reader token", jobs.status === 200, jobs.status === 200 ? "accepted" : `refused (HTTP ${jobs.status})`, "ENGINE_READER_TOKEN must be an auditor key issued by the engine");
     }
     if (ready.status === 200 && env.ENGINE_ADMIN_TOKEN) {
       // A tenant's own grant answers its admin and its reader, and refuses every other kind of key with 403.
-      const grant = await probe(new URL("/v1/clearinghouse/grant", env.ENGINE_URL), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` });
+      const grant = await probe(new URL("/v1/clearinghouse/grant", engine), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` });
       add("admin token", grant.status === 200, grant.status === 200 ? "accepted" : `refused (HTTP ${grant.status})`, "ENGINE_ADMIN_TOKEN must be a tenant admin key. A builder key or a clearinghouse admin key gets 403 here. Run: livepeer connect-engine");
       add("provider", grant.status === 200, grant.status === 200 ? "reachable through the engine" : "not verified (needs a working admin token)", "Fix the admin token first; then check the payment provider container is healthy");
     }
+  }
+
+  // The program that sets the wallet's ETH aside. It says what went wrong once, and then nothing until it goes right.
+  if (!mockOnly && paysHere(env)) {
+    const last = (compose(dir, ["logs", "--no-log-prefix", "--tail", "1", "wallet"], { network: true, capture: true }).stdout ?? "").trim().replace(/^\S+Z /, "");
+    add("wallet", last !== "" && !last.startsWith("error: "), last === "" ? "nothing is setting aside the ETH that arrives" : last.replace(/^error: /, "the ETH that arrives isn't being set aside: "), last === "" ? "Run: livepeer setup" : "Your ETH is safe in the wallet, and this is tried again each minute. If it is about the RPC, use one of your own: livepeer clearinghouse --rpc-url <address>");
   }
 
   // App
@@ -966,66 +1036,53 @@ async function grantNamesCommand(options) {
   else process.stdout.write(granted.changed.length > 0 ? `the console can now read names and emails from sign-in (added: ${granted.changed.join(", ")})\n` : "nothing to change: the console can already read names and emails from sign-in\n");
 }
 
-/**
- * Sets up a clearinghouse on this server and connects the instance to it, asking for what only a person can say. The
- * console's Funding page shows this command and follows it (docs/clearinghouse-setup.md).
- */
+/** What setting up payments needs of this file: .env, Compose, and the commands it runs in turn. */
+function networkTools(dir) {
+  const envFile = path.join(dir, ".env");
+  const env = () => parseEnv(readFileSync(envFile, "utf8"));
+  const { REGISTRY, ORG, SIGNER_REF } = { ...release(), ...env() };
+  const within = { cwd: dir, env: { INSTANCE_DIR: dir } };
+  return {
+    env,
+    save: (values) => writeFileSync(envFile, mergeEnv(readFileSync(envFile, "utf8"), values, { overwrite: Object.keys(values) }).text, { mode: 0o600 }),
+    image: `${REGISTRY}/${ORG}/livepeer-signer:${SIGNER_REF}`,
+    compose: (args) => run("docker", ["compose", "-f", path.join(ROOT, "deploy/compose.yaml"), "--env-file", envFile, "--profile", "network", ...args], within),
+    async livepeer(args) {
+      const { ok, stdout, stderr } = await run(process.execPath, [fileURLToPath(import.meta.url), ...args, "--json", "--dir", dir], within);
+      if (ok) return { ok };
+      try {
+        return { ok, error: JSON.parse(stdout.trim().split("\n").at(-1)).error };
+      } catch {
+        return { ok, error: stderr.trim().split("\n").at(-1) || "it stopped without saying why" };
+      }
+    },
+  };
+}
+
+/** What there is to do with the wallet that pays for jobs, asking what only a person can say (docs/clearinghouse-setup.md). */
 async function clearinghouseCommand(options, action) {
   const { json } = options;
   if (action !== undefined && action !== "withdraw") fail(EXIT.usage, `unknown "clearinghouse ${action}". Run: livepeer clearinghouse, or livepeer clearinghouse withdraw`, json);
-  if (json || !process.stdin.isTTY || !process.stdout.isTTY) fail(EXIT.usage, "this asks about your wallet, so it needs a person at a terminal. To do it with files instead, see deploy/README.md, \"Running the network profile\"", json);
+  if (!atTerminal(json)) fail(EXIT.usage, "this asks about your wallet, so it needs a person at a terminal. To do it with files instead, see deploy/README.md, \"Running the network profile\"", json);
   const dir = path.resolve(options.dir ?? ROOT);
   const envFile = path.join(dir, ".env");
   const configFile = path.join(dir, "instance.config.json");
   if (!existsSync(envFile) || !existsSync(configFile)) fail(EXIT.usage, "there is no instance here yet. Run: livepeer setup", json);
-  const env = () => parseEnv(readFileSync(envFile, "utf8"));
-  const config = readJson(configFile);
-  const folder = path.resolve(process.env.NETWORK_DIR || path.join(ROOT, "deploy"));
-  const settingUp = action === undefined && (!env().ENGINE_ADMIN_TOKEN || setupUnfinished(folder));
-  if (settingUp) {
+  const env = parseEnv(readFileSync(envFile, "utf8"));
+
+  if (!env.ENGINE_ADMIN_TOKEN) {
+    if (action !== undefined) fail(EXIT.usage, "payments aren't set up here, so there is nothing to take back", json);
+    const config = readJson(configFile);
     if (sells(config)) fail(EXIT.config, `${CANT_SELL}. Turn selling off with livepeer setup --mode owner, then run this again`, json);
-    // Once the instance is on the network the test sign-in stops, and its owner would be locked out half way through.
-    if (!(config.auth?.provider === "oidc" && config.auth.oidc)) fail(EXIT.config, "this instance uses the test sign-in, which works only on sample data. Run: livepeer setup --identity, sign in, then run this again", json);
+    await goReal(dir, options, json);
+    printOwnerLink(dir, readJson(configFile));
+    return;
   }
   if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required, and has to be running.", json);
-
-  let limit = options.limit;
-  if (settingUp && limit === undefined) {
-    const terminal = createInterface({ input: process.stdin, output: process.stdout });
-    limit = (await terminal.question("How many dollars may this instance spend to start with? (50) ")).trim().replace(/^\$/, "") || "50";
-    terminal.close();
-  }
-  if (limit !== undefined && (!/^\d+(\.\d{1,2})?$/.test(limit) || Number(limit) < 1)) fail(EXIT.usage, "--limit is in US dollars, 1 or more, such as 50", json);
-
-  const save = (values) => writeFileSync(envFile, mergeEnv(readFileSync(envFile, "utf8"), values, { overwrite: Object.keys(values) }).text, { mode: 0o600 });
-  const { REGISTRY, ORG, SIGNER_REF, APP_PORT } = { ...release(), ...env() };
-  const within = { cwd: dir, env: { INSTANCE_DIR: dir } };
   try {
-    await clearinghouse({
-      action,
-      limit: limit === undefined ? null : Number(limit),
-      rpcUrl: options["rpc-url"],
-      folder,
-      settingUp,
-      tools: {
-        env,
-        save,
-        image: `${REGISTRY}/${ORG}/livepeer-signer:${SIGNER_REF}`,
-        url: `http://127.0.0.1:${APP_PORT || 3000}`,
-        compose: (args) => run("docker", ["compose", "-f", path.join(ROOT, "deploy/compose.yaml"), "--env-file", envFile, "--profile", "network", ...args], within),
-        async livepeer(args) {
-          const { ok, stdout, stderr } = await run(process.execPath, [fileURLToPath(import.meta.url), ...args, "--json", "--dir", dir], within);
-          if (ok) return { ok };
-          try {
-            return { ok, error: JSON.parse(stdout.trim().split("\n").at(-1)).error };
-          } catch {
-            return { ok, error: stderr.trim().split("\n").at(-1) || "it stopped without saying why" };
-          }
-        },
-      },
-    });
+    await clearinghouse({ action, folder: networkFolder(), rpcUrl: options["rpc-url"], tools: networkTools(dir) });
   } catch (error) {
-    fail(EXIT.problems, `${error.message}. Run the same command again to carry on from here.`, json);
+    fail(EXIT.problems, error.message, json);
   }
 }
 
@@ -1068,7 +1125,7 @@ try {
       dir: { type: "string" },
       port: { type: "string" },
       url: { type: "string" },
-      limit: { type: "string" },
+      domain: { type: "string" },
       "rpc-url": { type: "string" },
       "grant-usd": { type: "string" },
       name: { type: "string" },

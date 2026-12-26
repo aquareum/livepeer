@@ -200,6 +200,9 @@ Run `./livepeer doctor --json` once more and tell the person, in plain words:
 This connects the instance to the Livepeer network through the bundle's own engine, payment provider and
 signer, and from then on jobs cost real money.
 
+- **The short way (Person).** On the server, in this folder, they run `./livepeer clearinghouse`. It makes the wallet, has them
+  save it, starts everything and prints a link. In the console they then choose an amount and send the ETH for it. You never
+  see the wallet. Skip to `./livepeer doctor --json`. The rest of this step is for a wallet they have already funded.
 - It needs three files in `deploy/secrets/`: the keystore, its password and the RPC address, as "Running the network
   profile" in `deploy/README.md` says. The person places them; you never read them.
 - Then `./livepeer setup --network --json`. It makes every other credential the services need, and stops with the names of
@@ -220,8 +223,8 @@ signer, and from then on jobs cost real money.
   `payments.newAccounts` to `{ "grantId": "<id>", "allowanceUsd": "2.00" }`; the admin's choice wins over it.
 - If someone still can't run anything, the reason is in the app's log on a line starting
   `[auth] no engine key`, and on the admin's System page.
-- **This profile has not been run from this repository**, because it needs a funded key. Expect to debug
-  the first start, and tell the person so before they fund anything.
+- **This profile has been run with pretend ETH and not with real ETH or a paid job.** Tell the person so before they fund
+  anything, and suggest the smallest amount first.
 - Make sure A7 is done first: the setup page closes once `ENGINE_ADMIN_TOKEN` is set.
 
 ## Path B: Vercel and managed services
