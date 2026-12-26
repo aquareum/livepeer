@@ -222,6 +222,10 @@ export interface InstanceConfig {
        * Generations one shared key may have waiting or being made at once. The engine's own queue holds 1,000 for everyone.
        */
       atOnce?: number;
+      /**
+       * Failed generations one shared key is given its money back for in 24 hours. It comes out of the instance's funding, on top of the key's own budget. 0 gives nothing back.
+       */
+      giveBacksPerDay?: number;
     };
   };
   content?: {
