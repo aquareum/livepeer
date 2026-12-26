@@ -202,8 +202,8 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                       <tr className={cn("transition-colors duration-200", expanded && "bg-hover")}>
                         <td colSpan={7} className="p-0">
                           <Unfold open={expanded} onClosed={() => setClosing((current) => (current === job.id ? null : current))}>
-                            {/* In line with the model's name, so the row and what it opens to read as one. */}
-                            <div className="pb-4 pl-[82px] pr-4 pt-1">
+                            {/* In line with the column's heading and the model's icon, so the row and what it opens to share an edge. */}
+                            <div className="pb-4 pl-12 pr-3 pt-1 md:pr-4">
                               <JobOpened
                                 job={job}
                                 detail={details[job.id] ?? { state: "loading" }}
