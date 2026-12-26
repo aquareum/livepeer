@@ -24,14 +24,17 @@ export function postgresWebhookStore(db: Database): WebhookStore {
       return row?.kinds ?? null;
     },
     async choose(to, kinds) {
-      if (to !== SET_IN_ENV) return void (await db.update(alertDestinations).set({ kinds }).where(eq(alertDestinations.id, to)));
+      if (to !== SET_IN_ENV) return (await db.update(alertDestinations).set({ kinds }).where(eq(alertDestinations.id, to)).returning({ id: alertDestinations.id })).length > 0;
       await ensure();
       await db.update(alertState).set({ webhookAlerts: kinds }).where(eq(alertState.id, ONLY));
+      return true;
     },
     async add(to, { id, message }, now, until) {
       await db.transaction(async (tx) => {
         const kind = message.data.kind;
         const own = eq(webhookDeliveries.destination, to);
+        // Removing a destination forgets its calls, so one that was removed just now is given no more. Held until this is kept.
+        if (to !== SET_IN_ENV && (await tx.select({ id: alertDestinations.id }).from(alertDestinations).where(eq(alertDestinations.id, to)).for("share")).length === 0) return;
         // Each thing an agent found is news of its own, and a newer one doesn't make it out of date.
         if (kind && kind !== "agent_finding") await tx.update(webhookDeliveries).set({ nextAt: null }).where(and(own, eq(webhookDeliveries.kind, kind), isNotNull(webhookDeliveries.nextAt)));
         await tx.insert(webhookDeliveries).values({ id, destination: to, kind, message, at: new Date(now), nextAt: new Date(until) });

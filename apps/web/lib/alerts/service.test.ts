@@ -15,7 +15,7 @@ import { postgresEmailChoiceStore } from "./email-postgres";
 import { RETRY_AFTER_MS, webhookAlerts } from "./webhook";
 import { postgresWebhookStore } from "./webhook-postgres";
 import type { WebhookMessage } from "../webhook/send";
-import { addDestination } from "../webhook";
+import { addDestination, removeDestination } from "../webhook";
 import { SET_IN_ENV } from "../webhook/settings";
 import { postgresAlertsStore } from "./postgres";
 import { ROUND_EVERY_MS, TESTS_PER_HOUR, alertsService } from "./service";
@@ -599,6 +599,11 @@ describe("to a webhook", () => {
     expect(calls.slice(5).map(({ to }) => to).sort()).toEqual([ops.id, money.id].sort());
     expect(await webhook.test(ops.id)).toEqual({ sent: true });
     expect(await webhook.test(money.id)).toEqual({ sent: true });
+    expect(await webhook.choose("ald_gone", [])).toBe(false);
+    // One removed while an alert was on its way to it leaves nothing behind.
+    await removeDestination(ops.id);
+    await alerts.observe({ type: "queue", oldest: 12 * 60 });
+    expect((await webhook.view(ops.id)).last).toBeNull();
     expect(await webhook.test("ald_gone")).toEqual({ sent: false, problem: "it isn't connected" });
   });
 });

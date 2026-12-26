@@ -471,9 +471,10 @@ const SERVICES: readonly WebhookService[] = ["slack", "discord", "teams", "other
 /** Chooses what one of the team's destinations is told of. The instance's and not one person's, so an owner's. */
 export const chooseDestinationAlertsAction = change("chooseDestinationAlerts", { doing: "Saving it", done: "Saved.", record: (_id, kinds) => `It is told of ${kindsOf(kinds).length} kinds of alert.` }, async (id: string, kinds: string[]): Promise<DestinationsChanged> => {
   await requireOperator("change_settings");
-  await alertWebhooks().choose(String(id), kindsOf(kinds));
+  const kept = await alertWebhooks().choose(String(id), kindsOf(kinds));
   revalidatePath("/console/alerts/settings");
-  return { ok: true, destinations: await teamDestinations() };
+  const destinations = await teamDestinations();
+  return kept ? { ok: true, destinations } : { ok: false, error: DESTINATION_GONE, destinations };
 });
 
 /**

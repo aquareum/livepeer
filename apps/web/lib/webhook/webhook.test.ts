@@ -93,6 +93,12 @@ describe("a call to the webhook", () => {
     const long = JSON.parse(discordBody({ ...message, data: { ...message.data, about: "x".repeat(5000) } })) as { content: string };
     expect(long.content).toHaveLength(2000);
     expect(long.content.endsWith("/console/funding)")).toBe(true);
+    // Wherever it is cut, an escape and a character stay whole.
+    for (const about of ["*".repeat(3000), `x${"*".repeat(3000)}`, "🎬".repeat(1500), `x${"🎬".repeat(1500)}`]) {
+      const { content } = JSON.parse(discordBody({ ...message, data: { ...message.data, about } })) as { content: string };
+      expect(content.length).toBeLessThanOrEqual(2000);
+      expect(content).toMatch(/(?:\\\*|🎬)\n\[Open/u);
+    }
   });
 
   it("is a card for Teams, whose words are shown as they are", () => {

@@ -39,7 +39,8 @@ export interface LastWebhook {
 export interface WebhookStore {
   /** Null until someone chooses, which is every kind. */
   kinds(to: string): Promise<string[] | null>;
-  choose(to: string, kinds: TeamAlertKind[]): Promise<void>;
+  /** False when there is no such destination any more. */
+  choose(to: string, kinds: TeamAlertKind[]): Promise<boolean>;
   /** Keeps a call that is about to be made, and forgets any still waiting that it makes out of date: the same alert's. */
   add(to: string, delivery: WebhookDelivery, now: number, until: number): Promise<void>;
   /** Notes what became of a try. `next` is when to try again, or null for never. */
@@ -78,7 +79,7 @@ export interface WebhookAlerts {
   /** Makes the calls that are due another try. */
   retry(): Promise<void>;
   view(to: string): Promise<{ kinds: TeamAlertKind[]; last: LastWebhook | null }>;
-  choose(to: string, kinds: TeamAlertKind[]): Promise<void>;
+  choose(to: string, kinds: TeamAlertKind[]): Promise<boolean>;
   test(to: string): Promise<WebhookResult>;
 }
 

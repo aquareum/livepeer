@@ -47,6 +47,8 @@ describe("a destination added in the console", () => {
     expect((await alertDestinations()).map(({ name }) => name)).toEqual(["#ops", "#money", "Mods"]);
     expect(await alertSenders()).toHaveLength(3);
     await expect(addDestination({ ...slack, name: "Again" })).rejects.toThrow("Alerts already go there, as #ops.");
+    const both = await Promise.allSettled([addDestination({ ...slack, address: `${SLACK}-3` }), addDestination({ ...slack, address: `${SLACK}-3` })]);
+    expect(both.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
   });
 
   it("isn't added past the most there can be", async () => {

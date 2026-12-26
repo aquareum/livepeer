@@ -58,9 +58,19 @@ const DISCORD_MAX = 2000;
 /** Discord's flag for a message with no preview of what it links to. */
 const NO_PREVIEW = 1 << 2;
 
+/** As much of an escaped text as fits, never ending between a backslash and what it escapes, or inside a character. */
+function cut(text: string, most: number): string {
+  let kept = "";
+  for (const [piece] of text.matchAll(/\\.|./gsu)) {
+    if (kept.length + piece.length > most) break;
+    kept += piece;
+  }
+  return kept;
+}
+
 export function discordBody({ data }: WebhookMessage): string {
   const link = data.url ? `\n[Open the console](${data.url})` : "";
-  return JSON.stringify({ content: `**${discordText(`${data.instance}: ${data.title}`)}**\n${discordText(data.about)}`.slice(0, DISCORD_MAX - link.length) + link, allowed_mentions: { parse: [] }, flags: NO_PREVIEW });
+  return JSON.stringify({ content: cut(`**${discordText(`${data.instance}: ${data.title}`)}**\n${discordText(data.about)}`, DISCORD_MAX - link.length) + link, allowed_mentions: { parse: [] }, flags: NO_PREVIEW });
 }
 
 /** A message as a Teams workflow posts one: a card. A text run is shown as it is written, with nothing read as markup. */
