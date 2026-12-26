@@ -182,7 +182,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
           <SettingRow
             icon={Users}
             title="Starting budget"
-            about={startsFrom ?? `What each person can spend when they first sign in, you included.${single || !startGrant ? "" : ` It comes out of ${startGrant.label}.`}`}
+            about={startsFrom ?? `Each new person gets this much to spend, once, when they first sign in. You do too.${single || !startGrant ? "" : ` It comes out of ${startGrant.label}.`}`}
             value={startGrant && start ? <span className="font-mono">{usd(start.allowance.amount)}</span> : null}
             action={mayManage && grants.length > 0 ? <Button size="sm" variant={next === "budget" ? "primary" : "outline"} onClick={openStart}>{startGrant ? "Change" : "Choose amount"}</Button> : null}
           />
@@ -215,7 +215,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
         open={sheet !== null}
         onOpenChange={(open) => !open && close()}
         title={review ? "Review" : sheet?.mode === "fund" ? (clearinghouse.address ? "Raise the spending limit" : single ? "Add funding" : `Add funding to ${sheet.grant.label}`) : sheet?.mode === "start" ? "Starting budget" : "New fund"}
-        description={sheet?.mode === "start" ? (review ? "From now on, each person gets this much the first time they sign in." : "What each person can spend from when they first sign in. Anyone who already has a budget keeps it.") : review ? (sheet?.mode === "fund" && clearinghouse.address ? "Check this before it\u2019s recorded. The limit can\u2019t be lowered again." : "Check this before it's recorded. Funding can't be taken back out.") : sheet?.mode === "fund" && clearinghouse.address ? "How much more this instance may spend. It\u2019s paid from your wallet, so add the ETH for it too, under Manage." : undefined}
+        description={sheet?.mode === "start" ? (review ? "From now on, each person gets this much the first time they sign in." : "Each new person gets this much to spend when they first sign in. They get it once, and you can add more for anyone later. Changing it affects only people who haven\u2019t had it yet.") : review ? (sheet?.mode === "fund" && clearinghouse.address ? "Check this before it\u2019s recorded. The limit can\u2019t be lowered again." : "Check this before it's recorded. Funding can't be taken back out.") : sheet?.mode === "fund" && clearinghouse.address ? "How much more this instance may spend. It\u2019s paid from your wallet, so add the ETH for it too, under Manage." : undefined}
       >
         <form onSubmit={submit} className="flex flex-col gap-3">
           {review ? (
