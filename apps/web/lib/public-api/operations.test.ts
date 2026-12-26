@@ -721,6 +721,12 @@ describe("public API operations", () => {
     expect(await run("operator_list_result_reports", {}, seat("member"))).toEqual([expect.objectContaining({ id: report.id, prompt: "What it was made from", image: `/console/${report.id}` })]);
     // A phone is given where the file is, for as long as the report is open.
     expect(await run("operator_open_reported_result", { id: report.id }, owner)).toEqual({ address: "/file" });
+    // Looking needs a role and is still no change: it asks for no fresh sign-in, and Activity has nothing to say of it.
+    const look = (as: Partial<Context>) => runOperation(OPERATIONS.find((operation) => operation.name === "operator_open_reported_result")!, { ...base, ...as, signInStale: true }, { id: report.id }, null);
+    const written = (await audit.list(100)).length;
+    expect(await look(owner)).toEqual({ address: "/file" });
+    await expect(look(seat("viewer"))).rejects.toMatchObject({ status: 403 });
+    expect(await audit.list(100)).toHaveLength(written);
     await expect(run("operator_open_reported_result", { id: report.id })).rejects.toMatchObject({ status: 403 });
     await expect(run("operator_resolve_result_report", { id: report.id, outcome: "hidden" }, owner)).rejects.toMatchObject({ status: 400 });
     expect(await run("operator_resolve_result_report", { id: report.id, outcome: "removed" }, owner)).toMatchObject({ state: "removed" });
