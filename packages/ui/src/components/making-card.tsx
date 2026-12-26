@@ -11,6 +11,8 @@ export interface MakingCardProps {
   label: string;
   /** It, drawn. It stays while the words beside it change. */
   picture: ReactNode;
+  /** It is being made right now. Closing would lose what can only be shown once, so it stays open until it is there. */
+  busy: boolean;
   /** `picture` is where it is on the screen, for `lift`. */
   onClose: (picture: HTMLElement | null) => void;
   /** The words beside it, with an `h2` that can take the focus. `close` is what the cross does. */
@@ -21,10 +23,12 @@ export interface MakingCardProps {
 const first = (card: HTMLElement) => (window.matchMedia("(hover: hover)").matches ? card.querySelector<HTMLElement>("[data-first]") : null) ?? card.querySelector<HTMLElement>("h2");
 
 /** A card for making one thing, where the list of them is: the thing on one half, and the words about it on the other. */
-export function MakingCard({ label, picture, onClose, children }: MakingCardProps) {
+export function MakingCard({ label, picture, busy, onClose, children }: MakingCardProps) {
   const card = useRef<HTMLDivElement>(null);
   const drawn = useRef<HTMLSpanElement>(null);
-  const close = () => onClose(drawn.current);
+  const close = () => {
+    if (!busy) onClose(drawn.current);
+  };
   useEffect(() => {
     if (!card.current) return;
     card.current.scrollIntoView({ block: "nearest" });
@@ -37,7 +41,7 @@ export function MakingCard({ label, picture, onClose, children }: MakingCardProp
           <span ref={drawn} className="block drop-shadow-[0_8px_9px_rgb(20_20_24/0.26)] dark:drop-shadow-[0_8px_9px_rgb(0_0_0/0.55)]">{picture}</span>
         </div>
         <div className="flex min-w-0 flex-col justify-center md:px-3">
-          <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={close} className="absolute right-5 top-5 z-10"><X /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Close" disabled={busy} onClick={close} className="absolute right-5 top-5 z-10"><X /></Button>
           {children(close)}
         </div>
       </Card>

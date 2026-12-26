@@ -74,6 +74,7 @@ export function NewKey({ kinds, workspace, make, use, close }: NewKeyProps) {
   return (
     <MakingCard
       label="New key"
+      busy={busy}
       onClose={leave}
       picture={<span className="block w-[200px] md:w-[272px]">{made ? <KeyCutting prefix={made.prefix} name={name} ms={ms} /> : <KeyMark cuts={BLANK} name={name} className="w-full" />}</span>}
     >
