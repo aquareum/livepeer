@@ -116,6 +116,8 @@ describe("OpenAI's own library", () => {
     await expect(openai.videos.downloadContent(video.id)).rejects.toMatchObject({ status: 400, code: "video_not_ready" });
     expect(await openai.videos.delete(video.id)).toEqual({ id: video.id, object: "video.deleted", deleted: true });
     expect(await openai.videos.retrieve(video.id)).toMatchObject({ status: "failed", error: { code: "cancelled" } });
+    // It ended with no file, so there is nothing left to delete.
+    await expect(openai.videos.delete(video.id)).rejects.toMatchObject({ status: 404, code: "result_missing" });
   });
 
   it("starts a video from a picture with the same model's other form", async () => {
@@ -170,7 +172,11 @@ describe("never paying twice", () => {
     const asked = making();
     await post("videos", { model: LITE, prompt: "x" }, { "idempotency-key": "order-7" });
     expect(asked[0]?.reference).toBe("order-7");
-    expect((await post("videos", { model: LITE, prompt: "x" }, { "idempotency-key": "two words" })).status).toBe(400);
+    const upload = vi.fn();
+    instead.requestUpload = upload;
+    const picture = `data:image/jpeg;base64,${Buffer.from(JPEG).toString("base64")}`;
+    expect((await post("videos", { prompt: "x", input_reference: picture }, { "idempotency-key": "two words" })).status).toBe(400);
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it("says why a picture failed, and doesn't have it made again", async () => {

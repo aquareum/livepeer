@@ -65,7 +65,8 @@ which setting was at fault.
 **Nothing is charged twice.** OpenAI's libraries, and others like them, send a request again by themselves after a 409,
 a 429 or a 5xx. Those are answered only when nothing started. When something may have, the answer is a 424, which they
 don't repeat, with `x-should-retry: false`. To repeat one safely, send an `Idempotency-Key`: the same key and the same
-request start, and charge for, one job. A connection that drops with no such key can still be sent again, as with any
+request start, and charge for, one job. A picture sent as a file is kept anew each time, which makes it another request,
+so a repeat of one is refused; name the picture by a link or a library id to repeat it. A connection that drops with no such key can still be sent again, as with any
 provider.
 
 ## How it is built

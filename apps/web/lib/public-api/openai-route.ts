@@ -152,10 +152,11 @@ export async function openAi(request: NextRequest, path: string[]): Promise<Next
     const run: Run = async <T>(name: string, input: Fields = {}) => (await runOperation(OPERATIONS.find((operation) => operation.name === name)!, context, input, null)) as T;
     const origin = await publicOrigin(request);
     const answer = (value: Fields, headers: Record<string, string> = {}) => NextResponse.json(value, { headers: { "Cache-Control": "private, no-store", ...headers } });
+    const reference = method === "POST" ? request.headers.get("idempotency-key") : null;
+    // Before anything is read or kept.
+    if (reference !== null && !isOperationRef(reference)) throw new OpenAiRefusal(400, "invalid_value", "An Idempotency-Key is 1 to 200 printable characters without spaces. Nothing was started.");
     /** Starts what was asked for, once for each name the caller gives a request. */
     const start = (input: Fields): Promise<Generation> => {
-      const reference = request.headers.get("idempotency-key");
-      if (reference !== null && !isOperationRef(reference)) throw new OpenAiRefusal(400, "invalid_value", "An Idempotency-Key is 1 to 200 printable characters without spaces.");
       progress.starting = true;
       progress.named = reference !== null;
       return run<Generation>("create_generation", { ...input, ...(reference ? { operation_ref: reference } : {}) });
@@ -212,6 +213,7 @@ export async function openAi(request: NextRequest, path: string[]): Promise<Next
           if (video.state === "queued") await run("cancel_generation", { id });
           else if (video.state === "running") throw new OpenAiRefusal(400, "already_started", "It is being made and can't be stopped. Delete it when it is done.");
           else if (video.media_id) await run("delete_media", { id: video.media_id });
+          else throw new OpenAiRefusal(404, "result_missing", "It has no file here, so there is nothing to delete.");
           return answer({ id, object: "video.deleted", deleted: true });
         }
       }
