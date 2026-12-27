@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Composer, type ComposerValue } from "./composer";
 import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "./composer-defaults";
+import { OpeningChat } from "../chat/opening-chat";
 import { AgentMark } from "../connect/agent-mark";
 import { HomeBackdrop } from "./home-backdrop";
 import { useLink } from "../shell/link";
@@ -18,7 +19,7 @@ export interface HomeScreenProps {
   agentModels: ReadonlyArray<AgentModel>;
   /** No language model is on offer, so a request in words can't be answered. */
   chatUnavailable?: boolean;
-  /** Hands the request to the next screen. */
+  /** Starts the conversation and opens its page. The conversation is shown until then, and a failure brings this page back. */
   onSubmit: (value: ComposerValue) => void | Promise<void>;
   /** Footage behind the composer, from the instance config. */
   backdrop?: { video?: string | null; poster?: string | null; image?: string | null; aurora?: boolean };
@@ -51,8 +52,9 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
   const [value, setValue] = useState<ComposerValue>(() =>
     cast ? { ...empty, cast, app: offerings.some((offering) => offering.app === "image-to-video") ? "image-to-video" : null } : empty,
   );
-  // The starting point being sent, so a second tap can't start a second conversation.
-  const [starting, setStarting] = useState<string | null>(null);
+  // What was sent, while its conversation opens in place of this page.
+  const [sent, setSent] = useState<ComposerValue | null>(null);
+  const [failed, setFailed] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   // Arriving with a character cast, the next thing to do is describe the scene.
   const arrivedWithCast = cast !== null;
@@ -61,16 +63,28 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
   }, [arrivedWithCast]);
   const known = (app: string) => (offerings.some((offering) => offering.app === app) ? app : null);
 
-  // A starting point is sent as it is: its name is the request, and the agent asks for the rest in the
-  // conversation it opens. What is in the composer stays there.
-  const start = async (entry: PromptStarter) => {
-    setStarting(entry.id);
+  const send = async (input: ComposerValue) => {
+    // A guest is on the way to signing in, and has no conversation to open.
+    if (guest) return onSubmit(input);
+    setFailed(false);
+    setSent(input);
     try {
-      await onSubmit({ ...empty, prompt: entry.label, app: known(entry.app), model: value.model, aspect: value.aspect, durationSeconds: value.durationSeconds });
-    } finally {
-      setStarting(null);
+      await onSubmit(input);
+    } catch (cause) {
+      setSent(null);
+      setFailed(true);
+      // Someone whose sign-in ended is sent to sign in by what is thrown.
+      throw cause;
     }
   };
+
+  // A starting point is sent as it is: its name is the request, and the agent asks for the rest in the
+  // conversation it opens. What is in the composer stays there.
+  const start = (entry: PromptStarter) =>
+    send({ ...empty, prompt: entry.label, app: known(entry.app), model: value.model, aspect: value.aspect, durationSeconds: value.durationSeconds });
+
+  const sources = { ...(loadLibrary ? { loadLibrary } : {}), ...(loadCharacters ? { loadCharacters } : {}), ...(upload ? { upload } : {}) };
+  if (sent) return <OpeningChat sent={sent} empty={empty} offerings={offerings} agentModels={agentModels} sources={sources} />;
 
   return (
     <div className="relative flex flex-1 flex-col overflow-y-auto">
@@ -87,25 +101,29 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
           <Composer
             value={value}
             onChange={setValue}
-            onSubmit={onSubmit}
+            onSubmit={send}
             offerings={offerings}
             agentModels={agentModels}
             chatUnavailable={chatUnavailable}
             textareaRef={textareaRef}
             enterSends={defaults.enterSends}
-            {...(loadLibrary ? { loadLibrary } : {})}
-            {...(loadCharacters ? { loadCharacters } : {})}
-            {...(upload ? { upload } : {})}
+            {...sources}
             {...(guest ? { guest } : {})}
           />
         </div>
+
+        {failed ? (
+          <p role="alert" className="mt-3 text-center text-caption text-destructive">
+            That message didn’t send. Try again.
+          </p>
+        ) : null}
 
         {/* One row, inside the composer's width; on a phone it swipes, running to the screen's edges. */}
         <div className="scrollbar-none -mx-4 mt-3 flex w-[calc(100%+2rem)] justify-center-safe gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:w-full md:px-0">
           {starters.map((entry) => {
             const Icon = STARTER_ICONS[entry.id] ?? Film;
             return (
-              <Chip key={entry.id} disabled={starting !== null || chatUnavailable} onClick={() => void start(entry)} className="glass h-9 border-glass-edge px-3.5 text-body text-foreground/85 disabled:opacity-50">
+              <Chip key={entry.id} disabled={chatUnavailable} onClick={() => void start(entry)} className="glass h-9 border-glass-edge px-3.5 text-body text-foreground/85 disabled:opacity-50">
                 <Icon aria-hidden />
                 {entry.label}
               </Chip>

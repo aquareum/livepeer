@@ -4,9 +4,11 @@ import type { AgentModel, CharacterCast, Offering, PromptStarter } from "@livepe
 import { HomeScreen, browserMemories, messageFrom, recall, type ComposerDefaults, type MemoryChoices } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
-import { createConversationAction, embedTextsAction, listCastableCharactersAction, listMediaAction } from "@/lib/actions";
+import { embedTextsAction, listCastableCharactersAction, listMediaAction } from "@/lib/actions";
 import { signInHref } from "@/lib/paths";
 import { uploadFile } from "@/lib/upload";
+
+import { useConversations } from "./conversations";
 
 export interface HomeProps {
   starters: PromptStarter[];
@@ -31,6 +33,7 @@ export interface HomeProps {
 
 export function Home({ signedIn, characters, deviceAccount, memory, ...props }: HomeProps) {
   const router = useRouter();
+  const { start } = useConversations();
   return (
     <HomeScreen
       {...props}
@@ -44,7 +47,7 @@ export function Home({ signedIn, characters, deviceAccount, memory, ...props }: 
         }
         // What this device remembers that fits the message goes with it. A device that can't read its memories sends none.
         const memories = deviceAccount && memory.use ? await recall(browserMemories, deviceAccount, value.prompt, { embedTexts: embedTextsAction }).catch(() => []) : [];
-        const conversation = await createConversationAction({ ...messageFrom(value), ...(memories.length > 0 ? { memories } : {}) });
+        const conversation = await start({ ...messageFrom(value), ...(memories.length > 0 ? { memories } : {}) });
         // Which memories went with the first reply is noted on this device, the only place it is kept.
         const reply = conversation.messages.findLast((message) => message.role === "agent");
         if (deviceAccount && reply) await browserMemories.markSent(deviceAccount, conversation.id, reply.id, memories).catch(() => undefined);

@@ -157,6 +157,49 @@ const FLOWS = [
     },
   },
   {
+    name: "a starting point opens its conversation before the instance has answered",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio`);
+      await settle(page);
+      let answer = () => {};
+      const held = new Promise((done) => (answer = done));
+      await page.route("**/studio", async (route) => {
+        if (route.request().method() === "POST") await held;
+        await route.continue();
+      });
+      await page.getByRole("button", { name: "Make a video" }).click();
+      await page.getByText("Working out what this needs.").waitFor({ timeout: 5_000 });
+      answer();
+      await page.waitForURL(/\/studio\/chat\/./, { timeout: 30_000 });
+      const id = new URL(page.url()).pathname;
+      await page.getByRole("navigation").locator(`a[href="${id}"]`).first().waitFor();
+    },
+  },
+  {
+    name: "Create's tabs open without asking the server, and go back",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/create/video?prompt=A%20red%20kite`);
+      await settle(page);
+      const asked = [];
+      page.on("request", (request) => {
+        if (request.headers().rsc && !request.headers()["next-router-prefetch"]) asked.push(new URL(request.url()).pathname);
+      });
+      const chosen = (name) => page.getByRole("radio", { name, exact: true, checked: true }).waitFor({ timeout: 5_000 });
+      for (const name of ["Image", "Audio", "Live", "Video"]) {
+        await page.getByRole("radio", { name, exact: true }).click();
+        await chosen(name);
+        await page.waitForURL(`${base}/studio/create/${name.toLowerCase()}`);
+      }
+      if (asked.length > 0) throw new Error(`a tab asked the server for ${asked.join(", ")}`);
+      const words = await page.getByRole("textbox", { name: "Prompt" }).inputValue();
+      if (words) throw new Error("the words someone came with came back after another tab was opened");
+      await page.goBack();
+      await chosen("Live");
+    },
+  },
+  {
     name: "Create makes a video, and says so on another page",
     role: "user",
     async run(page) {

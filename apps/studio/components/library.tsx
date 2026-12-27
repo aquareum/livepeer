@@ -4,12 +4,14 @@ import type { MediaItem, Offering } from "@livepeer/api-client/types";
 import { LibraryScreen } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
-import { createConversationAction, deleteMediaAction, searchMediaAction } from "@/lib/actions";
+import { deleteMediaAction, searchMediaAction } from "@/lib/actions";
 
+import { useConversations } from "./conversations";
 import { resultReporting } from "./reporting";
 
 export function Library({ items, openOn, actions, reportTo, instanceUrl }: { items: MediaItem[]; openOn: string | null; actions: Offering[]; reportTo: string | null; instanceUrl: string }) {
   const router = useRouter();
+  const { start } = useConversations();
   return (
     <LibraryScreen
       initialItems={items}
@@ -19,7 +21,7 @@ export function Library({ items, openOn, actions, reportTo, instanceUrl }: { ite
       remove={deleteMediaAction}
       onOpenInStudio={(item) => router.push(`/studio/create/${item.kind}?prompt=${encodeURIComponent(item.prompt ?? item.description)}`)}
       onUseInChat={async (item) => {
-        const conversation = await createConversationAction({
+        const conversation = await start({
           text: `Summarise “${item.title}” from my library and list the key moments with timestamps.`,
           app: null,
           aspect: item.aspect,

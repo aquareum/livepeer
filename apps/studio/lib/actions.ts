@@ -98,14 +98,11 @@ export async function completeUploadAction(id: string): Promise<{ item: MediaIte
   const done = await orRefusal(api.completeUpload(id).then((item) => ({ item })));
   if ("refused" in done) return done;
   if (!done.item) return { refused: "That upload took too long. Choose the file again." };
-  revalidatePath("/studio/library");
   return { item: done.item };
 }
 
 export async function createConversationAction(input: SendMessageInput): Promise<Conversation> {
-  const conversation = await forPerson(api.createConversation(input));
-  revalidatePath("/", "layout");
-  return conversation;
+  return forPerson(api.createConversation(input));
 }
 
 export async function getConversationAction(id: string): Promise<Conversation | null> {
