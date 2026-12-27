@@ -6,6 +6,8 @@
 //   LIVEPEER_NETWORK=1 LIVEPEER_APP_ENGINE=1 railway config apply
 //                                            # and the app reads from the engine, once it has its engine keys
 //   LIVEPEER_IDENTITY=1 railway config apply # with the instance's own sign-in (Keycloak), beside any of the above
+//   LIVEPEER_NETWORK=1 LIVEPEER_SET_ASIDE=on railway config apply
+//                                            # and sets aside the ETH that arrives in the wallet, so jobs can spend it
 //   LIVEPEER_FOLLOW_MAIN=1 railway config apply # with the app built from main on every merge, beside any of the above
 //
 // Each flag adds services, and an apply without a flag that was used before plans to delete what it added,
@@ -22,6 +24,7 @@
 //
 // No secret is written here. A secret variable is `preserve()`, which keeps whatever value Railway already
 // holds, and the value is put there once with `railway variable set` (docs/railway.md, section 5).
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { bucket, defineRailway, github, image, postgres, preserve, project, ref, service, volume } from "railway/iac";
 
@@ -31,6 +34,11 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 const pins = JSON.parse(read("../release.config.json"));
 const registry = `${pins.registry}/${pins.org}`;
 const paidTag = `${pins.provider.ref.slice(0, 12)}-${pins.signer.ref.slice(0, 12)}`;
+
+// The program that holds the wallet's key is part of its tag, so a plan shows when it has changed (deploy/images/pins.mjs).
+const walletProgram = createHash("sha256");
+for (const file of ["packages/cli/lib/clearinghouse.mjs", "packages/cli/lib/set-aside.mjs", "deploy/images/wallet/entrypoint.sh", "deploy/images/wallet/Dockerfile"]) walletProgram.update(read(`../${file}`));
+const walletTag = `${pins.signer.ref.slice(0, 12)}-${walletProgram.digest("hex").slice(0, 12)}`;
 
 const network = process.env.LIVEPEER_NETWORK === "1";
 // The app stays on sample data until the instance has its place on the engine (`ENGINE_ADMIN_TOKEN` and
@@ -42,6 +50,10 @@ const identity = process.env.LIVEPEER_IDENTITY === "1";
 // The app built by Railway from main, once CI has passed for the commit, instead of the published image
 // (docs/railway.md, section 4). Only the app: the engine, the signer and what they hold move when a pin does.
 const followMain = process.env.LIVEPEER_FOLLOW_MAIN === "1";
+// Whether a service sets aside, for jobs, the ETH that arrives in the paying wallet (docs/railway.md, section 3). "on" adds it,
+// "off" keeps it and has it leave the ETH where it is, and unset is no such service.
+const setAside = network ? process.env.LIVEPEER_SET_ASIDE || undefined : undefined;
+if (setAside !== undefined && setAside !== "on" && setAside !== "off") throw new Error(`LIVEPEER_SET_ASIDE must be on or off, not "${setAside}"`);
 // Where the sign-in page sends someone who has no account, the rule `./livepeer setup` follows for the bundle.
 // "app" (the default) is the app, for an instance that has one. "developers" is the developer pages, for an
 // instance without the user app while anyone may sign up. "none" is no link, for one where only the team or
@@ -95,6 +107,8 @@ export default defineRailway(() => {
             ENGINE_CLEARINGHOUSE_TOKEN: preserve(),
             // Optional: the paying wallet's public address, so Funding can say how expensive a job it can pay for.
             PAYER_ADDRESS: preserve(),
+            // Funding offers Add ETH only while something sets aside what arrives.
+            ...(setAside ? { WALLET_SETS_ASIDE: setAside === "on" ? "1" : "0" } : {}),
           }
         : { MOCK_ONLY: "1" }),
     },
@@ -156,6 +170,22 @@ export default defineRailway(() => {
     },
   });
 
+  // Moves the ETH that arrives in the wallet to the deposit jobs are paid from (docs/railway.md, section 3). It is given
+  // the wallet `paid` has and no other secret, and it has no address of its own.
+  const wallet = setAside
+    ? [
+        service("wallet", {
+          source: image(`${registry}/livepeer-wallet:${walletTag}`),
+          env: {
+            RPC_URL: "${{paid.RPC_URL}}",
+            KEYSTORE_JSON_B64: "${{paid.KEYSTORE_JSON_B64}}",
+            KEYSTORE_PASSWORD: "${{paid.KEYSTORE_PASSWORD}}",
+            SET_ASIDE: setAside,
+          },
+        }),
+      ]
+    : [];
+
   // livepeer/node's discovery service, with the bundle's list of orchestrators built into the image.
   const discovery = service("discovery", {
     source: image(`${registry}/livepeer-discovery:${pins.signer.ref.slice(0, 12)}`),
@@ -188,6 +218,6 @@ export default defineRailway(() => {
   });
 
   return project("livepeer", {
-    resources: [db, media, app, ...own, paidState, paid, discovery, engineData, engine],
+    resources: [db, media, app, ...own, paidState, paid, ...wallet, discovery, engineData, engine],
   });
 });

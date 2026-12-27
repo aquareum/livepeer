@@ -34,11 +34,11 @@ manage grants. On sample data it shows the command instead, and never an address
 
 ## Setting ETH aside
 
-A small program beside the signer (`wallet` in `deploy/compose.yaml`, `packages/cli/lib/set-aside.mjs`) looks at the wallet
+A small program beside the signer (`wallet` in `deploy/compose.yaml`, `packages/cli/lib/set-aside.mjs`; on Railway, `docs/railway.md`, section 3) looks at the wallet
 every 15 seconds and moves what arrives into Livepeer's TicketBroker contract, the reserve first. All of it is set aside but
 0.0005 ETH for fees, so adding money later is only sending ETH. **Add ETH** on Funding gives the amount and the address, and
 remembers what the wallet had. When more is set aside, the engine's limit is raised by what arrived, once, and never past what
-the wallet has (`chooseTopUp` and `payingWallet`). ETH set aside any other way is offered on Funding as "ready to use". `docker compose logs wallet` says what
+the wallet has (`chooseTopUp` and `countArrival`). ETH set aside any other way is offered on Funding as "ready to use". `docker compose logs wallet` says what
 it has done, and `./livepeer doctor` says when it can't.
 
 `./livepeer clearinghouse withdraw` turns it off, then takes everything back. The network holds it for two rounds, about two

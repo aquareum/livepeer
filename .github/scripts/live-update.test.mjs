@@ -159,3 +159,8 @@ test("no backup is made when one volume has no room for it", async (t) => {
   await assert.rejects(backup({ BACKUP_NAME: "before-update-1-1" }), /paid-state already has 10/);
   assert.deepEqual(made, []);
 });
+
+test("the live project asks for the wallet image that is published for the same files", () => {
+  const files = (path) => /for \(const file of (\[[^\]]+\])\)/.exec(readFileSync(new URL(path, import.meta.url), "utf8"))[1];
+  assert.equal(files("../../.railway/railway.ts"), files("../../deploy/images/pins.mjs"));
+});

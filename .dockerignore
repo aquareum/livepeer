@@ -7,6 +7,8 @@
 !**/.env.example
 .data
 deploy
+# One file of it. Never the folder: an instance keeps its wallet and passwords in deploy/secrets.
+!deploy/images/wallet/entrypoint.sh
 instance.config.json
 
 # Dependencies and build output

@@ -12,6 +12,7 @@ variable "PROVIDER_REPO" {}
 variable "PROVIDER_REF" {}
 variable "SIGNER_REPO" {}
 variable "SIGNER_REF" {}
+variable "WALLET_TAG" {}
 variable "IDENTITY_IMAGE" {}
 variable "IDENTITY_VERSION" {}
 # Railway and most hosts run amd64. Set to "linux/arm64" to try an image on an Apple silicon Mac.
@@ -21,9 +22,9 @@ variable "APP_VERSION" { default = "local" }
 # A commit to tag the app image with as well, so a host can pin to one build.
 variable "APP_SHA" { default = "" }
 
-group "default" { targets = ["app", "engine", "paid", "discovery", "identity"] }
+group "default" { targets = ["app", "engine", "paid", "wallet", "discovery", "identity"] }
 # What changes only when a pin or these images' own files change.
-group "network" { targets = ["engine", "paid", "discovery", "identity"] }
+group "network" { targets = ["engine", "paid", "wallet", "discovery", "identity"] }
 
 target "app" {
   context    = "."
@@ -63,6 +64,16 @@ target "paid" {
   platforms  = [PLATFORM]
   # One tag names both pins, so a change to either is a new image.
   tags = ["${REGISTRY}/${ORG}/livepeer-paid:${substr(PROVIDER_REF, 0, 12)}-${substr(SIGNER_REF, 0, 12)}"]
+}
+
+# Sets aside the ETH that arrives in the wallet `paid` pays from (packages/cli/lib/set-aside.mjs). Its tag names its own
+# files too (deploy/images/pins.mjs), so an update shows when the program that holds the key has changed.
+target "wallet" {
+  context    = "."
+  dockerfile = "deploy/images/wallet/Dockerfile"
+  contexts   = { node = "https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}" }
+  platforms  = [PLATFORM]
+  tags       = ["${REGISTRY}/${ORG}/livepeer-wallet:${WALLET_TAG}"]
 }
 
 # Built from the pinned source with one patch (deploy/images/discovery/Dockerfile says why).
