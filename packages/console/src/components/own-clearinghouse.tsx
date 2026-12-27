@@ -30,7 +30,7 @@ const never = () => () => {};
 function TakingBack({ eth, ready_at }: ClearinghouseTakingBack) {
   // Whether it is time is the reader's clock's to say, once there is one.
   const ready = useSyncExternalStore(never, () => ready_at !== null && Date.parse(ready_at) <= Date.now(), () => false);
-  if (eth === null || ready_at === null) return <>Nothing is set aside for jobs any more, so they can&rsquo;t run until you add ETH.</>;
+  if (eth === null || ready_at === null) return <>There&rsquo;s no ETH for jobs any more, so they can&rsquo;t run until you add some.</>;
   if (ready) return <>Your {eth} ETH is ready. Run <code className="font-mono">./livepeer clearinghouse withdraw</code> to finish.</>;
   return <>{eth} ETH is on its way back, ready by <When at={ready_at} />. Jobs can&rsquo;t run until you start payments again.</>;
 }
@@ -64,7 +64,7 @@ function Manage({ address, takingBack, readFunds, open, close }: { address: stri
     <Sheet open={open} onOpenChange={(now) => { if (!now) { close(); setFunds(undefined); setBack(false); } }} title="Paying with ETH" description="Your self-hosted clearinghouse pays for each job from this wallet, on Arbitrum One.">
       <div className="flex flex-col gap-4 text-[13px]">
         <div>
-          <dl className="divide-y divide-hairline"><Amount name="Set aside for jobs" amount={funds === null ? null : funds?.deposit} /><Amount name="Reserve, used only if that runs out" amount={funds === null ? null : funds?.reserve} /></dl>
+          <dl className="divide-y divide-hairline"><Amount name="For jobs" amount={funds === null ? null : funds?.deposit} /><Amount name="Reserve, used only if that runs out" amount={funds === null ? null : funds?.reserve} /></dl>
           {funds === null ? <p role="alert" className="text-muted-foreground">Arbitrum One didn&rsquo;t answer, so the amounts aren&rsquo;t here. Close this and open it again to retry.</p> : null}
         </div>
         {/* What someone asked for back stays out until they say otherwise, on the server. */}
