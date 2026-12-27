@@ -4,12 +4,15 @@ import type { Character, CharacterInput } from "@livepeer/api-client/types";
 import { CallScreen, CharacterForm, CharacterScreen } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 
-import { blockCharacterAction, createCharacterAction, createConversationAction, deleteCharacterAction, endCallAction, reportCharacterAction, listMediaAction, startCallAction, updateCharacterAction } from "@/lib/actions";
+import { blockCharacterAction, createCharacterAction, deleteCharacterAction, endCallAction, reportCharacterAction, listMediaAction, startCallAction, updateCharacterAction } from "@/lib/actions";
 import { signInHref } from "@/lib/paths";
 import { uploadFile } from "@/lib/upload";
 
+import { useConversations } from "./conversations";
+
 export function CharacterDetail({ character, castable, signedIn, instanceName }: { character: Character; /** Create can start a shot from a picture. */ castable: boolean; signedIn: boolean; instanceName: string }) {
   const router = useRouter();
+  const { start } = useConversations();
   return (
     <CharacterScreen
       character={character}
@@ -33,7 +36,7 @@ export function CharacterDetail({ character, castable, signedIn, instanceName }:
       {...(castable && character.image ? { castHref: `/studio/create/video?cast=${encodeURIComponent(character.slug)}` } : {})}
       videoHref={`/studio?with=${encodeURIComponent(character.slug)}`}
       onStartChat={async (message) => {
-        const conversation = await createConversationAction({ text: message, app: null, aspect: "16:9", duration_seconds: 5 });
+        const conversation = await start({ text: message, app: null, aspect: "16:9", duration_seconds: 5 });
         router.push(`/studio/chat/${conversation.id}`);
       }}
     />

@@ -9,6 +9,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
 import { isOurs, signInHref } from "@/lib/paths";
 
+import { ConversationsProvider, useStarted } from "./conversations";
+
 const RECENTS = 12;
 const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/developers"];
 
@@ -36,6 +38,7 @@ export interface ShellProps {
 
 export function Shell({ instance: { name, logo, surfaces, content, payments_mode, credits_per_usd = 100, own_brand = false, console_for_everyone: everyone = false }, instanceUrl, person, accounts, recents, deviceAccount, sidebarOpen, children }: ShellProps) {
   const pathname = usePathname();
+  const { conversations, started } = useStarted();
   // Studio's own pages open in place. Any other page is the instance's, wherever that is.
   const Link = useMemo(
     () =>
@@ -58,6 +61,7 @@ export function Shell({ instance: { name, logo, surfaces, content, payments_mode
   // Shared accounts are something customers buy into. Where the owner pays there are none.
   const shared = accounts?.workspaces_supported && payments_mode !== "owner" ? accounts : null;
   return (
+    <ConversationsProvider value={conversations}>
     <ShotsProvider read={readGeneration}>
     <AppShell
       brand={{ name, symbol: logo.symbol ?? undefined, wordmark: logo.wordmark ?? undefined, tint: logo.tint }}
@@ -73,11 +77,12 @@ export function Shell({ instance: { name, logo, surfaces, content, payments_mode
       initialOpen={sidebarOpen}
       signOutAction="/studio/sign-out"
       signInHref={signInHref(pathname)}
-      recents={mergeRecents(recents, onDevice, RECENTS).map(({ id, title }) => ({ href: `/studio/chat/${id}`, title }))}
+      recents={mergeRecents(recents, [...started, ...onDevice], RECENTS).map(({ id, title }) => ({ href: `/studio/chat/${id}`, title }))}
     >
       {children}
       <ReadyNotice />
     </AppShell>
     </ShotsProvider>
+    </ConversationsProvider>
   );
 }

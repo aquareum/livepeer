@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { cancelGenerationAction, embedTextsAction, extractMemoriesAction, getConversationAction, getGenerationAction, listCastableCharactersAction, listMediaAction, sendMessageAction } from "@/lib/actions";
 import { uploadFile } from "@/lib/upload";
 
+import { useConversations } from "./conversations";
 import { resultReporting } from "./reporting";
 
 interface ChatProps {
@@ -68,14 +69,17 @@ function Screen({ conversation, generations, offerings, agentModels, chatUnavail
  * message brings it back, with what was said so far.
  */
 export function Chat({ id, conversation, ...props }: ChatProps & { id: string; conversation: Conversation | null }) {
-  const [kept, setKept] = useState<Awaited<ReturnType<typeof readChat>> | undefined>(undefined);
+  const { isUnopened, opened } = useConversations();
+  // One just started has no copy here to wait for, so it is shown at once.
+  const [kept, setKept] = useState<Awaited<ReturnType<typeof readChat>> | undefined>(() => (isUnopened(id) ? null : undefined));
   useEffect(() => {
+    if (isUnopened(id)) return opened(id);
     let current = true;
     void readChat(props.deviceAccount, id).then((found) => current && setKept(found));
     return () => {
       current = false;
     };
-  }, [id, props.deviceAccount]);
+  }, [id, props.deviceAccount, isUnopened, opened]);
 
   if (kept === undefined) return <div className="flex-1" aria-busy="true" />;
   if (conversation) {
