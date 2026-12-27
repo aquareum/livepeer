@@ -1,3 +1,5 @@
+import { capabilityOf, takenBy } from "@livepeer/config/session-apps";
+
 import type { GenerationInput, GenerationInputRole, GenerationRequest, MediaItem } from "./types";
 
 /** Why a generation's input was refused. `code` is stable; the message is for the person. */
@@ -14,7 +16,8 @@ export class InputRefused extends Error {
 type InputKind = GenerationInput["kind"];
 
 interface AppInputs {
-  first_frame?: true;
+  /** `needed` when it can't run without one. */
+  first_frame?: true | "needed";
   last_frame?: true;
   /** How many reference images the capability takes. */
   references?: number;
@@ -32,6 +35,14 @@ export const APP_INPUTS: Readonly<Record<string, AppInputs>> = {
   "video-to-video": { source: "video", references: 1 },
   "image-edit": { source: "image", references: 1 },
 };
+
+/** What one app takes: its capability's inputs, or for a hosted model that takes fewer, its own. */
+export function inputsOf(app: string): AppInputs {
+  const usual = APP_INPUTS[capabilityOf(app)] ?? {};
+  const own = takenBy(app);
+  if (!own) return usual;
+  return { ...(own.includes("source") && usual.source ? { source: usual.source } : {}), ...(own.includes("first_frame") ? { first_frame: "needed" } : {}) };
+}
 
 const SAY: Record<GenerationInputRole, string> = { first_frame: "first frame", last_frame: "last frame", reference: "reference", source: "source" };
 const TITLE: Record<GenerationInputRole, string> = { first_frame: "First frame", last_frame: "Last frame", reference: "Reference", source: "Source" };
@@ -54,7 +65,7 @@ function named(request: GenerationRequest): Array<{ role: GenerationInputRole; v
  * for a tile. Throws `InputRefused` before anything is charged.
  */
 export function resolveInputs(request: GenerationRequest, library: ReadonlyArray<MediaItem>): GenerationInput[] {
-  const takes = APP_INPUTS[request.app] ?? {};
+  const takes = inputsOf(request.app);
   const inputs = named(request);
   const allowed: Record<GenerationInputRole, boolean> = { first_frame: !!takes.first_frame, last_frame: !!takes.last_frame, reference: (takes.references ?? 0) > 0, source: !!takes.source };
   for (const { role } of inputs) {
@@ -65,6 +76,7 @@ export function resolveInputs(request: GenerationRequest, library: ReadonlyArray
     throw new InputRefused("input_not_allowed", takes.references === 1 ? `${request.app} takes one reference. Remove the others.` : `${request.app} takes up to ${takes.references} references. Remove the others.`);
   }
   if (takes.source && !request.source) throw new InputRefused("input_required", `Add the ${takes.source === "video" ? "video" : "picture"} to change. ${request.app} can't run without one.`);
+  if (takes.first_frame === "needed" && !request.first_frame) throw new InputRefused("input_required", "Add the picture the shot starts from. This model can't run without one.");
 
   return inputs.map(({ role, value }) => {
     const wanted: InputKind = role === "source" ? (takes.source ?? "image") : "image";

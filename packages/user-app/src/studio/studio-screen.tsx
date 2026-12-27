@@ -1,8 +1,8 @@
 "use client";
 
-import type { AppModel, Generation, GenerationRequest, Offering, Quote } from "@livepeer/api-client/types";
-import { Button, GrowingSurface, RollingNumber, SurfacePart } from "@livepeer/ui";
-import { Coins, Info } from "lucide-react";
+import type { AppModel, CharacterCast, Generation, GenerationRequest, Offering, Quote } from "@livepeer/api-client/types";
+import { Button, GrowingSurface, SurfacePart } from "@livepeer/ui";
+import { Info } from "lucide-react";
 import { AnimatePresence, MotionConfig } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -11,9 +11,11 @@ import type { ResultReporting } from "../reporting/result-report";
 import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
+import { changeRequest, changedFrom, changerOf, takesOf } from "./changes";
 import { DraftCard, type Draft } from "./draft-card";
 import type { SlotSources } from "./media-slot";
-import { MEDIUMS, MEDIUM_ORDER, inputsFrom, missingInputs, offeringsFor, requestWithInputs, shortfallWords, slotsFor, startingFrame, studioModes, type Medium, type MediumSpec, type ModeSpec, type StudioDefaults } from "./mediums";
+import { MEDIUMS, MEDIUM_ORDER, castInput, choicesFor, inputAppFor, inputsFrom, missingInputs, offeringsFor, requestWithInputs, shortfallWords, slotsFor, startingFrame, studioModes, type Medium, type MediumSpec, type ModeSpec, type StudioDefaults } from "./mediums";
+import { Price } from "./price";
 import { ShotStage } from "./shot-stage";
 import { ShotStrip } from "./shot-strip";
 import { isOpen, useShots } from "./shots";
@@ -29,6 +31,8 @@ export interface StudioScreenProps {
   /** The models behind the capabilities, from their runners. */
   models: ReadonlyArray<AppModel>;
   initialPrompt?: string;
+  /** Who the first draft is about: it starts from their portrait. */
+  cast?: CharacterCast;
   /** The shape and length a new video starts at: the person's own, when they have any. */
   defaults?: StudioDefaults | null;
   /** What one result of this draft would cost, in credits. */
@@ -51,7 +55,7 @@ function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings:
   const frame = startingFrame(medium, spec, mode, defaults);
   return {
     kind: medium,
-    app: offeringsFor(mode, offerings)[0]?.app ?? mode.fallbackApp,
+    app: choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp,
     prompt,
     aspect: frame.aspect,
     duration_seconds: frame.durationSeconds,
@@ -59,7 +63,7 @@ function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings:
   };
 }
 
-export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", quote, createGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref, defaults = null, reporting }: StudioScreenProps) {
+export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", cast, quote, createGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref, defaults = null, reporting }: StudioScreenProps) {
   const Link = useLink();
   const guest = signInHref !== undefined;
   const spec = MEDIUMS[medium];
@@ -68,16 +72,17 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   const money = useMoney();
   const modes = studioModes(medium, withdrawn);
   const firstMode = modes[0] as ModeSpec;
-  const [draft, setDraft] = useState<Draft>(() => ({
-    mode: firstMode.value,
-    variants: 1,
-    request: requestFor(medium, spec, firstMode, offerings, initialPrompt, defaults),
-    inputs: [],
-  }));
+  const [draft, setDraft] = useState<Draft>(() => {
+    const request = requestFor(medium, spec, firstMode, offerings, initialPrompt, defaults);
+    const castApp = inputAppFor(firstMode, offerings);
+    const inputs = cast?.image && castApp && firstMode.slots[0]?.role === "first_frame" ? [castInput({ name: cast.name, image: cast.image })] : [];
+    // A portrait is tall, so the shot is too.
+    return { mode: firstMode.value, variants: 1, inputs, request: castApp && inputs.length > 0 ? { ...request, app: castApp, aspect: "9:16" } : request };
+  });
   const [sending, setSending] = useState(0);
   // What is on the surface in place of the draft. Someone who left while something was being made comes back to it, unless they came with new words.
   const [staged, setStaged] = useState<ReadonlyArray<string>>(() => {
-    if (initialPrompt) return [];
+    if (initialPrompt || cast) return [];
     const mine = shots.filter(({ request }) => request.kind === medium);
     const back = finished?.request.kind === medium && !hasSeen(finished.id) ? finished : mine.find(isOpen);
     return back ? [back.id] : [];
@@ -88,7 +93,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
 
   const mode = modes.find((entry) => entry.value === draft.mode) ?? firstMode;
   const available = offeringsFor(mode, offerings).length > 0;
-  const slots = slotsFor(mode, offerings);
+  const slots = slotsFor(mode, offerings, draft.request.app);
   const missing = missingInputs(slots, draft.inputs);
   // Asked of the instance, and again when what the price depends on changes. Null until it answers.
   const [quoted, setQuoted] = useState<Quote | null>(null);
@@ -129,7 +134,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
 
   // Work of this medium started somewhere else is shown too, and followed.
   const listRef = useRef(listOpenGenerations);
-  const untouched = useRef(initialPrompt === "");
+  const untouched = useRef(initialPrompt === "" && !cast);
   untouched.current &&= draft.request.prompt === "" && staged.length === 0;
   useEffect(() => {
     let gone = false;
@@ -153,7 +158,9 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
       if (!target || !outcome || "refused" in outcome) continue;
       update(outcome.generation);
       forget(target.id);
-      setStaged((current) => current.filter((id) => id !== target.id));
+      // A change that was called off leaves the one it was asked of.
+      const earlier = changedFrom(target, shots);
+      setStaged((current) => current.flatMap((id) => (id !== target.id ? [id] : earlier ? [earlier.id] : [])));
     }
   };
 
@@ -187,6 +194,25 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
     setStaged((current) => current.map((id) => (id === source.id ? outcome.generation.id : id)));
   };
 
+  // The same shot with something different about it, as a new one: the one it is asked of stays.
+  const changer = guest ? null : changerOf(medium, offerings, withdrawn);
+  const change = changer ? {
+    quote: async (shot: Generation) => {
+      const request = changeRequest(shot, changer, "");
+      return request ? quote(request) : null;
+    },
+    make: async (shot: Generation, words: string) => {
+      const request = changeRequest(shot, changer, words);
+      if (!request) return;
+      setError(null);
+      const outcome = await createGeneration(request).catch(() => ({ refused: "That didn’t start. Nothing was charged — try again." }));
+      if ("refused" in outcome) return setError(outcome.refused);
+      charge(outcome.generation.credits_charged);
+      follow([outcome.generation]);
+      setStaged([outcome.generation.id]);
+    },
+  } : undefined;
+
   // Another like this one: its words and settings, and its inputs where this mode has a place for them.
   const reuse = (source: Generation) => {
     const fits = offeringsFor(mode, offerings).some((offering) => offering.app === source.request.app);
@@ -200,11 +226,13 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   };
 
   const another = () => {
-    setDraft((current) => ({ ...current, inputs: [], request: { ...current.request, prompt: "", app: offeringsFor(mode, offerings)[0]?.app ?? mode.fallbackApp } }));
+    setDraft((current) => ({ ...current, inputs: [], request: { ...current.request, prompt: "", app: choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp } }));
     show([]);
   };
 
   const stage = shots.filter(({ id }) => staged.includes(id));
+  // One shot's other versions are on the surface with it.
+  const shownAbove = new Set([...staged, ...(stage.length === 1 && stage[0] ? takesOf(stage[0], shots).map(({ id }) => id) : [])]);
   const lit = stage.find(({ state, request }) => state === "succeeded" && request.kind !== "audio");
   const step = stage.length > 0 ? staged.join(" ") : "ask";
   // Each step is read from its heading, whoever moved it on. The one that is leaving is still there, before the new one.
@@ -224,14 +252,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
       <SurfacePart className="mt-3.5">
         <Button variant="primary" size="lg" className="w-full" disabled={guest || !ready || short} onClick={() => void generate()} aria-describedby={error ? "generate-error" : short ? "generate-short" : undefined}>
           {submitting ? "Starting…" : "Generate"}
-          {cost === null ? null : (
-            <span className="inline-flex items-center gap-1 font-normal opacity-70">
-              {money.ownerPays ? null : <Coins className="size-4" aria-hidden />}
-              {quoted?.approximate ? <span>about</span> : null}
-              <RollingNumber value={cost} format={money.figure} />
-              {money.ownerPays ? null : <span className="sr-only">credits</span>}
-            </span>
-          )}
+          {cost === null ? null : <Price credits={cost} approximate={quoted?.approximate} />}
         </Button>
       </SurfacePart>
       {guest ? (
@@ -274,7 +295,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
           </MotionConfig>
           <GrowingSurface step={step} className="max-w-none">
             <div className="p-3.5 text-body sm:p-[18px]">
-              {stage.length > 0 ? <ShotStage key={step} spec={spec} shots={stage} onCancel={(targets) => void cancel(targets)} onRetry={(shot) => void retry(shot)} onReuse={reuse} onAnother={another} onChoose={(shot) => show([shot.id])} reporting={reporting} /> : composer}
+              {stage.length > 0 ? <ShotStage key={step} spec={spec} shots={stage} onCancel={(targets) => void cancel(targets)} onRetry={(shot) => void retry(shot)} onReuse={reuse} onAnother={another} onChoose={(shot) => show([shot.id])} change={change} reporting={reporting} /> : composer}
               {error ? <p id="generate-error" role="alert" className="mt-2.5 px-1 text-caption text-destructive">{error}</p> : null}
             </div>
           </GrowingSurface>
@@ -282,8 +303,8 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
         <ShotStrip
           spec={spec}
           kind={medium}
-          shots={shots.filter(({ id, request, failure }) => request.kind === medium && !staged.includes(id) && failure?.code !== "cancelled")}
-          above={new Set(stage.flatMap(({ media_id }) => (media_id ? [media_id] : [])))}
+          shots={shots.filter(({ id, request, failure }) => request.kind === medium && !shownAbove.has(id) && failure?.code !== "cancelled")}
+          above={new Set(shots.filter(({ id }) => shownAbove.has(id)).flatMap(({ media_id }) => (media_id ? [media_id] : [])))}
           onChoose={(shot) => show([shot.id])}
           loadLibrary={sources?.loadLibrary}
         />

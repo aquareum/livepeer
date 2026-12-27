@@ -97,13 +97,13 @@ function rows(app: boolean): PrivacyRow[] {
           "sees",
           "sees",
         ),
-        row("Your library", "What you make and upload, until you delete it", "The instance keeps what you make and upload, with the prompts you used, until you delete them. If you report something you made, or an app using your API key does, the people who run the instance can open that one until they've decided. A GPU operator has seen the one result it made, and none of the rest."),
+        row("Your library", "What you make and upload, until you delete it", "The instance keeps what you make and upload, with the prompts you used, until you delete them. If you report something you made, or an app using your API key does, the people who run the instance can open that one until they've decided. A GPU operator has seen the one result it made, any picture you had it start from or change, and none of the rest."),
       ]
     : [
         row("Who you are", "Your API key identifies you", `The instance operator knows who you are, because your API key identifies you. ${stripped}`),
         row("Your requests and results", null, `The instance operator reads your request to send the job. ${oneJob}`, "sees", "sees"),
         row("Conversations", "Kept on the server until you delete them", "The instance keeps a conversation you start through the API on its servers, so you can carry it on later. It stays until you delete it. A GPU operator never receives a conversation, only the job that comes out of it."),
-        row("Outputs and uploads", kept, "The instance keeps what you make and upload, with the prompts you used, until you delete them. You read them back through the API. A GPU operator has seen the one result it made, and none of the rest."),
+        row("Outputs and uploads", kept, "The instance keeps what you make and upload, with the prompts you used, until you delete them. You read them back through the API. A GPU operator has seen the one result it made, any picture you had it start from or change, and none of the rest."),
       ];
 }
 

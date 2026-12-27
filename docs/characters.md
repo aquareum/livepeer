@@ -30,7 +30,9 @@ web screens in `packages/user-app/src/characters` and both phone apps.
 - Reports, blocks and takedowns are real and in Postgres (`character_reports`, `character_blocks`,
   `hidden_characters`). They refer to a character by slug and to its maker by the `author` text.
 - A character is used in one place, the composer on Home and in Chat. Casting sends `character_slug` with
-  the message. The studio composer has no way to cast one.
+  the message. Since 27 December 2026 a character with a portrait is put in a scene from their page, in Create,
+  where the shot starts from that portrait (decision 334). It needs no `character_slug`: the portrait is the
+  request's `first_frame`. C9 below had ruled that out, and still holds for chat.
 - "Start chatting" opens an ordinary conversation, since conversations have no in-character mode. Calls are
   mocked and wait for engine sessions (R2).
 

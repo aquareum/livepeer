@@ -362,6 +362,8 @@ export interface ApiClientOptions {
   builderKey?: string;
   /** Keeps the host alive for work that finishes after a call has answered: the agent's decision, and a new session moved on by the server. */
   background?: (work: Promise<void>) => void;
+  /** The instance's address as the internet reaches it, for handing a model a file the instance serves. Null when it isn't known. */
+  origin?: () => Promise<string | null>;
   /** Where conversations are kept. The instance passes its database; without one they are kept in memory. */
   conversations?: ConversationStore;
   /**
@@ -658,6 +660,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           offerings: () => networkOfferingsLive(engine),
           pricing,
           artworkFor,
+          origin: options.origin,
           ...(options.background ? { background: options.background } : {}),
         })
       : null;

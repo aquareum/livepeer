@@ -172,8 +172,15 @@ hands the job a signed GET address from its own storage, in the field the profil
 valid for the queue's hour plus the job's timeout. Two things are unsettled and go to Mike (Q32, Q33).
 On an instance whose storage is reached through the app (`S3_PUBLIC_ENDPOINT=app`, which is the Compose
 bundle and Railway), that address is on the instance, so the instance must be reachable from the
-network. A development machine is not, and refuses such a job with `inputs_unreachable` before
+network. A development machine is not, and refuses such a job with `not_available` before
 submitting.
+
+**Built for session models (27 December 2026).** Two are given a picture: FLUX Kontext changes one, and Grok Imagine
+Lite starts a video from one. Neither is confirmed by a paid job yet. What each takes is `takes` in `SESSION_APPS`,
+which narrows the capability's inputs, so Create shows no last frame or references for them. The address is signed
+for as long as the session may last (16 minutes) and kept on the generation (`handed`), because a session is sent
+the same body on every ask and a second body is refused with 409. It is taken off when the generation ends. A path
+on the instance, such as a built-in character's portrait, is made whole, and an https link is passed on as it is.
 
 ## 6. Following a job, and collecting what it made
 
@@ -613,8 +620,7 @@ What a generation that failed is called is not known, so any other state is read
 - **One line per model.** `SESSION_APPS` in `@livepeer/config` says what each app does (`text-to-image`,
   `text-to-video`). `SESSION_MODELS` in the API client gives its `model_id` and how a request becomes its
   input. A model is added only once its id has been confirmed inside a paid session.
-- **Words only, for now.** The live path takes no input files yet (section 5), so image-to-video and
-  image-edit models wait for that.
+- **A picture, for two of them** (section 5). Every other one takes words only.
 - **When the engine has sessions**, `session.ts` goes and the profile sends one job. When the runners publish
   metadata or a schema, the lines go too.
 
@@ -741,7 +747,7 @@ What a generation that failed is called is not known, so any other state is read
 - **Next: names from the catalogue.** The `livepeer/agent-apps` release that document comes from is reported to
   carry names, inputs and sizes for every hosted model. Reading it could replace `SESSION_APPS` and
   `SESSION_MODELS`. Ask John first whether it is meant to be relied on.
-- **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
+- **Not built.** A shot from a picture or a character in chat. Create has both. The mock
   agent does not ask before a video, since it spends nothing.
 
 ## Sources

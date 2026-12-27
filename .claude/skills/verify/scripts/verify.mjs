@@ -182,6 +182,42 @@ const FLOWS = [
     },
   },
   {
+    name: "Create changes a picture, and shows it beside the one before",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/create/image`);
+      await page.getByRole("textbox", { name: "Prompt" }).fill("A harbour at first light");
+      await page.getByRole("button", { name: /^Generate/ }).click();
+      await page.getByText("In your library", { exact: true }).waitFor({ timeout: 45_000 });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Change it" }).click();
+      await page.getByRole("button", { name: "Let it snow" }).click();
+      await page.getByRole("button", { name: /^Make the change/ }).click();
+      const line = page.getByRole("slider", { name: "Before and after" });
+      await line.waitFor({ timeout: 45_000 });
+      await line.press("End");
+      if ((await line.getAttribute("aria-valuetext")) !== "All before") throw new Error("the line between before and after doesn't move");
+      await page.getByRole("button", { name: "The first version" }).click();
+      await line.waitFor({ state: "detached" });
+    },
+  },
+  {
+    name: "a character is put in a scene",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/characters/juno-live`);
+      await page.getByRole("link", { name: "Put Juno in a scene" }).click();
+      await page.waitForURL(/\/studio\/create\/video\?cast=/);
+      await page.getByRole("img", { name: "Juno" }).waitFor();
+      await page.getByRole("textbox", { name: "Prompt" }).fill("The ring light flickers on");
+      await page.getByRole("button", { name: /^Generate/ }).click();
+      await page.getByText("In your library", { exact: true }).waitFor({ timeout: 45_000 });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+    },
+  },
+  {
     name: "the Playground makes a video, and Jobs says so on another page",
     role: "operator",
     async run(page) {
