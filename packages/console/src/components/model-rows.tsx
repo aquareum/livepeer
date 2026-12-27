@@ -81,9 +81,8 @@ function ModelRow({ entry: { model, items }, open, onToggle, defaultMarkup, Link
             {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
             {offered > 0 && offered < items.length ? <Badge>{offered} of {items.length} offered</Badge> : null}
           </span>
-          {/* A phone has no room for the price's own column, nor for the name the API calls it by. */}
+          {/* A phone has no room for the price's own column. */}
           <span className="mt-0.5 block font-mono text-[12px] text-muted-foreground sm:hidden"><span className="sr-only">{defaultMarkup === null ? "Price" : "Network price"} </span>{price}</span>
-          <span className="hidden font-mono text-[11px] text-subtle-foreground sm:block">{model} · {first.kind}</span>
         </ModelName>
       </td>
       <td className={cn("hidden md:table-cell", FIGURE)}>{runners(items)}</td>

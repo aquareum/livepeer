@@ -4,7 +4,7 @@ import { Badge, cn, MakesIcon, Popover, PopoverContent, PopoverTrigger, Tooltip 
 import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
-import { count, label, wait } from "./format";
+import { count, label, usd, wait } from "./format";
 import { Waited } from "./when";
 
 /** A console page: dense header, optional actions, content. */
@@ -139,14 +139,21 @@ const STATUS_TONE: Record<string, "neutral" | "live" | "caution" | "warn"> = {
   failed_after_payment: "warn",
 };
 
-/** Ended well. A dot and not a tinted pill, since most of a list is these and the ones that aren't have to stand out. */
 const DONE = new Set(["succeeded", "delivered", "paid"]);
 
 export function Status({ value }: { value: string }) {
-  return <Badge tone={STATUS_TONE[value] ?? "neutral"}>{DONE.has(value) ? <DoneDot /> : null}{value.replace(/_/g, " ")}</Badge>;
+  return DONE.has(value) ? <Done>{value}</Done> : <Badge tone={STATUS_TONE[value] ?? "neutral"}>{value.replace(/_/g, " ")}</Badge>;
 }
 
-export const DoneDot = () => <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-brand" />;
+/** Ended well. Words and not a pill, since most of a list is these and the ones that aren't have to stand out. */
+export const Done = ({ children }: { children: ReactNode }) => <span className="whitespace-nowrap text-[12px] text-subtle-foreground">{children}</span>;
+
+/** An amount in a list. One of less than a cent says only that, with the exact figure on hover, so a column can be read down. */
+export function Amount({ value }: { value: number | string | null | undefined }) {
+  const amount = Number(value ?? 0);
+  if (amount <= 0 || amount >= 0.01) return <>{usd(amount)}</>;
+  return <Tooltip content={<span className="font-mono text-[11px]">{usd(amount)}</span>}><span>under $0.01</span></Tooltip>;
+}
 
 /** A model in a list: what it makes, then its name, which the caller may have made a link. */
 export function ModelName({ app, children }: { app: string; children?: ReactNode }) {

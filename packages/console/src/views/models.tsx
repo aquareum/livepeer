@@ -12,7 +12,6 @@ import { useOperatorCan } from "../shell/role";
 
 export interface CapabilityRow {
   offering: Offering;
-  kind: string;
   /** Allowed by the instance's allow and block rules. */
   allowed: boolean;
   setting: CapabilitySetting;

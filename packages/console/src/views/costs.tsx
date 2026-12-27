@@ -2,7 +2,7 @@ import type { CostFigures, CostRow, CostSummary, DataSource } from "@livepeer/ap
 import type { ComponentType, ReactNode } from "react";
 
 import { count, usd } from "../components/format";
-import { ConsolePage, GapNote, ModelName, Stat } from "../components/parts";
+import { Amount, ConsolePage, GapNote, ModelName, Stat } from "../components/parts";
 import { LinkSwitch } from "../components/link-switch";
 import { Table } from "../components/table";
 
@@ -116,10 +116,10 @@ export function CostsTable({ by, rows, selling, hrefOf, note, Link }: CostsTable
             return by === "model" ? <ModelName app={row.id}>{link}</ModelName> : link;
           } },
           { key: "jobs", header: "Jobs", cell: (row) => count(row.jobs), mono: true, align: "right", wide: selling },
-          ...(selling ? [{ key: "revenue", header: "Revenue", cell: (row: CostRow) => usd(row.revenue), mono: true, align: "right" as const, wide: true }] : []),
-          { key: "spent", header: selling ? "Network cost" : "Spent", cell: (row) => usd(row.spent), mono: true, align: "right" },
-          { key: "failed", header: "Of which failed", cell: (row) => usd(row.failed), mono: true, align: "right", wide: true },
-          ...(selling ? [{ key: "margin", header: "Margin", cell: (row: CostRow) => usd(row.margin), mono: true, align: "right" as const }] : []),
+          ...(selling ? [{ key: "revenue", header: "Revenue", cell: (row: CostRow) => <Amount value={row.revenue} />, mono: true, align: "right" as const, wide: true }] : []),
+          { key: "spent", header: selling ? "Network cost" : "Spent", cell: (row) => <Amount value={row.spent} />, mono: true, align: "right" },
+          { key: "failed", header: "Of which failed", cell: (row) => <Amount value={row.failed} />, mono: true, align: "right", wide: true },
+          ...(selling ? [{ key: "margin", header: "Margin", cell: (row: CostRow) => <Amount value={row.margin} />, mono: true, align: "right" as const }] : []),
         ]}
       />
       {note ? <GapNote className="mt-3">{note}</GapNote> : null}

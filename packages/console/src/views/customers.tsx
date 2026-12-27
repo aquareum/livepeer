@@ -6,7 +6,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 
 import { ago, count, usd } from "../components/format";
-import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
+import { Amount, ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
@@ -216,7 +216,7 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
           columns={[
             { key: "app", header: "Model", cell: (entry) => <ModelName app={entry.app} /> },
             { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} /> },
-            { key: "cost", header: selling ? "Network cost" : "Cost", cell: (entry) => usd(entry.wholesale.amount, 3), mono: true, align: "right" },
+            { key: "cost", header: selling ? "Network cost" : "Cost", cell: (entry) => <Amount value={entry.wholesale.amount} />, mono: true, align: "right" },
             { key: "when", header: "When", cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right", wide: true },
           ]}
         />
