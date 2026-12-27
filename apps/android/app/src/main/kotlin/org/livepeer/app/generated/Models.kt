@@ -1393,11 +1393,30 @@ data class Me(
     @SerialName("email") val email: String? = null,
     /** Whether the person runs this instance. An app offers the console from this; the server still decides every request. */
     @SerialName("role") val role: MeRole,
+    /** What they may do on the team that runs this instance, as it is now. Null for anyone not on the team. */
+    @SerialName("team_role") val teamRole: OperatorRole? = null,
     /** The balance of the account they are working in. */
     @SerialName("balance") val balance: CreditBalance,
     /** The account they are working in: their own, or a workspace. Everything they see and make is that account's. */
     @SerialName("account") val account: AccountSummary,
 )
+
+/** What an operator may do in the console. Whether the console opens at all is the session's `operator` role. */
+@Serializable(with = OperatorRole.Serializer::class)
+enum class OperatorRole(val value: String) {
+    Owner("owner"),
+    Member("member"),
+    Viewer("viewer"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<OperatorRole> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("OperatorRole", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): OperatorRole = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: OperatorRole) = encoder.encodeString(value.value)
+    }
+}
 
 @Serializable(with = MediaItemSource.Serializer::class)
 enum class MediaItemSource(val value: String) {
@@ -1712,23 +1731,6 @@ data class OperatorStatus(
     @SerialName("today") val today: OperatorStatusToday,
     @SerialName("service") val service: OperatorStatusService,
 )
-
-/** What an operator may do in the console. Whether the console opens at all is the session's `operator` role. */
-@Serializable(with = OperatorRole.Serializer::class)
-enum class OperatorRole(val value: String) {
-    Owner("owner"),
-    Member("member"),
-    Viewer("viewer"),
-
-    /** A value this build doesn't know, from a newer instance. */
-    Unknown("");
-
-    object Serializer : KSerializer<OperatorRole> {
-        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("OperatorRole", PrimitiveKind.STRING)
-        override fun deserialize(decoder: Decoder): OperatorRole = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
-        override fun serialize(encoder: Encoder, value: OperatorRole) = encoder.encodeString(value.value)
-    }
-}
 
 @Serializable(with = OperatorAttentionKind.Serializer::class)
 enum class OperatorAttentionKind(val value: String) {

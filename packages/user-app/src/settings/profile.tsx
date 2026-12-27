@@ -1,18 +1,20 @@
 "use client";
 
+import { OPERATOR_ROLE_COPY, type OperatorRole } from "@livepeer/api-client";
 import { Button, Row, Section, Sheet } from "@livepeer/ui";
 import { useState } from "react";
 
 export interface ProfileSettingsProps {
   name: string;
   email: string | null;
-  role: string;
+  /** Their role on the team that runs the instance. Without one, nothing is said about it. */
+  teamRole: OperatorRole | null;
   signOutAction: string;
   /** Deletes the account and signs out. */
   deleteAccount: () => Promise<void>;
 }
 
-export function ProfileSettings({ name, email, role, signOutAction, deleteAccount }: ProfileSettingsProps) {
+export function ProfileSettings({ name, email, teamRole, signOutAction, deleteAccount }: ProfileSettingsProps) {
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,9 +39,11 @@ export function ProfileSettings({ name, email, role, signOutAction, deleteAccoun
         <Row label="Email">
           <span className="text-body text-muted-foreground">{email ?? "Not provided"}</span>
         </Row>
-        <Row label="Role" hint="People on the team that runs this instance can also open the console.">
-          <span className="font-mono text-caption text-muted-foreground">{role === "operator" ? "team" : role}</span>
-        </Row>
+        {teamRole ? (
+          <Row label="Role on the team" hint={OPERATOR_ROLE_COPY[teamRole].can}>
+            <span className="text-body text-muted-foreground">{OPERATOR_ROLE_COPY[teamRole].name}</span>
+          </Row>
+        ) : null}
       </Section>
       <form action={signOutAction} method="post" className="mb-10">
         <Button type="submit" variant="outline">Sign out</Button>

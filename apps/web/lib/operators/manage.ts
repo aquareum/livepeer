@@ -20,6 +20,8 @@ export interface TeamActor {
 export interface TeamManagement {
   /** The team as someone with this role sees it. Only an owner is shown the invitations waiting. */
   view(role: OperatorRole): Promise<OperatorTeam>;
+  /** Someone's role on the team now. Null for anyone not on it. */
+  roleOf(userId: string): Promise<OperatorRole | null>;
   invite(actor: TeamActor, role: OperatorRole): Promise<NewOperatorInvitation>;
   revokeInvitation(actor: TeamActor, id: string): Promise<boolean>;
   add(actor: TeamActor, person: Person, role: OperatorRole): Promise<TeamOperator>;
@@ -36,6 +38,7 @@ export function teamManagement(): TeamManagement {
     async view(role) {
       return { role, operators: await team.operators(), invitations: role === "owner" ? await team.invitations() : [] };
     },
+    roleOf: (userId) => team.role(userId),
     async invite(actor, role) {
       const invitation = await team.invite(role, actor.userId);
       await wrote(actor, "operator_create_invitation", invitation.id, role);

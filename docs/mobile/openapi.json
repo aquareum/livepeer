@@ -149,7 +149,7 @@
     "/me": {
       "get": {
         "operationId": "get_me",
-        "summary": "The signed-in person: their name, email, balance and whether they run this instance. An app the owner runs may ask this, and an agent may not.",
+        "summary": "The signed-in person: their name, email, balance, whether they run this instance and their role on its team. An app the owner runs may ask this, and an agent may not.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -8779,6 +8779,17 @@
             ],
             "description": "Whether the person runs this instance. An app offers the console from this; the server still decides every request."
           },
+          "team_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatorRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What they may do on the team that runs this instance, as it is now. Null for anyone not on the team."
+          },
           "balance": {
             "$ref": "#/components/schemas/CreditBalance",
             "description": "The balance of the account they are working in."
@@ -8793,10 +8804,20 @@
           "name",
           "email",
           "role",
+          "team_role",
           "balance",
           "account"
         ],
         "additionalProperties": false
+      },
+      "OperatorRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "member",
+          "viewer"
+        ],
+        "description": "What an operator may do in the console. Whether the console opens at all is the session's `operator` role."
       },
       "MediaItem": {
         "type": "object",
@@ -9479,15 +9500,6 @@
         ],
         "additionalProperties": false,
         "description": "Whether anything is wrong, today's figures and the state of the service, in one answer."
-      },
-      "OperatorRole": {
-        "type": "string",
-        "enum": [
-          "owner",
-          "member",
-          "viewer"
-        ],
-        "description": "What an operator may do in the console. Whether the console opens at all is the session's `operator` role."
       },
       "OperatorAttention": {
         "type": "object",

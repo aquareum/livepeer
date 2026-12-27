@@ -171,6 +171,7 @@ export interface AlertsAccess {
 /** The team that runs the instance, as the operations change it. Each change is written to the audit log. */
 export interface TeamAccess {
   view(role: OperatorRole): Promise<OperatorTeam>;
+  roleOf(userId: string): Promise<OperatorRole | null>;
   invite(actor: { userId: string; name: string }, role: OperatorRole): Promise<NewOperatorInvitation>;
   revokeInvitation(actor: { userId: string; name: string }, id: string): Promise<boolean>;
   add(actor: { userId: string; name: string }, person: { userId: string; name: string; email: string | null }, role: OperatorRole): Promise<TeamOperator>;
@@ -659,16 +660,18 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "get_me",
-    description: "The signed-in person: their name, email, balance and whether they run this instance. An app the owner runs may ask this, and an agent may not.",
+    description: "The signed-in person: their name, email, balance, whether they run this instance and their role on its team. An app the owner runs may ask this, and an agent may not.",
     method: "GET",
     path: "/me",
     output: "Me",
     input: object({}),
     run: async (context) => {
       const { user, role } = signedIn(context);
-      const [balance, list] = await Promise.all([context.client.getCreditBalance(), context.client.listAccounts()]);
+      // A phone or an app never carries an operator's role itself (`authenticate`), so it is read here, only to be shown.
+      const teamRole = role === "operator" ? (context.operatorRole ?? context.team.roleOf(user.id)) : null;
+      const [balance, list, team_role] = await Promise.all([context.client.getCreditBalance(), context.client.listAccounts(), teamRole]);
       const account = list.data.accounts.find((entry) => entry.id === list.data.current) ?? list.data.accounts[0];
-      return { ...user, role, balance: balance.data, account };
+      return { ...user, role, team_role, balance: balance.data, account };
     },
   },
   {

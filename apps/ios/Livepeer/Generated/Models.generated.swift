@@ -1586,10 +1586,35 @@ struct Me: Codable, Sendable, Hashable {
     var email: String?
     /// Whether the person runs this instance. An app offers the console from this; the server still decides every request.
     var role: MeRole
+    /// What they may do on the team that runs this instance, as it is now. Null for anyone not on the team.
+    var teamRole: OperatorRole?
     /// The balance of the account they are working in.
     var balance: CreditBalance
     /// The account they are working in: their own, or a workspace. Everything they see and make is that account's.
     var account: AccountSummary
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case email
+        case role
+        case teamRole = "team_role"
+        case balance
+        case account
+    }
+}
+
+/// What an operator may do in the console. Whether the console opens at all is the session's `operator` role.
+enum OperatorRole: String, Codable, Sendable, Hashable, CaseIterable {
+    case owner = "owner"
+    case member = "member"
+    case viewer = "viewer"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
 }
 
 enum MediaItemSource: String, Codable, Sendable, Hashable, CaseIterable {
@@ -1988,19 +2013,6 @@ struct OperatorStatus: Codable, Sendable, Hashable {
         case attention
         case today
         case service
-    }
-}
-
-/// What an operator may do in the console. Whether the console opens at all is the session's `operator` role.
-enum OperatorRole: String, Codable, Sendable, Hashable, CaseIterable {
-    case owner = "owner"
-    case member = "member"
-    case viewer = "viewer"
-    /// A value this build doesn't know, from a newer instance.
-    case unknown = "\u{0}unknown"
-
-    init(from decoder: Decoder) throws {
-        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
     }
 }
 
