@@ -113,7 +113,7 @@ const over = (wei: bigint) => (wei > 0n ? wei : 0n);
  * How long what a wallet has is kept. Only one that pays for jobs is kept long. Pages and routes each keep their own, so one
  * of them may still have the wallet as it was before the ETH was set aside when another has found that it is.
  */
-const KEPT_MS = { changing: 4000, paying: 60_000 };
+const KEPT_MS = { changing: 1500, paying: 60_000 };
 let kept: { address: string; at: number; paying: boolean; wallet: Promise<ClearinghouseWallet> } | null = null;
 
 /** What the wallet has. Null when it can't be read, which is tried again the next time. */
@@ -395,7 +395,7 @@ export async function chooseTopUp(usd: number): Promise<EthTopUp> {
   if (!canAddEth()) throw new Error("ETH can't be added from here.");
   if (!Number.isInteger(usd) || usd < 1 || usd > 100_000) throw new Error("Choose a whole number of dollars.");
   // Whatever arrived before is counted first, or it would be lost.
-  if (!(await countArrival())) throw new Error("Your last top-up is still being added. Try again in a minute.");
+  if (!(await countArrival())) throw new Error("Your instance didn't answer, so nothing was started. Try again in a minute.");
   const address = mockOnly() ? null : payer();
   const ethUsd = mockOnly() ? SAMPLE_ETH_USD : await keptEthPrice();
   const wallet = address && (await keptWallet(address, false, Date.now()));

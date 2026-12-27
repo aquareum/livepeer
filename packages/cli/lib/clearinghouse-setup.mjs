@@ -258,9 +258,9 @@ async function standing({ chain, rpc, address, terminal: ask, on, start }) {
     await start();
     tick("ETH in your wallet is set aside for jobs again");
   }
-  say(`Set aside for jobs: ${eth(held.deposit)} ETH, and ${eth(held.reserve)} ETH in reserve. In the wallet: ${eth(balance)} ETH.`);
+  say(`For jobs: ${eth(held.deposit)} ETH, and ${eth(held.reserve)} ETH in reserve. In the wallet: ${eth(balance)} ETH.`);
   const parts = toSetAside({ balance, reserve: held.reserve });
-  say(parts ? "What is in the wallet is set aside in a minute or two." : `To add money, send ETH on Arbitrum One to\n${address}\nIt is set aside by itself. Raise the spending limit in the console, under Funding.`);
+  say(parts ? "What is in the wallet is ready for jobs in a few seconds." : `To add money, send ETH on Arbitrum One to\n${address}\nIt is added by itself, and jobs can spend it.`);
 }
 
 /** `livepeer clearinghouse`, and with `withdraw`, on an instance whose payments are set up. */
