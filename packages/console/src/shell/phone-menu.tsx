@@ -181,8 +181,13 @@ export function PhoneMenu({ label, pathname, Link, bar, groups, marks, standing,
       </Link>
     );
   };
-  const close = <button type="button" data-menu aria-expanded onClick={() => onOpenChange(false)} className={cn(ROW, "col-start-2 text-muted-foreground")}><Moves id="menu" icon={X} label="Close" /></button>;
-  // An odd last group has the width to itself, and Close takes the place its names leave.
+  // A button and not one more name in the list, where Menu was, so the same thumb closes it. It stays put when the list scrolls.
+  const close = (
+    <button type="button" data-menu aria-expanded onClick={() => onOpenChange(false)} className={cn("absolute bottom-2 right-2 flex h-11 w-[calc(50%-10px)] items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-medium text-primary-foreground", FOCUS)}>
+      <Moves id="menu" icon={X} label="Close" />
+    </button>
+  );
+  // An odd last group has the width to itself, and Close is over the place its names leave.
   const alone = groups.length % 2 === 1;
 
   const slots = bar.near.length + (bar.menu ? 1 : 0);
@@ -203,20 +208,25 @@ export function PhoneMenu({ label, pathname, Link, bar, groups, marks, standing,
           >
             <AnimatePresence initial={false}>
               {open ? (
-                <motion.nav key="list" initial={false} ref={list} aria-label={label} animate={HERE} exit={LEAVE} style={centred(LIST_WIDTH)} className={cn("scrollbar-none absolute -bottom-px grid max-h-[calc(100dvh-28px)] grid-cols-2 gap-x-1 gap-y-2.5 px-2 pb-2 pt-2.5", scrolls ? "touch-pan-y overflow-y-auto overscroll-contain" : "overflow-hidden")}>
-                  {groups.map(({ group, items }, index) => {
-                    const last = alone && index === groups.length - 1;
-                    return (
-                      <div key={group} role="group" aria-label={group} className={cn(last && "col-span-2")}>
-                        <Arrives className="block px-3.5 text-[12px] font-medium leading-7 text-muted-foreground"><span aria-hidden>{group}</span></Arrives>
-                        <div className={cn("grid gap-x-1", last && "grid-cols-2")}>
-                          {items.map(inList)}
-                          {last ? close : null}
+                <motion.nav key="list" initial={false} aria-label={label} animate={HERE} exit={LEAVE} style={centred(LIST_WIDTH)} className="absolute -bottom-px">
+                  <div ref={list} className={cn("scrollbar-none grid max-h-[calc(100dvh-28px)] grid-cols-2 gap-x-1 gap-y-2.5 px-2 pb-2 pt-4", scrolls ? "touch-pan-y overflow-y-auto overscroll-contain" : "overflow-hidden")}>
+                    {groups.map(({ group, items }, index) => {
+                      const last = alone && index === groups.length - 1;
+                      return (
+                        <div key={group} role="group" aria-label={group} className={cn(last && "col-span-2")}>
+                          <Arrives className="block px-3.5 text-[12px] font-medium leading-7 text-muted-foreground"><span aria-hidden>{group}</span></Arrives>
+                          <div className={cn("grid gap-x-1", last && "grid-cols-2")}>
+                            {items.map(inList)}
+                            {last ? <span aria-hidden className="col-start-2 h-11" /> : null}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                  {alone ? null : close}
+                      );
+                    })}
+                    {alone ? null : <span aria-hidden className="col-start-2 h-11" />}
+                  </div>
+                  {/* It can be pulled down. */}
+                  {scrolls ? null : <span aria-hidden className="absolute left-1/2 top-2 h-1 w-9 -translate-x-1/2 rounded-full bg-foreground/20" />}
+                  {close}
                 </motion.nav>
               ) : (
                 <motion.nav key="bar" initial={false} aria-label={label} animate={HERE} exit={LEAVE} style={{ ...centred(barWidth), height: BAR_HEIGHT }} className="absolute -bottom-px grid auto-cols-fr grid-flow-col p-1.5">
