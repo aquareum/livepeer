@@ -5367,6 +5367,15 @@
             }
           },
           {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Only jobs created before this time (ISO 8601): the created_at of the last job on the page before"
+            }
+          },
+          {
             "name": "user_id",
             "in": "query",
             "required": false,
@@ -5391,15 +5400,6 @@
             "schema": {
               "type": "string",
               "description": "Only jobs created at or after this time (ISO 8601)"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "description": "Only jobs created before this time (ISO 8601): the created_at of the last job on the page before"
             }
           }
         ],

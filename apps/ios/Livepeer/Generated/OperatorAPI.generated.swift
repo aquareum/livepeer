@@ -81,8 +81,8 @@ struct OperatorAPI<Transport: OperatorTransport>: Sendable {
 
     /// Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), by who asked, by model or from a time, and page back with the created_at of the last job seen.
     /// Needs the console unlocked on this phone.
-    func operatorListJobs(limit: Double? = nil, status: String? = nil, userId: String? = nil, app: String? = nil, from: String? = nil, before: String? = nil) async throws -> [EngineJob] {
-        try await transport.send("GET", "/operator/jobs", query: ["limit": limit.map { .number($0) }, "status": status.map { .string($0) }, "user_id": userId.map { .string($0) }, "app": app.map { .string($0) }, "from": from.map { .string($0) }, "before": before.map { .string($0) }], body: nil, proof: nil)
+    func operatorListJobs(limit: Double? = nil, status: String? = nil, before: String? = nil, userId: String? = nil, app: String? = nil, from: String? = nil) async throws -> [EngineJob] {
+        try await transport.send("GET", "/operator/jobs", query: ["limit": limit.map { .number($0) }, "status": status.map { .string($0) }, "before": before.map { .string($0) }, "user_id": userId.map { .string($0) }, "app": app.map { .string($0) }, "from": from.map { .string($0) }], body: nil, proof: nil)
     }
 
     /// Operator: wholesale network cost by class and capability over a number of days.

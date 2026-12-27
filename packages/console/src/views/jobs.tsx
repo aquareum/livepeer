@@ -37,7 +37,7 @@ export interface JobsViewProps {
   costs: Promise<Record<string, EngineJobCost | null>>;
   /** Whether the instance charges for what it runs, so that a job's cost is said to be the network's. */
   selling: boolean;
-  /** Jobs nobody can say the end of, from further back than the list, with what each took. Null when they couldn't be read. */
+  /** Jobs nobody can say the end of, with what each took. Null when they couldn't be read. */
   uncertain: UncertainJob[] | null;
   /** Where each account is looked after in the console, by actor id. */
   accounts: Record<string, string>;

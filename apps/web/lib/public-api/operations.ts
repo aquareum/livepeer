@@ -1461,7 +1461,7 @@ export const OPERATIONS: Operation[] = [
     method: "GET",
     path: "/operator/jobs",
     output: ["EngineJob"],
-    input: object({ limit: { type: "number", default: 50 }, status: { enum: [...JOB_STATES] }, user_id: text("Only jobs this account asked for: a person, customer, workspace or shared key"), app: text("Only this model's jobs, by the name the API calls it"), from: text("Only jobs created at or after this time (ISO 8601)"), before: text("Only jobs created before this time (ISO 8601): the created_at of the last job on the page before") }),
+    input: object({ limit: { type: "number", default: 50 }, status: { enum: [...JOB_STATES] }, before: text("Only jobs created before this time (ISO 8601): the created_at of the last job on the page before"), user_id: text("Only jobs this account asked for: a person, customer, workspace or shared key"), app: text("Only this model's jobs, by the name the API calls it"), from: text("Only jobs created at or after this time (ISO 8601)") }),
     operator: true,
     mobile: "read",
     run: async (context, input) => {
