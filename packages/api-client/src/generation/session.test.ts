@@ -83,6 +83,16 @@ describe("what a session is sent", () => {
     expect(shot("storyboard/fal-pixverse-transition", { duration_seconds: 2 })).toEqual({ model_id: "fal-ai/pixverse/c1/transition", ...words, first_image_url: "https://files.example/a.jpg", end_image_url: "https://files.example/b.jpg", duration: 2, resolution: "540p" });
   });
 
+  it("asks Veo for a length it makes, and Seedance for its length in words", () => {
+    const shot = (app: string, change: Partial<GenerationRequest> = {}) => sessionRequest(app, { ...picture, kind: "video", app, ...change });
+    const VEO = "storyboard/fal-veo-t2v";
+    expect(shot(VEO, { duration_seconds: 4 })).toEqual({ model_id: "fal-ai/veo3.1/fast", prompt: picture.prompt, aspect_ratio: "16:9", duration: "4s", resolution: "720p" });
+    expect(shot(VEO, { duration_seconds: 5 })).toMatchObject({ duration: "6s" });
+    expect(shot(VEO, { duration_seconds: 15, resolution: "1080p" })).toMatchObject({ duration: "8s", resolution: "1080p" });
+    expect(sessionSettings(VEO)).toEqual({ seconds: [4, 6, 8], resolutions: ["720p", "1080p"], aspects: ["16:9", "9:16"] });
+    expect(shot("storyboard/fal-seedance-26-t2v", { duration_seconds: 7 })).toEqual({ model_id: "bytedance/seedance-2.6/text-to-video", prompt: picture.prompt, aspect_ratio: "16:9", duration: "7", resolution: "720p" });
+  });
+
   it("is nothing for an app this instance hasn't confirmed", () => {
     expect(sessionRequest("storyboard/fal-kling-o3-t2v", picture)).toBeNull();
   });

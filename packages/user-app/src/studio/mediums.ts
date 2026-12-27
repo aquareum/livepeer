@@ -1,6 +1,6 @@
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium } from "@livepeer/api-client/types";
-import { capabilityOf, isSessionApp, lengthsFor, resolutionsFor, studioRank, usualResolution } from "@livepeer/config/session-apps";
+import { capabilityOf, isSessionApp, lengthsFor, resolutionsFor, shapesFor, studioRank, usualResolution } from "@livepeer/config/session-apps";
 import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
 
 import { amountOf, figureOf, type MoneyShown } from "../shell/money";
@@ -220,11 +220,27 @@ function takes(app: string, role: GenerationInputRole): boolean {
 /** Whether an app can't start from words alone, in a mode where others can. */
 const needsFrame = (app: string): boolean => inputsOf(app).first_frame === "needed";
 
-/** A draft's request on another model. A size or length that was chosen is kept where that model makes it. Otherwise it takes that model's usual size, or its longest. */
+/** The nearest a model comes to a length: the longest it makes within it, or its shortest. */
+function lengthOn(app: string, seconds: number): number {
+  const makes = lengthsFor(app, VIDEO_SECONDS);
+  return makes.findLast((length) => length <= seconds) ?? makes[0] ?? seconds;
+}
+
+/**
+ * A draft's request on another model. A size, length or shape someone chose is kept where that model makes it. Otherwise it
+ * takes that model's usual size, the nearest length and a wide shape.
+ */
 export function onModel(request: GenerationRequest, app: string): GenerationRequest {
-  const { resolution, duration_seconds: seconds } = request;
+  if (request.kind !== "video") return { ...request, app };
+  const { resolution, duration_seconds: seconds, aspect } = request;
   const kept = resolution === null || (resolution !== usualResolution(request.app) && resolutionsFor(app).includes(resolution));
-  return { ...request, app, resolution: kept ? resolution : usualResolution(app), duration_seconds: seconds === null || request.kind !== "video" || lengthsFor(app, [seconds]).length > 0 ? seconds : (lengthsFor(app, VIDEO_SECONDS).at(-1) ?? seconds) };
+  return {
+    ...request,
+    app,
+    aspect: shapesFor(app, [aspect])[0] ?? "16:9",
+    resolution: kept ? resolution : usualResolution(app),
+    duration_seconds: seconds === null ? null : lengthOn(app, seconds),
+  };
 }
 
 /**

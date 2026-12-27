@@ -21,14 +21,16 @@ export interface Needs {
 }
 
 const LINES = /^(\d+)p/;
+/** What the largest sizes are named by, in lines. */
+const NAMED_LINES: Readonly<Record<string, number>> = { "2k": 1440, "4k": 2160 };
 
 /** Reads the end of an offering's name, as `720p5s`, `10s` or `8mp`. Null for one that isn't understood. */
 function sizeOf(app: string): Size | null {
   const name = app.slice(listedApp(app).length + 2);
   // Every picture asked for here is under a megapixel, which any size of picture covers.
   if (/^\d+mp$/.test(name)) return { lines: null, seconds: null };
-  const found = /^(?:(\d+)p)?(\d+)s$/.exec(name);
-  return found ? { lines: found[1] ? Number(found[1]) : null, seconds: Number(found[2]) } : null;
+  const found = /^(?:(\d+)p|([24]k))?(\d+)s$/.exec(name);
+  return found ? { lines: found[1] ? Number(found[1]) : (NAMED_LINES[found[2] ?? ""] ?? null), seconds: Number(found[3]) } : null;
 }
 
 const usd = (offering: Offering): number => (offering.rate_high?.unit === "fixed" && offering.rate_high.price_usd !== null ? Number(offering.rate_high.price_usd) : Number.NaN);

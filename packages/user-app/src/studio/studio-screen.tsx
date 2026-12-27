@@ -55,14 +55,8 @@ export interface StudioScreenProps {
 function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings: ReadonlyArray<Offering>, prompt: string, defaults: StudioDefaults | null): GenerationRequest {
   const frame = startingFrame(medium, spec, mode, defaults);
   const app = choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp;
-  return {
-    kind: medium,
-    app,
-    prompt,
-    aspect: frame.aspect,
-    duration_seconds: frame.durationSeconds,
-    resolution: spec.resolutions ? usualResolution(app) : null,
-  };
+  const request: GenerationRequest = { kind: medium, app, prompt, aspect: frame.aspect, duration_seconds: frame.durationSeconds, resolution: spec.resolutions ? usualResolution(app) : null };
+  return onModel(request, app);
 }
 
 export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], models, initialPrompt = "", cast, quote, createGeneration, cancelGeneration, listOpenGenerations, inputs: sources, signInHref, defaults = null, reporting }: StudioScreenProps) {

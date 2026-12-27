@@ -1,4 +1,4 @@
-import { VIDEO_RESOLUTIONS, resolutionsFor, usualResolution } from "@livepeer/config/session-apps";
+import { VIDEO_RESOLUTIONS, resolutionsFor, shapesFor, usualResolution } from "@livepeer/config/session-apps";
 
 import type { GenerationRequest } from "../types";
 
@@ -20,7 +20,7 @@ export function generationRequestFrom(kind: GenerationRequest["kind"], app: stri
     kind,
     app,
     prompt: text(input.prompt),
-    aspect: ASPECTS.find((aspect) => aspect === input.aspect) ?? "16:9",
+    aspect: shapesFor(app, ASPECTS).find((aspect) => aspect === input.aspect) ?? "16:9",
     duration_seconds: typeof input.duration_seconds === "number" ? input.duration_seconds : kind === "image" ? null : 5,
     resolution: kind === "video" ? videoResolution(app, input.resolution) : null,
     ...(input.negative_prompt ? { negative_prompt: text(input.negative_prompt) } : {}),
