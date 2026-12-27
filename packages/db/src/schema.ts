@@ -134,7 +134,7 @@ export const agentConnections = pgTable(
 export const agentSpending = pgTable(
   "agent_spending",
   {
-    agentId: text("agent_id").notNull().references(() => agentConnections.id, { onDelete: "cascade" }),
+    holderId: text("agent_id").notNull().references(() => agentConnections.id, { onDelete: "cascade" }),
     /** The `operation_ref` it was started under, so asking again counts once. */
     ref: text("ref").notNull(),
     /** Null until it has started. */
@@ -143,7 +143,7 @@ export const agentSpending = pgTable(
     credits: numeric("credits", { precision: 14, scale: 4, mode: "number" }).notNull(),
     createdAt: time("created_at").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.agentId, table.ref] }), index("agent_spending_agent_created").on(table.agentId, table.createdAt)],
+  (table) => [primaryKey({ columns: [table.holderId, table.ref] }), index("agent_spending_agent_created").on(table.holderId, table.createdAt)],
 );
 
 /**
@@ -729,8 +729,24 @@ export const apiKeys = pgTable(
     heldAt: time("held_at"),
     /** Who made a shared key, whose `user_id` is an account of its own. Null for a person's own key. */
     madeBy: text("made_by"),
+    /** The most it may spend in a calendar month and in a day (UTC), in credits. Null: no limit. A shared key has a budget instead. */
+    limitCredits: integer("limit_credits"),
+    dailyLimitCredits: integer("daily_limit_credits"),
   },
   (table) => [uniqueIndex("api_keys_token_hash").on(table.tokenHash), index("api_keys_user_created").on(table.userId, table.createdAt), index("api_keys_created").on(table.createdAt)],
+);
+
+/** What each thing a person's key started counts for against its limits, as `agentSpending` does for an agent. */
+export const apiKeySpending = pgTable(
+  "api_key_spending",
+  {
+    holderId: text("key_id").notNull().references(() => apiKeys.id, { onDelete: "cascade" }),
+    ref: text("ref").notNull(),
+    generationId: text("generation_id"),
+    credits: numeric("credits", { precision: 14, scale: 4, mode: "number" }).notNull(),
+    createdAt: time("created_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.holderId, table.ref] }), index("api_key_spending_key_created").on(table.holderId, table.createdAt)],
 );
 
 /**

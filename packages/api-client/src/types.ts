@@ -533,6 +533,16 @@ export interface ApiKey {
   revoked_by: "owner" | "operator" | null;
   /** In a workspace, the name of the member who made the key. Null for a personal key. */
   created_by: string | null;
+  /** What it may spend and has. Null for a shared key, which has a budget of its own. */
+  spending: ApiKeySpending | null;
+}
+
+/** The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there. */
+export interface ApiKeySpending {
+  limit_credits: number | null;
+  daily_limit_credits: number | null;
+  spent_credits: number;
+  spent_today_credits: number;
 }
 
 /** A key a bearer token belongs to, and the workspace whose credit it spends (null for a personal key). */

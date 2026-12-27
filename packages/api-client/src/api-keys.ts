@@ -1,3 +1,4 @@
+import { MAX_SPENDING_LIMIT, memorySpendingStore, spendingOver, type LimitChange, type Spending, type SpendingLimits, type SpendingStore } from "./spending";
 import type { ApiKey, CreatedApiKey } from "./types";
 
 /**
@@ -21,7 +22,7 @@ const TOUCH_MS = 60 * 60 * 1000;
 /** How much of a key is kept to show: the prefix and four characters. */
 const SHOWN = API_KEY_PREFIX.length + 4;
 
-export interface ApiKeyRecord {
+export interface ApiKeyRecord extends SpendingLimits {
   id: string;
   userId: string;
   /** Null: the person's own account. */
@@ -47,7 +48,7 @@ export const SHARED_ACCOUNT_PREFIX = "shared-key-";
 export const isSharedAccount = (accountId: string): boolean => accountId.startsWith(SHARED_ACCOUNT_PREFIX);
 export const sharedAccountId = (): string => `${SHARED_ACCOUNT_PREFIX}${crypto.randomUUID().replaceAll("-", "")}`;
 
-export interface ApiKeyStore {
+export interface ApiKeyStore extends SpendingStore {
   insert(record: ApiKeyRecord): Promise<void>;
   findByHash(tokenHash: string): Promise<ApiKeyRecord | null>;
   /** A person's own keys, newest first. */
@@ -65,6 +66,8 @@ export interface ApiKeyStore {
    * answered as it is. With `userId`, only that person's key. Null when there is no such key.
    */
   revoke(id: string, input: { at: string; by: "owner" | "operator"; userId?: string }): Promise<ApiKeyRecord | null>;
+  /** A person's own key that isn't revoked. Null when there is no such key. */
+  setLimit(input: { id: string; userId: string; change: LimitChange }): Promise<ApiKeyRecord | null>;
   /** Holds every key of a person that isn't revoked (`at`), or releases them (null). Answers with how many. */
   setHeld(userId: string, at: string | null): Promise<number>;
   /** Forgets a person: their own keys go, and the shared ones they made stay and no longer say who made them. */
@@ -82,7 +85,7 @@ export interface SharedApiKey extends ApiKey {
   made_by: string | null;
 }
 
-export type ApiKeyRefusal = "too_many" | "label" | "budget" | "account" | "address";
+export type ApiKeyRefusal = "too_many" | "label" | "limit" | "budget" | "account" | "address";
 
 export class ApiKeyRefused extends Error {
   readonly code: ApiKeyRefusal;
@@ -95,7 +98,7 @@ export class ApiKeyRefused extends Error {
 
 export interface ApiKeys {
   /** Makes a key for a person. `held` makes it for someone who is suspended: it works once they are resumed. */
-  create(input: { userId: string; label: string; held?: boolean }): Promise<CreatedApiKey>;
+  create(input: { userId: string; label: string; held?: boolean } & LimitChange): Promise<CreatedApiKey>;
   /**
    * The key a bearer token is, and whose. Null for a token that is no key of this instance, or a revoked
    * one. A held key is answered with `status: "suspended"` and must be refused. Marks a working key used.
@@ -105,6 +108,10 @@ export interface ApiKeys {
   list(userId: string): Promise<ApiKey[]>;
   /** A person revokes their own key. Null when it isn't theirs or doesn't exist. */
   revoke(userId: string, id: string): Promise<ApiKey | null>;
+  /** A person changes what their own key may spend. Null when it isn't theirs, is revoked or doesn't exist. */
+  setLimit(userId: string, id: string, change: LimitChange): Promise<ApiKey | null>;
+  /** What people's keys make, counted against their limits. */
+  spending: Spending;
   /** Everyone's keys, for the operator's console. */
   listAll(): Promise<PersonApiKey[]>;
   /** An operator revokes anyone's key. */
@@ -149,7 +156,10 @@ function randomToken(): string {
 
 const statusOf = (record: ApiKeyRecord): ApiKey["status"] => (record.revokedAt ? "revoked" : record.heldAt ? "suspended" : "active");
 
-const listed = (record: ApiKeyRecord): ApiKey => ({
+type Spent = Awaited<ReturnType<Spending["of"]>>;
+const NOTHING_SPENT: Spent = () => ({ spent_credits: 0, spent_today_credits: 0 });
+
+const listed = (record: ApiKeyRecord, spent: Spent): ApiKey => ({
   id: record.id,
   label: record.label,
   prefix: record.prefix,
@@ -159,10 +169,17 @@ const listed = (record: ApiKeyRecord): ApiKey => ({
   revoked_by: record.revokedBy,
   // A personal key. In a workspace this will be the member who made it.
   created_by: null,
+  spending: isSharedAccount(record.userId) ? null : { limit_credits: record.limitCredits, daily_limit_credits: record.dailyLimitCredits, ...spent(record.id) },
 });
 
-const ofInstance = (record: ApiKeyRecord): SharedApiKey => ({ ...listed(record), account_id: record.userId, made_by: record.madeBy });
-const ofPerson = (record: ApiKeyRecord): PersonApiKey => ({ ...listed(record), user_id: record.userId });
+const ofInstance = (record: ApiKeyRecord): SharedApiKey => ({ ...listed(record, NOTHING_SPENT), account_id: record.userId, made_by: record.madeBy });
+const ofPerson = (record: ApiKeyRecord, spent: Spent): PersonApiKey => ({ ...listed(record, spent), user_id: record.userId });
+
+function checkLimits({ limitCredits = null, dailyLimitCredits = null }: LimitChange): void {
+  for (const credits of [limitCredits, dailyLimitCredits]) {
+    if (credits !== null && !(Number.isInteger(credits) && credits >= 1 && credits <= MAX_SPENDING_LIMIT)) throw new ApiKeyRefused("limit", "That spending limit isn’t an amount.");
+  }
+}
 
 export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): ApiKeys {
   const iso = (ms: number) => new Date(ms).toISOString();
@@ -171,11 +188,15 @@ export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): 
     if (name === "" || name.length > MAX_API_KEY_LABEL) throw new ApiKeyRefused("label", `Give the key a name of up to ${MAX_API_KEY_LABEL} characters.`);
     return name;
   };
+  const spending = spendingOver(store, now);
+  const spentBy = (records: ReadonlyArray<ApiKeyRecord>) => spending.of(records.map(({ id }) => id));
   /** Makes a key and keeps what it is found by. The key itself is in the answer and nowhere else. */
-  const keep = async (of: Pick<ApiKeyRecord, "userId" | "label" | "madeBy">, held: boolean): Promise<{ record: ApiKeyRecord; secret: string }> => {
+  const keep = async (of: Pick<ApiKeyRecord, "userId" | "label" | "madeBy"> & LimitChange, held: boolean): Promise<{ record: ApiKeyRecord; secret: string }> => {
     const secret = `${API_KEY_PREFIX}${randomToken()}`;
     const at = iso(now());
     const record: ApiKeyRecord = {
+      limitCredits: null,
+      dailyLimitCredits: null,
       ...of,
       id: `key_${crypto.randomUUID().replaceAll("-", "")}`,
       workspaceId: null,
@@ -192,13 +213,14 @@ export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): 
   };
 
   return {
-    async create({ userId, label, held = false }) {
+    async create({ userId, label, held = false, ...limits }) {
       const name = nameOf(label);
+      checkLimits(limits);
       if ((await store.countActive(userId)) >= MAX_ACTIVE_API_KEYS) {
         throw new ApiKeyRefused("too_many", `You have ${MAX_ACTIVE_API_KEYS} keys, which is the most an account can have. Revoke one you no longer use to make another.`);
       }
-      const { record, secret } = await keep({ userId, label: name, madeBy: null }, held);
-      return { ...listed(record), secret };
+      const { record, secret } = await keep({ userId, label: name, madeBy: null, ...limits }, held);
+      return { ...listed(record, NOTHING_SPENT), secret };
     },
 
     async createShared({ accountId, label, madeBy }) {
@@ -223,32 +245,45 @@ export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): 
       if (!token.startsWith(API_KEY_PREFIX) || token.length > 200) return null;
       const record = await store.findByHash(await hash(token));
       if (!record || record.revokedAt) return null;
-      if (record.heldAt) return ofPerson(record);
+      // What it has spent is read only where it is needed, and not on every request.
+      if (record.heldAt) return ofPerson(record, NOTHING_SPENT);
       const at = now();
       if (!record.lastUsedAt || Date.parse(record.lastUsedAt) + TOUCH_MS <= at) {
         await store.touch(record.id, iso(at), iso(at - TOUCH_MS));
-        return ofPerson({ ...record, lastUsedAt: iso(at) });
+        return ofPerson({ ...record, lastUsedAt: iso(at) }, NOTHING_SPENT);
       }
-      return ofPerson(record);
+      return ofPerson(record, NOTHING_SPENT);
     },
 
     async list(userId) {
       const since = now() - REVOKED_SHOWN_DAYS * 86_400_000;
-      return (await store.listForUser(userId)).filter((record) => !record.revokedAt || Date.parse(record.revokedAt) > since).map(listed);
+      const records = (await store.listForUser(userId)).filter((record) => !record.revokedAt || Date.parse(record.revokedAt) > since);
+      const spent = await spentBy(records);
+      return records.map((record) => listed(record, spent));
     },
 
     async revoke(userId, id) {
       const record = await store.revoke(id, { at: iso(now()), by: "owner", userId });
-      return record ? listed(record) : null;
+      return record ? listed(record, await spentBy([record])) : null;
     },
 
+    async setLimit(userId, id, change) {
+      checkLimits(change);
+      const record = await store.setLimit({ id, userId, change });
+      return record ? listed(record, await spentBy([record])) : null;
+    },
+
+    spending,
+
     async listAll() {
-      return (await store.listAll(500)).map(ofPerson);
+      const records = await store.listAll(500);
+      const spent = await spentBy(records);
+      return records.map((record) => ofPerson(record, spent));
     },
 
     async revokeAsOperator(id) {
       const record = await store.revoke(id, { at: iso(now()), by: "operator" });
-      return record ? ofPerson(record) : null;
+      return record ? ofPerson(record, await spentBy([record])) : null;
     },
 
     hold: (userId) => store.setHeld(userId, iso(now())),
@@ -262,6 +297,13 @@ export function memoryApiKeyStore(kept: ReadonlyArray<ApiKeyRecord> = []): ApiKe
   const rows = new Map<string, ApiKeyRecord>(kept.map((record) => [record.id, { ...record }]));
   const newestFirst = (a: ApiKeyRecord, b: ApiKeyRecord) => b.createdAt.localeCompare(a.createdAt);
   return {
+    ...memorySpendingStore((id) => rows.get(id) ?? null),
+    async setLimit({ id, userId, change }) {
+      const row = rows.get(id);
+      if (!row || row.userId !== userId || row.revokedAt) return null;
+      Object.assign(row, change);
+      return { ...row };
+    },
     async insert(record) {
       rows.set(record.id, { ...record });
     },

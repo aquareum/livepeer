@@ -21,7 +21,7 @@ extra defence.
 | Whoever holds the host (its environment and database) | Everything on that instance | |
 | Owner, member, viewer (console roles) | What `operatorCan` allows (`packages/api-client/src/operator/roles.ts`) | Anything above their role |
 | A signed-in person | Their own work, and spending their own credits | Anyone else's, and the console |
-| A connected agent or app, or an API key | The same as its person, through the API and MCP. An agent with a spending limit, only what has a price first, up to that much a month, and a day if they set that too | The console, making keys, the account itself |
+| A connected agent or app, or an API key | The same as its person, through the API and MCP. An agent or a key with a spending limit, only what has a price first, up to that much a month, and a day if they set that too | The console, making keys, the account itself |
 | A guest | Looking around, where the instance allows it | Running anything |
 | A GPU operator | The content of the one job it runs | Who sent it, or anything else they did |
 | The internet | Nothing | |
@@ -127,7 +127,7 @@ extra defence.
   largest picture taken, only after its key is checked, and a picture in it is kept by the rules for uploads.
 - `/api/fal` takes an API key alone, never a browser's session, and goes through `runOperation` like `/api/v1`. The address a
   fal library names in `x-fal-target-url` is read for its path and never called.
-- A new agent starts with a monthly spending limit, which only its person can change or take away. They can add a daily one. An API key has none.
+- A new agent starts with a monthly spending limit, which only its person can change or take away. They can add a daily one. So does a new key of a person's own. One made before 27 December 2026 has none until they set it, and a shared key has a budget instead.
 - Mock-only mode never reaches the engine. Tests, CI and checks use it. A paid job on a live engine needs the owner's
   yes first.
 

@@ -1,7 +1,8 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
+import { MAX_SPENDING_LIMIT } from "@livepeer/api-client/spending";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
 import { PERMISSIONS, PERMISSION_KINDS, PROPOSALS, PROPOSAL_CHANGES, isPermission } from "@livepeer/api-client/proposals";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
@@ -58,14 +59,12 @@ export interface BrowserAccess {
 }
 
 /** An agent someone signed in to, and the most it may spend in a month and in a day. */
-export interface CallingAgent {
+export interface CallingAgent extends SpendingLimits {
   id: string;
-  limitCredits: number | null;
-  dailyLimitCredits: number | null;
 }
 
-/** Whether an agent has a spending limit of either kind, and so makes only what has a price first. */
-export const hasLimit = ({ limitCredits, dailyLimitCredits }: CallingAgent): boolean => limitCredits !== null || dailyLimitCredits !== null;
+/** A person's API key, with the same. A shared key has a budget of its own instead, and isn't one of these. */
+export type CallingKey = CallingAgent;
 
 /** The apps an owner trusts, as the operations change them. Each change is written to the audit log. */
 export interface TrustedAppAccess {
@@ -189,6 +188,8 @@ export interface Context {
   trustedApps: TrustedAppAccess;
   /** The agent, or the owner's own app, that is calling, when one is. */
   agent: CallingAgent | null;
+  /** The API key that is calling, where it is a person's or a workspace's own. */
+  key?: CallingKey | null;
   /** The agent on the team that is calling, when one is. It is held to `TEAM_AGENT_READS` in `runOperation`. */
   teamAgent?: { id: string; name: string; permissions: AgentPermission[] };
   teamAgents: TeamAgentAccess;
@@ -330,7 +331,7 @@ function uploadError(cause: unknown): unknown {
 
 const object = (properties: Schema, required: string[] = []): Schema => ({ type: "object", properties, required, additionalProperties: false });
 /** The most a spending limit can be, in credits: what its column holds, with room to add to. */
-export const MAX_AGENT_LIMIT = 1_000_000_000;
+export const MAX_AGENT_LIMIT = MAX_SPENDING_LIMIT;
 const text = (description: string): Schema => ({ type: "string", description });
 const str = (input: Record<string, unknown>, key: string): string => String(input[key] ?? "");
 /** How a caller names one addition of money: what `isOperationRef` takes, as a pattern the schema can carry. */

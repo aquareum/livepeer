@@ -65,6 +65,7 @@ export const DATA_SOURCES = {
   listJobs: "live",
   listApiKeys: "mock",
   createApiKey: "mock",
+  setApiKeyLimit: "mock",
   revokeApiKey: "mock",
   verifyApiKey: "mock",
   // Kept by the instance in its own database (docs/preferences.md). The mock's, in memory, in mock-only mode.

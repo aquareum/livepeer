@@ -4,7 +4,7 @@ import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, call
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { notFound } from "next/navigation";
 
-import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, revokeApiKeyAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
+import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, revokeApiKeyAction, setApiKeyLimitAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api, currentAccount } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
@@ -35,7 +35,7 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
   const current = using?.kind === "workspace" ? using : null;
   const keptBy = current && !can(current.role, "manage_keys") ? current.name : null;
   const account = current && role ? { name: current.name, href: `${ADMIN_PATHS.workspaces}/${encodeURIComponent(current.id)}` } : null;
-  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction };
+  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction, setLimit: setApiKeyLimitAction };
   // The keys of the account in use: the reader's own, or a workspace's, which are on no one person's list.
   const own = (!role || current) && keptBy === null ? await (await api()).listApiKeys() : null;
   if (!role) {

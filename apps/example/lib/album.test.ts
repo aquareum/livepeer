@@ -89,7 +89,8 @@ describe("the album", () => {
     const value = seal(["a"], "one");
     expect(unseal(value, "one")).toEqual(["a"]);
     expect(unseal(value, "two")).toBeNull();
-    expect(unseal(`${value.slice(0, -2)}AA`, "one")).toBeNull();
+    // Never the character already there: a fixed ending is sometimes the one the value has.
+    expect(unseal(`${value.startsWith("A") ? "B" : "A"}${value.slice(1)}`, "one")).toBeNull();
     expect(unseal("nonsense", "one")).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { Badge, Button, Card, EmptyState, MakesRoom, RollingNumber, Sheet, cn, l
 import { KeyRound, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { LimitForm, spentLines, type TypedLimits } from "../connect/limit-fields";
 import { useAppAvailable } from "../shell/app-available";
 import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
@@ -40,9 +41,11 @@ export interface KeyList {
   /** In a workspace, the name of it for a member who may not make its keys. Null for anyone who may. */
   keptBy: string | null;
   /** A new key, or the words to show when it wasn't made. */
-  create: (label: string) => Promise<{ key: CreatedApiKey } | { refused: string }>;
+  create: (label: string, limits: TypedLimits) => Promise<{ key: CreatedApiKey } | { refused: string }>;
   /** The reader's own. */
   revoke: (id: string) => Promise<ApiKey | null>;
+  /** The most one of the reader's own may spend in a month and in a day, as typed. Null when it couldn't be changed. */
+  setLimit: (id: string, typed: TypedLimits) => Promise<ApiKey | null>;
   /** Someone else's. Null for a reader who may not. */
   revokeOthers: ((id: string) => Promise<ApiKey | null>) | null;
   /** The instance's own keys, for those who run it. Null for anyone else, and where the instance can't have any. */
@@ -116,8 +119,9 @@ function Address({ of: origin }: { of: string }) {
 function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> | null }) {
   const Link = useLink();
   const app = useAppAvailable();
-  const { ownerPays } = useMoney();
-  const { everyone, account, keptBy, create, revoke, revokeOthers, shared } = list;
+  const money = useMoney();
+  const { ownerPays, creditsPerUsd } = money;
+  const { everyone, account, keptBy, create, revoke, setLimit, revokeOthers, shared } = list;
   const [keys, setKeys] = useState(list.keys);
   const [sharedKeys, setSharedKeys] = useState(shared?.keys ?? []);
   const mayShare = shared?.change ?? null;
@@ -125,6 +129,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const [busy, setBusy] = useState(false);
   const [revoking, setRevoking] = useState<KeyRow | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [limiting, setLimiting] = useState<KeyRow | null>(null);
 
   // A key that was just made is put on the list when its surface closes, which is when it goes there.
   const add = useRef<() => void>(() => {});
@@ -132,14 +137,14 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const section = useRef<HTMLElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
-  const make: NewKeyProps["make"] = async (kind, name, budgetUsd) => {
+  const make: NewKeyProps["make"] = async (kind, name, amountUsd) => {
     if (kind === "shared" && mayShare) {
-      const outcome = await mayShare.create(name, budgetUsd);
+      const outcome = await mayShare.create(name, amountUsd ?? 0);
       if ("refused" in outcome) return outcome;
       add.current = () => setSharedKeys((current) => [outcome.row, ...current]);
       return { made: { id: outcome.row.id, prefix: outcome.row.prefix, secret: outcome.secret } };
     }
-    const outcome = await create(name);
+    const outcome = await create(name, { month: amountUsd === null ? "" : String(ownerPays ? amountUsd : Math.round(amountUsd * creditsPerUsd)), day: "" });
     if ("refused" in outcome) return outcome;
     const { secret, ...listed } = outcome.key;
     add.current = () => setKeys((current) => [{ ...listed, owner: account, own: true }, ...current]);
@@ -214,13 +219,15 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                 <tr className="border-b border-hairline text-[11px] uppercase tracking-[0.04em] text-subtle-foreground">
                   <th scope="col" className="h-9 px-4 font-medium">Key</th>
                   {everyone ? <th scope="col" className="hidden h-9 px-4 font-medium md:table-cell">Belongs to</th> : null}
-                  <th scope="col" className="hidden h-9 px-4 font-medium sm:table-cell">Made</th>
-                  <th scope="col" className="hidden h-9 px-4 font-medium sm:table-cell">Last used</th>
-                  <th scope="col" className="h-9 w-[104px] px-4"><span className="sr-only">Revoke</span></th>
+                  <th scope="col" className="hidden h-9 w-[190px] px-4 font-medium sm:table-cell">Spent</th>
+                  <th scope="col" className="hidden h-9 w-[124px] px-4 font-medium lg:table-cell">Made</th>
+                  <th scope="col" className="hidden h-9 w-[124px] px-4 font-medium md:table-cell">Last used</th>
+                  <th scope="col" className="h-9 w-[104px] px-4 sm:w-[156px]"><span className="sr-only">Change</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
                 {keys.map((key) => {
+                  const spent = key.spending ? spentLines(key.spending, money).map((line) => <span key={line} className="block whitespace-nowrap">{line}</span>) : null;
                   const owner = key.owner ? <Link href={key.owner.href} className="underline-offset-2 hover:underline">{key.owner.name}</Link> : "You";
                   return (
                     <tr key={key.id}>
@@ -231,13 +238,22 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                           {key.status === "suspended" ? <Badge tone="warn">Suspended</Badge> : null}
                         </span>
                         <span className="block truncate font-mono text-[11px] text-subtle-foreground">{key.prefix}…{key.created_by ? ` · made by ${key.created_by}` : ""}</span>
+                        <span className="block text-caption tabular-nums text-muted-foreground sm:hidden">{spent}</span>
                         {/* A narrow screen has no room for the other columns, so what matters of them goes under the name. */}
-                        <span className="block truncate text-caption text-muted-foreground md:hidden">{everyone ? <>{owner}<span className="sm:hidden"> · </span></> : null}<span className="sm:hidden">{key.last_used_at ? `${everyone ? "used" : "Used"} ${date(key.last_used_at)}` : everyone ? "never used" : "Never used"}</span></span>
+                        <span className="block truncate text-caption text-muted-foreground md:hidden">{everyone ? <>{owner} · </> : null}<span>{key.last_used_at ? `${everyone ? "used" : "Used"} ${date(key.last_used_at)}` : everyone ? "never used" : "Never used"}</span></span>
                       </KeyCell></td>
                       {everyone ? <td className="hidden truncate px-4 md:table-cell">{owner}</td> : null}
-                      <td className="hidden px-4 text-muted-foreground sm:table-cell">{date(key.created_at)}</td>
-                      <td className="hidden px-4 text-muted-foreground sm:table-cell">{date(key.last_used_at)}</td>
-                      <td className="px-2 text-right">{key.status !== "revoked" && (key.own || revokeOthers) ? <Button variant="ghost" size="sm" onClick={() => setRevoking(key)}>Revoke</Button> : null}</td>
+                      <td className="hidden px-4 tabular-nums text-muted-foreground sm:table-cell">{spent}</td>
+                      <td className="hidden px-4 text-muted-foreground lg:table-cell">{date(key.created_at)}</td>
+                      <td className="hidden px-4 text-muted-foreground md:table-cell">{date(key.last_used_at)}</td>
+                      <td className="px-2 py-1 text-right">
+                        {key.status !== "revoked" ? (
+                          <span className="inline-flex flex-col items-end sm:flex-row">
+                            {key.own ? <Button variant="ghost" size="sm" onClick={() => setLimiting(key)}>Limit</Button> : null}
+                            {key.own || revokeOthers ? <Button variant="ghost" size="sm" onClick={() => setRevoking(key)}>Revoke</Button> : null}
+                          </span>
+                        ) : null}
+                      </td>
                     </tr>
                   );
                 })}
@@ -248,6 +264,19 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
 
       </MakesRoom>
 
+      <Sheet open={limiting !== null} onOpenChange={(open) => !open && setLimiting(null)} title={`Limit what “${limiting?.label ?? ""}” spends`} description="It counts what the key makes in a calendar month, and starts again on the 1st.">
+        {limiting?.spending ? (
+          <LimitForm
+            key={limiting.id}
+            limits={limiting.spending}
+            save={(typed) => setLimit(limiting.id, typed)}
+            onSaved={({ id, spending }) => {
+              setKeys((current) => current.map((key) => (key.id === id ? { ...key, spending } : key)));
+              setLimiting(null);
+            }}
+          />
+        ) : null}
+      </Sheet>
       <Sheet
         open={revoking !== null}
         onOpenChange={(open) => !open && close()}
