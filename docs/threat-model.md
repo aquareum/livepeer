@@ -35,6 +35,11 @@ extra defence.
 - Use the least powerful token that works: a person's builder key for their work, the reader token for console reads,
   the admin token only for console changes and for setting up a new person's account. A viewer's client is built
   without the admin token.
+- GitHub holds one key to the live instance, a Railway token for that one project environment, which can change and
+  read everything in it, the wallet's keystore included. It is a secret of the GitHub environment `live`, never of the
+  repository, so a job gets it only on `main` and only after a named person approves that job. The workflow checks that
+  protection each time before it uses the key. Pull requests and forks can't reach it. No other workflow may name that
+  environment, and a change to the workflow or its script waits for the project owner.
 - Tokens we issue are stored as an HMAC keyed with `SESSION_SECRET`. What we must be able to read back (builder keys,
   names and emails, push tokens) is sealed with the same secret. A copied database without the secret signs nobody in
   and names nobody.
@@ -157,6 +162,8 @@ extra defence.
 
 - **Whoever runs an instance can read what is on it.** Conversations and libraries are kept until the person deletes
   them, and are not hidden from the host. We say so; we don't pretend otherwise.
+- **Whoever can act as an approver of `live` on GitHub can change the live instance.** That includes a computer where
+  their GitHub account is signed in. Approving is a person's to do, never an agent's.
 - **A GPU operator sees the job it runs,** and isn't bound to forget it. Compute that can't see content is planned,
   not available.
 - **Whoever gets into a server that runs its own clearinghouse can take its wallet's money,** what is set aside and the

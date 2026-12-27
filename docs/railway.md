@@ -88,7 +88,7 @@ until someone redeploys it. That is what a self-hoster should want.
 
 An instance that should take every merge has Railway build the app from `main` instead. Railway deploys each
 commit once every GitHub Actions run on it has finished, and skips it if one failed ("Wait for CI"). Each
-deployment names its commit. No Railway token is kept in GitHub.
+deployment names its commit. This needs no Railway token in GitHub.
 
 Apply with `LIVEPEER_FOLLOW_MAIN=1` beside the instance's other flags, reading the plan first. An apply
 without it returns the app to the published image.
@@ -107,6 +107,53 @@ anyone may sign up to. `none` is no link, for one where only the team or invited
   their own project (below).
 
 Source: https://docs.railway.com/deployments/github-autodeploys (read 1 December 2026).
+
+### Updating from GitHub
+
+What doesn't follow `main` (the engine, discovery, the payment services, sign-in, and the project file itself)
+moves with **Actions, Update the live site**, `.github/workflows/live-update.yml`. It needs nobody's computer,
+and each approval can be given from a phone. It never starts by itself: a merge doesn't start it.
+
+1. Someone with write access starts it on `main`. GitHub asks for approval before the key can be used.
+2. Approved, it reads the live project and writes what would change on the run's page. Nothing changes. If the
+   live site already matches, it ends here.
+3. GitHub asks again. Approved, it backs up every volume, waits until the backups are complete, makes exactly
+   the changes that were shown, and waits for every service to be running.
+
+- **What was approved is what runs.** The first step saves the plan and the second applies that file. Railway
+  refuses it if the live settings have changed since, and then the run is started again.
+- **Removals.** It stops if a setting would be removed, unless it was started with "Allow settings to be
+  removed". It never deletes a service, a volume or a database: do that in Railway.
+- **The flags** the live instance was made with are written in the workflow. Change them there.
+- **"Only back up"** makes the backups and nothing else.
+- **What is public.** The repository is, so a run's page is too. It shows names of services and settings, and
+  hides every value. The saved plan may hold values, so it is encrypted with the key between the two steps.
+- **Backups made by hand are limited** to ten for each volume. The run stops before changing anything when one is
+  full, and someone deletes an old one in Railway. The run deletes none.
+
+**Setting it up, once, by an admin of the repository.** In GitHub, Settings, Environments, make `live`:
+
+- Required reviewers: whoever may approve. Leave "Prevent self-review" off if that person also starts runs.
+- "Allow administrators to bypass configured protection rules": off.
+- Deployment branches and tags: Selected branches and tags, with `main` alone.
+- Then the environment secret `RAILWAY_TOKEN`: a project token made in Railway, in the live project's
+  Settings, Tokens, for `production`. Not an account or workspace token, which reach other projects.
+
+Each step checks the first three before it uses the key, and stops if one is missing. To take the access away,
+delete the token in Railway.
+
+#### Going back
+
+- **The versions.** Revert the pull request that moved the pin and run the workflow again. The old images stay
+  published. If it can't wait, roll the service back in Railway, on its Deployments tab.
+- **The data.** In Railway, open the volume's Backups tab, restore the one named `before-update-<run>`, and
+  deploy. It puts back everything on that volume, so what happened since is lost. A restore has not been tried.
+
+**Not yet confirmed.** Railway's documentation says a project token can plan and apply. It doesn't say whether one
+can make a backup. If it can't, the run stops before changing anything. Run "Only back up" once to find out.
+
+Sources: https://docs.railway.com/cli/config, https://docs.railway.com/integrations/api,
+https://docs.railway.com/volumes/backups (read 26 December 2026).
 
 ## 5. Secrets
 
