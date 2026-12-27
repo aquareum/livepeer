@@ -26,7 +26,9 @@ export interface FundingWallet {
 const AMOUNTS = [25, 50, 100, 250];
 const ASK_MS = 4000;
 const NO_ANSWER = "Your instance didn\u2019t answer. Try again.";
-const SAYS = { waiting: "Waiting for your ETH", arriving: "Setting your ETH aside", done: "Your ETH was added" } as const;
+const SAYS = { waiting: "Waiting for your ETH", arriving: "Setting your ETH aside", done: "Your ETH was added", reserve: "Your ETH went into the reserve" } as const;
+
+const AFTER = { arriving: "That takes a minute or two. You can close this.", done: "Jobs can spend it now.", reserve: "The reserve was short, so it is filled first. Add more ETH for jobs to spend." } as const;
 
 function Send({ topUp: { address, send_eth, usd: amount, step } }: { topUp: EthTopUp }) {
   const { copied, copy } = useCopied(address ?? "");
@@ -36,8 +38,8 @@ function Send({ topUp: { address, send_eth, usd: amount, step } }: { topUp: EthT
     return (
       <div className="flex flex-col items-center text-center">
         <EthMark className="size-28" />
-        <div className="mt-4"><StatusPill tone={step === "done" ? "done" : "waiting"}>{SAYS[step]}</StatusPill></div>
-        <p className="mt-3 text-muted-foreground">{step === "done" ? "Jobs can spend it now." : "That takes a minute or two. You can close this."}</p>
+        <div className="mt-4"><StatusPill tone={step === "arriving" ? "waiting" : "done"}>{SAYS[step]}</StatusPill></div>
+        <p className="mt-3 text-muted-foreground">{AFTER[step]}</p>
       </div>
     );
   }
@@ -56,6 +58,9 @@ function Send({ topUp: { address, send_eth, usd: amount, step } }: { topUp: EthT
   );
 }
 
+/** Where there is nothing more to wait for. */
+const OVER: ReadonlySet<EthTopUp["step"]> = new Set(["done", "reserve"]);
+
 /** Choose an amount, send the ETH for it, and see it arrive. */
 export function AddEth({ wallet: { choose, read }, open, close }: { wallet: FundingWallet; open: boolean; close: () => void }) {
   const [amount, setAmount] = useState(50);
@@ -64,7 +69,7 @@ export function AddEth({ wallet: { choose, read }, open, close }: { wallet: Fund
   const [error, setError] = useState<string | null>(null);
   /** Which opening of the sheet an answer is for, so that one that comes after it was closed isn't shown in the next. */
   const opening = useRef(0);
-  const following = open && topUp !== null && topUp.address !== null && topUp.step !== "done";
+  const following = open && topUp !== null && topUp.address !== null && !OVER.has(topUp.step);
   useEffect(() => {
     if (!following) return;
     let left = false;
@@ -102,7 +107,7 @@ export function AddEth({ wallet: { choose, read }, open, close }: { wallet: Fund
         {topUp ? (
           <>
             <Send topUp={topUp} />
-            {topUp.step === "done" || topUp.address === null ? <Button variant="primary" className="mt-5 w-full" onClick={shut}>Done</Button> : null}
+            {OVER.has(topUp.step) || topUp.address === null ? <Button variant="primary" className="mt-5 w-full" onClick={shut}>Done</Button> : null}
           </>
         ) : (
           <>

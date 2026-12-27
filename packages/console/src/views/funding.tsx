@@ -55,6 +55,12 @@ const LEAST_READY_USD = 1;
 export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, wallet, justConnected, sources }: FundingViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
+  // The page is read again as money is added and spent, and what the server says then is newer than what is here.
+  const [read, setRead] = useState(initial);
+  if (initial !== read) {
+    setRead(initial);
+    setGrants(initial);
+  }
   const [start, setStart] = useState(newAccounts);
   const ids = useId();
   const refs = useOperationRefs();
@@ -79,8 +85,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   const single = grants.length === 1 ? grants[0]! : null;
   // The engine counts a limit and holds no money. Where the wallet is known, money is added to it and the limit follows.
   const has = wallet?.has ?? null;
-  // As the server last said, since it raises the limit itself when ETH arrives.
-  const limitLeft = initial.reduce((left, { funded, spent }) => left + Number(funded.amount) - Number(spent.amount), 0);
+  const limitLeft = total("funded") - total("spent");
   const ready = has ? Math.floor((has.usd - limitLeft) * 100 + 1e-6) / 100 : 0;
   const startGrant = start ? grants.find((grant) => grant.id === start.grantId) : undefined;
   const chosen = grants.find((grant) => grant.id === startGrantId);

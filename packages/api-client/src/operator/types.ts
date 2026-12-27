@@ -407,8 +407,8 @@ export interface EthTopUp {
   send_eth: string;
   /** Null on sample data, which has no wallet: someone could send real ETH to an invented address. */
   address: string | null;
-  /** Not here yet, in the wallet but not set aside, or there to be spent. */
-  step: "waiting" | "arriving" | "done";
+  /** Not here yet, in the wallet but not set aside, there to be spent, or all of it in the reserve, which was short. */
+  step: "waiting" | "arriving" | "done" | "reserve";
 }
 
 /** What a clearinghouse's wallet has set aside on the network to pay for jobs. */

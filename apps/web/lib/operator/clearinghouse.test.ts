@@ -21,7 +21,7 @@ vi.mock("@livepeer/api-client", async (original) => ({
 import { eq, inArray, schema } from "@livepeer/db";
 
 import { testDatabase, useTestDatabase } from "../data/testing";
-import { backed, canAddEth, chooseFirstLimit, chooseTopUp, forgetWallet, ownClearinghouse, payingWallet, readTopUp, unusedDeposit } from "./clearinghouse";
+import { backed, canAddEth, chooseFirstLimit, chooseTopUp, forgetWallet, grantForDeposit, ownClearinghouse, payingWallet, readTopUp } from "./clearinghouse";
 
 const config = { ...preset("full"), payments: { mode: "owner" as const } };
 const eth = (amount: number) => (BigInt(Math.round(amount * 10_000)) * WEI) / 10_000n;
@@ -51,7 +51,7 @@ beforeEach(async () => {
   budgets.fundGrant.mockReset().mockImplementation(async (_id: string, { amount }: { amount: string }) => {
     budgets.funded += Number(amount);
   });
-  await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up"]));
+  await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up", "deposit_use"]));
 });
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -221,9 +221,15 @@ describe("what the wallet that pays has", () => {
     budgets.funded = 30;
     budgets.spent = 10;
     await look({ deposit: eth(0.013), reserve: eth(0.05) });
-    expect(await unusedDeposit()).toEqual({ grantId: "g", usd: 6 });
-    await look({ deposit: eth(0.005), reserve: eth(0.05) });
-    expect((await unusedDeposit())?.usd).toBe(0);
+    expect(await grantForDeposit(6.01, "a")).toBe("changed");
+    expect(await grantForDeposit(6, "a")).toEqual({ grantId: "g" });
+    // The answer was lost after it was added: the same press reaches the engine again, and another doesn't.
+    budgets.funded = 36;
+    expect(await grantForDeposit(6, "a")).toEqual({ grantId: "g" });
+    expect(await grantForDeposit(6, "b")).toBe("changed");
+    expect(await grantForDeposit(60, "a")).toBe("changed");
+    await look(null);
+    expect(await grantForDeposit(6, "c")).toBe("unread");
   });
 });
 
@@ -255,6 +261,37 @@ describe("adding ETH", () => {
     await Promise.all([payingWallet(), payingWallet()]);
     expect((await readTopUp())?.step).toBe("done");
     expect(budgets.fundGrant.mock.calls).toEqual([["g", { amount: "25.00", currency: "USD" }, expect.stringMatching(/^eth-top-up-/)]]);
+  });
+
+  it("counts what arrives in full when jobs were paid for while it was on its way", async () => {
+    await look(before);
+    await chooseTopUp(25);
+    await look({ ...before, deposit: eth(0.002) });
+    expect((await readTopUp())?.step).toBe("waiting");
+    budgets.spent = 16;
+    await look({ ...before, deposit: eth(0.0095) });
+    expect((await readTopUp())?.step).toBe("done");
+    expect(budgets.fundGrant.mock.calls[0]?.[1]).toEqual({ amount: "15.00", currency: "USD" });
+  });
+
+  it("says so when all of it went into a reserve that was short, and lets jobs spend none of it", async () => {
+    const short = { ...before, reserve: eth(0.03) };
+    await look(short);
+    await chooseTopUp(25);
+    await look({ ...short, reserve: eth(0.0425) });
+    expect((await readTopUp())?.step).toBe("reserve");
+    expect(budgets.fundGrant).not.toHaveBeenCalled();
+  });
+
+  it("keeps an amount chosen while the one before was still being counted", async () => {
+    await look(before);
+    await chooseTopUp(25);
+    const next = { ...(await store("eth_top_up")), usd: 100, ref: "newer", raise_usd: null };
+    budgets.fundGrant.mockImplementationOnce(async () => {
+      await testDatabase().update(schema.instanceSettings).set({ settings: next }).where(eq(schema.instanceSettings.id, "eth_top_up"));
+    });
+    await look({ ...before, deposit: eth(0.0225) });
+    expect(await store("eth_top_up")).toEqual(next);
   });
 
   it("never lets jobs spend more than the wallet has", async () => {
