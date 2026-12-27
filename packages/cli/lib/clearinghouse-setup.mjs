@@ -16,6 +16,24 @@ const say = (text = "") => process.stdout.write(`${text}\n`);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const lastLine = (text) => text.trim().split("\n").at(-1) ?? "";
 
+/** Waits for something that takes minutes, and shows on one line that it is still going. */
+async function working(about, job) {
+  if (!process.stdout.isTTY) return job;
+  const since = Date.now();
+  const show = () => {
+    const seconds = Math.round((Date.now() - since) / 1000);
+    process.stdout.write(`\r\u001b[K  ${about}: ${seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`}`);
+  };
+  show();
+  const timer = setInterval(show, 1000);
+  try {
+    return await job;
+  } finally {
+    clearInterval(timer);
+    process.stdout.write("\r\u001b[K");
+  }
+}
+
 /** Runs a program and keeps what it said. */
 export function run(command, args, { cwd, env } = {}) {
   return new Promise((resolve) => {
@@ -68,6 +86,8 @@ function chainTool({ image, user, secrets }) {
     const call = () => run("docker", [
       "run", "--rm", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
       "--user", user, "--network", online ? "bridge" : "none",
+      // The program looks for settings in its home, and only the image's own account can open the one it has there.
+      "--env", "HOME=/tmp",
       "--volume", `${secrets}:/wallet${write ? "" : ":ro"}`,
       "--entrypoint", "/usr/local/bin/livepeer-chain", image,
       ...args, "--output", "json", ...(online ? ["--rpc-url-file", "/wallet/rpc-url"] : []),
@@ -163,7 +183,7 @@ async function open({ folder, rpcUrl, tools }) {
     if (rpcUrl) tools.save({ ARBITRUM_RPC_URL: rpcUrl });
     own();
   }
-  const built = await tools.compose(["build", "signer"]);
+  const built = await working("Building the payment service", tools.compose(["build", "signer"]));
   if (!built.ok) throw new Error(`the payment service couldn't be built: ${lastLine(built.stderr)}`);
   const chain = chainTool({ image: tools.image, user: process.env.NETWORK_USER || tools.env().NETWORK_USER, secrets });
   return { secrets, own, chain, rpc: readFileSync(rpcFile, "utf8").trim() };
@@ -178,7 +198,7 @@ function addressHere(secrets) {
 }
 
 /** What the instance may spend before its owner has chosen, in dollars: the least the engine will start one with. */
-const FIRST_LIMIT_USD = "0.01";
+export const FIRST_LIMIT_USD = "0.01";
 
 /**
  * Makes the wallet, with its owner's help, then starts what pays from it and connects the instance to that, with the
@@ -209,8 +229,8 @@ export async function installPayments({ folder, rpcUrl, ownSignIn, tools }) {
   tools.save({ BATTERIES_ONCHAIN_LISTENER: "true", PAYER_ADDRESS: address });
   say("\nThat's all it needs from you. Building and starting everything takes several minutes the first time.");
   const start = ["setup", "--network", ...(ownSignIn ? ["--identity"] : [])];
-  for (const args of [start, ["connect-engine", "--grant-usd", FIRST_LIMIT_USD], start]) {
-    const done = await tools.livepeer(args);
+  for (const [about, args] of [["Building and starting", start], ["Connecting", ["connect-engine", "--grant-usd", FIRST_LIMIT_USD]], ["Finishing", start]]) {
+    const done = await working(about, tools.livepeer(args));
     if (!done.ok) throw new Error(done.error);
   }
   tick("Everything is running");

@@ -1,0 +1,145 @@
+# Getting started
+
+This takes you from nothing to an instance of your own that makes real video, for yourself or your team. You pay the
+network for each job, and nobody else is charged. Charging your own customers isn't ready yet: an instance that does runs on
+sample data for now.
+
+Setup itself costs nothing. You decide how much to put in at step 4, and can stop before it.
+
+## What you need
+
+- A computer or server with about 4 GB of memory and 30 GB of free disk.
+- [Docker](https://docs.docker.com/get-started/get-docker/), open and running. On Linux, with its Compose plugin.
+- [Node](https://nodejs.org) 22 or later, and git.
+- A password manager, for the wallet you make at step 2.
+- For step 4, some ETH on Arbitrum One, or an exchange or wallet that can send it there.
+
+On Windows, do all of this inside [WSL](https://learn.microsoft.com/windows/wsl/install).
+
+This should print two versions and no error:
+
+```bash
+docker info --format '{{.ServerVersion}}' && node --version
+```
+
+## 1. Get the code
+
+Copy this repository's address from the **Code** button on its page, then:
+
+```bash
+git clone <the address> livepeer
+cd livepeer
+```
+
+Keep this folder. Your settings, passwords and wallet are kept in it.
+
+**Only want a look first?** Run `./livepeer setup --preset full --mock-only`. It needs no wallet, and what it makes are
+stand-ins and not real video. When you want the real thing, run `./livepeer clearinghouse` and carry on from "Which wallet"
+below.
+
+## 2. Set it up
+
+```bash
+./livepeer setup --preset full
+```
+
+It asks four things:
+
+| It asks | Answer |
+|---|---|
+| Will you charge people? | Press Enter for no |
+| Domain | Press Enter to use it on this computer. For a server, see [Put it online](#put-it-online) first |
+| Which wallet should pay for jobs? | Press Enter to make a new one |
+| Paste the password back | First save the **wallet file** and the **password** it shows in your password manager. Then paste the password. You won't see it as you paste |
+
+The two things you save are the only copy of your wallet. Without them, the money in it is lost if this computer is.
+
+Then it builds and starts everything. The first time takes several minutes, and a timer shows it is still going. It ends
+with a link:
+
+```text
+✓ Everything is running
+
+Open this link to finish in your console. Make an account, and the console is yours.
+  http://localhost:3000/join/operator/…
+```
+
+If anything stops it, fix what it says and run the same command again. It carries on from where it was.
+
+## 3. Make your account
+
+Open the link and choose **Sign in to join**, then **Create an account**. It is an account on your own instance and nowhere
+else.
+
+<img alt="The Create your account page, with an email address, a password and a name filled in." src="getting-started/account.jpg" width="640">
+
+Choose **Join the team**, and you are in your console as its owner. Home shows the two steps that are left.
+
+<img alt="The console's Home. Getting started has two steps: Set up payments, with a Set up button, and Run your first job." src="getting-started/home.jpg" width="640">
+
+## 4. Add money for jobs
+
+Choose **Set up**, then how much jobs may spend. $25 is the least, and you can add more whenever you like.
+
+<img alt="Set up payments, asking how much for jobs, with $25 chosen from $25, $50, $100 and $250, and what it takes to start." src="getting-started/amount.jpg" width="640">
+
+You send more than that amount, because the network needs a reserve in your wallet before anyone will run your jobs. It isn't
+spent on jobs in the normal run of things, and you can take it back on the console's Funding page. That takes about two days.
+
+Send the ETH it shows to the address it shows, **on Arbitrum One**. ETH sent on another network won't arrive.
+
+<img alt="Send ETH to your wallet: a code to scan, the amount in ETH, what is for jobs and what is reserve, and the wallet's address, both hidden in this picture." src="getting-started/send.jpg" width="640">
+
+The page says when it has arrived. You can close it meanwhile.
+
+The wallet is on the same machine as your instance, so anyone who gets into that machine could take what is in it. Keep only
+what you need there.
+
+## 5. Make your first video
+
+1. In the console, open **Funding** and choose an amount under **Starting budget**. It is what each person can spend, you
+   included. Until you choose one, nobody can run anything.
+2. Open Studio at `http://localhost:3000/studio` and ask for a video.
+
+Each job's cost is under **Jobs** and **Costs** in the console.
+
+## Bring in your team
+
+In the console, open **Team**, pick a role and send the link. Each link works once, for 72 hours. On an instance that is only
+on your computer, the link works only on your computer.
+
+## Put it online
+
+You need a Debian or Ubuntu server, and a domain that points at it. On the server, get the code as in step 1, then run this as
+root in place of step 2, with your own domain:
+
+```bash
+DOMAIN=video.example.com sh deploy/templates/vps/install.sh
+```
+
+It installs Docker, Node and a web server, asks the same questions, and ends with your link. Everything after that is the same,
+at your own address. An agent can do most of it with you: point it at [agent-runbook.md](agent-runbook.md).
+
+## If you get stuck
+
+`./livepeer doctor` checks everything and says how to fix what is wrong.
+
+| What happens | What to do |
+|---|---|
+| "Docker is installed but isn't answering" | Open Docker Desktop, or start Docker, and wait until it says it is running |
+| Something about a port or address "already in use" | Another program is using port 3000. Close it and run setup again |
+| The link has been used, has run out, or is lost | `./livepeer invite-operator` prints another |
+| You sent ETH and the page still says it is waiting | Check it was sent on Arbitrum One, to the address on the page. `./livepeer clearinghouse` says what the wallet has |
+| "No starting budget is set" | Step 5 above |
+
+## Day to day
+
+```bash
+./livepeer setup                      # start it again, with everything still there
+git pull && ./livepeer upgrade        # move to a newer version
+./livepeer clearinghouse              # what the wallet has
+docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity stop    # stop it
+```
+
+Back up the folder's `.env` and `deploy/secrets/`, and the database, as [deploy/README.md](../deploy/README.md#database)
+says. Read [AGENTS.md](../AGENTS.md#upgrade) before an upgrade: now and then one needs a step of its own.

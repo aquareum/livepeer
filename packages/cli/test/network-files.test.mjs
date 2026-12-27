@@ -83,7 +83,11 @@ test("the services run as the account that owns the files, and never as root", (
 
 test("setup --network makes them, prints none of them, and stops before starting while the wallet is missing", () => {
   const dir = fresh();
-  const setup = (...args) => spawnSync(process.execPath, [bin, "setup", "--network", "--json", "--dir", dir, ...args], { encoding: "utf8", env: { ...process.env, NETWORK_DIR: dir } });
+  // A Docker that answers, so this doesn't depend on the machine having one: setup asks for it first.
+  const tools = fresh();
+  writeFileSync(path.join(tools, "docker"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const PATH = `${tools}${path.delimiter}${process.env.PATH}`;
+  const setup = (...args) => spawnSync(process.execPath, [bin, "setup", "--network", "--json", "--dir", dir, ...args], { encoding: "utf8", env: { ...process.env, PATH, NETWORK_DIR: dir } });
   const written = setup("--no-start");
   assert.equal(written.status, 0, written.stderr);
   assert.deepEqual(JSON.parse(written.stdout).network, { made: ALL, missing: ["keystore.json", "keystore-password", "rpc-url"].map((name) => path.join(dir, "secrets", name)) });

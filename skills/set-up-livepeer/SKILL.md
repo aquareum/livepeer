@@ -73,8 +73,8 @@ Give them two addresses, in this order, and say what each is:
 
 1. **The owner's link**, `owner_invitation.url` in the output. It opens the console and makes them its owner. It has to
    come first, because a new instance lets in only people who were invited. It works once and for a limited time, so give
-   it to them here and put it nowhere else. Setup prints it only the first time, even if that run failed later on. If
-   you don't have it, run `./livepeer invite-operator --json` for another.
+   it to them here and put it nowhere else. Setup prints one each time it
+   finishes, until the instance has an owner. After that, run `./livepeer invite-operator --json` for another.
 2. **The studio**, at `url`. Suggest they ask it for one short video of something they care about. With `headless` there
    is no studio, and the console is what they see.
 

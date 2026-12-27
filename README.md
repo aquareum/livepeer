@@ -46,6 +46,8 @@ service, reached over its REST API.
 
 ## Quick start
 
+New here? [Getting started](docs/getting-started.md) goes from nothing to your first video, one step at a time, with pictures.
+
 **With an agent.** Paste this into Claude Code, Codex or another agent that can run commands, with the address of this
 page at the end:
 
@@ -98,7 +100,7 @@ Any other OpenID Connect provider works too. Both are in [deploy/README.md](depl
 
 ### The team
 
-The first time `./livepeer setup` runs it prints a link. Whoever opens it and signs in becomes the first
+`./livepeer setup` prints a link until the instance has an owner. Whoever opens it and signs in becomes the first
 owner of the instance. Owners invite everyone else from **Team** in the console: pick a role (owner,
 member or viewer), copy the link and send it. A link works once and lasts 72 hours. If nobody can reach the
 console, `./livepeer invite-operator` prints a new owner link. On a host without the bundle (Vercel, Fly),

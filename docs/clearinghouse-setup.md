@@ -109,5 +109,9 @@ On 27 December 2026, the real program and the app's own functions against a loca
 back, called off, asked for again, taken back after two rounds, left alone while the app was down, and set aside again. Telling
 the network took up to 12 seconds, and starting again about 5. Not tried with real ETH.
 
-The images were put together from the same sources outside Compose, because that machine couldn't build inside a container.
-Not tried: `docker compose build` of the `wallet` image, real ETH, or a paid job.
+On 27 December 2026, the whole install again on a clean machine by the public instructions alone, with every image built by
+Compose, up to the page that waits for ETH: on a new instance, and on one moved from sample data. The first run found that a
+new wallet couldn't be made at all: the wallet's tool looks in the image's home folder, which only the image's own account may
+open. It is given another home now.
+
+Not tried there: a server with a domain, Windows, real ETH, or a paid job.

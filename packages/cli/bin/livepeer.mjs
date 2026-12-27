@@ -14,7 +14,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { clearinghouse, installPayments, run } from "../lib/clearinghouse-setup.mjs";
+import { FIRST_LIMIT_USD, clearinghouse, installPayments, run } from "../lib/clearinghouse-setup.mjs";
 import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names.mjs";
 import { networkFiles, networkUser } from "../lib/network-files.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
@@ -94,7 +94,7 @@ async function validate(config) {
     if (typeof surfaces !== "object" || surfaces === null) issues.push("/surfaces is required");
     else for (const key of schema.properties.surfaces.required) if (typeof surfaces[key] !== "boolean") issues.push(`/surfaces/${key} must be true or false`);
     for (const key of Object.keys(config)) if (!(key in schema.properties)) issues.push(`/ must NOT have additional properties ("${key}")`);
-    return issues;
+    return issues.length > 0 ? issues : modeIssues(config);
   }
   const ajv = new Ajv({ allErrors: true, strict: false, formats: { uri: true } });
   const check = ajv.compile(schema);
@@ -198,8 +198,16 @@ function prepareNetwork(dir, json, say) {
 /** The signer can't start without what only the person has, so this says so before anything is built. */
 const stillNeeded = (missing) => `the network needs what only you have:\n${missing.map(({ file, holds }) => `  ${file}: ${holds}`).join("\n")}\nAdd ${missing.length === 1 ? "it" : "them"}, then run this again`;
 
-function dockerAvailable() {
-  return spawnSync("docker", ["compose", "version"], { stdio: "ignore" }).status === 0;
+/** Why Docker can't be used here, or null when it can: the plugin may be there with nothing running behind it. */
+function dockerProblem() {
+  if (spawnSync("docker", ["compose", "version"], { stdio: "ignore" }).status !== 0) return "Docker with the Compose plugin is required. Install it, then run this again.";
+  if (spawnSync("docker", ["info"], { stdio: "ignore" }).status !== 0) return "Docker is installed but isn't answering. Start it (on a Mac or Windows, open Docker Desktop), then run this again. If it is running, this account may not be allowed to use it.";
+  return null;
+}
+
+function needDocker(json) {
+  const problem = dockerProblem();
+  if (problem) fail(EXIT.docker, problem, json);
 }
 
 async function waitForHealth(url, seconds) {
@@ -251,6 +259,13 @@ function startFailure(dir, up) {
   if (/"ExitCode":\s*[1-9]/.test(states.stdout ?? "")) {
     const logs = compose(dir, ["logs", "--no-log-prefix", "--tail", "1", "migrate"], { capture: true });
     return `the database migration failed, so the app was not started${logs.stdout?.trim() ? ` (${logs.stdout.trim()})` : ""}`;
+  }
+  const port = /:(\d+)(?:\/tcp)?: (?:bind: )?(?:address already in use|port is already allocated)|:(\d+) failed: port is already allocated/.exec(up.stderr ?? "")?.slice(1).find(Boolean);
+  if (port) {
+    const env = parseEnv(readFileSync(path.join(dir, ".env"), "utf8"));
+    // Sign-in is made for one address the first time it starts, port included, so with it the port stays.
+    const move = port === (env.APP_PORT || "3000") && !hasIdentity(env) ? `, or choose another port: livepeer setup --port ${port === "3210" ? "3211" : "3210"}` : "";
+    return `port ${port} is already in use by another program on this computer. Close that and run this again${move}`;
   }
   return `docker compose up failed${up.stderr ? `: ${up.stderr.trim().split("\n").pop()}` : ""}`;
 }
@@ -401,6 +416,9 @@ async function setup(given) {
     fail(EXIT.usage, `unknown --mode "${options.mode}" (expected ${MODES.join(" or ")})`, json);
   }
 
+  // Before any question is asked or file written: without Docker nothing here can be finished.
+  if (!options["no-start"]) needDocker(json);
+
   // 1. Instance config: keep an existing file; otherwise write the preset or the given file.
   const configFile = path.join(dir, "instance.config.json");
   let configAction = "kept";
@@ -530,7 +548,6 @@ async function setup(given) {
     return;
   }
   if (!options["no-start"]) {
-    if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required. Install Docker, or pass --no-start.", json);
     const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity, capture: json });
     if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
     result.migrations = migrations(dir);
@@ -549,8 +566,9 @@ async function setup(given) {
   }
   if (identity) result.identity = { url: identityUrl, issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, admin_console: `${identityUrl}/admin`, ...(names ? { names } : {}) };
 
-  // 4. A new instance has nobody who can open its console. The first setup prints the way in, once.
-  if (merged.changed.includes("SESSION_SECRET")) {
+  // 4. A new instance has nobody who can open its console, so setup prints the way in until someone has used it: a
+  // first run that failed never got this far.
+  if (merged.changed.includes("SESSION_SECRET") || result.health?.owner === "none") {
     const link = operatorLink({ secret: parseEnv(merged.text).SESSION_SECRET, origin: publicAddress(config, port) });
     result.owner_invitation = link;
     say(`first owner: open this link, sign in, and the console is yours. It works once, for ${LINK_HOURS} hours.\n  ${link.url}\n  For another later: livepeer invite-operator`);
@@ -568,7 +586,7 @@ function printOwnerLink(dir, config) {
 
 /** Makes the wallet and starts everything that real jobs need. */
 async function goReal(dir, options, json) {
-  if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required, and has to be running. Install or start it, then run this again.", json);
+  needDocker(json);
   const { auth } = readJson(path.join(dir, "instance.config.json"));
   const tools = networkTools(dir);
   try {
@@ -763,6 +781,7 @@ async function doctor(options) {
   }
 
   // Engine and provider
+  let grant = null;
   if (mockOnly) {
     add("engine", true, "skipped (mock-only mode)");
     add("provider", true, "skipped (mock-only mode)");
@@ -778,7 +797,7 @@ async function doctor(options) {
     }
     if (ready.status === 200 && env.ENGINE_ADMIN_TOKEN) {
       // A tenant's own grant answers its admin and its reader, and refuses every other kind of key with 403.
-      const grant = await probe(new URL("/v1/clearinghouse/grant", engine), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` });
+      grant = await probe(new URL("/v1/clearinghouse/grant", engine), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` });
       add("admin token", grant.status === 200, grant.status === 200 ? "accepted" : `refused (HTTP ${grant.status})`, "ENGINE_ADMIN_TOKEN must be a tenant admin key. A builder key or a clearinghouse admin key gets 403 here. Run: livepeer connect-engine");
       add("provider", grant.status === 200, grant.status === 200 ? "reachable through the engine" : "not verified (needs a working admin token)", "Fix the admin token first; then check the payment provider container is healthy");
     }
@@ -802,7 +821,9 @@ async function doctor(options) {
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
     const detail = { set: "a starting budget is set", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no starting budget is set, so people who sign in can't run jobs" }[state] ?? "could not be read";
-    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Funding page, choose an amount under Starting budget. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+    // Setup starts the instance with a cent. Until ETH has come there is nothing to give anyone, so nothing is wrong yet.
+    const beforePaying = state === "none" && paysHere(env) && grant?.status === 200 && Number(grant.body?.total?.amount) <= Number(FIRST_LIMIT_USD);
+    add("keys for new sign-ins", state === "set" || state === "off" || beforePaying, beforePaying ? "not yet: set up payments in the console, then choose a starting budget on its Funding page" : detail, "On the console's Funding page, choose an amount under Starting budget. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
   // The developer console, where people make keys: whether it is served and who can reach it. The running app
@@ -949,7 +970,7 @@ async function connectEngine(options) {
     if (!admin) fail(EXIT.usage, "--admin-token-stdin was given and nothing came on stdin", json);
   }
   if (!admin) {
-    if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required to ask the bundle's engine for an admin token. Or pass one with --admin-token-stdin", json);
+    needDocker(json);
     const issued = compose(dir, ["exec", "-T", "engine", "lpb", "bootstrap-admin", "--label", "livepeer connect-engine"], { network: true, capture: true });
     try {
       admin = JSON.parse(issued.stdout).token;
@@ -1078,7 +1099,7 @@ async function clearinghouseCommand(options, action) {
     printOwnerLink(dir, readJson(configFile));
     return;
   }
-  if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required, and has to be running.", json);
+  needDocker(json);
   try {
     await clearinghouse({ action, folder: networkFolder(), rpcUrl: options["rpc-url"], tools: networkTools(dir) });
   } catch (error) {
@@ -1099,7 +1120,7 @@ async function upgrade(options) {
     const { missing } = prepareNetwork(dir, json, (message) => json || process.stdout.write(`${message}\n`));
     if (missing.length > 0) fail(EXIT.config, stillNeeded(missing), json);
   }
-  if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required.", json);
+  needDocker(json);
   const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity: hasIdentity(parseEnv(merged.text)), capture: json });
   if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
   const migrated = migrations(dir);
