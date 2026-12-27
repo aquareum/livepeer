@@ -27,6 +27,13 @@ describe("the console's guard", () => {
     await expect(requireOperator("adjust_account")).resolves.toMatchObject({ role: "owner" });
   });
 
+  it("makes an everyday change with an old sign-in, and still asks when it can't be undone", async () => {
+    browser.session = sam(CHANGE_HOURS * 3);
+    await expect(requireOperator("switch_capability")).resolves.toMatchObject({ role: "owner" });
+    await expect(requireOperator("resolve_report", { lasting: false })).resolves.toMatchObject({ role: "owner" });
+    await expect(requireOperator("resolve_report", { lasting: true })).rejects.toThrow(SIGN_IN_AGAIN);
+  });
+
   it("tells a viewer their role doesn't allow a change, not to sign in again for nothing", async () => {
     await operators().add({ userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test" }, "viewer", "usr_demo_owner");
     browser.session = sam(CHANGE_HOURS * 3, { operatorSource: "grant" });

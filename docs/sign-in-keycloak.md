@@ -317,7 +317,7 @@ unfamiliar and asked for what Stripe, GitHub and Keycloak itself do. The console
 operator reads. A change pressed with an old sign-in sends them to Keycloak to confirm, and is carried out
 when they return.
 
-**The rule is unchanged.** Eight hours, every change, every role that can change something.
+**The rule is unchanged.** (Since 27 December 2026 four everyday changes don't ask: `docs/web-sessions.md`.) Eight hours, every change, every role that can change something.
 `requireOperator` and `runOperation` refuse exactly what they refused before. A viewer is still told their
 role doesn't allow the change and is never sent to sign in. Phones are untouched, since a phone confirms each
 change with its own key.

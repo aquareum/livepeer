@@ -80,6 +80,17 @@ describe("a change an agent on the team proposes", () => {
     expect((await (await buildOperatorClient()).getCapabilitySetting(MODEL)).data.markup).toBe(1.4);
   });
 
+  it("asks whoever approves it for the sign-in the change itself would", async () => {
+    const approve = OPERATIONS.find(({ name }) => name === "operator_approve_proposal") as Operation;
+    const key = await nightWatch();
+    const stale = async (id: string) => approve.run({ operator: await buildOperatorClient(), findings: agentFindings(), account: null, can: () => true, signInStale: true } as unknown as Context, { id });
+    const markup = await propose(key, "set_markup", MODEL, 1.6);
+    await expect(stale(markup.body.id)).rejects.toMatchObject({ status: 403, code: "sign_in_again" });
+    const off = await propose(key, "switch_model_off", MODEL);
+    expect(await stale(off.body.id)).toMatchObject({ proposal: { decision: "approved" } });
+    await (await buildOperatorClient()).updateCapabilitySetting(MODEL, { enabled: true });
+  });
+
   it("is said with names to the team and without them to the agent", async () => {
     const key = await nightWatch();
     const id = await someone();

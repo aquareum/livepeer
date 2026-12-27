@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CHANGE_HOURS, FRESH_SECONDS, isFresh, mayChange, signInAgainPath } from "./fresh";
+import { CHANGE_HOURS, FRESH_SECONDS, isFresh, mayChange, needsRecentSignIn, signInAgainPath } from "./fresh";
 
 const NOW = Date.parse("2026-11-25T09:00:00Z");
 
@@ -35,5 +35,16 @@ describe("a sign-in recent enough for an operator's change", () => {
 
   it("is asked for again at the page the person was on", () => {
     expect(signInAgainPath("/console/customers?q=priya")).toBe("/auth/start?fresh=1&next=%2Fconsole%2Fcustomers%3Fq%3Dpriya");
+  });
+});
+
+describe("which console changes ask for a recent sign-in", () => {
+  it("leaves out only the everyday ones", () => {
+    for (const action of ["cancel_job", "close_finding", "resolve_report", "switch_capability"] as const) expect(needsRecentSignIn(action), action).toBe(false);
+    for (const action of ["suspend_account", "invite_people", "adjust_account", "block_compute", "set_pricing", "manage_grants", "manage_keys", "change_settings", "manage_team"] as const) expect(needsRecentSignIn(action), action).toBe(true);
+  });
+
+  it("asks for one that can't be undone, whatever its kind", () => {
+    expect(needsRecentSignIn("resolve_report", true)).toBe(true);
   });
 });
