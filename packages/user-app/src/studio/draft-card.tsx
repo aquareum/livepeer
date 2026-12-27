@@ -1,7 +1,7 @@
 "use client";
 
 import type { AppModel, GenerationRequest, Offering } from "@livepeer/api-client/types";
-import { lengthsFor, resolutionsFor } from "@livepeer/config/session-apps";
+import { lengthsFor, resolutionsFor, shapesFor } from "@livepeer/config/session-apps";
 import { Button, Chip, EASE_OUT_EXPO, Popover, PopoverContent, PopoverTrigger, RollingNumber, Segmented, SurfacePart, cn } from "@livepeer/ui";
 import { SlidersHorizontal, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -138,10 +138,10 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
             ) : null}
             {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={(app) => onChange({ ...draft, request: onModel(request, app) })} className={cn(SETTING, "pr-2.5")} /> : null}
             {spec.aspects ? (
-              <Chip className={SETTING} aria-label={`Aspect ratio ${request.aspect}. Press to change.`} onClick={() => set({ aspect: next(spec.aspects ?? [], request.aspect) })}>
+              <Setting name={`Aspect ratio ${request.aspect}`} options={shapesFor(request.app, spec.aspects)} value={request.aspect} onChange={(aspect) => set({ aspect })}>
                 <ShapeMark shape={request.aspect} />
                 <span className="tabular-nums">{request.aspect}</span>
-              </Chip>
+              </Setting>
             ) : null}
             {mode.durations && request.duration_seconds !== null ? (
               <Setting name={`Duration ${request.duration_seconds} seconds`} options={request.kind === "video" ? lengthsFor(request.app, mode.durations) : mode.durations} value={request.duration_seconds} onChange={(duration_seconds) => set({ duration_seconds })}>

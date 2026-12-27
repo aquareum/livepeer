@@ -760,7 +760,7 @@ What a generation that failed is called is not known, so any other state is read
   | Luma Ray 3.2 from a picture | `storyboard/fal-ray-32-i2v` | 720p, 1080p | 720p |
   | Pixverse Transition | `storyboard/fal-pixverse-transition` | 540p, 720p, 1080p | 720p |
 
-  `resolutions` in `SESSION_APPS` lists what a model makes, and `longest` its longest shot. A video starts at 720p, or the next size up from a model without it. A size it doesn't make
+  `resolutions` in `SESSION_APPS` lists what a model makes, `lengths` the lengths to choose from and `shapes` its shapes. A video starts at 720p, or the next size up from a model without it. A size it doesn't make
   becomes the next one up, never a smaller one. Transition needs a first and a last frame, so its `last_frame` is
   `"needed"`, and it is left out of OpenAI's format, which sends one picture. Where some of a model's sizes name
   their lines, one that doesn't (`--3s`) is never used for a request that does.
@@ -770,6 +770,10 @@ What a generation that failed is called is not known, so any other state is read
   `deploy/config/signer.toml` now pays up to 0.01 ETH (about $16) and $20 for one job, where it was 0.0003 ETH and $1. An
   orchestrator also asks for a reserve of rather more than a hundred times the price (R12), so an instance that keeps the
   usual 0.05 ETH can pay for a job of up to about $0.65. A dearer one is refused before anything is paid.
+- **Veo and Seedance connected (27 December 2026).** `storyboard/fal-veo-t2v` is Veo 3.1 Fast: 4, 6 or 8 seconds, wide or
+  tall, never square. The network sells it at 720p for 4 seconds only ($0.60), so a longer shot, or one at 1080p, is charged
+  as its 4K size ($1.40 to $2.80). `storyboard/fal-seedance-26-t2v` is Seedance 2.6: 720p, sold for 4, 7, 9 and 12 seconds and
+  up from $1.96. Create offers 4, 7 and 12, since 5 seconds would be charged as 7. Neither is yet confirmed by a paid run.
 - **Next: names from the catalogue.** The `livepeer/agent-apps` release that document comes from is reported to
   carry names, inputs and sizes for every hosted model. Reading it could replace `SESSION_APPS` and
   `SESSION_MODELS`. Ask John first whether it is meant to be relied on.

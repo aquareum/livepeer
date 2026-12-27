@@ -43,7 +43,6 @@ describe("offeringFor", () => {
     const H3 = "storyboard/fal-minimax-h3-t2v";
     const listed = [sold(`${H3}--2k6s`, "0.78"), sold(`${H3}--768p8s`, "0.48"), sold(`${H3}--768p5s`, "0.30")];
     for (const resolution of [null, "720p"]) expect(offeringFor(H3, { resolution, seconds: 5 }, listed)?.app).toBe(`${H3}--768p5s`);
-    expect(offeringFor(H3, { resolution: "1080p", seconds: 5 }, listed)).toBeUndefined();
     expect(offeringFor(H3, { resolution: "720p", seconds: 8 }, listed)?.app).toBe(`${H3}--768p8s`);
   });
 
@@ -54,6 +53,14 @@ describe("offeringFor", () => {
     expect(offeringFor(TURN, { resolution: "540p", seconds: 5 }, listed)?.app).toBe(`${TURN}--540p9s`);
     expect(offeringFor(TURN, { resolution: "1080p", seconds: 2 }, listed)).toBeUndefined();
     expect(offeringFor("storyboard/fal-wan-22-5b-t2v", { resolution: "720p", seconds: 4 }, [sold("storyboard/fal-wan-22-5b-t2v--4s", "0.45")])?.app).toBe("storyboard/fal-wan-22-5b-t2v--4s");
+  });
+
+  it("reads the sizes named 2k and 4k", () => {
+    const VEO = "storyboard/fal-veo-t2v";
+    const listed = [sold(`${VEO}--720p4s`, "0.60"), sold(`${VEO}--4k4s`, "1.40"), sold(`${VEO}--4k6s`, "2.10")];
+    expect(offeringFor(VEO, { resolution: "720p", seconds: 4 }, listed)?.app).toBe(`${VEO}--720p4s`);
+    expect(offeringFor(VEO, { resolution: "1080p", seconds: 4 }, listed)?.app).toBe(`${VEO}--4k4s`);
+    expect(offeringFor(VEO, { resolution: "720p", seconds: 6 }, listed)?.app).toBe(`${VEO}--4k6s`);
   });
 
   it("has nothing for a request no size covers, and a dear size for one that needs it", () => {

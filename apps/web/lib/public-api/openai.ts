@@ -188,6 +188,7 @@ export function videoInput(fields: Fields, picture: string | null, models: Reado
     resolution = found;
   }
   if (given(fields.aspect_ratio)) aspect = aspectGiven(fields.aspect_ratio);
+  if (model.settings.aspects.length > 0 && !model.settings.aspects.includes(aspect)) throw invalid("aspect_ratio", `${model.id} makes ${model.settings.aspects.join(" and ")}.`);
   return { kind: "video", app: model.id, prompt, aspect, resolution, duration_seconds: seconds, ...(picture ? { [model.picture ?? "first_frame"]: picture } : {}) };
 }
 

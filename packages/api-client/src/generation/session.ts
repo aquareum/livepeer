@@ -1,4 +1,4 @@
-import { SESSION_APPS, isSessionApp, resolutionsFor, type SessionApp } from "@livepeer/config/session-apps";
+import { SESSION_APPS, isSessionApp, resolutionsFor, shapesFor, type SessionApp } from "@livepeer/config/session-apps";
 
 import { callSession, type AsyncJobBody, type EngineConfig, type SessionBody } from "../live/engine";
 import type { GenerationInputRole, GenerationRequest, MediaKind } from "../types";
@@ -73,6 +73,16 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     model: "pixverse/v7/text-to-video",
     input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: secondsWithin(request, 3), resolution: request.resolution ?? "480p" }),
   },
+  "storyboard/fal-veo-t2v": {
+    model: "fal-ai/veo3.1/fast",
+    // It makes 4, 6 or 8 seconds. A length between two was paid for as the longer.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: `${[4, 6].find((seconds) => seconds >= (request.duration_seconds ?? 4)) ?? 8}s`, resolution: request.resolution ?? "720p" }),
+  },
+  "storyboard/fal-seedance-26-t2v": {
+    model: "bytedance/seedance-2.6/text-to-video",
+    // Its length is written as words are.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: String(Math.max(4, Math.round(request.duration_seconds ?? 4))), resolution: "720p" }),
+  },
   "storyboard/fal-kontext-edit": {
     model: "fal-ai/flux-pro/kontext",
     // No shape is asked for: what is changed keeps its own.
@@ -116,7 +126,7 @@ export function sessionSettings(app: SessionApp): ModelSettings {
   return {
     seconds: !video ? [] : seconds.length > 0 ? seconds : [ONLY_SECONDS],
     resolutions: video ? resolutionsFor(app).filter((resolution) => asked({ resolution }).resolution === resolution) : [],
-    aspects: shaped ? ["16:9", "9:16", "1:1"] : [],
+    aspects: shaped ? shapesFor(app, ["16:9", "9:16", "1:1"]) : [],
   };
 }
 

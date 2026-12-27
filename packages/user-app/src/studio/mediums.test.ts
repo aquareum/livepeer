@@ -72,6 +72,9 @@ describe("the studio an instance offers", () => {
     // Nor a length: Ray makes 5 seconds and MiniMax up to 10.
     expect(onModel({ ...draft, app: "storyboard/fal-kling-45-t2v", duration_seconds: 15 }, "storyboard/fal-minimax-h3-t2v").duration_seconds).toBe(10);
     expect(onModel({ ...draft, app: "storyboard/fal-kling-45-t2v", duration_seconds: 10 }, "storyboard/fal-ray-32-t2v").duration_seconds).toBe(5);
+    // Veo makes 4, 6 or 8 seconds, and no square.
+    expect(onModel({ ...draft, aspect: "1:1", duration_seconds: 10 }, "storyboard/fal-veo-t2v")).toMatchObject({ aspect: "16:9", duration_seconds: 8 });
+    expect(onModel(draft, "storyboard/fal-seedance-26-t2v").duration_seconds).toBe(4);
     expect(onModel(draft, "storyboard/fal-kling-45-t2v").resolution).toBe("1080p");
     expect(onModel({ ...draft, resolution: null }, "storyboard/fal-kling-45-t2v").resolution).toBeNull();
   });
