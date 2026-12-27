@@ -49,6 +49,17 @@ interface TopUpRecord {
   done_at: number | null;
 }
 
+/** That someone asked for the ETH back in the console, or then to start again. The program that has the wallet asks for it (`walletOrder`). */
+interface BackRecord {
+  asked: "back" | "again";
+  /** When, in milliseconds. */
+  at: number;
+  /** How much of what was set aside was the reserve, in thousandths, so that starting again can keep jobs as dear as they were. */
+  share: number;
+  /** When the program first read that it is to start again, in milliseconds. */
+  heard_at?: number;
+}
+
 /** An earlier record counts when its setup was finished, and otherwise an amount is asked for again. */
 function recordOf(kept: ClearinghouseRecord | EarlierRecord | undefined): ClearinghouseRecord | null {
   if (!kept) return null;
@@ -59,6 +70,14 @@ function recordOf(kept: ClearinghouseRecord | EarlierRecord | undefined): Cleari
 const { instanceSettings } = schema;
 const ROW = "clearinghouse";
 const TOP_UP_ROW = "eth_top_up";
+const BACK_ROW = "eth_back";
+/** What was tried on sample data, which no real wallet is ever told. */
+const SAMPLE_BACK_ROW = "eth_back_sample";
+const HEARD_ROW = "wallet_program";
+
+/** Whether this instance is on sample data, whatever it is connected to. */
+export const mockOnly = (): boolean => env("MOCK_ONLY") === "1" || env("MOCK_ONLY") === "true";
+const backRow = () => (mockOnly() ? SAMPLE_BACK_ROW : BACK_ROW);
 
 const write = async (db: Database, id: string, settings: object): Promise<void> => {
   const values = { settings, updatedAt: new Date() };
@@ -77,6 +96,21 @@ const store = storeOver((db: Database) => ({
     const [row] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, TOP_UP_ROW));
     return (row?.settings as TopUpRecord | undefined) ?? null;
   },
+  async readBack(): Promise<BackRecord | null> {
+    const [row] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, backRow()));
+    return (row?.settings as BackRecord | undefined) ?? null;
+  },
+  async saveBack(record: BackRecord): Promise<void> {
+    await write(db, backRow(), record);
+  },
+  /** When the program that has the wallet last asked what to do, in milliseconds. */
+  async readHeard(): Promise<number | null> {
+    const [row] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, HEARD_ROW));
+    return (row?.settings as { at: number } | undefined)?.at ?? null;
+  },
+  async saveHeard(at: number): Promise<void> {
+    await write(db, HEARD_ROW, { at });
+  },
   /** Keeps `next` in the place of `before`. False, changing nothing, when something else has been kept since that was read. */
   async replaceTopUp(before: TopUpRecord | null, next: TopUpRecord): Promise<boolean> {
     const values = { settings: next, updatedAt: new Date() };
@@ -89,8 +123,6 @@ const store = storeOver((db: Database) => ({
 
 /** Whether this is the bundle, where `./livepeer` runs on the same server. The command can't reach any other host. */
 const bundled = () => env("LIVEPEER_BUNDLE") === "1";
-/** Whether this instance is on sample data, whatever it is connected to. */
-export const mockOnly = (): boolean => env("MOCK_ONLY") === "1" || env("MOCK_ONLY") === "true";
 /** The wallet `./livepeer` made or was given, which the bundle's signer pays from. */
 const payer = (): string | null => {
   const address = env("PAYER_ADDRESS") ?? "";
@@ -123,7 +155,7 @@ async function keptWallet(address: string, done: boolean, now: number): Promise<
   const entry = kept;
   try {
     const wallet = await entry.wallet;
-    entry.paying = takingBack(wallet) === null;
+    entry.paying = !stopped(wallet);
     return wallet;
   } catch {
     if (kept === entry) kept = null;
@@ -175,9 +207,23 @@ function finish(record: ClearinghouseRecord): Promise<boolean> {
   return finishing;
 }
 
-function takingBack({ deposit, reserve, returns_at }: ClearinghouseWallet): ClearinghouseTakingBack | null {
-  if (deposit + reserve === 0n) return { eth: null, ready_at: null };
-  return returns_at ? { eth: ethOf(deposit + reserve), ready_at: returns_at } : null;
+/** Whether the network pays for nothing from this wallet: nothing is set aside, or it was asked for back. */
+const stopped = ({ deposit, reserve, returns_at }: ClearinghouseWallet) => deposit + reserve === 0n || returns_at !== null;
+/** The least a wallet with nothing set aside can start from. */
+const LEAST_START = RESERVE + weiOf(LEAST_DEPOSIT_ETH) + FEES;
+
+/** How it stands with ETH that was asked for back: what the network says, and what was asked for here that it hasn't been told yet. */
+function takingBack(wallet: ClearinghouseWallet, asked: BackRecord["asked"] | null, looksAfter: boolean): ClearinghouseTakingBack | null {
+  const { balance, deposit, reserve, returns_at } = wallet;
+  const aside = deposit + reserve;
+  if (asked === "again" && stopped(wallet)) {
+    // With nothing to start from, it is ETH that is missing.
+    return aside === 0n && balance < LEAST_START ? null : { step: "starting", eth: ethOf(aside === 0n ? balance : aside), ready_at: null };
+  }
+  // Where nothing sets ETH aside any more, adding some wouldn't help.
+  if (aside === 0n) return asked === "back" ? { step: "back", eth: ethOf(balance), ready_at: null } : bundled() && !looksAfter ? { step: "back", eth: null, ready_at: null } : null;
+  if (returns_at) return { step: "waiting", eth: ethOf(aside), ready_at: returns_at };
+  return asked === "back" ? { step: "asked", eth: ethOf(aside), ready_at: null } : null;
 }
 
 export interface OwnClearinghouse {
@@ -191,6 +237,7 @@ export interface OwnClearinghouse {
   setup: ClearinghouseSetup | null;
   /** The wallet that pays for this instance's jobs. Null while none does, or when setup didn't make it. */
   address: string | null;
+  /** Wherever the wallet is known, and not only in the bundle. */
   taking_back: ClearinghouseTakingBack | null;
 }
 
@@ -198,7 +245,7 @@ const NONE: OwnClearinghouse = { open: false, unpaid: false, sample: false, setu
 
 /** What there is to show of a clearinghouse of the instance's own. Callers must have checked the operator role first. */
 export async function ownClearinghouse(config: InstanceConfig, now = Date.now()): Promise<OwnClearinghouse> {
-  if (!bundled() || modeOf(config) === "merchant") return NONE;
+  if (!bundled() || modeOf(config) === "merchant") return { ...NONE, taking_back: await readTakingBack(now) };
   if (mockOnly()) return { ...NONE, open: true, unpaid: true, sample: true };
   const address = payer();
   if (!address) return NONE;
@@ -206,7 +253,7 @@ export async function ownClearinghouse(config: InstanceConfig, now = Date.now())
   if (!record) return { ...NONE, open: true, unpaid: true };
   const wallet = await keptWallet(address, record.done, now);
   if (record.done || (wallet && covers(record, wallet) && (await finish(record)))) {
-    return { ...NONE, setup: { step: "ready", limit_usd: record.limit_usd, address, send_eth: null, send_usd: null, reserve_usd: null, arrived_eth: null }, address, taking_back: wallet && takingBack(wallet) };
+    return { ...NONE, setup: { step: "ready", limit_usd: record.limit_usd, address, send_eth: null, send_usd: null, reserve_usd: null, arrived_eth: null }, address, taking_back: await readTakingBack(now) };
   }
   return { ...NONE, open: true, unpaid: true, setup: await progress(record, address, wallet) };
 }
@@ -231,7 +278,8 @@ export async function chooseFirstLimit(config: InstanceConfig, limitUsd: number)
  */
 export function backed(standing: SpendStanding, own: Pick<OwnClearinghouse, "unpaid" | "taking_back">): SpendStanding {
   if (own.unpaid) return spendStanding([]);
-  return own.taking_back ? { ...standing, left_usd: 0, state: "blocked", risk: null, days_left: null } : standing;
+  // Until the network has been told, jobs may still be paid for.
+  return own.taking_back && own.taking_back.step !== "asked" ? { ...standing, left_usd: 0, state: "blocked", risk: null, days_left: null } : standing;
 }
 
 let price: { at: number; usd: number | null } | null = null;
@@ -244,11 +292,17 @@ export async function keptEthPrice(now = Date.now()): Promise<number | null> {
   return usd;
 }
 
-/** On sample data, about what half an ETH in reserve allows, and more set aside than the sample funds let jobs spend. */
-const SAMPLE_WALLET: PayingWallet = { usd: 2500, eth: "1.2500", reserve_eth: "0.4900", largest_usd: 6.5 };
-
 /** What an ETH is worth on sample data, where Arbitrum One isn't asked. */
 const SAMPLE_ETH_USD = 2000;
+const SAMPLE_RESERVE = 49n * 10n ** 16n;
+/** How long the network holds what is taken back there. */
+const SAMPLE_HELD_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** On sample data, half an ETH or so in reserve and as much set aside for jobs as the sample funds let them spend. */
+async function sampleWallet(): Promise<Pick<ClearinghouseWallet, "deposit" | "reserve">> {
+  const { budgets } = await paymentProvider();
+  return { deposit: over(weiOf(leftOf(await budgets.listGrants()) / SAMPLE_ETH_USD)), reserve: SAMPLE_RESERVE };
+}
 
 /** Whether something sets aside the ETH that arrives in the wallet: the bundle's `wallet` service, or one like it that WALLET_SETS_ASIDE says is there. */
 const setsAside = () => bundled() || env("WALLET_SETS_ASIDE") === "1";
@@ -265,8 +319,10 @@ const dollarsOf = (wei: bigint, ethUsd: number) => Math.floor((Number(wei) / 1e1
 async function addingTo(now: number): Promise<{ added: TopUpRecord | null; changing: boolean }> {
   const last = await store().readTopUp();
   const added = last?.done_at === null ? last : null;
+  const back = await store().readBack();
   // Another part of the app may have read the wallet before the ETH was in it.
-  return { added, changing: added !== null || (last !== null && now - last.done_at! < 2 * KEPT_MS.paying) };
+  const lately = (at: number) => now - at < 2 * KEPT_MS.paying;
+  return { added, changing: added !== null || (last !== null && lately(last.done_at!)) || (back !== null && (back.asked === "back" || lately(back.at))) };
 }
 
 /**
@@ -275,15 +331,23 @@ async function addingTo(now: number): Promise<{ added: TopUpRecord | null; chang
  * It only reads. Callers must have checked the operator role first.
  */
 export async function payingWallet(now = Date.now()): Promise<PayingWallet | null> {
-  if (mockOnly()) return SAMPLE_WALLET;
+  if (mockOnly()) {
+    const { deposit, reserve } = await sampleWallet();
+    return toldOf({ balance: 0n, deposit, reserve, returns_at: (await readTakingBack(now)) ? "" : null }, SAMPLE_ETH_USD);
+  }
   const address = payer();
   if (!address) return null;
   // Only decides how old an answer may be, so what is left can be said without it.
   const { changing } = await addingTo(now).catch(() => ({ changing: true }));
   const [wallet, ethUsd] = await Promise.all([keptWallet(address, !changing, now), keptEthPrice(now)]);
   if (wallet === null || ethUsd === null) return null;
-  if (takingBack(wallet) !== null) return { usd: 0, eth: "0.0000", reserve_eth: ethOf(wallet.reserve), largest_usd: 0 };
-  return { usd: dollarsOf(wallet.deposit, ethUsd), eth: ethOf(wallet.deposit), reserve_eth: ethOf(wallet.reserve), largest_usd: largestJobUsd(wallet.reserve, ethUsd) };
+  return toldOf(wallet, ethUsd);
+}
+
+function toldOf(wallet: ClearinghouseWallet, ethUsd: number): PayingWallet {
+  const reserve = { reserve_eth: ethOf(wallet.reserve), reserve_usd: dollarsOf(wallet.reserve, ethUsd) };
+  if (stopped(wallet)) return { usd: 0, eth: "0.0000", ...reserve, largest_usd: 0 };
+  return { usd: dollarsOf(wallet.deposit, ethUsd), eth: ethOf(wallet.deposit), ...reserve, largest_usd: largestJobUsd(wallet.reserve, ethUsd) };
 }
 
 /** Under a ten-thousandth of an ETH isn't someone's top-up. */
@@ -342,7 +406,7 @@ async function count(now: number): Promise<void> {
   const least = before && leastOf(before, wallet);
   // Another part of the app is counting it, or another amount was chosen since.
   if (least !== before && !(await store().replaceTopUp(before, least!))) return;
-  if (takingBack(wallet) !== null || !features.fund_grants) return;
+  if (stopped(wallet) || !features.fund_grants) return;
   const grants = await budgets.listGrants();
   const [grant] = grants;
   if (!grant) {
@@ -400,16 +464,21 @@ export async function chooseTopUp(usd: number): Promise<EthTopUp> {
   const ethUsd = mockOnly() ? SAMPLE_ETH_USD : await keptEthPrice();
   const wallet = address && (await keptWallet(address, false, Date.now()));
   if (ethUsd === null || (address && !wallet)) throw new Error("Arbitrum One didn't answer, so the amount to send couldn't be worked out. Try again.");
-  const send_eth = (Math.ceil((usd / ethUsd) * 10_000) / 10_000).toFixed(4);
+  // The reserve is filled first, so without this what was added for jobs would go into it, or be too little to set aside.
+  const short = wallet ? over(RESERVE - wallet.reserve) : 0n;
+  const fees = wallet && short > 0n ? over(FEES - wallet.balance) : 0n;
+  const jobs = short > 0n ? Math.max(usd / ethUsd, LEAST_DEPOSIT_ETH) : usd / ethUsd;
+  const send_eth = (Math.ceil((jobs + Number(short + fees) / 1e18) * 10_000 - 1e-6) / 10_000).toFixed(4);
+  if (await readTakingBack()) throw new Error("Your ETH is on its way back. Start payments again first.");
   if (wallet) {
-    if (takingBack(wallet) !== null) throw new Error("Your ETH is on its way back. Start payments again first.");
+    if (wallet.returns_at) throw new Error("Your ETH is on its way back. Start payments again first.");
     const before = await store().readTopUp();
     if (before && raising(before)) throw new Error("Your last top-up is still being added. Try again in a minute.");
     // One made before anything was counted leaves what is there to be counted.
     const next: TopUpRecord = { usd, send_eth, ...has(wallet), ref: newRef(), raise_usd: null, reserved: false, done_at: null, ...(before?.follows ? { follows: true } : {}) };
     if (!(await store().replaceTopUp(before, next))) throw new Error("Your last top-up has just changed. Try again.");
   }
-  return { usd, send_eth, address, step: "waiting" };
+  return { usd, send_eth, address, step: "waiting", reserve_eth: short > 0n ? ethOf(short) : null };
 }
 
 /** Where the ETH someone is adding has got to. Null when nobody is. */
@@ -419,15 +488,118 @@ export async function readTopUp(now = Date.now()): Promise<EthTopUp | null> {
   await countArrival(now);
   const record = await store().readTopUp();
   if (!record || record.usd === 0) return null;
-  const at = { usd: record.usd, send_eth: record.send_eth, address };
+  const at = { usd: record.usd, send_eth: record.send_eth, address, reserve_eth: null };
   if (record.done_at !== null) return { ...at, step: record.reserved ? "reserve" : "done" };
   const wallet = await keptWallet(address, false, now);
   const here = wallet !== null && ((raising(record) && record.arrival !== false) || arrived(record, wallet) || wallet.balance - BigInt(record.balance_wei) >= LEAST_ARRIVAL);
   return { ...at, step: here ? "arriving" : "waiting" };
 }
 
+/** How long after the program that has the wallet last asked it is taken to be there still, and how often its asking is written down. */
+const HEARD_MS = { there: 5 * 60_000, written: 60_000 };
+/** How long starting again is said to be under way, and how long the program is told to. It takes seconds when all is well. */
+const STARTED_MS = { said: 10 * 60_000, done: 24 * 60 * 60_000 };
+let heard = 0;
+
+/** What the program that has the wallet is to do with the ETH (packages/cli/lib/set-aside.mjs). */
+export interface WalletOrder {
+  payments: "on" | "back" | "again";
+  reserve_share: number;
+}
+
+/**
+ * What an owner last asked for, for the program that has the wallet, which asks every few seconds. That it asks is kept, so that
+ * taking ETH back is offered only where something will do it.
+ * Null on sample data, since a real wallet is never moved by what is tried there.
+ */
+export async function walletOrder(now = Date.now()): Promise<WalletOrder | null> {
+  if (mockOnly()) return null;
+  const back = await store().readBack();
+  if (now - heard >= HEARD_MS.written) {
+    heard = now;
+    await store().saveHeard(now);
+  }
+  if (back?.asked === "again" && back.heard_at === undefined) await store().saveBack({ ...back, heard_at: now });
+  // Long done, and what its owner does by hand after that is not to be undone.
+  if (!back || (back.asked === "again" && now - (back.heard_at ?? now) >= STARTED_MS.done)) return { payments: "on", reserve_share: 0 };
+  return { payments: back.asked, reserve_share: back.asked === "again" ? back.share : 0 };
+}
+
+/** Whether the program that has the wallet has asked lately. Anyone could ask in its place, so it decides only what is offered. */
+async function isThere(now: number): Promise<boolean> {
+  const at = await store().readHeard();
+  return at !== null && now - at < HEARD_MS.there;
+}
+
+/**
+ * Whether ETH can be taken back from the console, and payments started again: the program that has the wallet has asked lately.
+ * What was asked for here can always be called off here.
+ */
+export async function canTakeBack(now = Date.now()): Promise<boolean> {
+  if (mockOnly()) return !bundled();
+  if (payer() === null || !setsAside()) return false;
+  if ((await store().readBack())?.asked === "back") return true;
+  return isThere(now);
+}
+
+/** How it stands with ETH that was asked for back. Null when none was, and when that can't be told. */
+export async function readTakingBack(now = Date.now()): Promise<ClearinghouseTakingBack | null> {
+  if (mockOnly()) {
+    const back = bundled() ? null : await store().readBack();
+    if (back?.asked !== "back") return null;
+    const { deposit, reserve } = await sampleWallet();
+    const eth = ethOf(deposit + reserve);
+    const ready = back.at + SAMPLE_HELD_MS;
+    return ready <= now ? { step: "back", eth, ready_at: null } : { step: "waiting", eth, ready_at: new Date(ready).toISOString() };
+  }
+  const address = payer();
+  if (!address) return null;
+  const back = await store().readBack();
+  const { changing } = await addingTo(now);
+  const wallet = await keptWallet(address, !changing, now);
+  // What was asked for here holds whether or not Arbitrum One answers.
+  if (!wallet) return back?.asked === "back" ? { step: "asked", eth: null, ready_at: null } : null;
+  return takingBack(wallet, back && (back.asked === "back" || now - back.at < STARTED_MS.said) ? back.asked : null, await isThere(now));
+}
+
+/** What asking for it back costs, with room to spare. */
+const LEAST_FEE = weiOf(0.0001);
+const NOBODY_THERE = "The program that looks after the wallet isn't answering, so nothing was changed. Try again in a few minutes.";
+
+/** Stops jobs and asks for all the ETH back. The network has no way to give back a part. */
+export async function takeEthBack(now = Date.now()): Promise<ClearinghouseTakingBack | null> {
+  if (!(await canTakeBack(now))) throw new Error(NOBODY_THERE);
+  let share = 0;
+  if (!mockOnly()) {
+    const wallet = await keptWallet(payer()!, false, now);
+    if (!wallet) throw new Error("Arbitrum One didn't answer, so nothing was changed. Try again.");
+    const aside = wallet.deposit + wallet.reserve;
+    if (aside === 0n) throw new Error("Nothing is set aside for jobs, so there is nothing to take back.");
+    if (wallet.balance < LEAST_FEE) throw new Error("The wallet has no ETH left for the network's fee, so nothing was changed. Add a little ETH first.");
+    share = Number((wallet.reserve * 1000n) / aside);
+  }
+  await store().saveBack({ asked: "back", at: now, share });
+  return readTakingBack(now);
+}
+
+/** Starts payments again: what is still on its way back is kept, and what has come back is set aside again. */
+export async function startPayments(now = Date.now()): Promise<ClearinghouseTakingBack | null> {
+  if (!(await canTakeBack(now))) throw new Error(NOBODY_THERE);
+  const back = await store().readBack();
+  let share = back?.share ?? 0;
+  if (!mockOnly()) {
+    const wallet = await keptWallet(payer()!, false, now);
+    if (!wallet) throw new Error("Arbitrum One didn't answer, so nothing was changed. Try again.");
+    // What is sent to an empty wallet later is for jobs, past the least the reserve needs.
+    if (wallet.deposit + wallet.reserve === 0n && wallet.balance < LEAST_START) share = 0;
+  }
+  await store().saveBack({ asked: "again", at: now, share });
+  return readTakingBack(now);
+}
+
 /** For tests, which each have a wallet of their own. */
 export function forgetWallet(): void {
   kept = null;
   price = null;
+  heard = 0;
 }

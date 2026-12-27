@@ -8,7 +8,7 @@ export { Button, type ButtonProps } from "./components/button";
 export { Chip, type ChipProps } from "./components/chip";
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./components/segmented";
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/popover";
-export { MultiSelect, SELECT_FIELD, Select, SelectFieldText, type MultiSelectProps, type SelectProps } from "./components/select";
+export { FilterButton, MultiSelect, Select, type MultiSelectProps, type SelectProps } from "./components/select";
 export type { SelectGroup, SelectOption } from "./lib/filter-options";
 export { GrowingSurface, RaisedSurface, SurfacePart, Travels } from "./components/growing-surface";
 export { Room, type RoomProps } from "./components/room";

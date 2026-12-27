@@ -60,8 +60,13 @@ extra defence.
   that sets its ETH aside (`wallet` in `deploy/compose.yaml`). Whoever gets into the server can take all of it, reserve
   included, which the terminal and the page both say. On Railway the wallet is in the variables of `paid`, and `wallet` reads
   them by reference when an instance turns it on (`docs/railway.md`, section 3). Whoever gets into the Railway project can take it.
-- The one that sets ETH aside has no port, no other secret, no volume and no say over Docker, and nothing can ask it for
-  anything. It makes one kind of transaction, from the wallet to that wallet's own deposit and reserve. It stops when the
+- The one that sets ETH aside has no port, no other secret, no volume and no say over Docker, and listens on nothing.
+  It asks the app for one of three words, at `/api/wallet`, and moves ETH only between the wallet and that wallet's own deposit
+  and reserve. So whoever takes over the console or the app can stop this instance's jobs and have its ETH come back to its own
+  wallet, but can't name an amount or an address, and can't move ETH out of the wallet. Asking takes the right to manage grants
+  and a recent sign-in, and is in Activity. The route is open to anyone and says only whether jobs are stopped and how much of
+  the ETH was the reserve, which Arbitrum One shows everyone. Someone else can call it in the program's place, so having been
+  called decides only whether the button is offered: jobs are said to be stopped once Arbitrum One shows it. While the app can't be asked, nothing is done that would call off ETH on its way back. It stops when the
   file beside the wallet says so, which `./livepeer clearinghouse withdraw` writes, so ETH on its way back stays out. On
   Railway `SET_ASIDE` writes that file. It takes the contract's address from the RPC, so a dishonest RPC provider could name another.
 - The images given the wallet are built only from `main`. The one that sets ETH aside is tagged by its program's own files, so

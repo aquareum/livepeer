@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { jobsPage, matchesJob, narrowJobs, readJobsSearch } from "./job-filter";
+import { matchesJob, narrowJobs, readJobsSearch } from "./job-filter";
+import { shownOf } from "./list-filter";
 import { jobsHref } from "./list-href";
 
 const job = { id: "0193-aa", app: "livepeer/text-to-video", actor_id: "cus_5eh" };
@@ -38,16 +39,12 @@ describe("narrowing jobs", () => {
   });
 
   it("keeps what is chosen in the address, and passes over what isn't a choice", () => {
-    const { before, ...filter } = readJobsSearch({ status: ["failed", "nope"], person: "ada", model: "music", from: "2026-12-01", to: "soon", q: " kling ", before: "j3" });
-    expect(before).toBe("j3");
-    expect(jobsHref(filter, before)).toBe("/console/jobs?q=kling&status=failed&person=ada&model=music&from=2026-12-01&before=j3");
+    const filter = readJobsSearch({ status: ["failed", "nope"], person: "ada", model: "music", from: "2026-12-01", to: "soon", q: " kling " });
+    expect(jobsHref(filter, 100)).toBe("/console/jobs?q=kling&status=failed&person=ada&model=music&from=2026-12-01&show=100");
     expect(jobsHref(readJobsSearch({}))).toBe("/console/jobs");
   });
 
-  it("pages back through them, and starts again from a job that has gone", () => {
-    expect(jobsPage(jobs, null, 2)).toEqual({ page: jobs.slice(0, 2), older: "j4" });
-    expect(jobsPage(jobs, "j4", 2)).toEqual({ page: jobs.slice(2, 4), older: "j2" });
-    expect(jobsPage(jobs, "j2", 2)).toEqual({ page: jobs.slice(4), older: null });
-    expect(jobsPage(jobs, "gone", 2).page).toEqual(jobs.slice(0, 2));
+  it("shows as many as the address asks for, in whole steps, up to the most there are", () => {
+    expect([undefined, "100", "120", "9999", "-3", "lots"].map((show) => shownOf(show, 500))).toEqual([50, 100, 150, 500, 50, 50]);
   });
 });

@@ -7,14 +7,13 @@ const STATUSES: ReadonlySet<string> = new Set(Object.keys({ queued: true, runnin
 /** The most of a search that is looked for. */
 const SEARCH_MAX = 100;
 
-export function readJobsSearch(search: ListSearch): JobsFilter & { before: string | null } {
+export function readJobsSearch(search: ListSearch): JobsFilter {
   return {
     statuses: allOf(search.status).filter((status): status is JobStatusChosen => STATUSES.has(status)),
     people: allOf(search.person),
     models: allOf(search.model),
     when: whenOf(search),
     search: oneOf(search.q)?.trim().slice(0, SEARCH_MAX) ?? "",
-    before: oneOf(search.before),
   };
 }
 
@@ -44,11 +43,4 @@ export function narrowJobs<T extends Asked & Pick<EngineJob, "state" | "created_
       at >= first && at < end && matchesJob(job, search, names[job.actor_id])
     );
   });
-}
-
-/** One page of a list, from after the job it was left at, and whether there are older ones. A job no longer in the list starts it again. */
-export function jobsPage<T extends { id: string }>(jobs: ReadonlyArray<T>, before: string | null, size: number): { page: T[]; older: string | null } {
-  const start = before === null ? 0 : jobs.findIndex(({ id }) => id === before) + 1;
-  const page = jobs.slice(start, start + size);
-  return { page, older: jobs.length > start + size ? (page.at(-1)?.id ?? null) : null };
 }

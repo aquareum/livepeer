@@ -3,12 +3,13 @@
 import { ranMs, type DataSource, type EngineJob, type EngineJobCost, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
 import { Button, MultiSelect, Sheet, cn } from "@livepeer/ui";
 import { Bot, ChevronRight } from "lucide-react";
-import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ComponentType, type ReactNode } from "react";
 
 import { DayHeading, byDay } from "../components/days";
 import { label, span, usd } from "../components/format";
 import { JobOpened, ON_OPEN_ROW, type DetailState } from "../components/job-detail";
 import { ALL_JOBS, JOB_STATUSES, jobsNarrowed, type JobStatusChosen, type JobsFilter } from "../components/jobs";
+import { Filters, ShowMore } from "../components/list-parts";
 import { Amount, ConsolePage, GapNote, JobStatus, ModelName } from "../components/parts";
 import { SearchField } from "../components/search-field";
 import { TimeMenu } from "../components/time-menu";
@@ -28,13 +29,14 @@ export interface JobsViewProps {
   /** Who asked for the jobs there are, and which models ran them, to choose from. */
   people: ReadonlyArray<string>;
   models: ReadonlyArray<string>;
-  /** Where the jobs before these are, and where the newest are when these aren't them. */
-  older: string | null;
-  newest: string | null;
+  /** Adds the ones before these to the list. Null when there are none. */
+  onMore: (() => void) | null;
+  /** Whether those are on their way. */
+  adding: boolean;
   /** When the oldest job that can be looked through was asked for. Null when all of them can be. */
   reaches: string | null;
-  /** What each job that has ended cost, by id. Still being read when the page is first shown, so the list doesn't wait for it. */
-  costs: Promise<Record<string, EngineJobCost | null>>;
+  /** What each job that has ended cost, by id, some of them at a time. Still being read when the page is first shown, so the list doesn't wait for it. */
+  costs: ReadonlyArray<Promise<Record<string, EngineJobCost | null>>>;
   /** Whether the instance charges for what it runs, so that a job's cost is said to be the network's. */
   selling: boolean;
   /** Jobs nobody can say the end of, with what each took. Null when they couldn't be read. */
@@ -53,8 +55,6 @@ export interface JobsViewProps {
 
 const STATUS_NAMES: Readonly<Record<JobStatusChosen, string>> = { queued: "Waiting", running: "Running", failed: "Failed", uncertain: "Uncertain", succeeded: "Succeeded" };
 
-const FIELD = "h-9 rounded-full text-[13px] lg:w-40";
-const step = "text-[13px] font-medium underline underline-offset-4";
 
 /** How wide each column is, the same in every day's table and in the names above the first. The model's takes what is left. */
 const COLUMN = { who: "w-[150px] xl:w-[230px]", status: "w-[124px] lg:w-[150px]", ran: "w-[80px]", cost: "w-[110px]", asked: "w-[92px]", arrow: "w-[42px]" } as const;
@@ -74,11 +74,17 @@ function fee(cost: EngineJobCost | null | undefined): ReactNode {
   return cost.fees.fee_usd === null ? `${cost.fees.fee_eth} ETH` : <Amount value={cost.fees.fee_usd} />;
 }
 
-function Fee({ id, costs }: { id: string; costs: JobsViewProps["costs"] }) {
-  return fee(use(costs)[id]);
+/** The costs read so far. One that is known stays while the list is read again, so adding to the list doesn't blank what is in it. */
+function useCosts(costs: JobsViewProps["costs"]): Record<string, EngineJobCost | null> {
+  const [known, setKnown] = useState<Record<string, EngineJobCost | null>>({});
+  useEffect(() => {
+    for (const some of costs)
+      some.then((read) => setKnown((current) => ({ ...current, ...Object.fromEntries(Object.entries(read).map(([id, cost]) => [id, cost ?? current[id] ?? null])) })), () => {});
+  }, [costs]);
+  return known;
 }
 
-export function JobsView({ jobs: listed, filter, onFilter, waiting, people, models, older, newest, reaches, costs, selling, uncertain, names, agents, accounts, readDetail, cancel, Link, sources }: JobsViewProps) {
+export function JobsView({ jobs: listed, filter, onFilter, waiting, people, models, onMore, adding, reaches, costs, selling, uncertain, names, agents, accounts, readDetail, cancel, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
   const dayOf = useDays();
   /** Jobs changed from here since the list was read, by id. */
@@ -93,14 +99,14 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
   /** What came of the last cancel. Said above the list, since the job can be anywhere in it. */
   const [said, setSaid] = useState<{ ok: boolean; message: string } | null>(null);
   const uncertainCosts = new Map((uncertain ?? []).map((entry) => [entry.job.id, entry.cost]));
-  /** A job's cost, once it has ended. The choices are in the key, so a new list shows at once and its costs follow. */
-  const listKey = JSON.stringify(filter);
+  const known = useCosts(costs);
   const ended = (job: EngineJob) => job.state !== "queued" && job.state !== "running";
+  /** A job's cost, once it has ended. */
   const costOf = (job: EngineJob): ReactNode => {
     if (!ended(job)) return "—";
     if (job.attempts.length === 0) return usd(0);
     if (uncertainCosts.has(job.id)) return fee(uncertainCosts.get(job.id));
-    return <Suspense key={listKey} fallback="…"><Fee id={job.id} costs={costs} /></Suspense>;
+    return job.id in known ? fee(known[job.id]) : "…";
   };
 
   const read = (id: string) => {
@@ -144,14 +150,14 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
 
   return (
     <ConsolePage title="Jobs" sources={sources} note="What was asked for and what was made are never shown here. Live sessions are not served by the engine yet, so they aren't listed.">
-      <div className="mb-3 flex flex-col gap-3 xl:flex-row-reverse xl:items-center xl:justify-between">
+      <div className="mb-3 flex flex-col gap-3 lg:flex-row-reverse lg:items-center lg:justify-between">
         <SearchField label="Search jobs" search={filter.search} placeholder="Search by person, model or job id" searching={waiting} onSearch={(search) => onFilter({ ...filter, search })} />
-        <div role="group" aria-label="Narrow the list" className="grid grid-cols-2 gap-2 lg:flex">
-          <div className="min-w-0"><MultiSelect id="jobs-statuses" className={FIELD} searchLabel="Status" all="Any status" values={filter.statuses} onValuesChange={(statuses) => onFilter({ ...filter, statuses })} groups={[{ options: JOB_STATUSES.map((status) => ({ value: status, label: status === "uncertain" && uncertain?.length ? `${STATUS_NAMES[status]} (${uncertain.length})` : STATUS_NAMES[status] })) }]} /></div>
-          <div className="min-w-0"><MultiSelect id="jobs-people" className={FIELD} searchLabel="Find someone" all="Everyone" values={filter.people} onValuesChange={(chosen) => onFilter({ ...filter, people: chosen })} groups={[{ options: optionsOf(people, filter.people, nameOf) }]} /></div>
-          <div className="min-w-0"><MultiSelect id="jobs-models" className={FIELD} searchLabel="Find a model" all="All models" values={filter.models} onValuesChange={(chosen) => onFilter({ ...filter, models: chosen })} groups={[{ options: optionsOf(models, filter.models, label) }]} /></div>
-          <div className="min-w-0"><TimeMenu label="Asked for" className={FIELD} value={filter.when} onChange={(when) => onFilter({ ...filter, when })} /></div>
-        </div>
+        <Filters>
+          <MultiSelect id="jobs-statuses" name="Status" many="statuses" searchLabel="Status" all="Any status" values={filter.statuses} onValuesChange={(statuses) => onFilter({ ...filter, statuses })} groups={[{ options: JOB_STATUSES.map((status) => ({ value: status, label: status === "uncertain" && uncertain?.length ? `${STATUS_NAMES[status]} (${uncertain.length})` : STATUS_NAMES[status] })) }]} />
+          <MultiSelect id="jobs-people" name="Person" many="people" searchLabel="Find someone" all="Everyone" values={filter.people} onValuesChange={(chosen) => onFilter({ ...filter, people: chosen })} groups={[{ options: optionsOf(people, filter.people, nameOf) }]} />
+          <MultiSelect id="jobs-models" name="Model" many="models" searchLabel="Find a model" all="All models" values={filter.models} onValuesChange={(chosen) => onFilter({ ...filter, models: chosen })} groups={[{ options: optionsOf(models, filter.models, label) }]} />
+          <TimeMenu label="Asked for" value={filter.when} onChange={(when) => onFilter({ ...filter, when })} />
+        </Filters>
       </div>
       <p role="status" className={cn("text-[13px]", said && "mb-3", said && !said.ok ? "text-destructive" : "text-muted-foreground")}>{said?.message}</p>
       {filter.statuses.length === 1 && filter.statuses[0] === "uncertain" ? (
@@ -164,7 +170,7 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
           {narrowed ? (
             <>
               <p>No jobs match.</p>
-              <button type="button" onClick={() => onFilter(ALL_JOBS)} className={cn(step, "mt-2 text-foreground")}>Show all jobs</button>
+              <button type="button" onClick={() => onFilter(ALL_JOBS)} className="mt-2 text-[13px] font-medium text-foreground underline underline-offset-4">Show all jobs</button>
             </>
           ) : "No jobs yet. They appear here as they run."}
         </div>
@@ -262,14 +268,9 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
           ))}
         </div>
       )}
-      {older || newest ? (
-        <nav aria-label="More jobs" className="mt-4 flex gap-5">
-          {newest ? <Link href={newest} className={step}>Newest</Link> : null}
-          {older ? <Link href={older} className={step}>Older</Link> : null}
-        </nav>
-      ) : null}
+      <ShowMore onMore={onMore} adding={adding} shown={jobs.length === 1 ? "1 job" : `${jobs.length} jobs`} />
       {/* At the end of what there is, and nowhere before it. */}
-      {reaches && !older ? <p className="mt-4 text-[12px] text-muted-foreground">Jobs from before {dayOf(reaches)} aren’t here. Only the newest 500 can be looked through.</p> : null}
+      {reaches && !onMore ? <p className="mt-4 text-[12px] text-muted-foreground">Jobs from before {dayOf(reaches)} aren’t here. Only the newest 500 can be looked through.</p> : null}
       <Sheet
         open={asking !== null}
         onOpenChange={(value) => !value && setAsking(null)}

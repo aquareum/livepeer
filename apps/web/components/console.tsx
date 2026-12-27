@@ -48,25 +48,30 @@ export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Li
   return <UsersView {...props} invitations={{ ...invitations, create: createPersonInvitationAction, revoke: revokePersonInvitationAction }} Link={ConsoleLink} searching={searching} onSearch={search} />;
 }
 
-/** Where a list is narrowed: what is chosen shows at once, and the list follows. */
-function useNarrowed<T>(filter: T, hrefOf: (filter: T) => string) {
+/** Where a list is narrowed and added to: what is chosen shows at once, and the list follows. `more` is how many to show next, when there are more. */
+function useNarrowed<T>(filter: T, more: number | null, hrefOf: (filter: T, show?: number) => string) {
   const router = useRouter();
   const [waiting, start] = useTransition();
+  const [adding, add] = useTransition();
   const [chosen, choose] = useOptimistic(filter);
   const onFilter = (next: T) =>
     start(() => {
       choose(next);
       router.replace(hrefOf(next), { scroll: false });
     });
-  return { filter: chosen, waiting, onFilter };
+  const onMore = more === null ? null : () => add(() => router.replace(hrefOf(filter, more), { scroll: false }));
+  return { filter: chosen, waiting, onFilter, adding, onMore };
 }
 
+/** What the hook above gives a view. */
+type Narrowed = "onFilter" | "waiting" | "onMore" | "adding";
+
 /** Everyone's jobs. */
-export function ConsoleJobs({ filter, ...props }: Omit<JobsViewProps, "Link" | "onFilter" | "waiting">) {
-  return <JobsView {...props} {...useNarrowed(filter, jobsHref)} Link={ConsoleLink} />;
+export function ConsoleJobs({ filter, more, ...props }: Omit<JobsViewProps, "Link" | Narrowed> & { more: number | null }) {
+  return <JobsView {...props} {...useNarrowed(filter, more, jobsHref)} Link={ConsoleLink} />;
 }
 
 /** The record of changes. */
-export function ConsoleActivity({ filter, ...props }: Omit<ActivityViewProps, "Link" | "onFilter" | "waiting">) {
-  return <ActivityView {...props} {...useNarrowed(filter, activityHref)} Link={ConsoleLink} />;
+export function ConsoleActivity({ filter, more, ...props }: Omit<ActivityViewProps, "Link" | Narrowed> & { more: number | null }) {
+  return <ActivityView {...props} {...useNarrowed(filter, more, activityHref)} Link={ConsoleLink} />;
 }

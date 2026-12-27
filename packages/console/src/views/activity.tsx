@@ -5,9 +5,10 @@ import { Bot, ChevronRight, KeyRound, Network, Settings2, UsersRound, Wallet, ty
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { ACTIVITY_KINDS, folded, isFiltered, type ActivityFilter, type ActivityKind, type Named, type Story, type Told } from "../components/activity";
-import { TimeMenu } from "../components/time-menu";
 import { DayHeading, byDay } from "../components/days";
+import { Filters, ShowMore } from "../components/list-parts";
 import { ConsolePage } from "../components/parts";
+import { TimeMenu } from "../components/time-menu";
 import { Unfold } from "../components/unfold";
 import { Clock, useDays } from "../components/when";
 import type { ConsoleLinkProps } from "../shell/console-shell";
@@ -37,19 +38,20 @@ export interface ActivityViewProps {
   onFilter: (filter: ActivityFilter) => void;
   /** Whether what was just chosen is on its way. */
   waiting: boolean;
-  /** Where the changes before these are, and where the newest are when these aren't them. */
-  older: string | null;
-  newest: string | null;
+  /** Adds the ones before these to the list. Null when there are none, or the list is as long as it gets. */
+  onMore: (() => void) | null;
+  /** Whether those are on their way. */
+  adding: boolean;
+  /** Whether there are older ones that the list is too long to add. */
+  full: boolean;
   Link: PageLink;
 }
 
 const NOTHING_CHOSEN: ActivityFilter = { kinds: [], people: [], when: "any" };
-const FIELD = "h-8 rounded-full text-[13px] md:w-48";
-const step = "text-[13px] font-medium underline underline-offset-4";
 const glyph = (Icon: LucideIcon): ReactNode => <Icon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.75} />;
 
 /** Who changed what on the instance and when, a sentence each, newest first and a day at a time. */
-export function ActivityView({ stories, people, filter, onFilter, waiting, older, newest, Link }: ActivityViewProps) {
+export function ActivityView({ stories, people, filter, onFilter, waiting, onMore, adding, full, Link }: ActivityViewProps) {
   const dayOf = useDays();
   const [open, setOpen] = useState<string | null>(null);
   const days = byDay(folded(stories, dayOf), ({ story }) => dayOf(story.at));
@@ -61,22 +63,22 @@ export function ActivityView({ stories, people, filter, onFilter, waiting, older
   return (
     <ConsolePage title="Activity" description="Who changed what on this instance.">
       {people.length > 0 || narrowed ? (
-        <div role="group" aria-label="Narrow the list" className="mb-3 grid grid-cols-2 gap-2 md:flex">
-          <div className="min-w-0"><MultiSelect id="activity-kinds" className={FIELD} searchLabel="Kinds of change" all="All changes" values={filter.kinds} onValuesChange={(kinds) => onFilter({ ...filter, kinds })} groups={[{ options: ACTIVITY_KINDS.map((kind) => ({ value: kind, label: KINDS[kind].label, icon: glyph(KINDS[kind].icon) })) }]} /></div>
+        <div className="mb-3"><Filters>
+          <MultiSelect id="activity-kinds" name="Kind" many="kinds" searchLabel="Kinds of change" all="All changes" values={filter.kinds} onValuesChange={(kinds) => onFilter({ ...filter, kinds })} groups={[{ options: ACTIVITY_KINDS.map((kind) => ({ value: kind, label: KINDS[kind].label, icon: glyph(KINDS[kind].icon) })) }]} />
           {people.length > 1 || filter.people.length > 0 ? (
-            <div className="min-w-0"><MultiSelect id="activity-people" className={FIELD} searchLabel="Find someone" all="Everyone" values={filter.people} onValuesChange={(chosen) => onFilter({ ...filter, people: chosen })} groups={agents.length > 0 ? [{ label: "People", options: optionsFor(persons) }, { label: "Agents", options: optionsFor(agents) }] : [{ options: optionsFor(persons) }]} /></div>
+            <MultiSelect id="activity-people" name="Person" many="people" searchLabel="Find someone" all="Everyone" values={filter.people} onValuesChange={(chosen) => onFilter({ ...filter, people: chosen })} groups={agents.length > 0 ? [{ label: "People", options: optionsFor(persons) }, { label: "Agents", options: optionsFor(agents) }] : [{ options: optionsFor(persons) }]} />
           ) : null}
-          <div className="min-w-0 last:odd:col-span-2"><TimeMenu label="Changes made" className={FIELD} value={filter.when} onChange={(when) => onFilter({ ...filter, when })} /></div>
-        </div>
+          <TimeMenu label="Changes made" value={filter.when} onChange={(when) => onFilter({ ...filter, when })} />
+        </Filters></div>
       ) : null}
       {stories.length === 0 ? (
         <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
           {narrowed ? (
             <>
               <p>No changes match.</p>
-              <button type="button" onClick={() => onFilter(NOTHING_CHOSEN)} className={cn(step, "mt-2 text-foreground")}>Show all changes</button>
+              <button type="button" onClick={() => onFilter(NOTHING_CHOSEN)} className="mt-2 text-[13px] font-medium text-foreground underline underline-offset-4">Show all changes</button>
             </>
-          ) : newest ? "There are no older changes." : "Nothing has been changed yet. Each change to keys, funding, models, settings and the team appears here."}
+          ) : "Nothing has been changed yet. Each change to keys, funding, models, settings and the team appears here."}
         </div>
       ) : (
         <div aria-busy={waiting} className={cn("space-y-4 text-[13px] leading-[18px] transition-opacity duration-200", waiting && "opacity-60")}>
@@ -90,12 +92,8 @@ export function ActivityView({ stories, people, filter, onFilter, waiting, older
           ))}
         </div>
       )}
-      {older || newest ? (
-        <nav aria-label="More changes" className="mt-4 flex gap-5">
-          {newest ? <Link href={newest} className={step}>Newest</Link> : null}
-          {older ? <Link href={older} className={step}>Older</Link> : null}
-        </nav>
-      ) : null}
+      <ShowMore onMore={onMore} adding={adding} shown={stories.length === 1 ? "1 change" : `${stories.length} changes`} />
+      {full ? <p className="mt-4 text-[12px] text-muted-foreground">There are older changes. Choose a time to see them.</p> : null}
     </ConsolePage>
   );
 }

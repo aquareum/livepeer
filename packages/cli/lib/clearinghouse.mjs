@@ -34,13 +34,18 @@ const LEAST_WEI = (WEI * 5n) / 10_000n;
 
 /**
  * How to set aside what is in the wallet. The reserve is filled first, since no job runs without it, and the rest is the
- * deposit that jobs are paid from. Null while there is too little to be any use.
+ * deposit that jobs are paid from. Null while there is too little to be any use. `share` is for ETH that was taken back and
+ * is put in again: how much of it was the reserve, in thousandths, so that jobs can be as dear as they could before.
  */
-export function toSetAside({ balance, reserve }) {
+export function toSetAside({ balance, reserve, share = 0 }) {
   const spare = atLeastZero(balance - FEES_WEI);
-  const needReserve = atLeastZero(RESERVE_WEI - reserve);
-  if (spare < (needReserve > 0n ? needReserve + LEAST_DEPOSIT_WEI : LEAST_WEI)) return null;
-  return { reserve: needReserve, deposit: spare - needReserve };
+  const least = atLeastZero(RESERVE_WEI - reserve);
+  if (spare < (least > 0n ? least + LEAST_DEPOSIT_WEI : LEAST_WEI)) return null;
+  const asBefore = (spare * BigInt(share)) / 1000n;
+  const most = spare - LEAST_DEPOSIT_WEI;
+  const more = asBefore > most ? most : asBefore;
+  const toReserve = more > least ? more : least;
+  return { reserve: toReserve, deposit: spare - toReserve };
 }
 
 /** A round of the network, in milliseconds: 6377 of Ethereum's blocks, one every 12 seconds. */
@@ -88,6 +93,9 @@ export async function escrowOf(chain, address) {
   const held = await chain(["ticketbroker", "get", "--account", address], { online: true });
   return { deposit: BigInt(held.deposit_wei), reserve: BigInt(held.reserve_wei), withdrawRound: BigInt(held.withdraw_round) };
 }
+
+/** The round the network is in. */
+export const roundNow = async (chain) => BigInt((await chain(["round", "get"], { online: true })).current_round);
 
 /** What the file beside the wallet says while its ETH may be set aside. Taking ETH back writes anything else. */
 export const SETTING_ASIDE = "on";

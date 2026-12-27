@@ -133,12 +133,12 @@ describe("narrowing the record", () => {
     const href = activityHref(filter);
     expect(href).toBe("/console/activity?kind=money&kind=keys&person=usr_sam&person=tag_1&from=2026-12-01&to=2026-12-15");
     const search = new URL(href, "http://instance.test").searchParams;
-    expect(readActivitySearch({ kind: search.getAll("kind"), person: search.getAll("person"), from: "2026-12-01", to: "2026-12-15" })).toEqual({ ...filter, before: null });
+    expect(readActivitySearch({ kind: search.getAll("kind"), person: search.getAll("person"), from: "2026-12-01", to: "2026-12-15" })).toEqual(filter);
     expect(activityHref({ kinds: [], people: [], when: "any" })).toBe("/console/activity");
   });
 
   it("passes over what isn't a choice, and turns days picked backwards round", () => {
-    expect(readActivitySearch({ kind: ["money", "secrets"], when: "ages", from: "2026-02-31" })).toEqual({ kinds: ["money"], people: [], when: "any", before: null });
+    expect(readActivitySearch({ kind: ["money", "secrets"], when: "ages", from: "2026-02-31" })).toEqual({ kinds: ["money"], people: [], when: "any" });
     expect(readActivitySearch({ from: "2026-12-15", to: "2026-12-01" }).when).toEqual({ from: "2026-12-01", to: "2026-12-15" });
   });
 

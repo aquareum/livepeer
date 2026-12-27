@@ -32,37 +32,56 @@ function OptionText({ icon, label }: { icon: ReactNode; label: string }) {
   );
 }
 
-/** How the field that opens a list looks, for one that opens something else. Goes on a button in a `PopoverTrigger`. */
-export const SELECT_FIELD =
+const SELECT_FIELD =
   "group flex h-11 w-full items-center gap-2 rounded-field border border-hairline bg-muted px-3 text-left text-body outline-none transition-colors duration-150 hover:border-input focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-input";
 
-/** What is in it: what is chosen, and the arrow. */
-export function SelectFieldText({ icon, label }: { icon?: ReactNode; label: string }) {
+/** Turns over while what it belongs to is open. */
+function Arrow({ className }: { className: string }) {
+  return <ChevronDown aria-hidden className={cn("shrink-0 transition-transform duration-200 ease-out-expo group-data-[state=open]:rotate-180", className)} />;
+}
+
+/** The small button a list is narrowed with: what it narrows by, and once something is chosen, that, filled in. Goes in a `PopoverTrigger`. */
+export function FilterButton({ name, chosen, className, ...button }: { name: string; /** What is chosen, in a word or two. Null when nothing is. */ chosen: string | null } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "name" | "children"> & { ref?: Ref<HTMLButtonElement> }) {
   return (
-    <>
-      <OptionText icon={icon} label={label} />
-      <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-expo group-data-[state=open]:rotate-180" />
-    </>
+    <button
+      type="button"
+      {...button}
+      className={cn(
+        "group inline-flex h-9 shrink-0 select-none items-center gap-1 rounded-full border border-hairline pl-3 pr-2 text-[13px] font-medium text-muted-foreground outline-none transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-foreground md:h-8",
+        chosen !== null && "border-transparent bg-active text-foreground",
+        className,
+      )}
+    >
+      <span className="max-w-44 truncate">{chosen ?? name}</span>
+      <Arrow className="size-3.5" />
+    </button>
   );
 }
+
+/** What a button that opens a list says of itself, and the arrow keys that open it. */
+const opensList = (listId: string, open: boolean, onOpen: () => void) =>
+  ({
+    role: "combobox",
+    "aria-haspopup": "listbox",
+    "aria-expanded": open,
+    "aria-controls": open ? listId : undefined,
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      onOpen();
+    },
+  }) as const;
 
 function SelectField({ listId, open, onOpen, icon, label, className, ...button }: { listId: string; open: boolean; onOpen: () => void; icon?: ReactNode; label: string } & ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
       type="button"
       {...button}
-      role="combobox"
-      aria-haspopup="listbox"
-      aria-expanded={open}
-      aria-controls={open ? listId : undefined}
-      onKeyDown={(event) => {
-        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-        event.preventDefault();
-        onOpen();
-      }}
+      {...opensList(listId, open, onOpen)}
       className={cn(SELECT_FIELD, className)}
     >
-      <SelectFieldText icon={icon} label={label} />
+      <OptionText icon={icon} label={label} />
+      <Arrow className="size-4 text-muted-foreground" />
     </button>
   );
 }
@@ -106,23 +125,27 @@ export function Select<T extends string>({ id, groups, value, onValueChange, sea
 export interface MultiSelectProps<T extends string> extends Omit<SelectProps<T>, "value" | "onValueChange"> {
   values: ReadonlyArray<T>;
   onValuesChange: (values: T[]) => void;
+  /** What the list is narrowed by, as the button says it with nothing chosen: "Person". */
+  name: string;
+  /** Several of them, after their number: "people" in "2 people". */
+  many: string;
   /** What none chosen means, such as "Everyone". It is the first in the list, and choosing it takes the others off. */
   all: string;
 }
 
 const ALL = "";
 
-/** A field that picks any number of a list, which stays open while they are picked. None is all of them. */
-export function MultiSelect<T extends string>({ id, groups, values, onValuesChange, all, searchLabel, className }: MultiSelectProps<T>) {
+/** A small button that narrows a list by any number of things. What it opens stays open while they are picked, and none is all of them. */
+export function MultiSelect<T extends string>({ id, groups, values, onValuesChange, name, many, all, searchLabel, className }: MultiSelectProps<T>) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const chosen = groups.flatMap(({ options }) => options).filter((option) => values.includes(option.value));
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <SelectField id={id} aria-label={`${searchLabel}: ${chosen.map(({ label }) => label).join(", ") || all}`} listId={listId} open={open} onOpen={() => setOpen(true)} icon={chosen.length === 1 ? chosen[0]?.icon : undefined} label={chosen.map(({ label }) => label).join(", ") || all} className={className} />
+        <FilterButton id={id} name={name} chosen={chosen.length > 1 ? `${chosen.length} ${many}` : (chosen[0]?.label ?? null)} aria-label={`${searchLabel}: ${chosen.map(({ label }) => label).join(", ") || all}`} {...opensList(listId, open, () => setOpen(true))} className={className} />
       </PopoverTrigger>
-      <SelectPopover searchLabel={searchLabel} className="min-w-56">
+      <SelectPopover searchLabel={searchLabel} className="w-64">
         <SelectList<T | typeof ALL>
           listId={listId}
           groups={[{ options: [{ value: ALL, label: all }] }, ...groups]}

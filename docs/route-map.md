@@ -82,7 +82,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | None | `/console`, `?range=` | Home: getting started, money over time, what is left, today, recent jobs | always | live + mock (revenue) |
 | None | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
 | None | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
-| None | `/console/jobs`, `?q=`, `?status=`, `?person=` and `?model=` (each as often as needed), `?when=` or `?from=` and `?to=`, `?before=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
+| None | `/console/jobs`, `?q=`, `?status=`, `?person=` and `?model=` (each as often as needed), `?when=` or `?from=` and `?to=`, `?show=` (how many) | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
 | None | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |
 | None | `/console/reports/results/{id}/file` | A reported picture, video or audio clip, sent on to storage | a role that decides reports, and only while the report is open; otherwise 404 | instance |
 | Build | `/console/connect` | Connect: the same page as the app's | MCP on | instance |
@@ -98,7 +98,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Network | `/console/compute` | Compute | a role | live (runners) + mock |
 | Instance | `/console/settings` | Settings, including whether the instance sells | a role | config |
 | Instance | `/console/team`, `/[id]` | Team. On an owner instance it lists everyone invited, with or without a role. Its agents are listed under the people (`docs/team-agents.md`) | a role | instance (Postgres) |
-| Instance | `/console/activity` | Activity: every change made to the instance, from the web, a phone or the API, with who made it (`docs/team-agents.md`). `?kind=` and `?person=`, each as often as needed, and `?when=` or `?from=` and `?to=` narrow it | a role | instance (Postgres) |
+| Instance | `/console/activity` | Activity: every change made to the instance, from the web, a phone or the API, with who made it (`docs/team-agents.md`). `?kind=` and `?person=`, each as often as needed, and `?when=` or `?from=` and `?to=` narrow it; `?show=` is how many are listed | a role | instance (Postgres) |
 | Instance | `/console/alerts` | Alerts: what is wrong with the service and what the team's agents found, open or done (`?show=done`) | a role | live + instance (Postgres) |
 | Instance | `/console/alerts/settings` | Alert settings: what the person signed in is emailed, each place the whole team's alerts go (Slack, Discord, Teams or another address) and what is sent there, and a test of each | a role | instance (Postgres) |
 | Instance | `/console/alerts/open` | What the bell in the frame holds, as JSON: every open alert. Not a page | a role; anyone else gets a 404 | live + instance (Postgres) |
@@ -122,6 +122,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 |-------|---------|
 | `/api/health` | Health check for the bundle and `doctor`: engine, database (`ok`, `behind`, `unreachable`, `embedded`) and whether the checks behind alerts are running |
 | `/api/cron/alerts` | Runs one round of the checks behind operators' alerts, for a scheduler on a host with no server between requests. 404 unless the request carries `Authorization: Bearer $CRON_SECRET` |
+| `/api/wallet` | What the program that has the paying wallet is to do with its ETH: `on`, `back` or `again`, and how much of it was the reserve. Readable by anyone and changes nothing (`docs/clearinghouse-setup.md`) |
 | `/api/generations/{id}` | Something the signed-in person asked for in the Playground, as JSON, so that it is followed from whichever page they go on to. Served with the API off too. 401 without a session; null for one that isn't in the account they are working in |
 | `/api/v1` | Index of every operation, readable without a key |
 | `/api/v1/*` | The instance's REST API: 139 operations (89 for users, 50 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. The key of an agent on the team opens eleven of those: ten reads, and posting what it found. |

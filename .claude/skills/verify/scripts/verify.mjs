@@ -413,14 +413,15 @@ const FLOWS = [
     },
   },
   {
-    name: "jobs are narrowed by their menus and paged, and the address keeps it",
+    name: "jobs are narrowed by their menus and added to, and the address keeps it",
     role: "operator",
     async run(page) {
       await page.goto(`${base}/console/jobs`);
-      await page.getByRole("link", { name: "Older", exact: true }).click();
-      await page.waitForURL(/\/console\/jobs\?before=/);
-      await page.getByRole("link", { name: "Newest", exact: true }).click();
-      await page.waitForURL(`${base}/console/jobs`);
+      const details = page.getByRole("button", { name: /^Details for job/ });
+      const first = await details.count();
+      await page.getByRole("button", { name: "Show more" }).click();
+      await page.waitForURL(`${base}/console/jobs?show=100`);
+      await details.nth(first).waitFor();
       await page.getByRole("combobox", { name: /^Status/ }).click();
       await page.getByRole("option", { name: "Failed", exact: true }).click();
       await page.waitForURL(`${base}/console/jobs?status=failed`);
@@ -734,6 +735,27 @@ const FLOWS = [
       await row(names[1]).filter({ hasText: "All alerts" }).waitFor();
       if ((await page.content()).includes("a-secret")) throw new Error("the page holds the whole address");
       for (const name of names) await remove(name);
+    },
+  },
+  {
+    name: "an operator takes the ETH back, and starts payments again",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/funding`);
+      const again = page.getByRole("button", { name: "Start payments again" });
+      const manage = page.getByRole("button", { name: "Manage" });
+      await again.or(manage).waitFor();
+      // Left as it was by a run that stopped halfway.
+      if (await again.isVisible()) {
+        await page.waitForLoadState("networkidle");
+        await again.click();
+      }
+      await manage.click();
+      await page.getByRole("button", { name: "Take your ETH back" }).click();
+      await page.getByRole("button", { name: "Stop jobs and take it back" }).click();
+      await page.getByText("Jobs stopped").first().waitFor();
+      await again.click();
+      await manage.waitFor();
     },
   },
   {

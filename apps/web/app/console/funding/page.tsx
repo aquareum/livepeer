@@ -5,9 +5,9 @@ import type { Metadata } from "next";
 import { CLEARINGHOUSE_SETUP_PATH } from "@/lib/admin-paths";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { instance } from "@/lib/instance";
-import { chooseTopUpAction, createGrantAction, fundGrantAction, readClearinghouseFundsAction, readTopUpAction, setNewAccountsAction } from "@/lib/operator/actions";
+import { chooseTopUpAction, createGrantAction, fundGrantAction, readClearinghouseFundsAction, readTakingBackAction, readTopUpAction, setNewAccountsAction, startPaymentsAction, takeEthBackAction } from "@/lib/operator/actions";
 import { operatorApi, requireOperator } from "@/lib/operator/client";
-import { backed, canAddEth, countArrival, knowsWallet, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
+import { backed, canAddEth, canTakeBack, countArrival, knowsWallet, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
 import { knowsSales } from "@/lib/operator/sales";
 
 export const metadata: Metadata = { title: "Funding" };
@@ -46,7 +46,7 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
       setNewAccounts={setNewAccountsAction}
       // Keys are only given where the instance can open a budget on the engine.
       newAccountsLive={(await builderAccess()) !== null}
-      clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null, unpaid: own.unpaid, sample: own.sample } : null, address: operatorCan(role, "manage_grants") ? own.address : null, takingBack: own.taking_back, readFunds: readClearinghouseFundsAction }}
+      clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null, unpaid: own.unpaid, sample: own.sample } : null, address: operatorCan(role, "manage_grants") ? own.address : null, takingBack: own.taking_back, readFunds: readClearinghouseFundsAction, back: (await canTakeBack()) ? { take: takeEthBackAction, start: startPaymentsAction, read: readTakingBackAction } : null }}
       wallet={knowsWallet() ? { has: wallet, canAdd: canAddEth(), choose: chooseTopUpAction, read: readTopUpAction } : null}
       justConnected={clearinghouse === "connected" && own.address !== null}
       sources={[{ name: "budgets.listGrants", source: provider.id === "mock" ? "mock" : "live" }, ...(spent ? [{ name: "getOverview", source: spent.source }] : [])]}

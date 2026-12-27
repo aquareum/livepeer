@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Input, Popover, PopoverContent, PopoverTrigger, SELECT_FIELD, SelectFieldText, cn } from "@livepeer/ui";
+import { Button, FilterButton, Input, Popover, PopoverContent, PopoverTrigger } from "@livepeer/ui";
 import { Check } from "lucide-react";
 import { useId, useState } from "react";
 
@@ -30,7 +30,7 @@ export function whenWords(when: TimeChosen): string {
 const row = "flex min-h-10 w-full items-center gap-2.5 rounded-field px-2.5 py-1.5 text-left text-body outline-none hover:bg-hover focus-visible:bg-hover";
 
 /** When what is listed happened: one of a few spans, or between two days, which the same surface grows to ask for. */
-export function TimeMenu({ label, value, onChange, className }: { /** What the time is of, such as "Changes made". */ label: string; value: TimeChosen; onChange: (when: TimeChosen) => void; className?: string }) {
+export function TimeMenu({ label, value, onChange }: { /** What the time is of, such as "Changes made". */ label: string; value: TimeChosen; onChange: (when: TimeChosen) => void }) {
   const [open, setOpen] = useState(false);
   const custom = typeof value !== "string";
   const [asking, setAsking] = useState(custom);
@@ -54,11 +54,9 @@ export function TimeMenu({ label, value, onChange, className }: { /** What the t
   return (
     <Popover open={open} onOpenChange={show}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`${label}: ${whenWords(value)}`} className={cn(SELECT_FIELD, className)}>
-          <SelectFieldText label={whenWords(value)} />
-        </button>
+        <FilterButton name="Time" chosen={value === "any" ? null : whenWords(value)} aria-label={`${label}: ${whenWords(value)}`} />
       </PopoverTrigger>
-      <PopoverContent sideOffset={6} aria-label={label} className="w-(--radix-popover-trigger-width) min-w-64">
+      <PopoverContent sideOffset={6} aria-label={label} className="w-64">
         {CHOICES.map((choice) => (
           <button key={choice.value} type="button" aria-pressed={!asking && value === choice.value} className={row} onClick={() => pick(choice.value)}>
             <span className="flex-1">{choice.label}</span>

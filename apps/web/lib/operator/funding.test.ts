@@ -4,15 +4,20 @@ vi.mock("server-only", () => ({}));
 
 const engine = vi.hoisted(() => ({ listGrants: vi.fn(), getOverview: vi.fn(), requireOperator: vi.fn() }));
 vi.mock("./client", () => ({
+  // What the sample wallet has follows these: more than is left in any of the tests.
+  paymentProvider: async () => ({ budgets: { listGrants: async () => [{ funded: { amount: "1000", currency: "USD" }, spent: { amount: "0", currency: "USD" } }] } }),
   requireOperator: engine.requireOperator,
   buildReaderClient: async () => ({ provider: { budgets: { listGrants: engine.listGrants } }, getOverview: engine.getOverview }),
 }));
 vi.mock("../instance", () => ({ instance: async () => ({}) }));
 
+import { useTestDatabase } from "../data/testing";
 import { GET } from "../../app/console/funding/left/route";
 import { forgetStanding, keptStanding, readStanding } from "./funding";
 
 const grant = (spent: string) => [{ funded: { amount: "100", currency: "USD" }, spent: { amount: spent, currency: "USD" } }];
+
+useTestDatabase();
 
 describe("what is left, for the sidebar", () => {
   beforeEach(() => {

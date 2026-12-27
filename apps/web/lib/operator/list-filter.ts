@@ -13,6 +13,15 @@ export const allOf = (value: string | string[] | undefined): string[] => [...new
 /** The one thing an address gives a name, or null. */
 export const oneOf = (value: string | string[] | undefined): string | null => (Array.isArray(value) ? value[0] : value) || null;
 
+/** How many of a list are shown at first, and how many more each time. */
+export const LISTED = 50;
+
+/** How many of a list its address asks for: at first `LISTED`, and in whole steps of it up to the most there can be. */
+export function shownOf(value: string | string[] | undefined, most: number): number {
+  const asked = Number(oneOf(value));
+  return Number.isFinite(asked) ? Math.min(Math.max(Math.ceil(asked / LISTED), 1) * LISTED, most) : LISTED;
+}
+
 /** A day there is, as YYYY-MM-DD, or null. */
 export function dayOf(value: unknown): string | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
