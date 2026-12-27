@@ -1,3 +1,5 @@
+import type { TimeChosen } from "./time-menu";
+
 /** What a change was about, which is what the record can be narrowed to. */
 export const ACTIVITY_KINDS = ["money", "keys", "people", "agents", "service", "settings"] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
@@ -54,13 +56,10 @@ export function folded(stories: ReadonlyArray<Story>, dayOf: (at: string) => str
   });
 }
 
-/** How far back the record is read: any time, the last so many days, or from one day to another (YYYY-MM-DD), either of which can be left open. */
-export type ActivityWhen = "any" | "today" | "week" | "month" | { from: string | null; to: string | null };
-
 export interface ActivityFilter {
   kinds: ReadonlyArray<ActivityKind>;
   people: ReadonlyArray<string>;
-  when: ActivityWhen;
+  when: TimeChosen;
 }
 
 export const isFiltered = ({ kinds, people, when }: ActivityFilter): boolean => kinds.length > 0 || people.length > 0 || when !== "any";

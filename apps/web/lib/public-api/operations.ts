@@ -1457,11 +1457,11 @@ export const OPERATIONS: Operation[] = [
   { name: "operator_assign_plan", description: "Operator: assign a plan to a user, or remove it with a null plan_id.", method: "POST", path: "/operator/users/{id}/plan", plans: "refused", input: object({ id: text("User id"), plan_id: { type: ["string", "null"] } }, ["id"]), operator: true, needs: "adjust_account", run: async (context, input) => ({ plan: await operator(context).provider.plans.assignPlan(str(input, "id"), typeof input.plan_id === "string" ? input.plan_id : null) }) },
   {
     name: "operator_list_jobs",
-    description: "Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), and page back with the created_at of the last job seen.",
+    description: "Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), by who asked, by model or from a time, and page back with the created_at of the last job seen.",
     method: "GET",
     path: "/operator/jobs",
     output: ["EngineJob"],
-    input: object({ limit: { type: "number", default: 50 }, status: { enum: [...JOB_STATES] }, before: text("Only jobs created before this time (ISO 8601): the created_at of the last job on the page before") }),
+    input: object({ limit: { type: "number", default: 50 }, status: { enum: [...JOB_STATES] }, before: text("Only jobs created before this time (ISO 8601): the created_at of the last job on the page before"), user_id: text("Only jobs this account asked for: a person, customer, workspace or shared key"), app: text("Only this model's jobs, by the name the API calls it"), from: text("Only jobs created at or after this time (ISO 8601)") }),
     operator: true,
     mobile: "read",
     run: async (context, input) => {
@@ -1470,9 +1470,11 @@ export const OPERATIONS: Operation[] = [
       if (input.status !== undefined && input.status !== "" && !state) throw new ApiError(400, `status is one of ${JOB_STATES.join(", ")}.`);
       const before = input.before === undefined || input.before === "" ? null : Date.parse(str(input, "before"));
       if (before !== null && Number.isNaN(before)) throw new ApiError(400, "before is a time, such as 2026-11-21T09:00:00Z.");
-      if (!state && before === null) return (await operator(context).listJobs(limit)).data;
+      const from = momentGiven(input, "from");
+      const [actor, app] = [input.user_id, input.app].map((value) => (typeof value === "string" && value ? value : null));
+      if (!state && before === null && !from && !actor && !app) return (await operator(context).listJobs(limit)).data;
       // The engine lists its newest jobs and takes no filter, so a filter or an earlier page is cut from its widest list.
-      return (await operator(context).listJobs(JOBS_WINDOW)).data.filter((job) => (!state || job.state === state) && (before === null || Date.parse(job.created_at) < before)).slice(0, limit);
+      return (await operator(context).listJobs(JOBS_WINDOW)).data.filter((job) => (!state || job.state === state) && (before === null || Date.parse(job.created_at) < before) && (!from || Date.parse(job.created_at) >= Date.parse(from)) && (!actor || job.actor_id === actor) && (!app || job.app === app)).slice(0, limit);
     },
   },
   { name: "operator_costs", description: "Operator: wholesale network cost by class and capability over a number of days.", method: "GET", path: "/operator/costs", output: "CostSummary", input: object({ days: { type: "number", default: 30 } }), operator: true, mobile: "read", run: async (context, input) => (await operator(context).getCostSummary(Number(input.days) || 30)).data },

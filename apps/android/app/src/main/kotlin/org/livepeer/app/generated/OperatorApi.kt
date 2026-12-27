@@ -72,9 +72,9 @@ class OperatorApi(private val transport: OperatorTransport) {
     suspend fun operatorSetUserStatus(id: String, status: String, proof: OperatorProof): Done =
         transport.send(Done.serializer(), "POST", "/operator/users/${ApiTransport.escape(id)}/status", query = emptyMap(), body = mapOf("status" to JsonPrimitive(status)), proof = proof)
 
-    /** Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), and page back with the created_at of the last job seen. Needs the console unlocked on this phone. */
-    suspend fun operatorListJobs(limit: Double? = null, status: String? = null, before: String? = null): List<EngineJob> =
-        transport.send(ListSerializer(EngineJob.serializer()), "GET", "/operator/jobs", query = mapOf("limit" to limit?.let { JsonPrimitive(it) }, "status" to status?.let { JsonPrimitive(it) }, "before" to before?.let { JsonPrimitive(it) }), body = null, proof = null)
+    /** Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), by who asked, by model or from a time, and page back with the created_at of the last job seen. Needs the console unlocked on this phone. */
+    suspend fun operatorListJobs(limit: Double? = null, status: String? = null, before: String? = null, userId: String? = null, app: String? = null, from: String? = null): List<EngineJob> =
+        transport.send(ListSerializer(EngineJob.serializer()), "GET", "/operator/jobs", query = mapOf("limit" to limit?.let { JsonPrimitive(it) }, "status" to status?.let { JsonPrimitive(it) }, "before" to before?.let { JsonPrimitive(it) }, "user_id" to userId?.let { JsonPrimitive(it) }, "app" to app?.let { JsonPrimitive(it) }, "from" to from?.let { JsonPrimitive(it) }), body = null, proof = null)
 
     /** Operator: wholesale network cost by class and capability over a number of days. Needs the console unlocked on this phone. */
     suspend fun operatorCosts(days: Double? = null): CostSummary =
