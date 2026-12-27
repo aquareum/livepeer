@@ -141,7 +141,9 @@ and each approval can be given from a phone. It never starts by itself: a merge 
 2. Approved, it reads the live project and writes what would change on the run's page. Nothing changes. If the
    live site already matches, it ends here.
 3. GitHub asks again. Approved, it backs up every volume, waits until the backups are complete, makes exactly
-   the changes that were shown, and waits for every service to be running.
+   the changes that were shown, and waits for every service to be running. An app that follows `main` is the exception:
+   Railway holds its restart until every run on the commit has finished, this one included, so it restarts just after.
+   Start a run once the app has deployed that commit, because one that waits for approval holds the app back too.
 
 - **What was approved is what runs.** The first step saves the plan and the second applies that file. Railway
   refuses it if the live settings have changed since, and then the run is started again.
