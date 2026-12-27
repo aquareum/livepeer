@@ -167,7 +167,7 @@ export type { MediaFilter } from "./mock/library";
 export { APP_INPUTS, InputRefused, madeFrom, resolveInputs, stillFrom } from "./generation-inputs";
 export { createLiveGenerations, type LiveGenerations } from "./generation/live";
 export { appProfile, runnerProfile, type AppProfile } from "./generation/profiles";
-export { SESSION_MODELS, knownProfile, sessionAppProfile } from "./generation/session";
+export { SESSION_MODELS, knownProfile, sessionAppProfile, sessionSettings, type ModelSettings } from "./generation/session";
 export { followAwaited, sendNotices, NOTICE_RETRY_AFTER_MS, type FollowAwaitedOptions, type SendNoticesOptions } from "./generation/notices";
 export { createKeyNotices, memoryKeyNoticeStore, noticeAddress, type GenerationNotice, type KeyNoticeAddress, type KeyNoticeStore, type KeyNotices, type KeyNoticesState, type NoticeResult, type SendNotice } from "./key-notices";
 export { GIVE_BACKS_A_DAY, feeAmount, runGenerationRound, type GenerationRound, type GenerationRoundOptions } from "./generation/round";

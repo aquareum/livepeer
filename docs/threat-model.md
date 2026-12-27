@@ -122,6 +122,11 @@ extra defence.
 **Money**
 
 - Running anything needs a signed-in person, a key or an agent, and spends that person's allowance.
+- OpenAI's format at `/api/v1/models`, `/images` and `/videos` takes an API key alone, never a browser's session, and goes
+  through `runOperation`. The list of models is open, as `/api/v1/offerings` is. A request is read up to the size of the
+  largest picture taken, only after its key is checked, and a picture in it is kept by the rules for uploads.
+- `/api/fal` takes an API key alone, never a browser's session, and goes through `runOperation` like `/api/v1`. The address a
+  fal library names in `x-fal-target-url` is read for its path and never called.
 - A new agent starts with a monthly spending limit, which only its person can change or take away. They can add a daily one. So does a new key of a person's own. One made before 27 December 2026 has none until they set it, and a shared key has a budget instead.
 - Mock-only mode never reaches the engine. Tests, CI and checks use it. A paid job on a live engine needs the owner's
   yes first.

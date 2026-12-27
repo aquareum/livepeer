@@ -5,7 +5,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { OPERATOR_ROLE_COPY, isSharedAccount, operatorCan, type AgentPermission, type ApiClient, type OperatorClient, type OperatorRole, type VerifiedApiKey } from "@livepeer/api-client";
 import { sharedKeyLimits } from "@livepeer/config";
-import type { NextRequest } from "next/server";
+import { NextRequest } from "next/server";
 
 import { agentConnections } from "../agents";
 import type { Audience } from "../agents/audience";
@@ -203,6 +203,15 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 }
 
 /** Everything an operation is given besides its caller, built once per request. */
+/**
+ * Who an API key stands for, at an address that takes keys and nothing else. Null for any other token. The request
+ * is made again with the key alone, so a browser's cookie is never looked at: a page elsewhere could send one.
+ */
+export async function keyCaller(request: NextRequest, key: string): Promise<Caller | null> {
+  const caller = await authenticate(new NextRequest(request.url, { headers: { authorization: `Bearer ${key}` } }));
+  return caller?.via === "api_key" ? caller : null;
+}
+
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
   return { ...caller, agent: caller.agent ?? null, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), teamAgents: teamAgents(), jobClaims: jobClaims(), jobCancels: jobCancels(), findings: agentFindings(), serviceAlerts: serviceAlerts(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), trustedApps: { ...trustedApps(), add: async (actor, input) => trustedApps().add(actor, input, await publicOrigin(request)) }, holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), owners: async () => (await operators().operators()).filter(({ role }) => role === "owner").map(({ name, email }) => ({ name, email })), offeredIn: (place) => offeredIn(caller.client, place), models: () => offeredModels(caller.client), adultShown: () => adultShown(caller.client, caller.account), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }

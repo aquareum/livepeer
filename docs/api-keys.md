@@ -396,7 +396,8 @@ spend").
   sets one, so nothing already running stops.
 - **With a limit, a key makes only what has a price first.** `POST /run` and the rest marked `unpriced` are refused with
   `key_limit_unpriced`. The example call given with a new key is one that works with its limit.
-- `GET /balance` and a quote carry `key_limit`, and a refusal is `key_limit_reached`.
+- `GET /balance` and a quote carry `key_limit`, and a refusal is `key_limit_reached`. OpenAI's and fal's formats hold to the
+  same limits, and are refused with a 402.
 - What a key starts is counted with or without a limit, so one set later in the month counts from the start of it.
 - **A shared key has neither.** It has a budget of its own, which already stops it (section 12).
 - Only the key's person changes its limits. Whoever runs the instance can revoke it.

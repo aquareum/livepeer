@@ -53,7 +53,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     if (surfaces.api || surfaces.app) refused.headers.set("WWW-Authenticate", `Bearer ${bearer ? 'error="invalid_token", ' : ""}resource_metadata="${await publicOrigin(request)}/.well-known/oauth-protected-resource/api/v1"`);
     return refused;
   }
-  if (!match) return error(404, "No such operation. GET /api/v1 lists them.");
+  if (!match) return error(404, "No such operation. GET /api/v1 lists them. OpenAI's format is taken for models, images and videos.");
 
   let body: Record<string, unknown> = {};
   if (request.method !== "GET" && request.method !== "DELETE") {

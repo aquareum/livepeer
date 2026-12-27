@@ -66,6 +66,33 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
   },
 };
 
+/** What a model keeps to of what it is asked for. An empty list is a setting it doesn't have. */
+export interface ModelSettings {
+  /** Lengths, in seconds. */
+  seconds: number[];
+  resolutions: Array<NonNullable<GenerationRequest["resolution"]>>;
+  /** Empty for one that keeps the shape of the picture it is given. */
+  aspects: Array<GenerationRequest["aspect"]>;
+}
+
+const LONGEST_SECONDS = 15;
+/** The length of a model that has only one, and doesn't name it. */
+const ONLY_SECONDS = 5;
+
+/** What a session app keeps to, read from what each request to it would really ask its model for. */
+export function sessionSettings(app: SessionApp): ModelSettings {
+  const video = SESSION_APPS[app].serves.endsWith("-video");
+  const asked = (change: Partial<GenerationRequest>) =>
+    SESSION_MODELS[app].input({ kind: video ? "video" : "image", app, prompt: "", aspect: "16:9", duration_seconds: ONLY_SECONDS, resolution: "720p", ...change }, () => undefined);
+  const seconds = Array.from({ length: LONGEST_SECONDS }, (_, index) => index + 1).filter((length) => Number.parseInt(String(asked({ duration_seconds: length }).duration), 10) === length);
+  const shaped = JSON.stringify(asked({ aspect: "9:16" })) !== JSON.stringify(asked({ aspect: "1:1" }));
+  return {
+    seconds: !video ? [] : seconds.length > 0 ? seconds : [ONLY_SECONDS],
+    resolutions: video ? (["720p", "1080p"] as const).filter((resolution) => asked({ resolution }).resolution === resolution) : [],
+    aspects: shaped ? ["16:9", "9:16", "1:1"] : [],
+  };
+}
+
 const KIND: Record<(typeof SESSION_APPS)[SessionApp]["serves"], MediaKind> = { "text-to-image": "image", "text-to-video": "video", "image-edit": "image", "image-to-video": "video" };
 
 /** What is sent to a session to have its model make something. The same body again changes nothing. */

@@ -3,7 +3,7 @@
 ## Packages
 
 ```
-apps/web                    Next.js host: routes, session, role guard, /api/v1, /api/mcp, /api/health
+apps/web                    Next.js host: routes, session, role guard, /api/v1, /api/fal, /api/mcp, /api/health
 apps/studio                 Studio as an app of its own, on the public API alone. Served at the instance's /studio (docs/studio-as-an-app.md)
 apps/example                Postcard, an app built from outside on the public API alone (docs/studio-as-an-app.md)
 packages/api-client         Types, one function per operation (live + mock), data-source map, provider interface
