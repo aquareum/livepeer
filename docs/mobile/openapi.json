@@ -674,7 +674,7 @@
     "/agents/{id}": {
       "patch": {
         "operationId": "set_agent_limit",
-        "summary": "Set the most one of the person's agents may spend in a calendar month (UTC), or null for no limit. With a limit it can only make things whose price is known before they start.",
+        "summary": "Set the most one of the person's agents may spend in a calendar month (UTC), in a day (UTC), or both. Null takes a limit away, and one left out stays as it is. With a limit it can only make things whose price is known before they start.",
         "parameters": [
           {
             "name": "id",
@@ -701,6 +701,15 @@
                     "minimum": 1,
                     "maximum": 1000000000,
                     "description": "Credits a month, or null"
+                  },
+                  "daily_limit_credits": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000000,
+                    "description": "Credits a day, or null"
                   }
                 },
                 "required": [],
@@ -6740,9 +6749,20 @@
             ],
             "description": "The most it may spend in a calendar month (UTC). Null: no limit of its own."
           },
+          "daily_limit_credits": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The most it may spend in a day (UTC). Null: no daily limit."
+          },
           "spent_credits": {
             "type": "number",
             "description": "What it has made this month counts for this much."
+          },
+          "spent_today_credits": {
+            "type": "number",
+            "description": "What it has made today counts for this much."
           }
         },
         "required": [
@@ -6751,7 +6771,9 @@
           "created_at",
           "last_used_at",
           "limit_credits",
-          "spent_credits"
+          "daily_limit_credits",
+          "spent_credits",
+          "spent_today_credits"
         ],
         "additionalProperties": false,
         "description": "An agent someone connected by signing in, which makes things as them until they disconnect it."

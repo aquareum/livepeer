@@ -1,10 +1,6 @@
-import { AGENT_LIMIT_HINT } from "@livepeer/user-app/connect-skill";
 import type { MoneyShown } from "@livepeer/user-app";
 
 import { MAX_AGENT_LIMIT } from "../public-api/operations";
-
-/** What the approval page says under the limit. */
-export const limitText = AGENT_LIMIT_HINT;
 
 /** What a new agent may spend in a month unless its person says otherwise: a few short videos. */
 const USUAL_LIMIT_USD = 5;

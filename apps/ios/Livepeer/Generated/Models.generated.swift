@@ -413,8 +413,12 @@ struct ConnectedAgent: Codable, Sendable, Hashable {
     var lastUsedAt: String
     /// The most it may spend in a calendar month (UTC). Null: no limit of its own.
     var limitCredits: Double?
+    /// The most it may spend in a day (UTC). Null: no daily limit.
+    var dailyLimitCredits: Double?
     /// What it has made this month counts for this much.
     var spentCredits: Double
+    /// What it has made today counts for this much.
+    var spentTodayCredits: Double
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -422,7 +426,9 @@ struct ConnectedAgent: Codable, Sendable, Hashable {
         case createdAt = "created_at"
         case lastUsedAt = "last_used_at"
         case limitCredits = "limit_credits"
+        case dailyLimitCredits = "daily_limit_credits"
         case spentCredits = "spent_credits"
+        case spentTodayCredits = "spent_today_credits"
     }
 }
 

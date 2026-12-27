@@ -1,0 +1,1 @@
+ALTER TABLE "agent_connections" ADD COLUMN "daily_limit_credits" integer;

@@ -1,11 +1,12 @@
-import { BrandSymbol, Button, Field, Input } from "@livepeer/ui";
+import { BrandSymbol, Button } from "@livepeer/ui";
+import { AgentLimitFields } from "@livepeer/user-app";
 import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { destination } from "@/lib/agents/clients";
-import { limitText, usualLimit } from "@/lib/agents/limit";
+import { usualLimit } from "@/lib/agents/limit";
 import { answerTo, readRequest, ticketFor } from "@/lib/agents/request";
 import { straightIn } from "@/lib/agents/straight-in";
 import { getSession, sessionSecret } from "@/lib/auth/session";
@@ -66,9 +67,7 @@ export default async function ApprovePage({ searchParams }: Props) {
       </ul>
       <form action="/api/oauth/approve" method="post" className="mt-6">
         <input type="hidden" name="ticket" value={ticketFor(read.request, session.userId, sessionSecret())} />
-        <Field label={ownerPays ? "Most it can spend a month (USD)" : "Most it can spend a month (credits)"} hint={limitText}>
-          <Input type="number" name="limit" inputMode="decimal" min={ownerPays ? "0.01" : "1"} step={ownerPays ? "0.01" : "1"} defaultValue={usualLimit(money)} className="font-mono" />
-        </Field>
+        <AgentLimitFields month={String(usualLimit(money))} ownerPays={ownerPays} creditsPerUsd={money.creditsPerUsd} />
         <div className="mt-6 flex gap-2">
           <Button type="submit" name="decision" value="deny" formNoValidate size="lg" className="flex-1">Cancel</Button>
           <Button type="submit" name="decision" value="approve" variant="primary" size="lg" className="flex-1">Connect</Button>

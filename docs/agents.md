@@ -63,6 +63,10 @@ The approval page asks for the most the agent can spend in a calendar month (UTC
 credits. Empty is no limit. A person changes it on Connect, which also shows what is used. Agents connected before
 limits existed have none.
 
+"Add a daily limit", on both, sets the most for one day (UTC) as well, and starts at a fifth of the month's. The month's
+is the budget. The day's is for an agent that gets stuck repeating itself: it loses a day's worth and not the month's.
+Either works without the other, and everything below holds for both.
+
 - **It is a limit and not a balance.** The provider still holds what a person has. `agent_spending` counts each thing
   an agent starts, at the quoted price, and at what it took once the agent has read the finished generation.
 - **A price that is an estimate can end higher.** Then the month can pass the limit by the difference. Nothing more is
@@ -72,7 +76,8 @@ limits existed have none.
   them as tools. Their cost is known only afterwards. A new operation that costs money needs `unpriced` or a price.
 - **It holds under many requests at once.** The agent's row is locked while what it has spent is added up, so two
   never both take the last of it. A repeat under one `operation_ref` counts once.
-- An agent reads it as `agent_limit` beside its balance and each quote. It can't change it.
+- An agent reads it as `agent_limit` beside its balance and each quote, with only the limits it has. It can't change it.
+- A refusal is `agent_limit_reached` for either, and its words say which. When both would be passed it names the month's.
 - Connecting an agent again asks for its limit again, and the count starts from nothing.
 - An API key has no limit of its own yet.
 
