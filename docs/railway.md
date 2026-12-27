@@ -150,7 +150,8 @@ delete the token in Railway.
   deploy. It puts back everything on that volume, so what happened since is lost. A restore has not been tried.
 
 **Checked on the live project.** On 27 December 2026 "Only back up" backed up all three volumes with a project
-token. Planning and applying with one is what Railway's documentation says works, and has not finished here yet.
+token, and a run read the live project and found nothing to change. Making a change this way is still to be seen,
+at the first update that has one.
 
 Sources: https://docs.railway.com/cli/config, https://docs.railway.com/integrations/api,
 https://docs.railway.com/volumes/backups (read 26 December 2026).
