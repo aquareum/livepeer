@@ -377,7 +377,7 @@ export interface ApiClientOptions {
    * user's client doesn't hold, so the server supplies this; without it, apps are named from
    * their names alone.
    */
-  describeApps?: (apps: string[]) => Promise<AppModel[]>;
+  describeApps?: (apps: string[], current?: boolean) => Promise<AppModel[]>;
   /**
    * The instance's own model for turning text into vectors (`docs/memory.md`, section 6a), or null when it has
    * none. Without it no vectors are made, and a device finds its memories by keyword.
@@ -689,7 +689,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const languageModel = async (offerings: Offering[], picked?: string): Promise<{ app: string; model: string | null }> => {
     const models = picked ? [] : await liveAgentModels(offerings);
     const app = picked ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? offerings.find((offering) => isLanguageApp(offering.app))?.app ?? "chat";
-    const declared = (await options.describeApps?.([app]))?.find((entry) => entry.app === app)?.model ?? null;
+    const declared = (await options.describeApps?.([app], true))?.find((entry) => entry.app === app)?.model ?? null;
     return { app, model: declared?.includes(" or ") ? null : declared };
   };
   const liveAgentModels = async (read?: Offering[]): Promise<AgentModel[]> => {

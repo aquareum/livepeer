@@ -50,6 +50,15 @@ describe("recent", () => {
     await expect(ask("a", failing)).rejects.toThrow("down");
   });
 
+  it("waits for a new answer when the caller needs the current one", async () => {
+    const read = counted();
+    const ask = recent<number>({ freshMs: 10, keptMs: 100 });
+    await ask("a", read);
+    expect(await ask("a", read, true)).toBe(1);
+    vi.advanceTimersByTime(50);
+    expect(await ask("a", read, true)).toBe(2);
+  });
+
   it("keeps each key apart", async () => {
     const ask = recent<string>({ freshMs: 10, keptMs: 100 });
     expect(await ask("a", async () => "a")).toBe("a");

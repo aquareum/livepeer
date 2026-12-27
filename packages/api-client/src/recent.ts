@@ -7,12 +7,13 @@ export interface RecentOptions {
 
 /**
  * Remembers the last answer for each key. Callers at the same moment share one read, and a failed read is never
- * remembered. What it answers is shared, so callers must not change it.
+ * remembered. A caller that acts on the answer can ask for `current`, which waits instead of taking an older one.
+ * What it answers is shared, so callers must not change it.
  */
-export function recent<T>({ freshMs, keptMs }: RecentOptions): (key: string, read: () => Promise<T>) => Promise<T> {
+export function recent<T>({ freshMs, keptMs }: RecentOptions): (key: string, read: () => Promise<T>, current?: boolean) => Promise<T> {
   const answers = new Map<string, { at: number; value: T }>();
   const reading = new Map<string, Promise<T>>();
-  return (key, read) => {
+  return (key, read, current = false) => {
     const known = answers.get(key);
     const age = known ? Date.now() - known.at : Infinity;
     if (known && age < freshMs) return Promise.resolve(known.value);
@@ -26,7 +27,7 @@ export function recent<T>({ freshMs, keptMs }: RecentOptions): (key: string, rea
         .finally(() => reading.delete(key));
       reading.set(key, work);
     }
-    if (!known || age >= keptMs) return work;
+    if (!known || current || age >= keptMs) return work;
     // Whoever is given the older answer isn't told that a newer one couldn't be read.
     work.catch(() => undefined);
     return Promise.resolve(known.value);
