@@ -1,7 +1,7 @@
 import type { GenerationRequest, Offering } from "@livepeer/api-client/types";
 import { describe, expect, it } from "vitest";
 
-import { MEDIUMS, choicesFor, describeStudio, offeringsFor, onModel, shortfallWords, slotsFor, startingFrame, studioModes, withdrawnModes, type ModeSpec } from "./mediums";
+import { MEDIUMS, choicesFor, describeStudio, inputAppFor, offeringsFor, onModel, shortfallWords, slotsFor, startingFrame, studioModes, withdrawnModes, type ModeSpec } from "./mediums";
 
 const offering = (app: string): Offering => ({ app, modes: ["single-shot"] }) as unknown as Offering;
 const network = ["text-to-video", "image-to-video", "text-to-image", "image-edit", "music"].map(offering);
@@ -62,6 +62,14 @@ describe("the studio an instance offers", () => {
     const TURN = "storyboard/fal-pixverse-transition";
     const frames = MEDIUMS.video.modes[0] as ModeSpec;
     expect(slotsFor(frames, [{ app: TURN, modes: ["persistent"] } as unknown as Offering], TURN)).toMatchObject([{ role: "first_frame", required: true }, { role: "last_frame", required: true }]);
+  });
+
+  it("doesn't turn to a model that needs two pictures when one is added, unless it is the only one", () => {
+    const TURN = "storyboard/fal-pixverse-transition";
+    const frames = MEDIUMS.video.modes[0] as ModeSpec;
+    const turn = { app: TURN, modes: ["persistent"] } as unknown as Offering;
+    expect(inputAppFor(frames, [turn, offering("image-to-video")])).toBe("image-to-video");
+    expect(inputAppFor(frames, [turn])).toBe(TURN);
   });
 
   it("gives a draft another model's usual size, unless someone chose one that model makes too", () => {

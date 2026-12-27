@@ -93,10 +93,6 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     // It takes no shape either: the shot has its first frame's.
     input: (request, handed) => ({ ...grokShot(request), image_url: handed("first_frame") }),
   },
-  "storyboard/fal-ray-32-i2v": {
-    model: "luma/agent/ray/v3.2/image-to-video",
-    input: (request, handed) => ({ prompt: request.prompt, image_url: handed("first_frame"), aspect_ratio: request.aspect, duration: "5s", resolution: request.resolution ?? "720p" }),
-  },
   "storyboard/fal-pixverse-transition": {
     model: "fal-ai/pixverse/c1/transition",
     input: (request, handed) => ({ prompt: request.prompt, first_image_url: handed("first_frame"), end_image_url: handed("last_frame"), aspect_ratio: request.aspect, duration: secondsWithin(request, 1), resolution: request.resolution ?? "540p" }),

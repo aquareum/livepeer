@@ -751,18 +751,17 @@ What a generation that failed is called is not known, so any other state is read
   changes. It is always asked for 768 lines, since its own default is 2K and costs more than the size paid for.
   It makes up to 10 seconds here. One paid run on 27
   December took just under two minutes and made its video, so a slow model now finishes: the heartbeat works.
-- **Four more connected (27 December 2026).** Each is told its size, and comes after the models that were there.
+- **Three more connected (27 December 2026).** Each is told its size, and comes after the models that were there.
 
   | Model | App | Sizes | Starts at |
   |---|---|---|---|
   | Kling 4.5 | `storyboard/fal-kling-45-t2v` | 480p, 1080p | 1080p |
   | Pixverse 7 | `storyboard/fal-pixverse-v7-t2v` | 480p, 720p, 1080p | 720p |
-  | Luma Ray 3.2 from a picture | `storyboard/fal-ray-32-i2v` | 720p, 1080p | 720p |
   | Pixverse Transition | `storyboard/fal-pixverse-transition` | 540p, 720p, 1080p | 720p |
 
   `resolutions` in `SESSION_APPS` lists what a model makes, `lengths` the lengths to choose from and `shapes` its shapes. A video starts at 720p, or the next size up from a model without it. A size it doesn't make
   becomes the next one up, never a smaller one. Transition needs a first and a last frame, so its `last_frame` is
-  `"needed"`, and it is left out of OpenAI's format, which sends one picture. Where some of a model's sizes name
+  `"needed"`, adding one picture in Create never picks it while another model can start from one, and it is left out of OpenAI's format, which sends one picture. Where some of a model's sizes name
   their lines, one that doesn't (`--3s`) is never used for a request that does.
 - **What the network lists (27 December 2026).** The control center sells 67 video models, by size, and 49 of
   them have a size at or under $0.46. Every Veo and Seedance size costs more.
@@ -773,7 +772,14 @@ What a generation that failed is called is not known, so any other state is read
 - **Veo and Seedance connected (27 December 2026).** `storyboard/fal-veo-t2v` is Veo 3.1 Fast: 4, 6 or 8 seconds, wide or
   tall, never square. The network sells it at 720p for 4 seconds only ($0.60), so a longer shot, or one at 1080p, is charged
   as its 4K size ($1.40 to $2.80). `storyboard/fal-seedance-26-t2v` is Seedance 2.6: 720p, sold for 4, 7, 9 and 12 seconds and
-  up from $1.96. Create offers 4, 7 and 12, since 5 seconds would be charged as 7. Neither is yet confirmed by a paid run.
+  up from $1.96. Create offers 4, 7 and 12, since 5 seconds would be charged as 7. One paid run of each made its video.
+- **Paid runs of the new models (27 December 2026).** On the live instance, once its signer had the new limit: Kling 4.5
+  (5 seconds, 1080p, $1.19, two and a half minutes), Pixverse 7 (5 seconds, 720p, $0.57, just over a minute), Pixverse
+  Transition (5 seconds, 720p, $0.48, just over a minute), Veo 3.1 Fast (4 seconds, 720p, $0.60, two minutes) and Seedance
+  2.6 (4 seconds, 720p, $1.97, just over three minutes). All five made a good video. Both Pixverse videos are silent.
+- **Luma Ray from a picture left out (27 December 2026).** `storyboard/fal-ray-32-i2v` was connected and taken out the same
+  day. Two paid runs at 720p failed about 20 seconds in. The request matched fal's published format, and the picture was one
+  Transition had just used. The reason isn't known: the app keeps only that the job failed. Find it before trying again.
 - **Next: names from the catalogue.** The `livepeer/agent-apps` release that document comes from is reported to
   carry names, inputs and sizes for every hosted model. Reading it could replace `SESSION_APPS` and
   `SESSION_MODELS`. Ask John first whether it is meant to be relied on.
