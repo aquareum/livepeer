@@ -143,6 +143,29 @@ describe("confirming with a passkey", () => {
   });
 });
 
+describe("trying a passkey", () => {
+  it("shows which one worked, and confirms nothing", async () => {
+    const { clock, sessions, paused, passkeys, press, token, session, phone } = await open();
+    clock.now += (CHANGE_HOURS + 1) * HOUR;
+    await press(session);
+    const answer = phone.confirm((await passkeys.beginTry(session, HERE))!.challenge);
+    // An answer to one question is no answer to the other.
+    expect(await passkeys.confirm(session, HERE, answer)).toBe(false);
+    expect(await passkeys.finishTry(session, HERE, answer)).toMatchObject({ id: phone.id, last_used_at: new Date(clock.now).toISOString() });
+    expect(await passkeys.finishTry(session, HERE, answer)).toBeNull();
+    expect(await paused.peek(session.id)).toMatchObject({ state: "waiting" });
+    expect(mayChange((await sessions.find(token))!, clock.now)).toBe(false);
+  });
+
+  it("asks nothing of someone with none, and takes nobody else's", async () => {
+    const { passkeys, signIn, session, phone } = await open();
+    const other = (await signIn(priya)).session;
+    expect(await passkeys.beginTry(other, HERE)).toBeNull();
+    const { challenge } = (await passkeys.beginTry(session, HERE))!;
+    expect(await passkeys.finishTry(other, HERE, phone.confirm(challenge))).toBeNull();
+  });
+});
+
 describe("a person's passkeys", () => {
   it("are set up only just after a sign-in, by a device that checks who holds it", async () => {
     const { clock, passkeys, session } = await open();

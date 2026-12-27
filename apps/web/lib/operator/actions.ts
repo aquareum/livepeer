@@ -6,6 +6,7 @@ import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
 import { type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type DestinationAdded, type DestinationsChanged } from "@livepeer/console";
+import { browserLabel } from "@livepeer/ui/browser-label";
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -27,7 +28,6 @@ import { arbitrum, chooseFirstLimit, chooseTopUp, grantForDeposit, ownClearingho
 import { buildOperatorClient, operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { passkeyAddress, passkeys, type Passkey } from "../passkeys";
-import { browserLabel } from "../browser-sessions/sessions";
 import { pausedChanges } from "./paused-changes";
 import { agentKeyDays, agentPermissions } from "../public-api/operations";
 import { DestinationRefused, addDestination, removeDestination } from "../webhook";
@@ -693,18 +693,30 @@ export async function askToSetUpPasskeyAction(): Promise<PublicKeyCredentialCrea
 }
 
 /** Keeps the passkey this browser made. */
-export async function setUpPasskeyAction(answer: RegistrationResponseJSON): Promise<boolean> {
+export async function setUpPasskeyAction(answer: RegistrationResponseJSON): Promise<Passkey | null> {
   const { session } = await requireOperator();
   const made = await passkeys().finishSetup(session, await passkeyAddress(), answer, browserLabel((await headers()).get("user-agent")));
   if (made) await operatorAudit().write("change", actorOf(session), { operation: "setUpPasskey", target: null, detail: `Added in ${made.name}.` });
-  return made !== null;
+  return made;
+}
+
+/** What this browser's operator tries a passkey out with. */
+export async function askToTryPasskeyAction(): Promise<PublicKeyCredentialRequestOptionsJSON | null> {
+  const { session } = await requireOperator();
+  return passkeys().beginTry(session, await passkeyAddress());
+}
+
+/** The passkey that answered, when it works. Nothing is confirmed by it. */
+export async function tryPasskeyAction(answer: AuthenticationResponseJSON): Promise<Passkey | null> {
+  const { session } = await requireOperator();
+  return passkeys().finishTry(session, await passkeyAddress(), answer);
 }
 
 /** Removes one of the operator's own passkeys; answers with those left. */
 export const removePasskeyAction = change("removePasskey", { doing: "Removing it", done: "Removed." }, async (id: string): Promise<Passkey[]> => {
   const { session } = await requireOperator();
   await passkeys().remove(session.userId, String(id));
-  revalidatePath("/console/system");
+  revalidatePath("/console/account/security");
   return passkeys().list(session.userId, (await passkeyAddress()).rpId);
 });
 

@@ -5,7 +5,6 @@ import { ConsolePage, Panel, Queue, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { EngineKeysPanel, type EngineKeysProps } from "./engine-keys";
-import { PasskeysPanel, type PasskeysProps } from "./passkeys";
 import { OperatorPhonesPanel, type OperatorPhonesProps } from "./operator-phones";
 import { PhoneActivityPanel } from "./phone-activity";
 
@@ -28,8 +27,6 @@ export interface SystemViewProps {
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
   /** The phones enrolled for the console, and how to revoke them. */
   phones: OperatorPhonesProps;
-  /** The passkeys this operator confirms changes with. */
-  passkeys: PasskeysProps;
   /** The engine's keys. Null when they couldn't be read. */
   engineKeys: EngineKeysProps | null;
   /** What those phones did and were refused, newest first. */
@@ -38,7 +35,7 @@ export interface SystemViewProps {
   alerts: Array<{ to: string; detail: string }> | null;
 }
 
-export function SystemView({ health, healthError, tally, provider, versions, checks, dataSources, sources, phones, passkeys, phoneActivity, engineKeys, alerts }: SystemViewProps) {
+export function SystemView({ health, healthError, tally, provider, versions, checks, dataSources, sources, phones, phoneActivity, engineKeys, alerts }: SystemViewProps) {
   const passing = checks.filter((check) => check.ok).length;
   return (
     <ConsolePage title="System" description="Whether the instance, the engine and the payment provider are connected and healthy." sources={sources}>
@@ -113,7 +110,6 @@ export function SystemView({ health, healthError, tally, provider, versions, che
         </ul>
       </Panel>
 
-      <PasskeysPanel {...passkeys} />
 
       <OperatorPhonesPanel {...phones} />
       <PhoneActivityPanel entries={phoneActivity} />

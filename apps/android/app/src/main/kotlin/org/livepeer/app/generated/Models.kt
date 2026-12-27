@@ -1051,6 +1051,43 @@ data class Money(
     @SerialName("currency") val currency: String,
 )
 
+/** How someone can sign in. `readable` is false when this instance can't ask its identity provider, and nothing is then listed. */
+@Serializable
+data class HeldSignInMethods(
+    @SerialName("readable") val readable: Boolean,
+    @SerialName("methods") val methods: List<HeldSignInMethod>,
+)
+
+@Serializable(with = HeldSignInMethodKind.Serializer::class)
+enum class HeldSignInMethodKind(val value: String) {
+    Passkey("passkey"),
+    Password("password"),
+    Provider("provider"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<HeldSignInMethodKind> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("HeldSignInMethodKind", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): HeldSignInMethodKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: HeldSignInMethodKind) = encoder.encodeString(value.value)
+    }
+}
+
+/** A way someone can sign in to their account, as the identity provider keeps it. */
+@Serializable
+data class HeldSignInMethod(
+    @SerialName("kind") val kind: HeldSignInMethodKind,
+    /** The provider's own id for it. Null for an account elsewhere, such as Google's, which has none. */
+    @SerialName("id") val id: String? = null,
+    /** The passkey's name, or the account elsewhere it is ("ada@example.com"). Null when it has none. */
+    @SerialName("name") val name: String? = null,
+    /** Whose account it is, for `provider`: "google". Null otherwise. */
+    @SerialName("provider") val provider: String? = null,
+    /** When it was added, or for a password when it was last set. Null when the provider doesn't say. */
+    @SerialName("added_at") val addedAt: String? = null,
+)
+
 @Serializable
 data class InstanceDescriptionLogo(
     /** A square mark, or null to set the name's first letter in type. */

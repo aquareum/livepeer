@@ -14,6 +14,7 @@
     "./preferences": "./src/preferences.ts",
     "./proposals": "./src/operator/proposals.ts",
     "./memory": "./src/memory.ts",
+    "./sign-in-methods": "./src/sign-in-methods.ts",
     "./person-invitations": "./src/person-invitations.ts",
     "./media": "./src/media.ts",
     "./makes": "./src/makes.ts",

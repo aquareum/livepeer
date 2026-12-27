@@ -22,6 +22,7 @@ export interface Passkey {
   last_used_at: string | null;
 }
 
+type Purpose = typeof challenges.$inferSelect.purpose;
 type Who = Pick<Session, "id" | "userId" | "name" | "email" | "authenticatedAt">;
 interface Address {
   origin: string;
@@ -46,6 +47,10 @@ export interface Passkeys {
   beginConfirm(who: Who, address: Address, asked: number): Promise<PublicKeyCredentialRequestOptionsJSON | null>;
   /** Whether a device's answer confirms the change it was asked about. Each answer is taken once. */
   confirm(who: Who, address: Address, answer: AuthenticationResponseJSON): Promise<boolean>;
+  /** What a device is asked to show that a passkey works with. */
+  beginTry(who: Who, address: Address): Promise<PublicKeyCredentialRequestOptionsJSON | null>;
+  /** Whether it worked, and which it was. It confirms nothing: not a change, and not that its person was here lately. */
+  finishTry(who: Who, address: Address, answer: AuthenticationResponseJSON): Promise<Passkey | null>;
   /** Removes one of the person's passkeys. False when it isn't theirs or doesn't exist. */
   remove(userId: string, id: string): Promise<boolean>;
   /** Removes every one a person has. */
@@ -64,14 +69,39 @@ export function passkeysOver(db: Database, on: OnConfirmed, now: () => number = 
   const shown = (row: typeof rows.$inferSelect): Passkey => ({ id: row.id, name: row.label, created_at: row.createdAt.toISOString(), last_used_at: row.lastUsedAt?.toISOString() ?? null });
   const named = (row: typeof rows.$inferSelect) => ({ id: row.id, transports: row.transports });
 
-  const ask = async (sessionId: string, purpose: "setup" | "confirm", challenge: string, asked: number | null) => {
+  const ask = async (sessionId: string, purpose: Purpose, challenge: string, asked: number | null) => {
     const values = { challenge, changeAskedAt: asked === null ? null : new Date(asked), expiresAt: new Date(now() + CHALLENGE_MINUTES * 60_000) };
     await db.insert(challenges).values({ sessionId, purpose, ...values }).onConflictDoUpdate({ target: [challenges.sessionId, challenges.purpose], set: values });
   };
   /** Hands over what the session was asked and forgets it, so an answer counts once whether or not it holds. */
-  const take = async (sessionId: string, purpose: "setup" | "confirm") => {
+  const take = async (sessionId: string, purpose: Purpose) => {
     const [row] = await db.delete(challenges).where(and(eq(challenges.sessionId, sessionId), eq(challenges.purpose, purpose))).returning();
     return row && row.expiresAt.getTime() > now() ? row : null;
+  };
+
+  const question = async (who: Who, rpId: string, purpose: "confirm" | "try", asked: number | null) => {
+    const had = await of(who.userId, rpId);
+    if (had.length === 0) return null;
+    const options = await generateAuthenticationOptions({ rpID: rpId, allowCredentials: had.map(named), userVerification: "required" });
+    await ask(who.id, purpose, options.challenge, asked);
+    return options;
+  };
+  /** The passkey an answer was made with, when it is the person's own and the answer holds. */
+  const answered = async (who: Who, { origin, rpId }: Address, challenge: string, answer: AuthenticationResponseJSON) => {
+    if (typeof answer?.id !== "string") return null;
+    const [row] = await db.select().from(rows).where(and(eq(rows.id, answer.id), eq(rows.userId, who.userId), eq(rows.rpId, rpId))).limit(1);
+    if (!row) return null;
+    const checked = await verifyAuthenticationResponse({
+      response: answer,
+      expectedChallenge: challenge,
+      expectedOrigin: origin,
+      expectedRPID: rpId,
+      credential: { id: row.id, publicKey: new Uint8Array(Buffer.from(row.publicKey, "base64url")), counter: row.counter },
+      requireUserVerification: true,
+    }).catch(() => null);
+    if (!checked?.verified) return null;
+    const [used] = await db.update(rows).set({ counter: checked.authenticationInfo.newCounter, lastUsedAt: new Date(now()) }).where(eq(rows.id, row.id)).returning();
+    return used ?? null;
   };
 
   return {
@@ -113,33 +143,23 @@ export function passkeysOver(db: Database, on: OnConfirmed, now: () => number = 
       return row ? shown(row) : null;
     },
 
-    async beginConfirm(who, { rpId }, asked) {
-      const had = await of(who.userId, rpId);
-      if (had.length === 0) return null;
-      const options = await generateAuthenticationOptions({ rpID: rpId, allowCredentials: had.map(named), userVerification: "required" });
-      await ask(who.id, "confirm", options.challenge, asked);
-      return options;
-    },
+    beginConfirm: (who, { rpId }, asked) => question(who, rpId, "confirm", asked),
 
-    async confirm(who, { origin, rpId }, answer) {
+    async confirm(who, address, answer) {
       const asked = await take(who.id, "confirm");
-      if (!asked?.changeAskedAt || typeof answer?.id !== "string") return false;
-      const [row] = await db.select().from(rows).where(and(eq(rows.id, answer.id), eq(rows.userId, who.userId), eq(rows.rpId, rpId))).limit(1);
-      if (!row) return false;
-      const checked = await verifyAuthenticationResponse({
-        response: answer,
-        expectedChallenge: asked.challenge,
-        expectedOrigin: origin,
-        expectedRPID: rpId,
-        credential: { id: row.id, publicKey: new Uint8Array(Buffer.from(row.publicKey, "base64url")), counter: row.counter },
-        requireUserVerification: true,
-      }).catch(() => null);
-      if (!checked?.verified) return false;
-      await db.update(rows).set({ counter: checked.authenticationInfo.newCounter, lastUsedAt: new Date(now()) }).where(eq(rows.id, row.id));
+      if (!asked?.changeAskedAt || !await answered(who, address, asked.challenge, answer)) return false;
       // The change first: an answer about one that is no longer waiting confirms nothing at all.
       if (!await on.change({ sessionId: who.id, userId: who.userId, asked: asked.changeAskedAt.getTime() })) return false;
       await on.confirmed(who.id);
       return true;
+    },
+
+    beginTry: (who, { rpId }) => question(who, rpId, "try", null),
+
+    async finishTry(who, address, answer) {
+      const asked = await take(who.id, "try");
+      const row = asked ? await answered(who, address, asked.challenge, answer) : null;
+      return row ? shown(row) : null;
     },
 
     remove: async (userId, id) => (await db.delete(rows).where(and(eq(rows.id, id), eq(rows.userId, userId))).returning({ id: rows.id })).length > 0,

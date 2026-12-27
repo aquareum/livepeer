@@ -201,7 +201,7 @@ export const passkeyChallenges = pgTable(
   "passkey_challenges",
   {
     sessionId: text("session_id").notNull().references(() => browserSessions.id, { onDelete: "cascade" }),
-    purpose: text("purpose", { enum: ["setup", "confirm"] }).notNull(),
+    purpose: text("purpose", { enum: ["setup", "confirm", "try"] }).notNull(),
     challenge: text("challenge").notNull(),
     /** The paused change it confirms, by when that was asked. Null for a set-up. */
     changeAskedAt: time("change_asked_at"),

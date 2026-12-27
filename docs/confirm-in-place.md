@@ -17,7 +17,8 @@ Stripe does: a dialog, answered where they are.
 | C7 | The device must check the person (`userVerification: required`), not only be present. | An unlocked laptop alone isn't proof. |
 | C8 | "Confirm another way" is always there and opens the sign-in page. | A new phone, a lost passkey, a browser without them. |
 | C9 | A change that is asked about once more after the sign-in page (a refund, a reset) isn't asked about twice here. Its question is in the dialog. | No time has passed since it was pressed. |
-| C10 | Each person sees and removes their own passkeys on System, under "Confirming it's you". Adding and removing are in the console's record. Deleting an account deletes them. | A lost device has to be removable. |
+| C10 | Each person sees and removes their own passkeys on Your account, Security, under "Confirming changes" (on System until later the same day). Set up is there too. Adding and removing are in the console's record. Deleting an account deletes them. | A lost device has to be removable. |
+| C11 | **Try it** asks for the passkey and says it worked. It confirms nothing: no change, and not that its person was here lately. Its challenge has a purpose of its own, so an answer to one can't be used for the other. | Someone can see it work before a change depends on it. |
 
 Only a public key is kept, so a copy of the database confirms nothing. Passkeys belong to an address: an instance that
 moves to its own domain asks its operators to set them up again, and sends them to the sign-in page until then.

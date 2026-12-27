@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { settingsTabs } from "./settings-tabs";
 
-const labels = (options: { workspace: boolean; app?: boolean; ownerPays?: boolean; usage?: boolean }) => settingsTabs({ app: true, ownerPays: false, usage: true, ...options }).map((tab) => tab.label);
+const labels = (options: { workspace: boolean; app?: boolean; ownerPays?: boolean; usage?: boolean; security?: boolean }) => settingsTabs({ app: true, ownerPays: false, usage: true, security: false, ...options }).map((tab) => tab.label);
 
 describe("settingsTabs", () => {
   it("ends with where the account is signed in", () => {
@@ -15,6 +15,10 @@ describe("settingsTabs", () => {
 
   it("has a budget and nothing to buy where the owner pays, with usage left to the admin", () => {
     expect(labels({ workspace: false, ownerPays: true, usage: false })).toEqual(["Profile", "General", "Privacy", "Memory", "Budget", "Devices"]);
+  });
+
+  it("has Security in place of Devices outside Studio", () => {
+    expect(labels({ workspace: false, security: true }).at(-1)).toBe("Security");
   });
 
   it("has no Memory tab where there is no app, and so no agent to remember", () => {

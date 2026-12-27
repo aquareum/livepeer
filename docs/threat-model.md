@@ -133,6 +133,10 @@ extra defence.
   screen, from a device that checked who held it. Setting one up needs the provider's sign-in from the last 5 minutes, so an
   unlocked browser can't be given a stranger's finger. Whoever can unlock a device a passkey is on, or the account it is
   shared through, can confirm there.
+- How someone signs in is read from the identity provider with the `view-users` role the app already has, shown to that
+  person and to owners, and kept nowhere. The app can't change it. Adding or removing a passkey and changing a password
+  happen on the provider's own pages, which ask for a new sign-in first when the last isn't recent. If somebody else answers
+  there, the browser's session stays as it was. The trip confirms no change waiting in the console.
 - A phone alone never administers an instance: each change there is signed in the phone's secure hardware after a face
   or fingerprint, for exactly that change.
 
