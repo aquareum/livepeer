@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 
 import { ConsoleActivity } from "@/components/console";
-import { activityHref } from "@/lib/operator/activity-href";
-import { momentsOf, readActivitySearch, type ActivitySearch } from "@/lib/operator/activity-filter";
+import { activityHref } from "@/lib/operator/list-href";
+import { readActivitySearch } from "@/lib/operator/activity-filter";
 import { activityNames } from "@/lib/operator/activity-names";
 import { operationsOf, storyOf } from "@/lib/operator/activity-words";
 import { operatorApi } from "@/lib/operator/client";
+import { momentsOf, type ListSearch } from "@/lib/operator/list-filter";
 import { operatorAudit } from "@/lib/operator-devices";
 import { readerZone } from "@/lib/reader-zone";
 import { isTeamAgentId } from "@/lib/team-agents/ids";
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: "Activity" };
 
 const SHOWN = 50;
 
-export default async function ActivityPage({ searchParams }: { searchParams: Promise<ActivitySearch> }) {
+export default async function ActivityPage({ searchParams }: { searchParams: Promise<ListSearch> }) {
   const client = await operatorApi();
   const { before, ...filter } = readActivitySearch(await searchParams);
   const wanted = {

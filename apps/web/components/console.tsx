@@ -1,13 +1,13 @@
 "use client";
 
-import { ActivityView, ConsoleShell, JobsView, UsersView, type ActivityFilter, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
+import { ActivityView, ConsoleShell, JobsView, UsersView, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 
-import { activityHref } from "@/lib/operator/activity-href";
+import { activityHref, jobsHref } from "@/lib/operator/list-href";
 import { approveProposalAction, closeFindingAction, createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
 export function ConsoleLink({ href, scroll = true, ...props }: ConsoleLinkProps) {
@@ -48,23 +48,25 @@ export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Li
   return <UsersView {...props} invitations={{ ...invitations, create: createPersonInvitationAction, revoke: revokePersonInvitationAction }} Link={ConsoleLink} searching={searching} onSearch={search} />;
 }
 
-/** Everyone's jobs, searched the same way. */
-export function ConsoleJobs(props: Omit<JobsViewProps, "Link" | "onSearch" | "searching">) {
-  const router = useRouter();
-  const [searching, start] = useTransition();
-  const search = (query: string) => start(() => router.replace(query ? `/console/jobs?q=${encodeURIComponent(query)}` : "/console/jobs", { scroll: false }));
-  return <JobsView {...props} Link={ConsoleLink} searching={searching} onSearch={search} />;
-}
-
-/** The record of changes, narrowed the same way. What is chosen shows at once, and the list follows. */
-export function ConsoleActivity({ filter, ...props }: Omit<ActivityViewProps, "Link" | "onFilter" | "waiting">) {
+/** Where a list is narrowed: what is chosen shows at once, and the list follows. */
+function useNarrowed<T>(filter: T, hrefOf: (filter: T) => string) {
   const router = useRouter();
   const [waiting, start] = useTransition();
   const [chosen, choose] = useOptimistic(filter);
-  const narrow = (next: ActivityFilter) =>
+  const onFilter = (next: T) =>
     start(() => {
       choose(next);
-      router.replace(activityHref(next), { scroll: false });
+      router.replace(hrefOf(next), { scroll: false });
     });
-  return <ActivityView {...props} filter={chosen} Link={ConsoleLink} waiting={waiting} onFilter={narrow} />;
+  return { filter: chosen, waiting, onFilter };
+}
+
+/** Everyone's jobs. */
+export function ConsoleJobs({ filter, ...props }: Omit<JobsViewProps, "Link" | "onFilter" | "waiting">) {
+  return <JobsView {...props} {...useNarrowed(filter, jobsHref)} Link={ConsoleLink} />;
+}
+
+/** The record of changes. */
+export function ConsoleActivity({ filter, ...props }: Omit<ActivityViewProps, "Link" | "onFilter" | "waiting">) {
+  return <ActivityView {...props} {...useNarrowed(filter, activityHref)} Link={ConsoleLink} />;
 }

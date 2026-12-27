@@ -82,7 +82,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | None | `/console`, `?range=` | Home: getting started, money over time, what is left, today, recent jobs | always | live + mock (revenue) |
 | None | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
 | None | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
-| None | `/console/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
+| None | `/console/jobs`, `?q=`, `?status=`, `?person=` and `?model=` (each as often as needed), `?when=` or `?from=` and `?to=`, `?before=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
 | None | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |
 | None | `/console/reports/results/{id}/file` | A reported picture, video or audio clip, sent on to storage | a role that decides reports, and only while the report is open; otherwise 404 | instance |
 | Build | `/console/connect` | Connect: the same page as the app's | MCP on | instance |

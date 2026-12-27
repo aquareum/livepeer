@@ -5,7 +5,8 @@ import { Bot, ChevronRight, KeyRound, Network, Settings2, UsersRound, Wallet, ty
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { ACTIVITY_KINDS, folded, isFiltered, type ActivityFilter, type ActivityKind, type Named, type Story, type Told } from "../components/activity";
-import { TimeMenu } from "../components/activity-time";
+import { TimeMenu } from "../components/time-menu";
+import { DayHeading, byDay } from "../components/days";
 import { ConsolePage } from "../components/parts";
 import { Unfold } from "../components/unfold";
 import { Clock, useDays } from "../components/when";
@@ -51,11 +52,7 @@ const glyph = (Icon: LucideIcon): ReactNode => <Icon aria-hidden className="size
 export function ActivityView({ stories, people, filter, onFilter, waiting, older, newest, Link }: ActivityViewProps) {
   const dayOf = useDays();
   const [open, setOpen] = useState<string | null>(null);
-  const days = new Map<string, Told[]>();
-  for (const told of folded(stories, dayOf)) {
-    const day = dayOf(told.story.at);
-    days.set(day, [...(days.get(day) ?? []), told]);
-  }
+  const days = byDay(folded(stories, dayOf), ({ story }) => dayOf(story.at));
   const narrowed = isFiltered(filter);
   // An address can name someone with no change in the record. The menu still says that the list is narrowed.
   const unknown = filter.people.filter((id) => !people.some((person) => person.id === id)).map((id) => ({ id, name: "Someone else", agent: false }));
@@ -69,7 +66,7 @@ export function ActivityView({ stories, people, filter, onFilter, waiting, older
           {people.length > 1 || filter.people.length > 0 ? (
             <div className="min-w-0"><MultiSelect id="activity-people" className={FIELD} searchLabel="Find someone" all="Everyone" values={filter.people} onValuesChange={(chosen) => onFilter({ ...filter, people: chosen })} groups={agents.length > 0 ? [{ label: "People", options: optionsFor(persons) }, { label: "Agents", options: optionsFor(agents) }] : [{ options: optionsFor(persons) }]} /></div>
           ) : null}
-          <div className="min-w-0 last:odd:col-span-2"><TimeMenu className={FIELD} value={filter.when} onChange={(when) => onFilter({ ...filter, when })} /></div>
+          <div className="min-w-0 last:odd:col-span-2"><TimeMenu label="Changes made" className={FIELD} value={filter.when} onChange={(when) => onFilter({ ...filter, when })} /></div>
         </div>
       ) : null}
       {stories.length === 0 ? (
@@ -83,10 +80,9 @@ export function ActivityView({ stories, people, filter, onFilter, waiting, older
         </div>
       ) : (
         <div aria-busy={waiting} className={cn("space-y-4 text-[13px] leading-[18px] transition-opacity duration-200", waiting && "opacity-60")}>
-          {[...days].map(([day, told]) => (
+          {days.map(([day, told]) => (
             <section key={day} aria-label={day}>
-              {/* It stays at the top while its day is read, so it covers the lines that pass under it. */}
-              <h2 className="sticky top-0 z-10 bg-panel px-4 py-2 font-medium text-foreground">{day}</h2>
+              <DayHeading day={day} />
               <ul className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-card">
                 {told.map((one) => <Line key={one.story.id} told={one} open={open === one.story.id} onToggle={() => setOpen(open === one.story.id ? null : one.story.id)} Link={Link} />)}
               </ul>

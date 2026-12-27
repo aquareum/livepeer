@@ -6,9 +6,10 @@ import { describe, expect, it } from "vitest";
 
 import { folded } from "../../../../packages/console/src/components/activity";
 import { OPERATIONS } from "../public-api/operations";
-import { momentsOf, readActivitySearch } from "./activity-filter";
-import { activityHref } from "./activity-href";
+import { readActivitySearch } from "./activity-filter";
 import { ACTIVITY_WORDS, operationsOf, storyOf } from "./activity-words";
+import { momentsOf } from "./list-filter";
+import { activityHref } from "./list-href";
 
 const NAMES = new Map<string, Named>([
   ["key_1", { name: "Test", href: "/console/api" }],

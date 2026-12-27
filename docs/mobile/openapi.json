@@ -5339,7 +5339,7 @@
     "/operator/jobs": {
       "get": {
         "operationId": "operator_list_jobs",
-        "summary": "Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), and page back with the created_at of the last job seen.",
+        "summary": "Operator: recent jobs across all users, newest first, with attempts and failures. Filter by state (`queued` is waiting for a runner), by who asked, by model or from a time, and page back with the created_at of the last job seen.",
         "x-operator": true,
         "x-mobile": "read",
         "parameters": [
@@ -5364,6 +5364,33 @@
                 "failed",
                 "uncertain"
               ]
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Only jobs this account asked for: a person, customer, workspace or shared key"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Only this model's jobs, by the name the API calls it"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Only jobs created at or after this time (ISO 8601)"
             }
           },
           {

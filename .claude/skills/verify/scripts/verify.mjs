@@ -413,6 +413,28 @@ const FLOWS = [
     },
   },
   {
+    name: "jobs are narrowed by their menus and paged, and the address keeps it",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/jobs`);
+      await page.getByRole("link", { name: "Older", exact: true }).click();
+      await page.waitForURL(/\/console\/jobs\?before=/);
+      await page.getByRole("link", { name: "Newest", exact: true }).click();
+      await page.waitForURL(`${base}/console/jobs`);
+      await page.getByRole("combobox", { name: /^Status/ }).click();
+      await page.getByRole("option", { name: "Failed", exact: true }).click();
+      await page.waitForURL(`${base}/console/jobs?status=failed`);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: /^Asked for/ }).click();
+      await page.getByRole("button", { name: "Last 7 days" }).click();
+      await page.waitForURL(`${base}/console/jobs?status=failed&when=week`);
+      await page.getByRole("row").filter({ hasText: "succeeded" }).first().waitFor({ state: "detached" });
+      await page.getByRole("searchbox", { name: "Search jobs" }).fill("nothing is called this");
+      await page.getByRole("button", { name: "Show all jobs" }).click();
+      await page.waitForURL(`${base}/console/jobs`);
+    },
+  },
+  {
     name: "an owner invites someone to the team, and someone with no role",
     role: "operator",
     async run(page) {

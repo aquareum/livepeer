@@ -9,27 +9,31 @@ import { api } from "@/lib/api";
 import { instance } from "@/lib/instance";
 import { cancelJobAction, readJobDetailAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
-import { matchesJob } from "@/lib/operator/job-search";
+import { jobsPage, narrowJobs, readJobsSearch } from "@/lib/operator/job-filter";
+import { momentsOf, type ListSearch } from "@/lib/operator/list-filter";
+import { jobsHref } from "@/lib/operator/list-href";
 import { actorNames } from "@/lib/operator/names";
 import { adminViewer } from "@/lib/operator/standing";
 import { operators } from "@/lib/operators";
+import { readerZone } from "@/lib/reader-zone";
 import { jobClaims } from "@/lib/team-agents/claims";
 
 export const metadata: Metadata = { title: "Jobs" };
 
-/** How many jobs the page shows. Any that haven't ended are shown too, however many newer ones there are. */
-const SHOWN = 100;
+/** How many jobs a page shows. */
+const SHOWN = 50;
+/** How many of their own someone with no role is shown. */
+const OWN = 100;
 /** The most the engine lists. */
 const WINDOW = 500;
 
-export default async function JobsPage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; q?: string | string[] }> }) {
-  const { status, q } = await searchParams;
+export default async function JobsPage({ searchParams }: { searchParams: Promise<ListSearch> }) {
   // Someone who doesn't run the instance sees their own.
   if (!(await adminViewer()).role) {
-    const own = await (await api()).listJobs(SHOWN);
+    const own = await (await api()).listJobs(OWN);
     return <OwnJobsView jobs={own.data} sources={[{ name: "listJobs", source: own.source }]} />;
   }
-  const search = (Array.isArray(q) ? q[0] : q)?.trim().slice(0, 100) ?? "";
+  const { before, ...filter } = readJobsSearch(await searchParams);
   const client = await operatorApi();
   const config = await instance();
   const [jobs, uncertain, actors, workspaces, customers, claims] = await Promise.all([
@@ -42,8 +46,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     jobClaims().list().catch(() => []),
   ]);
   const names = await actorNames(client, actors.data);
-  const found = jobs.data.filter((job) => matchesJob(job, search, names[job.actor_id]));
-  const listed = found.filter((job, index) => index < SHOWN || job.state === "queued" || job.state === "running");
+  const { page: listed, older } = jobsPage(narrowJobs(jobs.data, filter, momentsOf(filter.when, await readerZone()), names), before, SHOWN);
   // Not waited for: each is a read of its own, and the list is worth having first.
   const costs = client.listJobCosts(listed.filter((job) => job.attempts.length > 0 && job.state !== "queued" && job.state !== "running").map((job) => job.id)).then(({ data }) => data, () => ({}));
   const shared = new Set(workspaces.map((workspace) => workspace.id));
@@ -53,17 +56,20 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   return (
     <ConsoleJobs
       jobs={listed}
-      more={found.length > listed.length}
+      filter={filter}
+      people={[...new Set(jobs.data.map((job) => job.actor_id))]}
+      models={[...new Set(jobs.data.map((job) => job.app))]}
+      older={older && jobsHref(filter, older)}
+      newest={before ? jobsHref(filter) : null}
+      reaches={jobs.data.length >= WINDOW ? (jobs.data.at(-1)?.created_at ?? null) : null}
       costs={costs}
       selling={modeOf(config) === "merchant"}
-      search={search}
-      uncertain={uncertain?.data.filter(({ job }) => matchesJob(job, search, names[job.actor_id])) ?? null}
+      uncertain={uncertain?.data ?? null}
       names={names}
       agents={Object.fromEntries(claims.map(({ job_id, agent }) => [job_id, agent]))}
       accounts={Object.fromEntries([...actors.data.map(({ actor_id: id }) => isSharedAccount(id) ? ([id, ADMIN_PATHS.api] as const) : pageOf(id, shared.has(id) ? ADMIN_PATHS.workspaces : personAt(id))), ...customers.map(({ id }) => pageOf(id, ADMIN_PATHS.customers))])}
       readDetail={readJobDetailAction}
       cancel={cancelJobAction}
-      status={typeof status === "string" ? status : undefined}
       sources={[
         { name: "listJobs", source: jobs.source },
         { name: "listJobCosts", source: jobs.source },
