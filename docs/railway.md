@@ -80,14 +80,17 @@ adds a service, `wallet`, that sends it: the program the Compose bundle runs (`d
   reserve, when that is under 0.05 ETH, and then the deposit. Say so to the wallet's owner before the first apply.
 - **What it holds.** The wallet's file, its password and the RPC address, by reference to `paid`'s variables, so nobody enters them
   again and they stay in one place. A second service can then read the key. It has no public address, listens on nothing, holds no other
-  secret, and its program sends ETH only to the wallet's own deposit and reserve. It asks the RPC for Livepeer's contract address, so
+  secret, and its program moves ETH only between the wallet and the wallet's own deposit and reserve. It asks the RPC for Livepeer's contract address, so
   use a provider you trust, over `https`: a dishonest one could name another.
 - **A changed program is a new image.** The image's tag is made from the program's own files, so an update's plan shows it and a
   person approves it before it is given the key.
+- **Taking ETH back.** The program asks the app every few seconds what its owner wants, at `/api/wallet` on the app's own address
+  (`APP_URL`). Funding offers Take your ETH back once it has been asked, so after an update that brings this, look for Manage on
+  the Reserve line.
 - **It is apart from `paid`.** When it stops, jobs are still paid for, and ETH that arrives waits.
 - **Turning it off.** `LIVEPEER_SET_ASIDE=off` and an apply. To stop it at once, set `SET_ASIDE` to `off` on `wallet` in Railway,
   deploy that, and wait for its log to say `off`. Then change the flag as well, or the next apply turns it on again. Do this
-  before taking ETH back out, or what comes back is set aside again: `./livepeer clearinghouse withdraw` only turns off the
+  before taking ETH back by hand, or what comes back is set aside again. Taken back in the console, it isn't. `./livepeer clearinghouse withdraw` only turns off the
   Compose bundle's. Leaving the flag out plans to delete the service, which holds nothing of its own.
 
 ## 4. Images

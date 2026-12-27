@@ -715,6 +715,27 @@ const FLOWS = [
     },
   },
   {
+    name: "an operator takes the ETH back, and starts payments again",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/funding`);
+      const again = page.getByRole("button", { name: "Start payments again" });
+      const manage = page.getByRole("button", { name: "Manage" });
+      await again.or(manage).waitFor();
+      // Left as it was by a run that stopped halfway.
+      if (await again.isVisible()) {
+        await page.waitForLoadState("networkidle");
+        await again.click();
+      }
+      await manage.click();
+      await page.getByRole("button", { name: "Take your ETH back" }).click();
+      await page.getByRole("button", { name: "Stop jobs and take it back" }).click();
+      await page.getByText("Jobs stopped").first().waitFor();
+      await again.click();
+      await manage.waitFor();
+    },
+  },
+  {
     name: "a guest is asked to sign in for the console",
     role: "guest",
     async run(page) {

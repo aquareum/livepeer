@@ -46,7 +46,19 @@ every five minutes otherwise. Two more cases raise the limit to all the wallet h
 that runs out while there is still ETH, which happens because paying for jobs costs a little more or less than they were
 counted at. So the way to cap what jobs spend is to keep less ETH in the wallet.
 
-`./livepeer clearinghouse withdraw` turns it off, then takes everything back. The network holds it for two rounds, about two
+### Taking it back
+
+**Take your ETH back** on Funding (Manage, on the Reserve line) stops jobs and takes back all that is set aside, reserve included.
+The network has no way to give back a part. It holds the ETH for two rounds, about two days, and then the program takes it, so
+nobody has to come back to finish. It comes to the instance's own wallet. To move it on, its owner opens that wallet with the file
+and password they saved. **Start payments again** calls it off before then, and afterwards sets aside what is in the wallet, with
+the same share of it in reserve as before.
+
+The console never has the wallet. It keeps what was asked, and the program reads that at `/api/wallet` (`APP_URL`) as it looks: `on`,
+`back`, or `again` with the share. While the app doesn't answer, the program goes on setting aside what arrives, unless ETH is on
+its way back or nothing is set aside. Funding offers this only when the program has asked in the last five minutes.
+
+`./livepeer clearinghouse withdraw` does the same on the server, without the console. It turns the program off, then takes everything back. The network holds it for two rounds, about two
 days, and the signer refuses to pay meanwhile. Run it once to ask and once to finish. `./livepeer clearinghouse` says what
 the wallet has, and turns it on again.
 
@@ -92,6 +104,10 @@ link opened and an account made. In the console, an amount chosen and changed, t
 with the limit raised by the engine. Then more ETH added, asked for back, taken back after two rounds and left alone, and
 payments started again. An install stopped at the wallet and carried on, and an instance
 moved from sample data to real jobs with a wallet of its owner's, after a wrong file and a wrong password.
+
+On 27 December 2026, the real program and the app's own functions against a local copy of Arbitrum One with pretend ETH: asked for
+back, called off, asked for again, taken back after two rounds, left alone while the app was down, and set aside again. Telling
+the network took up to 12 seconds, and starting again about 5. Not tried with real ETH.
 
 The images were put together from the same sources outside Compose, because that machine couldn't build inside a container.
 Not tried: `docker compose build` of the `wallet` image, real ETH, or a paid job.

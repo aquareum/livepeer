@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES, PROPOSALS, readClearinghouseFunds } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, ClearinghouseFunds, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
@@ -24,7 +24,7 @@ import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
 import { addMoney, explain, setAccountStatus } from "./carry-out";
 import { change, finishPausedChange, type AskAgain } from "./change";
-import { arbitrum, chooseFirstLimit, chooseTopUp, ownClearinghouse, readTopUp } from "./clearinghouse";
+import { arbitrum, chooseFirstLimit, chooseTopUp, ownClearinghouse, readTakingBack, readTopUp, startPayments, takeEthBack } from "./clearinghouse";
 import { buildOperatorClient, operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { passkeyAddress, passkeys, type Passkey } from "../passkeys";
@@ -203,6 +203,37 @@ export async function readTopUpAction(): Promise<EthTopUp | null> {
   const topUp = await readTopUp();
   if (topUp?.step === "done" || topUp?.step === "reserve") fundingChanged();
   return topUp;
+}
+
+/** Stops jobs and takes back all the ETH that is set aside. It comes to the instance's own wallet, and nowhere else can be named. */
+export const takeEthBackAction = change("takeEthBack", { doing: "Stopping jobs and taking your ETH back", done: "Jobs are stopped, and your ETH is on its way back.", record: () => "Jobs stopped, and all the ETH asked for back." }, async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+  await requireOperator("manage_grants");
+  try {
+    await takeEthBack();
+    fundingChanged();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
+
+export const startPaymentsAction = change("startPayments", { doing: "Starting payments again", done: "Payments are starting again.", record: () => "Payments started again." }, async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+  await requireOperator("manage_grants");
+  try {
+    await startPayments();
+    fundingChanged();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
+
+/** Whether what was asked of the wallet has reached the network yet, asked every few seconds until it has. */
+export async function readTakingBackAction(): Promise<ClearinghouseTakingBack | null> {
+  await requireOperator("manage_grants");
+  const now = await readTakingBack();
+  if (now?.step !== "asked" && now?.step !== "starting") fundingChanged();
+  return now;
 }
 
 /** What the clearinghouse's wallet has set aside, read when someone opens Manage. The address is the instance's own, never the browser's. */

@@ -382,9 +382,14 @@ export interface ClearinghouseSetup {
   arrived_eth: string | null;
 }
 
-/** ETH its owner has asked for back with `livepeer clearinghouse withdraw`. */
+/** ETH its owner has asked for back, in the console or with `livepeer clearinghouse withdraw`. */
 export interface ClearinghouseTakingBack {
-  /** How much is on its way, in ETH to four places. Null once nothing is set aside any more. */
+  /**
+   * `asked` until the network has been told, `waiting` while it holds the ETH, `back` once nothing is set aside, and `starting`
+   * from when someone starts payments again until jobs can run.
+   */
+  step: "asked" | "waiting" | "back" | "starting";
+  /** How much it is, in ETH to four places. Null when nobody asked for it here and nothing is set aside, or it can't be read. */
   eth: string | null;
   /** When the network lets go of it, at the latest. */
   ready_at: string | null;
@@ -398,6 +403,7 @@ export interface PayingWallet {
   eth: string;
   /** ETH the network wants kept beside it, to four places. */
   reserve_eth: string;
+  reserve_usd: number;
   /** The most expensive job it can pay for right now, in dollars. */
   largest_usd: number;
 }
@@ -407,6 +413,8 @@ export interface EthTopUp {
   /** What was chosen, in US dollars, and what that was in ETH then. */
   usd: number;
   send_eth: string;
+  /** How much of that goes into the reserve, which is short, before any is for jobs. Null when none does. */
+  reserve_eth: string | null;
   /** Null on sample data, which has no wallet: someone could send real ETH to an invented address. */
   address: string | null;
   /** Not here yet, in the wallet but not set aside, there to be spent, or all of it in the reserve, which was short. */

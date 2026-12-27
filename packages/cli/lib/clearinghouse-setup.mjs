@@ -8,7 +8,7 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 
-import { PUBLIC_RPC, SETTING_ASIDE, addressOf, balanceOf, escrowOf, eth, isArbitrumOne, readyAt, toSetAside, walletFlags } from "./clearinghouse.mjs";
+import { PUBLIC_RPC, SETTING_ASIDE, addressOf, balanceOf, escrowOf, eth, isArbitrumOne, readyAt, roundNow, toSetAside, walletFlags } from "./clearinghouse.mjs";
 import { networkFiles, networkUser } from "./network-files.mjs";
 
 const tick = (text) => process.stdout.write(`\u2713 ${text}\n`);
@@ -149,8 +149,6 @@ async function takeWallet({ chain, secrets, terminal: ask, own }) {
   }
 }
 
-const roundNow = async (chain) => BigInt((await chain(["round", "get"], { online: true })).current_round);
-
 /** The files the wallet's programs share, and a way to run its tool. `tools` is as `installPayments` has it. */
 async function open({ folder, rpcUrl, tools }) {
   const secrets = path.join(folder, "secrets");
@@ -257,8 +255,13 @@ async function standing({ chain, rpc, address, terminal: ask, on, start }) {
     if (/^n/i.test(await ask.ask("Set it aside from now on? (Y/n) "))) return;
     await start();
     tick("ETH in your wallet is set aside for jobs again");
+    say("If you asked for it back in the console too, press Start payments again on its Funding page.");
   }
   say(`For jobs: ${eth(held.deposit)} ETH, and ${eth(held.reserve)} ETH in reserve. In the wallet: ${eth(balance)} ETH.`);
+  if (on && held.withdrawRound !== 0n && held.deposit + held.reserve > 0n) {
+    say("You asked for your ETH back in the console. To run jobs again, press Start payments again on its Funding page.");
+    return;
+  }
   const parts = toSetAside({ balance, reserve: held.reserve });
   say(parts ? "What is in the wallet is ready for jobs in a few seconds." : `To add money, send ETH on Arbitrum One to\n${address}\nIt is added by itself, and jobs can spend it.`);
 }
