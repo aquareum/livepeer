@@ -394,6 +394,8 @@ export interface ClearinghouseTakingBack {
 export interface PayingWallet {
   /** Set aside for jobs, in dollars. Nothing once it is asked for back. */
   usd: number;
+  /** The same in ETH, to four places. */
+  eth: string;
   /** ETH the network wants kept beside it, to four places. */
   reserve_eth: string;
   /** The most expensive job it can pay for right now, in dollars. */

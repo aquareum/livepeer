@@ -1,4 +1,5 @@
 import type { Grant } from "../provider/types";
+import type { PayingWallet } from "./types";
 
 /** Whether the instance can go on paying the network: `at_risk` is little left, and `blocked` is nothing. */
 export type SpendState = "active" | "at_risk" | "blocked";
@@ -48,4 +49,12 @@ export function spendStanding(grants: ReadonlyArray<Pick<Grant, "funded" | "spen
     : lowUsd !== undefined && left_usd < lowUsd ? "mark"
     : null;
   return { ...standing, state: risk ? "at_risk" : "active", risk, days_left };
+}
+
+/**
+ * What is left in ETH, to four places. It is what the wallet has for jobs, or the part of that jobs may still spend when their
+ * limit is lower, so it always says the same as the dollars beside it.
+ */
+export function leftInEth(leftUsd: number, wallet: Pick<PayingWallet, "usd" | "eth">): string {
+  return leftUsd >= wallet.usd ? wallet.eth : ((Number(wallet.eth) * leftUsd) / wallet.usd).toFixed(4);
 }

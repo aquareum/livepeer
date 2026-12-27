@@ -245,7 +245,7 @@ export async function keptEthPrice(now = Date.now()): Promise<number | null> {
 }
 
 /** On sample data, about what half an ETH in reserve allows, and more set aside than the sample funds let jobs spend. */
-const SAMPLE_WALLET: PayingWallet = { usd: 2500, reserve_eth: "0.4900", largest_usd: 6.5 };
+const SAMPLE_WALLET: PayingWallet = { usd: 2500, eth: "1.2500", reserve_eth: "0.4900", largest_usd: 6.5 };
 
 /** What an ETH is worth on sample data, where Arbitrum One isn't asked. */
 const SAMPLE_ETH_USD = 2000;
@@ -282,8 +282,8 @@ export async function payingWallet(now = Date.now()): Promise<PayingWallet | nul
   const { changing } = await addingTo(now).catch(() => ({ changing: true }));
   const [wallet, ethUsd] = await Promise.all([keptWallet(address, !changing, now), keptEthPrice(now)]);
   if (wallet === null || ethUsd === null) return null;
-  if (takingBack(wallet) !== null) return { usd: 0, reserve_eth: ethOf(wallet.reserve), largest_usd: 0 };
-  return { usd: dollarsOf(wallet.deposit, ethUsd), reserve_eth: ethOf(wallet.reserve), largest_usd: largestJobUsd(wallet.reserve, ethUsd) };
+  if (takingBack(wallet) !== null) return { usd: 0, eth: "0.0000", reserve_eth: ethOf(wallet.reserve), largest_usd: 0 };
+  return { usd: dollarsOf(wallet.deposit, ethUsd), eth: ethOf(wallet.deposit), reserve_eth: ethOf(wallet.reserve), largest_usd: largestJobUsd(wallet.reserve, ethUsd) };
 }
 
 /** Under a ten-thousandth of an ETH isn't someone's top-up. */

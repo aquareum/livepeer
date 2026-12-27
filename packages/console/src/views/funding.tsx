@@ -1,6 +1,6 @@
 "use client";
 
-import type { DataSource, Grant, NewAccounts, SpendStanding } from "@livepeer/api-client";
+import { leftInEth, type DataSource, type Grant, type NewAccounts, type SpendStanding } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
 import { Plus, Users } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
@@ -169,6 +169,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
             <div className="min-w-0">
               <p className="flex min-h-5 flex-wrap items-center gap-2 text-[13px] text-muted-foreground">{selling ? "Left to pay the network" : "Left to spend"}{standing.state === "active" || standing.funded_usd === 0 ? null : <SpendBadge state={standing.state} />}</p>
               <p style={justConnected ? PAYMENTS_AMOUNT : undefined} className="mt-1 w-fit text-[36px] font-semibold leading-[44px] tabular-nums tracking-[-0.02em]">{usd(standing.left_usd)}</p>
+              {has && !back ? <p className="font-mono text-[13px] leading-5 text-muted-foreground">{leftInEth(standing.left_usd, has)} ETH</p> : null}
             </div>
             {mayAdd ? <Button variant={next === "money" ? "primary" : "outline"} onClick={() => setAddingEth(true)}><Plus />Add ETH</Button> : null}
             {raise ? <Button variant={next === "money" ? "primary" : "outline"} onClick={raise}>{grants.length === 0 ? "New fund" : "Raise limit"}</Button> : null}
