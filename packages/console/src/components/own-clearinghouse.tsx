@@ -40,7 +40,7 @@ function Amount({ name, amount }: { name: string; amount: ClearinghouseFunds["de
     <div className="flex items-start justify-between gap-6 py-3">
       <dt className="text-muted-foreground">{name}</dt>
       {/* Two lines whether or not they have come, so nothing moves when they do. */}
-      <dd className="h-10 shrink-0 text-right leading-5">{amount === undefined ? <span aria-hidden className="mt-1 block h-3 w-16 rounded bg-muted motion-safe:animate-pulse" /> : amount === null ? "\u2014" : <>about ${amount.usd}<span className="block font-mono text-[12px] text-muted-foreground">{amount.eth} ETH</span></>}</dd>
+      <dd className="h-10 shrink-0 text-right leading-5">{amount === undefined ? <span aria-hidden className="mt-1 block h-3 w-16 rounded bg-muted motion-safe:animate-pulse" /> : amount === null ? "\u2014" : <>about ${amount.usd}<span className="block text-[12px] tabular-nums text-muted-foreground">{amount.eth} ETH</span></>}</dd>
     </div>
   );
 }
@@ -116,7 +116,7 @@ export function OwnClearinghouse({ setUp, address, takingBack, readFunds, wallet
   const reserve = `ETH the network asks you to keep aside, which you can take back.${!wallet ? "" : wallet.largest_usd === 0 ? " There isn\u2019t enough of it for jobs to run." : ` It covers jobs up to about ${usd(wallet.largest_usd)} each.`}`;
   return (
     <>
-      <SettingRow icon={Landmark} title={takingBack ? "Paying with ETH" : "Reserve"} live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : reserve} value={wallet && !takingBack ? <span className="font-mono">{wallet.reserve_eth} ETH</span> : null} action={address ? <Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button> : null} />
+      <SettingRow icon={Landmark} title={takingBack ? "Paying with ETH" : "Reserve"} live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : reserve} value={wallet && !takingBack ? <span className="tabular-nums">{wallet.reserve_eth} ETH</span> : null} action={address ? <Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button> : null} />
       {address ? <Manage address={address} takingBack={takingBack} readFunds={readFunds} open={managing} close={() => setManaging(false)} /> : null}
     </>
   );

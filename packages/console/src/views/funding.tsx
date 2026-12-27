@@ -1,6 +1,6 @@
 "use client";
 
-import type { DataSource, Grant, NewAccounts, SpendStanding } from "@livepeer/api-client";
+import { leftInEth, type DataSource, type Grant, type NewAccounts, type SpendStanding } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
 import { Plus, Users } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
@@ -8,6 +8,7 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { AddEth, type FundingWallet } from "../components/add-eth";
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { CarriesAcross, PAYMENTS_AMOUNT, PAYMENTS_SURFACE } from "../components/carries-across";
+import { EthMark } from "../components/eth-mark";
 import { usd } from "../components/format";
 import { NoClearinghouse, OwnClearinghouse, type OwnClearinghouseProps } from "../components/own-clearinghouse";
 import { ConsolePage, GapNote, Panel } from "../components/parts";
@@ -169,6 +170,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
             <div className="min-w-0">
               <p className="flex min-h-5 flex-wrap items-center gap-2 text-[13px] text-muted-foreground">{selling ? "Left to pay the network" : "Left to spend"}{standing.state === "active" || standing.funded_usd === 0 ? null : <SpendBadge state={standing.state} />}</p>
               <p style={justConnected ? PAYMENTS_AMOUNT : undefined} className="mt-1 w-fit text-[36px] font-semibold leading-[44px] tabular-nums tracking-[-0.02em]">{usd(standing.left_usd)}</p>
+              {has && !back ? <p className="mt-1 flex items-center gap-[7px] text-[15px] leading-[22px] tabular-nums text-muted-foreground"><EthMark inline className="h-4 w-auto shrink-0" />{leftInEth(standing.left_usd, has)} ETH</p> : null}
             </div>
             {mayAdd ? <Button variant={next === "money" ? "primary" : "outline"} onClick={() => setAddingEth(true)}><Plus />Add ETH</Button> : null}
             {raise ? <Button variant={next === "money" ? "primary" : "outline"} onClick={raise}>{grants.length === 0 ? "New fund" : "Raise limit"}</Button> : null}
@@ -191,7 +193,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
             icon={Users}
             title="Starting budget"
             about={startsFrom ?? `Each new person gets this much to spend, once, when they first sign in. You do too.${single || !startGrant ? "" : ` It comes out of ${startGrant.label}.`}`}
-            value={startGrant && start ? <span className="font-mono">{usd(start.allowance.amount)}</span> : null}
+            value={startGrant && start ? <span className="tabular-nums">{usd(start.allowance.amount)}</span> : null}
             action={mayManage && grants.length > 0 ? <Button size="sm" variant={next === "budget" ? "primary" : "outline"} onClick={openStart}>{startGrant ? "Change" : "Choose amount"}</Button> : null}
           />
         )}

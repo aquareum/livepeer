@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { spendStanding } from "./spend";
+import { leftInEth, spendStanding } from "./spend";
 
 const usd = (amount: string) => ({ amount, currency: "USD" });
 const fund = (funded: string, spent: string) => ({ funded: usd(funded), spent: usd(spent) });
@@ -46,5 +46,16 @@ describe("what is left to pay the network with", () => {
     expect(spendStanding(grants, { walletUsd: 25 })).toEqual(spendStanding(grants));
     expect(spendStanding(grants, { walletUsd: 4.5, perDay: steady(1) })).toMatchObject({ left_usd: 4.5, funded_usd: 20, state: "at_risk" });
     expect(spendStanding(grants, { walletUsd: 0 })).toMatchObject({ left_usd: 0, state: "blocked" });
+  });
+});
+
+describe("what is left in ETH", () => {
+  const wallet = { usd: 50, eth: "0.0250" };
+
+  it("is what the wallet has, or the part of it jobs may still spend", () => {
+    expect(leftInEth(50, wallet)).toBe("0.0250");
+    expect(leftInEth(20, wallet)).toBe("0.0100");
+    expect(leftInEth(0, wallet)).toBe("0.0000");
+    expect(leftInEth(0, { usd: 0, eth: "0.0000" })).toBe("0.0000");
   });
 });

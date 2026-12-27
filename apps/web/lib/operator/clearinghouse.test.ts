@@ -203,9 +203,9 @@ const look = async (wallet: Partial<typeof EMPTY> | null) => {
 
 describe("what the wallet that pays has", () => {
   it("is said wherever its address is known, in the bundle or not", async () => {
-    expect(await look({ deposit: eth(0.1), reserve: eth(0.05) })).toEqual({ usd: 200, reserve_eth: "0.0500", largest_usd: 0.83 });
+    expect(await look({ deposit: eth(0.1), reserve: eth(0.05) })).toEqual({ usd: 200, eth: "0.1000", reserve_eth: "0.0500", largest_usd: 0.83 });
     vi.stubEnv("LIVEPEER_BUNDLE", "");
-    expect(await look({ deposit: eth(0.02), reserve: eth(0.49) })).toEqual({ usd: 40, reserve_eth: "0.4900", largest_usd: 8.1 });
+    expect(await look({ deposit: eth(0.02), reserve: eth(0.49) })).toEqual({ usd: 40, eth: "0.0200", reserve_eth: "0.4900", largest_usd: 8.1 });
   });
 
   it("isn't said without an address, an answer or a price, and is nothing once the ETH is asked for back", async () => {
