@@ -85,6 +85,7 @@ describe("OpenAI's own library", () => {
     expect(ids).not.toContain("music");
     expect(await openai.models.retrieve(LITE)).toMatchObject({ id: LITE, object: "model", name: "Grok Imagine Lite", endpoint: "/videos", supported_sizes: expect.arrayContaining(["1280x720"]), price: { credits: expect.any(Number), for: { seconds: 5 } } });
     await expect(openai.models.retrieve("gpt-5")).rejects.toMatchObject({ status: 404, code: "model_not_found" });
+    expect((await call(`${AT}/models/%E0%A4%A`)).status).toBe(404);
   });
 
   it("makes a picture, and is given both the file and its address", async () => {
@@ -166,6 +167,23 @@ describe("never paying twice", () => {
     expect(await failing(new EngineError(504, "timeout", "No answer"), { "idempotency-key": "one" })).toEqual([504, "true"]);
     expect(await failing(new GenerationRefused("busy", "Busy"))).toEqual([503, "true"]);
     expect(await failing(new GenerationRefused("operation_ref_conflict", "Used"), { "idempotency-key": "one" })).toEqual([422, "false"]);
+  });
+
+  it("lets go of a picture it kept only when nothing started", async () => {
+    offering(LITE, LITE_FROM_PICTURE);
+    withLibrary();
+    const removed = vi.fn(async () => ({ source: "live" as const, data: true }));
+    instead.deleteMedia = removed;
+    const send = async (cause: Error) => {
+      instead.createGeneration = async () => {
+        throw cause;
+      };
+      return (await post("videos", { model: LITE, prompt: "x", input_reference: `data:image/jpeg;base64,${Buffer.from(JPEG).toString("base64")}` })).status;
+    };
+    expect(await send(new EngineError(504, "timeout", "No answer"))).toBe(424);
+    expect(removed).not.toHaveBeenCalled();
+    expect(await send(new GenerationRefused("insufficient_credits", "Not enough"))).toBe(402);
+    expect(removed).toHaveBeenCalledWith(expect.stringMatching(/^med_/));
   });
 
   it("passes the name on, so the same request is made once", async () => {

@@ -87,6 +87,15 @@ async function placed(run: Run, picture: SentPicture | null, param: string): Pro
   return (await run<MediaItem>("complete_upload", { id: ticket.id })).id;
 }
 
+/** A name from an address. One that isn't written as an address can hold is left as it came, and matches nothing. */
+function named(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const ended = ({ state }: Generation): boolean => state === "succeeded" || state === "failed";
 
@@ -162,8 +171,20 @@ export async function openAi(request: NextRequest, path: string[]): Promise<Next
       return run<Generation>("create_generation", { ...input, ...(reference ? { operation_ref: reference } : {}) });
     };
 
+    /** Starts something from a picture. One kept for it goes again when it is certain that nothing started. */
+    const startFrom = async (picture: SentPicture | null, param: string, inputFor: (placedAs: string | null) => Fields): Promise<Generation> => {
+      const placedAs = await placed(run, picture, param);
+      try {
+        return await start(inputFor(placedAs));
+      } catch (cause) {
+        const { status, code } = failureOf(cause);
+        if (placedAs && picture && "bytes" in picture && (status < 500 || SAFE_TO_REPEAT.has(code ?? ""))) await run("delete_media", { id: placedAs }).catch(() => undefined);
+        throw cause;
+      }
+    };
+
     if (reading) {
-      const id = rest.map(decodeURIComponent).join("/");
+      const id = rest.map(named).join("/");
       const models = await offered(run);
       const listed = await priced(run, id ? models.filter((model) => model.id === id) : models, context.instance.name);
       if (!id) return answer({ object: "list", data: listed });
@@ -180,7 +201,7 @@ export async function openAi(request: NextRequest, path: string[]): Promise<Next
       const models = await offered(run);
       // Read once before the file is kept, so a request that is refused leaves nothing in the library.
       pictureInput(fields, picture ? "sent" : null, models);
-      const made = await finished(run, await start(pictureInput(fields, await placed(run, picture, "image"), models)), request.signal);
+      const made = await finished(run, await startFrom(picture, "image", (placedAs) => pictureInput(fields, placedAs, models)), request.signal);
       const address = made.media_id && fields.response_format !== "url" ? await media().urlFor(made.media_id) : null;
       const file = address ? await readFrom(address).catch(() => null) : null;
       if (!made.image && !file) throw new OpenAiRefusal(424, "result_missing", "The picture was made, and there is no file to give. An instance on sample data has none.");
@@ -194,7 +215,7 @@ export async function openAi(request: NextRequest, path: string[]): Promise<Next
         const picture = await sentPicture(fields.input_reference, "input_reference");
         const models = await offered(run);
         videoInput(fields, picture ? "sent" : null, models);
-        return answer(videoObject(await start(videoInput(fields, await placed(run, picture, "input_reference"), models)), origin), { "openai-poll-after-ms": String(VIDEO_EVERY_MS) });
+        return answer(videoObject(await startFrom(picture, "input_reference", (placedAs) => videoInput(fields, placedAs, models)), origin), { "openai-poll-after-ms": String(VIDEO_EVERY_MS) });
       }
       if (method === "GET" && !id) return answer(page(await run<Generation[]>("list_generations"), request.nextUrl.searchParams, origin));
       if (id && more.length === 0) {
