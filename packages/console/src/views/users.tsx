@@ -61,7 +61,7 @@ export function UsersView({ users, search, shownAtMost, names, signIn = null, se
   const invite = usePeopleInvitations({ ...invitations, Link });
   return (
     <ConsolePage title="Customers" description="Everyone this instance serves: people who signed up here, and those your own backend made." sources={sources} actions={invite.action}>
-      <SearchField label="Search customers" search={search} placeholder={names === "provider" || names === "sign-in" ? "Search by name, email or id" : "Search by id"} searching={searching} onSearch={onSearch} />
+      <div className="mb-4"><SearchField label="Search customers" search={search} placeholder={names === "provider" || names === "sign-in" ? "Search by name, email or id" : "Search by id"} searching={searching} onSearch={onSearch} /></div>
       <NamesNote names={names} signIn={signIn} />
       <div aria-busy={searching} className={cn("transition-opacity duration-200", searching && "opacity-60")}>
         <Table

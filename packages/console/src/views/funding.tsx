@@ -7,11 +7,11 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { CarriesAcross, PAYMENTS_AMOUNT, PAYMENTS_SURFACE } from "../components/carries-across";
-import { lasting, usd } from "../components/format";
+import { usd } from "../components/format";
 import { NoClearinghouse, OwnClearinghouse, type OwnClearinghouseProps } from "../components/own-clearinghouse";
 import { ConsolePage, GapNote, Panel } from "../components/parts";
 import { SettingRow } from "../components/setting-row";
-import { SpendBadge, SpendMeter, spendNeeds } from "../components/spend-state";
+import { SpendBadge, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
 import { BalanceNow } from "../shell/balance";
 import { useOperatorCan } from "../shell/role";
@@ -116,7 +116,6 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
     }
   };
 
-  const lasts = standing?.days_left != null && !clearinghouse.takingBack ? lasting(standing.days_left) : null;
   const newFund = can("manage_grants") && canCreate && !unavailable ? <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "create" })}>New fund</Button> : null;
 
   // Nothing pays for jobs yet, so there is no money to show: only how to change that.
@@ -161,14 +160,10 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
             {add ? <Button variant={next === "money" ? "primary" : "outline"} onClick={add}><Plus />{adding}</Button> : null}
           </div>
           {standing.funded_usd > 0 ? (
-            <>
-              <div className="mt-4"><SpendMeter standing={standing} /></div>
-              <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
-                <Detail name="Spent">{usd(total("spent"))}</Detail>
-                {back ? null : <Detail name="Given to people">{usd(total("allocated"))}</Detail>}
-                {lasts ? <Detail name="Lasts">{lasts}</Detail> : null}
-              </dl>
-            </>
+            <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+              <Detail name="Spent">{usd(total("spent"))}</Detail>
+              {back ? null : <Detail name="Given to people">{usd(total("allocated"))}</Detail>}
+            </dl>
           ) : null}
           {needs ? <p role="status" className="mt-3 text-[13px]">{needs}</p> : null}
         </section>

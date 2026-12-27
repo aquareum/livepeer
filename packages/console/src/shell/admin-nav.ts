@@ -53,6 +53,23 @@ export interface AdminNavGroup {
 export const grouped = (nav: ReadonlyArray<AdminNavItem>): AdminNavGroup[] =>
   GROUPS.map((group) => ({ group, headed: group !== MAIN, items: nav.filter((item) => ENTRIES[item.page].group === group) })).filter(({ items }) => items.length > 0);
 
+/**
+ * The groups in rows, for a phone's list. The first is the width of the list, as it has no heading to line up with one beside it, and
+ * so is the last, for Close to take the place its names leave. Those between are in pairs. Of an odd number, the one
+ * whose names fill two columns has a row to itself.
+ */
+export function rowsOf(groups: ReadonlyArray<AdminNavGroup>): Array<{ group: AdminNavGroup; wide: boolean }> {
+  const between = groups.slice(1, -1);
+  const even = between.filter(({ items }) => items.length % 2 === 0).sort((a, b) => b.items.length - a.items.length)[0];
+  const alone = between.length % 2 === 1 ? (even ?? between.at(-1)) : undefined;
+  return [
+    ...groups.slice(0, 1).map((group) => ({ group, wide: true })),
+    ...between.filter((group) => group !== alone).map((group) => ({ group, wide: false })),
+    ...(alone ? [{ group: alone, wide: true }] : []),
+    ...groups.slice(1).slice(-1).map((group) => ({ group, wide: true })),
+  ];
+}
+
 /** Whether the page on screen belongs to an entry. Home is the one whose address every other page starts with. */
 export function isCurrent(pathname: string, { page, href, within }: AdminNavItem): boolean {
   return pathname === href || (page !== "home" && pathname.startsWith(`${href}/`)) || (within !== undefined && pathname.startsWith(`${within}/`));
