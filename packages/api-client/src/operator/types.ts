@@ -390,6 +390,27 @@ export interface ClearinghouseTakingBack {
   ready_at: string | null;
 }
 
+/** What the wallet that pays for this instance's jobs has, as Funding tells it. */
+export interface PayingWallet {
+  /** Set aside for jobs, in dollars. Nothing once it is asked for back. */
+  usd: number;
+  /** ETH the network wants kept beside it, to four places. */
+  reserve_eth: string;
+  /** The most expensive job it can pay for right now, in dollars. */
+  largest_usd: number;
+}
+
+/** ETH someone chose to add, and where it has got to. */
+export interface EthTopUp {
+  /** What was chosen, in US dollars, and what that was in ETH then. */
+  usd: number;
+  send_eth: string;
+  /** Null on sample data, which has no wallet: someone could send real ETH to an invented address. */
+  address: string | null;
+  /** Not here yet, in the wallet but not set aside, or there to be spent. */
+  step: "waiting" | "arriving" | "done";
+}
+
 /** What a clearinghouse's wallet has set aside on the network to pay for jobs. */
 export interface ClearinghouseFunds {
   deposit: { eth: string; usd: number };

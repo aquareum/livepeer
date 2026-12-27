@@ -7,7 +7,7 @@ export type SpendState = "active" | "at_risk" | "blocked";
 export type SpendRisk = "pace" | "busy_days" | "mark";
 
 export interface SpendStanding {
-  /** What has been funded and not spent, in dollars. */
+  /** What can still be spent, in dollars: what has been funded and not spent, or what the wallet has for jobs when that is less. */
   left_usd: number;
   /** What has been put in altogether, in dollars. */
   funded_usd: number;
@@ -23,6 +23,8 @@ export interface SpendPace {
   perDay?: ReadonlyArray<number> | undefined;
   /** An amount under which the instance is at risk whatever its pace. */
   lowUsd?: number | undefined;
+  /** What the wallet that pays has for jobs, in dollars, where it is known. The grant is a limit, and never holds the money. */
+  walletUsd?: number | undefined;
 }
 
 /** Under this many days left at the recent average, there is little left. */
@@ -31,10 +33,10 @@ export const LOW_DAYS = 7;
 export const LOW_BUSY_DAYS = 3;
 
 /** Worked out from the grants and what was spent lately, until a provider reports a spend state of its own (Q47). */
-export function spendStanding(grants: ReadonlyArray<Pick<Grant, "funded" | "spent">>, { perDay = [], lowUsd }: SpendPace = {}): SpendStanding {
+export function spendStanding(grants: ReadonlyArray<Pick<Grant, "funded" | "spent">>, { perDay = [], lowUsd, walletUsd = Infinity }: SpendPace = {}): SpendStanding {
   const cents = (amount: number) => Math.max(0, Math.round(amount * 100) / 100);
   const funded = grants.reduce((total, grant) => total + Number(grant.funded.amount), 0);
-  const left_usd = cents(grants.reduce((total, grant) => total - Number(grant.spent.amount), funded));
+  const left_usd = cents(Math.min(walletUsd, grants.reduce((total, grant) => total - Number(grant.spent.amount), funded)));
   const standing = { left_usd, funded_usd: cents(funded) };
   if (left_usd <= 0) return { ...standing, state: "blocked", risk: null, days_left: null };
 
