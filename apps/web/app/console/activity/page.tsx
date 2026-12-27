@@ -1,41 +1,41 @@
-import { ActivityView } from "@livepeer/console";
 import type { Metadata } from "next";
 
-import { ConsoleLink } from "@/components/console";
-import { ADMIN_PATHS } from "@/lib/admin-paths";
+import { ConsoleActivity } from "@/components/console";
+import { activityHref } from "@/lib/operator/activity-href";
+import { momentsOf, readActivitySearch, type ActivitySearch } from "@/lib/operator/activity-filter";
+import { activityNames } from "@/lib/operator/activity-names";
+import { operationsOf, storyOf } from "@/lib/operator/activity-words";
 import { operatorApi } from "@/lib/operator/client";
-import { namesOf } from "@/lib/operator/users";
 import { operatorAudit } from "@/lib/operator-devices";
-import { teamAgents } from "@/lib/team-agents";
+import { readerZone } from "@/lib/reader-zone";
+import { isTeamAgentId } from "@/lib/team-agents/ids";
 
 export const metadata: Metadata = { title: "Activity" };
 
 const SHOWN = 50;
 
-/** The changes made to a person, whose target is an account that sign-in can put a name to. */
-const TO_A_PERSON: ReadonlySet<string> = new Set([
-  "setUserStatus", "assignPlan", "topUpUser",
-  "operator_set_user_status", "operator_assign_plan", "operator_top_up_user", "operator_add_operator", "operator_set_operator_role", "operator_remove_operator",
-]);
-
-const one = (value: string | string[] | undefined): string | null => (typeof value === "string" && value !== "" ? value : null);
-
-function hrefOf(person: string | null, before: string | null = null): string {
-  const search = new URLSearchParams({ ...(person ? { person } : {}), ...(before ? { before } : {}) }).toString();
-  return search ? `${ADMIN_PATHS.activity}?${search}` : ADMIN_PATHS.activity;
-}
-
-export default async function ActivityPage({ searchParams }: { searchParams: Promise<{ person?: string | string[]; before?: string | string[] }> }) {
+export default async function ActivityPage({ searchParams }: { searchParams: Promise<ActivitySearch> }) {
   const client = await operatorApi();
-  const asked = await searchParams;
-  const [person, before] = [one(asked.person), one(asked.before)];
+  const { before, ...filter } = readActivitySearch(await searchParams);
+  const wanted = {
+    only: "changes" as const,
+    ...(filter.kinds.length > 0 ? { operations: operationsOf(filter.kinds) } : {}),
+    ...(filter.people.length > 0 ? { userIds: filter.people } : {}),
+    ...momentsOf(filter.when, await readerZone()),
+    ...(before ? { before } : {}),
+  };
   // One more than is shown says whether there are older ones.
-  const [read, people] = await Promise.all([operatorAudit().list(SHOWN + 1, { only: "changes", ...(person ? { userId: person } : {}), ...(before ? { before } : {}) }), operatorAudit().changers()]);
+  const [read, people] = await Promise.all([operatorAudit().list(SHOWN + 1, wanted), operatorAudit().changers()]);
   const entries = read.slice(0, SHOWN);
   const last = read.length > SHOWN ? entries.at(-1) : undefined;
-  // Whoever has made a change is named by the record. The rest are asked for, and an id is shown where nobody says.
-  const known = new Map(people.map(({ id, name }) => [id, name]));
-  const unnamed = entries.flatMap(({ operation, target }) => (operation && target && TO_A_PERSON.has(operation) && !known.has(target) ? [target] : []));
-  const names = Object.fromEntries([...known, ...(await teamAgents().list()).map(({ id, name }) => [id, name] as const), ...(await namesOf(client, unnamed).catch(() => new Map<string, string>()))]);
-  return <ActivityView entries={entries} people={people} person={person} names={names} older={last ? hrefOf(person, last.id) : null} newest={before ? hrefOf(person) : null} hrefOf={(id) => hrefOf(id)} Link={ConsoleLink} />;
+  const names = await activityNames(client, entries, people);
+  return (
+    <ConsoleActivity
+      stories={entries.map((entry) => storyOf(entry, names))}
+      people={people.map(({ id, name }) => ({ id, name, agent: isTeamAgentId(id) }))}
+      filter={filter}
+      older={last ? activityHref(filter, last.id) : null}
+      newest={before ? activityHref(filter) : null}
+    />
+  );
 }

@@ -396,6 +396,23 @@ const FLOWS = [
     },
   },
   {
+    name: "the record of changes is narrowed by its menus, and the address keeps it",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/activity`);
+      await page.getByRole("combobox", { name: /^Kinds of change/ }).click();
+      for (const kind of ["Money", "Keys"]) await page.getByRole("option", { name: kind, exact: true }).click();
+      await page.waitForURL(`${base}/console/activity?kind=money&kind=keys`);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: /^Changes made/ }).click();
+      await page.getByRole("button", { name: "Custom range" }).click();
+      await page.getByLabel("From", { exact: true }).fill("2026-01-01");
+      await page.getByRole("button", { name: "Show", exact: true }).click();
+      await page.waitForURL(`${base}/console/activity?kind=money&kind=keys&from=2026-01-01`);
+      await page.getByRole("button", { name: "Changes made: From Jan 1" }).waitFor();
+    },
+  },
+  {
     name: "an owner invites someone to the team, and someone with no role",
     role: "operator",
     async run(page) {
@@ -547,9 +564,9 @@ const FLOWS = [
       // Both changes are in the console's record, the latest first. Other flows' changes can be among them.
       await page.goto(`${base}/console/activity`);
       await settle(page);
-      for (const [row, said] of [[0, "Switched on"], [1, "Switched off"]]) {
-        const cells = await page.getByRole("row").filter({ hasText: "Change model" }).nth(row).innerText();
-        if (!cells.includes(said)) throw new Error(`Activity says "${cells.replace(/\s+/g, " ")}" where the model was ${said.toLowerCase()}`);
+      for (const [row, said] of [[0, "switched on"], [1, "switched off"]]) {
+        const line = await page.getByRole("main").getByRole("listitem").filter({ hasText: /switched (on|off) Pixverse references to video/ }).nth(row).innerText();
+        if (!line.includes(said)) throw new Error(`Activity says "${line.replace(/\s+/g, " ")}" where the model was ${said}`);
       }
     },
   },

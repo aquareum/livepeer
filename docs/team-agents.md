@@ -68,8 +68,13 @@ its line on Team and not in the record: an agent that keeps asking would fill it
 ## 5. The record of changes
 
 `/console/activity` lists every change with who made it, what it was, what it was made to and when. Everyone with a role
-can read it. It can be narrowed to one person.
+can read it. It can be narrowed to some kinds of change, some people or agents, and a span of days, and the page's address
+keeps what was chosen.
 
+- **Each change is told as one sentence** (`apps/web/lib/operator/activity-words.ts`), with the names of what it was made to
+  (`activity-names.ts`). An id is only shown once a line is opened. A new change needs its words there, and a test fails
+  until it has them.
+- **The same thing done several times in a row,** by one person on one day, is one line that opens to each.
 - **Every change is written in one place.** The web console's changes are all made with `change()`
   (`apps/web/lib/operator/change.ts`), and the API's all go through `runOperation`. A new one is recorded without
   anyone remembering to.
