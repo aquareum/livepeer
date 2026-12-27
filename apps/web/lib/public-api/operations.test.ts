@@ -446,6 +446,13 @@ describe("public API operations", () => {
     const older = (await run("operator_list_jobs", { before: all[9]!.created_at, limit: 5 })) as typeof all;
     expect(older.length).toBe(5);
     expect(older.every((job) => Date.parse(job.created_at) < Date.parse(all[9]!.created_at))).toBe(true);
+    const newest = (await run("operator_list_jobs", { limit: 1 })) as Array<{ actor_id: string; app: string; created_at: string }>;
+    const { actor_id, app, created_at } = newest[0]!;
+    const theirs = (await run("operator_list_jobs", { user_id: actor_id, app })) as typeof newest;
+    expect(theirs.length).toBeGreaterThan(0);
+    expect(theirs.every((job) => job.actor_id === actor_id && job.app === app)).toBe(true);
+    expect(((await run("operator_list_jobs", { from: created_at })) as typeof newest).every((job) => job.created_at >= created_at)).toBe(true);
+    await expect(run("operator_list_jobs", { from: "yesterday" })).rejects.toMatchObject({ status: 400 });
     await expect(run("operator_list_jobs", { status: "exploded" })).rejects.toMatchObject({ status: 400 });
     await expect(run("operator_list_jobs", { before: "yesterday" })).rejects.toMatchObject({ status: 400 });
 
