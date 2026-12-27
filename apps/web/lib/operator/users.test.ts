@@ -25,11 +25,13 @@ function signIn(people: Person[] = [ADA, GRACE]): PeopleDirectory & { asked: str
       asked.push(`get ${id}`);
       return people.find((entry) => entry.id === id) ?? null;
     },
+    signInMethods: async () => [],
   };
 }
 const refusing = (reason: "not_allowed" | "unavailable"): PeopleDirectory => ({
   list: async () => Promise.reject(new DirectoryRefused(reason, "no")),
   get: async () => Promise.reject(new DirectoryRefused(reason, "no")),
+  signInMethods: async () => Promise.reject(new DirectoryRefused(reason, "no")),
 });
 /** An operator client over a provider that keeps no people, as Clearinghouse Batteries doesn't. */
 const client = (actors: KnownActor[] = ACTORS) =>

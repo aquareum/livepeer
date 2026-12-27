@@ -1,13 +1,11 @@
 "use client";
 
 import type { EthTopUp, PayingWallet } from "@livepeer/api-client";
-import { Button, PillChoice, Sheet, StatusPill, useCopied, useOperationRefs } from "@livepeer/ui";
+import { Button, Input, PillChoice, Sheet, StatusPill, useCopied } from "@livepeer/ui";
 import { Check, Copy } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "./add-money";
 import { EthMark } from "./eth-mark";
-import { usd } from "./format";
 import { QrCode } from "./qr-code";
 
 export interface FundingWallet {
@@ -19,11 +17,17 @@ export interface FundingWallet {
   choose: (amountUsd: number) => Promise<{ ok: true; topUp: EthTopUp } | { ok: false; error: string }>;
   /** Where the ETH has got to. One that fails is just asked again. */
   read: () => Promise<EthTopUp | null>;
-  /** Lets jobs spend what is already set aside. */
-  use: (amountUsd: number, operationRef: string) => Promise<AddMoneyResult>;
 }
 
-const AMOUNTS = [25, 50, 100, 250];
+const AMOUNTS = [25, 50, 100] as const;
+type Amount = (typeof AMOUNTS)[number] | "other";
+/** The most that can be asked for at once, as the server has it. */
+const MOST = 100_000;
+/** What someone typed, in whole dollars, or null while it isn't an amount. */
+const wholeDollars = (typed: string): number | null => {
+  const digits = typed.trim().replace(/^\$\s*/, "").replace(/,/g, "");
+  return /^\d+$/.test(digits) && Number(digits) >= 1 && Number(digits) <= MOST ? Number(digits) : null;
+};
 const ASK_MS = 4000;
 const NO_ANSWER = "Your instance didn\u2019t answer. Try again.";
 const SAYS = { waiting: "Waiting for your ETH", arriving: "Setting your ETH aside", done: "Your ETH was added", reserve: "Your ETH went into the reserve" } as const;
@@ -63,7 +67,9 @@ const OVER: ReadonlySet<EthTopUp["step"]> = new Set(["done", "reserve"]);
 
 /** Choose an amount, send the ETH for it, and see it arrive. */
 export function AddEth({ wallet: { choose, read }, open, close }: { wallet: FundingWallet; open: boolean; close: () => void }) {
-  const [amount, setAmount] = useState(50);
+  const [choice, setChoice] = useState<Amount>(50);
+  const [other, setOther] = useState("");
+  const amount = choice === "other" ? wholeDollars(other) : choice;
   const [topUp, setTopUp] = useState<EthTopUp | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +97,9 @@ export function AddEth({ wallet: { choose, read }, open, close }: { wallet: Fund
     setBusy(false);
     setError(null);
   };
-  const go = async () => {
+  const go = async (event: FormEvent) => {
+    event.preventDefault();
+    if (amount === null) return;
     const mine = opening.current;
     setBusy(true);
     setError(null);
@@ -110,43 +118,21 @@ export function AddEth({ wallet: { choose, read }, open, close }: { wallet: Fund
             {OVER.has(topUp.step) || topUp.address === null ? <Button variant="primary" className="mt-5 w-full" onClick={shut}>Done</Button> : null}
           </>
         ) : (
-          <>
-            <PillChoice legend="How much to add" options={AMOUNTS.map((value) => ({ value, label: `$${value}` }))} value={amount} onValueChange={setAmount} />
-            <Button variant="primary" className="mt-4 w-full" disabled={busy} onClick={() => void go()}>Continue</Button>
+          <form onSubmit={(event) => void go(event)}>
+            <PillChoice<Amount> legend="How much to add" options={[...AMOUNTS.map((value) => ({ value, label: `$${value}` })), { value: "other", label: "Other" }]} value={choice} onValueChange={setChoice} />
+            {choice === "other" ? (
+              <div className="relative mt-2.5">
+                {/* So that nobody takes it for an amount of ETH. */}
+                <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted-foreground">$</span>
+                <Input aria-label="Amount in whole dollars" value={other} onChange={(event) => setOther(event.target.value)} inputMode="numeric" placeholder="Any amount" autoFocus className="pl-7" />
+              </div>
+            ) : null}
+            {choice === "other" && other.trim() !== "" && amount === null ? <p role="status" className="mt-2 text-muted-foreground">Type a whole number of dollars, up to ${MOST.toLocaleString("en-US")}.</p> : null}
+            <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy || amount === null}>Continue</Button>
             {error ? <p role="alert" className="mt-3 text-destructive">{error}</p> : null}
-          </>
+          </form>
         )}
       </div>
-    </Sheet>
-  );
-}
-
-/** Lets jobs spend ETH that was put in without them being let: before this page could add any, or straight to the network. */
-export function UseDeposit({ use, amount, open, close }: { use: FundingWallet["use"]; amount: number; open: boolean; close: () => void }) {
-  const refs = useOperationRefs();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const shut = () => {
-    close();
-    setError(null);
-  };
-  const go = async () => {
-    setBusy(true);
-    setError(null);
-    // The server didn't answer: tried again, it carries the same reference, so it is added once.
-    const result = await use(amount, refs.of(String(amount))).catch((): AddMoneyResult => ({ ok: false, error: UNCONFIRMED_ADDITION }));
-    setBusy(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    refs.done(String(amount));
-    shut();
-  };
-  return (
-    <Sheet open={open} onOpenChange={(now) => !now && shut()} title={`Let jobs use ${usd(amount)} more?`} description="It’s ETH that’s already in your wallet, so you pay nothing now. You can’t undo this.">
-      <Button variant="primary" className="w-full" disabled={busy} onClick={() => void go()}>{busy ? "Adding\u2026" : `Use ${usd(amount)}`}</Button>
-      {error ? <p role="alert" className="mt-3 text-[13px] text-destructive">{error}</p> : null}
     </Sheet>
   );
 }

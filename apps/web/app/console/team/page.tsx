@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { TeamPanel } from "@/components/team-panel";
 import { signInConsole } from "@/lib/auth/people";
+import { signInMethodsOfAll } from "@/lib/auth/sign-in-methods";
 import { instance } from "@/lib/instance";
 import { operatorApi, requireOperator } from "@/lib/operator/client";
 import { personInvitationRows } from "@/lib/operator/invitations";
@@ -17,7 +18,10 @@ export default async function TeamPage() {
   const { session, role } = await requireOperator();
   const config = await instance();
   const { domain, surfaces } = config;
-  return <TeamPanel people={adminOpenToAll(config) ? await everyoneElse(config.auth?.signUp ?? "invite") : null} team={await teamManagement().view(role)} agents={await teamAgents().list()} reach={{ mcp: surfaces.mcp, api: surfaces.api }} me={session.userId} origin={domain ? `https://${domain}` : ""} leftTo={afterLeavingTeam(config)} />;
+  const team = await teamManagement().view(role);
+  // Not waited for: the page is the same without it, and it is asked of another service. Only an owner is told.
+  const methods = role === "owner" ? signInMethodsOfAll(team.operators.map((operator) => operator.user_id)) : null;
+  return <TeamPanel methods={methods} people={adminOpenToAll(config) ? await everyoneElse(config.auth?.signUp ?? "invite") : null} team={team} agents={await teamAgents().list()} reach={{ mcp: surfaces.mcp, api: surfaces.api }} me={session.userId} origin={domain ? `https://${domain}` : ""} leftTo={afterLeavingTeam(config)} />;
 }
 
 /** Those who belong and have no role, and everyone's budget. Where customers sign in, people are on Customers instead. */

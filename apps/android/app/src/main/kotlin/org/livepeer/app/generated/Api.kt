@@ -59,6 +59,10 @@ class Api(private val transport: ApiTransport) {
     suspend fun revokeDevice(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/devices/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
+    /** List the ways the person can sign in: their passkeys, accounts elsewhere such as Google, and a password. `readable` is false when this instance can't ask its identity provider. Adding and removing one is done on the provider's own pages. */
+    suspend fun listSignInMethods(): HeldSignInMethods =
+        transport.send(HeldSignInMethods.serializer(), "GET", "/sign-in-methods", query = emptyMap(), body = null)
+
     /** List the browsers signed in to the person's account on the web, most recently used first. */
     suspend fun listBrowserSessions(): List<BrowserSession> =
         transport.send(ListSerializer(BrowserSession.serializer()), "GET", "/browsers", query = emptyMap(), body = null)

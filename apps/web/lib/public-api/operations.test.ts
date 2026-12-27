@@ -70,7 +70,8 @@ const browsers = browserSessions(postgresBrowserSessionStore(testDatabase(), TES
 const agents = { list: vi.fn(async () => []), revoke: vi.fn(async () => false), setWorkspace: vi.fn(async () => true), setLimit: vi.fn(async () => null), hold: vi.fn(async () => {}), endAll: vi.fn(async () => 0) };
 const trustedApps = { list: vi.fn(async () => []), add: vi.fn(), remove: vi.fn(async () => false) };
 const passkeys = { list: vi.fn(async () => []), remove: vi.fn(async (_userId: string, id: string) => id === "cred_mine"), forget: vi.fn(async () => undefined) };
-const base: Context = { via: "api_key", agent: null, trustedApps, passkeys, teamAgents: teamAgents(), jobClaims: jobClaims(), jobCancels: jobCancels(), findings: agentFindings(), serviceAlerts: serviceAlerts(), client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, offeredIn: async () => [], models: async () => [], adultShown: async () => false, owners: async () => [{ name: "Sam Whitfield", email: "sam@example.test" }], agentModelMenu, chatAvailability, studioMediums };
+const signInMethods = { of: vi.fn(async (userId: string) => ({ readable: true, methods: [{ kind: "passkey" as const, id: `cred_${userId}`, name: "iPhone", provider: null, added_at: null }] })) };
+const base: Context = { via: "api_key", agent: null, trustedApps, passkeys, signInMethods, teamAgents: teamAgents(), jobClaims: jobClaims(), jobCancels: jobCancels(), findings: agentFindings(), serviceAlerts: serviceAlerts(), client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, offeredIn: async () => [], models: async () => [], adultShown: async () => false, owners: async () => [{ name: "Sam Whitfield", email: "sam@example.test" }], agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -229,6 +230,15 @@ describe("public API operations", () => {
     expect(await run(priya, "revoke_other_browser_sessions")).toEqual({ deleted: true });
     expect(await run(priya, "list_browser_sessions")).toMatchObject([{ id: here.session.id, current: true }]);
     expect(await browsers.find(sams.token)).not.toBeNull();
+  });
+
+  it("lists how a person signs in to that person, and to no API key", async () => {
+    const operation = OPERATIONS.find(({ name }) => name === "list_sign_in_methods")!;
+    const priya: Account = { user: { id: "usr_demo_priya", name: "Priya", email: null }, role: "user", deviceId: null };
+    const of = vi.fn(async () => ({ readable: true, methods: [] }));
+    await expect(runOperation(operation, { ...base, via: "api_key", account: null, signInMethods: { of } }, {}, null)).rejects.toMatchObject({ status: 403, code: "account_required" });
+    expect(await runOperation(operation, { ...base, via: "browser", account: priya, signInMethods: { of } }, {}, null)).toEqual({ readable: true, methods: [] });
+    expect(of.mock.calls).toEqual([["usr_demo_priya"]]);
   });
 
   it("asks a browser for a recent sign-in before an operator's change, and for none to read", async () => {

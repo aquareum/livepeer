@@ -6,6 +6,7 @@ import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
 import { type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type DestinationAdded, type DestinationsChanged } from "@livepeer/console";
+import { browserLabel } from "@livepeer/ui/browser-label";
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -23,11 +24,10 @@ import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
 import { addMoney, explain, setAccountStatus } from "./carry-out";
 import { change, finishPausedChange, type AskAgain } from "./change";
-import { arbitrum, chooseFirstLimit, chooseTopUp, grantForDeposit, ownClearinghouse, readTopUp } from "./clearinghouse";
+import { arbitrum, chooseFirstLimit, chooseTopUp, ownClearinghouse, readTopUp } from "./clearinghouse";
 import { buildOperatorClient, operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { passkeyAddress, passkeys, type Passkey } from "../passkeys";
-import { browserLabel } from "../browser-sessions/sessions";
 import { pausedChanges } from "./paused-changes";
 import { agentKeyDays, agentPermissions } from "../public-api/operations";
 import { DestinationRefused, addDestination, removeDestination } from "../webhook";
@@ -204,20 +204,6 @@ export async function readTopUpAction(): Promise<EthTopUp | null> {
   if (topUp?.step === "done" || topUp?.step === "reserve") fundingChanged();
   return topUp;
 }
-
-/** Lets jobs spend ETH that is already set aside, up to all of it. The amount is checked against the wallet here, and not only in the browser. */
-export const spendDepositAction = change("spendDeposit", { doing: (amountUsd) => `Letting jobs use ${dollars(amountUsd)} more of the wallet`, done: (amountUsd) => `Jobs can use ${dollars(amountUsd)} more of the wallet.` }, async (amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
-  const { budgets } = (await operatorApi("manage_grants")).provider;
-  const found = await grantForDeposit(amountUsd, operationRef).catch(() => "unread" as const);
-  if (found === "unread") return { ok: false, error: "The wallet couldn\u2019t be read, so nothing was changed. Try again." };
-  if (found === "changed") {
-    fundingChanged();
-    return { ok: false, error: "What\u2019s ready to use has changed. Close this and look at the page again." };
-  }
-  const result = await addMoney(amountUsd, operationRef, (amount) => budgets.fundGrant(found.grantId, amount, operationRef));
-  if (result.ok) fundingChanged();
-  return result.ok ? { ok: true, value: undefined } : result;
-});
 
 /** What the clearinghouse's wallet has set aside, read when someone opens Manage. The address is the instance's own, never the browser's. */
 export async function readClearinghouseFundsAction(): Promise<ClearinghouseFunds> {
@@ -693,18 +679,30 @@ export async function askToSetUpPasskeyAction(): Promise<PublicKeyCredentialCrea
 }
 
 /** Keeps the passkey this browser made. */
-export async function setUpPasskeyAction(answer: RegistrationResponseJSON): Promise<boolean> {
+export async function setUpPasskeyAction(answer: RegistrationResponseJSON): Promise<Passkey | null> {
   const { session } = await requireOperator();
   const made = await passkeys().finishSetup(session, await passkeyAddress(), answer, browserLabel((await headers()).get("user-agent")));
   if (made) await operatorAudit().write("change", actorOf(session), { operation: "setUpPasskey", target: null, detail: `Added in ${made.name}.` });
-  return made !== null;
+  return made;
+}
+
+/** What this browser's operator tries a passkey out with. */
+export async function askToTryPasskeyAction(): Promise<PublicKeyCredentialRequestOptionsJSON | null> {
+  const { session } = await requireOperator();
+  return passkeys().beginTry(session, await passkeyAddress());
+}
+
+/** The passkey that answered, when it works. Nothing is confirmed by it. */
+export async function tryPasskeyAction(answer: AuthenticationResponseJSON): Promise<Passkey | null> {
+  const { session } = await requireOperator();
+  return passkeys().finishTry(session, await passkeyAddress(), answer);
 }
 
 /** Removes one of the operator's own passkeys; answers with those left. */
 export const removePasskeyAction = change("removePasskey", { doing: "Removing it", done: "Removed." }, async (id: string): Promise<Passkey[]> => {
   const { session } = await requireOperator();
   await passkeys().remove(session.userId, String(id));
-  revalidatePath("/console/system");
+  revalidatePath("/console/account/security");
   return passkeys().list(session.userId, (await passkeyAddress()).rpId);
 });
 

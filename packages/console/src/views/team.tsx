@@ -1,9 +1,10 @@
 "use client";
 
-import { OPERATOR_ROLES, OPERATOR_ROLE_COPY, type OperatorInvitation, type OperatorRole, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
+import { OPERATOR_ROLES, OPERATOR_ROLE_COPY, type OperatorInvitation, type OperatorRole, type HeldSignInMethod, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
+import { signInMethodLabels } from "@livepeer/api-client/sign-in-methods";
 import { Badge, Button, MakesRoom, Sheet, cn, lift } from "@livepeer/ui";
 import { Plus } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Entry, EntryList, Facts, Mark } from "../components/entry-list";
 import { day, usd } from "../components/format";
@@ -36,6 +37,8 @@ export interface TeamViewProps {
    * out on an instance that sells, whose other people are on Customers.
    */
   people?: { rows: TeamPerson[]; budgets: Readonly<Record<string, TeamPerson>>; invitations: Omit<PeopleInvitationsProps, "Link">; names: PeopleNames; /** As on Customers. */ signIn: SignInConsole | null };
+  /** How each person on the team can sign in, by their id, which arrives after the page. Null for anyone but an owner, and where sign-in can't say. */
+  methods: MethodsHeld | null;
   /** The agents on the team, listed under its people. */
   agents: ReactNode;
   /** Each name opens that person's page, with their budget and what they used. */
@@ -52,6 +55,9 @@ export interface TeamViewProps {
   /** Where someone who has just left goes. */
   onLeft: () => void;
 }
+
+/** Those the identity provider spoke for. */
+type MethodsHeld = Promise<Readonly<Record<string, HeldSignInMethod[]>>>;
 
 /** One line of the list: someone who runs the instance, or someone who only uses it. */
 interface Row {
@@ -78,6 +84,27 @@ function Standing({ role, left }: { role: OperatorRole | null; left: number | nu
   );
 }
 
+/** Who someone is, then the first way they sign in: a passkey if they have one. A long address gives way to it. */
+function WithSignIn({ methods, id, children }: { methods: MethodsHeld | null; id: string; children: ReactNode }) {
+  if (!methods) return children;
+  return (
+    <span className="flex">
+      <span className="truncate">{children}</span>
+      <Suspense fallback={null}><FirstWay methods={methods} id={id} /></Suspense>
+    </span>
+  );
+}
+function FirstWay({ methods, id }: { methods: MethodsHeld; id: string }) {
+  const [first] = signInMethodLabels(use(methods)[id] ?? []);
+  return first ? <span className="shrink-0 animate-[fade-in_240ms_ease-out]">&nbsp;· {first}</span> : null;
+}
+
+/** Every way, for the sheet: "Passkey, password". */
+function SignsInWith({ methods, id }: { methods: MethodsHeld; id: string }) {
+  const [first, ...rest] = signInMethodLabels(use(methods)[id] ?? []);
+  return first ? [first, ...rest.map((label) => (label === "Password" || label === "Passkey" ? label.toLowerCase() : label))].join(", ") : "Not known";
+}
+
 /** How someone came to be on the team, in a few words. */
 export function joined(operator: Pick<TeamOperator, "via" | "added_by">): string {
   if (operator.via === "provider") return "From your identity provider";
@@ -90,7 +117,7 @@ export function joined(operator: Pick<TeamOperator, "via" | "added_by">): string
 const came = (operator: TeamOperator): string => (operator.via === "setup" ? "as the first owner" : joined(operator).replace(/^./, (first) => first.toLowerCase()));
 
 /** The people who run this instance. Owners invite, change roles and remove; everyone else sees who is here and can leave. */
-export function TeamView({ team: initial, people, agents, Link, me, origin, invite, revokeInvitation, setRole, remove, onLeft }: TeamViewProps) {
+export function TeamView({ team: initial, people, methods, agents, Link, me, origin, invite, revokeInvitation, setRole, remove, onLeft }: TeamViewProps) {
   const [team, setTeam] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +178,7 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
   const entry = (row: Row) => {
     const { operator } = row;
     const arriving = arrived.has(row.id);
-    const detail = arriving ? <span className="text-brand">{operator ? <>Joined <Ago at={operator.since} /></> : "New since you were last here"}</span> : (row.email ?? (operator ? joined(operator) : "No email"));
+    const detail = arriving ? <span className="text-brand">{operator ? <>Joined <Ago at={operator.since} /></> : "New since you were last here"}</span> : <WithSignIn methods={operator ? methods : null} id={row.id}>{row.email ?? (operator ? joined(operator) : "No email")}</WithSignIn>;
     const line = { mark: initials(row.name), name: row.name, arriving, badge: row.id === me ? <Badge>You</Badge> : undefined, detail, aside: <Standing role={operator?.role ?? null} left={people ? row.budget?.remaining : undefined} /> };
     // Someone with no role has nothing to manage here, so their line leads straight to their page.
     return operator ? <Entry key={row.id} {...line} onOpen={() => setManaging({ operator, role: operator.role, step: "person" })} /> : <Entry key={row.id} {...line} link={{ href: pageOf(row.id), Link }} />;
@@ -209,6 +236,7 @@ export function TeamView({ team: initial, people, agents, Link, me, origin, invi
                   </span>,
                 ],
                 ["Joined", `${day(managed.since)}, ${came(managed)}`],
+                ["Signs in with", methods ? <Suspense key="methods" fallback="…"><SignsInWith methods={methods} id={managed.user_id} /></Suspense> : null],
                 ["Spent", people ? money(people.budgets[managed.user_id]?.spent) : null],
                 ["Left", people ? money(people.budgets[managed.user_id]?.remaining) : null],
               ]}

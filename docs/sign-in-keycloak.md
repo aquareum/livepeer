@@ -308,6 +308,20 @@ was changed. A wrong admin password was refused with a message and exit 1. No se
 Not run: a whole `./livepeer setup --identity` or `upgrade` through Compose, which call the same function, the
 `railway run` line, and a Keycloak older than 26.8.2.
 
+### How each person signs in (27 December 2026)
+
+Your account has a Security page listing the person's passkeys, Google account and password, and owners see the same for
+each teammate on Team. The `view-users` role already allows reading `/users/{id}/credentials` and `/federated-identity`,
+so an existing instance needs no new grant.
+
+Changes go through Keycloak's own pages with `kc_action` (`webauthn-register-passwordless`, `delete_credential:<id>`,
+`UPDATE_PASSWORD`) and come back with `kc_action_status`. The add and remove pages are redrawn in `packages/identity`.
+An instance whose identity service is older shows Keycloak's plainer ones, which do the same.
+
+Checked against Keycloak 26.8.2 with this realm, in a phone-sized Chromium with a simulated passkey: adding, leaving
+without adding, signing in with the new passkey, changing the password, keeping and removing. The role was refused when
+it tried to delete a credential. **Not checked:** a real phone or Mac, Safari, and a Google account.
+
 ### Asking again at the moment of a change (6 December 2026)
 
 The console needs a sign-in from the last 8 hours before it changes anything (`docs/web-sessions.md`, W4).

@@ -32,6 +32,7 @@ export { AlertSettingsView, type AlertSettingsViewProps, type EmailAlertsChanged
 export { ReportsView, type ReportQueue, type ReportsViewProps } from "./views/reports";
 export { type OperatorPhonesProps } from "./views/operator-phones";
 export { NewPhoneNotice } from "./views/phone-activity";
+export { ConfirmingChanges, type ConfirmingChangesProps, type PasskeyRow } from "./views/confirming-changes";
 export { PausedChange, type ChangeOutcome, type ChangeShown, type PendingChange } from "./views/paused-change";
 export { SystemView, type SystemCheck, type SystemViewProps } from "./views/system";
 export { TeamView, type TeamPerson, type TeamViewProps } from "./views/team";

@@ -83,8 +83,8 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
   // An engine that didn't answer says nothing of its queue, so nothing is concluded from that.
   if (health) await tell({ type: "queue", oldest: health.oldest_queued_s ?? null });
 
-  // ETH someone sent and didn't wait for. Before the funds are read, and tried again the next time.
-  if (jobsDue) await countArrival().catch((cause: unknown) => console.error(`[alerts] looking for ETH that was sent failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
+  // ETH that came with nobody looking. Before the funds are read, and tried again the next time.
+  if (jobsDue) await countArrival();
   const [jobs, funds] = jobsDue
     ? await Promise.all([
         answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null),

@@ -78,10 +78,14 @@ export const finished = (backup) => Boolean(backup && (backup.usedMB || backup.r
 export function progress(services) {
   const failed = services.filter((s) => ["FAILED", "CRASHED"].includes(s.latestDeployment?.status)).map((s) => s.serviceName);
   if (failed.length > 0) return failed;
-  // A skipped or removed deployment, or none, isn't on its way up: the app's is skipped when CI fails on main.
-  const settled = ["SUCCESS", "SLEEPING", "SKIPPED", "REMOVED", undefined];
+  // A skipped or removed deployment, or none, isn't on its way up: the app's is skipped when CI fails on main. One that is
+  // WAITING waits for every run on its commit, this one included, so waiting for it here would hold both up until both gave up.
+  const settled = ["SUCCESS", "SLEEPING", "SKIPPED", "REMOVED", "WAITING", undefined];
   return services.every((s) => settled.includes(s.latestDeployment?.status)) ? "ready" : "waiting";
 }
+
+/** The services whose new deployment Railway holds back until the runs on its commit have finished. */
+export const held = (services) => services.filter((s) => s.latestDeployment?.status === "WAITING").map((s) => s.serviceName);
 
 async function railwayApi(query, variables) {
   const response = await fetch(RAILWAY_API, {
@@ -200,14 +204,21 @@ async function apply({ RAILWAY_TOKEN, PLAN, ALLOW_REMOVALS }) {
   const id = await environmentId();
   const until = Date.now() + 20 * 60_000;
   // Until Railway starts a new deployment the old one still says it is fine, so ready has to last a minute.
+  let services = [];
   for (let steady = 0; steady < 3; ) {
     await sleep(20_000);
-    const now = progress(nodes((await railwayApi(SERVICES, { id })).environment.serviceInstances));
+    services = nodes((await railwayApi(SERVICES, { id })).environment.serviceInstances);
+    const now = progress(services);
     steady = now === "ready" ? steady + 1 : 0;
     if (Array.isArray(now)) throw new Error(`The changes were made, but these didn't start: ${now.join(", ")}. To go back, see docs/railway.md, "Going back".`);
     if (Date.now() > until) throw new Error("The changes were made, but some services were still starting after 20 minutes. Look in Railway.");
   }
-  summary("## Done\n\nEvery service is running.");
+  const next = held(services);
+  summary(
+    next.length === 0
+      ? "## Done\n\nEvery service is running."
+      : `## Done\n\nEvery other service is running. Railway restarts ${next.join(", ")} with the changes once this run and any other on this commit have finished, and skips it if one failed. Check there that it did.`,
+  );
 }
 
 const STEPS = { guard, plan, backup, apply };

@@ -9,6 +9,14 @@ const USERS = [
   { id: "u3", username: "nobody" },
 ];
 
+const CREDENTIALS = [
+  { id: "c1", type: "password", createdDate: Date.UTC(2026, 10, 30), credentialData: "{}" },
+  { id: "c2", type: "webauthn-passwordless", userLabel: "WebAuthn Authenticator (Default Label)", createdDate: Date.UTC(2026, 11, 1) },
+  { id: "c3", type: "otp", userLabel: "Phone" },
+  { id: "c4", type: "webauthn-passwordless", userLabel: "Chrome on macOS", createdDate: Date.UTC(2026, 11, 20) },
+  { id: "c5", type: "webauthn", userLabel: "A second step" },
+];
+
 /** Keycloak's token and users routes, answering as `status` says. */
 function keycloak(status: { token?: number; users?: number; noScope?: boolean } = {}) {
   const asked: string[] = [];
@@ -24,6 +32,9 @@ function keycloak(status: { token?: number; users?: number; noScope?: boolean } 
     }
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer tok");
     if (status.users) return new Response("{}", { status: status.users });
+    if (where.pathname.endsWith("/users/u1/credentials")) return Response.json(CREDENTIALS);
+    if (where.pathname.endsWith("/users/u1/federated-identity")) return Response.json([{ identityProvider: "google", userId: "g1", userName: "ada@example.com" }]);
+    if (/\/users\/[^/]+\/(credentials|federated-identity)$/.test(where.pathname)) return new Response("{}", { status: 404 });
     const one = /\/users\/([^/?]+)$/.exec(where.pathname)?.[1];
     if (one) {
       const user = USERS.find((entry) => entry.id === one);
@@ -69,6 +80,19 @@ describe("people from Keycloak", () => {
     expect(await people?.get("missing")).toBeNull();
     // One token served all three.
     expect(asked.filter((entry) => entry.includes("/token"))).toHaveLength(1);
+  });
+
+  it("lists what signs someone in by itself, the newest passkey first", async () => {
+    const asked = keycloak();
+    expect(await directory()?.signInMethods("u1")).toEqual([
+      { kind: "passkey", id: "c4", name: "Chrome on macOS", provider: null, added_at: "2026-12-20T00:00:00.000Z" },
+      { kind: "passkey", id: "c2", name: null, provider: null, added_at: "2026-12-01T00:00:00.000Z" },
+      { kind: "provider", id: null, name: "ada@example.com", provider: "google", added_at: null },
+      { kind: "password", id: "c1", name: null, provider: null, added_at: "2026-11-30T00:00:00.000Z" },
+    ]);
+    expect(asked.filter((entry) => !entry.startsWith("GET") && !entry.includes("/token"))).toEqual([]);
+    expect(await directory()?.signInMethods("missing")).toBeNull();
+    expect(await directory()?.signInMethods(" ")).toBeNull();
   });
 
   it("says when it isn't allowed, and when Keycloak doesn't answer", async () => {

@@ -1,11 +1,12 @@
 import "server-only";
 
-import { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseWallet, readEthPrice, spendStanding, type ArbitrumRpc, type ClearinghouseSetup, type ClearinghouseTakingBack, type ClearinghouseWallet, type EthTopUp, type Grant, type PayingWallet, type SpendStanding } from "@livepeer/api-client";
+import { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseWallet, readEthPrice, spendStanding, type ArbitrumRpc, type ClearinghouseSetup, type ClearinghouseTakingBack, type ClearinghouseWallet, type EthTopUp, type Grant, type PayingWallet, type PaymentProvider, type SpendStanding } from "@livepeer/api-client";
 import { modeOf, type InstanceConfig } from "@livepeer/config";
 import { and, eq, schema, sql, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
 import { env } from "../env";
+import { instance } from "../instance";
 import { paymentProvider } from "./client";
 
 /** What an owner chose when they set up payments, and whether that is done. The rest is read from the wallet each time. */
@@ -22,28 +23,30 @@ interface EarlierRecord {
   setup: { step: string; limit_usd: number } | null;
 }
 
-/** ETH someone chose to add. What jobs may spend is raised by what arrives of it, once. */
+/**
+ * The last ETH someone chose to add, and where the count of what arrives has got to. What jobs may spend is raised by whatever
+ * is set aside, once, whether or not anyone chose an amount first.
+ */
 interface TopUpRecord {
+  /** What was chosen. Nothing when nobody has. */
   usd: number;
   send_eth: string;
-  /** The least the wallet has had since it was chosen, in wei. Whatever is there above this has arrived (`leastOf`). */
+  /** The least the wallet has had since it was last counted, in wei. Whatever is there above this has arrived (`leastOf`). */
   balance_wei: string;
   deposit_wei: string;
   reserve_wei: string;
   /** Names the raise to the engine, so that it is added once however often it is tried. */
   ref: string;
-  /** What it is raised by, kept before the engine is asked so that every try asks for the same. Null until the ETH is there. */
+  /** What it is being raised by, kept before the engine is asked so that every try asks for the same. Null when nothing is. */
   raise_usd: string | null;
+  /** Whether that is for ETH that arrived, and not only for some that was there already. */
+  arrival?: boolean;
+  /** Missing from a record kept before ETH that nobody chose was counted, so all that is there is counted first. */
+  follows?: true;
   /** Whether all that arrived went into the reserve, which is filled first when it is short, so that none is for jobs. */
   reserved: boolean;
-  /** When it was counted, in milliseconds. Null until then. */
+  /** When some was last counted, in milliseconds. Null while someone is waiting for theirs. */
   done_at: number | null;
-}
-
-/** The last amount of the deposit that jobs were let spend, so that the same press tried again is known. */
-interface UseRecord {
-  usd: number;
-  ref: string;
 }
 
 /** An earlier record counts when its setup was finished, and otherwise an amount is asked for again. */
@@ -56,7 +59,6 @@ function recordOf(kept: ClearinghouseRecord | EarlierRecord | undefined): Cleari
 const { instanceSettings } = schema;
 const ROW = "clearinghouse";
 const TOP_UP_ROW = "eth_top_up";
-const USE_ROW = "deposit_use";
 
 const write = async (db: Database, id: string, settings: object): Promise<void> => {
   const values = { settings, updatedAt: new Date() };
@@ -82,13 +84,6 @@ const store = storeOver((db: Database) => ({
       ? await db.update(instanceSettings).set(values).where(and(eq(instanceSettings.id, TOP_UP_ROW), sql`${instanceSettings.settings} = ${JSON.stringify(before)}::jsonb`)).returning({ id: instanceSettings.id })
       : await db.insert(instanceSettings).values({ id: TOP_UP_ROW, ...values }).onConflictDoNothing().returning({ id: instanceSettings.id });
     return kept.length > 0;
-  },
-  async readUse(): Promise<UseRecord | null> {
-    const [row] = await db.select().from(instanceSettings).where(eq(instanceSettings.id, USE_ROW));
-    return (row?.settings as UseRecord | undefined) ?? null;
-  },
-  async saveUse(record: UseRecord): Promise<void> {
-    await write(db, USE_ROW, record);
   },
 }));
 
@@ -249,7 +244,7 @@ export async function keptEthPrice(now = Date.now()): Promise<number | null> {
   return usd;
 }
 
-/** On sample data, about what half an ETH in reserve allows, and more set aside than the sample funds let jobs spend, so that raising them shows. */
+/** On sample data, about what half an ETH in reserve allows, and more set aside than the sample funds let jobs spend. */
 const SAMPLE_WALLET: PayingWallet = { usd: 2500, reserve_eth: "0.4900", largest_usd: 6.5 };
 
 /** What an ETH is worth on sample data, where Arbitrum One isn't asked. */
@@ -291,22 +286,6 @@ export async function payingWallet(now = Date.now()): Promise<PayingWallet | nul
   return { usd: dollarsOf(wallet.deposit, ethUsd), reserve_eth: ethOf(wallet.reserve), largest_usd: largestJobUsd(wallet.reserve, ethUsd) };
 }
 
-/**
- * Lets jobs spend ETH someone was adding, once it is set aside. This raises what the engine lets jobs spend, so it is called
- * only for someone who may manage money, and by the alert round, which is how it is counted when they have closed the page.
- */
-export async function countArrival(now = Date.now()): Promise<void> {
-  const address = payer();
-  if (mockOnly() || !address) return;
-  const { added } = await addingTo(now);
-  if (!added) return;
-  const [wallet, ethUsd] = await Promise.all([keptWallet(address, false, now), keptEthPrice(now)]);
-  if (wallet === null || ethUsd === null || takingBack(wallet) !== null) return;
-  const least = leastOf(added, wallet);
-  const kept = least === added || (await store().replaceTopUp(added, least));
-  if (kept && arrived(least, wallet)) await finishTopUp(least, wallet, ethUsd);
-}
-
 /** Under a ten-thousandth of an ETH isn't someone's top-up. */
 const LEAST_ARRIVAL = 10n ** 14n;
 const rise = (now: bigint, before: string) => now - BigInt(before);
@@ -323,41 +302,100 @@ function leastOf(record: TopUpRecord, wallet: ClearinghouseWallet): TopUpRecord 
   return next.balance_wei === record.balance_wei && next.deposit_wei === record.deposit_wei && next.reserve_wei === record.reserve_wei ? record : next;
 }
 
+type Funds = ReadonlyArray<Pick<Grant, "funded" | "spent">>;
+const leftOf = (grants: Funds) => grants.reduce((left, { funded, spent }) => left + Number(funded.amount) - Number(spent.amount), 0);
 /** What is set aside past what jobs may spend, in whole cents. The limit is never raised past the money. */
-const unused = (usd: number, grants: ReadonlyArray<Pick<Grant, "funded" | "spent">>) => Math.max(0, Math.floor((usd - grants.reduce((left, { funded, spent }) => left + Number(funded.amount) - Number(spent.amount), 0)) * 100 + 1e-6) / 100);
+const unused = (usd: number, grants: Funds) => Math.max(0, Math.floor((usd - leftOf(grants)) * 100 + 1e-6) / 100);
 
-let toppingUp: Promise<void> | null = null;
+/** Under this, what is set aside past what jobs may spend is only the price of ETH moving. */
+const LEAST_UNUSED_USD = 1;
 
-/** Lets jobs spend the ETH that arrived, whatever was chosen: less may have come, or more. It is tried again at the next look when the engine doesn't take it. */
-function finishTopUp(record: TopUpRecord, wallet: ClearinghouseWallet, ethUsd: number): Promise<void> {
-  toppingUp ??= (async () => {
-    try {
-      const { budgets } = await paymentProvider();
-      const grants = await budgets.listGrants();
-      const grant = grants[0];
-      if (!grant) throw new Error("the engine has no grant for this instance yet");
-      const came = over(rise(wallet.deposit, record.deposit_wei));
-      const raise = record.raise_usd ?? Math.min(dollarsOf(came, ethUsd), unused(dollarsOf(wallet.deposit, ethUsd), grants)).toFixed(2);
-      const counted = record.raise_usd === null ? { ...record, raise_usd: raise, reserved: came < LEAST_ARRIVAL } : record;
-      // Another part of the app is counting it, or another amount was chosen since.
-      if (counted !== record && !(await store().replaceTopUp(record, counted))) return;
-      if (Number(raise) > 0) await budgets.fundGrant(grant.id, { amount: raise, currency: "USD" }, record.ref);
-      await store().replaceTopUp(counted, { ...counted, done_at: Date.now() });
-    } catch (error) {
-      console.error(`[funding] what arrived can't be spent yet, and will be tried again: ${error instanceof Error ? error.message : "unknown"}`);
-    } finally {
-      toppingUp = null;
-    }
-  })();
-  return toppingUp;
+/** Whether what jobs may spend is still what an owner is choosing for the first time, which `finish` sets. */
+const settingUp = async () => bundled() && modeOf(await instance()) !== "merchant" && (await store().read())?.done !== true;
+
+/** Whether the engine hasn't answered for a raise yet. A record from before `follows` kept its raise once it was counted. */
+const raising = (record: TopUpRecord) => record.raise_usd !== null && (record.follows === true || record.done_at === null);
+const newRef = () => `eth-top-up-${crypto.randomUUID()}`;
+const has = ({ balance, deposit, reserve }: ClearinghouseWallet) => ({ balance_wei: String(balance), deposit_wei: String(deposit), reserve_wei: String(reserve) });
+
+/** Asks the engine for a raise that was kept, then goes back to looking out for ETH. */
+async function raise(record: TopUpRecord, budgets: PaymentProvider["budgets"], grantId: string): Promise<void> {
+  if (Number(record.raise_usd) > 0) await budgets.fundGrant(grantId, { amount: record.raise_usd!, currency: "USD" }, record.ref);
+  // What was there already isn't what someone waiting has sent.
+  const waits = record.done_at === null && record.arrival === false;
+  await store().replaceTopUp(record, { ...record, ref: newRef(), raise_usd: null, follows: true, done_at: waits ? null : Date.now() });
+}
+
+async function count(now: number): Promise<void> {
+  const address = payer();
+  if (mockOnly() || !address) return;
+  const { added, changing } = await addingTo(now);
+  if (!added && (await settingUp())) return;
+  const [wallet, ethUsd, before] = await Promise.all([keptWallet(address, !changing, now), keptEthPrice(now), store().readTopUp()]);
+  if (wallet === null || ethUsd === null) return;
+  const { budgets, features } = await paymentProvider();
+  if (before && raising(before)) {
+    const [grant] = await budgets.listGrants();
+    if (!grant) throw new Error("the engine has no grant for this instance yet");
+    return raise(before, budgets, grant.id);
+  }
+  const least = before && leastOf(before, wallet);
+  // Another part of the app is counting it, or another amount was chosen since.
+  if (least !== before && !(await store().replaceTopUp(before, least!))) return;
+  if (takingBack(wallet) !== null || !features.fund_grants) return;
+  const grants = await budgets.listGrants();
+  const [grant] = grants;
+  if (!grant) {
+    if (added) throw new Error("the engine has no grant for this instance yet");
+    return;
+  }
+  const here = least !== null && arrived(least, wallet);
+  const free = unused(dollarsOf(wallet.deposit, ethUsd), grants);
+  // Paying for jobs costs a little more or less than they were counted at, so ETH can be left over when the limit runs out.
+  const first = least?.follows !== true;
+  const all = free >= LEAST_UNUSED_USD && (first || leftOf(grants) < LEAST_UNUSED_USD);
+  if (!here && !all && !first) return;
+  const came = here ? over(rise(wallet.deposit, least.deposit_wei)) : 0n;
+  const next: TopUpRecord = {
+    ...(least ?? { usd: 0, send_eth: "0.0000", ref: newRef(), done_at: now }),
+    // Someone's ETH may still be on its way, and is told from what was there when they chose it.
+    ...(least?.done_at === null && !here ? { balance_wei: least.balance_wei, deposit_wei: least.deposit_wei, reserve_wei: least.reserve_wei } : has(wallet)),
+    raise_usd: (all ? free : Math.min(dollarsOf(came, ethUsd), free)).toFixed(2),
+    reserved: here ? came < LEAST_ARRIVAL : (least?.reserved ?? false),
+    arrival: here,
+    follows: true,
+  };
+  if (await store().replaceTopUp(least, next)) await raise(next, budgets, grant.id);
+}
+
+let counting: Promise<boolean> | null = null;
+
+/**
+ * Lets jobs spend the ETH that was set aside since it was last looked at, whoever sent it and however much came. The limit is
+ * never raised past what the wallet has. It is called only for someone who may manage money, and by the alert round, which is
+ * how ETH is counted when nobody has the page open. False when the engine didn't take it, and it is tried again.
+ */
+export function countArrival(now = Date.now()): Promise<boolean> {
+  counting ??= count(now)
+    .then(
+      () => true,
+      (error: unknown) => {
+        console.error(`[funding] what arrived can't be spent yet, and will be tried again: ${error instanceof Error ? error.message : "unknown"}`);
+        return false;
+      },
+    )
+    .finally(() => {
+      counting = null;
+    });
+  return counting;
 }
 
 /** Works out the ETH for an amount, and remembers what the wallet has now so that its arrival is seen. */
 export async function chooseTopUp(usd: number): Promise<EthTopUp> {
   if (!canAddEth()) throw new Error("ETH can't be added from here.");
   if (!Number.isInteger(usd) || usd < 1 || usd > 100_000) throw new Error("Choose a whole number of dollars.");
-  // Whatever arrived for the amount before is counted first.
-  await countArrival();
+  // Whatever arrived before is counted first, or it would be lost.
+  if (!(await countArrival())) throw new Error("Your last top-up is still being added. Try again in a minute.");
   const address = mockOnly() ? null : payer();
   const ethUsd = mockOnly() ? SAMPLE_ETH_USD : await keptEthPrice();
   const wallet = address && (await keptWallet(address, false, Date.now()));
@@ -366,9 +404,9 @@ export async function chooseTopUp(usd: number): Promise<EthTopUp> {
   if (wallet) {
     if (takingBack(wallet) !== null) throw new Error("Your ETH is on its way back. Start payments again first.");
     const before = await store().readTopUp();
-    // One the engine hasn't answered for yet is finished first, or what it was for would be lost.
-    if (before && before.done_at === null && before.raise_usd !== null) throw new Error("Your last top-up is still being added. Try again in a minute.");
-    const next: TopUpRecord = { usd, send_eth, balance_wei: String(wallet.balance), deposit_wei: String(wallet.deposit), reserve_wei: String(wallet.reserve), ref: `eth-top-up-${crypto.randomUUID()}`, raise_usd: null, reserved: false, done_at: null };
+    if (before && raising(before)) throw new Error("Your last top-up is still being added. Try again in a minute.");
+    // One made before anything was counted leaves what is there to be counted.
+    const next: TopUpRecord = { usd, send_eth, ...has(wallet), ref: newRef(), raise_usd: null, reserved: false, done_at: null, ...(before?.follows ? { follows: true } : {}) };
     if (!(await store().replaceTopUp(before, next))) throw new Error("Your last top-up has just changed. Try again.");
   }
   return { usd, send_eth, address, step: "waiting" };
@@ -380,29 +418,12 @@ export async function readTopUp(now = Date.now()): Promise<EthTopUp | null> {
   if (!address || mockOnly()) return null;
   await countArrival(now);
   const record = await store().readTopUp();
-  if (!record) return null;
+  if (!record || record.usd === 0) return null;
   const at = { usd: record.usd, send_eth: record.send_eth, address };
   if (record.done_at !== null) return { ...at, step: record.reserved ? "reserve" : "done" };
   const wallet = await keptWallet(address, false, now);
-  const here = wallet !== null && (arrived(record, wallet) || wallet.balance - BigInt(record.balance_wei) >= LEAST_ARRIVAL);
+  const here = wallet !== null && ((raising(record) && record.arrival !== false) || arrived(record, wallet) || wallet.balance - BigInt(record.balance_wei) >= LEAST_ARRIVAL);
   return { ...at, step: here ? "arriving" : "waiting" };
-}
-
-/**
- * The grant to raise so that jobs can spend this much of what is set aside. "changed" when there is less than that. The same
- * press tried again is let through, for the engine to say whether it was added: once it was, there is less.
- */
-export async function grantForDeposit(usd: number, ref: string): Promise<{ grantId: string } | "unread" | "changed"> {
-  await countArrival();
-  const [wallet, { budgets }] = await Promise.all([payingWallet(), paymentProvider()]);
-  const grants = await budgets.listGrants();
-  if (!wallet || !grants[0]) return "unread";
-  const before = await store().readUse();
-  if (before?.ref !== ref || before.usd !== usd) {
-    if (usd > unused(wallet.usd, grants)) return "changed";
-    await store().saveUse({ usd, ref });
-  }
-  return { grantId: grants[0].id };
 }
 
 /** For tests, which each have a wallet of their own. */

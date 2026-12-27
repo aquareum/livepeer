@@ -8,7 +8,8 @@ import { returnPath } from "@/lib/auth/return-path";
 import { seal } from "@/lib/auth/seal";
 import { FLOW_COOKIE, SESSION_COOKIE, SIGNED_OUT_COOKIE, authProvider, readSessionValue, sessionSecret, signInAtProvider, signInConnected } from "@/lib/auth/session";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
-import type { SignInMethod } from "@/lib/auth/types";
+import { signInChangeIn, signInChangeable } from "@/lib/auth/sign-in-methods";
+import type { SignInChange, SignInMethod } from "@/lib/auth/types";
 import { signInMethods } from "@/lib/auth/methods";
 import { nativeStart, type NativeFlow } from "@/lib/devices/flow";
 import { invitationIn } from "@/lib/operators/links";
@@ -48,7 +49,10 @@ export async function GET(request: NextRequest) {
   // provider, so its page asks only for their password or passkey.
   const cookie = native ? undefined : request.cookies.get(SESSION_COOKIE)?.value;
   const standing = await readSessionValue(cookie);
-  const confirming = fresh && params.get("method") === null ? standing : null;
+  // So is someone changing how they sign in, which only the provider's own pages do. It is for whoever is signed in here.
+  const change = standing && (await signInChangeable()) ? signInChangeIn(params) : null;
+  if (params.has("change") && !change) return NextResponse.redirect(new URL(returnPath(params.get("next")), origin));
+  const confirming = (fresh || change) && params.get("method") === null ? standing : null;
   // Signed out here, or from one of the owner's apps, which leaves a cookie that opens nothing.
   const signedOut = !native && !standing && (cookie !== undefined || request.cookies.has(SIGNED_OUT_COOKIE));
   // The development sign-in has no page to pick on: a confirmation comes straight back as the same person.
@@ -77,17 +81,18 @@ export async function GET(request: NextRequest) {
   const theme = asked === "light" || asked === "dark" ? asked : undefined;
   const next = returnPath(params.get("next"));
   const app = await appBeyond(next, origin);
-  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh || signedOut ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(theme ? { theme } : {}), ...(app ? { app: app.name } : {}) });
+  const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh || signedOut ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(change ? { change } : {}), ...(theme ? { theme } : {}), ...(app ? { app: app.name } : {}) });
   const response = NextResponse.redirect(new URL(target, origin));
   const invitation = invitationIn(next);
   const personInvitation = personInvitationIn(next);
-  const flow: { state: string; codeVerifier: string; next: string; invitation?: string; personInvitation?: string; native?: NativeFlow } = {
+  const flow: { state: string; codeVerifier: string; next: string; invitation?: string; personInvitation?: string; change?: SignInChange["kind"]; native?: NativeFlow } = {
     state,
     codeVerifier,
     next,
     // A sign-in that began on an invitation's page carries it, so a closed instance lets its person in.
     ...(invitation ? { invitation } : {}),
     ...(personInvitation ? { personInvitation } : {}),
+    ...(change ? { change: change.kind } : {}),
     ...(native ? { native: native.flow } : {}),
   };
   response.cookies.set(FLOW_COOKIE, seal(flow, sessionSecret()), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 600 });

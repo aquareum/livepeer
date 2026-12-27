@@ -37,6 +37,12 @@ export interface Session {
 /** A way to sign in. "operator" exists only for the development provider. */
 export type SignInMethod = "email" | "passkey" | "google" | "apple" | "discord" | "coinbase" | "wallet" | "operator";
 
+/** A change someone makes to how they sign in, which only the provider's own pages can carry out. */
+export type SignInChange = { kind: "add_passkey" } | { kind: "remove_passkey"; id: string } | { kind: "change_password" };
+
+/** How a change to someone's sign-in ended: made, left, or refused by the provider. `other` is someone else having answered. */
+export type SignInChangeEnd = "done" | "cancelled" | "failed" | "other";
+
 export interface Identity {
   userId: string;
   name: string;
@@ -74,6 +80,8 @@ export interface AuthProvider {
     confirming?: string;
     /** The theme the person is looking at, for a provider whose own pages can follow it. */
     theme?: "light" | "dark";
+    /** A change to how the signed-in person signs in, for the provider to make before it sends them back. */
+    change?: SignInChange;
     /** The app of the owner's they are signing in to, for a provider whose own pages can say its name. */
     app?: string;
   }): Promise<string>;

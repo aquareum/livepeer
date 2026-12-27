@@ -11,6 +11,7 @@ const { chain, budgets, features } = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("../instance", () => ({ instance: async () => ({ ...preset("full"), payments: { mode: "owner" } }) }));
 vi.mock("./client", () => ({ paymentProvider: async () => ({ budgets, features }) }));
 vi.mock("@livepeer/api-client", async (original) => ({
   ...(await original<typeof import("@livepeer/api-client")>()),
@@ -21,7 +22,7 @@ vi.mock("@livepeer/api-client", async (original) => ({
 import { eq, inArray, schema } from "@livepeer/db";
 
 import { testDatabase, useTestDatabase } from "../data/testing";
-import { backed, canAddEth, chooseFirstLimit, chooseTopUp, countArrival, forgetWallet, grantForDeposit, ownClearinghouse, payingWallet, readTopUp } from "./clearinghouse";
+import { backed, canAddEth, chooseFirstLimit, chooseTopUp, countArrival, forgetWallet, ownClearinghouse, payingWallet, readTopUp } from "./clearinghouse";
 
 const config = { ...preset("full"), payments: { mode: "owner" as const } };
 const eth = (amount: number) => (BigInt(Math.round(amount * 10_000)) * WEI) / 10_000n;
@@ -51,7 +52,7 @@ beforeEach(async () => {
   budgets.fundGrant.mockReset().mockImplementation(async (_id: string, { amount }: { amount: string }) => {
     budgets.funded += Number(amount);
   });
-  await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up", "deposit_use"]));
+  await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up"]));
 });
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -217,20 +218,84 @@ describe("what the wallet that pays has", () => {
     vi.stubEnv("PAYER_ADDRESS", "");
     expect(await look(paid)).toBeNull();
   });
+});
 
-  it("says what is there past what jobs may spend, counting what they spent", async () => {
+describe("ETH that comes with nobody adding it here", () => {
+  const paid = { deposit: eth(0.013), reserve: eth(0.05) };
+  const raises = () => budgets.fundGrant.mock.calls.map(([, { amount }]) => amount);
+  beforeEach(() => {
+    vi.stubEnv("LIVEPEER_BUNDLE", "");
     budgets.funded = 30;
     budgets.spent = 10;
-    await look({ deposit: eth(0.013), reserve: eth(0.05) });
-    expect(await grantForDeposit(6.01, "a")).toBe("changed");
-    expect(await grantForDeposit(6, "a")).toEqual({ grantId: "g" });
-    // The answer was lost after it was added: the same press reaches the engine again, and another doesn't.
+  });
+
+  it("may all be spent the first time the wallet is looked at, then only what comes after, once", async () => {
+    await look(paid);
+    expect(raises()).toEqual(["6.00"]);
+    await look(paid);
+    expect(raises()).toEqual(["6.00"]);
+    await look({ ...paid, deposit: eth(0.0155) });
+    await look({ ...paid, deposit: eth(0.0155) });
+    expect(raises()).toEqual(["6.00", "5.00"]);
+    // Nobody chose an amount, so nobody is told where theirs has got to.
+    expect(await readTopUp()).toBeNull();
+  });
+
+  it("isn't mistaken for the price of ETH going up, or for jobs costing the wallet less than they were counted at", async () => {
+    await look(paid);
+    chain.price = 3000;
+    await look(paid);
+    budgets.spent = 14;
+    await look({ ...paid, deposit: eth(0.012) });
+    expect(raises()).toEqual(["6.00"]);
+  });
+
+  it("may be spent once the limit runs out before the wallet does", async () => {
+    await look(paid);
+    budgets.spent = 35.5;
+    await look({ ...paid, deposit: eth(0.002) });
+    expect(raises()).toEqual(["6.00", "3.50"]);
+  });
+
+  it("is counted beside what someone is waiting for, who goes on waiting", async () => {
+    vi.stubEnv("WALLET_SETS_ASIDE", "1");
+    budgets.fundGrant.mockRejectedValueOnce(new Error("the engine is starting"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await look(paid);
+    await expect(chooseTopUp(25)).resolves.toMatchObject({ step: "waiting" });
+    expect(raises()).toEqual(["6.00", "6.00"]);
+    await look(paid);
+    expect((await readTopUp())?.step).toBe("waiting");
+    await look({ ...paid, deposit: eth(0.0155) });
+    expect((await readTopUp())?.step).toBe("done");
+    expect(raises()).toEqual(["6.00", "6.00", "5.00"]);
+    vi.stubEnv("WALLET_SETS_ASIDE", "");
+  });
+
+  it("is counted for someone whose amount was chosen before it was, without ending their wait", async () => {
+    const settings = { usd: 25, send_eth: "0.0125", balance_wei: "0", deposit_wei: String(paid.deposit), reserve_wei: String(paid.reserve), ref: "old", raise_usd: null, reserved: false, done_at: null };
+    await testDatabase().insert(schema.instanceSettings).values({ id: "eth_top_up", settings, updatedAt: new Date() });
+    await look(paid);
+    expect(raises()).toEqual(["6.00"]);
+    expect((await readTopUp())?.step).toBe("waiting");
+  });
+
+  it("isn't counted twice when it was already counted by an earlier version", async () => {
     budgets.funded = 36;
-    expect(await grantForDeposit(6, "a")).toEqual({ grantId: "g" });
-    expect(await grantForDeposit(6, "b")).toBe("changed");
-    expect(await grantForDeposit(60, "a")).toBe("changed");
-    await look(null);
-    expect(await grantForDeposit(6, "c")).toBe("unread");
+    const settings = { usd: 25, send_eth: "0.0125", balance_wei: "0", deposit_wei: "0", reserve_wei: String(paid.reserve), ref: "old", raise_usd: "26.00", reserved: false, done_at: 1 };
+    await testDatabase().insert(schema.instanceSettings).values({ id: "eth_top_up", settings, updatedAt: new Date() });
+    await look(paid);
+    expect(raises()).toEqual([]);
+  });
+
+  it("changes nothing while the first amount is being set up, while ETH is on its way back, or where the limit can't be raised", async () => {
+    vi.stubEnv("LIVEPEER_BUNDLE", "1");
+    await look(paid);
+    vi.stubEnv("LIVEPEER_BUNDLE", "");
+    await look({ ...paid, returns_at: "2026-12-28T12:00:00.000Z" });
+    features.fund_grants = false;
+    await look(paid);
+    expect(raises()).toEqual([]);
   });
 });
 

@@ -11,6 +11,8 @@ const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
 const LoginIdpLinkConfirm = lazy(() => import("./pages/LoginIdpLinkConfirm"));
 const LoginPageExpired = lazy(() => import("./pages/LoginPageExpired"));
+const WebauthnRegister = lazy(() => import("./pages/WebauthnRegister"));
+const DeleteCredential = lazy(() => import("./pages/DeleteCredential"));
 const Error = lazy(() => import("./pages/Error"));
 
 // One password field with a way to see it, not two to keep in step.
@@ -36,6 +38,10 @@ export default function KcPage({ kcContext }: { kcContext: KcContext }) {
             return <LoginIdpLinkConfirm kcContext={kcContext} {...shared} />;
           case "login-page-expired.ftl":
             return <LoginPageExpired kcContext={kcContext} {...shared} />;
+          case "webauthn-register.ftl":
+            return <WebauthnRegister kcContext={kcContext} {...shared} />;
+          case "delete-credential.ftl":
+            return <DeleteCredential kcContext={kcContext} {...shared} />;
           case "error.ftl":
             return <Error kcContext={kcContext} {...shared} />;
           default:

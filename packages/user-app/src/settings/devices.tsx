@@ -1,13 +1,12 @@
 "use client";
 
 import type { BrowserSession, DeviceSession } from "@livepeer/api-client/types";
-import { Button, Card, EmptyState, Sheet } from "@livepeer/ui";
+import { Button, Day, EmptyState, Line, LineList, Sheet } from "@livepeer/ui";
 import { Monitor, Smartphone } from "lucide-react";
 import { useState } from "react";
 
 import { usePhonesAvailable } from "../shell/app-available";
 
-const when = (value: string) => new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 const PLATFORM: Record<DeviceSession["platform"], string> = { ios: "iPhone or iPad", android: "Android" };
 
 export interface DevicesSettingsProps {
@@ -56,21 +55,16 @@ export function DevicesSettings({ browsers: initialBrowsers, revokeBrowser, revo
 
       <section aria-labelledby="devices-browsers">
         <div className="mb-3 flex min-h-8 items-center justify-between gap-4">
-          <h2 id="devices-browsers" className="text-body font-semibold">Browsers</h2>
+          <h2 id="devices-browsers" className="text-body font-semibold">{phones ? "Browsers" : "Where you’re signed in"}</h2>
           {others.length > 0 ? <Button size="sm" variant="ghost" onClick={() => setPending({ kind: "others" })}>Sign out everywhere else</Button> : null}
         </div>
-        <Card className="divide-y divide-hairline">
+        <LineList label="Browsers">
           {browsers.map((browser) => (
-            <div key={browser.id} className="flex items-center gap-4 px-4 py-3">
-              <Monitor className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-body font-medium">{browser.name}</p>
-                <p className="font-mono text-caption text-subtle-foreground">{browser.current ? "This browser" : `last used ${when(browser.last_used_at)}`} · signed in {when(browser.created_at)}</p>
-              </div>
+            <Line key={browser.id} icon={/iPhone|iPad|Android/.test(browser.name) ? Smartphone : Monitor} title={browser.name} detail={browser.current ? <>This browser · signed in <Day at={browser.created_at} /></> : <>Last used <Day at={browser.last_used_at} /></>}>
               {browser.current ? null : <Button size="sm" variant="ghost" onClick={() => setPending({ kind: "browser", id: browser.id, name: browser.name })}>Sign out</Button>}
-            </div>
+            </Line>
           ))}
-        </Card>
+        </LineList>
         <p className="mt-2 text-caption text-subtle-foreground">A browser stays signed in for 30 days after you last use it.</p>
       </section>
 
@@ -80,18 +74,13 @@ export function DevicesSettings({ browsers: initialBrowsers, revokeBrowser, revo
           {devices.length === 0 ? (
             <EmptyState icon={Smartphone} title="No phones signed in" body="When you sign in on the iPhone or Android app, the device shows up here, and you can sign it out from anywhere." />
           ) : (
-            <Card className="divide-y divide-hairline">
+            <LineList label="Phones and tablets">
               {devices.map((device) => (
-                <div key={device.id} className="flex items-center gap-4 px-4 py-3">
-                  <Smartphone className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-body font-medium">{device.name}</p>
-                    <p className="font-mono text-caption text-subtle-foreground">{PLATFORM[device.platform]} · last used {when(device.last_used_at)}</p>
-                  </div>
+                <Line key={device.id} icon={Smartphone} title={device.name} detail={<>{PLATFORM[device.platform]} · last used <Day at={device.last_used_at} /></>}>
                   <Button size="sm" variant="ghost" onClick={() => setPending({ kind: "device", id: device.id, name: device.name })}>Sign out</Button>
-                </div>
+                </Line>
               ))}
-            </Card>
+            </LineList>
           )}
         </section>
       ) : null}

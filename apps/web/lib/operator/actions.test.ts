@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
  * call to `operatorApi("…")` or `requireOperator("…")` naming the change. The few that act only on the
  * caller's own place are listed here, so a new action can't be added without someone deciding.
  */
-const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhonesAction", "removeOperatorAction", "finishPausedChangeAction", "askToConfirmAction", "confirmChangeAction", "askToSetUpPasskeyAction", "setUpPasskeyAction", "removePasskeyAction", "dropPausedChangeAction", "chooseEmailAlertsAction", "testEmailAlertAction"];
+const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhonesAction", "removeOperatorAction", "finishPausedChangeAction", "askToConfirmAction", "confirmChangeAction", "askToSetUpPasskeyAction", "setUpPasskeyAction", "askToTryPasskeyAction", "tryPasskeyAction", "removePasskeyAction", "dropPausedChangeAction", "chooseEmailAlertsAction", "testEmailAlertAction"];
 
 /** Reads a page asks for after it has loaded. Every operator may read, so they name no change, and make none. */
 const READS = { readJobDetailAction: "getJobDetail" } as const;

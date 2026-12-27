@@ -37,6 +37,7 @@ export { offeringDescription, offeringLabel } from "./lib/offering";
 export { AccountBaseProvider, type AccountBase } from "./settings/account-base";
 export { SettingsLayout } from "./settings/settings-layout";
 export { ProfileSettings, type ProfileSettingsProps } from "./settings/profile";
+export { SignInMethods, type SignInChanged, type SignInMethodsProps } from "./settings/sign-in-methods";
 export { DevicesSettings, type DevicesSettingsProps } from "./settings/devices";
 export { GeneralSettings, type GeneralSettingsProps } from "./settings/general";
 export { SettingsUnavailable } from "./settings/unavailable";

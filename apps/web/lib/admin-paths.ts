@@ -92,7 +92,9 @@ export function movedTo(pathname: string, config: InstanceConfig): string | null
     if (pathname === `${account}/usage` && adminOpenToAll(config)) return ADMIN_PATHS.costs;
     // Settings were at the top until 18 December 2026. The admin has its own, which whoever opens them there stays in.
     const now = account === ACCOUNT_PATH ? ACCOUNT_PATH : settingsPath(config);
-    return now === account ? null : pathname.replace(account, now);
+    // Devices became part of Security, everywhere but in Studio, on 27 December 2026.
+    const page = now !== "/studio/settings" && pathname === `${account}/devices` ? `${account}/security` : pathname;
+    return now === account && page === pathname ? null : page.replace(account, now);
   }
   if (app) {
     // Studio's pages were at the top until 18 December 2026, and Create was the part at /studio.

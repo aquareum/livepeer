@@ -808,6 +808,25 @@ export interface BrowserSession {
   current: boolean;
 }
 
+/** A way someone can sign in to their account, as the identity provider keeps it. */
+export interface HeldSignInMethod {
+  kind: "passkey" | "password" | "provider";
+  /** The provider's own id for it. Null for an account elsewhere, such as Google's, which has none. */
+  id: string | null;
+  /** The passkey's name, or the account elsewhere it is ("ada@example.com"). Null when it has none. */
+  name: string | null;
+  /** Whose account it is, for `provider`: "google". Null otherwise. */
+  provider: string | null;
+  /** When it was added, or for a password when it was last set. Null when the provider doesn't say. */
+  added_at: string | null;
+}
+
+/** How someone can sign in. `readable` is false when this instance can't ask its identity provider, and nothing is then listed. */
+export interface HeldSignInMethods {
+  readable: boolean;
+  methods: HeldSignInMethod[];
+}
+
 /** An agent someone connected by signing in, which makes things as them until they disconnect it. */
 export interface ConnectedAgent {
   id: string;
