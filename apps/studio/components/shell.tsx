@@ -12,6 +12,8 @@ import { isOurs, signInHref } from "@/lib/paths";
 import { ConversationsProvider, useStarted } from "./conversations";
 
 const RECENTS = 12;
+/** Addresses that only send people on. A link goes straight to where they lead, so the page is there one step sooner. */
+const OPENS: Record<string, string> = { "/": "/studio", "/studio/create": "/studio/create/video" };
 const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/developers"];
 
 /** How something being made is getting on. An address and not a server action, so it can be asked from whichever page someone has moved on to. */
@@ -43,7 +45,7 @@ export function Shell({ instance: { name, logo, surfaces, content, payments_mode
   const Link = useMemo(
     () =>
       function StudioLink({ href, ...props }: LinkProps) {
-        if (href === "/" || isOurs(href)) return <NextLink href={href === "/" ? "/studio" : href} {...props} />;
+        if (href === "/" || isOurs(href)) return <NextLink href={OPENS[href] ?? href} {...props} />;
         return <a href={new URL(href, instanceUrl).toString()} {...props} />;
       },
     [instanceUrl],

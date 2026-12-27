@@ -200,6 +200,20 @@ const FLOWS = [
     },
   },
   {
+    name: "the menu opens each page's outline before the page has been read",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/connect`);
+      await settle(page);
+      for (const [name, path] of [["Create", "/studio/create/video"], ["Characters", "/studio/characters"], ["Library", "/studio/library"], ["Chat", "/studio"]]) {
+        const outline = page.getByRole("status", { name: `${name} is loading` });
+        await Promise.all([outline.waitFor({ timeout: 15_000 }), page.getByRole("navigation").getByRole("link", { name: new RegExp(`^${name}`) }).first().click()]);
+        await outline.waitFor({ state: "detached", timeout: 30_000 });
+        await page.waitForURL(`${base}${path}`);
+      }
+    },
+  },
+  {
     name: "Create makes a video, and says so on another page",
     role: "user",
     async run(page) {

@@ -6,6 +6,7 @@ import { Plus, Search, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { useLink } from "../shell/link";
+import { CHARACTERS_HEAD } from "../shell/page-heads";
 import { CharacterCard } from "./character-card";
 
 export interface CharactersScreenProps {
@@ -26,8 +27,7 @@ export function CharactersScreen({ mine, publicCharacters, full }: CharactersScr
 
   return (
     <Page
-      title="Characters"
-      description="A cast for your scenes, films and live streams. Each one looks like themselves in every shot, and you can talk to them too."
+      {...CHARACTERS_HEAD}
       actions={
         full ? (
           <p className="max-w-[32ch] text-caption text-muted-foreground">You have {full} characters, the most an account can have. Delete one to make another.</p>
