@@ -210,7 +210,7 @@ hashing are pinned by `operator_proof_vectors.json`.
 ## Trying the console as each operator role
 
 - **Who is who on a mock instance.** "Sign in as the test operator" is Sam Whitfield, an owner by the
-  sign-in token. Any email address signs in as Adam Soffer, a user. An address at `new.example.test` signs
+  sign-in token. Any email address signs in as Jo Rivera, a user. An address at `new.example.test` signs
   in as a new person named from the address, which is how a closed instance and joining by link are tried.
 - **Making someone a member or a viewer.** As Sam, open Team, make an invitation with the role, open the
   link in another browser profile and sign in as the person. Or call `operator_add_operator` with Sam's

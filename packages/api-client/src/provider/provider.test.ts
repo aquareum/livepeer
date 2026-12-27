@@ -163,7 +163,7 @@ describe("workspaces in the mock provider", () => {
   it("invites by email, renews a waiting invitation, and joins with the invited role", async () => {
     const provider = createMockProvider();
     const first = await provider.workspaces.invite(NORTHLIGHT, { email: " Sam@Example.test ", role: "member", invitedBy: "usr_demo_adam" });
-    expect(first).toMatchObject({ email: "sam@example.test", status: "pending", invited_by_name: "Adam Soffer", workspace_name: "Northlight Studio" });
+    expect(first).toMatchObject({ email: "sam@example.test", status: "pending", invited_by_name: "Jo Rivera", workspace_name: "Northlight Studio" });
     const again = await provider.workspaces.invite(NORTHLIGHT, { email: "sam@example.test", role: "admin", invitedBy: "usr_demo_ines" });
     expect(again).toMatchObject({ id: first.id, token: first.token, role: "admin" });
     expect((await provider.workspaces.listInvitationsForUser("usr_demo_sam")).map((entry) => entry.id)).toEqual([first.id]);

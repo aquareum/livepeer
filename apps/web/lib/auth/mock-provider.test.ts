@@ -13,7 +13,7 @@ async function signIn(input: { method: "email" | "google" | "operator"; email?: 
 describe("the development provider", () => {
   it("signs anyone in as the test user", async () => {
     expect(await signIn({ method: "google" })).toMatchObject({ userId: "usr_demo_adam", role: "user" });
-    expect(await signIn({ method: "email", email: "adam@example.test" })).toMatchObject({ role: "user" });
+    expect(await signIn({ method: "email", email: "jo@example.test" })).toMatchObject({ role: "user" });
     expect(await signIn({ method: "email", email: "someone@example.test" })).toMatchObject({ role: "user" });
   });
 
@@ -35,7 +35,7 @@ describe("the development provider", () => {
       return (await mockProvider.exchange({ code: target.searchParams.get("code") ?? "", redirectUri: "http://localhost:3100/auth/callback", codeVerifier: "verifier" })).identity;
     };
     expect(await confirm("sam@example.test")).toMatchObject({ userId: "usr_demo_sam", role: "operator" });
-    expect(await confirm("adam@example.test")).toMatchObject({ userId: "usr_demo_adam" });
+    expect(await confirm("jo@example.test")).toMatchObject({ userId: "usr_demo_adam" });
     expect(await confirm("ola@new.example.test")).toMatchObject({ userId: "usr_new_ola" });
   });
 });

@@ -434,7 +434,7 @@ describe("alerts on an operator's phone", () => {
     const before = (await bodies()).length;
 
     // An ordinary user reports a shared character from the app.
-    const code = await devices().issueCode({ identity: { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user" }, builderKey: null, challenge: TEST_CHALLENGE, platform: "ios" });
+    const code = await devices().issueCode({ identity: { userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test", role: "user" }, builderKey: null, challenge: TEST_CHALLENGE, platform: "ios" });
     const adam = (await devices().redeemCode({ code, verifier: TEST_VERIFIER, deviceName: "Adam's iPhone", platform: "ios" }))!;
     const shared = ((await call("list_characters", { token: adam.token })).body as Array<{ slug: string; mine: boolean }>).filter((entry) => !entry.mine);
     const waiting = async () => (await rowsOf<{ state: string }>("character_reports")).filter((entry) => entry.state === "open").length;

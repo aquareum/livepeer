@@ -57,7 +57,7 @@ describe("customers an owner's backend makes", () => {
 describe("a person's own jobs", () => {
   it("are theirs alone, newest first, and name nobody", async () => {
     const clientFor = (id: string, name: string) => createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: { id, name } });
-    const adam = (await clientFor("usr_demo_adam", "Adam Soffer").listJobs(100)).data;
+    const adam = (await clientFor("usr_demo_adam", "Jo Rivera").listJobs(100)).data;
     const priya = (await clientFor("usr_demo_priya", "Priya Raman").listJobs(100)).data;
     expect(adam.length).toBeGreaterThan(0);
     expect(adam.some((job) => priya.some((other) => other.id === job.id))).toBe(false);

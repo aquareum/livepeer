@@ -4,7 +4,7 @@ import { changeMockSignIn } from "./mock-sign-in-methods";
 import type { AuthProvider, Identity, Role } from "./types";
 
 const PEOPLE: Record<Role, Identity> = {
-  user: { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user" },
+  user: { userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test", role: "user" },
   operator: { userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator" },
 };
 

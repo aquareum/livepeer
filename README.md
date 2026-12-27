@@ -184,7 +184,7 @@ secure hardware, which reads only after a face or fingerprint and needs a new on
 are listed and revoked on the web console's System page. On iOS the first stage is built: Status, Jobs,
 Reports and Users, deciding a report and suspending or resuming a user, each change confirmed with Face ID.
 Android is not built yet. See `docs/mobile/plan.md` section 18. The development config below turns it on; sign in to the app as `sam@example.test`, the
-mock provider's operator, to be offered it (`adam@example.test` is an ordinary user).
+mock provider's operator, to be offered it (`jo@example.test` is an ordinary user).
 
 ```bash
 # an instance with the apps switched on, for the apps to talk to, on :3100

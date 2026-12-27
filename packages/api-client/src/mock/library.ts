@@ -21,7 +21,7 @@ const homes = shared("library.homes", () => new Map<string, string>());
 
 /** What the seeded workspace's people have already made, so its library isn't empty. */
 const WORKSPACE_SEED: Record<string, Array<[showcase: string, by: string]>> = {
-  wsp_northlight: [["sc_runner", "Inés Castellanos"], ["sc_poster", "Priya Raman"], ["sc_kitchen", "Adam Soffer"], ["sc_score", "Inés Castellanos"], ["sc_orchard", "Tomás Lindqvist"]],
+  wsp_northlight: [["sc_runner", "Inés Castellanos"], ["sc_poster", "Priya Raman"], ["sc_kitchen", "Jo Rivera"], ["sc_score", "Inés Castellanos"], ["sc_orchard", "Tomás Lindqvist"]],
 };
 
 function seeded(scope: string | null): MediaItem[] {
@@ -73,8 +73,8 @@ export function addGenerationToLibrary(generation: Generation, owner: Owner | nu
     aspect: generation.request.aspect,
     duration_seconds: generation.request.duration_seconds,
     created_at: generation.created_at,
-    image: stillFrom(generation.inputs),
-    video: null,
+    image: generation.image ?? stillFrom(generation.inputs),
+    video: generation.video,
     artwork: generation.artwork,
     made_by: null,
   }, owner);

@@ -13,7 +13,7 @@ function setup(): { media: MediaStore; storage: MemoryStorage; records: UploadRe
   const records = memoryUploadRecords();
   return { media: createMediaStore({ records, storage, now: () => clock.now }), storage, records, clock };
 }
-const clientFor = (media: MediaStore, user = { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId: string | null = null) => createApiClient({ env: { MOCK_ONLY: "1" }, media, user, workspaceId, provider });
+const clientFor = (media: MediaStore, user = { id: "usr_demo_adam", name: "Jo Rivera" }, workspaceId: string | null = null) => createApiClient({ env: { MOCK_ONLY: "1" }, media, user, workspaceId, provider });
 const provider = createMockProvider();
 
 describe("uploads: straight to storage, then confirmed", () => {
@@ -145,12 +145,12 @@ describe("uploads: straight to storage, then confirmed", () => {
   it("keeps a workspace's files in the workspace, and says who added them", async () => {
     const { media, storage } = setup();
     const workspace = await provider.workspaces.create({ name: "Tide Pool Films", ownerId: "usr_demo_adam" });
-    const inWorkspace = clientFor(media, { id: "usr_demo_adam", name: "Adam Soffer" }, workspace.id);
+    const inWorkspace = clientFor(media, { id: "usr_demo_adam", name: "Jo Rivera" }, workspace.id);
     const ticket = (await inWorkspace.requestUpload(picture)).data;
     storage.put(ticket.url, bytes, "image/jpeg");
     const item = (await inWorkspace.completeUpload(ticket.id)).data;
-    expect(item?.made_by).toBe("Adam Soffer");
-    expect((await inWorkspace.listMedia({ source: "upload" })).data).toMatchObject([{ id: item?.id, made_by: "Adam Soffer" }]);
+    expect(item?.made_by).toBe("Jo Rivera");
+    expect((await inWorkspace.listMedia({ source: "upload" })).data).toMatchObject([{ id: item?.id, made_by: "Jo Rivera" }]);
     // Not in the same person's own library, and not gone when their account is.
     const personal = clientFor(media);
     expect((await personal.listMedia({ source: "upload" })).data).toEqual([]);

@@ -12,7 +12,7 @@ beforeEach(emptyDatabase);
 const secret = "s".repeat(32);
 const DAY = 86_400_000;
 const T0 = Date.parse("2026-12-06T09:00:00Z");
-const adam = { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user" as const };
+const adam = { userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test", role: "user" as const };
 const sam = { userId: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator" as const };
 
 /** Sessions over the test's database, with a clock the test moves. */
@@ -27,7 +27,7 @@ describe("browser sessions", () => {
     const { token, session } = await sessions.start({ identity: adam, authenticatedAt: T0 / 1000, builderKey: "lpk_adams_own_key" });
     expect(token.startsWith(BROWSER_TOKEN_PREFIX)).toBe(true);
     expect(await sessions.find(token)).toEqual(session);
-    expect(session).toMatchObject({ userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", builderKey: "lpk_adams_own_key", authenticatedAt: T0 / 1000, startedAt: T0 / 1000, workspaceId: null });
+    expect(session).toMatchObject({ userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test", role: "user", builderKey: "lpk_adams_own_key", authenticatedAt: T0 / 1000, startedAt: T0 / 1000, workspaceId: null });
     expect(session).not.toHaveProperty("operatorSource");
     expect(await sessions.find(`${BROWSER_TOKEN_PREFIX}a-token-nobody-was-given`)).toBeNull();
     expect(await sessions.find("a-cookie-sealed-the-old-way")).toBeNull();
@@ -37,7 +37,7 @@ describe("browser sessions", () => {
     const { sessions } = open();
     const { token } = await sessions.start({ identity: adam, builderKey: "lpk_adams_own_key" });
     const kept = await everythingKept();
-    for (const secretThing of [token, "lpk_adams_own_key", "Adam Soffer", "adam@example.test"]) expect(kept).not.toContain(secretThing);
+    for (const secretThing of [token, "lpk_adams_own_key", "Jo Rivera", "jo@example.test"]) expect(kept).not.toContain(secretThing);
   });
 
   it("lasts for as long as it is used, and ends after thirty days without", async () => {

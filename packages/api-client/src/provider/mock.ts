@@ -48,7 +48,7 @@ const APPS = ["text-to-video", "image-to-video", "text-to-image", "music", "chat
 
 function seed(): State {
   const users: ProviderUser[] = [
-    { id: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", status: "active", created_at: "2026-09-02T10:14:00Z" },
+    { id: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test", role: "user", status: "active", created_at: "2026-09-02T10:14:00Z" },
     { id: "usr_demo_sam", name: "Sam Whitfield", email: "sam@example.test", role: "operator", status: "active", created_at: "2026-08-19T08:40:00Z" },
     { id: "usr_demo_ines", name: "Inés Castellanos", email: "ines@example.test", role: "user", status: "active", created_at: "2026-10-11T16:22:00Z" },
     { id: "usr_demo_tomas", name: "Tomás Lindqvist", email: "tomas@example.test", role: "user", status: "paused", created_at: "2026-10-28T09:05:00Z" },
@@ -127,7 +127,7 @@ function seed(): State {
   });
   const invitations = [
     invitation("inv_lena", "wsp_northlight", "lena@example.test", "member", "usr_demo_ines", 2),
-    invitation("inv_adam", "wsp_harbour", "adam@example.test", "member", "usr_demo_sam", 1),
+    invitation("inv_adam", "wsp_harbour", "jo@example.test", "member", "usr_demo_sam", 1),
   ];
   // What Northlight's people and its one API key spent from the shared allocation.
   const northlight: Array<[member: string | null, key: string | null]> = [

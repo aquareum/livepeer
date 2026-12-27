@@ -4,7 +4,7 @@ import { mockSharedKeys } from "./mock/shared-keys";
 import { forgetStoredGenerations } from "./mock/store";
 import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT, createApiClient, createMockProvider, createOperatorClient, mockProvider, type GenerationRequest } from "./index";
 
-const adam = { id: "usr_demo_adam", name: "Adam Soffer" };
+const adam = { id: "usr_demo_adam", name: "Jo Rivera" };
 const picture = (prompt = "A lighthouse at dusk"): GenerationRequest => ({ kind: "image", app: "text-to-image", prompt, aspect: "1:1", duration_seconds: null, resolution: null });
 const video = (seconds = 5): GenerationRequest => ({ kind: "video", app: "text-to-video", prompt: "The tide comes in", aspect: "16:9", duration_seconds: seconds, resolution: "720p" });
 const mockOnly = (more: Parameters<typeof createApiClient>[0] = {}) => createApiClient({ env: { MOCK_ONLY: "1" }, user: adam, provider: createMockProvider(), ...more });
