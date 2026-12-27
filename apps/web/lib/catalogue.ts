@@ -82,7 +82,7 @@ export async function studioOfferings(offerings: Offering[]): Promise<Offering[]
   const { capabilities } = await instance();
   const placed = capabilitiesFor("studio", filterCapabilities(offerings, capabilities), capabilities?.overrides);
   if (mockMode()) return placed;
-  const known = await Promise.all(placed.map(async (offering) => (await describeProfile(offering.app)) !== null));
+  const known = await Promise.all(placed.map(async (offering) => (await describeProfile(offering.app, false)) !== null));
   return placed.filter((_offering, index) => known[index]);
 }
 

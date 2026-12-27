@@ -13,8 +13,14 @@ interface Described {
   source: DataSource;
 }
 
+/** How long a description is still shown while a newer one is read. */
+export const KEPT_MS = 60 * 60_000;
+
+/** One for the whole process, so what is read as the server starts is there for every page. */
+const held = globalThis as typeof globalThis & { livepeerDescribed?: ReturnType<typeof recent<Described>> };
+
 /** Read again after a few minutes, since runners change slowly. Until an hour has passed nobody waits for that, unless a job is made from it. */
-const recently = recent<Described>({ freshMs: TTL_MS, keptMs: 60 * 60_000 });
+const recently = (held.livepeerDescribed ??= recent<Described>({ freshMs: TTL_MS, keptMs: KEPT_MS }));
 
 /** A session app's runners say nothing about themselves, so its model is named as this instance asks for it. */
 function sessionModel(app: string): AppModel | null {
@@ -32,9 +38,9 @@ function described(app: string, current: boolean): Promise<Described> {
   }, current).catch(() => UNREAD);
 }
 
-/** How an app's runners are spoken to, for making something with it. Null when this instance doesn't know how. */
-export async function describeProfile(app: string): Promise<AppProfile | null> {
-  return (await described(app, true)).profile;
+/** How an app's runners are spoken to, for making something with it. Null when this instance doesn't know how. A page that only lists apps passes `current` as false, and isn't kept waiting for a newer answer. */
+export async function describeProfile(app: string, current = true): Promise<AppProfile | null> {
+  return (await described(app, current)).profile;
 }
 
 /**
@@ -52,7 +58,7 @@ export async function describeApps(apps: ReadonlyArray<string>, current = false)
 }
 
 /** The models behind the apps on offer, for the studio picker and the agent's steps. Media tools run no model. */
-export async function appModels(offerings: ReadonlyArray<Offering>): Promise<Sourced<AppModel[]>> {
+export async function appModels(offerings: ReadonlyArray<Offering>, current = false): Promise<Sourced<AppModel[]>> {
   const { capabilities } = await instance();
-  return describeApps(offerings.filter((offering) => placeCapability(offering, capabilities?.overrides).kind !== "media-action").map((offering) => offering.app));
+  return describeApps(offerings.filter((offering) => placeCapability(offering, capabilities?.overrides).kind !== "media-action").map((offering) => offering.app), current);
 }
