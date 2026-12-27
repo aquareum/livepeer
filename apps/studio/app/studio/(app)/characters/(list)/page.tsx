@@ -4,6 +4,9 @@ import type { Metadata } from "next";
 import { characters, instance } from "@/lib/api";
 import { person, reading } from "@/lib/page";
 
+/** Seconds the browser may open this page again from the copy it has (`components/page-copies.ts`). */
+export const unstable_dynamicStaleTime = 300;
+
 export const metadata: Metadata = { title: "Characters" };
 
 export default async function CharactersPage() {

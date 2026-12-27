@@ -40,7 +40,7 @@ describe("listOfferings", () => {
 
   it("surfaces an engine failure as an error", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 503 })));
-    const client = createApiClient({ engine: { url: "http://engine.test" }, env: {} });
+    const client = createApiClient({ engine: { url: "http://engine-down.test" }, env: {} });
     await expect(client.listOfferings()).rejects.toMatchObject({ name: "EngineError", status: 503 });
   });
 

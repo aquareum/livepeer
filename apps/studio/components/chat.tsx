@@ -12,6 +12,7 @@ import { cancelGenerationAction, embedTextsAction, extractMemoriesAction, getCon
 import { uploadFile } from "@/lib/upload";
 
 import { useConversations } from "./conversations";
+import { useCopy } from "./page-copies";
 import { resultReporting } from "./reporting";
 
 interface ChatProps {
@@ -28,13 +29,16 @@ interface ChatProps {
   defaults: ComposerDefaults;
   /** Whether this device remembers across conversations, and writes new memories. */
   memory: MemoryChoices;
+  /** Whether this page may be behind the conversation. */
+  behind?: boolean;
 }
 
-function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, reportTo, deviceAccount, defaults, memory }: ChatProps & { conversation: Conversation; generations?: Record<string, Generation> }) {
+function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, reportTo, deviceAccount, defaults, memory, behind = false }: ChatProps & { conversation: Conversation; generations?: Record<string, Generation> }) {
   const router = useRouter();
   return (
     <ChatScreen
       conversation={conversation}
+      behind={behind}
       offerings={offerings}
       agentModels={agentModels}
       chatUnavailable={chatUnavailable}
@@ -67,9 +71,13 @@ function Screen({ conversation, generations, offerings, agentModels, chatUnavail
  * that carried on from a device's history knows only the words of the turns before, not their steps and results,
  * so the device's copy of those wins. One the instance no longer has opens from the device alone; sending a
  * message brings it back, with what was said so far.
+ *
+ * A page opened again is as it was first read, so what it says of the conversation is older than the device's copy.
+ * That copy is shown instead, and the instance is asked for anything newer.
  */
 export function Chat({ id, conversation, ...props }: ChatProps & { id: string; conversation: Conversation | null }) {
   const { isUnopened, opened } = useConversations();
+  const { again } = useCopy(props.offerings);
   // One just started has no copy here to wait for, so it is shown at once.
   const [kept, setKept] = useState<Awaited<ReturnType<typeof readChat>> | undefined>(() => (isUnopened(id) ? null : undefined));
   useEffect(() => {
@@ -82,10 +90,10 @@ export function Chat({ id, conversation, ...props }: ChatProps & { id: string; c
   }, [id, props.deviceAccount, isUnopened, opened]);
 
   if (kept === undefined) return <div className="flex-1" aria-busy="true" />;
-  if (conversation) {
-    return kept ? <Screen {...props} conversation={mergeConversation(kept.conversation, conversation)} generations={kept.generations} /> : <Screen {...props} conversation={conversation} />;
+  if (conversation && !(again && kept)) {
+    return kept ? <Screen {...props} conversation={mergeConversation(kept.conversation, conversation)} generations={kept.generations} /> : <Screen {...props} conversation={conversation} behind={again} />;
   }
-  if (kept) return <Screen {...props} conversation={kept.conversation} generations={kept.generations} />;
+  if (kept) return <Screen {...props} behind={again} conversation={kept.conversation} generations={kept.generations} />;
   return (
     <div className="flex flex-1 items-center justify-center px-4 py-10">
       <div className="w-full max-w-[440px]">

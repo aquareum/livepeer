@@ -214,6 +214,45 @@ const FLOWS = [
     },
   },
   {
+    name: "a page opened again is there without being read again, and no older than it was left",
+    role: "user",
+    async run(page) {
+      const menu = (name) => page.getByRole("navigation").getByRole("link", { name: new RegExp(`^${name}`) }).first();
+      const shots = page.locator("main [data-item]");
+      await page.goto(`${base}/studio`);
+      await settle(page);
+      await page.getByRole("textbox").first().fill("Say hello");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/studio\/chat\//, { timeout: 30_000 });
+      const chat = new URL(page.url()).pathname;
+      await settle(page);
+      await page.getByRole("textbox").first().fill("Say goodbye");
+      await page.keyboard.press("Enter");
+      await page.locator("main").getByText("Say goodbye", { exact: true }).waitFor();
+      await menu("Library").click();
+      await shots.first().waitFor({ timeout: 30_000 });
+      await settle(page);
+      const gone = await shots.first().getAttribute("data-item");
+      await shots.first().click();
+      await page.getByRole("button", { name: "More" }).click();
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await page.getByRole("group", { name: "Delete" }).getByRole("button", { name: "Delete", exact: true }).click();
+      await page.locator(`main [data-item="${gone}"]`).waitFor({ state: "detached" });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      const read = [];
+      page.on("request", (request) => {
+        if (request.method() === "GET" && request.headers().rsc && !request.headers()["next-router-prefetch"]) read.push(new URL(request.url()).pathname);
+      });
+      await page.locator(`a[href="${chat}"]`).first().click();
+      for (const words of ["Say hello", "Say goodbye"]) await page.locator("main").getByText(words, { exact: true }).waitFor();
+      await menu("Library").click();
+      await shots.first().waitFor();
+      if (await page.locator(`main [data-item="${gone}"]`).count()) throw new Error("Library shows something that was deleted");
+      if (read.length > 0) throw new Error(`Read again: ${read.join(", ")}`);
+    },
+  },
+  {
     name: "Create makes a video, and says so on another page",
     role: "user",
     async run(page) {

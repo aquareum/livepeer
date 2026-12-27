@@ -6,7 +6,7 @@ import { studioModes } from "@livepeer/user-app/studio-mediums";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 
-import { Live, useLiveChanges, type LiveReads } from "./live";
+import { Live, type LiveReads } from "./live";
 import { Studio, type StudioProps } from "./studio";
 
 export interface CreateProps extends Omit<StudioProps, "medium" | "onTabChange"> {
@@ -32,7 +32,6 @@ export function Create({ openedOn, live, characters, ...props }: CreateProps) {
   const tab = tabAt(usePathname()) ?? openedOn;
   // The words or the character someone came with are for the tab they came to, until they open another.
   const [moved, setMoved] = useState(false);
-  const changes = useLiveChanges();
   const open = (next: StudioTab) => {
     setMoved(true);
     window.history.pushState(null, "", `/studio/create/${next}`);
@@ -42,7 +41,7 @@ export function Create({ openedOn, live, characters, ...props }: CreateProps) {
   const header = <StudioHeader current="live" characters={characters} hidden={hidden} onChange={open} />;
   return (
     <Suspense fallback={<div aria-busy="true" className="flex min-h-0 flex-1 flex-col">{header}</div>}>
-      <Live header={header} reads={live} changes={changes} />
+      <Live header={header} reads={live} />
     </Suspense>
   );
 }

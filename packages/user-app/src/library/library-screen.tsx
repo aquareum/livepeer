@@ -13,6 +13,8 @@ import { LibraryRoom } from "./library-room";
 
 export interface LibraryScreenProps {
   initialItems: MediaItem[];
+  /** They were read a while ago: they are shown, and read again behind that. */
+  behind?: boolean;
   /** One of them to open on. */
   openOn?: string | null;
   /** Capabilities that act on existing media: convert, trim, export and so on. */
@@ -35,7 +37,7 @@ const KINDS: Array<{ value: MediaKind | "all"; label: string }> = [
 const KIND_ICON = { video: Play, image: ImageIcon, audio: AudioLines } as const;
 const ASPECT = { "16:9": "aspect-video", "9:16": "aspect-[9/16]", "1:1": "aspect-square" } as const;
 
-export function LibraryScreen({ initialItems, openOn = null, mediaActions, search, remove, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryScreenProps) {
+export function LibraryScreen({ initialItems, behind = false, openOn = null, mediaActions, search, remove, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryScreenProps) {
   const account = useAccount();
   // In a workspace the library is everyone's there, and the words say so.
   const workspace = account?.kind === "workspace" ? account.name : null;
@@ -53,11 +55,28 @@ export function LibraryScreen({ initialItems, openOn = null, mediaActions, searc
   const opening = useRef(initialItems.find(({ id }) => id === openOn) ?? null);
   useEffect(() => setSelected(opening.current), []);
 
+  // Whatever someone does here themselves is newer than what was asked for as it opened.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!behind) return;
+    let gone = false;
+    searchRef
+      .current({ query: "" })
+      .then((now) => {
+        if (!gone && !touched.current) setItems(now);
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, []);
+
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
+    touched.current = true;
     let cancelled = false;
     setLoading(true);
     const timer = setTimeout(async () => {
@@ -80,6 +99,7 @@ export function LibraryScreen({ initialItems, openOn = null, mediaActions, searc
   }, [query, kind]);
 
   const discard = async (item: MediaItem): Promise<boolean> => {
+    touched.current = true;
     if (!(await remove(item.id))) return false;
     const at = items.findIndex(({ id }) => id === item.id);
     setSelected(items[at + 1] ?? items[at - 1] ?? null);

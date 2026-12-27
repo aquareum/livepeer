@@ -4,6 +4,7 @@ export { LinkProvider, useLink, type LinkProps } from "./shell/link";
 export { CreditsProvider, useCredits } from "./shell/credits";
 export { DataSourceBadge, type DataSourceBadgeProps } from "./shell/data-source-badge";
 export { HomeScreen, type HomeScreenProps } from "./home/home-screen";
+export { BackdropProvider } from "./home/home-backdrop";
 export { messageFrom, type ComposerValue } from "./home/composer";
 export { COMPOSER_DEFAULTS, composerDefaults, type ComposerDefaults } from "./home/composer-defaults";
 export { StudioScreen, type StudioScreenProps } from "./studio/studio-screen";
