@@ -904,22 +904,6 @@ enum class GenerationRequestAspect(val value: String) {
     }
 }
 
-/** Video only. */
-@Serializable(with = GenerationRequestResolution.Serializer::class)
-enum class GenerationRequestResolution(val value: String) {
-    V720p("720p"),
-    V1080p("1080p"),
-
-    /** A value this build doesn't know, from a newer instance. */
-    Unknown("");
-
-    object Serializer : KSerializer<GenerationRequestResolution> {
-        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("GenerationRequestResolution", PrimitiveKind.STRING)
-        override fun deserialize(decoder: Decoder): GenerationRequestResolution = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
-        override fun serialize(encoder: Encoder, value: GenerationRequestResolution) = encoder.encodeString(value.value)
-    }
-}
-
 @Serializable
 data class GenerationRequest(
     @SerialName("kind") val kind: MediaKind,
@@ -929,7 +913,7 @@ data class GenerationRequest(
     /** Video and audio only. */
     @SerialName("duration_seconds") val durationSeconds: Double? = null,
     /** Video only. */
-    @SerialName("resolution") val resolution: GenerationRequestResolution? = null,
+    @SerialName("resolution") val resolution: VideoResolution? = null,
     @SerialName("negative_prompt") val negativePrompt: String? = null,
     /** Image-to-video only: the image the shot starts from, such as a character's portrait. */
     @SerialName("first_frame") val firstFrame: String? = null,
@@ -954,6 +938,23 @@ enum class MediaKind(val value: String) {
         override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("MediaKind", PrimitiveKind.STRING)
         override fun deserialize(decoder: Decoder): MediaKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
         override fun serialize(encoder: Encoder, value: MediaKind) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable(with = VideoResolution.Serializer::class)
+enum class VideoResolution(val value: String) {
+    V480p("480p"),
+    V540p("540p"),
+    V720p("720p"),
+    V1080p("1080p"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<VideoResolution> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("VideoResolution", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): VideoResolution = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: VideoResolution) = encoder.encodeString(value.value)
     }
 }
 

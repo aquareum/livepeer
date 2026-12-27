@@ -6,13 +6,15 @@ RPCURLFile = "/run/secrets/rpc-url"
 KeystoreFile = "/run/secrets/keystore.json"
 KeystorePasswordFile = "/run/secrets/keystore-password"
 MaxHourlyPrice = "100"
-MaxFixedPrice = "1"
-# The most one ticket, and one payment's tickets together, may be worth on average, in wei: 0.0003 ETH, about
-# $0.47. The signer's defaults (0.000003 ETH a ticket, 0.00002 ETH a payment) refuse the control center's
+# The most a job with one price may cost, in dollars. It stops an orchestrator asking for far more than any model costs:
+# the dearest listed on 27 December 2026 was $15.
+MaxFixedPrice = "20"
+# The most one ticket, and one payment's tickets together, may be worth on average, in wei: 0.01 ETH, about
+# $16, so that one payment covers the dearest video. The signer's defaults (0.000003 ETH a ticket, 0.00002 ETH a payment) refuse the control center's
 # orchestrators, which since December 2026 ask one ticket for a job's whole price: 0.0000152 ETH for a $0.024
 # picture (docs/engine-requests.md, R12). Neither is a spending limit: the clearinghouse's allowance is.
-MaxTicketEV = "300000000000000"
-MaxBatchEV = "300000000000000"
+MaxTicketEV = "10000000000000000"
+MaxBatchEV = "10000000000000000"
 AuthWebhookFile = "/run/secrets/webhook-url"
 AuthWebhookHeadersFile = "/run/secrets/webhook-headers"
 # The signer only signs payments. Orchestrators are listed for the discovery service in

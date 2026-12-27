@@ -56,6 +56,8 @@ export function formatModels(offerings: ReadonlyArray<Pick<Offering, "app">>, us
       const kind = SERVES[capabilityOf(app)];
       if (!kind) return [];
       const takes = inputsOf(app);
+      // This format sends one picture, so a model that needs two can't be asked for in it.
+      if (takes.last_frame === "needed") return [];
       const picture = takes.source === "image" ? ("source" as const) : takes.first_frame ? ("first_frame" as const) : null;
       const settings = isSessionApp(app) ? sessionSettings(app) : { seconds: kind === "video" ? usual.seconds : [], resolutions: kind === "video" ? usual.resolutions : [], aspects: usual.aspects };
       return [{ id: app, name: modelWords(app), kind, picture, settings }];
@@ -141,6 +143,9 @@ function pictureShape(size: unknown): GenerationRequest["aspect"] {
 }
 
 const SIZES = [
+  { size: "854x480", aspect: "16:9", resolution: "480p" },
+  { size: "480x854", aspect: "9:16", resolution: "480p" },
+  { size: "480x480", aspect: "1:1", resolution: "480p" },
   { size: "1280x720", aspect: "16:9", resolution: "720p" },
   { size: "720x1280", aspect: "9:16", resolution: "720p" },
   { size: "720x720", aspect: "1:1", resolution: "720p" },

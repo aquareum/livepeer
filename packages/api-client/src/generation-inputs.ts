@@ -18,7 +18,7 @@ type InputKind = GenerationInput["kind"];
 interface AppInputs {
   /** `needed` when it can't run without one. */
   first_frame?: true | "needed";
-  last_frame?: true;
+  last_frame?: true | "needed";
   /** How many reference images the capability takes. */
   references?: number;
   /** What the capability changes. It can't run without one. */
@@ -41,7 +41,7 @@ export function inputsOf(app: string): AppInputs {
   const usual = APP_INPUTS[capabilityOf(app)] ?? {};
   const own = takenBy(app);
   if (!own) return usual;
-  return { ...(own.includes("source") && usual.source ? { source: usual.source } : {}), ...(own.includes("first_frame") ? { first_frame: "needed" } : {}) };
+  return { ...(own.includes("source") && usual.source ? { source: usual.source } : {}), ...(own.includes("first_frame") ? { first_frame: "needed" } : {}), ...(own.includes("last_frame") ? { last_frame: "needed" } : {}) };
 }
 
 const SAY: Record<GenerationInputRole, string> = { first_frame: "first frame", last_frame: "last frame", reference: "reference", source: "source" };
@@ -77,6 +77,7 @@ export function resolveInputs(request: GenerationRequest, library: ReadonlyArray
   }
   if (takes.source && !request.source) throw new InputRefused("input_required", `Add the ${takes.source === "video" ? "video" : "picture"} to change. ${request.app} can't run without one.`);
   if (takes.first_frame === "needed" && !request.first_frame) throw new InputRefused("input_required", "Add the picture the shot starts from. This model can't run without one.");
+  if (takes.last_frame === "needed" && !request.last_frame) throw new InputRefused("input_required", "Add the picture the shot ends on. This model can't run without one.");
 
   return inputs.map(({ role, value }) => {
     const wanted: InputKind = role === "source" ? (takes.source ?? "image") : "image";

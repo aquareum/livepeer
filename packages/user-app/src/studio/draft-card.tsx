@@ -1,17 +1,18 @@
 "use client";
 
 import type { AppModel, GenerationRequest, Offering } from "@livepeer/api-client/types";
+import { lengthsFor, resolutionsFor } from "@livepeer/config/session-apps";
 import { Button, Chip, EASE_OUT_EXPO, Popover, PopoverContent, PopoverTrigger, RollingNumber, Segmented, SurfacePart, cn } from "@livepeer/ui";
 import { SlidersHorizontal, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { OfferingPicker } from "../home/offering-picker";
 import { useLink } from "../shell/link";
 import { land } from "./flight";
 import { Frame } from "./frame";
 import { MediaSlot, type SlotSources } from "./media-slot";
-import { choicesFor, inputAppFor, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
+import { choicesFor, inputAppFor, onModel, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
 import { ShapeMark } from "./shape-mark";
 
 export interface Draft {
@@ -46,6 +47,16 @@ function next<T>(options: ReadonlyArray<T>, current: T): T {
   return options[(options.indexOf(current) + 1) % options.length] ?? current;
 }
 
+/** One setting: pressed to move to its next choice, and only said where the model leaves no choice. */
+function Setting<T>({ name, options, value, onChange, children }: { name: string; options: ReadonlyArray<T>; value: T; onChange: (value: T) => void; children: ReactNode }) {
+  if (options.length < 2) return <span className={cn("inline-flex shrink-0 select-none items-center px-1.5 font-medium", SETTING, "border-transparent bg-transparent text-muted-foreground")}>{children}</span>;
+  return (
+    <Chip className={SETTING} aria-label={`${name}. Press to change.`} onClick={() => onChange(next(options, value))}>
+      {children}
+    </Chip>
+  );
+}
+
 /** Who is in the shot: the portrait it starts from, at the size of the words beside it. */
 function Cast({ image, name }: { image: string; name: string }) {
   const place = useRef<HTMLDivElement>(null);
@@ -75,7 +86,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
     const has = inputs.some(Boolean);
     // A frame moves the draft to what can start from one; taking the last away moves it back.
     const app = !inputApp || has === filled ? request.app : has ? inputApp : (choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp);
-    onChange({ ...draft, inputs, request: { ...request, app } });
+    onChange({ ...draft, inputs, request: onModel(request, app) });
   };
 
   const castAt = slots.findIndex((_, at) => draft.inputs[at]?.who);
@@ -125,7 +136,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               // Only before there are words, which leaving would lose.
               <Button asChild variant="ghost" className={SETTING}><Link href="/studio/characters"><Users />Add a character</Link></Button>
             ) : null}
-            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={(app) => set({ app })} className={cn(SETTING, "pr-2.5")} /> : null}
+            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={(app) => onChange({ ...draft, request: onModel(request, app) })} className={cn(SETTING, "pr-2.5")} /> : null}
             {spec.aspects ? (
               <Chip className={SETTING} aria-label={`Aspect ratio ${request.aspect}. Press to change.`} onClick={() => set({ aspect: next(spec.aspects ?? [], request.aspect) })}>
                 <ShapeMark shape={request.aspect} />
@@ -133,14 +144,14 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               </Chip>
             ) : null}
             {mode.durations && request.duration_seconds !== null ? (
-              <Chip className={SETTING} aria-label={`Duration ${request.duration_seconds} seconds. Press to change.`} onClick={() => set({ duration_seconds: next(mode.durations ?? [], request.duration_seconds ?? 5) })}>
+              <Setting name={`Duration ${request.duration_seconds} seconds`} options={request.kind === "video" ? lengthsFor(request.app, mode.durations) : mode.durations} value={request.duration_seconds} onChange={(duration_seconds) => set({ duration_seconds })}>
                 <RollingNumber value={request.duration_seconds} format={(value) => `${value}\u00a0s`} />
-              </Chip>
+              </Setting>
             ) : null}
             {spec.resolutions && request.resolution ? (
-              <Chip className={SETTING} aria-label={`Resolution ${request.resolution}. Press to change.`} onClick={() => set({ resolution: next(spec.resolutions ?? [], request.resolution ?? "720p") })}>
+              <Setting name={`Resolution ${request.resolution}`} options={resolutionsFor(request.app)} value={request.resolution} onChange={(resolution) => set({ resolution })}>
                 {request.resolution}
-              </Chip>
+              </Setting>
             ) : null}
             {spec.maxVariants > 1 ? (
               <Chip className={SETTING} aria-label={`${draft.variants} at once. Press to change.`} onClick={() => onChange({ ...draft, variants: (draft.variants % spec.maxVariants) + 1 })}>

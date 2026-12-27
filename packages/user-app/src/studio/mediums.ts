@@ -1,6 +1,6 @@
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium } from "@livepeer/api-client/types";
-import { capabilityOf, isSessionApp, studioRank } from "@livepeer/config/session-apps";
+import { capabilityOf, isSessionApp, lengthsFor, resolutionsFor, studioRank, usualResolution } from "@livepeer/config/session-apps";
 import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
 
 import { amountOf, figureOf, type MoneyShown } from "../shell/money";
@@ -55,6 +55,9 @@ export interface MediumSpec {
   empty: { title: string; body: string };
 }
 
+/** The lengths a video can be asked for in. */
+const VIDEO_SECONDS = [5, 10, 15];
+
 const frame: SlotSpec = { role: "first_frame", label: "First frame", icon: ImagePlus, accepts: ["image"] };
 const reference: SlotSpec = { role: "reference", label: "Reference", icon: Images, accepts: ["image"], compact: true };
 
@@ -98,7 +101,7 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         apps: /^(text|image)-to-video$/,
         fallbackApp: "text-to-video",
         inputApp: "image-to-video",
-        durations: [5, 10, 15],
+        durations: VIDEO_SECONDS,
       },
       {
         value: "references",
@@ -107,7 +110,7 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         slots: [{ ...reference, required: true }, reference, reference],
         apps: /^image-to-video$/,
         fallbackApp: "image-to-video",
-        durations: [5, 10, 15],
+        durations: VIDEO_SECONDS,
         needsInput: true,
       },
       {
@@ -120,7 +123,7 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         ],
         apps: /^video-to-video$/,
         fallbackApp: "video-to-video",
-        durations: [5, 10, 15],
+        durations: VIDEO_SECONDS,
         needsInput: true,
       },
     ],
@@ -217,6 +220,13 @@ function takes(app: string, role: GenerationInputRole): boolean {
 /** Whether an app can't start from words alone, in a mode where others can. */
 const needsFrame = (app: string): boolean => inputsOf(app).first_frame === "needed";
 
+/** A draft's request on another model. A size or length that was chosen is kept where that model makes it. Otherwise it takes that model's usual size, or its longest. */
+export function onModel(request: GenerationRequest, app: string): GenerationRequest {
+  const { resolution, duration_seconds: seconds } = request;
+  const kept = resolution === null || (resolution !== usualResolution(request.app) && resolutionsFor(app).includes(resolution));
+  return { ...request, app, resolution: kept ? resolution : usualResolution(app), duration_seconds: seconds === null || request.kind !== "video" || lengthsFor(app, [seconds]).length > 0 ? seconds : (lengthsFor(app, VIDEO_SECONDS).at(-1) ?? seconds) };
+}
+
 /**
  * What a draft in this mode runs once it has an input, when that differs from what it runs on words alone: the
  * first on offer that takes one. Null when the mode has one capability either way, or when nothing on offer can
@@ -244,7 +254,7 @@ export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, app
   const chosen = app ?? first;
   const taker = mode.inputApp && capabilityOf(chosen) !== mode.inputApp ? inputAppFor(mode, offerings) : chosen;
   if (!taker || (mode.inputApp && !inputAppFor(mode, offerings))) return [];
-  return mode.slots.filter((slot) => takes(taker, slot.role)).map((slot) => (slot.role === "first_frame" && needsFrame(chosen) ? { ...slot, required: true } : slot));
+  return mode.slots.filter((slot) => takes(taker, slot.role)).map((slot) => ((slot.role === "first_frame" || slot.role === "last_frame") && inputsOf(chosen)[slot.role] === "needed" ? { ...slot, required: true } : slot));
 }
 
 /** What fills a slot: something in the library, as much of it as the slot shows and the request names. */

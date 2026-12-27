@@ -48,7 +48,7 @@ with the names there are.
 | Uploading a file, or a `data:` address | Refused. Pass an `https` link that anyone can open |
 | Length, shape, resolution, frames and number of results | Kept to exactly, or refused with the nearest there is. Never changed quietly, because they decide what is paid for and what comes back |
 | Other settings, such as `seed`, `guidance_scale` or a safety switch | Ignored |
-| A size left out | 16:9, 720p and 5 seconds, which may not be the model's own default on fal |
+| A size left out | 16:9, 5 seconds and the size this instance usually asks the model for (720p, or 1080p for Kling 4.5), which may not be the model's own default on fal |
 | The result | The file's address, and a picture's prompt. No width, seed or timings |
 | `queue_position` | Always 0: the place in the queue isn't known |
 | Cancelling | Works while a job waits. These models are paid for as they start, so on a live instance there is usually nothing left to stop |

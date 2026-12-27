@@ -15,11 +15,11 @@ import org.livepeer.app.generated.MediaItem
 import org.livepeer.app.generated.StudioSlot
 import org.livepeer.app.generated.StudioSlotAccepts
 import org.livepeer.app.generated.GenerationRequestAspect
-import org.livepeer.app.generated.GenerationRequestResolution
 import org.livepeer.app.generated.MediaKind
 import org.livepeer.app.generated.Quote
 import org.livepeer.app.generated.StudioMedium
 import org.livepeer.app.generated.StudioMode
+import org.livepeer.app.generated.VideoResolution
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -325,7 +325,7 @@ class StudioModel(private val api: Api) {
             val fresh = api.createGeneration(
                 request.kind.value, request.app, request.prompt,
                 request.aspect.takeIf { it != GenerationRequestAspect.Unknown }?.value, request.durationSeconds,
-                request.resolution?.takeIf { it != GenerationRequestResolution.Unknown }?.value, request.negativePrompt,
+                request.resolution?.takeIf { it != VideoResolution.Unknown }?.value, request.negativePrompt,
                 firstFrame = request.firstFrame, lastFrame = request.lastFrame, references = request.references, source = request.source,
             )
             _state.update { it.replaced(generation.id, fresh) }

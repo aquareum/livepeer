@@ -1,5 +1,5 @@
 import { creditsFor, type MarkupRule, type Offering } from "@livepeer/api-client";
-import { capabilityOf } from "@livepeer/config/session-apps";
+import { capabilityOf, usualResolution } from "@livepeer/config/session-apps";
 import type { PlaygroundModel, RunPrice } from "@livepeer/user-app";
 
 const PROMPT = "A harbour at first light, boats still at anchor";
@@ -10,7 +10,7 @@ const MAKES: Readonly<Record<string, "image" | "video">> = { "text-to-image": "i
 /** A request to start from, for what is asked through the API's own generation call. */
 const GENERATION: Record<"image" | "video", Record<string, unknown>> = {
   image: { prompt: PROMPT, aspect: "16:9" },
-  video: { prompt: PROMPT, aspect: "16:9", duration_seconds: 5, resolution: "720p" },
+  video: { prompt: PROMPT, aspect: "16:9", duration_seconds: 5 },
 };
 
 /** The price of a run as the person is charged it. One billed by time is priced by the hour, so that it reads as more than nothing. */
@@ -31,7 +31,7 @@ export function playgroundModel(offering: Offering, { name, session, known }: { 
   const { app, modes } = offering;
   const makes = known ? (MAKES[capabilityOf(app)] ?? null) : null;
   if (!makes && (session || !modes.includes("single-shot"))) return null;
-  const request = makes ? GENERATION[makes] : /(^|\/)chat(\/|$)/.test(app) ? { messages: [{ role: "user", content: "Describe a harbour at first light in one line." }] } : { prompt: PROMPT };
+  const request = makes ? { ...GENERATION[makes], ...(makes === "video" ? { resolution: usualResolution(app) } : {}) } : /(^|\/)chat(\/|$)/.test(app) ? { messages: [{ role: "user", content: "Describe a harbour at first light in one line." }] } : { prompt: PROMPT };
   return { app, name, makes, request, price: runPrice(offering, rule) };
 }
 

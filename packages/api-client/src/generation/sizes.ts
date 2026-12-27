@@ -8,7 +8,7 @@ import type { Offering } from "../types";
  * larger one after it is paid, so the size is picked before the session is opened and never guessed.
  */
 interface Size {
-  /** The lines a video may have. Null when the size says nothing of them. */
+  /** The lines a video may have. Null when the size says nothing of them, which is any where no size of the app does. */
   lines: number | null;
   /** The longest a video may be. Null when the size says nothing of it. */
   seconds: number | null;
@@ -19,12 +19,6 @@ export interface Needs {
   resolution: string | null;
   seconds: number | null;
 }
-
-/**
- * The most one session may cost, in dollars. The bundled signer pays at most 0.0003 ETH at a time
- * (`deploy/config/signer.toml`), so a dearer size would be started and then refused.
- */
-const MOST_USD = 0.46;
 
 const LINES = /^(\d+)p/;
 
@@ -39,16 +33,17 @@ function sizeOf(app: string): Size | null {
 
 const usd = (offering: Offering): number => (offering.rate_high?.unit === "fixed" && offering.rate_high.price_usd !== null ? Number(offering.rate_high.price_usd) : Number.NaN);
 
-const covers = (size: Size, needs: Needs): boolean => {
+/** `named` is whether some size of the app says its lines: one that doesn't is then for the model's own, which isn't known. */
+const covers = (size: Size, needs: Needs, named: boolean): boolean => {
   const lines = Number(LINES.exec(needs.resolution ?? "")?.[1] ?? 0);
-  return (size.lines === null || size.lines >= lines) && (size.seconds === null || size.seconds >= (needs.seconds ?? 0));
+  return (size.lines === null ? !named || lines === 0 : size.lines >= lines) && (size.seconds === null || size.seconds >= (needs.seconds ?? 0));
 };
 
-/** The sizes of an app that this instance can pay for, cheapest first. */
+/** The sizes of an app that have a price, cheapest first. */
 const sizesOf = (app: string, offerings: ReadonlyArray<Offering>): Array<{ offering: Offering; size: Size }> =>
   offerings
     .flatMap((offering) => {
-      if (offering.app === app || listedApp(offering.app) !== app || !(usd(offering) <= MOST_USD)) return [];
+      if (offering.app === app || listedApp(offering.app) !== app || Number.isNaN(usd(offering))) return [];
       const size = sizeOf(offering.app);
       return size ? [{ offering, size }] : [];
     })
@@ -59,7 +54,8 @@ const sizesOf = (app: string, offerings: ReadonlyArray<Offering>): Array<{ offer
  * it. Undefined when nobody offers the app, or none of its sizes is large enough.
  */
 export function offeringFor(app: string, needs: Needs, offerings: ReadonlyArray<Offering>): Offering | undefined {
-  return offerings.find((offering) => offering.app === app) ?? sizesOf(app, offerings).find(({ size }) => covers(size, needs))?.offering;
+  const named = offerings.some((offering) => offering.app !== app && listedApp(offering.app) === app && sizeOf(offering.app)?.lines);
+  return offerings.find((offering) => offering.app === app) ?? sizesOf(app, offerings).find(({ size }) => covers(size, needs, named))?.offering;
 }
 
 /** The network's offerings with each app sold by size listed once, from its cheapest price to its dearest. */

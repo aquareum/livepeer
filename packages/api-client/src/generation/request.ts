@@ -1,4 +1,14 @@
+import { VIDEO_RESOLUTIONS, resolutionsFor, usualResolution } from "@livepeer/config/session-apps";
+
 import type { GenerationRequest } from "../types";
+
+/** The size a video is asked for in. One the model doesn't make becomes the next it does, and never a smaller one while there is a larger. */
+function videoResolution(app: string, asked: unknown): GenerationRequest["resolution"] {
+  const makes = resolutionsFor(app);
+  const least = VIDEO_RESOLUTIONS.findIndex((resolution) => resolution === asked);
+  if (least < 0) return usualResolution(app);
+  return makes.find((resolution) => VIDEO_RESOLUTIONS.indexOf(resolution) >= least) ?? makes.at(-1) ?? makes[0];
+}
 
 const ASPECTS: ReadonlyArray<GenerationRequest["aspect"]> = ["16:9", "9:16", "1:1"];
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -12,7 +22,7 @@ export function generationRequestFrom(kind: GenerationRequest["kind"], app: stri
     prompt: text(input.prompt),
     aspect: ASPECTS.find((aspect) => aspect === input.aspect) ?? "16:9",
     duration_seconds: typeof input.duration_seconds === "number" ? input.duration_seconds : kind === "image" ? null : 5,
-    resolution: kind === "video" ? (input.resolution === "1080p" ? "1080p" : "720p") : null,
+    resolution: kind === "video" ? videoResolution(app, input.resolution) : null,
     ...(input.negative_prompt ? { negative_prompt: text(input.negative_prompt) } : {}),
     ...(input.first_frame ? { first_frame: text(input.first_frame) } : {}),
     ...(input.last_frame ? { last_frame: text(input.last_frame) } : {}),

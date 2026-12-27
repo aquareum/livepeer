@@ -1,3 +1,5 @@
+import type { VideoResolution } from "@livepeer/config/session-apps";
+
 import type { WorkspaceRole } from "./provider/types";
 
 /**
@@ -130,7 +132,7 @@ export interface GenerationRequest {
   /** Video and audio only. */
   duration_seconds: number | null;
   /** Video only. */
-  resolution: "720p" | "1080p" | null;
+  resolution: VideoResolution | null;
   negative_prompt?: string;
   /**
    * The inputs below are each a library item's id, or an address (a path on this instance or a link), as a

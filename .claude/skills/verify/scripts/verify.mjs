@@ -528,7 +528,7 @@ const FLOWS = [
       const offer = page.getByRole("switch", { name: `Offer ${model}` });
       await page.goto(`${base}/console/models`);
       await settle(page);
-      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse");
+      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse-ref2v");
       await page.getByRole("button", { name: /^Pixverse.*3 sizes/ }).click();
       await page.getByRole("link", { name: "720p, 5 seconds" }).waitFor();
       await offer.click();
@@ -536,7 +536,7 @@ const FLOWS = [
       await page.waitForLoadState("networkidle");
       await page.goto(`${base}/developers/models`);
       await settle(page);
-      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse");
+      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse-ref2v");
       await page.getByText("Nothing matches").waitFor();
       await page.goto(`${base}/console/models`);
       await settle(page);

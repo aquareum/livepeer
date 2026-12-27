@@ -71,6 +71,18 @@ describe("what a session is sent", () => {
     expect(sessionRequest("storyboard/fal-grok-imagine-lite-i2v", { ...picture, kind: "video", app: "storyboard/fal-grok-imagine-lite-i2v", first_frame: "med_1", duration_seconds: 5, resolution: "720p" }, [{ role: "first_frame", url }])).toEqual({ model_id: "xai/grok-imagine-video/v1.5/lite/image-to-video", prompt: picture.prompt, image_url: url, duration: 5, resolution: "720p" });
   });
 
+  it("names the size of every model whose own default costs more than was paid for", () => {
+    const shot = (app: string, change: Partial<GenerationRequest> = {}) => sessionRequest(app, { ...picture, kind: "video", app, ...change }, [{ role: "first_frame", url: "https://files.example/a.jpg" }, { role: "last_frame", url: "https://files.example/b.jpg" }]);
+    const words = { prompt: picture.prompt, aspect_ratio: "16:9" };
+    const KLING = "storyboard/fal-kling-45-t2v";
+    expect(shot(KLING)).toEqual({ model_id: "kling/v4.5-preview/text-to-video", ...words, duration: 5, resolution: "480p" });
+    // It has nothing between 480 and 1080 lines, and what was asked for is never made smaller.
+    expect(shot(KLING, { resolution: "720p", duration_seconds: 1 })).toMatchObject({ duration: 3, resolution: "1080p" });
+    expect(shot("storyboard/fal-pixverse-v7-t2v")).toEqual({ model_id: "pixverse/v7/text-to-video", ...words, duration: 5, resolution: "480p" });
+    expect(shot("storyboard/fal-ray-32-i2v", { duration_seconds: 10 })).toEqual({ model_id: "luma/agent/ray/v3.2/image-to-video", ...words, image_url: "https://files.example/a.jpg", duration: "5s", resolution: "720p" });
+    expect(shot("storyboard/fal-pixverse-transition", { duration_seconds: 2 })).toEqual({ model_id: "fal-ai/pixverse/c1/transition", ...words, first_image_url: "https://files.example/a.jpg", end_image_url: "https://files.example/b.jpg", duration: 2, resolution: "540p" });
+  });
+
   it("is nothing for an app this instance hasn't confirmed", () => {
     expect(sessionRequest("storyboard/fal-kling-o3-t2v", picture)).toBeNull();
   });

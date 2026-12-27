@@ -12,9 +12,8 @@ const STEP = WEI / 10_000n;
 
 /**
  * The reserve an instance keeps on the network. An orchestrator can claim a hundredth of it and sizes its tickets to
- * fit, so that has to cover the dearest single job the signer pays for (`MaxBatchEV` in deploy/config/signer.toml).
- * 0.03 ETH is too little for that and 0.035 ETH is enough (docs/engine-requests.md, R12); this leaves room. Raise the
- * two together. It is only paid from once the deposit runs out.
+ * fit, so this decides the dearest single job an instance can pay for: about $0.65 (docs/clearinghouse-setup.md). The
+ * signer itself allows more. It is only paid from once the deposit runs out.
  */
 export const RESERVE_WEI = (WEI * 5n) / 100n;
 /** The least deposit worth having: a ticket pays out of it, so it has to cover one with room to spare. */

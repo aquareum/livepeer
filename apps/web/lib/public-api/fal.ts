@@ -71,14 +71,22 @@ const given = (value: unknown): boolean => value !== undefined && value !== null
 /** The nearest shape to each of fal's named sizes. Only one that is the same is started; the rest are named in the refusal. */
 const ASPECT_OF_SIZE: Readonly<Record<string, GenerationRequest["aspect"]>> = { landscape_16_9: "16:9", landscape_4_3: "16:9", portrait_16_9: "9:16", portrait_4_3: "9:16", square_hd: "1:1", square: "1:1" };
 
+/** What a model's pictures are called in fal's format, by what each is for. */
+const picturesOf = (app: SessionApp): Array<{ role: string; field: string }> => {
+  const takes = takenBy(app) ?? [];
+  return takes.map((role) => ({ role, field: takes.length === 1 ? "image_url" : role === "last_frame" ? "end_image_url" : "first_image_url" }));
+};
+
 /** A fal model's input as the input of `create_generation`. */
 export function generationInput(app: SessionApp, input: Fields): Fields {
   if (typeof input.prompt !== "string" || !input.prompt.trim()) throw new FalRefusal(422, "Send a prompt.", "prompt");
   const kind = capabilityOf(app).endsWith("-video") ? "video" : "image";
   const seconds = given(input.duration) ? Number(plain(input.duration)) : Number.NaN;
-  const takes = takenBy(app)?.[0];
-  if (takes && (typeof input.image_url !== "string" || !/^https:\/\//.test(input.image_url))) {
-    throw new FalRefusal(422, "Send image_url as an https link that anyone can open. A file or a data URI isn't taken here yet.", "image_url");
+  const pictures: Fields = {};
+  for (const { role, field } of picturesOf(app)) {
+    const address = input[field];
+    if (typeof address !== "string" || !/^https:\/\//.test(address)) throw new FalRefusal(422, `Send ${field} as an https link that anyone can open. A file or a data URI isn't taken here yet.`, field);
+    pictures[role] = address;
   }
   const asked: Fields = {
     kind,
@@ -87,7 +95,7 @@ export function generationInput(app: SessionApp, input: Fields): Fields {
     aspect: typeof input.image_size === "string" ? ASPECT_OF_SIZE[input.image_size] : input.aspect_ratio,
     ...(Number.isFinite(seconds) ? { duration_seconds: seconds } : {}),
     resolution: input.resolution,
-    ...(takes ? { [takes]: input.image_url } : {}),
+    ...pictures,
   };
   const request = generationRequestFrom(kind, app, asked);
   const sent = SESSION_MODELS[app].input(request, () => undefined);
@@ -95,7 +103,7 @@ export function generationInput(app: SessionApp, input: Fields): Fields {
     if (!given(input[field]) || (field in sent && plain(sent[field]) === plain(input[field]))) continue;
     throw new FalRefusal(422, `This model can't be asked for ${field} ${plain(input[field])} here. ${field in sent ? `The nearest is ${plain(sent[field])}.` : "Leave it out."} Nothing was started.`, field);
   }
-  return { kind, app, prompt: request.prompt, aspect: request.aspect, duration_seconds: request.duration_seconds, resolution: request.resolution, ...(takes ? { [takes]: input.image_url } : {}) };
+  return { kind, app, prompt: request.prompt, aspect: request.aspect, duration_seconds: request.duration_seconds, resolution: request.resolution, ...pictures };
 }
 
 /** fal asks after a request under the first two parts of its model's name. */

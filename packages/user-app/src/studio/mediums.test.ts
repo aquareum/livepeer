@@ -1,7 +1,7 @@
-import type { Offering } from "@livepeer/api-client/types";
+import type { GenerationRequest, Offering } from "@livepeer/api-client/types";
 import { describe, expect, it } from "vitest";
 
-import { MEDIUMS, choicesFor, describeStudio, offeringsFor, shortfallWords, slotsFor, startingFrame, studioModes, withdrawnModes, type ModeSpec } from "./mediums";
+import { MEDIUMS, choicesFor, describeStudio, offeringsFor, onModel, shortfallWords, slotsFor, startingFrame, studioModes, withdrawnModes, type ModeSpec } from "./mediums";
 
 const offering = (app: string): Offering => ({ app, modes: ["single-shot"] }) as unknown as Offering;
 const network = ["text-to-video", "image-to-video", "text-to-image", "image-edit", "music"].map(offering);
@@ -56,6 +56,24 @@ describe("the studio an instance offers", () => {
       ["video-to-video", null, ["source", "reference"]],
       [EDIT, null, ["source"]],
     ]);
+  });
+
+  it("asks for both frames on a model that joins two pictures", () => {
+    const TURN = "storyboard/fal-pixverse-transition";
+    const frames = MEDIUMS.video.modes[0] as ModeSpec;
+    expect(slotsFor(frames, [{ app: TURN, modes: ["persistent"] } as unknown as Offering], TURN)).toMatchObject([{ role: "first_frame", required: true }, { role: "last_frame", required: true }]);
+  });
+
+  it("gives a draft another model's usual size, unless someone chose one that model makes too", () => {
+    const draft = { kind: "video", app: "storyboard/fal-ray-32-t2v", resolution: "720p", duration_seconds: 5 } as GenerationRequest;
+    expect(onModel(draft, "storyboard/fal-pixverse-v7-t2v").resolution).toBe("720p");
+    expect(onModel({ ...draft, resolution: "1080p" }, "storyboard/fal-pixverse-v7-t2v").resolution).toBe("1080p");
+    expect(onModel({ ...draft, app: "storyboard/fal-pixverse-v7-t2v", resolution: "480p" }, "storyboard/fal-kling-45-t2v").resolution).toBe("480p");
+    // Nor a length: Ray makes 5 seconds and MiniMax up to 10.
+    expect(onModel({ ...draft, app: "storyboard/fal-kling-45-t2v", duration_seconds: 15 }, "storyboard/fal-minimax-h3-t2v").duration_seconds).toBe(10);
+    expect(onModel({ ...draft, app: "storyboard/fal-kling-45-t2v", duration_seconds: 10 }, "storyboard/fal-ray-32-t2v").duration_seconds).toBe(5);
+    expect(onModel(draft, "storyboard/fal-kling-45-t2v").resolution).toBe("1080p");
+    expect(onModel({ ...draft, resolution: null }, "storyboard/fal-kling-45-t2v").resolution).toBeNull();
   });
 
   it("lists session endpoints first, Luma Ray leading as in chat, then the rest in the network's order", () => {
