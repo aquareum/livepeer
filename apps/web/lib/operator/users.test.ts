@@ -95,7 +95,7 @@ describe("the console's users, with names from sign-in", () => {
 });
 
 describe("the names behind a list of ids", () => {
-  const client = (users: boolean) => ({ provider: { features: { users }, identity: { listUsers: async () => [{ id: "usr_demo_adam", name: "Adam Soffer" }, { id: "usr_demo_sam", name: "Sam Whitfield" }] } } }) as unknown as OperatorClient;
+  const client = (users: boolean) => ({ provider: { features: { users }, identity: { listUsers: async () => [{ id: "usr_demo_adam", name: "Jo Rivera" }, { id: "usr_demo_sam", name: "Sam Whitfield" }] } } }) as unknown as OperatorClient;
 
   it("reads each person once from sign-in, and leaves out whoever it doesn't know", async () => {
     const directory = signIn();

@@ -1,8 +1,9 @@
-import { resolveInputs } from "../generation-inputs";
+import { resolveInputs, stillFrom } from "../generation-inputs";
 import type { Generation, GenerationFailure, GenerationFilter, GenerationInput, GenerationRequest, MockArtwork } from "../types";
 import { creditsFor, USUAL_PRICING, type MarkupRule } from "../provider/types";
 import { offeringFor } from "../generation/sizes";
 import { MOCK_OFFERINGS, sampleCost } from "./offerings";
+import { sampleOf } from "./samples";
 import { shared, type Owner } from "./shared";
 
 /** Realistic latency for mocked calls. */
@@ -126,6 +127,12 @@ export function forgetStoredGenerations(): void {
 /** The id a finished generation has in the library. */
 export const mediaIdOf = (generationId: string): string => `med_${generationId}`;
 
+/** A sample of what was asked for. An edited picture is the picture it started from, which is closer than any sample. */
+function resultOf({ request, inputs }: Generation): Pick<Generation, "image" | "video"> {
+  const from = request.kind === "image" ? stillFrom(inputs) : null;
+  return from ? { image: from, video: null } : sampleOf(request);
+}
+
 function resolve(stored: StoredGeneration): Generation {
   const { generation } = stored;
   if (stored.cancelledAt !== null) return { ...generation, state: "failed", credits_charged: 0, credits_final: true, failure: CANCELLED };
@@ -134,7 +141,7 @@ function resolve(stored: StoredGeneration): Generation {
   if (elapsed < queue) return generation;
   if (elapsed - queue < RENDER_MS[generation.request.kind]) return { ...generation, state: "running" };
   if (FAILS.test(generation.request.prompt)) return { ...generation, state: "failed", credits_charged: 0, credits_final: true, failure: DID_NOT_WORK };
-  return { ...generation, state: "succeeded", credits_final: true, media_id: mediaIdOf(generation.id) };
+  return { ...generation, ...resultOf(generation), state: "succeeded", credits_final: true, media_id: mediaIdOf(generation.id) };
 }
 
 export function readStoredGeneration(id: string): Generation | null {

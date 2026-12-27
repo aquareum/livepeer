@@ -3,7 +3,7 @@ import { createPreferences, memoryPreferenceStore, preferencesFrom, preferencesP
 
 import { NotAllowed, createApiClient, createApiKeys, createCharacters, createMockProvider, memoryApiKeyStore, memoryCharacterStore } from "./index";
 
-const client = () => createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Adam Soffer" } });
+const client = () => createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Jo Rivera" } });
 
 describe("credits and plans", () => {
   it("the balance is the allocation balance", async () => {
@@ -21,7 +21,7 @@ describe("credits and plans", () => {
 
   it("a pack no longer offered isn't shown or sold", async () => {
     const provider = createMockProvider();
-    const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Adam Soffer" } });
+    const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Jo Rivera" } });
     await provider.plans.updateCreditPack("pck_usd50", { active: false });
     expect((await api.getAccount()).data.packs.map((pack) => pack.id)).not.toContain("pck_usd50");
     await expect(api.buyCreditPack("pck_usd50", crypto.randomUUID())).rejects.toThrow();
@@ -29,7 +29,7 @@ describe("credits and plans", () => {
 
   it("tops up an amount the user chooses, within the operator's limits", async () => {
     const provider = createMockProvider();
-    const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Adam Soffer" } });
+    const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Jo Rivera" } });
     expect((await api.getAccount()).data.top_up).toMatchObject({ min: { amount: "5.00" }, max: { amount: "500.00" }, credits_per_usd: 100 });
     expect((await api.buyCredits({ amount: "37.00", currency: "USD" }, crypto.randomUUID())).data.credits).toBe(2480 + 3700);
     await expect(api.buyCredits({ amount: "2.00", currency: "USD" }, crypto.randomUUID())).rejects.toThrow();
@@ -80,7 +80,7 @@ describe("characters", () => {
   it("creates a private character owned by the user", async () => {
     const api = client();
     const created = (await api.createCharacter({ name: "Test Pilot", tagline: "Flies", description: "A pilot.", greeting: "Ready?", visibility: "private", mature: false })).data;
-    expect(created).toMatchObject({ slug: "test-pilot", mine: true, author: "Adam Soffer" });
+    expect(created).toMatchObject({ slug: "test-pilot", mine: true, author: "Jo Rivera" });
     expect((await api.listCharacters({ scope: "mine" })).data.map((entry) => entry.slug)).toContain("test-pilot");
     expect((await api.listCharacters({ scope: "public" })).data.map((entry) => entry.slug)).not.toContain("test-pilot");
   });
@@ -100,7 +100,7 @@ describe("characters", () => {
 });
 
 describe("characters an instance keeps", () => {
-  const adam = { id: "usr_real_adam", name: "Adam Soffer" };
+  const adam = { id: "usr_real_adam", name: "Jo Rivera" };
   const wren = { name: "Wren", tagline: "", description: "Rides the last tram.", greeting: "Where to?", look: "A wiry woman in a yellow rain cape.", visibility: "public" as const, mature: false };
 
   it("reads and writes the instance's own records, with no sample cast and nobody's name", async () => {
@@ -179,7 +179,7 @@ describe("keys and preferences", () => {
 });
 
 describe("preferences on an instance that keeps them", () => {
-  const adam = { id: "usr_kc_adam", name: "Adam Soffer" };
+  const adam = { id: "usr_kc_adam", name: "Jo Rivera" };
   const ines = { id: "usr_kc_ines", name: "Inés Castellanos" };
   const DEFAULTS = { ageConfirmed: false, adultContent: false, confirmBeforeSpending: true, enterSends: true, defaultAspect: "16:9", defaultDuration: 5, memory: true, makeMemories: true };
 
@@ -207,7 +207,7 @@ describe("preferences on an instance that keeps them", () => {
 
   it("never touches the store in mock-only mode", async () => {
     const untouched: PreferenceStore = { read: () => Promise.reject(new Error("read")), merge: () => Promise.reject(new Error("merge")), forget: () => Promise.reject(new Error("forget")) };
-    const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: { id: "usr_mock_only", name: "Adam Soffer" }, preferences: createPreferences({ store: untouched }) });
+    const api = createApiClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), user: { id: "usr_mock_only", name: "Jo Rivera" }, preferences: createPreferences({ store: untouched }) });
     expect((await api.updatePreferences({ enterSends: false })).source).toBe("mock");
     expect(await api.getPreferences()).toEqual({ data: { ...DEFAULTS, enterSends: false }, source: "mock" });
   });
@@ -222,7 +222,7 @@ describe("preferences on an instance that keeps them", () => {
 });
 
 describe("keys on an instance that keeps them", () => {
-  const adam = { id: "usr_kc_adam", name: "Adam Soffer" };
+  const adam = { id: "usr_kc_adam", name: "Jo Rivera" };
   const kept = () => createApiKeys({ store: memoryApiKeyStore(), hash: (token) => `hashed:${token.length}:${[...token].reverse().join("")}` });
 
   it("makes, lists, checks and revokes a person's keys in the instance's store", async () => {
@@ -274,7 +274,7 @@ describe("keys on an instance that keeps them", () => {
   it("makes no key for nobody, and none in a workspace yet", async () => {
     const apiKeys = kept();
     await expect(createApiClient({ env: {}, provider: createMockProvider(), apiKeys }).createApiKey("CI")).rejects.toBeInstanceOf(NotAllowed);
-    const inWorkspace = createApiClient({ env: {}, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId: "wsp_northlight", apiKeys });
+    const inWorkspace = createApiClient({ env: {}, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Jo Rivera" }, workspaceId: "wsp_northlight", apiKeys });
     await expect(inWorkspace.createApiKey("CI")).rejects.toThrow(/workspace/);
     expect((await inWorkspace.listApiKeys()).data).toEqual([]);
     expect(await apiKeys.listAll()).toEqual([]);

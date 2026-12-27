@@ -7,7 +7,7 @@ import type { AccessKey, BillingSettings, CostClass, CostSummary, EngineHealth, 
 
 const USERS = ["usr_demo_adam", "usr_demo_sam", "usr_demo_ines", "usr_demo_tomas", "usr_demo_priya"];
 const NAMES: Record<string, string> = {
-  usr_demo_adam: "Adam Soffer",
+  usr_demo_adam: "Jo Rivera",
   usr_demo_sam: "Sam Whitfield",
   usr_demo_ines: "Inés Castellanos",
   usr_demo_tomas: "Tomás Lindqvist",
@@ -437,7 +437,7 @@ export function mockRunners(app: string): Runner[] {
 const payments: Payment[] = [
   { id: "pay_9f31", user_id: "usr_demo_ines", user_name: "Inés Castellanos", description: "Studio plan, November", amount: { amount: "68.00", currency: "USD" }, status: "paid", created_at: "2026-11-11T16:22:00Z", invoice_id: "inv_2026_0412" },
   { id: "pay_9e80", user_id: "usr_demo_priya", user_name: "Priya Raman", description: "Creator plan, November", amount: { amount: "18.00", currency: "USD" }, status: "paid", created_at: "2026-11-05T13:47:00Z", invoice_id: "inv_2026_0398" },
-  { id: "pay_9e12", user_id: "usr_demo_adam", user_name: "Adam Soffer", description: "2,500 credits", amount: { amount: "25.00", currency: "USD" }, status: "paid", created_at: "2026-11-03T09:10:00Z", invoice_id: "inv_2026_0391" },
+  { id: "pay_9e12", user_id: "usr_demo_adam", user_name: "Jo Rivera", description: "2,500 credits", amount: { amount: "25.00", currency: "USD" }, status: "paid", created_at: "2026-11-03T09:10:00Z", invoice_id: "inv_2026_0391" },
   { id: "pay_9d77", user_id: "usr_demo_tomas", user_name: "Tomás Lindqvist", description: "Creator plan, November", amount: { amount: "18.00", currency: "USD" }, status: "failed", created_at: "2026-10-28T09:05:00Z", invoice_id: null },
   { id: "pay_9c05", user_id: "usr_demo_ines", user_name: "Inés Castellanos", description: "Studio plan, October", amount: { amount: "68.00", currency: "USD" }, status: "paid", created_at: "2026-10-11T16:22:00Z", invoice_id: "inv_2026_0344" },
 ];

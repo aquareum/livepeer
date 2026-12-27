@@ -73,7 +73,7 @@ describe("who a sign-in makes an operator", () => {
 
   it("makes an operator of someone on the instance's own team, until they are removed", async () => {
     await signIn({ method: "operator" });
-    await operators().add({ userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" }, "viewer", "usr_demo_sam");
+    await operators().add({ userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test" }, "viewer", "usr_demo_sam");
 
     const { session, location } = await signIn({ method: "google", next: "/console" });
     expect(location.pathname).toBe("/console");
@@ -160,7 +160,7 @@ describe("an instance that isn't taking new accounts", () => {
     expect((await signIn({ ...OLA, next: "/join/operator/opi_made-up" })).session).toBeNull();
 
     const used = await operators().invite("member", "usr_demo_sam");
-    await operators().accept(token(used.path), { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" });
+    await operators().accept(token(used.path), { userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test" });
     expect((await signIn({ ...OLA, next: used.path })).session).toBeNull();
   });
 

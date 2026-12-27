@@ -487,7 +487,7 @@ export const CONVERSATION_IDLE_MS = 60 * 60_000;
 const OWN_JOBS_MAX = 100;
 /** How many recent jobs come with a person's usage. */
 const USAGE_ENTRIES = 25;
-const DEMO_USER = { id: "usr_demo_adam", name: "Adam Soffer" };
+const DEMO_USER = { id: "usr_demo_adam", name: "Jo Rivera" };
 
 /**
  * The one mock provider a process uses, so the operator console and the user app see the same users,

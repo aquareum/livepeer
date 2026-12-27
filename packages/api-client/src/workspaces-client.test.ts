@@ -5,7 +5,7 @@ import { NotAllowed, createApiClient, createMockProvider, type PaymentProvider }
 const NORTHLIGHT = "wsp_northlight";
 const PEOPLE = {
   ines: { id: "usr_demo_ines", name: "Inés Castellanos" },
-  adam: { id: "usr_demo_adam", name: "Adam Soffer" },
+  adam: { id: "usr_demo_adam", name: "Jo Rivera" },
   priya: { id: "usr_demo_priya", name: "Priya Raman" },
   sam: { id: "usr_demo_sam", name: "Sam Whitfield" },
 };
@@ -17,7 +17,7 @@ describe("accounts", () => {
     const { data } = await as(createMockProvider(), "adam", null).listAccounts();
     expect(data.current).toBe("usr_demo_adam");
     expect(data.accounts.map((entry) => [entry.kind, entry.name, entry.role])).toEqual([
-      ["personal", "Adam Soffer", "owner"],
+      ["personal", "Jo Rivera", "owner"],
       ["workspace", "Northlight Studio", "admin"],
     ]);
     expect(data.accounts[1]?.credits).toBe(36660);
@@ -51,12 +51,12 @@ describe("the main flow: create, invite, join, see members", () => {
     expect((await owner.getWorkspace()).data?.invitations.map((entry) => entry.email)).toEqual(["sam@example.test"]);
 
     const invitee = as(provider, "sam", null);
-    expect((await invitee.getInvitation(invitation.token)).data).toMatchObject({ workspace_name: "Tide Pool", invited_by_name: "Adam Soffer" });
+    expect((await invitee.getInvitation(invitation.token)).data).toMatchObject({ workspace_name: "Tide Pool", invited_by_name: "Jo Rivera" });
     expect((await invitee.acceptInvitation(invitation.token)).data.id).toBe(workspace.id);
     expect((await invitee.listAccounts()).data.accounts.map((entry) => entry.id)).toContain(workspace.id);
 
     const detail = (await owner.getWorkspace()).data;
-    expect(detail?.members.map((member) => [member.name, member.role])).toEqual([["Adam Soffer", "owner"], ["Sam Whitfield", "member"]]);
+    expect(detail?.members.map((member) => [member.name, member.role])).toEqual([["Jo Rivera", "owner"], ["Sam Whitfield", "member"]]);
     expect(detail?.invitations).toEqual([]);
   });
 });
@@ -209,7 +209,7 @@ describe("what belongs to the workspace", () => {
     const admin = as(provider, "adam");
     expect((await admin.listApiKeys()).data.map((key) => [key.label, key.created_by])).toEqual([["Render queue", "Inés Castellanos"]]);
     const key = (await admin.createApiKey("Edit bay")).data;
-    expect(key.created_by).toBe("Adam Soffer");
+    expect(key.created_by).toBe("Jo Rivera");
     expect((await as(provider, "adam", null).listApiKeys()).data.map((entry) => entry.id)).not.toContain(key.id);
     expect((await as(provider, "adam", null).revokeApiKey(key.id)).data).toBeNull();
     expect((await admin.verifyApiKey(key.secret)).data).toMatchObject({ id: key.id, workspace_id: NORTHLIGHT });

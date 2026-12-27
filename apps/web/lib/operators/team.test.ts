@@ -17,7 +17,7 @@ const T0 = Date.parse("2026-11-25T09:00:00Z");
 const HOUR = 3_600_000;
 
 const sam: Person = { userId: "usr_sam", name: "Sam Whitfield", email: "sam@example.test" };
-const adam: Person = { userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test" };
+const adam: Person = { userId: "usr_adam", name: "Jo Rivera", email: "jo@example.test" };
 const ines: Person = { userId: "usr_ines", name: "Ines Okafor", email: "ines@example.test" };
 
 const token = (path: string) => path.replace("/join/operator/", "");
@@ -151,7 +151,7 @@ describe("the operator team", () => {
       expect(await team().read(token(made.path))).toEqual({ state: "used" });
       expect(await team().accept(token(made.path), ines)).toBeNull();
       expect(await team().invitations()).toEqual([]);
-      expect((await team().operators())[1]).toEqual({ user_id: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "viewer", via: "invitation", added_by: "Sam Whitfield", since: new Date(T0 + HOUR).toISOString() });
+      expect((await team().operators())[1]).toEqual({ user_id: "usr_adam", name: "Jo Rivera", email: "jo@example.test", role: "viewer", via: "invitation", added_by: "Sam Whitfield", since: new Date(T0 + HOUR).toISOString() });
     });
 
     it("can't be used after it runs out or is revoked", async () => {

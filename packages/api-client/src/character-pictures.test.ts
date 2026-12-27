@@ -119,7 +119,7 @@ describe("a character's pictures", () => {
 
 describe("a character's pictures through the client", () => {
   const provider = createMockProvider();
-  const user = { id: ADAM, name: "Adam Soffer" };
+  const user = { id: ADAM, name: "Jo Rivera" };
 
   it("takes a library picture off a kept character when it is deleted from the library", async () => {
     const { characters, media, drawn } = open();

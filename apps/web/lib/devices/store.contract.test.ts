@@ -12,8 +12,8 @@ const SECRET = "s".repeat(32);
 const T0 = Date.parse("2026-11-20T09:00:00Z");
 const at = (ms: number) => new Date(T0 + ms).toISOString();
 
-const code = (extra: Partial<PendingCode> = {}): PendingCode => ({ codeHash: "code-1", challenge: "challenge", platform: "ios", userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", builderKey: "sealed-builder-key", expiresAt: T0 + 60_000, ...extra });
-const session = (extra: Partial<DeviceRecord> = {}): DeviceRecord => ({ id: "dev_1", tokenHash: "token-1", userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", deviceName: "Adam's iPhone", platform: "ios", builderKey: null, createdAt: at(0), lastUsedAt: at(0), ...extra });
+const code = (extra: Partial<PendingCode> = {}): PendingCode => ({ codeHash: "code-1", challenge: "challenge", platform: "ios", userId: "usr_adam", name: "Jo Rivera", email: "jo@example.test", role: "user", builderKey: "sealed-builder-key", expiresAt: T0 + 60_000, ...extra });
+const session = (extra: Partial<DeviceRecord> = {}): DeviceRecord => ({ id: "dev_1", tokenHash: "token-1", userId: "usr_adam", name: "Jo Rivera", email: "jo@example.test", role: "user", deviceName: "Adam's iPhone", platform: "ios", builderKey: null, createdAt: at(0), lastUsedAt: at(0), ...extra });
 
 /** Both implementations, opened the same way, so one set of tests holds them to one contract. */
 interface Opened {
@@ -69,7 +69,7 @@ describe.each(implementations)("the device session store over %s", (_kind, open)
     await opened.store.createSession(session({ id: "dev_3", tokenHash: "token-3", userId: "usr_rae", name: "Rae Lindqvist", email: null }));
 
     expect(await opened.store.findByTokenHash("token-nobody-has")).toBeNull();
-    expect(await opened.store.findByTokenHash("token-1")).toMatchObject({ id: "dev_1", userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user", deviceName: "Adam's iPhone", platform: "ios", builderKey: null, createdAt: at(0), lastUsedAt: at(0) });
+    expect(await opened.store.findByTokenHash("token-1")).toMatchObject({ id: "dev_1", userId: "usr_adam", name: "Jo Rivera", email: "jo@example.test", role: "user", deviceName: "Adam's iPhone", platform: "ios", builderKey: null, createdAt: at(0), lastUsedAt: at(0) });
     expect(await opened.store.findByTokenHash("token-3")).toMatchObject({ name: "Rae Lindqvist", email: null });
     expect((await opened.store.listForUser("usr_adam")).map((entry) => entry.id).sort()).toEqual(["dev_1", "dev_2"]);
     expect(await opened.store.listForUser("usr_nobody")).toEqual([]);
@@ -117,7 +117,7 @@ describe.each(implementations)("the device session store over %s", (_kind, open)
 
   it("runs a whole sign-in through the sessions' own rules, and a code redeemed twice at once signs in once", async () => {
     const sessions = deviceSessions(opened.store, SECRET);
-    const identity = { userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test", role: "user" as const };
+    const identity = { userId: "usr_adam", name: "Jo Rivera", email: "jo@example.test", role: "user" as const };
     const verifier = "a-verifier-the-app-made-and-kept-to-itself-0123";
     const { createHash } = await import("node:crypto");
     const challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -128,7 +128,7 @@ describe.each(implementations)("the device session store over %s", (_kind, open)
     expect(issued).toHaveLength(1);
     const token = issued[0]!.token;
 
-    expect(await sessions.find(token)).toMatchObject({ userId: "usr_adam", name: "Adam Soffer", email: "adam@example.test" });
+    expect(await sessions.find(token)).toMatchObject({ userId: "usr_adam", name: "Jo Rivera", email: "jo@example.test" });
     expect(await sessions.list("usr_adam", issued[0]!.device.id)).toEqual([expect.objectContaining({ name: "Adam's iPhone", current: true })]);
     expect(await sessions.revoke("usr_adam", issued[0]!.device.id)).toBe(true);
     expect(await sessions.find(token)).toBeNull();
@@ -139,8 +139,8 @@ describe.each(implementations)("the device session store over %s", (_kind, open)
     await opened.store.createSession(session());
     const kept = await opened.kept();
     expect(kept).toContain("usr_adam");
-    expect(kept).not.toContain("Adam Soffer");
-    expect(kept).not.toContain("adam@example.test");
+    expect(kept).not.toContain("Jo Rivera");
+    expect(kept).not.toContain("jo@example.test");
     // And with the secret changed, what was sealed opens for nobody: the person is known by their id alone.
     const { db, close } = await testDatabase();
     await postgresDeviceSessionStore(db, SECRET).createSession(session());

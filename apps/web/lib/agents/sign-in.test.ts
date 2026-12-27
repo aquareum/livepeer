@@ -369,7 +369,7 @@ describe("connecting an agent by signing in", () => {
       });
 
       it("are in one account when the app is the instance's own Studio, whichever it was switched in", async () => {
-        const adam = { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" };
+        const adam = { userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test" };
         const { session, token: cookie } = await startSession({ ...adam, role: "user" }, { builderKey: null });
         const { access } = (await signedIn(adam, session, `${ORIGIN}/studio/callback`))!;
         const { accounts, current } = (await read("accounts", access)).body as unknown as { current: string; accounts: Array<{ id: string; kind: string }> };
@@ -415,7 +415,7 @@ describe("connecting an agent by signing in", () => {
 
     it("works in the account its person switches it to", async () => {
       await trust();
-      const { access } = (await signedIn({ userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" }))!;
+      const { access } = (await signedIn({ userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test" }))!;
       const accounts = (await read("accounts", access)).body as unknown as { current: string; accounts: Array<{ id: string; kind: string }> };
       const workspace = accounts.accounts.find(({ kind }) => kind === "workspace")!;
       const switched = await apiPost(new NextRequest(`${API}/accounts/current`, { method: "POST", headers: headers(access), body: JSON.stringify({ account_id: workspace.id }) }), { params: Promise.resolve({ path: ["accounts", "current"] }) });

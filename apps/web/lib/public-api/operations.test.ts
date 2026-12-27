@@ -75,7 +75,7 @@ const base: Context = { via: "api_key", agent: null, trustedApps, passkeys, sign
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
-const adam: Account = { user: { id: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test" }, role: "user", deviceId: "dev_1" };
+const adam: Account = { user: { id: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test" }, role: "user", deviceId: "dev_1" };
 
 const priyaIdentity = { userId: "usr_demo_priya", name: "Priya", email: null, role: "user" as const };
 
@@ -501,7 +501,7 @@ describe("public API operations", () => {
 
   it("knows who is signed in, and refuses account operations to an API key", async () => {
     const run = (name: string, input: Record<string, unknown>, account: Account | null) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, account }, input);
-    expect(await run("get_me", {}, adam)).toMatchObject({ id: "usr_demo_adam", name: "Adam Soffer", role: "user", balance: { credits: expect.any(Number) } });
+    expect(await run("get_me", {}, adam)).toMatchObject({ id: "usr_demo_adam", name: "Jo Rivera", role: "user", balance: { credits: expect.any(Number) } });
     expect(await run("get_me", {}, adam)).toHaveProperty("team_role", null);
     // Read from the team as it is now, for a phone or an app that carries no role itself.
     for (const role of OPERATOR_ROLES) {
@@ -520,7 +520,7 @@ describe("public API operations", () => {
     const run = (name: string, input: Record<string, unknown>, context: Partial<Context>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "device", account: adam, ...context }, input);
     // What the tests before this ran comes out of the same budget, and some of it may finish while this one reads.
     const left = async () => balanceInCredits((await provider.budgets.getAllocation("usr_demo_adam"))!, { creditsPerUsd: 100, default: 1.3 });
-    const inNorthlight = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId: "wsp_northlight" });
+    const inNorthlight = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Jo Rivera" }, workspaceId: "wsp_northlight" });
 
     const before = await left();
     const me = (await run("get_me", {}, {})) as { balance: { credits: number } };
@@ -547,7 +547,7 @@ describe("public API operations", () => {
 
   it("makes and runs a workspace for an app, and says in words what a role can't do", async () => {
     const fresh = createMockProvider();
-    const as = (workspaceId: string | null) => createApiClient({ env: { MOCK_ONLY: "1" }, provider: fresh, user: { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId });
+    const as = (workspaceId: string | null) => createApiClient({ env: { MOCK_ONLY: "1" }, provider: fresh, user: { id: "usr_demo_adam", name: "Jo Rivera" }, workspaceId });
     const run = (name: string, input: Record<string, unknown>, context: Partial<Context> = {}) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "app", agent: { id: "agc_1", limitCredits: null, dailyLimitCredits: null }, account: { ...adam, deviceId: null }, client: as(null), ...context }, input);
 
     const made = (await run("create_workspace", { name: "Night Shoot" })) as { current: string; accounts: Array<{ id: string; name: string }> };
@@ -608,7 +608,7 @@ describe("public API operations", () => {
   it("answers an invitation by its id, only for the person it is waiting for, and moves an app into the workspace", async () => {
     const fresh = createMockProvider();
     const as = (id: string, name: string) => createApiClient({ env: { MOCK_ONLY: "1" }, provider: fresh, user: { id, name } });
-    const run = (name: string, input: Record<string, unknown>, context: Partial<Context>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "device", account: adam, client: as("usr_demo_adam", "Adam Soffer"), ...context }, input);
+    const run = (name: string, input: Record<string, unknown>, context: Partial<Context>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "device", account: adam, client: as("usr_demo_adam", "Jo Rivera"), ...context }, input);
     const priya: Account = { user: { id: "usr_demo_priya", name: "Priya Raman", email: "priya@example.test" }, role: "user", deviceId: "dev_2" };
 
     // The invitation waits for Adam: nobody else can answer it, whoever knows its id.
@@ -625,7 +625,7 @@ describe("public API operations", () => {
 
   it("declines an invitation and leaves the person where they were", async () => {
     const fresh = createMockProvider();
-    const mine = createApiClient({ env: { MOCK_ONLY: "1" }, provider: fresh, user: { id: "usr_demo_adam", name: "Adam Soffer" } });
+    const mine = createApiClient({ env: { MOCK_ONLY: "1" }, provider: fresh, user: { id: "usr_demo_adam", name: "Jo Rivera" } });
     const run = (name: string, input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "device", account: adam, client: mine }, input);
     const calls = vi.mocked(devices.setWorkspace).mock.calls.length;
     expect(await run("decline_invitation", { id: "inv_adam" })).toMatchObject({ current: "usr_demo_adam", invitations: [] });
@@ -823,7 +823,7 @@ describe("public API operations", () => {
     expect(vesper).toMatchObject({ mature: true });
     // Its maker always finds it. Someone else does only while adult content is on for them.
     const get = OPERATIONS.find((operation) => operation.name === "get_character")!;
-    const other = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId: "wsp_northlight" });
+    const other = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: "usr_demo_adam", name: "Jo Rivera" }, workspaceId: "wsp_northlight" });
     expect(await get.run(base, { slug: vesper.slug })).toMatchObject({ mature: true });
     await expect(get.run({ ...base, client: other }, { slug: vesper.slug })).rejects.toMatchObject({ status: 404 });
     expect(await get.run({ ...shown, client: other }, { slug: vesper.slug })).toMatchObject({ name: "Vesper" });

@@ -155,6 +155,10 @@ function step(kind: AgentStep["kind"], title: string, detail: string, app: strin
   return { id: id("stp"), kind, title, detail, app, ms };
 }
 
+/** Said with everything made here: what is shown was really made on the network, and isn't what was asked for (`sampleOf`). */
+const ON_SAMPLES = "Connected to the network, this instance makes what you ask for.";
+const UNCHECKED = "A sample, so there was nothing to check. On the network, each one is watched back against what you asked for.";
+
 /** Asked when a scene is described with no word on whether it should be a picture or a video. */
 const EITHER = "either";
 
@@ -240,9 +244,9 @@ function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, s
         step("plan", "Start from your picture", `“${picture.title}” is the first frame, so the shot opens exactly as the picture looks.`, null, 1000),
         step("tool", "Write the shot prompt", `Described what moves: ${moves}.`, "chat", 1500),
         step("tool", "Generate the shot", spec, "image-to-video", 10400),
-        step("review", "Check it against the picture", "Compared the first frame and the subject with your picture. They match.", "video-understanding", 1800),
+        step("review", "Check it against the picture", UNCHECKED, "video-understanding", 1800),
       ],
-      reply: `Here's “${picture.title}” in motion. It opens on your picture and I checked the subject held. Tell me what should move differently, or open it in Create to extend it.`,
+      reply: `This is a sample clip, where “${picture.title}” in motion would be. ${ON_SAMPLES} You can still open it in Create, or ask for another.`,
     };
   }
 
@@ -272,9 +276,9 @@ function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, s
         step("plan", `Cast ${cast.name}`, `${start}. Their description sets how they move and react.`, null, 1100),
         step("tool", "Write the shot prompt", `Put ${cast.name} in “${subject}”, in character, with lens, light and movement added.`, "chat", 1500),
         step("tool", shots > 1 ? "Generate three shots" : "Generate the shot", shots > 1 ? `Each ${spec}, all starting from the same portrait.` : spec, "image-to-video", shots > 1 ? 9000 : 10400),
-        step("review", `Check it's still ${cast.name}`, "Compared face, hair and wardrobe with the portrait, frame by frame. They match.", "video-understanding", 1800),
+        step("review", `Check it's still ${cast.name}`, UNCHECKED, "video-understanding", 1800),
       ],
-      reply: `Here's ${cast.name}${shots > 1 ? " across three shots" : ""}. I checked ${shots > 1 ? "every shot" : "the shot"} against the portrait before showing it. Open it in Create to refine it, or tell me what ${cast.name} should do next.`,
+      reply: `${shots > 1 ? "These are sample clips" : "This is a sample clip"}, where ${cast.name} would be. ${ON_SAMPLES} You can still open ${shots > 1 ? "them" : "it"} in Create, or tell me what ${cast.name} should do next.`,
     };
   }
 
@@ -445,7 +449,7 @@ function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions)
         step("tool", "Write the picture prompt", `Kept your wording and added light and composition for “${short(route.prompt)}”.`, "chat", 1300),
         step("tool", "Generate the picture", input.aspect, "text-to-image", 4200),
       ],
-      reply: "Here's the picture. Tell me what to change, open it in Create to refine it, or ask me to animate it.",
+      reply: `This is a sample picture, where yours would be. ${ON_SAMPLES} You can still open it in Create, or ask me to animate it.`,
     };
   }
 
@@ -472,12 +476,11 @@ function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions)
         step("tool", "Write the script", "Three beats: establish, show the detail, resolve.", "chat", 2200),
         step("tool", "Draw the storyboard", "One frame per beat, to lock framing before spending on video.", "text-to-image", 2600),
         step("tool", "Generate three shots", `Each ${spec}, using the storyboard frames as first frames.`, "image-to-video", 9000),
-        step("review", "Review the shots", "Watched each one back. Shot 2 drifted off the storyboard, so I regenerated it once.", "video-understanding", 2400),
+        step("review", "Review the shots", UNCHECKED, "video-understanding", 2400),
         step("tool", "Compose the score", "Sparse piano that builds once, cut to the edit length.", "music", 2200),
         step("tool", "Assemble the cut", "Shots in order, score underneath, levels normalised.", "media/ffmpeg-compose", 1800),
       ],
-      reply:
-        "Here are the three shots in story order, with the score laid under the assembled cut. The second shot is a retake: the first attempt lost the framing from the storyboard. Open any shot in Create to refine it, or tell me what to change and I'll redo just that part.",
+      reply: `These are sample clips, where your three shots would be. ${ON_SAMPLES} You can still open any of them in Create, or ask for a change.`,
     };
   }
 
@@ -491,9 +494,9 @@ function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions)
       step("plan", "Choose a capability", `${app} fits a single described shot.`, null, 900),
       step("tool", "Write the shot prompt", `Kept your wording and added lens, light and movement for “${short(route.prompt)}”.`, "chat", 1500),
       step("tool", "Generate the shot", spec, app, 10400),
-      step("review", "Review the shot", "Watched it back against your request: subject, movement and framing match.", "video-understanding", 1800),
+      step("review", "Review the shot", UNCHECKED, "video-understanding", 1800),
     ],
-    reply: "Here's the shot. I checked it against what you asked for before showing it. Open it in Create to change the framing or extend it, or tell me what to adjust.",
+    reply: `This is a sample clip, where your shot would be. ${ON_SAMPLES} You can still open it in Create, or ask for another.`,
   };
 }
 

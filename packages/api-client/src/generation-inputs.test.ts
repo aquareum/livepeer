@@ -5,7 +5,7 @@ import { forgetStoredGenerations } from "./mock/store";
 import { InputRefused, createApiClient, createMediaStore, createMockProvider, memoryUploadRecords, type GenerationRequest, type MediaItem, type MediaStore } from "./index";
 
 const provider = createMockProvider();
-const adam = { id: "usr_demo_adam", name: "Adam Soffer" };
+const adam = { id: "usr_demo_adam", name: "Jo Rivera" };
 
 function setup() {
   const storage = memoryStorage();

@@ -17,7 +17,7 @@ const deviceStore = () => postgresDeviceSessionStore(testDatabase(), secret);
 const secret = "s".repeat(32);
 const verifier = "a-verifier-the-app-made-and-kept-to-itself-0123";
 const challenge = createHash("sha256").update(verifier).digest("base64url");
-const identity = { userId: "usr_demo_adam", name: "Adam Soffer", email: "adam@example.test", role: "user" as const };
+const identity = { userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test", role: "user" as const };
 
 async function signIn(sessions: ReturnType<typeof deviceSessions>, platform: "ios" | "android" = "ios") {
   const code = await sessions.issueCode({ identity, builderKey: null, challenge, platform });

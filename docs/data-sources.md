@@ -25,6 +25,7 @@ To switch a function from mock to live: implement it in `packages/api-client/src
 On sample data a job is priced from the sample offerings, at the instance's own markup (none where the owner pays).
 It is listed in Jobs and Costs beside the sample ones, and what it cost comes out of the budget of the person or key
 that ran it, until the process restarts.
+A job's result on sample data is one of the clips or stills in `apps/web/public/samples`, in the shape asked for (`mock/samples.ts`), and the chat says it is a sample. An edited picture gives back the one it started from.
 
 This table covers what is built so far. The full client is specified in `docs/architecture.md`.
 
