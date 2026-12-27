@@ -502,7 +502,12 @@ describe("public API operations", () => {
   it("knows who is signed in, and refuses account operations to an API key", async () => {
     const run = (name: string, input: Record<string, unknown>, account: Account | null) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, account }, input);
     expect(await run("get_me", {}, adam)).toMatchObject({ id: "usr_demo_adam", name: "Adam Soffer", role: "user", balance: { credits: expect.any(Number) } });
-    expect(await run("get_me", {}, { ...adam, role: "operator" })).toMatchObject({ role: "operator" });
+    expect(await run("get_me", {}, adam)).toHaveProperty("team_role", null);
+    // Read from the team as it is now, for a phone or an app that carries no role itself.
+    for (const role of OPERATOR_ROLES) {
+      const team = { ...base.team, roleOf: async () => role };
+      expect(await OPERATIONS.find((operation) => operation.name === "get_me")!.run({ ...base, team, account: { ...adam, role: "operator" } }, {})).toMatchObject({ role: "operator", team_role: role });
+    }
     await expect(run("get_me", {}, null)).rejects.toMatchObject({ status: 403, code: "account_required" });
     expect(await run("list_devices", {}, adam)).toEqual([phone]);
     await expect(run("revoke_device", { id: "dev_other" }, adam)).rejects.toMatchObject({ status: 404 });

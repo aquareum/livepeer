@@ -779,6 +779,8 @@ export interface Me {
   email: string | null;
   /** Whether the person runs this instance. An app offers the console from this; the server still decides every request. */
   role: "user" | "operator";
+  /** What they may do on the team that runs this instance, as it is now. Null for anyone not on the team. */
+  team_role: OperatorRole | null;
   /** The balance of the account they are working in. */
   balance: CreditBalance;
   /** The account they are working in: their own, or a workspace. Everything they see and make is that account's. */
