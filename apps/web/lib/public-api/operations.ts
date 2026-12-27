@@ -18,6 +18,7 @@ import type { OperatorDeviceSessions, PhoneAlertState } from "../operator-device
 import type { Passkey as ConsolePasskey } from "../passkeys/passkeys";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
 import { SIGN_IN_AGAIN, needsRecentSignIn } from "../auth/fresh.ts";
+import { ACTIVITY_KINDS_READ, operationsOf } from "../operator/activity-words.ts";
 import { ownerPays } from "./dollars.ts";
 
 type Schema = Record<string, unknown>;
@@ -539,6 +540,14 @@ async function changePreferences(client: ApiClient, input: Record<string, unknow
     if (error instanceof PreferenceRefused) throw new ApiError(400, error.message, "invalid_preference");
     throw error;
   }
+}
+
+/** A moment a caller gave, as the record keeps it. */
+function momentGiven(input: Record<string, unknown>, name: string): string | undefined {
+  if (input[name] === undefined) return undefined;
+  const at = new Date(String(input[name]));
+  if (Number.isNaN(at.getTime())) throw new ApiError(400, `${name} isn't a date and time. Send one such as 2026-12-27T09:00:00Z.`, "invalid_request");
+  return at.toISOString();
 }
 
 /** What a device remembers that fits a message, as `create_conversation` and `send_message` take it. */
@@ -2138,16 +2147,24 @@ export const OPERATIONS: Operation[] = [
     input: object({
       limit: { type: "number", default: 100 },
       only: { enum: ["changes", "phones"], description: "changes: only what was changed. phones: only what the team's phones did. Without it, everything." },
-      user_id: text("Only this person's entries"),
+      kind: { enum: [...ACTIVITY_KINDS_READ], description: "Only changes to one sort of thing. service is models, jobs, GPU operators and reports." },
+      user_id: text("Only this person's or agent's entries"),
+      from: text("Only entries written at or after this moment, ISO 8601"),
+      until: text("Only entries written before this moment, ISO 8601"),
       before: text("The id of the last entry you have, for the ones before it"),
     }),
     operator: true,
     run: async (context, input) => {
       operator(context);
-      const only = input.only === "changes" || input.only === "phones" ? input.only : undefined;
+      const kind = ACTIVITY_KINDS_READ.find((one) => one === input.kind);
+      const only = kind ? "changes" : input.only === "changes" || input.only === "phones" ? input.only : undefined;
+      const [from, until] = [momentGiven(input, "from"), momentGiven(input, "until")];
       return context.audit.list(Math.trunc(Number(input.limit)) || 100, {
         ...(only ? { only } : {}),
-        ...(typeof input.user_id === "string" ? { userId: input.user_id } : {}),
+        ...(typeof input.user_id === "string" ? { userIds: [input.user_id] } : {}),
+        ...(kind ? { operations: operationsOf([kind]) } : {}),
+        ...(from ? { from } : {}),
+        ...(until ? { until } : {}),
         ...(typeof input.before === "string" ? { before: input.before } : {}),
       });
     },

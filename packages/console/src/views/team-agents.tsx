@@ -8,11 +8,11 @@ import { useId, useState, type FormEvent } from "react";
 
 import { Copyable } from "../components/copyable";
 import { Entry, EntryList, Facts, Mark } from "../components/entry-list";
+import { changeName } from "../components/format";
 import { Panel, Status } from "../components/parts";
 import { KeyEnds } from "../components/key-ends";
 import { Ago, When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
-import { changeName } from "./activity";
 
 type Changed = { ok: true; agents: TeamAgent[] } | { ok: false; error: string };
 type Keyed = { ok: true; agents: TeamAgent[]; name: string; key: string } | { ok: false; error: string };

@@ -134,8 +134,13 @@ export interface OperatorDeviceStore {
 export interface AuditFilter {
   /** Only changes, or only the rest. */
   only?: "changes" | "phones";
-  /** Only this person's. */
-  userId?: string;
+  /** Only these people's and agents'. */
+  userIds?: readonly string[];
+  /** Only these operations. */
+  operations?: readonly string[];
+  /** Only those written at or after a moment, and only those written before one. ISO 8601. */
+  from?: string;
+  until?: string;
   /** Only those written before this entry. None when there is no such entry. */
   before?: string;
 }

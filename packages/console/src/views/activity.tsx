@@ -1,137 +1,96 @@
-import type { OperatorAuditEntry } from "@livepeer/api-client";
-import type { ComponentType } from "react";
+"use client";
 
-import { LinkSwitch } from "../components/link-switch";
-import { ConsolePage, Status } from "../components/parts";
-import { Table } from "../components/table";
-import { When } from "../components/when";
+import { Badge, MultiSelect, cn } from "@livepeer/ui";
+import { Bot, ChevronRight, KeyRound, Network, Settings2, UsersRound, Wallet, type LucideIcon } from "lucide-react";
+import { useState, type ComponentType, type ReactNode } from "react";
+
+import { ACTIVITY_KINDS, folded, isFiltered, type ActivityFilter, type ActivityKind, type Named, type Story, type Told } from "../components/activity";
+import { TimeMenu } from "../components/activity-time";
+import { ConsolePage } from "../components/parts";
+import { Unfold } from "../components/unfold";
+import { Clock, useDays } from "../components/when";
 import type { ConsoleLinkProps } from "../shell/console-shell";
 
-/** Changes whose own names wouldn't read right: the code says operator where the console says team, or GPU operator. */
-const NAMED: Readonly<Record<string, string>> = {
-  setOperatorBlocked: "Block or allow GPU operator",
-  setUpPasskey: "Set up a passkey",
-  removePasskey: "Remove a passkey",
-  revokeOperatorPhone: "Revoke console phone",
-  revokeAllOperatorPhones: "Revoke every console phone",
-  operator_revoke_device: "Revoke console phone",
-  operator_revoke_all_devices: "Revoke every console phone",
-  operator_create_invitation: "Invite to team",
-  operator_revoke_invitation: "Withdraw team invitation",
-  accept_operator_invitation: "Join team",
-  operator_add_operator: "Add to team",
-  operator_set_operator_role: "Change team role",
-  operator_remove_operator: "Remove from team",
-  operator_add_team_agent: "Add agent to team",
-  operator_set_team_agent_status: "Pause or resume agent",
-  operator_replace_team_agent_key: "Replace agent's key",
-  operator_remove_team_agent: "Remove agent from team",
-  operator_set_team_agent_permissions: "Change what agent can do",
-  setTeamAgentPermissions: "Change what agent can do",
-  agent_change: "Change on its own",
-  operator_close_finding: "Mark agent's finding done",
-  closeFinding: "Mark agent's finding done",
-  operator_approve_proposal: "Approve agent's change",
-  approveProposal: "Approve agent's change",
-  decline_proposal: "Decline agent's change",
-  operator_create_person_invitation: "Invite people",
-  operator_revoke_person_invitation: "Withdraw invitation",
-  operator_set_user_status: "Suspend or resume account",
-  setUserStatus: "Suspend or resume account",
-  setWorkspaceStatus: "Suspend or resume workspace",
-  topUpUser: "Add credit",
-  operator_top_up_user: "Add credit",
-  topUpWorkspace: "Add credit to workspace",
-  updateCapability: "Change model",
-  operator_set_capability: "Change model",
-  operator_set_capability_enabled: "Change model",
-  resetCapabilities: "Reset models",
-  operator_reset_capabilities: "Reset models",
-  saveInstanceSettings: "Change settings",
-  resetInstanceSettings: "Reset settings",
-  operator_resolve_result_report: "Decide report",
-  operator_resolve_report: "Decide report",
-  resolveReport: "Decide report",
+type PageLink = ComponentType<ConsoleLinkProps>;
+
+const KINDS: Readonly<Record<ActivityKind, { label: string; icon: LucideIcon }>> = {
+  money: { label: "Money", icon: Wallet },
+  keys: { label: "Keys", icon: KeyRound },
+  people: { label: "Team and people", icon: UsersRound },
+  agents: { label: "Agents", icon: Bot },
+  service: { label: "Models, jobs, reports", icon: Network },
+  settings: { label: "Settings", icon: Settings2 },
 };
 
-/** A change's name in words: "cancelJob" and "operator_cancel_job" are both "Cancel job". */
-export function changeName(operation: string | null): string {
-  if (!operation) return "Change";
-  const words = NAMED[operation] ?? operation.replace(/^operator_/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+export interface ActivityPerson {
+  id: string;
+  name: string;
+  agent: boolean;
 }
-
-const FAILED = "failed: ";
 
 export interface ActivityViewProps {
-  entries: ReadonlyArray<OperatorAuditEntry>;
-  /** Everyone with a change in the record. */
-  people: ReadonlyArray<{ id: string; name: string }>;
-  /** Whose changes are shown, or null for everyone's. */
-  person: string | null;
-  /** The names behind the ids changes were made to, where they are known. */
-  names: Readonly<Record<string, string>>;
-  /** Where the entries before these are, and where the newest are when these aren't them. */
+  stories: ReadonlyArray<Story>;
+  /** Everyone with a change in the record, agents too. */
+  people: ReadonlyArray<ActivityPerson>;
+  filter: ActivityFilter;
+  onFilter: (filter: ActivityFilter) => void;
+  /** Whether what was just chosen is on its way. */
+  waiting: boolean;
+  /** Where the changes before these are, and where the newest are when these aren't them. */
   older: string | null;
   newest: string | null;
-  hrefOf: (person: string | null) => string;
-  Link: ComponentType<ConsoleLinkProps>;
+  Link: PageLink;
 }
 
-const EVERYONE = "";
+const NOTHING_CHOSEN: ActivityFilter = { kinds: [], people: [], when: "any" };
+const FIELD = "h-8 rounded-full text-[13px] md:w-48";
+const step = "text-[13px] font-medium underline underline-offset-4";
+const glyph = (Icon: LucideIcon): ReactNode => <Icon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.75} />;
 
-/** Who changed what in the console, and when, newest first. */
-export function ActivityView({ entries, people, person, names, older, newest, hrefOf, Link }: ActivityViewProps) {
-  const step = "text-[13px] font-medium underline underline-offset-4";
+/** Who changed what on the instance and when, a sentence each, newest first and a day at a time. */
+export function ActivityView({ stories, people, filter, onFilter, waiting, older, newest, Link }: ActivityViewProps) {
+  const dayOf = useDays();
+  const [open, setOpen] = useState<string | null>(null);
+  const days = new Map<string, Told[]>();
+  for (const told of folded(stories, dayOf)) {
+    const day = dayOf(told.story.at);
+    days.set(day, [...(days.get(day) ?? []), told]);
+  }
+  const narrowed = isFiltered(filter);
+  const [agents, persons] = [people.filter(({ agent }) => agent), people.filter(({ agent }) => !agent)];
+  const optionsFor = (some: ReadonlyArray<ActivityPerson>) => some.map(({ id, name, agent }) => ({ value: id, label: name, ...(agent ? { icon: glyph(Bot) } : {}) }));
   return (
-    <ConsolePage title="Activity" description="Every change made to this instance, from the console, a phone or the API. The newest 10,000 are kept.">
-      {people.length > 1 || person ? (
-        <div className="mb-3 overflow-x-auto">
-          <LinkSwitch
-            name="Changes by"
-            value={person ?? EVERYONE}
-            options={[{ value: EVERYONE, label: "Everyone", href: hrefOf(null) }, ...people.map(({ id, name }) => ({ value: id, label: name, href: hrefOf(id) }))]}
-            Link={Link}
-          />
+    <ConsolePage title="Activity" description="Who changed what on this instance.">
+      {people.length > 0 || narrowed ? (
+        <div role="group" aria-label="Narrow the list" className="mb-3 grid grid-cols-2 gap-2 md:flex">
+          <div className="min-w-0"><MultiSelect id="activity-kinds" className={FIELD} searchLabel="Kinds of change" all="All changes" values={filter.kinds} onValuesChange={(kinds) => onFilter({ ...filter, kinds })} groups={[{ options: ACTIVITY_KINDS.map((kind) => ({ value: kind, label: KINDS[kind].label, icon: glyph(KINDS[kind].icon) })) }]} /></div>
+          {people.length > 1 || filter.people.length > 0 ? (
+            <div className="min-w-0"><MultiSelect id="activity-people" className={FIELD} searchLabel="Find someone" all="Everyone" values={filter.people} onValuesChange={(chosen) => onFilter({ ...filter, people: chosen })} groups={agents.length > 0 ? [{ label: "People", options: optionsFor(persons) }, { label: "Agents", options: optionsFor(agents) }] : [{ options: optionsFor(persons) }]} /></div>
+          ) : null}
+          <div className="min-w-0 last:odd:col-span-2"><TimeMenu className={FIELD} value={filter.when} onChange={(when) => onFilter({ ...filter, when })} /></div>
         </div>
       ) : null}
-      <Table
-        caption="Changes"
-        rows={entries}
-        rowKey={(entry) => entry.id}
-        empty={person || newest ? "No changes here." : "Nothing has been changed yet. Each change to keys, funding, models, settings and the team appears here."}
-        columns={[
-          { key: "at", header: "When", cell: (entry) => <When at={entry.at} />, mono: true, wide: true },
-          {
-            key: "who",
-            header: "Who",
-            cell: (entry) => (
-              <span className="flex flex-col whitespace-nowrap">
-                <span>{entry.user_name}</span>
-                {entry.device_name ? <span className="text-[12px] text-subtle-foreground">{entry.device_name}</span> : null}
-              </span>
-            ),
-          },
-          {
-            key: "what",
-            header: "What",
-            cell: (entry) => {
-              const failed = entry.detail?.startsWith(FAILED) ?? false;
-              // Some are sentences and some a word or two. In a list they all go without a full stop.
-              const detail = (failed ? entry.detail?.slice(FAILED.length) : entry.detail)?.replace(/\.$/, "");
-              return (
-                <span className="flex flex-col">
-                  <span className="flex items-center gap-2 font-medium">{changeName(entry.operation)}{failed ? <Status value="failed" /> : null}</span>
-                  {detail ? <span className="break-words text-[12px] text-muted-foreground">{detail.charAt(0).toUpperCase() + detail.slice(1)}</span> : null}
-                  {/* A phone has no room for the columns on either side, so what they say goes under the change. */}
-                  <span className="break-words text-[12px] text-subtle-foreground md:hidden">{entry.target ? <>{names[entry.target] ?? entry.target} · </> : null}<When at={entry.at} /></span>
-                </span>
-              );
-            },
-          },
-          { key: "target", header: "To", cell: (entry) => (entry.target ? names[entry.target] ?? <span className="break-all font-mono text-[12px] text-muted-foreground">{entry.target}</span> : null), wide: true },
-        ]}
-      />
+      {stories.length === 0 ? (
+        <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+          {narrowed ? (
+            <>
+              <p>No changes match.</p>
+              <button type="button" onClick={() => onFilter(NOTHING_CHOSEN)} className={cn(step, "mt-2 text-foreground")}>Show all changes</button>
+            </>
+          ) : newest ? "There are no older changes." : "Nothing has been changed yet. Each change to keys, funding, models, settings and the team appears here."}
+        </div>
+      ) : (
+        <div aria-busy={waiting} className={cn("overflow-hidden rounded-card border border-hairline bg-card text-[13px] leading-[18px] transition-opacity duration-200", waiting && "opacity-60")}>
+          {[...days].map(([day, told]) => (
+            <section key={day} aria-label={day} className="border-b border-hairline last:border-b-0">
+              <h2 className="border-b border-hairline bg-foreground/[0.025] px-4 py-1.5 text-[12px] font-medium text-muted-foreground">{day}</h2>
+              <ul className="divide-y divide-hairline">
+                {told.map((one) => <Line key={one.story.id} told={one} open={open === one.story.id} onToggle={() => setOpen(open === one.story.id ? null : one.story.id)} Link={Link} />)}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
       {older || newest ? (
         <nav aria-label="More changes" className="mt-4 flex gap-5">
           {newest ? <Link href={newest} className={step}>Newest</Link> : null}
@@ -139,5 +98,71 @@ export function ActivityView({ entries, people, person, names, older, newest, hr
         </nav>
       ) : null}
     </ConsolePage>
+  );
+}
+
+function NameOf({ named: { name, href }, Link }: { named: Named; Link: PageLink }) {
+  const look = "font-medium text-foreground";
+  return href ? <Link href={href} className={cn(look, "underline-offset-4 hover:underline")}>{name}</Link> : <span className={look}>{name}</span>;
+}
+
+/** One change, or several told as one. It opens to what the sentence leaves out, where there is anything. */
+function Line({ told: { story, each }, open, onToggle, Link }: { told: Told; open: boolean; onToggle: () => void; Link: PageLink }) {
+  const facts: Array<readonly [label: string, value: string, code?: boolean]> = [
+    ...(story.failed ? [["Why", story.failed] as const] : []),
+    ...story.more,
+    ...(story.phone ? [["From", story.phone] as const] : []),
+    ...(story.target ? [["ID", story.target, true] as const] : []),
+  ];
+  const opens = each !== null || facts.length > 0;
+  const Icon = KINDS[story.kind].icon;
+  return (
+    <li className={cn("transition-colors duration-200", open && "bg-hover")}>
+      {/* The arrow is what opens it for a keyboard. For a pointer the whole line does. */}
+      <div onClick={(event) => opens && !(event.target as Element).closest("a, button") && onToggle()} className={cn("flex items-start gap-3 px-4 py-[11px] transition-colors duration-200", opens && "cursor-pointer", !open && "hover:bg-hover")}>
+        <Icon aria-hidden className="mt-px size-4 shrink-0 text-subtle-foreground" strokeWidth={1.75} />
+        <span className="min-w-0 flex-1">
+          <span className="break-words text-muted-foreground">
+            <span className="font-medium text-foreground">{story.who.name}</span>
+            {story.who.agent ? <Bot role="img" aria-label="Agent" className="ml-1 inline size-3.5 align-[-2px]" strokeWidth={1.75} /> : null}{" "}
+            {story.said.map((part, index) => (typeof part === "string" ? part : <NameOf key={index} named={part} Link={Link} />))}
+            {story.failed ? <Badge tone="warn" className="-my-1 ml-2 align-[1px]">failed</Badge> : null}
+          </span>
+          {/* A phone has no room for it at the end of the line. */}
+          <span className="mt-0.5 block text-[12px] tabular-nums text-subtle-foreground md:hidden"><Clock at={story.at} /></span>
+        </span>
+        <span className="hidden shrink-0 tabular-nums text-subtle-foreground md:block"><Clock at={story.at} /></span>
+        {opens ? (
+          <button type="button" aria-expanded={open} aria-label="Details" onClick={onToggle} className="-my-0.5 -mr-1 inline-flex size-[22px] shrink-0 items-center justify-center rounded-full text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring">
+            <ChevronRight aria-hidden className={cn("size-3.5 transition-transform duration-200", open && "rotate-90")} />
+          </button>
+        ) : <span aria-hidden className="-mr-1 w-[22px] shrink-0" />}
+      </div>
+      {opens ? (
+        <Unfold open={open}>
+          <div className="pb-2 pl-11 pr-4 md:pr-[46px]">
+            {each ? (
+              <ul className="divide-y divide-hairline border-t border-hairline">
+                {each.map(({ id, at, about, target }) => (
+                  <li key={id} className="flex justify-between gap-6 py-2">
+                    {about ? <NameOf named={about} Link={Link} /> : <span className="min-w-0 break-all font-mono text-[12px] text-muted-foreground">{target ?? "Not named"}</span>}
+                    <span className="shrink-0 tabular-nums text-subtle-foreground"><Clock at={at} /></span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <dl className="divide-y divide-hairline border-t border-hairline">
+                {facts.map(([label, value, code]) => (
+                  <div key={label} className="flex justify-between gap-6 py-2">
+                    <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                    <dd className={cn("min-w-0 text-right", code ? "break-all font-mono text-[12px]" : "break-words")}>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        </Unfold>
+      ) : null}
+    </li>
   );
 }

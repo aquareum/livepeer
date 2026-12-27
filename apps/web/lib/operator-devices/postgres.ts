@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { OperatorAuditEntry } from "@livepeer/api-client";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, like, lte, ne, or, schema, sql, type Database } from "@livepeer/db";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, or, schema, sql, type Database } from "@livepeer/db";
 
 import { identitySeal } from "../data/identity";
 import type { AuditStore, OperatorDeviceRecord, OperatorDeviceStore, PendingOperatorCode } from "./store";
@@ -203,11 +203,14 @@ export function postgresAuditStore(db: Database, secret: string): AuditStore {
       const sort = entry.event === "change" ? eq(audit.event, "change") : ne(audit.event, "change");
       await db.delete(audit).where(and(sort, sql`${audit.seq} <= (select ${audit.seq} from ${audit} where ${sort} order by ${audit.seq} desc offset ${keep} limit 1)`));
     },
-    async newest(limit, { only, userId, before } = {}) {
+    async newest(limit, { only, userIds, operations, from, until, before } = {}) {
       const wanted = and(
         // What a phone changed is on both lists: it is a change, and something a phone did.
         only === "changes" ? eq(audit.event, "change") : only === "phones" ? or(ne(audit.event, "change"), isNotNull(audit.deviceId)) : undefined,
-        userId === undefined ? undefined : eq(audit.userId, userId),
+        userIds && inArray(audit.userId, [...userIds]),
+        operations && inArray(audit.operation, [...operations]),
+        from === undefined ? undefined : gte(audit.at, new Date(from)),
+        until === undefined ? undefined : lt(audit.at, new Date(until)),
         before === undefined ? undefined : sql`${audit.seq} < (select ${audit.seq} from ${audit} where ${eq(audit.id, before)})`,
       );
       const rows = await db.select().from(audit).where(wanted).orderBy(desc(audit.seq)).limit(limit);

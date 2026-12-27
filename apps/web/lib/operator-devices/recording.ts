@@ -3,6 +3,7 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { AuditActor, AuditLog } from "./audit";
+import { FAILED } from "./failed";
 
 interface Recording {
   /** Who is making the change, once the guard has let them. Nobody is recorded for a change that was never allowed. */
@@ -68,5 +69,4 @@ export async function recorded<R>(
   return ended.value;
 }
 
-/** How the detail of a change that wasn't made begins. */
-export const FAILED = "failed: ";
+export { FAILED };

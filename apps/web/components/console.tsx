@@ -1,12 +1,13 @@
 "use client";
 
-import { ConsoleShell, JobsView, UsersView, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
+import { ActivityView, ConsoleShell, JobsView, UsersView, type ActivityFilter, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useTransition, type ReactNode } from "react";
+import { useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 
+import { activityHref } from "@/lib/operator/activity-href";
 import { approveProposalAction, closeFindingAction, createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
 export function ConsoleLink({ href, scroll = true, ...props }: ConsoleLinkProps) {
@@ -53,4 +54,17 @@ export function ConsoleJobs(props: Omit<JobsViewProps, "Link" | "onSearch" | "se
   const [searching, start] = useTransition();
   const search = (query: string) => start(() => router.replace(query ? `/console/jobs?q=${encodeURIComponent(query)}` : "/console/jobs", { scroll: false }));
   return <JobsView {...props} Link={ConsoleLink} searching={searching} onSearch={search} />;
+}
+
+/** The record of changes, narrowed the same way. What is chosen shows at once, and the list follows. */
+export function ConsoleActivity({ filter, ...props }: Omit<ActivityViewProps, "Link" | "onFilter" | "waiting">) {
+  const router = useRouter();
+  const [waiting, start] = useTransition();
+  const [chosen, choose] = useOptimistic(filter);
+  const narrow = (next: ActivityFilter) =>
+    start(() => {
+      choose(next);
+      router.replace(activityHref(next), { scroll: false });
+    });
+  return <ActivityView {...props} filter={chosen} Link={ConsoleLink} waiting={waiting} onFilter={narrow} />;
 }

@@ -15,6 +15,12 @@ export function networkPrice({ rate_low: low }: Pick<Offering, "rate_low">): str
   return `$${amount < 0.01 ? amount.toPrecision(1) : amount.toFixed(3).replace(/0$/, "")}${perSecond ? "/hr" : ""}`;
 }
 
+/** A change's name in words, for one that was refused and so has no sentence of its own: "operator_cancel_job" is "Cancel job". */
+export function changeName(operation: string): string {
+  const words = operation.replace(/^operator_/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export const count = (value: number): string => new Intl.NumberFormat("en").format(value);
 
 /** In the zone given, or where this runs. On a page use `When`, which knows where the reader is. */
