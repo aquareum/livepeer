@@ -1,18 +1,20 @@
-import { isSharedAccount, spendStanding, type Grant, type MoneyRange, type OperatorClient } from "@livepeer/api-client";
+import { isSharedAccount, spendStanding, type Grant } from "@livepeer/api-client";
 import { adminOpenToAll } from "@livepeer/config";
-import { HomeChart, HomeChartLoading, HomeView, rangeOf, RangeSwitch, TeammateHomeView } from "@livepeer/console";
+import { HomeView, rangeOf, TeammateHomeView } from "@livepeer/console";
 import type { Metadata } from "next";
-import { Suspense } from "react";
 
 import { ConsoleLink } from "@/components/console";
+import { ConsoleHomeMoney } from "@/components/home-money";
 import { ReaderZone } from "@/components/reader-zone";
 import { ACCOUNT_PATH, ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
+import { HOME_RANGE } from "@/lib/home-range";
 import { instance } from "@/lib/instance";
 import { backed, ownClearinghouse } from "@/lib/operator/clearinghouse";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
 import { setupSteps, todayOf } from "@/lib/operator/home";
+import { keptMoney } from "@/lib/operator/money";
 import { actorNames } from "@/lib/operator/names";
 import { knowsSales } from "@/lib/operator/sales";
 import { adminViewer } from "@/lib/operator/standing";
@@ -23,20 +25,14 @@ import { readerZone } from "@/lib/reader-zone";
 // Home is the admin's own page, so the admin's title template, which is for the pages under it, doesn't reach it.
 export const generateMetadata = async (): Promise<Metadata> => ({ title: { absolute: `Home · ${(await instance()).name} Console` } });
 
-/** What was earned and paid. A month is a read of the engine for each day of it, so the rest of the page doesn't wait. */
-async function Chart({ client, range, selling }: { client: OperatorClient; range: MoneyRange; selling: boolean }) {
-  const money = await client.getMoneySeries(range).catch(() => null);
-  return <HomeChart money={money?.data ?? null} selling={selling} ranges={<Ranges value={range} />} />;
-}
-
-const Ranges = ({ value }: { value: MoneyRange }) => <RangeSwitch bare value={value} hrefOf={(to) => `${ADMIN_PATHS.home}?range=${to}`} Link={ConsoleLink} />;
-
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ start?: string | string[]; range?: string | string[] }> }) {
   if (!(await adminViewer()).role) return <TeammateHome />;
   const client = await operatorApi();
   const config = await instance();
   const selling = knowsSales(config, client.provider);
-  const range = rangeOf((await searchParams).range) ?? "week";
+  const range = rangeOf((await searchParams).range) ?? HOME_RANGE;
+  // A month is a read of the engine for each day of it, so it starts now and the rest of the page doesn't wait.
+  const money = readerZone().then((zone) => keptMoney(range, zone)).catch(() => null);
   const [stats, health, jobs, actors, grants, own, zone] = await Promise.all([
     client.getOverview(),
     client.getEngineHealth(),
@@ -70,7 +66,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <ReaderZone counted={zone} />
       <HomeView
         stats={shown}
-        chart={<Suspense fallback={<HomeChartLoading selling={selling} ranges={<Ranges value={range} />} />}><Chart client={client} range={range} selling={selling} /></Suspense>}
+        chart={<ConsoleHomeMoney first={money} firstRange={range} selling={selling} />}
         health={own.sample ? null : asNew ? { ...health.data, running_jobs: 0, queued_jobs: 0, oldest_queued_s: null } : health.data}
         recent={asNew ? [] : jobs.data}
         names={await actorNames(client, actors.data)}
