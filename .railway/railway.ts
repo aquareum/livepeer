@@ -93,6 +93,8 @@ export default defineRailway(() => {
             ENGINE_READER_TOKEN: preserve(),
             // Optional: lets an Owner add to the instance's grant from the console.
             ENGINE_CLEARINGHOUSE_TOKEN: preserve(),
+            // Optional: the paying wallet's public address, so Funding can say how expensive a job it can pay for.
+            PAYER_ADDRESS: preserve(),
           }
         : { MOCK_ONLY: "1" }),
     },

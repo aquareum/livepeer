@@ -9,6 +9,7 @@ import { useOperatorCan } from "../shell/role";
 import { CarriesAcross, PAYMENTS_MARK, PAYMENTS_SURFACE } from "./carries-across";
 import { Copyable } from "./copyable";
 import { EthMark } from "./eth-mark";
+import { usd } from "./format";
 import { SettingRow } from "./setting-row";
 import { Unfold } from "./unfold";
 import { When } from "./when";
@@ -19,6 +20,8 @@ export interface OwnClearinghouseProps {
   /** The wallet of the one that pays for this instance's jobs. Null when there is none that setup made. */
   address: string | null;
   takingBack: ClearinghouseTakingBack | null;
+  /** The most expensive job its wallet can pay for right now. Null when that isn't known. */
+  largestUsd: number | null;
   /** What the wallet has set aside, read when Manage is opened. */
   readFunds: () => Promise<ClearinghouseFunds>;
 }
@@ -106,14 +109,15 @@ export function NoClearinghouse({ setUp }: { setUp: NonNullable<OwnClearinghouse
 }
 
 /** The clearinghouse someone runs beside this instance, as a line among what is set: going on with it, or what there is to do with it afterwards. */
-export function OwnClearinghouse({ setUp, address, takingBack, readFunds }: OwnClearinghouseProps) {
+export function OwnClearinghouse({ setUp, address, takingBack, largestUsd, readFunds }: OwnClearinghouseProps) {
   const can = useOperatorCan();
   const [managing, setManaging] = useState(false);
-  if (!can("manage_grants") || (!setUp && !address)) return null;
+  if (!can("manage_grants") || (!setUp && !address && largestUsd === null)) return null;
   if (setUp) return <SettingRow icon={Landmark} title="Set up payments" about="Each job is paid for from a wallet on your server." action={<Button size="sm" variant="outline" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button>} />;
+  const pays = `${address ? "Your self-hosted clearinghouse pays" : "Your clearinghouse pays"} for each job from your wallet.${largestUsd === null ? "" : largestUsd === 0 ? " It has nothing in reserve, so jobs can\u2019t run." : ` Right now it can pay for jobs up to about ${usd(largestUsd)} each.`}`;
   return (
     <>
-      <SettingRow icon={Landmark} title="Paying with ETH" live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : "Your self-hosted clearinghouse pays for each job from your wallet."} action={<Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button>} />
+      <SettingRow icon={Landmark} title="Paying with ETH" live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : pays} action={address ? <Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button> : null} />
       {address ? <Manage address={address} takingBack={takingBack} readFunds={readFunds} open={managing} close={() => setManaging(false)} /> : null}
     </>
   );

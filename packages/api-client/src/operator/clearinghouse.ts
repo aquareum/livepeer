@@ -23,6 +23,20 @@ const ROUND_MS = 6377 * 12_000;
 export const CLEARINGHOUSE_RESERVE_ETH = 0.05;
 export const CLEARINGHOUSE_FEES_ETH = 0.0005;
 
+/** How many times a job's price an orchestrator wants to see in reserve before it takes the job (docs/clearinghouse-setup.md). */
+const RESERVE_PER_JOB = 120;
+
+/** The most the signer pays for one job, whatever is in reserve (deploy/config/signer.toml). */
+export const SIGNER_MOST_ETH = 0.01;
+export const SIGNER_MOST_USD = 20;
+
+/** The most expensive job a wallet can pay for with this much in reserve, in dollars. Rounded down, so that nobody is told it can pay for more than it can. */
+export function largestJobUsd(reserve: bigint, ethUsd: number): number {
+  const most = Math.min((Number(reserve) / 1e18 / RESERVE_PER_JOB) * ethUsd, SIGNER_MOST_ETH * ethUsd, SIGNER_MOST_USD);
+  const steps = most < 1 ? 100 : most < 10 ? 10 : 1;
+  return Math.floor(most * steps) / steps;
+}
+
 /** Which RPC to ask: the instance's own, or Arbitrum's public one. An address may have its owner's key in it, so no error repeats it. */
 export interface ArbitrumRpc {
   rpc?: string;

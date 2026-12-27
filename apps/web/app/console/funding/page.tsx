@@ -7,7 +7,7 @@ import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { instance } from "@/lib/instance";
 import { createGrantAction, fundGrantAction, readClearinghouseFundsAction, setNewAccountsAction } from "@/lib/operator/actions";
 import { operatorApi, requireOperator } from "@/lib/operator/client";
-import { backed, ownClearinghouse } from "@/lib/operator/clearinghouse";
+import { backed, largestJob, ownClearinghouse } from "@/lib/operator/clearinghouse";
 import { knowsSales } from "@/lib/operator/sales";
 
 export const metadata: Metadata = { title: "Funding" };
@@ -28,7 +28,7 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
         ? "The engine refused to read the funding with the configured reader token. ENGINE_READER_TOKEN must be an auditor key of this instance's tenant. See System for the check."
         : "The funding couldn't be read from the engine. Check the connection on the System page.";
   }
-  const [spent, own, { clearinghouse }] = await Promise.all([overview, ownClearinghouse(config), searchParams]);
+  const [spent, own, largestUsd, { clearinghouse }] = await Promise.all([overview, ownClearinghouse(config), largestJob(), searchParams]);
   return (
     <FundingView
       grants={grants}
@@ -43,7 +43,7 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
       setNewAccounts={setNewAccountsAction}
       // Keys are only given where the instance can open a budget on the engine.
       newAccountsLive={(await builderAccess()) !== null}
-      clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null, unpaid: own.unpaid, sample: own.sample } : null, address: operatorCan(role, "manage_grants") ? own.address : null, takingBack: own.taking_back, readFunds: readClearinghouseFundsAction }}
+      clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null, unpaid: own.unpaid, sample: own.sample } : null, address: operatorCan(role, "manage_grants") ? own.address : null, takingBack: own.taking_back, largestUsd, readFunds: readClearinghouseFundsAction }}
       justConnected={clearinghouse === "connected" && own.address !== null}
       sources={[{ name: "budgets.listGrants", source: provider.id === "mock" ? "mock" : "live" }, ...(spent ? [{ name: "getOverview", source: spent.source }] : [])]}
     />

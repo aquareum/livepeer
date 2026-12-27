@@ -74,6 +74,16 @@ test("the console asks for the amounts that are set aside", () => {
   assert.equal(said("CLEARINGHOUSE_FEES_ETH"), Number(eth(FEES_WEI)));
 });
 
+test("the console knows the most the signer pays for one job", () => {
+  const source = readFileSync(new URL("../../api-client/src/operator/clearinghouse.ts", import.meta.url), "utf8");
+  const signer = readFileSync(new URL("../../../deploy/config/signer.toml", import.meta.url), "utf8");
+  const said = (name) => Number(new RegExp(`${name} = ([\\d.]+);`).exec(source)?.[1]);
+  const set = (name) => Number(new RegExp(`^${name} = "(\\d+)"`, "m").exec(signer)?.[1]);
+  assert.equal(said("SIGNER_MOST_ETH") * 1e18, set("MaxTicketEV"));
+  assert.equal(said("SIGNER_MOST_ETH") * 1e18, set("MaxBatchEV"));
+  assert.equal(said("SIGNER_MOST_USD"), set("MaxFixedPrice"));
+});
+
 test("it needs a person at a terminal, and only knows withdraw", () => {
   const dir = fresh();
   assert.match(run(dir, "clearinghouse").stderr, /needs a person at a terminal/);

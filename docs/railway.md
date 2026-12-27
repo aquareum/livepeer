@@ -65,6 +65,9 @@ Variables the image reads:
 | `KAFKA_ACCOUNTING_SECRET`, `KAFKA_PRODUCER_SECRET` | The two sides of the signing-event feed |
 | `PAYER_ADDRESS` | Optional. Read from the keystore when empty |
 
+Set `PAYER_ADDRESS` on the `app` service as well, to the wallet's public address, and Funding says how expensive a job the wallet
+can pay for right now. The app reads the wallet's public figures on Arbitrum One and nothing else.
+
 ## 4. Images
 
 Railway builds from a branch, not a commit, and only from repositories a project member can push to. So

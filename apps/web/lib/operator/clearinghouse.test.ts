@@ -21,7 +21,7 @@ vi.mock("@livepeer/api-client", async (original) => ({
 import { eq, schema } from "@livepeer/db";
 
 import { testDatabase, useTestDatabase } from "../data/testing";
-import { backed, chooseFirstLimit, forgetWallet, ownClearinghouse } from "./clearinghouse";
+import { backed, chooseFirstLimit, forgetWallet, largestJob, ownClearinghouse } from "./clearinghouse";
 
 const config = { ...preset("full"), payments: { mode: "owner" as const } };
 const eth = (amount: number) => (BigInt(Math.round(amount * 10_000)) * WEI) / 10_000n;
@@ -185,6 +185,31 @@ describe("taking ETH back", () => {
     const returns_at = "2026-12-28T12:00:00.000Z";
     expect((await now({ ...paid, returns_at })).taking_back).toEqual({ eth: "0.0750", ready_at: returns_at });
     expect((await now({ balance: eth(0.075) })).taking_back).toEqual({ eth: null, ready_at: null });
+  });
+});
+
+describe("the most expensive job the wallet can pay for", () => {
+  const largest = (wallet: Partial<typeof EMPTY> | null) => {
+    chain.wallet = wallet && { ...EMPTY, ...wallet };
+    forgetWallet();
+    return largestJob();
+  };
+
+  it("is said wherever the wallet's address is known, in the bundle or not", async () => {
+    expect(await largest({ deposit: eth(0.1), reserve: eth(0.05) })).toBe(0.83);
+    vi.stubEnv("LIVEPEER_BUNDLE", "");
+    expect(await largest({ deposit: eth(0.1), reserve: eth(0.49) })).toBe(8.1);
+  });
+
+  it("isn't said without an address, an answer or a price, or once the ETH is asked for back", async () => {
+    const paid = { deposit: eth(0.1), reserve: eth(0.05) };
+    expect(await largest(null)).toBeNull();
+    expect(await largest({ ...paid, returns_at: "2026-12-28T12:00:00.000Z" })).toBeNull();
+    chain.price = null;
+    expect(await largest(paid)).toBeNull();
+    chain.price = 2000;
+    vi.stubEnv("PAYER_ADDRESS", "");
+    expect(await largest(paid)).toBeNull();
   });
 });
 
