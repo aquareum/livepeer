@@ -20,13 +20,22 @@ const TABS = [
  * Create's title and its media tabs. Video leads; Live is the last tab. A medium the instance doesn't offer is
  * hidden. A character is made elsewhere, so there is a way there for someone who looks for it here.
  */
-export function StudioHeader({ current, onChange, hidden = [], characters = false }: { current: StudioTab; onChange: (tab: StudioTab) => void; hidden?: ReadonlyArray<StudioTab>; characters?: boolean }) {
+export function StudioHeader({ current, onChange, hidden = [], characters = false, column = false }: { current: StudioTab; onChange: (tab: StudioTab) => void; hidden?: ReadonlyArray<StudioTab>; characters?: boolean; /** Set over one column, flush with both its edges, where the page is one. */ column?: boolean }) {
   const Link = useLink();
+  const tabs = <Segmented label="Media type" options={TABS.filter((tab) => !hidden.includes(tab.value))} value={current} onValueChange={onChange} className="max-sm:[&>button]:px-3" />;
+  if (column) {
+    return (
+      <header className="mx-auto flex h-16 w-full max-w-[680px] shrink-0 items-center justify-center px-4 sm:justify-between md:mt-2">
+        <h1 className="text-title font-semibold text-foreground max-sm:sr-only">Create</h1>
+        {tabs}
+      </header>
+    );
+  }
   return (
-    <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 md:px-6">
+    <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 sm:gap-3 md:px-6">
       <h1 className="hidden text-lead font-semibold text-foreground sm:block">Create</h1>
       <span className="sm:hidden" />
-      <Segmented label="Media type" options={TABS.filter((tab) => !hidden.includes(tab.value))} value={current} onValueChange={onChange} />
+      {tabs}
       {characters ? (
         <Link href="/studio/characters/new" className="hidden items-center gap-1.5 justify-self-end rounded-full text-caption text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring lg:inline-flex">
           <Plus className="size-3.5" aria-hidden />

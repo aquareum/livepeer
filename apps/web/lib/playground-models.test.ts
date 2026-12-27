@@ -30,8 +30,8 @@ describe("what the playground runs", () => {
     expect(runPrice(offering("x", { rate_low: null }), rule)).toBeNull();
   });
 
-  it("starts on a picture", () => {
-    const models = ["chat", "text-to-video", "text-to-image"].flatMap((app) => playgroundModel(offering(app), about, rule) ?? []);
-    expect(inOrder(models).map(({ app }) => app)).toEqual(["text-to-image", "text-to-video", "chat"]);
+  it("starts on a video", () => {
+    const models = ["chat", "text-to-image", "text-to-video"].flatMap((app) => playgroundModel(offering(app), about, rule) ?? []);
+    expect(inOrder(models).map(({ app }) => app)).toEqual(["text-to-video", "text-to-image", "chat"]);
   });
 });

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_SOURCES, NotOffered, createApiClient, quoteCredits, resolveSource } from "./index";
+import { listedOnce } from "./generation/sizes";
 import { MOCK_OFFERINGS } from "./mock/offerings";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -40,7 +41,7 @@ describe("listOfferings", () => {
 
   it("surfaces an engine failure as an error", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 503 })));
-    const client = createApiClient({ engine: { url: "http://engine.test" }, env: {} });
+    const client = createApiClient({ engine: { url: "http://engine-down.test" }, env: {} });
     await expect(client.listOfferings()).rejects.toMatchObject({ name: "EngineError", status: 503 });
   });
 
@@ -61,7 +62,7 @@ describe("what the instance offers", () => {
   it("leaves what it doesn't offer out of the listings", async () => {
     const apps = (await client.listOfferings()).data.map((offering) => offering.app);
     expect(apps).not.toContain("text-to-image");
-    expect(apps.length).toBe(MOCK_OFFERINGS.length - MOCK_OFFERINGS.filter((offering) => offering.app === "text-to-image").length);
+    expect(apps.length).toBe(listedOnce(MOCK_OFFERINGS).length - 1);
   });
 
   it("refuses to run it when asked by name", async () => {

@@ -4,9 +4,12 @@ export { LinkProvider, useLink, type LinkProps } from "./shell/link";
 export { CreditsProvider, useCredits } from "./shell/credits";
 export { DataSourceBadge, type DataSourceBadgeProps } from "./shell/data-source-badge";
 export { HomeScreen, type HomeScreenProps } from "./home/home-screen";
+export { BackdropProvider } from "./home/home-backdrop";
 export { messageFrom, type ComposerValue } from "./home/composer";
 export { COMPOSER_DEFAULTS, composerDefaults, type ComposerDefaults } from "./home/composer-defaults";
 export { StudioScreen, type StudioScreenProps } from "./studio/studio-screen";
+export { ShotsProvider } from "./studio/shots";
+export { ReadyNotice } from "./studio/ready-notice";
 export { ChatScreen, type ChatScreenProps } from "./chat/chat-screen";
 export { mergeConversation, mergeRecents } from "./chat/chat-history";
 export { listChats, readChat } from "./chat/device-chats";
@@ -23,6 +26,7 @@ export { CharacterOwnerMenu, type CharacterOwnerMenuProps } from "./characters/c
 export { ApiViewProvider, useApiViewBase, type ApiViewBase } from "./developers/api-view";
 export { DevelopersLayout, type ApiViewPage } from "./developers/developers-layout";
 export { describeService, type DeveloperSurfaces } from "./developers/describe";
+export { AgentLimitFields, type TypedLimits } from "./connect/limit-fields";
 export { ConnectScreen, type ConnectScreenProps } from "./connect/connect-screen";
 export { ApiScreen, type ApiScreenProps, type KeyList, type KeyRow } from "./developers/api-screen";
 export { type SharedKeyRow } from "./developers/shared-keys";
@@ -54,3 +58,4 @@ export { AppAvailableProvider, PhonesAvailableProvider, useAppAvailable, usePhon
 export { WorkspaceSettings, type WorkspaceSettingsProps } from "./workspace/workspace-settings";
 export { JoinWorkspace, type JoinWorkspaceProps } from "./workspace/join";
 export type { Outcome } from "./workspace/shared";
+export { CharactersLoading, CreateLoading, HomeLoading, LibraryLoading } from "./shell/page-loading";

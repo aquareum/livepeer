@@ -6,6 +6,7 @@ import { Badge, Button, Card, Field, Input, Sheet, useOperationRefs } from "@liv
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { useLink } from "../shell/link";
+import { KeyCell } from "./key-cell";
 import { KeyNoticesSheet, type NoticeChanges } from "./key-notices";
 
 /** A key that belongs to the instance, with what it has spent of a budget of its own. */
@@ -118,7 +119,7 @@ export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysPr
                 const used = key.last_used_at ? day(key.last_used_at) : "Never";
                 return (
                   <tr key={key.id}>
-                    <td className="px-4 py-2.5">
+                    <td className="px-4 py-2.5"><KeyCell of={key}>
                       <span className="flex flex-wrap items-center gap-x-2 font-medium">
                         <span className="truncate">{key.label}</span>
                         {key.status === "revoked" ? <Badge tone="warn">Revoked</Badge> : null}
@@ -126,7 +127,7 @@ export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysPr
                       <span className="block truncate font-mono text-[11px] text-subtle-foreground">{key.prefix}…{key.created_by ? ` · made by ${key.created_by}` : ""}</span>
                       {key.notices?.problem ? <span className="block text-caption text-destructive">The last notice didn’t arrive</span> : null}
                       <span className="block truncate text-caption text-muted-foreground sm:hidden">{jobs}</span>
-                    </td>
+                    </KeyCell></td>
                     <td className="hidden truncate px-4 tabular-nums sm:table-cell">{jobs}</td>
                     <td className="hidden px-4 text-muted-foreground md:table-cell">{used}</td>
                     <td className="px-2 py-1 text-right">

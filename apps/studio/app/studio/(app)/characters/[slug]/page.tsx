@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { CharacterDetail } from "@/components/character";
-import { character, instance } from "@/lib/api";
+import { character, instance, mediums } from "@/lib/api";
 import { person, reading } from "@/lib/page";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -17,5 +17,7 @@ export default async function CharacterPage({ params }: Props) {
   if (!content.characters) notFound();
   const found = await reading(character((await params).slug));
   if (!found) notFound();
-  return <CharacterDetail character={found} signedIn={(await person()) !== null} instanceName={name} />;
+  // Create opens on Video's first mode, which has to take a picture for someone's portrait to start a shot.
+  const castable = (await reading(mediums())).some(({ kind, modes }) => kind === "video" && modes[0]?.inputs.some(({ role }) => role === "first_frame"));
+  return <CharacterDetail character={found} castable={castable} signedIn={(await person()) !== null} instanceName={name} />;
 }

@@ -18,7 +18,7 @@ const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
-  "/console", "/console/jobs", "/console/reports", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
 const THEMES = ["dark", "light"];
@@ -131,7 +131,7 @@ async function screen(browser, { path, theme, size }) {
     if (landed !== path) problems.push(`sent to ${landed}`);
     const shown = await page.evaluate(() => ({
       theme: document.documentElement.dataset.theme,
-      over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      over: Math.max(...[document.documentElement, ...document.querySelectorAll("main")].map((box) => box.scrollWidth - box.clientWidth)),
     }));
     if (shown.theme !== theme) problems.push(`shown in ${shown.theme ?? "no"} theme`);
     if (shown.over > 0) problems.push(`${shown.over}px wider than the screen`);
@@ -157,13 +157,278 @@ const FLOWS = [
     },
   },
   {
-    name: "Create makes a video",
+    name: "a starting point opens its conversation before the instance has answered",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio`);
+      await settle(page);
+      let answer = () => {};
+      const held = new Promise((done) => (answer = done));
+      await page.route("**/studio", async (route) => {
+        if (route.request().method() === "POST") await held;
+        await route.continue();
+      });
+      await page.getByRole("button", { name: "Make a video" }).click();
+      await page.getByText("Working out what this needs.").waitFor({ timeout: 5_000 });
+      answer();
+      await page.waitForURL(/\/studio\/chat\/./, { timeout: 30_000 });
+      const id = new URL(page.url()).pathname;
+      await page.getByRole("navigation").locator(`a[href="${id}"]`).first().waitFor();
+    },
+  },
+  {
+    name: "Create's tabs open without asking the server, and go back",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/create/video?prompt=A%20red%20kite`);
+      await settle(page);
+      const asked = [];
+      page.on("request", (request) => {
+        if (request.headers().rsc && !request.headers()["next-router-prefetch"]) asked.push(new URL(request.url()).pathname);
+      });
+      const chosen = (name) => page.getByRole("radio", { name, exact: true, checked: true }).waitFor({ timeout: 5_000 });
+      for (const name of ["Image", "Audio", "Live", "Video"]) {
+        await page.getByRole("radio", { name, exact: true }).click();
+        await chosen(name);
+        await page.waitForURL(`${base}/studio/create/${name.toLowerCase()}`);
+      }
+      if (asked.length > 0) throw new Error(`a tab asked the server for ${asked.join(", ")}`);
+      const words = await page.getByRole("textbox", { name: "Prompt" }).inputValue();
+      if (words) throw new Error("the words someone came with came back after another tab was opened");
+      await page.goBack();
+      await chosen("Live");
+    },
+  },
+  {
+    name: "the menu opens each page's outline before the page has been read",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/connect`);
+      await settle(page);
+      for (const [name, path] of [["Create", "/studio/create/video"], ["Characters", "/studio/characters"], ["Library", "/studio/library"], ["Chat", "/studio"]]) {
+        const outline = page.getByRole("status", { name: `${name} is loading` });
+        await Promise.all([outline.waitFor({ timeout: 15_000 }), page.getByRole("navigation").getByRole("link", { name: new RegExp(`^${name}`) }).first().click()]);
+        await outline.waitFor({ state: "detached", timeout: 30_000 });
+        await page.waitForURL(`${base}${path}`);
+      }
+    },
+  },
+  {
+    name: "a page opened again is there without being read again, and no older than it was left",
+    role: "user",
+    async run(page) {
+      const menu = (name) => page.getByRole("navigation").getByRole("link", { name: new RegExp(`^${name}`) }).first();
+      const shots = page.locator("main [data-item]");
+      await page.goto(`${base}/studio`);
+      await settle(page);
+      await page.getByRole("textbox").first().fill("Say hello");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/studio\/chat\//, { timeout: 30_000 });
+      const chat = new URL(page.url()).pathname;
+      await settle(page);
+      await page.getByRole("textbox").first().fill("Say goodbye");
+      await page.keyboard.press("Enter");
+      await page.locator("main").getByText("Say goodbye", { exact: true }).waitFor();
+      await menu("Library").click();
+      await shots.first().waitFor({ timeout: 30_000 });
+      await settle(page);
+      const gone = await shots.first().getAttribute("data-item");
+      await shots.first().click();
+      await page.getByRole("button", { name: "More" }).click();
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await page.getByRole("group", { name: "Delete" }).getByRole("button", { name: "Delete", exact: true }).click();
+      await page.locator(`main [data-item="${gone}"]`).waitFor({ state: "detached" });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      const read = [];
+      page.on("request", (request) => {
+        if (request.method() === "GET" && request.headers().rsc && !request.headers()["next-router-prefetch"]) read.push(new URL(request.url()).pathname);
+      });
+      await page.locator(`a[href="${chat}"]`).first().click();
+      for (const words of ["Say hello", "Say goodbye"]) await page.locator("main").getByText(words, { exact: true }).waitFor();
+      await menu("Library").click();
+      await shots.first().waitFor();
+      if (await page.locator(`main [data-item="${gone}"]`).count()) throw new Error("Library shows something that was deleted");
+      if (read.length > 0) throw new Error(`Read again: ${read.join(", ")}`);
+    },
+  },
+  {
+    name: "Create makes a video, and says so on another page",
     role: "user",
     async run(page) {
       await page.goto(`${base}/studio/create/video`);
       await page.getByRole("textbox", { name: "Prompt" }).fill("A slow push along a harbour at first light");
       await page.getByRole("button", { name: /^Generate/ }).click();
-      await page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Reuse these settings" }).first().waitFor({ state: "attached", timeout: 45_000 });
+      await page.getByText("Making it", { exact: true }).waitFor({ timeout: 45_000 });
+      await page.getByRole("navigation").getByRole("link", { name: /^Characters/ }).click();
+      await page.waitForURL(/\/studio\/characters/);
+      await page.getByRole("link", { name: "Your shot is ready" }).click({ timeout: 45_000 });
+      await page.getByText("In your library", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      // Its light is wider than a tablet's page, which must not scroll sideways for it.
+      await page.setViewportSize({ width: 834, height: 700 });
+      await page.mouse.move(600, 650);
+      await page.mouse.wheel(300, 0);
+      await page.waitForTimeout(300);
+      const aside = await page.locator("main").evaluate((main) => main.scrollLeft);
+      if (aside > 0) throw new Error(`Create scrolls ${aside}px sideways at a tablet's width`);
+      await page.getByRole("button", { name: "Reuse settings" }).click();
+      await page.getByRole("button", { name: /^Generate/ }).waitFor();
+    },
+  },
+  {
+    name: "Create changes a picture, and shows it beside the one before",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/create/image`);
+      await page.getByRole("textbox", { name: "Prompt" }).fill("A harbour at first light");
+      await page.getByRole("button", { name: /^Generate/ }).click();
+      await page.getByText("In your library", { exact: true }).waitFor({ timeout: 45_000 });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Change it" }).click();
+      await page.getByRole("button", { name: "Let it snow" }).click();
+      await page.getByRole("button", { name: /^Make the change/ }).click();
+      const line = page.getByRole("slider", { name: "Before and after" });
+      await line.waitFor({ timeout: 45_000 });
+      await line.press("End");
+      if ((await line.getAttribute("aria-valuetext")) !== "All before") throw new Error("the line between before and after doesn't move");
+      await page.getByRole("button", { name: "The first version" }).click();
+      await line.waitFor({ state: "detached" });
+    },
+  },
+  {
+    name: "a character is put in a scene",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/characters/juno-live`);
+      await page.getByRole("link", { name: "Put Juno in a scene" }).click();
+      await page.waitForURL(/\/studio\/create\/video\?cast=/);
+      await page.getByRole("img", { name: "Juno" }).waitFor();
+      await page.getByRole("textbox", { name: "Prompt" }).fill("The ring light flickers on");
+      await page.getByRole("button", { name: /^Generate/ }).click();
+      await page.getByText("In your library", { exact: true }).waitFor({ timeout: 45_000 });
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+    },
+  },
+  {
+    name: "the Playground makes a video, and Jobs says so on another page",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/playground`);
+      const jobs = page.getByRole("navigation").getByRole("link", { name: /^Jobs/ });
+      // Once its price is on it.
+      const run = page.getByRole("button", { name: /^Run .*\d/ });
+      await run.click();
+      await page.getByText(/^(Your first video|Finished)$/).waitFor({ timeout: 45_000 });
+      await page.getByRole("button", { name: "Get the code" }).click();
+      await page.getByLabel("Code", { exact: true }).filter({ hasText: "/api/v1/generations" }).waitFor();
+      await page.getByRole("button", { name: "Close the code" }).click();
+      await run.click();
+      await jobs.filter({ hasText: "a job is running" }).waitFor();
+      await jobs.click();
+      await page.waitForURL(/\/console\/jobs/);
+      await page.getByRole("navigation").getByRole("link", { name: /^Costs/ }).click();
+      await jobs.filter({ hasText: "a job finished" }).waitFor({ timeout: 45_000 });
+    },
+  },
+  {
+    name: "on a phone every page of the console is behind Menu",
+    role: "operator",
+    size: "mobile",
+    async run(page) {
+      await page.goto(`${base}/console`);
+      await settle(page);
+      const pages = page.getByRole("navigation").getByRole("link");
+      const menu = page.getByRole("button", { name: /^Menu/ });
+      const close = page.getByRole("button", { name: "Close", exact: true });
+      const near = await pages.count();
+      await menu.click();
+      await close.waitFor();
+      if ((await pages.count()) <= near) throw new Error("Menu lists no more pages than the bar");
+      await pages.filter({ hasText: /^System/ }).click();
+      await page.waitForURL(/\/console\/system$/);
+      await close.waitFor({ state: "detached" });
+      // Pulled up it opens, and pulled down it closes, without opening the page under the finger.
+      const pull = async (by) => {
+        const box = await pages.filter({ hasText: /^Jobs/ }).boundingBox();
+        await page.mouse.move(box.x + 20, box.y + 20);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 20, box.y + 20 + by, { steps: 8 });
+        await page.mouse.up();
+      };
+      await pull(-60);
+      await close.waitFor();
+      await settle(page);
+      await pull(120);
+      await close.waitFor({ state: "detached" });
+      await menu.click();
+      await close.waitFor();
+      await page.keyboard.press("Escape");
+      await close.waitFor({ state: "detached" });
+      // The list has faded out, so only the bar's own Jobs is left.
+      await settle(page);
+      if (new URL(page.url()).pathname !== "/console/system") throw new Error("a pull opened a page");
+      await pages.filter({ hasText: /^Jobs/ }).click();
+      await page.waitForURL(/\/console\/jobs$/);
+    },
+  },
+  {
+    name: "a new key is copied once, then it is on the list",
+    role: "operator",
+    async run(page) {
+      const name = `Verify ${Date.now()}`;
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+      await page.goto(`${base}/console/api`);
+      await page.getByRole("button", { name: "New key" }).click();
+      const surface = page.getByRole("group", { name: "New key" });
+      await surface.getByRole("textbox", { name: "Name" }).fill(name);
+      await surface.getByRole("button", { name: "Make key" }).click();
+      await surface.getByRole("button", { name: "Copy key" }).click();
+      await surface.getByText("Hidden for good.").waitFor();
+      const secret = await page.evaluate(() => navigator.clipboard.readText());
+      if (!secret.startsWith("lpi_")) throw new Error("The key wasn't copied");
+      if ((await page.content()).includes(secret)) throw new Error("The key is still on the page after it was hidden");
+      await surface.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("cell").filter({ hasText: name }).first().waitFor();
+    },
+  },
+  {
+    name: "an owner invites someone to the team, and someone with no role",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/team`);
+      const waiting = page.getByRole("list", { name: "People" }).getByRole("button", { name: /Waiting for them/ });
+      const before = await waiting.count();
+      const card = page.getByRole("group", { name: "Invitation" });
+      const invite = page.getByRole("button", { name: "Invite", exact: true });
+      await invite.click();
+      await card.locator("label").filter({ hasText: /^Viewer/ }).click();
+      await card.getByRole("button", { name: "Make link" }).click();
+      await card.getByText("/join/operator/").waitFor();
+      // Closing without copying says what it costs, once.
+      await card.getByRole("button", { name: "Close" }).click();
+      await card.getByText("Not copied yet.").waitFor();
+      await card.getByRole("button", { name: "Close" }).click();
+      await card.waitFor({ state: "detached" });
+      if ((await waiting.count()) !== before + 1) throw new Error("the invitation isn't on the list");
+      await waiting.last().click();
+      await page.getByRole("button", { name: "Revoke", exact: true }).click();
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      const none = card.locator("label").filter({ hasText: /^None/ });
+      await invite.click();
+      if ((await none.count()) === 0) return;
+      const name = `Verify ${Date.now()}`;
+      await none.click();
+      await card.getByRole("textbox", { name: "Name" }).fill(name);
+      await card.getByRole("button", { name: "Make link" }).click();
+      // The card forgot what happened to the link before it.
+      await card.getByRole("button", { name: "Copy link" }).waitFor();
+      await card.getByRole("button", { name: "Close" }).click();
+      await card.getByRole("button", { name: "Close" }).click();
+      await page.getByRole("cell").filter({ hasText: name }).first().waitFor();
     },
   },
   {
@@ -175,7 +440,7 @@ const FLOWS = [
       await page.goto(`${base}/studio/create/image`);
       await page.getByRole("textbox", { name: "Prompt" }).fill("A paper boat on a still pond");
       await page.getByRole("button", { name: /^Generate/ }).click();
-      const flag = page.getByRole("region", { name: "Results" }).getByRole("button", { name: "Report this picture" }).first();
+      const flag = page.getByRole("button", { name: "Report this picture" });
       await flag.waitFor({ state: "attached", timeout: 45_000 });
       await flag.click();
       await page.getByRole("radio", { name: "Something else" }).click();
@@ -198,6 +463,25 @@ const FLOWS = [
       await settle(page);
       if (await page.getByText("A paper boat on a still pond").count()) throw new Error("the deleted picture is still in the library");
       await console_.context.close();
+    },
+  },
+  {
+    name: "something from the library is opened, gone on from and put back",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/library`);
+      await settle(page);
+      await page.getByRole("button", { name: /Night run, tracking shot/ }).click();
+      const room = page.getByRole("dialog", { name: "Night run, tracking shot" });
+      await room.getByRole("button", { name: "Open in Create" }).waitFor();
+      await page.keyboard.press("ArrowRight");
+      await page.getByRole("dialog", { name: "Orchard from above" }).waitFor();
+      await page.getByRole("button", { name: "More" }).click();
+      await page.getByRole("button", { name: "Delete" }).click();
+      await page.getByRole("button", { name: "Keep it" }).click();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: /Orchard from above/ }).waitFor();
     },
   },
   {
@@ -244,7 +528,7 @@ const FLOWS = [
       const offer = page.getByRole("switch", { name: `Offer ${model}` });
       await page.goto(`${base}/console/models`);
       await settle(page);
-      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse");
+      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse-ref2v");
       await page.getByRole("button", { name: /^Pixverse.*3 sizes/ }).click();
       await page.getByRole("link", { name: "720p, 5 seconds" }).waitFor();
       await offer.click();
@@ -252,7 +536,7 @@ const FLOWS = [
       await page.waitForLoadState("networkidle");
       await page.goto(`${base}/developers/models`);
       await settle(page);
-      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse");
+      await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse-ref2v");
       await page.getByText("Nothing matches").waitFor();
       await page.goto(`${base}/console/models`);
       await settle(page);
@@ -433,8 +717,8 @@ const FLOWS = [
   },
 ];
 
-async function flow(browser, { name, role, run }) {
-  const { context, page, problems } = await openAs(browser, role);
+async function flow(browser, { name, role, size, run }) {
+  const { context, page, problems } = await openAs(browser, role, { size });
   await run(page, problems).catch((error) => problems.push(error.message.split("\n")[0]));
   await settle(page);
   await page.screenshot({ path: join(out, `flow-${name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}.png`) }).catch(() => undefined);

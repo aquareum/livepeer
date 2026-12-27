@@ -1,14 +1,14 @@
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
-import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
+import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, shownOfferingsLive, type EngineConfig } from "./live/engine";
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { listOwnJobs, ownJob, readOwnUsage } from "./live/own-jobs";
 import { readRunCostById, runCapabilityLive } from "./live/run-capability";
 import { mockJobDetail, mockJobs } from "./operator/mock";
 import { mockSharedKeys } from "./mock/shared-keys";
-import { createStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
+import { createStoredKey, limitStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -39,6 +39,7 @@ import {
   updateStoredSessionPrompt,
 } from "./mock/live";
 import { MOCK_AGENT_MODELS } from "./mock/agent-models";
+import { listedOnce } from "./generation/sizes";
 import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore, type JobApps } from "./mock/conversations";
@@ -50,6 +51,7 @@ import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
 import { GenerationRefused, NO_BUDGET, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
 import type { ApiKeys } from "./api-keys";
+import type { LimitChange } from "./spending";
 import type { KeptPreferences } from "./preferences";
 import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
@@ -121,12 +123,15 @@ export const MOCK_ONLY_DEMO_KEY = "lpk_mock_only_demo_key";
 export * from "./types";
 export * from "./provider";
 export { DATA_SOURCES, isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
+export { recent } from "./recent";
 export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
 export { deleteStoredMedia, listStoredMedia } from "./mock/library";
 export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runner-model";
 export { EXTRACT_MAX_TOKENS, MEMORY_LIMITS, MemoryLimited, MemoryRefused, extractionMessages, isPrivate, keywordsOf, likeness, memoriesFrom, memoryWindow, packVector, parseDrafts, textsToEmbed, unpackVector } from "./memory";
+export { isTimeZone, stepsOf } from "./calendar";
 export * from "./operator";
+export { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseFunds, readClearinghouseWallet, readEthPrice, type ArbitrumRpc, type ClearinghouseWallet } from "./operator/clearinghouse";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch, type PeopleDirectory, type Person } from "./identity/keycloak";
 export { DEFAULT_PREFERENCES, PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, createPreferences, memoryPreferenceStore, preferencesFrom, preferencesPatch, type KeptPreferences, type PreferenceStore, type StoredPreferences } from "./preferences";
@@ -152,6 +157,8 @@ export {
   type PersonInvitationsOptions,
   type Redeemed,
 } from "./person-invitations";
+export * from "./spending";
+export { storedKeySpending } from "./mock/account";
 export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, SHARED_ACCOUNT_PREFIX, isSharedAccount, type SharedApiKey } from "./api-keys";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
@@ -161,7 +168,7 @@ export type { MediaFilter } from "./mock/library";
 export { APP_INPUTS, InputRefused, madeFrom, resolveInputs, stillFrom } from "./generation-inputs";
 export { createLiveGenerations, type LiveGenerations } from "./generation/live";
 export { appProfile, runnerProfile, type AppProfile } from "./generation/profiles";
-export { SESSION_MODELS, knownProfile, sessionAppProfile } from "./generation/session";
+export { SESSION_MODELS, knownProfile, sessionAppProfile, sessionSettings, type ModelSettings } from "./generation/session";
 export { followAwaited, sendNotices, NOTICE_RETRY_AFTER_MS, type FollowAwaitedOptions, type SendNoticesOptions } from "./generation/notices";
 export { createKeyNotices, memoryKeyNoticeStore, noticeAddress, type GenerationNotice, type KeyNoticeAddress, type KeyNoticeStore, type KeyNotices, type KeyNoticesState, type NoticeResult, type SendNotice } from "./key-notices";
 export { GIVE_BACKS_A_DAY, feeAmount, runGenerationRound, type GenerationRound, type GenerationRoundOptions } from "./generation/round";
@@ -325,7 +332,10 @@ export interface ApiClient {
   listJobs(limit?: number): Promise<Sourced<OwnJob[]>>;
 
   listApiKeys(): Promise<Sourced<ApiKey[]>>;
-  createApiKey(label: string): Promise<Sourced<CreatedApiKey>>;
+  /** With no limits given, it may spend as much as its account has. */
+  createApiKey(label: string, limits?: LimitChange): Promise<Sourced<CreatedApiKey>>;
+  /** The most one of the account's own keys may spend in a month and in a day. */
+  setApiKeyLimit(id: string, change: LimitChange): Promise<Sourced<ApiKey | null>>;
   revokeApiKey(id: string): Promise<Sourced<ApiKey | null>>;
   /** Checks a bearer token presented to the instance API. */
   verifyApiKey(secret: string): Promise<Sourced<VerifiedApiKey | null>>;
@@ -361,6 +371,8 @@ export interface ApiClientOptions {
   builderKey?: string;
   /** Keeps the host alive for work that finishes after a call has answered: the agent's decision, and a new session moved on by the server. */
   background?: (work: Promise<void>) => void;
+  /** The instance's address as the internet reaches it, for handing a model a file the instance serves. Null when it isn't known. */
+  origin?: () => Promise<string | null>;
   /** Where conversations are kept. The instance passes its database; without one they are kept in memory. */
   conversations?: ConversationStore;
   /**
@@ -373,7 +385,7 @@ export interface ApiClientOptions {
    * user's client doesn't hold, so the server supplies this; without it, apps are named from
    * their names alone.
    */
-  describeApps?: (apps: string[]) => Promise<AppModel[]>;
+  describeApps?: (apps: string[], current?: boolean) => Promise<AppModel[]>;
   /**
    * The instance's own model for turning text into vectors (`docs/memory.md`, section 6a), or null when it has
    * none. Without it no vectors are made, and a device finds its memories by keyword.
@@ -657,6 +669,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           offerings: () => networkOfferingsLive(engine),
           pricing,
           artworkFor,
+          origin: options.origin,
           ...(options.background ? { background: options.background } : {}),
         })
       : null;
@@ -684,12 +697,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const languageModel = async (offerings: Offering[], picked?: string): Promise<{ app: string; model: string | null }> => {
     const models = picked ? [] : await liveAgentModels(offerings);
     const app = picked ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? offerings.find((offering) => isLanguageApp(offering.app))?.app ?? "chat";
-    const declared = (await options.describeApps?.([app]))?.find((entry) => entry.app === app)?.model ?? null;
+    const declared = (await options.describeApps?.([app], true))?.find((entry) => entry.app === app)?.model ?? null;
     return { app, model: declared?.includes(" or ") ? null : declared };
   };
   const liveAgentModels = async (read?: Offering[]): Promise<AgentModel[]> => {
     if (!engine) return [];
-    const offerings = read ?? (await listOfferingsLive(engine));
+    const offerings = read ?? (await shownOfferingsLive(engine));
     const languageApps = [...new Set(offerings.map((offering) => offering.app).filter(isLanguageApp))];
     const models = options.describeApps ? await options.describeApps(languageApps) : [];
     return agentModelsFrom(offerings, models).filter((model) => offers(model.app));
@@ -902,7 +915,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await allow("view_all_usage");
       await latency(120, 240);
       const [rows, members, users] = await Promise.all([provider.usage.getUsageByMember(id, pricing), provider.workspaces.listMembers(id), provider.identity.listUsers()]);
-      const keys = listStoredKeys(id, user.id);
+      const keys = await listStoredKeys(id, user.id);
       return mock(
         rows.map((row): MemberUsageRow => {
           const figures = { credits: row.credits, jobs: row.jobs, last_used_at: row.last_used_at };
@@ -924,10 +937,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     async listOfferings() {
       if (resolveSource("listOfferings", env) === "live" && engine) {
-        return offered({ data: await listOfferingsLive(engine), source: "live" });
+        return offered({ data: await shownOfferingsLive(engine), source: "live" });
       }
       await latency();
-      return offered(mock(MOCK_OFFERINGS));
+      return offered(mock(listedOnce(MOCK_OFFERINGS)));
     },
     async runCapability(app, request) {
       mustOffer(app);
@@ -1243,36 +1256,42 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         return { data: workspaceId ? [] : await keys.list(keyOwner()), source: "live" };
       }
       await latency(100, 200);
-      return mock(listStoredKeys(workspaceId, user.id));
+      return mock(await listStoredKeys(workspaceId, user.id));
     },
-    async createApiKey(label) {
+    async createApiKey(label, limits = {}) {
       await allow("manage_keys");
       if (keys) {
         if (workspaceId) throw new NotAllowed("Keys for a workspace aren't available here yet. Switch to your personal account to make one.");
-        return { data: await keys.create({ userId: keyOwner(), label, held: (await options.apiKeysHeld?.()) ?? false }), source: "live" };
+        return { data: await keys.create({ userId: keyOwner(), label, ...limits, held: (await options.apiKeysHeld?.()) ?? false }), source: "live" };
       }
       await latency(250, 450);
-      return mock(createStoredKey(label, owner, user.id));
+      return mock(await createStoredKey(label, owner, user.id, limits));
+    },
+    async setApiKeyLimit(id, change) {
+      await allow("manage_keys");
+      if (keys) return { data: workspaceId ? null : await keys.setLimit(keyOwner(), id, change), source: "live" };
+      await latency(150, 300);
+      return mock(await limitStoredKey(id, workspaceId, user.id, change));
     },
     async revokeApiKey(id) {
       await allow("manage_keys");
       if (keys) return { data: workspaceId ? null : await keys.revoke(keyOwner(), id), source: "live" };
       await latency(200, 350);
-      return mock(revokeStoredKey(id, workspaceId, user.id));
+      return mock(await revokeStoredKey(id, workspaceId, user.id));
     },
 
     async verifyApiKey(secret) {
       // Mock-only instances accept one documented key, so tests, CI and development builds of the native
       // apps can call the API without a sign-in. It is refused whenever the instance isn't mock-only.
       if (isMockOnly(env) && secret === MOCK_ONLY_DEMO_KEY) {
-        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null, user_id: null });
+        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null, user_id: null, spending: null });
       }
       if (keys) {
         const key = await keys.verify(secret);
         return { data: key ? { ...key, workspace_id: null } : null, source: "live" };
       }
       const shared = await mockSharedKeys().verify(secret);
-      return mock(verifyStoredKey(secret) ?? (shared && { ...shared, workspace_id: null }));
+      return mock((await verifyStoredKey(secret)) ?? (shared && { ...shared, workspace_id: null }));
     },
 
     async deleteAccount() {

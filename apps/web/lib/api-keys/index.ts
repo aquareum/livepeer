@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 
-import { createApiKeys, createBatteriesProvider, isSharedAccount, type ApiKeys } from "@livepeer/api-client";
+import { createApiKeys, createBatteriesProvider, isSharedAccount, storedKeySpending, type ApiKeys, type Spending } from "@livepeer/api-client";
 
 import { mockMode, sessionSecret } from "../auth/secret";
 import { peopleDirectory } from "../auth/people";
@@ -28,6 +28,9 @@ export function apiKeys(): ApiKeys | null {
   const secret = sessionSecret();
   return createApiKeys({ store: store(), hash: (token) => createHmac("sha256", secret).update(token).digest("base64url") });
 }
+
+/** What people's keys make, counted against their limits. */
+export const keySpending = (): Spending => apiKeys()?.spending ?? storedKeySpending();
 
 /**
  * Whether a person is suspended right now, as far as the instance can tell: their allocation at the engine

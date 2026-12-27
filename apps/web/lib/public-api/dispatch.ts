@@ -1,6 +1,6 @@
 import { OutcomeUnknown } from "@livepeer/api-client";
 
-import { runForAgent } from "../agents/spending";
+import { runWithinLimits, spenderOf } from "../agents/spending";
 import { SIGN_IN_AGAIN } from "../auth/fresh";
 import { FAILED, recorded } from "../operator-devices/recording";
 import { runForTeamAgent } from "../team-agents/reads";
@@ -28,7 +28,7 @@ const target = (input: Record<string, unknown>): string | null => [input.id, inp
  * and input. Refusals and changes are written to the audit log. The `operator(context)` guard inside each
  * operator operation stays as the second line.
  * An agent on the team may look at what agents are allowed to see, post what it found and, where an owner let it, cancel a stuck job. Nothing else (`runForTeamAgent`).
- * An agent someone signed in to is held to its spending limit (`runForAgent`).
+ * An agent someone signed in to, and a person's API key, are held to their spending limits (`runWithinLimits`).
  * Where the owner pays, what is sold there (plans) is refused and the answer carries dollars.
  */
 export async function runOperation(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
@@ -65,8 +65,9 @@ async function carryOut(operation: Operation, context: Context, input: Record<st
             () => Promise.resolve(operation.run(context, given)),
           )
         : operation.run(context, given);
+    const spender = spenderOf(context);
     try {
-      return await (context.agent ? runForAgent(context.agent, operation, context, input, run) : run(operation, input));
+      return await (spender ? runWithinLimits(spender, operation, context, input, run) : run(operation, input));
     } catch (cause) {
       // A caller who named no reference is told the one that was used: it is the only safe one to repeat with.
       if (cause instanceof OutcomeUnknown) throw new ApiError(504, `It isn't known yet whether this was added. Repeat the request with operation_ref ${cause.operationRef}, and it is added once.`, "outcome_unknown");

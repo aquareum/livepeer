@@ -42,3 +42,32 @@ export function When({ at }: { at: string | null | undefined }) {
   const text = useSyncExternalStore(never, () => dateTime(at), () => dateTime(at, "UTC"));
   return at ? <time dateTime={at}>{text}</time> : <>{text}</>;
 }
+
+/** Whether the browser has taken over, and so whether where the reader is is known. */
+const useHere = () => useSyncExternalStore(never, () => true, () => false);
+
+/** The time of day where the reader is, for a list already divided into days. */
+export function Clock({ at }: { at: string }) {
+  const here = useHere();
+  return <time dateTime={at}>{new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", ...(here ? {} : { timeZone: "UTC" }) }).format(new Date(at))}</time>;
+}
+
+/** Names the day something happened on where the reader is: "Today", "Yesterday", then "Thursday, Dec 24". */
+export function useDays(): (at: string) => string {
+  const here = useHere();
+  const name = new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric", ...(here ? {} : { timeZone: "UTC" }) });
+  const today = name.format(new Date());
+  const yesterday = name.format(new Date(Date.now() - 86_400_000));
+  return (at) => {
+    const day = name.format(new Date(at));
+    return day === today ? "Today" : day === yesterday ? "Yesterday" : day;
+  };
+}
+
+/** When something happened, as short as it can be said where the reader is: the time today, "Yesterday", then the date. */
+export function Lately({ at }: { at: string }) {
+  const day = useDays()(at);
+  const here = useHere();
+  if (day === "Today") return <Clock at={at} />;
+  return <time dateTime={at}>{day === "Yesterday" ? day : new Intl.DateTimeFormat("en", { month: "short", day: "numeric", ...(here ? {} : { timeZone: "UTC" }) }).format(new Date(at))}</time>;
+}

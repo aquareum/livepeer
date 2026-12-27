@@ -1,5 +1,6 @@
 import { listedApp, modelOf } from "@livepeer/config/session-apps";
 
+import { dateIn, hereZone, lastDays, rangeBefore, stepsOf } from "../calendar";
 import { isMockOnly } from "../data-sources";
 import { listOfferingsLive } from "../live/engine";
 import { ApiKeyRefused, type ApiKeys, type PersonApiKey, type SharedApiKey } from "../api-keys";
@@ -57,6 +58,8 @@ import type {
   OperatorJobDetail,
   OperatorWorkspace,
   OperatorWorkspaceDetail,
+  MoneyRange,
+  MoneySeries,
   OverviewStats,
   Payment,
   Runner,
@@ -106,6 +109,7 @@ export const OPERATOR_DATA_SOURCES = {
   revokePersonInvitation: "live",
   setActorStatus: "live",
   getOverview: "mock",
+  getMoneySeries: "mock",
   listComputeOperators: "mock",
   getModelRecord: "live",
   setComputeOperatorBlocked: "mock",
@@ -188,8 +192,10 @@ export interface OperatorClient {
    */
   getAccountCosts(ids: ReadonlyArray<string>, days: number): Promise<Sourced<Record<string, CostSummary | null>>>;
   listRunners(app: string): Promise<Sourced<Runner[]>>;
-  /** Today, and a series of that many days ending today. Each day is one read of the engine's costs. */
+  /** Today, and a series of that many days ending today, where whoever is asking is. Each day is one read of the engine's costs. */
   getOverview(days?: number): Promise<Sourced<OverviewStats>>;
+  /** What was earned and paid, by the hour for today, by the month for a year and by the day between. Each step that has begun is one read of the engine's costs. */
+  getMoneySeries(range: MoneyRange): Promise<Sourced<MoneySeries>>;
   listComputeOperators(): Promise<Sourced<ComputeOperator[]>>;
   /** How one model has done for this instance, from its recent jobs: how often it worked, how long it took and who ran it. */
   getModelRecord(app: string): Promise<Sourced<ModelRecord>>;
@@ -270,6 +276,8 @@ export interface OperatorClientOptions {
   invitations?: Pick<PersonInvitations, "list" | "create" | "revoke"> | undefined;
   /** Who the instance sells to, asked each time since people join and leave. Shared keys needn't be named: they are never customers. */
   customers?: (() => Promise<Customers | null>) | undefined;
+  /** Where whoever is asking is, so that today begins at their midnight. Defaults to where the server runs. */
+  timeZone?: string | undefined;
 }
 
 /** How far back uncertain jobs are looked for: the most the engine lists. */
@@ -323,11 +331,9 @@ const RECENT_JOBS = 200;
 /** The days Overview's chart shows. */
 const OVERVIEW_DAYS = 14;
 
-/** The date where the server runs, as YYYY-MM-DD. `toISOString` would give the date in UTC. */
-const calendarDay = (at: Date): string => [at.getFullYear(), String(at.getMonth() + 1).padStart(2, "0"), String(at.getDate()).padStart(2, "0")].join("-");
-
 export function createOperatorClient(options: OperatorClientOptions): OperatorClient {
   const { provider, pricing } = options;
+  const zone = options.timeZone ?? hereZone();
   const capabilities = options.capabilities ?? memoryCapabilityStore();
   const engine = options.engine;
   const live = Boolean(engine) && !isMockOnly(options.env ?? process.env);
@@ -381,18 +387,22 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
 
   /** What was sold and what wasn't, in each of some windows that follow one another. */
   const salesIn = async (windows: ReadonlyArray<readonly [start: Date, end: Date]>) => {
-    const [all, named] = await Promise.all([Promise.all(windows.map(([start, end]) => costsBetween(start, end))), options.customers?.() ?? null]);
+    const [all, named] = await Promise.all([eachOf(windows, ([start, end]) => costsBetween(start, end)), options.customers?.() ?? null]);
     const source = all[0]?.source ?? "mock";
     if (!named) return { apart: all.map(({ data }) => ({ all: data, ...tellApart(data, { except: [] }, []) })), unread: 0, source, isCustomer: () => true };
     const sharedAccounts = ((await sharedKeys?.list()) ?? []).map((key) => key.account_id);
     const customers: Customers = "only" in named ? named : { except: [...new Set([...named.except, ...sharedAccounts])] };
     const ids = ("only" in customers ? customers.only : customers.except).slice(0, ACCOUNT_COSTS_MAX);
-    const costsOfAccounts = async (some: ReadonlyArray<string>, start: Date, end: Date): Promise<Array<CostSummary | null>> =>
-      (await fromEngine((e) => eachOf(some, (id) => read.costs(e, start.toISOString(), end.toISOString(), id).catch(() => null)), () => some.map((id): CostSummary | null => mockCostSummary(start.toISOString(), end.toISOString(), id)))).data;
-    const whole = await costsOfAccounts(ids, (windows[0] as (typeof windows)[number])[0], (windows.at(-1) as (typeof windows)[number])[1]);
+    /** Each account's costs in each window. A few at a time in all, since a month of a few accounts is over a hundred reads. */
+    const costsOfAccounts = async (some: ReadonlyArray<string>, over: typeof windows): Promise<Array<Array<CostSummary | null>>> => {
+      const asked = over.flatMap(([start, end]) => some.map((id) => [start.toISOString(), end.toISOString(), id] as const));
+      const { data } = await fromEngine((e) => eachOf(asked, (one) => read.costs(e, ...one).catch(() => null)), () => asked.map((one): CostSummary | null => mockCostSummary(...one)));
+      return over.map((_, index) => data.slice(index * some.length, (index + 1) * some.length));
+    };
+    const [whole = []] = await costsOfAccounts(ids, [[(windows[0] as (typeof windows)[number])[0], (windows.at(-1) as (typeof windows)[number])[1]]]);
     // Most accounts ran nothing, so only those that did are read for each window.
     const ran = ids.filter((_, index) => whole[index] && (whole[index].jobs_with_cost > 0 || whole[index].jobs_pending > 0));
-    const each = windows.length === 1 ? [whole] : await Promise.all(windows.map(([start, end]) => costsOfAccounts(ran, start, end)));
+    const each = windows.length === 1 ? [whole] : await costsOfAccounts(ran, windows);
     const isNamed = new Set(ids);
     return {
       apart: all.map(({ data }, index) => ({ all: data, ...tellApart(data, customers, (each[index] ?? []).filter((summary) => summary !== null)) })),
@@ -401,13 +411,18 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       isCustomer: (id: string) => isNamed.has(id) === "only" in customers,
     };
   };
+  /** Revenue is delivered work's cost at the default markup. The network was paid for work nobody could confirm, as it was for work that failed. */
+  const earned = ({ all, sold }: { all: CostSummary; sold: CostSummary }) => {
+    const usd = (cls: keyof CostSummary["by_class"]) => Number(all.by_class[cls]?.fee_usd ?? 0);
+    return { revenue_usd: Number(sold.by_class.delivered?.fee_usd ?? 0) * pricing.default, wholesale_usd: usd("delivered") + usd("failed_after_payment") + usd("uncertain") };
+  };
   const jobs = (limit: number) => fromEngine((e) => read.jobs(e, limit), () => mockJobs(limit));
 
   /** What a job took. One that can't be read is said to be unknown, and never holds up the rest. */
   const costOf = (e: OperatorEngine, id: string): Promise<EngineJobCost | null> => read.jobCost(e, id).catch(() => null);
 
   /** One read for each id, a few at a time, in the order asked. */
-  const eachOf = async <T>(ids: ReadonlyArray<string>, readOne: (id: string) => Promise<T>): Promise<T[]> => {
+  const eachOf = async <I, T>(ids: ReadonlyArray<I>, readOne: (id: I) => Promise<T>): Promise<T[]> => {
     const found: T[] = [];
     for (let at = 0; at < ids.length; at += COSTS_AT_ONCE) found.push(...(await Promise.all(ids.slice(at, at + COSTS_AT_ONCE).map(readOne))));
     return found;
@@ -557,12 +572,12 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     async listPeopleApiKeys() {
       if (peopleKeys) return { data: await peopleKeys.listAll(), source: "live" };
       await latency(100, 200);
-      return mock(listPeopleStoredKeys());
+      return mock(await listPeopleStoredKeys());
     },
     async revokePersonApiKey(id) {
       if (peopleKeys) return { data: await peopleKeys.revokeAsOperator(id), source: "live" };
       await latency(200, 350);
-      return mock(revokePersonStoredKey(id));
+      return mock(await revokePersonStoredKey(id));
     },
     async listSharedApiKeys() {
       return { data: (await sharedKeys?.list()) ?? null, source: sharedKeysFrom };
@@ -626,19 +641,15 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
 
     async getOverview(days = OVERVIEW_DAYS) {
       const now = new Date();
-      // Midnight to midnight where the server runs, the last one ending now. The engine's window takes its
+      // Midnight to midnight, the last one ending now. The engine's window takes its
       // start and leaves out its end, and goes by when a job was made, so every job is in exactly one day.
-      const starts = Array.from({ length: days }, (_, index) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - index)));
+      const starts = lastDays(zone, days, now);
       // The engine has no figures per day, so each day is asked for.
       // What the instance ran for itself is paid for like anything else, and earns nothing.
       const [list, { apart, isCustomer }] = await Promise.all([jobs(200), salesIn(starts.map((start, index) => [start, starts[index + 1] ?? now]))]);
       // Retail revenue isn't known to the engine: it comes from the provider's usage. Until a provider
       // reports it, revenue is delivered work's cost at the instance's default markup.
-      const totals = apart.map(({ all: data, sold }) => {
-        const usd = (cls: keyof CostSummary["by_class"]) => Number(data.by_class[cls]?.fee_usd ?? 0);
-        // The network was paid for work nobody could confirm, as it was for work that failed.
-        return { revenue_usd: Number(sold.by_class.delivered?.fee_usd ?? 0) * pricing.default, wholesale_usd: usd("delivered") + usd("failed_after_payment") + usd("uncertain"), pending_usd: usd("pending") };
-      });
+      const totals = apart.map((part) => ({ ...earned(part), pending_usd: Number(part.all.by_class.pending?.fee_usd ?? 0) }));
       const dayStart = starts.at(-1) as Date;
       const latest = totals.at(-1) as (typeof totals)[number];
       const today = list.data.filter((job) => Date.parse(job.created_at) >= dayStart.getTime());
@@ -653,9 +664,27 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
         pending_usd: latest.pending_usd,
         // Until the payment provider reports what users were charged.
         revenue_estimated: true,
-        series: totals.map(({ revenue_usd, wholesale_usd }, index) => ({ day: calendarDay(starts[index] as Date), revenue_usd, wholesale_usd })),
+        series: totals.map(({ revenue_usd, wholesale_usd }, index) => ({ day: dateIn(zone, starts[index] as Date), revenue_usd, wholesale_usd })),
       };
       return { data: stats, source: "mock" };
+    },
+
+    async getMoneySeries(range) {
+      const now = new Date();
+      const starts = stepsOf(range, zone, now);
+      const begun = starts.filter((start) => start < now);
+      const { apart: [earlier, ...apart] } = await salesIn([[rangeBefore(range, zone, starts[0] as Date), rangeBefore(range, zone, now)], ...begun.map((start, index) => [start, begun[index + 1] ?? now] as const)]);
+      const before = earlier ? earned(earlier) : null;
+      return {
+        data: {
+          range,
+          time_zone: zone,
+          revenue_estimated: true,
+          steps: starts.map((start, index) => ({ at: start.toISOString(), ...(apart[index] ? earned(apart[index]) : { revenue_usd: 0, wholesale_usd: 0 }), later: start >= now })),
+          before: before && before.wholesale_usd > 0 ? before : null,
+        },
+        source: "mock",
+      };
     },
 
     async listComputeOperators() {

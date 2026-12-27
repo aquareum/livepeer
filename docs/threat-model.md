@@ -21,7 +21,7 @@ extra defence.
 | Whoever holds the host (its environment and database) | Everything on that instance | |
 | Owner, member, viewer (console roles) | What `operatorCan` allows (`packages/api-client/src/operator/roles.ts`) | Anything above their role |
 | A signed-in person | Their own work, and spending their own credits | Anyone else's, and the console |
-| A connected agent or app, or an API key | The same as its person, through the API and MCP. An agent with a spending limit, only what has a price first, up to that much a month | The console, making keys, the account itself |
+| A connected agent or app, or an API key | The same as its person, through the API and MCP. An agent or a key with a spending limit, only what has a price first, up to that much a month, and a day if they set that too | The console, making keys, the account itself |
 | A guest | Looking around, where the instance allows it | Running anything |
 | A GPU operator | The content of the one job it runs | Who sent it, or anything else they did |
 | The internet | Nothing | |
@@ -54,6 +54,18 @@ extra defence.
   One typed into the console is held to what a shared key's address is, below, so an owner can't use it to reach
   what only the host can. Calls are signed, except to Slack, Discord and Teams, whose addresses are the secret. Redirects
   aren't followed, and nothing the receiver answers is kept or shown but its status. Discord is told to mention nobody.
+
+- The wallet that pays for jobs never reaches the app, the console or a log. `./livepeer` makes it on the server, offline,
+  shows its file and password once in the terminal and clears the screen. Two programs are given it, the signer and the one
+  that sets its ETH aside (`wallet` in `deploy/compose.yaml`). Whoever gets into the server can take all of it, reserve
+  included, which the terminal and the page both say.
+- The one that sets ETH aside has no port, no other secret, no volume and no say over Docker, and nothing can ask it for
+  anything. It makes one kind of transaction, from the wallet to that wallet's own deposit and reserve. It stops when the
+  file beside the wallet says so, which only `./livepeer clearinghouse withdraw` writes, so ETH on its way back stays out.
+- The address people send ETH to comes from `PAYER_ADDRESS` in `.env`, which only someone on the server can write, and no
+  request can change it. It is never shown on sample data.
+- When the ETH for a first amount is there, the app raises the grant to what an owner chose, whoever's visit finds it so. It
+  is that amount and no other, once: the engine is given the same reference each time.
 
 - A shared key's app can be told that a generation has ended, at an address an owner gives in the console. That owner may
   not hold the host, so the address must not reach what only the host can: `https` by name, every address the name has on
@@ -115,7 +127,12 @@ extra defence.
 **Money**
 
 - Running anything needs a signed-in person, a key or an agent, and spends that person's allowance.
-- A new agent starts with a monthly spending limit, which only its person can change or take away. An API key has none.
+- OpenAI's format at `/api/v1/models`, `/images` and `/videos` takes an API key alone, never a browser's session, and goes
+  through `runOperation`. The list of models is open, as `/api/v1/offerings` is. A request is read up to the size of the
+  largest picture taken, only after its key is checked, and a picture in it is kept by the rules for uploads.
+- `/api/fal` takes an API key alone, never a browser's session, and goes through `runOperation` like `/api/v1`. The address a
+  fal library names in `x-fal-target-url` is read for its path and never called.
+- A new agent starts with a monthly spending limit, which only its person can change or take away. They can add a daily one. So does a new key of a person's own. One made before 27 December 2026 has none until they set it, and a shared key has a budget instead.
 - Mock-only mode never reaches the engine. Tests, CI and checks use it. A paid job on a live engine needs the owner's
   yes first.
 
@@ -149,10 +166,15 @@ extra defence.
   their GitHub account is signed in. Approving is a person's to do, never an agent's.
 - **A GPU operator sees the job it runs,** and isn't bound to forget it. Compute that can't see content is planned,
   not available.
+- **Whoever gets into a server that runs its own clearinghouse can take its wallet's money,** what is set aside and the
+  reserve included. Payments are signed with nobody there, so the key and its password are on it. We say so where ETH is
+  sent, and advise a wallet used for nothing else.
 - **Someone with both the database and `SESSION_SECRET` has everything.** We defend each on its own, not the pair.
 - **A library file's address works for whoever has it,** for as long as the file exists. Its id is long, random and given
   only to the person whose library it is in, and each use is answered with a storage address that soon lapses. That is
   how pictures load on the web, in the apps and from an agent without a session.
+- **A model's host reads the picture it is given.** Changing a picture, or starting a shot from one, hands whoever runs
+  the model an address for that one file, which works for 16 minutes. The privacy page says so.
 
 ## When unsure
 

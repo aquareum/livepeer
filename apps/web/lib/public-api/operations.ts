@@ -1,7 +1,9 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
+import { VIDEO_RESOLUTIONS } from "@livepeer/config/session-apps";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
+import { MAX_SPENDING_LIMIT } from "@livepeer/api-client/spending";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
 import { PERMISSIONS, PERMISSION_KINDS, PROPOSALS, PROPOSAL_CHANGES, isPermission } from "@livepeer/api-client/proposals";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
@@ -57,11 +59,13 @@ export interface BrowserAccess {
   endAll(userId: string): Promise<number>;
 }
 
-/** An agent someone signed in to, and the most it may spend in a month. */
-export interface CallingAgent {
+/** An agent someone signed in to, and the most it may spend in a month and in a day. */
+export interface CallingAgent extends SpendingLimits {
   id: string;
-  limitCredits: number | null;
 }
+
+/** A person's API key, with the same. A shared key has a budget of its own instead, and isn't one of these. */
+export type CallingKey = CallingAgent;
 
 /** The apps an owner trusts, as the operations change them. Each change is written to the audit log. */
 export interface TrustedAppAccess {
@@ -128,7 +132,7 @@ export interface AgentAccess {
   list(userId: string): Promise<ConnectedAgent[]>;
   revoke(userId: string, id: string): Promise<boolean>;
   /** Sets the most one may spend in a month, or null for no limit. Null when the person has no such agent. */
-  setLimit(userId: string, id: string, credits: number | null): Promise<ConnectedAgent | null>;
+  setLimit(userId: string, id: string, change: { limitCredits?: number | null; dailyLimitCredits?: number | null }): Promise<ConnectedAgent | null>;
   /** Stops a suspended person's agents (`held`), or lets them work again. */
   hold(userId: string, held: boolean): Promise<void>;
   /** Points an owner's own app at a workspace, or at the personal account with null. */
@@ -185,6 +189,8 @@ export interface Context {
   trustedApps: TrustedAppAccess;
   /** The agent, or the owner's own app, that is calling, when one is. */
   agent: CallingAgent | null;
+  /** The API key that is calling, where it is a person's or a workspace's own. */
+  key?: CallingKey | null;
   /** The agent on the team that is calling, when one is. It is held to `TEAM_AGENT_READS` in `runOperation`. */
   teamAgent?: { id: string; name: string; permissions: AgentPermission[] };
   teamAgents: TeamAgentAccess;
@@ -326,7 +332,7 @@ function uploadError(cause: unknown): unknown {
 
 const object = (properties: Schema, required: string[] = []): Schema => ({ type: "object", properties, required, additionalProperties: false });
 /** The most a spending limit can be, in credits: what its column holds, with room to add to. */
-export const MAX_AGENT_LIMIT = 1_000_000_000;
+export const MAX_AGENT_LIMIT = MAX_SPENDING_LIMIT;
 const text = (description: string): Schema => ({ type: "string", description });
 const str = (input: Record<string, unknown>, key: string): string => String(input[key] ?? "");
 /** How a caller names one addition of money: what `isOperationRef` takes, as a pattern the schema can carry. */
@@ -747,17 +753,22 @@ export const OPERATIONS: Operation[] = [
   { name: "list_agents", description: "List the agents the person connected by signing in, most recently used first.", method: "GET", path: "/agents", output: ["ConnectedAgent"], mcp: false, input: object({}), run: async (context) => context.agents.list(signedIn(context).user.id) },
   {
     name: "set_agent_limit",
-    description: "Set the most one of the person's agents may spend in a calendar month (UTC), or null for no limit. With a limit it can only make things whose price is known before they start.",
+    description: "Set the most one of the person's agents may spend in a calendar month (UTC), in a day (UTC), or both. Null takes a limit away, and one left out stays as it is. With a limit it can only make things whose price is known before they start.",
     method: "PATCH",
     path: "/agents/{id}",
     output: "ConnectedAgent",
     mcp: false,
-    input: object({ id: text("Agent id, from list_agents"), limit_credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_AGENT_LIMIT, description: "Credits a month, or null" } }, ["id"]),
+    input: object({ id: text("Agent id, from list_agents"), limit_credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_AGENT_LIMIT, description: "Credits a month, or null" }, daily_limit_credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_AGENT_LIMIT, description: "Credits a day, or null" } }, ["id"]),
     run: async (context, input) => {
       const { id: userId } = signedIn(context).user;
-      const credits = input.limit_credits;
-      if (credits !== null && !(typeof credits === "number" && Number.isInteger(credits) && credits >= 1 && credits <= MAX_AGENT_LIMIT)) throw new ApiError(400, "limit_credits is a whole number of credits, or null for no limit.");
-      return found(await context.agents.setLimit(userId, str(input, "id"), credits), "Agent");
+      const given = (name: "limit_credits" | "daily_limit_credits"): number | null => {
+        const credits = input[name];
+        if (credits === null || (typeof credits === "number" && Number.isInteger(credits) && credits >= 1 && credits <= MAX_AGENT_LIMIT)) return credits;
+        throw new ApiError(400, `${name} is a whole number of credits, or null for no limit.`);
+      };
+      const change = { ...(input.limit_credits === undefined ? {} : { limitCredits: given("limit_credits") }), ...(input.daily_limit_credits === undefined ? {} : { dailyLimitCredits: given("daily_limit_credits") }) };
+      if (Object.keys(change).length === 0) throw new ApiError(400, "Send limit_credits, daily_limit_credits or both.");
+      return found(await context.agents.setLimit(userId, str(input, "id"), change), "Agent");
     },
   },
   {
@@ -866,7 +877,7 @@ export const OPERATIONS: Operation[] = [
     path: "/generations/quote",
     output: "Quote",
     public: true,
-    input: object({ kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use"), duration_seconds: { type: ["number", "null"] }, resolution: { enum: ["720p", "1080p", null] } }, ["kind", "app"]),
+    input: object({ kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use"), duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] } }, ["kind", "app"]),
     run: async ({ client }, input) =>
       (
         await client.quoteGeneration({
@@ -875,7 +886,7 @@ export const OPERATIONS: Operation[] = [
           prompt: "",
           aspect: "16:9",
           duration_seconds: input.duration_seconds === undefined || input.duration_seconds === null || input.duration_seconds === "" ? null : Number(input.duration_seconds),
-          resolution: input.resolution === "1080p" ? "1080p" : input.resolution === "720p" ? "720p" : null,
+          resolution: VIDEO_RESOLUTIONS.find((resolution) => resolution === input.resolution) ?? null,
         })
       ).data,
   },
@@ -886,7 +897,7 @@ export const OPERATIONS: Operation[] = [
     path: "/generations",
     output: "Generation",
     input: object(
-      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: text("What to make"), aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: ["720p", "1080p", null] }, negative_prompt: text("What to leave out"), first_frame: text("Library id of the image a video starts from"), last_frame: text("Library id of the image a video ends on"), references: { type: "array", items: { type: "string" }, description: "Library ids of images to follow" }, source: text("Library id of the video or picture to change"), operation_ref: { ...text("Your reference for this one generation, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference and the same input, and you get the generation it started. A different request under it is refused with operation_ref_conflict. To make something again, use a new one"), pattern: OPERATION_REF } },
+      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: text("What to make"), aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] }, negative_prompt: text("What to leave out"), first_frame: text("Library id of the image a video starts from"), last_frame: text("Library id of the image a video ends on"), references: { type: "array", items: { type: "string" }, description: "Library ids of images to follow" }, source: text("Library id of the video or picture to change"), operation_ref: { ...text("Your reference for this one generation, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference and the same input, and you get the generation it started. A different request under it is refused with operation_ref_conflict. To make something again, use a new one"), pattern: OPERATION_REF } },
       ["kind", "app", "prompt"],
     ),
     run: async ({ client }, input) => {
@@ -2196,7 +2207,7 @@ function message(input: Record<string, unknown>) {
 export function describeNewAccounts(start: NewAccounts | null, grants: ReadonlyArray<{ id: string; label: string }>, live: boolean): NewAccountsStart {
   const grant = start ? grants.find((entry) => entry.id === start.grantId) : undefined;
   if (start && grant) return { grant_id: grant.id, summary: "Each new person starts with $" + Number(start.allowance.amount).toFixed(2) + " from " + grant.label + ".", live };
-  return { grant_id: null, summary: start ? "The grant new accounts started from is no longer on the engine, so nobody new can run anything." : "No grant is chosen, so nobody new can run anything.", live };
+  return { grant_id: null, summary: start ? "The fund the starting budget came from is gone, so people who join can't run jobs." : "No starting budget is set, so people who join can't run jobs.", live };
 }
 
 /** The most of a conversation a message carries, and the most of each entry: the web sends no more. */

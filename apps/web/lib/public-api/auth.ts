@@ -3,9 +3,9 @@ import "server-only";
 import { namedActors, namesOf } from "../operator/users";
 import { timingSafeEqual } from "node:crypto";
 
-import { OPERATOR_ROLE_COPY, isSharedAccount, operatorCan, type AgentPermission, type ApiClient, type OperatorClient, type OperatorRole } from "@livepeer/api-client";
+import { OPERATOR_ROLE_COPY, isSharedAccount, operatorCan, type AgentPermission, type ApiClient, type OperatorClient, type OperatorRole, type VerifiedApiKey } from "@livepeer/api-client";
 import { sharedKeyLimits } from "@livepeer/config";
-import type { NextRequest } from "next/server";
+import { NextRequest } from "next/server";
 
 import { agentConnections } from "../agents";
 import type { Audience } from "../agents/audience";
@@ -41,7 +41,7 @@ import { OPERATOR_DEVICE_TOKEN_PREFIX } from "../operator-devices/sessions";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
 import { describeInstance, publicOrigin, requestOrigin } from "./instance";
 import { adultShown, agentModelMenu, capabilityLabels, chatAvailability, offeredIn, offeredModels, privacyDescription, studioMediums } from "./labels";
-import { ApiError, type Account, type CallingAgent, type Context, type Via } from "./operations";
+import { ApiError, type Account, type CallingAgent, type CallingKey, type Context, type Via } from "./operations";
 
 /** A page of an app is several requests, and following what is being made is more. A person can't use this up by hand. */
 const OWN_APP_REQUESTS_PER_MINUTE = 600;
@@ -61,6 +61,8 @@ export interface Caller {
   signInStale?: boolean;
   /** The agent someone signed in to, when that is what is calling. */
   agent?: CallingAgent;
+  /** The API key that is calling, unless it is a shared one. */
+  key?: CallingKey | null;
   /** The agent on the team, when that is what is calling. */
   teamAgent?: { id: string; name: string; permissions: AgentPermission[] };
 }
@@ -73,6 +75,9 @@ function same(a: string, b: string): boolean {
 
 /** A viewer's client holds no admin token: it reads, and could change nothing even if asked. */
 const clientFor = (role: OperatorRole): Promise<OperatorClient> => (role === "viewer" ? buildReaderClient() : buildOperatorClient());
+
+/** A key as something with limits. Null for a shared key, which has a budget of its own. */
+const spends = ({ id, spending }: VerifiedApiKey): CallingKey | null => spending && { id, limitCredits: spending.limit_credits, dailyLimitCredits: spending.daily_limit_credits };
 
 /** Answers for a guest: the instance's default account, with no one signed in. */
 export async function guest(): Promise<Caller> {
@@ -150,11 +155,11 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
         const user = { id: agent.userId, ...agent.person };
         const workspaceId = await workspaceOf({ userId: agent.userId, workspaceId: agent.workspaceId });
         const role = (await operators().role(agent.userId)) ? "operator" : "user";
-        return { via: "app", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", workspaceId, false, await lateBuilderKey(agent.userId)), operator: null, operatorRole: null, account: { user, role, deviceId: null, browserId: agent.browserSessionId }, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
+        return { via: "app", agent: { id: agent.id, limitCredits: agent.limitCredits, dailyLimitCredits: agent.dailyLimitCredits }, client: await apiFor(user, "offered", workspaceId, false, await lateBuilderKey(agent.userId)), operator: null, operatorRole: null, account: { user, role, deviceId: null, browserId: agent.browserSessionId }, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
       }
       // As with a key: it acts as its person, in their own account, and manages nothing about the account.
       const user = { id: agent.userId, name: await nameBehindKey(agent.userId) };
-      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", null, false, await lateBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
+      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits, dailyLimitCredits: agent.dailyLimitCredits }, client: await apiFor(user, "offered", null, false, await lateBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
@@ -164,10 +169,10 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       // The key acts as the person who made it, in their own account, and what it runs is paid for with the
       // engine key the instance keeps for them. `account` stays null: a key manages nothing about the account.
       const user = { id: key.user_id, name: await nameBehindKey(key.user_id) };
-      return { via: "api_key", client: await apiFor(user, "offered", null, false, await lateBuilderKey(key.user_id), key.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: key.label }, operatorDevice: null };
+      return { via: "api_key", key: spends(key), client: await apiFor(user, "offered", null, false, await lateBuilderKey(key.user_id), key.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: key.label }, operatorDevice: null };
     }
     // Mock-only: no person stands behind a key. A workspace's key works in that workspace: its credit, its library.
-    return { via: "api_key", client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null), operator: null, operatorRole: null, account: null, sender: { id: key.id, workspaceId: key.workspace_id, key: key.label }, operatorDevice: null };
+    return { via: "api_key", key: spends(key), client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null), operator: null, operatorRole: null, account: null, sender: { id: key.id, workspaceId: key.workspace_id, key: key.label }, operatorDevice: null };
   }
 
   const session = await current(await readSessionValue(request.cookies.get(SESSION_COOKIE)?.value));
@@ -198,6 +203,15 @@ export function carriesDeviceToken(request: NextRequest): boolean {
 }
 
 /** Everything an operation is given besides its caller, built once per request. */
+/**
+ * Who an API key stands for, at an address that takes keys and nothing else. Null for any other token. The request
+ * is made again with the key alone, so a browser's cookie is never looked at: a page elsewhere could send one.
+ */
+export async function keyCaller(request: NextRequest, key: string): Promise<Caller | null> {
+  const caller = await authenticate(new NextRequest(request.url, { headers: { authorization: `Bearer ${key}` } }));
+  return caller?.via === "api_key" ? caller : null;
+}
+
 export async function requestContext(request: NextRequest, caller: Caller): Promise<Context> {
   return { ...caller, agent: caller.agent ?? null, can: (action) => caller.operatorRole !== null && operatorCan(caller.operatorRole, action), devices: devices(), operatorDevices: operatorDevices(), audit: operatorAudit(), alerts: alerts(), team: teamManagement(), teamAgents: teamAgents(), jobClaims: jobClaims(), jobCancels: jobCancels(), findings: agentFindings(), serviceAlerts: serviceAlerts(), moderation: moderation(), results: resultReports(), describeRole: (role) => OPERATOR_ROLE_COPY[role], nameActors: namedActors, newAccounts: async () => ({ start: await newAccounts(), live: (await builderAccess()) !== null }), funds: () => keptStanding().catch(() => null), forgetBuilderKey, browsers: browserSessions(), agents: agentConnections(), trustedApps: { ...trustedApps(), add: async (actor, input) => trustedApps().add(actor, input, await publicOrigin(request)) }, holdApiKeys, holdCharacters, namesOf: async (ids) => (caller.operator ? namesOf(caller.operator, ids) : new Map<string, string>()), forgetApiKeys, forgetInvitation: async (userId) => void (await personInvitations().forget(userId)), instance: await describeInstance(requestOrigin(request)), owners: async () => (await operators().operators()).filter(({ role }) => role === "owner").map(({ name, email }) => ({ name, email })), offeredIn: (place) => offeredIn(caller.client, place), models: () => offeredModels(caller.client), adultShown: () => adultShown(caller.client, caller.account), labels: capabilityLabels, agentModelMenu: () => agentModelMenu(caller.client), chatAvailability: () => chatAvailability(caller.client), studioMediums, privacy: privacyDescription };
 }

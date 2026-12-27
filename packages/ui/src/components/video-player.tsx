@@ -10,6 +10,9 @@ export interface VideoPlayerProps {
   poster?: string;
   /** Start as soon as it loads. Use only after the person pressed play: browsers block sound otherwise. */
   autoPlay?: boolean;
+  /** Start without sound, which lets something finished a while after it was asked for play by itself. */
+  muted?: boolean;
+  loop?: boolean;
   preload?: "none" | "metadata" | "auto";
   onEnded?: () => void;
   /** Sizes and places the player. It fills this box and letterboxes the footage inside it. */

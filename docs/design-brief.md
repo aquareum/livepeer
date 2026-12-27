@@ -72,8 +72,25 @@ will live; the placeholder breathes, then the same tile resolves into the video 
 result. Media types slide in the direction of the tab order. *Delight*: going live and a finished render are
 the two marked moments; everything else is quiet.
 
+**Moments, in both apps.** Something that happens once, or that people wait for, may carry more than a page used
+every day. A first result, a new key and someone joining are moments; Home, Jobs, Costs and Models are not, and
+stay quick. What a moment follows:
+
+1. *One thing changes; pages don't replace each other.* A flow of steps shares one surface that grows to fit
+   (`GrowingSurface`), and what a person made or typed travels to its next place (`Travels`).
+2. *The delight is made of the person's own thing*: their picture's light, their key's name. No confetti.
+3. *Waiting says what is happening and can be left.* One pill whose words change (`StatusPill`), and a mark in the
+   navigation that is still right on another page (`startUnderway`).
+4. *Green is for when it worked*, and never before.
+5. *The first time is bigger; after that it is quick.* Nothing is slower to use for being nicer to look at.
+6. *It keeps the page's edges.* A page someone works in stays flush with its heading, in even halves. A narrow surface in
+   the middle is for a flow of steps done once.
+7. *The lights go down for someone's own work, and for nothing else.* `Room` is dark in both themes, and any touch or
+   key brings the lights back. In the library it stays, since there is something to do in it: Escape, the close
+   button, a press beside the picture or a pull up or down leave.
+8. *Asked for less motion, every step is simply there.* Nothing is only said by movement or colour.
+
 **Operator console.** Same tokens, denser. *Simplicity*: each view answers one question (what did it cost,
 who is over budget); one primary action per view; writes are fill in → review → result in a tray whose tint
 carries the stakes. *Fluidity*: rows expand in place into detail; totals ease to new values with the chart;
-filters morph the table rather than reload it. *Delight*: almost none — reserved for a first grant funded
-and a clean `doctor` run.
+filters morph the table rather than reload it. *Delight*: almost none, and kept for the moments above.

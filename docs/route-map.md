@@ -13,7 +13,7 @@ making things by hand, which is now Create. Old addresses are sent to the same p
 
 Which pages an instance serves follows three groups (`surfacePathServed` in `apps/web/lib/surfaces.ts`,
 `docs/developer-only-instance.md` section 4). Studio's pages (`/studio/*`) need
-`surfaces.app`. They come from `apps/studio`, which also has `/studio/sign-in`, `/studio/callback`, `/studio/sign-out`, `/studio/signed-out` and `/studio/ended`. The API pages (`/developers/*`) need the API or the MCP server,
+`surfaces.app`. They come from `apps/studio`, which also has `/studio/sign-in`, `/studio/callback`, `/studio/sign-out`, `/studio/signed-out` and `/studio/ended`, and `/studio/generations/[id]`, which answers how something being made is getting on (JSON, for whoever it belongs to). The API pages (`/developers/*`) need the API or the MCP server,
 with or without the app. A person's own account is Studio's `/studio/settings/*` and the console's `/console/account/*`. A workspace's
 invitation (`/join/[token]`) and sign-in are served while either group is. With no app, `/` sends whoever may open the console to `/console` and anyone else to `/developers`, and a
 guest may read the developer pages only while sign-up is open (`guestsMayLook`).
@@ -23,7 +23,7 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/studio` | Home: composer and starting points | `/chat/agent` home | Video-first copy. A starting point sends its name and opens the conversation, where the agent asks for the rest (decision 105). `?with=<slug>` arrives from a character's page with that character cast in the composer. | built |
 | `/studio/chat/[id]` | Conversation with the agent (built; video understanding in e) | `/chat/agent/:id` | Larger requests show a plan (script, storyboard, shots, audio, assembly) with each tool call as a step. Attach or link a video to summarise, find moments, ask questions. Any output opens in Create. One chat, not agentic + classic. | b, e |
 | (modal) | Search conversations and library | Search modal | Also searches library media by content. | b, e |
-| `/studio/create` → `/studio/create/video` | Create, video composer (Frames / References / Edit) | `/studio/video` | Leads the media order. Capability picker lists discovered apps, not branded models. | built → c |
+| `/studio/create` → `/studio/create/video` | Create, video composer (Frames / References / Edit) | `/studio/video` | Leads the media order. Capability picker lists discovered apps, not branded models. `?cast=<slug>` arrives from a character's page with their portrait as the first frame. | built → c |
 | `/studio/create/image` | Image composer: Create and Edit modes | `/studio/image`, `/studio/edit` | Editing is a mode of the image composer, not a separate tab: the same card reshapes. Mask, doodle and crop tools are not in v1. | built |
 | `/studio/create/audio` | Music and Voice modes | `/studio/audio` | Voice changer and sound effect are added when a matching capability is discovered. | built |
 | `/studio/create/live` | Live broadcast studio | — (ours) | Camera or screen source, live restyle steered by a prompt, saved looks, preview beside output, stream health, destinations, record to library. Mocked; says live sessions aren't connected. | e |
@@ -32,13 +32,13 @@ guest may read the developer pages only while sign-up is open (`guestsMayLook`).
 | `/studio/characters/[slug]` | Character detail, start chat | `/c/:slug` | Adds **Call** (voice or video), mocked. | d, e |
 | `/studio/characters/new`, `/studio/characters/[slug]/edit` | Create / edit | plan-gated form (inferred) | One form. Edit is the maker's only, and anyone else finds nothing there. | built |
 | `/studio/characters/[slug]/call` | Live call | — (ours) | Mocked. | e |
-| `/studio/library` | Uploads and generations | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in Create / chat). | d, e |
+| `/studio/library`, `?item=` | Uploads and generations, opened on one of them | `/library` | Adds content search, automatic descriptions and tags, and capability actions on media (convert, export, open in Create / chat). | d, e |
 | `/studio/connect` | Connect: putting the instance in Claude Code, Claude, Grok Build, Codex, ChatGPT, VS Code or another agent, one line that has the agent do it, what to ask it for, and the ones connected | — (ours) | While the MCP server is on (`docs/agents.md`). A guest sees the steps. | built |
 | `/connect/approve` | Asks whether to let an agent in | — (ours) | Where an agent or app sends the browser. Signs the person in first. Shows nothing for an app the owner trusts, and goes straight back to it. Refuses any other app. | built |
 | `/developers/models` | Capability catalogue from discovery | API ▸ Models | A tab under Developers, as in the reference, not a sidebar item. Also reached from "View all" at the foot of the capability picker. Lists everything discovery returns for this instance. | d |
 | `/developers/models/[...app]` | One model: what it does, its price, how many runners are ready, and a call to copy | — (ours) | A model that only opens a live session says so in place of a call. One that isn't offered here is not found. | d |
 | `/developers` | API: your keys, and how to use one in cURL, TypeScript or Python | `/settings/api` | A key that was just made is shown inside a call that is ready to run. The section follows the instance’s API and MCP switches, not the user app's: hidden with both off (`lib/developers.ts`). A guest sees how to use a key, and signs in to make one. It is the front door of an instance with no app. `/developers/keys` and `/developers/examples` are sent here. | d |
-| `/developers/playground`, `?model=` | Playground: run any model that answers a single request, then copy the code that does the same | ▸ Playground | The request is JSON, since the network doesn't say what each model takes (engine request R1). The price is shown before a run, and the time and cost after it. | d |
+| `/developers/playground`, `?model=` | Playground: run any model that answers a single request, then copy the code that does the same | ▸ Playground | A picture or a video is asked for in a sentence, or as JSON. The rest are JSON, since the network doesn't say what each model takes (engine request R1). The price is on the button before a run, and the time and cost are shown after it. | d |
 | `/studio/settings/*` | Profile, General, Privacy, Plan and credits, Usage, Chat, Image, Video, Storage | Settings modal | Routes rather than a modal, so they are linkable; same groups. The same pages are in the console's shell at `/console/account/*`, as "Your account", for whoever can open the console. `/settings/*`, where they were, is sent to Studio's, or to the console's with no Studio. Only a developer portal from before there were modes still has them there. **Privacy** adds the "who can see what" table. Plan and balance come from the provider. Adult content is behind an age confirmation and off by default. | d |
 | (sheet) | Add credits; change plan | dialogs | Packs and plans come from the provider interface. | d |
 | `/studio/settings/memory` | What the agent remembers across conversations: two switches, and the memories this browser keeps, to read, correct, add to and delete | — | A Settings tab only where the instance has the user app (`surfaces.app`), and not found otherwise. The memories are read from the browser, not the instance (`docs/memory.md`). | app |
@@ -73,24 +73,25 @@ Called the operator console until 14 December 2026 and the admin until 18 Decemb
 `operator` role, the `operator_*` operations and the package keep their names.
 
 What is served depends on who pays (`payments.mode`) and whether the app is on; `docs/owner-and-merchant.md`
-has the reasons. Someone with no role reaches Home, Jobs, Costs, Models, Keys and API, about themselves, where the people
+has the reasons. A group of "None" is the first one in the sidebar, which has no heading. Someone with no role reaches Home, Jobs, Costs, Models, Keys and API, about themselves, where the people
 signed in belong to the instance. On a merchant instance with the app, a customer finds nothing under `/console`.
 
 | Group | Route | View | Served | Data |
 |-------|-------|------|--------|------|
-| Operate | `/console` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
-| Operate | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
-| Operate | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
-| Operate | `/console/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
-| Operate | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |
-| Operate | `/console/reports/results/{id}/file` | A reported picture, video or audio clip, sent on to storage | a role that decides reports, and only while the report is open; otherwise 404 | instance |
+| None | `/console`, `?range=` | Home: getting started, money over time, what is left, today, recent jobs | always | live + mock (revenue) |
+| None | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
+| None | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
+| None | `/console/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
+| None | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |
+| None | `/console/reports/results/{id}/file` | A reported picture, video or audio clip, sent on to storage | a role that decides reports, and only while the report is open; otherwise 404 | instance |
 | Build | `/console/connect` | Connect: the same page as the app's | MCP on | instance |
 | Build | `/console/api` | API: keys (the team's with a role, else the person's own), how to use one, and for the team the apps it trusts (with both on) | API or MCP on | live + instance |
 | Build | `/console/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
 | Money | `/console/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
 | Money | `/console/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
-| Money | `/console/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
+| Money | `/console/costs`, `?by=`, `?range=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
 | Money | `/console/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
+| Money | `/console/funding/clearinghouse` | Set up payments: the one command to run on the server, and where it has got to. Its `/progress` answers the page every few seconds | a role that may manage grants, in the Compose bundle, where nothing is sold, until one is connected. 404 otherwise | live, on sample data too |
 | Network | `/console/models` | Models: what is offered and at what markup, grouped by type. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |
 | Network | `/console/models/[...app]` | One model: as in the app, and for a role what the network asks, how often it worked, how long it took and who ran it. A role also sees one that isn't offered | as Models | live (discovery, jobs) |
 | Network | `/console/compute` | Compute | a role | live (runners) + mock |
@@ -100,6 +101,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Instance | `/console/alerts` | Alerts: what is wrong with the service and what the team's agents found, open or done (`?show=done`) | a role | live + instance (Postgres) |
 | Instance | `/console/alerts/settings` | Alert settings: what the person signed in is emailed, each place the whole team's alerts go (Slack, Discord, Teams or another address) and what is sent there, and a test of each | a role | instance (Postgres) |
 | Instance | `/console/alerts/open` | What the bell in the frame holds, as JSON: every open alert. Not a page | a role; anyone else gets a 404 | live + instance (Postgres) |
+| Instance | `/console/costs/over-time` | Home's chart over one range (`?range=`), as JSON. Not a page | a role; anyone else gets a 404 | as `getMoneySeries` |
 | Instance | `/console/system` | System | a role | live |
 
 **Where we differ from builder-core-console, flagged:**
@@ -119,8 +121,11 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 |-------|---------|
 | `/api/health` | Health check for the bundle and `doctor`: engine, database (`ok`, `behind`, `unreachable`, `embedded`) and whether the checks behind alerts are running |
 | `/api/cron/alerts` | Runs one round of the checks behind operators' alerts, for a scheduler on a host with no server between requests. 404 unless the request carries `Authorization: Bearer $CRON_SECRET` |
+| `/api/generations/{id}` | Something the signed-in person asked for in the Playground, as JSON, so that it is followed from whichever page they go on to. Served with the API off too. 401 without a session; null for one that isn't in the account they are working in |
 | `/api/v1` | Index of every operation, readable without a key |
 | `/api/v1/*` | The instance's REST API: 139 operations (89 for users, 50 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. The key of an agent on the team opens eleven of those: ten reads, and posting what it found. |
+| `/api/v1/models`, `/api/v1/images/*`, `/api/v1/videos/*` | The API in OpenAI's format, at the same address (`docs/openai-format.md`). Takes an API key alone, but for the list of models, which anyone can read. Served while the API is on |
+| `/api/fal/*` | The API in the format of fal's queue, for an app that already speaks it: submit, status, result and cancel (`docs/switching-from-fal.md`). Takes an API key alone, and is served while the API is on |
 | `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools. Takes an API key, the sign-in of an agent, or the key of an agent on the team |
 | `/skill.md` | What an agent reads to connect to this instance and to make video with it, in its own name and address. Readable signed out, while the MCP server is on (`docs/agents.md`) |
 | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/api/oauth/*` | How an agent signs someone in (`docs/agents.md`) |

@@ -1,17 +1,15 @@
 "use client";
 
-import { cn } from "@livepeer/ui";
+import { cn, useCopied } from "@livepeer/ui";
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { useEffect } from "react";
 
 /** Copies `text`, and says so for a moment. `what` names it to a screen reader where "Copy" alone isn't enough. */
-export function CopyButton({ text, what, className }: { text: string; what?: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
-  };
+export function CopyButton({ text, what, onCopied, className }: { text: string; what?: string; /** Once it really is on the clipboard. */ onCopied?: (() => void) | undefined; className?: string }) {
+  const { copied, copy } = useCopied(text);
+  useEffect(() => {
+    if (copied) onCopied?.();
+  }, [copied, onCopied]);
   return (
     <button
       type="button"
@@ -25,12 +23,12 @@ export function CopyButton({ text, what, className }: { text: string; what?: str
 }
 
 /** Something to copy. `fold` shows a long line whole instead of scrolling it: words as words, or a command as code. */
-export function CodeBlock({ code, label, fold, className }: { code: string; label?: string; fold?: "words" | "code"; className?: string }) {
+export function CodeBlock({ code, label, fold, onCopied, className }: { code: string; label?: string; onCopied?: (() => void) | undefined; fold?: "words" | "code"; className?: string }) {
   return (
     <div className={cn("relative overflow-hidden rounded-media border border-hairline bg-muted", className)}>
       {label ? <p className="border-b border-hairline px-4 py-2 font-mono text-[11px] text-subtle-foreground">{label}</p> : null}
       <pre className={cn("py-3.5 pl-4 pr-12 text-foreground", fold ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "overflow-x-auto", fold === "words" ? "font-sans text-body" : "font-mono text-[12.5px] leading-5")}><code className="font-[inherit]">{code}</code></pre>
-      <CopyButton text={code} className="absolute right-2 top-2 bg-muted" />
+      <CopyButton text={code} onCopied={onCopied} className="absolute right-2 top-2 bg-muted" />
     </div>
   );
 }

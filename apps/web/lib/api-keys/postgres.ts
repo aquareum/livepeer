@@ -3,6 +3,8 @@ import "server-only";
 import { SHARED_ACCOUNT_PREFIX, type ApiKeyRecord, type ApiKeyStore } from "@livepeer/api-client";
 import { and, count, desc, eq, isNull, like, lte, notLike, or, schema, type Database } from "@livepeer/db";
 
+import { postgresSpending } from "../data/spending";
+
 const { apiKeys } = schema;
 
 const record = (row: typeof apiKeys.$inferSelect): ApiKeyRecord => ({
@@ -18,6 +20,8 @@ const record = (row: typeof apiKeys.$inferSelect): ApiKeyRecord => ({
   revokedBy: row.revokedBy,
   heldAt: row.heldAt?.toISOString() ?? null,
   madeBy: row.madeBy,
+  limitCredits: row.limitCredits,
+  dailyLimitCredits: row.dailyLimitCredits,
 });
 
 /** The account of a shared key. The prefix holds no character that LIKE reads as anything but itself. */
@@ -29,6 +33,11 @@ const SHARED = `${SHARED_ACCOUNT_PREFIX}%`;
  */
 export function postgresApiKeyStore(db: Database): ApiKeyStore {
   return {
+    ...postgresSpending(db, "keys"),
+    async setLimit({ id, userId, change }) {
+      const [row] = await db.update(apiKeys).set(change).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt))).returning();
+      return row ? record(row) : null;
+    },
     async insert(key) {
       await db.insert(apiKeys).values({
         id: key.id,
@@ -43,6 +52,8 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
         revokedBy: key.revokedBy,
         heldAt: key.heldAt ? new Date(key.heldAt) : null,
         madeBy: key.madeBy,
+        limitCredits: key.limitCredits,
+        dailyLimitCredits: key.dailyLimitCredits,
       });
     },
     async findByHash(tokenHash) {

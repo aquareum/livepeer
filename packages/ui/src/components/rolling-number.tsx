@@ -22,7 +22,7 @@ export function RollingNumber({ value, className, format = plain }: RollingNumbe
   const text = format(value);
   const chars = [...text];
   return (
-    <span className={cn("inline-flex tabular-nums", className)} aria-label={text}>
+    <span className={cn("inline-flex whitespace-pre tabular-nums", className)} aria-label={text}>
       {chars.map((char, index) => {
         const place = chars.length - index;
         return (

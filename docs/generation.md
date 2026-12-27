@@ -172,8 +172,16 @@ hands the job a signed GET address from its own storage, in the field the profil
 valid for the queue's hour plus the job's timeout. Two things are unsettled and go to Mike (Q32, Q33).
 On an instance whose storage is reached through the app (`S3_PUBLIC_ENDPOINT=app`, which is the Compose
 bundle and Railway), that address is on the instance, so the instance must be reachable from the
-network. A development machine is not, and refuses such a job with `inputs_unreachable` before
+network. A development machine is not, and refuses such a job with `not_available` before
 submitting.
+
+**Built for session models (27 December 2026).** Two are given a picture: FLUX Kontext changes one, and Grok Imagine
+Lite starts a video from one. The owner ran one paid job of each on the live instance on 26 December 2026, New York
+time, and said both worked. What each takes is `takes` in `SESSION_APPS`,
+which narrows the capability's inputs, so Create shows no last frame or references for them. The address is signed
+for as long as the session may last (16 minutes) and kept on the generation (`handed`), because a session is sent
+the same body on every ask and a second body is refused with 409. It is taken off when the generation ends. A path
+on the instance, such as a built-in character's portrait, is made whole, and an https link is passed on as it is.
 
 ## 6. Following a job, and collecting what it made
 
@@ -448,7 +456,8 @@ to set there. This plan leaves them at the defaults.
   seconds with payment sent, so the job ended `uncertain` and no picture came of it. It cost $0.0200207. The
   price an offering carries is what the runner registered in dollars, and the fee is paid in ether, so the
   two differ slightly. What a job took is therefore said to the nearest credit, and at least one, where the
-  quote still rounds up. The console's costs and overview left unconfirmed fees out and now count them.
+  quote still rounds up. (Since 26 December 2026 it is rounded up as the quote is, once read to a tenth of a cent, so a
+  $0.024 picture quoted at 3 credits is charged as 3 and not 2.) The console's costs and overview left unconfirmed fees out and now count them.
 - **Not checked.** No real runner's answer has been read, and nothing has been written to Railway's bucket.
 - Deleting a picture deletes its generation record, and with it the prompt. A generation that failed has no
   library item to delete, so its record stays until the account is deleted. Slice 3's round should remove
@@ -613,8 +622,7 @@ What a generation that failed is called is not known, so any other state is read
 - **One line per model.** `SESSION_APPS` in `@livepeer/config` says what each app does (`text-to-image`,
   `text-to-video`). `SESSION_MODELS` in the API client gives its `model_id` and how a request becomes its
   input. A model is added only once its id has been confirmed inside a paid session.
-- **Words only, for now.** The live path takes no input files yet (section 5), so image-to-video and
-  image-edit models wait for that.
+- **A picture, for two of them** (section 5). Every other one takes words only.
 - **When the engine has sessions**, `session.ts` goes and the profile sends one job. When the runners publish
   metadata or a schema, the lines go too.
 
@@ -738,10 +746,44 @@ What a generation that failed is called is not known, so any other state is read
   that says a session's hold has to be renewed at `POST {app_url}/heartbeat` until its result is collected.
   `askSession` now sends one on every ask. That may be why sessions ended after 70 seconds. It has not been
   run in a paid session, so the models left out for being slow stay out.
+- **MiniMax H3 connected (27 December 2026).** `storyboard/fal-minimax-h3-t2v`, $0.30 for 5 seconds at 768 lines,
+  is the model that was still running when its session ended on 8 December. It is listed last, so no default
+  changes. It is always asked for 768 lines, since its own default is 2K and costs more than the size paid for.
+  It makes up to 10 seconds here. One paid run on 27
+  December took just under two minutes and made its video, so a slow model now finishes: the heartbeat works.
+- **Three more connected (27 December 2026).** Each is told its size, and comes after the models that were there.
+
+  | Model | App | Sizes | Starts at |
+  |---|---|---|---|
+  | Kling 4.5 | `storyboard/fal-kling-45-t2v` | 480p, 1080p | 1080p |
+  | Pixverse 7 | `storyboard/fal-pixverse-v7-t2v` | 480p, 720p, 1080p | 720p |
+  | Pixverse Transition | `storyboard/fal-pixverse-transition` | 540p, 720p, 1080p | 720p |
+
+  `resolutions` in `SESSION_APPS` lists what a model makes, `lengths` the lengths to choose from and `shapes` its shapes. A video starts at 720p, or the next size up from a model without it. A size it doesn't make
+  becomes the next one up, never a smaller one. Transition needs a first and a last frame, so its `last_frame` is
+  `"needed"`, adding one picture in Create never picks it while another model can start from one, and it is left out of OpenAI's format, which sends one picture. Where some of a model's sizes name
+  their lines, one that doesn't (`--3s`) is never used for a request that does.
+- **What the network lists (27 December 2026).** The control center sells 67 video models, by size, and 49 of
+  them have a size at or under $0.46. Every Veo and Seedance size costs more.
+- **What one payment can carry (27 December 2026).** The app no longer leaves out sizes for their price, and
+  `deploy/config/signer.toml` now pays up to 0.01 ETH (about $16) and $20 for one job, where it was 0.0003 ETH and $1. An
+  orchestrator also asks for a reserve of rather more than a hundred times the price (R12), so an instance that keeps the
+  usual 0.05 ETH can pay for a job of up to about $0.65. A dearer one is refused before anything is paid.
+- **Veo and Seedance connected (27 December 2026).** `storyboard/fal-veo-t2v` is Veo 3.1 Fast: 4, 6 or 8 seconds, wide or
+  tall, never square. The network sells it at 720p for 4 seconds only ($0.60), so a longer shot, or one at 1080p, is charged
+  as its 4K size ($1.40 to $2.80). `storyboard/fal-seedance-26-t2v` is Seedance 2.6: 720p, sold for 4, 7, 9 and 12 seconds and
+  up from $1.96. Create offers 4, 7 and 12, since 5 seconds would be charged as 7. One paid run of each made its video.
+- **Paid runs of the new models (27 December 2026).** On the live instance, once its signer had the new limit: Kling 4.5
+  (5 seconds, 1080p, $1.19, two and a half minutes), Pixverse 7 (5 seconds, 720p, $0.57, just over a minute), Pixverse
+  Transition (5 seconds, 720p, $0.48, just over a minute), Veo 3.1 Fast (4 seconds, 720p, $0.60, two minutes) and Seedance
+  2.6 (4 seconds, 720p, $1.97, just over three minutes). All five made a good video. Both Pixverse videos are silent.
+- **Luma Ray from a picture left out (27 December 2026).** `storyboard/fal-ray-32-i2v` was connected and taken out the same
+  day. Two paid runs at 720p failed about 20 seconds in. The request matched fal's published format, and the picture was one
+  Transition had just used. The reason isn't known: the app keeps only that the job failed. Find it before trying again.
 - **Next: names from the catalogue.** The `livepeer/agent-apps` release that document comes from is reported to
   carry names, inputs and sizes for every hosted model. Reading it could replace `SESSION_APPS` and
   `SESSION_MODELS`. Ask John first whether it is meant to be relied on.
-- **Not built.** A shot from a picture or a character, which needs input files on the live path. The mock
+- **Not built.** A shot from a picture or a character in chat. Create has both. The mock
   agent does not ask before a video, since it spends nothing.
 
 ## Sources

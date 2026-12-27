@@ -1,13 +1,15 @@
 "use client";
 
-import { BrandBadge, BrandWordmark, SIDEBAR, cn, type Brand } from "@livepeer/ui";
+import { BrandBadge, BrandWordmark, SIDEBAR, cn, seeUnderway, useUnderway, type Brand } from "@livepeer/ui";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
-import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
-import { entryOf, grouped, isCurrent, type AdminNavItem } from "./admin-nav";
+import { entryOf, grouped, isCurrent, phoneBar, type AdminNavItem } from "./admin-nav";
 import { Balance, BalanceProvider, useBalance } from "./balance";
 import { ConsoleAccountMenu, type ConsoleAccount } from "./account-menu";
+import { JobsUnderway, Mark } from "./marks";
 import { NoticesBell, NoticesProvider, type NoticesProps } from "./notices";
+import { MENU_ROOM, PhoneMenu } from "./phone-menu";
 import { OperatorRoleProvider } from "./role";
 
 export interface ConsoleLinkProps {
@@ -16,17 +18,9 @@ export interface ConsoleLinkProps {
   children: ReactNode;
   title?: string;
   onClick?: () => void;
+  /** Off where the page stays as it was scrolled. */
+  scroll?: boolean;
   "aria-current"?: "page" | undefined;
-}
-
-/** A quiet mark on a page's name in the navigation: something there is new, said in words to a screen reader. */
-function Mark({ says }: { says: string }) {
-  return (
-    <>
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-foreground" />
-      <span className="sr-only">, {says}</span>
-    </>
-  );
 }
 
 export interface ConsoleShellProps {
@@ -59,15 +53,22 @@ const ROLE_LINE: Partial<Record<OperatorRole, string>> = {
 
 /** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
 export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, readBalance, notices, role, account, signOutAction, children }: ConsoleShellProps) {
-  // On a phone the open page's entry may be past the end of the bar, as System is.
-  const bar = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const current = bar.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (bar.current && current) bar.current.scrollLeft = current.offsetLeft - (bar.current.clientWidth - current.offsetWidth) / 2;
-    // In a short window the sidebar's list scrolls too. It moves only when the entry is out of sight.
+    // In a short window the sidebar's list scrolls. It moves only when the open page's entry is out of sight.
     list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [pathname]);
+  // On a phone, whether the bar has grown into the list of every page. What is behind it can't be reached meanwhile.
+  const [listed, setListed] = useState(false);
+  const bar = phoneBar(nav);
+  const hasBar = bar.near.length > 1;
+
+  // Opening Jobs is how someone sees what finished.
+  const { finished } = useUnderway();
+  const onJobs = nav.some((item) => item.page === "jobs" && isCurrent(pathname, item));
+  useEffect(() => {
+    if (onJobs && finished) seeUnderway();
+  }, [onJobs, finished]);
 
   const balance = useBalance(pathname, readBalance);
 
@@ -89,6 +90,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
         <Icon className={SIDEBAR.icon} strokeWidth={1.75} />
         <span className="flex-1">{label}</span>
         {item.page === "funding" ? <Balance standing={balance.standing} /> : null}
+        {item.page === "jobs" ? <JobsUnderway /> : null}
         {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
       </Link>
     );
@@ -96,7 +98,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
   return (
     <OperatorRoleProvider role={role ?? "viewer"}>
       <NoticesProvider notices={notices}>
-        <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+        <div className={cn("flex h-dvh overflow-hidden bg-background text-foreground", hasBar && MENU_ROOM)}>
           <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[240px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
             {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
             <Link href="/console" aria-label={`${brand.name} Console home`} className={cn(SIDEBAR.header, "gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
@@ -109,9 +111,9 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
             <div ref={list} className="scrollbar-none -mx-3 min-h-0 flex-1 scroll-py-4 overflow-y-auto px-3 py-2 [mask-image:linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-20px),transparent)]">
               {/* Someone with no role has too few pages to need headings. */}
               {role ? (
-                grouped(nav).map(({ group, items }) => (
+                grouped(nav).map(({ group, headed, items }) => (
                   <div key={group} role="group" aria-label={group} className="mb-3">
-                    <p aria-hidden className={SIDEBAR.heading}>{group}</p>
+                    {headed ? <p aria-hidden className={SIDEBAR.heading}>{group}</p> : null}
                     <div className="flex flex-col gap-0.5">{items.map(entry)}</div>
                   </div>
                 ))
@@ -124,29 +126,23 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
               <NoticesBell Link={Link} side="top" align="start" />
             </div>
           </nav>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
-            {/* On a phone the entries scroll sideways and the account menu stays put at the end of the bar. */}
-            <div className="flex h-12 shrink-0 items-center gap-1 pr-2 md:hidden">
-              <nav ref={bar} aria-label={`${brand.name} Console`} className="scrollbar-none relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
-                {nav.map((item) => {
-                  const current = isCurrent(pathname, item);
-                  return (
-                    <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium", current ? "bg-active text-foreground" : "text-muted-foreground")}>
-                      {entryOf(item.page).label}
-                      {item.page === "funding" ? <Balance standing={balance.standing} /> : null}
-                      {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
-                    </Link>
-                  );
-                })}
-              </nav>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
+            {/* On a phone the pages are in the bar at the bottom, where a thumb is. */}
+            <div inert={listed} className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 md:hidden">
+              <Link href="/console" aria-label={`${brand.name} Console home`} className="mr-auto flex h-11 min-w-0 items-center rounded-full outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                <BrandWordmark brand={brand} className={SIDEBAR.wordmark.app} />
+              </Link>
               <NoticesBell Link={Link} side="bottom" align="end" />
               <ConsoleAccountMenu {...menu} side="bottom" align="end" />
             </div>
-            {/* `relative`, so the hidden inputs behind switches and file pickers scroll with the page and don't make the document taller. */}
-            <main className="relative min-h-0 flex-1 overflow-y-auto bg-panel md:rounded-card md:ring-1 md:ring-hairline">
+            {/* `relative`, so the hidden inputs behind switches and file pickers scroll with the page and don't make the document taller.
+                An outline and not a ring: Chrome paints a ring's corners white while a video plays in here. */}
+            {/* Light from what Playground makes reaches past its page, and is cut off at the edge instead of making it scroll sideways. */}
+            <main inert={listed} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-panel pb-(--menu-room) md:rounded-card md:outline-1 md:outline-hairline">
               {/* Someone with no role may change nothing, which is what a viewer may. */}
               <BalanceProvider report={balance.report}>{children}</BalanceProvider>
             </main>
+            {hasBar ? <PhoneMenu label={`${brand.name} Console`} pathname={pathname} Link={Link} bar={bar} groups={grouped(nav)} marks={marks} standing={balance.standing} open={listed} onOpenChange={setListed} /> : null}
           </div>
         </div>
       </NoticesProvider>

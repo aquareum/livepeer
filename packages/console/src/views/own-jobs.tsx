@@ -1,8 +1,9 @@
 import type { DataSource, OwnJob } from "@livepeer/api-client";
 import { Badge } from "@livepeer/ui";
+import type { ReactNode } from "react";
 
-import { span, usd } from "../components/format";
-import { ConsolePage, DoneDot, ModelName } from "../components/parts";
+import { span } from "../components/format";
+import { Amount, ConsolePage, Done, ModelName } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 
@@ -16,7 +17,7 @@ const STATE: Record<OwnJob["state"], { name: string; tone: "neutral" | "live" | 
 };
 
 const ran = (job: OwnJob): string => (job.started_at && job.completed_at ? span(Math.max(0, Date.parse(job.completed_at) - Date.parse(job.started_at))) : "—");
-const cost = (job: OwnJob): string => (job.cost_usd === null ? "not final yet" : Number(job.cost_usd) === 0 ? "nothing" : usd(job.cost_usd, 3));
+const cost = (job: OwnJob): ReactNode => (job.cost_usd === null ? "not final yet" : Number(job.cost_usd) === 0 ? "nothing" : <Amount value={job.cost_usd} />);
 
 /** A person's own jobs, with what each one cost. */
 export function OwnJobsTable({ jobs }: { jobs: OwnJob[] }) {
@@ -28,7 +29,7 @@ export function OwnJobsTable({ jobs }: { jobs: OwnJob[] }) {
       empty="You haven't run anything yet. Jobs run with your keys appear here."
       columns={[
         { key: "app", header: "Model", cell: (job) => <ModelName app={job.app} /> },
-        { key: "state", header: "Status", cell: (job) => <Badge tone={STATE[job.state].tone} className="whitespace-nowrap">{job.state === "succeeded" ? <DoneDot /> : null}{STATE[job.state].name}</Badge> },
+        { key: "state", header: "Status", cell: (job) => job.state === "succeeded" ? <Done>{STATE.succeeded.name}</Done> : <Badge tone={STATE[job.state].tone} className="whitespace-nowrap">{STATE[job.state].name}</Badge> },
         { key: "ran", header: "Ran", cell: (job) => ran(job), mono: true, align: "right", wide: true },
         { key: "cost", header: "Cost", cell: (job) => cost(job), mono: true, align: "right" },
         { key: "when", header: "Asked for", cell: (job) => <When at={job.created_at} />, mono: true, align: "right", wide: true },

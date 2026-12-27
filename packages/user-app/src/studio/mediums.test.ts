@@ -1,7 +1,7 @@
-import type { Offering } from "@livepeer/api-client/types";
+import type { GenerationRequest, Offering } from "@livepeer/api-client/types";
 import { describe, expect, it } from "vitest";
 
-import { MEDIUMS, describeStudio, offeringsFor, shortfallWords, startingFrame, studioModes, withdrawnModes } from "./mediums";
+import { MEDIUMS, choicesFor, describeStudio, inputAppFor, offeringsFor, onModel, shortfallWords, slotsFor, startingFrame, studioModes, withdrawnModes, type ModeSpec } from "./mediums";
 
 const offering = (app: string): Offering => ({ app, modes: ["single-shot"] }) as unknown as Offering;
 const network = ["text-to-video", "image-to-video", "text-to-image", "image-edit", "music"].map(offering);
@@ -34,6 +34,57 @@ describe("the studio an instance offers", () => {
     // From words alone: nothing on offer starts from a frame, so the mode shows no slots.
     expect(studio.find((medium) => medium.kind === "video")?.modes.find((mode) => mode.value === "frames")).toMatchObject({ app: "storyboard/fal-grok-imagine-lite-t2v", available: true, inputs: [], input_app: null });
     expect(studio.find((medium) => medium.kind === "video")?.modes.find((mode) => mode.value === "edit")).toMatchObject({ available: false });
+  });
+
+  it("starts from a picture only once there is one, and leaves out what a model doesn't take", () => {
+    const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
+    const T2V = "storyboard/fal-grok-imagine-lite-t2v";
+    const I2V = "storyboard/fal-grok-imagine-lite-i2v";
+    const EDIT = "storyboard/fal-kontext-edit";
+    const listed = [offering("text-to-video"), ...[I2V, T2V, EDIT].map(session)];
+    const [frames, references] = MEDIUMS.video.modes as [ModeSpec, ModeSpec];
+    expect(choicesFor(frames, listed, false).map(({ app }) => app)).toEqual([T2V, "text-to-video"]);
+    expect(choicesFor(frames, listed, true).map(({ app }) => app)).toEqual([I2V]);
+    // It has no last frame, and can't start without its first.
+    expect(slotsFor(frames, listed, T2V)).toMatchObject([{ role: "first_frame" }]);
+    expect(slotsFor(frames, listed, T2V)[0]?.required).toBeUndefined();
+    expect(slotsFor(frames, listed, I2V)).toMatchObject([{ role: "first_frame", required: true }]);
+    // It follows no references, so it isn't what References runs on.
+    expect(offeringsFor(references, listed)).toEqual([]);
+    expect(describeStudio(listed).flatMap(({ modes }) => modes).filter(({ value }) => ["frames", "edit"].includes(value)).map(({ app, input_app, inputs }) => [app, input_app, inputs.map(({ role }) => role)])).toEqual([
+      [T2V, I2V, ["first_frame"]],
+      ["video-to-video", null, ["source", "reference"]],
+      [EDIT, null, ["source"]],
+    ]);
+  });
+
+  it("asks for both frames on a model that joins two pictures", () => {
+    const TURN = "storyboard/fal-pixverse-transition";
+    const frames = MEDIUMS.video.modes[0] as ModeSpec;
+    expect(slotsFor(frames, [{ app: TURN, modes: ["persistent"] } as unknown as Offering], TURN)).toMatchObject([{ role: "first_frame", required: true }, { role: "last_frame", required: true }]);
+  });
+
+  it("doesn't turn to a model that needs two pictures when one is added, unless it is the only one", () => {
+    const TURN = "storyboard/fal-pixverse-transition";
+    const frames = MEDIUMS.video.modes[0] as ModeSpec;
+    const turn = { app: TURN, modes: ["persistent"] } as unknown as Offering;
+    expect(inputAppFor(frames, [turn, offering("image-to-video")])).toBe("image-to-video");
+    expect(inputAppFor(frames, [turn])).toBe(TURN);
+  });
+
+  it("gives a draft another model's usual size, unless someone chose one that model makes too", () => {
+    const draft = { kind: "video", app: "storyboard/fal-ray-32-t2v", resolution: "720p", duration_seconds: 5 } as GenerationRequest;
+    expect(onModel(draft, "storyboard/fal-pixverse-v7-t2v").resolution).toBe("720p");
+    expect(onModel({ ...draft, resolution: "1080p" }, "storyboard/fal-pixverse-v7-t2v").resolution).toBe("1080p");
+    expect(onModel({ ...draft, app: "storyboard/fal-pixverse-v7-t2v", resolution: "480p" }, "storyboard/fal-kling-45-t2v").resolution).toBe("480p");
+    // Nor a length: Ray makes 5 seconds and MiniMax up to 10.
+    expect(onModel({ ...draft, app: "storyboard/fal-kling-45-t2v", duration_seconds: 15 }, "storyboard/fal-minimax-h3-t2v").duration_seconds).toBe(10);
+    expect(onModel({ ...draft, app: "storyboard/fal-kling-45-t2v", duration_seconds: 10 }, "storyboard/fal-ray-32-t2v").duration_seconds).toBe(5);
+    // Veo makes 4, 6 or 8 seconds, and no square.
+    expect(onModel({ ...draft, aspect: "1:1", duration_seconds: 10 }, "storyboard/fal-veo-t2v")).toMatchObject({ aspect: "16:9", duration_seconds: 8 });
+    expect(onModel(draft, "storyboard/fal-seedance-26-t2v").duration_seconds).toBe(4);
+    expect(onModel(draft, "storyboard/fal-kling-45-t2v").resolution).toBe("1080p");
+    expect(onModel({ ...draft, resolution: null }, "storyboard/fal-kling-45-t2v").resolution).toBeNull();
   });
 
   it("lists session endpoints first, Luma Ray leading as in chat, then the rest in the network's order", () => {

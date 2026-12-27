@@ -7,10 +7,10 @@ import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode }
 
 import { count, label, span, usd } from "../components/format";
 import { JobOpened, ON_OPEN_ROW, type DetailState } from "../components/job-detail";
-import { ConsolePage, GapNote, JobStatus, ModelName } from "../components/parts";
+import { Amount, ConsolePage, GapNote, JobStatus, ModelName } from "../components/parts";
 import { SearchField } from "../components/search-field";
 import { Unfold } from "../components/unfold";
-import { When } from "../components/when";
+import { Clock, useDays } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 
 /** Cancelling a waiting job, or why it didn't go through. */
@@ -62,11 +62,11 @@ function duration(job: EngineJob): string {
 }
 
 /** What the network was paid for a job. It can be unknown, or not final. */
-function fee(cost: EngineJobCost | null | undefined): string {
+function fee(cost: EngineJobCost | null | undefined): ReactNode {
   if (!cost) return "unknown";
   if (cost.status === "none") return usd(0);
   if (cost.status === "pending") return "not final yet";
-  return cost.fees.fee_usd === null ? `${cost.fees.fee_eth} ETH` : usd(cost.fees.fee_usd, 3);
+  return cost.fees.fee_usd === null ? `${cost.fees.fee_eth} ETH` : <Amount value={cost.fees.fee_usd} />;
 }
 
 function Fee({ id, costs }: { id: string; costs: JobsViewProps["costs"] }) {
@@ -75,6 +75,7 @@ function Fee({ id, costs }: { id: string; costs: JobsViewProps["costs"] }) {
 
 export function JobsView({ jobs: listed, more, costs, selling, search, searching = false, onSearch, uncertain, names, agents, accounts, readDetail, cancel, status, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
+  const dayOf = useDays();
   /** Jobs changed from here since the list was read, by id. */
   const [changed, setChanged] = useState<Record<string, EngineJob>>({});
   const jobs = listed.map((job) => changed[job.id] ?? job);
@@ -132,15 +133,17 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
   };
 
   return (
-    <ConsolePage title="Jobs" description="Everything people asked this instance to make, newest first." sources={sources} note="What was asked for and what was made are never shown here. Live sessions are not served by the engine yet, so they aren't listed.">
-      <SearchField label="Search jobs" search={search} placeholder="Search by person, model or job id" searching={searching} onSearch={onSearch} />
-      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
-        {FILTERS.map((value) => (
-          <Chip key={value} selected={filter === value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
-            {FILTER_NAMES[value]}
-            {value === "uncertain" && uncertain && uncertain.length > 0 ? <span className="ml-1.5 font-mono text-[11px] opacity-70">{uncertain.length}</span> : null}
-          </Chip>
-        ))}
+    <ConsolePage title="Jobs" sources={sources} note="What was asked for and what was made are never shown here. Live sessions are not served by the engine yet, so they aren't listed.">
+      <div className="mb-3 flex flex-col gap-3 lg:flex-row-reverse lg:items-center lg:justify-between">
+        <SearchField label="Search jobs" search={search} placeholder="Search by person, model or job id" searching={searching} onSearch={onSearch} />
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+          {FILTERS.map((value) => (
+            <Chip key={value} selected={filter === value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
+              {FILTER_NAMES[value]}
+              {value === "uncertain" && uncertain && uncertain.length > 0 ? <span className="ml-1.5 tabular-nums opacity-60">{uncertain.length}</span> : null}
+            </Chip>
+          ))}
+        </div>
       </div>
       <p role="status" className={cn("text-[13px]", said && "mb-3", said && !said.ok ? "text-destructive" : "text-muted-foreground")}>{said?.message}</p>
       {filter === "uncertain" ? (
@@ -157,7 +160,7 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
           <table className="w-full border-collapse text-[13px] leading-[18px]">
             <caption className="sr-only">Jobs</caption>
             <thead>
-              <tr className="border-b border-hairline text-left text-[11px] font-medium uppercase tracking-[0.04em] text-subtle-foreground">
+              <tr className="border-b border-hairline text-left text-[12px] text-subtle-foreground">
                 <th scope="col" className="h-9 w-8 pl-3" />
                 <th scope="col" className="h-9 px-3 font-medium">Model</th>
                 <th scope="col" className="hidden h-9 px-3 font-medium md:table-cell">Who</th>
@@ -168,10 +171,15 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
-              {shown.map((job) => {
+              {shown.map((job, index) => {
                 const expanded = open === job.id;
+                const day = dayOf(job.created_at);
+                const before = shown[index - 1];
                 return (
                   <Fragment key={job.id}>
+                    {before && dayOf(before.created_at) === day ? null : (
+                      <tr><th scope="rowgroup" colSpan={7} className="bg-foreground/[0.025] px-4 py-1.5 text-left text-[12px] font-medium text-muted-foreground">{day}</th></tr>
+                    )}
                     {/* The arrow is what opens it for a keyboard. For a pointer the whole row does. */}
                     <tr
                       onClick={(event) => !(event.target as Element).closest("a, button") && toggle(job.id)}
@@ -187,16 +195,16 @@ export function JobsView({ jobs: listed, more, costs, selling, search, searching
                           {label(job.app)}
                           {agents[job.id] ? <span role="img" aria-label={`${agents[job.id]} is looking into this`} title={`${agents[job.id]} is looking into this`} className="ml-1.5 inline-flex align-[-2px] text-muted-foreground"><Bot aria-hidden className="size-3.5" strokeWidth={1.75} /></span> : null}
                           {/* On a phone's width the time sits under the name, so the table never scrolls sideways. */}
-                          <span className="block whitespace-nowrap font-mono text-[11px] text-subtle-foreground md:hidden"><When at={job.created_at} /></span>
+                          <span className="block whitespace-nowrap text-[12px] tabular-nums text-subtle-foreground md:hidden"><Clock at={job.created_at} /></span>
                         </ModelName>
                       </td>
                       <td className="hidden h-10 px-3 md:table-cell">
                         {accounts[job.actor_id] ? <Link href={accounts[job.actor_id] as string} className="underline-offset-2 hover:underline">{names[job.actor_id] ?? job.actor_id}</Link> : (names[job.actor_id] ?? job.actor_id)}
                       </td>
-                      <td className="h-10 px-3 max-md:text-right"><JobStatus job={job} /><span className="block whitespace-nowrap font-mono text-[11px] text-subtle-foreground md:hidden">{costOf(job)}</span></td>
-                      <td className="hidden h-10 whitespace-nowrap px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{duration(job)}</td>
-                      <td className="hidden h-10 whitespace-nowrap px-3 text-right font-mono text-[12px] text-muted-foreground md:table-cell">{costOf(job)}</td>
-                      <td className="hidden h-10 whitespace-nowrap px-3 pr-4 text-right font-mono text-[12px] text-muted-foreground md:table-cell"><When at={job.created_at} /></td>
+                      <td className="h-10 px-3 max-md:text-right"><JobStatus job={job} /><span className="block whitespace-nowrap text-[12px] tabular-nums text-subtle-foreground md:hidden">{costOf(job)}</span></td>
+                      <td className="hidden h-10 whitespace-nowrap px-3 text-right tabular-nums text-muted-foreground md:table-cell">{duration(job)}</td>
+                      <td className="hidden h-10 whitespace-nowrap px-3 text-right tabular-nums text-muted-foreground md:table-cell">{costOf(job)}</td>
+                      <td className="hidden h-10 whitespace-nowrap px-3 pr-4 text-right tabular-nums text-muted-foreground md:table-cell"><Clock at={job.created_at} /></td>
                     </tr>
                     {expanded || closing === job.id ? (
                       <tr className={cn("transition-colors duration-200", expanded && "bg-hover")}>

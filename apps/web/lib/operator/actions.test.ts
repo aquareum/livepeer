@@ -13,6 +13,9 @@ const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhone
 /** Reads a page asks for after it has loaded. Every operator may read, so they name no change, and make none. */
 const READS = { readJobDetailAction: "getJobDetail" } as const;
 
+/** A read that asks the engine nothing, so it takes no client: public figures on Arbitrum One. It names who may ask, as the wallet's address does. */
+const PUBLIC_READS = ["readClearinghouseFundsAction"];
+
 const source = readFileSync(path.join(import.meta.dirname, "actions.ts"), "utf8");
 const actions = source.split(/\n(?=export async function |export const \w+ = change\()/).slice(1).map((body) => ({ name: /^export (?:async function|const) (\w+)/.exec(body)![1]!, body }));
 
@@ -21,6 +24,11 @@ describe("the console's server actions", () => {
     expect(actions.length).toBeGreaterThan(20);
     for (const { name, body } of actions) {
       if (OWN.includes(name) || name in READS) continue;
+      if (PUBLIC_READS.includes(name)) {
+        expect(body, name).toMatch(/await requireOperator\("manage_grants"\)/);
+        expect(body, name).not.toMatch(/operatorApi\(/);
+        continue;
+      }
       expect(body, name).toMatch(/(operatorApi|requireOperator)\((?!\))/);
       // No bare guard beside it that would hand back a client without the check.
       expect(body, name).not.toMatch(/operatorApi\(\)/);
@@ -40,7 +48,7 @@ describe("the console's server actions", () => {
     for (const { name, body } of actions) {
       const made = /^export const \w+ = change\("(\w+)"/.exec(body)?.[1];
       // Naming a change, or guarding one on the way, is what can be refused for an old sign-in.
-      if (/(operatorApi|requireOperator)\("/.test(body)) expect(made, name).toBeDefined();
+      if (/(operatorApi|requireOperator)\("/.test(body)) expect(made !== undefined || PUBLIC_READS.includes(name), name).toBe(true);
       if (!made) continue;
       expect(names.has(made), made).toBe(false);
       names.add(made);

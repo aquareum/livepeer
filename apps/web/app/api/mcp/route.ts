@@ -1,5 +1,6 @@
 import { modeOf } from "@livepeer/config";
 import { agentInstructions } from "@livepeer/user-app/connect-skill";
+import { hasLimit } from "@livepeer/api-client";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { charactersEnabled } from "@/lib/content";
@@ -82,10 +83,12 @@ export async function POST(request: NextRequest) {
     case "ping":
       return NextResponse.json(result(rpc.id, {}));
     case "tools/list": {
+      const spender = caller.agent ?? caller.key;
+      const limited = Boolean(spender && hasLimit(spender));
       const [characters, buysPlans] = [await charactersEnabled(), modeOf(await instance()) === "merchant"];
       return NextResponse.json(
         result(rpc.id, {
-          tools: TOOLS.filter((operation) => (!caller.teamAgent || openToTeamAgents(operation.name, caller.teamAgent)) && (!operation.operator || caller.operator) && (!operation.characters || characters) && (!operation.plans || buysPlans) && !(operation.unpriced && caller.agent?.limitCredits != null)).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
+          tools: TOOLS.filter((operation) => (!caller.teamAgent || openToTeamAgents(operation.name, caller.teamAgent)) && (!operation.operator || caller.operator) && (!operation.characters || characters) && (!operation.plans || buysPlans) && !(operation.unpriced && limited)).map(({ name, description, input }) => ({ name, description, inputSchema: input })),
         }),
       );
     }

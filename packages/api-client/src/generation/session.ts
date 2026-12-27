@@ -1,7 +1,7 @@
-import { SESSION_APPS, isSessionApp, type SessionApp } from "@livepeer/config/session-apps";
+import { SESSION_APPS, isSessionApp, resolutionsFor, shapesFor, type SessionApp } from "@livepeer/config/session-apps";
 
 import { callSession, type AsyncJobBody, type EngineConfig, type SessionBody } from "../live/engine";
-import type { GenerationRequest, MediaKind } from "../types";
+import type { GenerationInputRole, GenerationRequest, MediaKind } from "../types";
 import { UnreadableAnswer, WIRE_PROFILES, appProfile, type AppProfile, type MadeFile, type WireProfile } from "./profiles";
 
 /**
@@ -9,22 +9,34 @@ import { UnreadableAnswer, WIRE_PROFILES, appProfile, type AppProfile, type Made
  * opens the session, pays for it and passes requests on to it. This file is what those requests are.
  */
 
+/** A picture or video a model is given: what it is for, and the address its host reads it from. */
+export interface HandedInput {
+  role: GenerationInputRole;
+  url: string;
+}
+
 /** How one session app is asked: the model its runners serve, and a request as that model's own input. */
 interface SessionModel {
   /** The model's id on its host, which the runner checks against the session. */
   model: string;
-  input(request: GenerationRequest): Record<string, unknown>;
+  input(request: GenerationRequest, handed: Handed): Record<string, unknown>;
 }
+
+type Handed = (role: GenerationInputRole) => string | undefined;
 
 const FLUX_SIZE: Record<GenerationRequest["aspect"], string> = { "1:1": "square_hd", "16:9": "landscape_16_9", "9:16": "portrait_16_9" };
 
-/** What both Grok Imagine models take: a length in whole seconds, from 1 to 15. */
-const grokInput = (request: GenerationRequest): Record<string, unknown> => ({
+/** What every Grok Imagine model takes: a length in whole seconds, from 1 to 15. */
+const grokShot = (request: GenerationRequest): Record<string, unknown> => ({
   prompt: request.prompt,
-  aspect_ratio: request.aspect,
   ...(request.duration_seconds ? { duration: Math.min(15, Math.max(1, Math.round(request.duration_seconds))) } : {}),
   ...(request.resolution ? { resolution: request.resolution } : {}),
 });
+
+const grokInput = (request: GenerationRequest): Record<string, unknown> => ({ ...grokShot(request), aspect_ratio: request.aspect });
+
+/** A length in whole seconds, 5 when none is asked for, within what a model makes. */
+const secondsWithin = (request: GenerationRequest, shortest: number): number => Math.min(15, Math.max(shortest, Math.round(request.duration_seconds ?? 5)));
 
 /** Each confirmed inside a paid session, with the input its host publishes for it. */
 export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
@@ -45,15 +57,82 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     // 5 seconds at 32. Its default 81 frames at 24 a second came back 19 seconds after it was asked, as 3 seconds.
     input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, resolution: "720p", num_frames: 81, frames_per_second: 16, num_interpolated_frames: 1 }),
   },
+  "storyboard/fal-minimax-h3-t2v": {
+    model: "minimax/h3/text-to-video",
+    // It makes 768 or 2K lines and nothing under 5 seconds. Left to itself it makes 2K, which costs more than
+    // the size that was paid for, so 768 is always named.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: secondsWithin(request, 5), resolution: "768P" }),
+  },
+  // Each of these is told its size. With none named, the smallest size was paid for, so that is what is asked for.
+  "storyboard/fal-kling-45-t2v": {
+    model: "kling/v4.5-preview/text-to-video",
+    // It makes 480 or 1080 lines and nothing between.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: secondsWithin(request, 3), resolution: request.resolution === null || request.resolution === "480p" ? "480p" : "1080p" }),
+  },
+  "storyboard/fal-pixverse-v7-t2v": {
+    model: "pixverse/v7/text-to-video",
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: secondsWithin(request, 3), resolution: request.resolution ?? "480p" }),
+  },
+  "storyboard/fal-veo-t2v": {
+    model: "fal-ai/veo3.1/fast",
+    // It makes 4, 6 or 8 seconds. A length between two was paid for as the longer.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: `${[4, 6].find((seconds) => seconds >= (request.duration_seconds ?? 4)) ?? 8}s`, resolution: request.resolution ?? "720p" }),
+  },
+  "storyboard/fal-seedance-26-t2v": {
+    model: "bytedance/seedance-2.6/text-to-video",
+    // Its length is written as words are.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: String(Math.max(4, Math.round(request.duration_seconds ?? 4))), resolution: "720p" }),
+  },
+  "storyboard/fal-kontext-edit": {
+    model: "fal-ai/flux-pro/kontext",
+    // No shape is asked for: what is changed keeps its own.
+    input: (request, handed) => ({ prompt: request.prompt, image_url: handed("source"), num_images: 1 }),
+  },
+  "storyboard/fal-grok-imagine-lite-i2v": {
+    model: "xai/grok-imagine-video/v1.5/lite/image-to-video",
+    // It takes no shape either: the shot has its first frame's.
+    input: (request, handed) => ({ ...grokShot(request), image_url: handed("first_frame") }),
+  },
+  "storyboard/fal-pixverse-transition": {
+    model: "fal-ai/pixverse/c1/transition",
+    input: (request, handed) => ({ prompt: request.prompt, first_image_url: handed("first_frame"), end_image_url: handed("last_frame"), aspect_ratio: request.aspect, duration: secondsWithin(request, 1), resolution: request.resolution ?? "540p" }),
+  },
 };
 
-const KIND: Record<(typeof SESSION_APPS)[SessionApp]["serves"], MediaKind> = { "text-to-image": "image", "text-to-video": "video" };
+/** What a model keeps to of what it is asked for. An empty list is a setting it doesn't have. */
+export interface ModelSettings {
+  /** Lengths, in seconds. */
+  seconds: number[];
+  resolutions: Array<NonNullable<GenerationRequest["resolution"]>>;
+  /** Empty for one that keeps the shape of the picture it is given. */
+  aspects: Array<GenerationRequest["aspect"]>;
+}
+
+const LONGEST_SECONDS = 15;
+/** The length of a model that has only one, and doesn't name it. */
+const ONLY_SECONDS = 5;
+
+/** What a session app keeps to, read from what each request to it would really ask its model for. */
+export function sessionSettings(app: SessionApp): ModelSettings {
+  const video = SESSION_APPS[app].serves.endsWith("-video");
+  const asked = (change: Partial<GenerationRequest>) =>
+    SESSION_MODELS[app].input({ kind: video ? "video" : "image", app, prompt: "", aspect: "16:9", duration_seconds: ONLY_SECONDS, resolution: "720p", ...change }, () => undefined);
+  const seconds = Array.from({ length: LONGEST_SECONDS }, (_, index) => index + 1).filter((length) => Number.parseInt(String(asked({ duration_seconds: length }).duration), 10) === length);
+  const shaped = JSON.stringify(asked({ aspect: "9:16" })) !== JSON.stringify(asked({ aspect: "1:1" }));
+  return {
+    seconds: !video ? [] : seconds.length > 0 ? seconds : [ONLY_SECONDS],
+    resolutions: video ? resolutionsFor(app).filter((resolution) => asked({ resolution }).resolution === resolution) : [],
+    aspects: shaped ? shapesFor(app, ["16:9", "9:16", "1:1"]) : [],
+  };
+}
+
+const KIND: Record<(typeof SESSION_APPS)[SessionApp]["serves"], MediaKind> = { "text-to-image": "image", "text-to-video": "video", "image-edit": "image", "image-to-video": "video" };
 
 /** What is sent to a session to have its model make something. The same body again changes nothing. */
-export function sessionRequest(app: string, request: GenerationRequest): Record<string, unknown> | null {
+export function sessionRequest(app: string, request: GenerationRequest, handed: ReadonlyArray<HandedInput> = []): Record<string, unknown> | null {
   if (!isSessionApp(app)) return null;
   const { model, input } = SESSION_MODELS[app];
-  return { model_id: model, ...input(request) };
+  return { model_id: model, ...input(request, (role) => handed.find((entry) => entry.role === role)?.url) };
 }
 
 const unread = (): never => {

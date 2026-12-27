@@ -11,7 +11,7 @@ const T0 = Date.parse("2026-12-04T09:00:00Z");
 const at = (ms: number) => new Date(T0 + ms).toISOString();
 const HOUR = 60 * 60 * 1000;
 
-const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, madeBy: null, ...extra });
+const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, madeBy: null, limitCredits: null, dailyLimitCredits: null, ...extra });
 
 /** Both implementations, opened the same way, so one set of tests holds them to one contract. */
 interface Opened {
@@ -51,6 +51,33 @@ describe.each(implementations)("the API key store over %s", (_name, open) => {
     await opened.store.insert(key());
     expect(await opened.store.findByHash("hash-1")).toEqual(key());
     expect(await opened.store.findByHash("hash-2")).toBeNull();
+  });
+
+  it("keeps a key to its limits, a day's and a month's, and counts one reference once", async () => {
+    const { store } = opened;
+    await store.insert(key({ limitCredits: 100, dailyLimitCredits: 50 }));
+    const month = at(-2 * 24 * HOUR);
+    const day = at(-HOUR);
+    const reserve = (ref: string, credits: number, when = 0) => store.reserve({ id: "key_1", ref, credits, month, day, at: at(when) });
+    expect(await reserve("yesterday", 45, -3 * HOUR)).toEqual({ room: true, added: true });
+    expect(await reserve("one", 40)).toEqual({ room: true, added: true });
+    expect(await reserve("two", 11)).toEqual({ room: false, period: "day", limit: 50, left: 10 });
+    expect(await reserve("three", 60)).toEqual({ room: false, period: "month", limit: 100, left: 15 });
+    await store.count({ id: "key_1", ref: "one", generationId: "gen_1", credits: 40, at: at(0) });
+    expect([await reserve("one", 40), await store.counted("key_1", "one"), await store.counted("key_1", "yesterday")]).toEqual([{ room: true, added: false }, true, false]);
+    await store.settle("key_1", "gen_1", 12.5);
+    await store.release("key_1", "yesterday");
+    expect((await store.spentSince(["key_1"], month)).get("key_1")).toBe(12.5);
+    expect(await store.reserve({ id: "key_none", ref: "x", credits: 1, month, day, at: at(0) })).toMatchObject({ room: false });
+  });
+
+  it("changes the limits of a person's own key, and of no revoked one", async () => {
+    const { store } = opened;
+    await store.insert(key({ limitCredits: 100 }));
+    expect(await store.setLimit({ id: "key_1", userId: "usr_sam", change: { limitCredits: null } })).toBeNull();
+    expect(await store.setLimit({ id: "key_1", userId: "usr_adam", change: { dailyLimitCredits: 20 } })).toMatchObject({ limitCredits: 100, dailyLimitCredits: 20 });
+    await store.revoke("key_1", { at: at(0), by: "owner" });
+    expect(await store.setLimit({ id: "key_1", userId: "usr_adam", change: { limitCredits: null } })).toBeNull();
   });
 
   it("never keeps two keys under one hash", async () => {

@@ -2,11 +2,11 @@ import "server-only";
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import type { ConnectedAgent } from "@livepeer/api-client";
+import { spendingOver, type ConnectedAgent, type LimitChange, type Spending } from "@livepeer/api-client";
 
 import { seal, unseal } from "../auth/seal";
 import type { Audience } from "./audience";
-import type { AgentRecord, AgentStore, Reserved } from "./store";
+import type { AgentRecord, AgentStore } from "./store";
 
 /** Access tokens start with this, so one is never mistaken for a key and a leaked one is recognisable. */
 export const AGENT_TOKEN_PREFIX = "aqg_";
@@ -50,13 +50,13 @@ export class GrantRefused extends Error {
 
 export interface AgentConnections {
   /** A person said yes. Answers with the code their agent trades for its tokens. */
-  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; audience: Audience; trusted?: { appId: string; person: { name: string; email: string | null }; browserSessionId: string; workspaceId: string | null } }): Promise<string>;
+  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; dailyLimitCredits: number | null; audience: Audience; trusted?: { appId: string; person: { name: string; email: string | null }; browserSessionId: string; workspaceId: string | null } }): Promise<string>;
   /** Trades a code for tokens, once. Replaces what the same registration of the agent had before. */
   /** `audience` is what the request named, or null when it named nothing. It has to be what the person approved. */
   redeem(input: { code: string; verifier: string; clientId: string; redirectUri: string; audience: Audience | null }): Promise<AgentTokens>;
   refresh(input: { refreshToken: string; clientId: string | null; audience: Audience | null }): Promise<AgentTokens>;
   /** Whose agent an access token belongs to, while it is still connected. Marks it used. */
-  find(accessToken: string): Promise<Pick<AgentRecord, "id" | "userId" | "limitCredits" | "audience" | "person" | "browserSessionId" | "workspaceId"> & { held: boolean } | null>;
+  find(accessToken: string): Promise<Pick<AgentRecord, "id" | "userId" | "limitCredits" | "dailyLimitCredits" | "audience" | "person" | "browserSessionId" | "workspaceId"> & { held: boolean } | null>;
   /**
    * An agent disconnects itself, by either of its tokens. Any other token does nothing. Answers with the browser session
    * its person signed in from, when it was an owner's own app: signing out of that is signing out of the instance too.
@@ -68,17 +68,10 @@ export interface AgentConnections {
   moveBrowser(from: string, to: string): Promise<void>;
   list(userId: string): Promise<ConnectedAgent[]>;
   revoke(userId: string, id: string): Promise<boolean>;
-  /** The most an agent may spend in a month, in credits, or null for no limit. Null when the person has no such agent. */
-  setLimit(userId: string, id: string, credits: number | null): Promise<ConnectedAgent | null>;
-  /** What an agent makes, counted against its limit (`lib/agents/spending.ts`). */
-  spending: {
-    reserve(id: string, ref: string, credits: number): Promise<Reserved>;
-    count(id: string, ref: string, generationId: string, credits: number): Promise<void>;
-    counted(id: string, ref: string): Promise<boolean>;
-    release(id: string, ref: string): Promise<void>;
-    settle(id: string, generationId: string, credits: number): Promise<void>;
-    thisMonth(id: string): Promise<number>;
-  };
+  /** The most an agent may spend in a month and in a day, in credits. Null when the person has no such agent. */
+  setLimit(userId: string, id: string, change: LimitChange): Promise<ConnectedAgent | null>;
+  /** What an agent makes, counted against its limits (`lib/agents/spending.ts`). */
+  spending: Spending;
   hold(userId: string, held: boolean): Promise<void>;
   endAll(userId: string): Promise<number>;
 }
@@ -110,23 +103,20 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
   };
   const idle = (lastUsedAt: string) => Date.parse(lastUsedAt) + AGENT_IDLE_DAYS * DAY_MS <= now();
 
-  const month = () => {
-    const today = new Date(now());
-    return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)).toISOString();
-  };
+  const spending = spendingOver(store, now);
   const list = async (userId: string): Promise<ConnectedAgent[]> => {
     const records = (await store.listForUser(userId)).filter((record) => !idle(record.lastUsedAt)).sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt));
-    const spent = await store.spentSince(records.map(({ id }) => id), month());
-    return records.map((record) => ({ id: record.id, name: record.name, created_at: record.createdAt, last_used_at: record.lastUsedAt, limit_credits: record.limitCredits, spent_credits: spent.get(record.id) ?? 0 }));
+    const spent = await spending.of(records.map(({ id }) => id));
+    return records.map((record) => ({ id: record.id, name: record.name, created_at: record.createdAt, last_used_at: record.lastUsedAt, limit_credits: record.limitCredits, daily_limit_credits: record.dailyLimitCredits, ...spent(record.id) }));
   };
 
   return {
-    async approve({ userId, clientId, name, redirectUri, codeChallenge, held, limitCredits, audience, trusted }) {
+    async approve({ userId, clientId, name, redirectUri, codeChallenge, held, limitCredits, dailyLimitCredits, audience, trusted }) {
       // What has lapsed goes whenever someone connects an agent, so nothing has to run between requests for it.
       await store.sweep({ idleSince: iso(now() - AGENT_IDLE_DAYS * DAY_MS), expiredBefore: iso(now()) });
       const code = token(CODE_PREFIX);
       const at = iso(now());
-      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, audience, trustedAppId: trusted?.appId ?? null, person: trusted?.person ?? null, browserSessionId: trusted?.browserSessionId ?? null, workspaceId: trusted?.workspaceId ?? null });
+      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, dailyLimitCredits, audience, trustedAppId: trusted?.appId ?? null, person: trusted?.person ?? null, browserSessionId: trusted?.browserSessionId ?? null, workspaceId: trusted?.workspaceId ?? null });
       return code;
     },
 
@@ -174,7 +164,7 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       // From when any app could ask a person for their account. Only one the owner trusts can now.
       if (record.audience === "api" && record.trustedAppId === null) return null;
       if (now() - Date.parse(record.lastUsedAt) >= TOUCH_MS) await store.touch(record.id, iso(now()));
-      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, audience: record.audience, person: record.person, browserSessionId: record.browserSessionId, workspaceId: record.workspaceId };
+      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, dailyLimitCredits: record.dailyLimitCredits, audience: record.audience, person: record.person, browserSessionId: record.browserSessionId, workspaceId: record.workspaceId };
     },
 
     async end(value) {
@@ -190,18 +180,11 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
 
     list,
 
-    async setLimit(userId, id, credits) {
-      return (await store.setLimit({ id, userId, credits })) ? ((await list(userId)).find((agent) => agent.id === id) ?? null) : null;
+    async setLimit(userId, id, change) {
+      return (await store.setLimit({ id, userId, change })) ? ((await list(userId)).find((agent) => agent.id === id) ?? null) : null;
     },
 
-    spending: {
-      reserve: (id, ref, credits) => store.reserve({ id, ref, credits, since: month(), at: iso(now()) }),
-      count: (id, ref, generationId, credits) => store.count({ id, ref, generationId, credits, at: iso(now()) }),
-      counted: (id, ref) => store.counted(id, ref),
-      release: (id, ref) => store.release(id, ref),
-      settle: (id, generationId, credits) => store.settle(id, generationId, credits),
-      thisMonth: async (id) => (await store.spentSince([id], month())).get(id) ?? 0,
-    },
+    spending,
 
     revoke: async (userId, id) => (await store.remove({ id, userId })) > 0,
     hold: (userId, held) => store.setHeld(userId, held ? iso(now()) : null),

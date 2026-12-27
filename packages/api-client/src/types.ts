@@ -1,3 +1,5 @@
+import type { VideoResolution } from "@livepeer/config/session-apps";
+
 import type { WorkspaceRole } from "./provider/types";
 
 /**
@@ -130,7 +132,7 @@ export interface GenerationRequest {
   /** Video and audio only. */
   duration_seconds: number | null;
   /** Video only. */
-  resolution: "720p" | "1080p" | null;
+  resolution: VideoResolution | null;
   negative_prompt?: string;
   /**
    * The inputs below are each a library item's id, or an address (a path on this instance or a link), as a
@@ -533,6 +535,16 @@ export interface ApiKey {
   revoked_by: "owner" | "operator" | null;
   /** In a workspace, the name of the member who made the key. Null for a personal key. */
   created_by: string | null;
+  /** What it may spend and has. Null for a shared key, which has a budget of its own. */
+  spending: ApiKeySpending | null;
+}
+
+/** The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there. */
+export interface ApiKeySpending {
+  limit_credits: number | null;
+  daily_limit_credits: number | null;
+  spent_credits: number;
+  spent_today_credits: number;
 }
 
 /** A key a bearer token belongs to, and the workspace whose credit it spends (null for a personal key). */
@@ -805,8 +817,12 @@ export interface ConnectedAgent {
   last_used_at: string;
   /** The most it may spend in a calendar month (UTC). Null: no limit of its own. */
   limit_credits: number | null;
+  /** The most it may spend in a day (UTC). Null: no daily limit. */
+  daily_limit_credits: number | null;
   /** What it has made this month counts for this much. */
   spent_credits: number;
+  /** What it has made today counts for this much. */
+  spent_today_credits: number;
 }
 
 /** An app the owner runs beside the instance, trusted to sign people in without asking them first. */

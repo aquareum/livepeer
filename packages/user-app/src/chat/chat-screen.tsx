@@ -1,11 +1,12 @@
 "use client";
 
-import type { AgentModel, AppModel, Character, CharacterCast, Conversation, Generation, MediaItem, Offering, SendMessageInput, VideoMoment } from "@livepeer/api-client/types";
+import type { AgentModel, AppModel, Character, Conversation, Generation, MediaItem, Offering, SendMessageInput, VideoMoment } from "@livepeer/api-client/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Composer, messageFrom, type ComposerValue } from "../home/composer";
 import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "../home/composer-defaults";
 import { AgentTurn } from "./agent-turn";
+import { ChatFrame, NEXT_MESSAGE, SentMessage } from "./chat-frame";
 import { historyOf, mergeConversation } from "./chat-history";
 import { keepChat } from "./device-chats";
 import { browserMemories } from "../memory/device-memories";
@@ -14,6 +15,8 @@ import type { ResultReporting } from "../reporting/result-report";
 
 export interface ChatScreenProps {
   conversation: Conversation;
+  /** It was read a while ago: it is shown, and the instance is asked once for anything said since. */
+  behind?: boolean;
   offerings: ReadonlyArray<Offering>;
   /** The language models the agent can run on, for its model menu. */
   agentModels: ReadonlyArray<AgentModel>;
@@ -51,19 +54,7 @@ export interface ChatScreenProps {
 
 const POLL_MS = 700;
 
-/** Who a message put on screen. */
-function CastLabel({ cast }: { cast: CharacterCast }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
-      {cast.image ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a small, already-cached portrait
-        <img src={cast.image} alt="" className="size-5 rounded-full object-cover" />
-      ) : null}
-      With {cast.name}
-    </span>
-  );
-}
-export function ChatScreen({ conversation: initial, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations, defaults = COMPOSER_DEFAULTS, reporting, memory }: ChatScreenProps) {
+export function ChatScreen({ conversation: initial, behind = false, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations, defaults = COMPOSER_DEFAULTS, reporting, memory }: ChatScreenProps) {
   const [empty] = useState(() => emptyComposer(defaults));
   const [conversation, setConversation] = useState(initial);
   // Steps name the model that did each piece of work, the agent's own model included.
@@ -121,6 +112,21 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
       clearInterval(timer);
     };
   }, [working, rendering, conversation.id, generationIds]);
+
+  // What has been sent or read since it opened is newer than this answer, which is then left alone.
+  useEffect(() => {
+    if (!behind) return;
+    let gone = false;
+    calls.current
+      .getConversation(initial.id)
+      .then((latest) => {
+        if (latest && !gone) setConversation((current) => (current === initial ? mergeConversation(current, latest) : current));
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, []);
 
   // What this device kept of a finished one may be behind what the instance knows: a cost settled or given
   // back, or the address its video plays from, which copies kept before videos could be played don't have.
@@ -215,43 +221,39 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-4 pb-10 pt-8 md:px-6">
-          {conversation.messages.map((message, index) =>
-            message.role === "user" ? (
-              <div key={message.id} className="ml-auto flex max-w-[80%] flex-col items-end gap-1.5">
-                {message.cast ? <CastLabel cast={message.cast} /> : null}
-                <p className="whitespace-pre-wrap rounded-card bg-secondary px-4 py-2.5 text-lead text-secondary-foreground">{message.text}</p>
-              </div>
-            ) : (
-              <AgentTurn
-                key={message.id}
-                message={message}
-                generations={message.generation_ids.flatMap((id) => generations[id] ?? [])}
-                models={stepModels}
-                onOpenInStudio={onOpenInStudio}
-                {...(cancel ? { onCancel: cancel } : {})}
-                onOpenMoment={onOpenMoment}
-                reporting={reporting}
-                conversationId={conversation.id}
-                asked={conversation.messages.slice(0, index).findLast((earlier) => earlier.role === "user")?.text ?? null}
-                {...(sent[message.id] ? { told: sent[message.id] } : {})}
-                {...(remembered?.messageId === message.id ? { remembered: remembered.texts } : {})}
-              />
-            ),
-          )}
-          <div ref={endRef} />
-        </div>
-      </div>
-      <div className="mx-auto w-full max-w-[760px] px-4 pb-4 md:px-6 md:pb-6">
-        {error ? (
-          <p role="alert" className="mb-2 px-2 text-caption text-destructive">
-            {error}
-          </p>
-        ) : null}
-        <Composer value={value} onChange={setValue} onSubmit={submit} offerings={offerings} agentModels={agentModels} chatUnavailable={chatUnavailable} placeholder="Ask for a change, or describe the next shot…" compact enterSends={defaults.enterSends} loadLibrary={loadLibrary} upload={upload} {...(loadCharacters ? { loadCharacters } : {})} />
-      </div>
-    </div>
+    <ChatFrame
+      foot={
+        <>
+          {error ? (
+            <p role="alert" className="mb-2 px-2 text-caption text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <Composer value={value} onChange={setValue} onSubmit={submit} offerings={offerings} agentModels={agentModels} chatUnavailable={chatUnavailable} placeholder={NEXT_MESSAGE} compact enterSends={defaults.enterSends} loadLibrary={loadLibrary} upload={upload} {...(loadCharacters ? { loadCharacters } : {})} />
+        </>
+      }
+    >
+      {conversation.messages.map((message, index) =>
+        message.role === "user" ? (
+          <SentMessage key={message.id} message={message} />
+        ) : (
+          <AgentTurn
+            key={message.id}
+            message={message}
+            generations={message.generation_ids.flatMap((id) => generations[id] ?? [])}
+            models={stepModels}
+            onOpenInStudio={onOpenInStudio}
+            {...(cancel ? { onCancel: cancel } : {})}
+            onOpenMoment={onOpenMoment}
+            reporting={reporting}
+            conversationId={conversation.id}
+            asked={conversation.messages.slice(0, index).findLast((earlier) => earlier.role === "user")?.text ?? null}
+            {...(sent[message.id] ? { told: sent[message.id] } : {})}
+            {...(remembered?.messageId === message.id ? { remembered: remembered.texts } : {})}
+          />
+        ),
+      )}
+      <div ref={endRef} />
+    </ChatFrame>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import type { ConversationSummary, InstanceDescription, AccountList, Me } from "@livepeer/api-client/types";
-import { AppShell, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
+import type { AccountList, ConversationSummary, Generation, InstanceDescription, Me } from "@livepeer/api-client/types";
+import { AppShell, BackdropProvider, ReadyNotice, ShotsProvider, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -9,8 +9,20 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
 import { isOurs, signInHref } from "@/lib/paths";
 
+import { ConversationsProvider, useStarted } from "./conversations";
+import { LiveChangesProvider } from "./live-changes";
+
 const RECENTS = 12;
+/** Addresses that only send people on. A link goes straight to where they lead, so the page is there one step sooner. */
+const OPENS: Record<string, string> = { "/": "/studio", "/studio/create": "/studio/create/video" };
 const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/developers"];
+
+/** How something being made is getting on. An address and not a server action, so it can be asked from whichever page someone has moved on to. */
+async function readGeneration(id: string): Promise<Generation | null> {
+  const response = await fetch(`/studio/generations/${encodeURIComponent(id)}`, { redirect: "error" });
+  if (!response.ok) throw new Error(`How it is getting on couldn't be read (${response.status})`);
+  return (await response.json()) as Generation | null;
+}
 
 export interface ShellProps {
   instance: InstanceDescription;
@@ -27,13 +39,14 @@ export interface ShellProps {
   children: ReactNode;
 }
 
-export function Shell({ instance: { name, logo, surfaces, content, payments_mode, credits_per_usd = 100, own_brand = false, console_for_everyone: everyone = false }, instanceUrl, person, accounts, recents, deviceAccount, sidebarOpen, children }: ShellProps) {
+export function Shell({ instance: { name, logo, surfaces, content, home, payments_mode, credits_per_usd = 100, own_brand = false, console_for_everyone: everyone = false }, instanceUrl, person, accounts, recents, deviceAccount, sidebarOpen, children }: ShellProps) {
   const pathname = usePathname();
+  const { conversations, started } = useStarted();
   // Studio's own pages open in place. Any other page is the instance's, wherever that is.
   const Link = useMemo(
     () =>
       function StudioLink({ href, ...props }: LinkProps) {
-        if (href === "/" || isOurs(href)) return <NextLink href={href === "/" ? "/studio" : href} {...props} />;
+        if (href === "/" || isOurs(href)) return <NextLink href={OPENS[href] ?? href} {...props} />;
         return <a href={new URL(href, instanceUrl).toString()} {...props} />;
       },
     [instanceUrl],
@@ -50,7 +63,12 @@ export function Shell({ instance: { name, logo, surfaces, content, payments_mode
   }, [deviceAccount, pathname]);
   // Shared accounts are something customers buy into. Where the owner pays there are none.
   const shared = accounts?.workspaces_supported && payments_mode !== "owner" ? accounts : null;
+  const backdrop = useMemo(() => ({ video: home.background_video, poster: home.background_poster, image: home.background_image, aurora: home.aurora }), [home]);
   return (
+    <ConversationsProvider value={conversations}>
+    <LiveChangesProvider>
+    <BackdropProvider value={backdrop}>
+    <ShotsProvider read={readGeneration}>
     <AppShell
       brand={{ name, symbol: logo.symbol ?? undefined, wordmark: logo.wordmark ?? undefined, tint: logo.tint }}
       badge={own_brand ? null : "Studio"}
@@ -65,9 +83,14 @@ export function Shell({ instance: { name, logo, surfaces, content, payments_mode
       initialOpen={sidebarOpen}
       signOutAction="/studio/sign-out"
       signInHref={signInHref(pathname)}
-      recents={mergeRecents(recents, onDevice, RECENTS).map(({ id, title }) => ({ href: `/studio/chat/${id}`, title }))}
+      recents={mergeRecents(recents, [...started, ...onDevice], RECENTS).map(({ id, title }) => ({ href: `/studio/chat/${id}`, title }))}
     >
       {children}
+      <ReadyNotice />
     </AppShell>
+    </ShotsProvider>
+    </BackdropProvider>
+    </LiveChangesProvider>
+    </ConversationsProvider>
   );
 }

@@ -1,5 +1,5 @@
 /** How a call is written out for someone to copy. */
-export type CodeLanguage = "curl" | "typescript" | "python";
+export type CodeLanguage = "curl" | "typescript" | "python" | "openai";
 
 export interface ApiCall {
   /** The address under the instance's own, such as "/api/v1/run". */
@@ -60,6 +60,12 @@ function python({ path, body, follow }: ApiCall, { origin, secret }: CodeOptions
   ].join("\n");
 }
 
-const WRITERS: Record<CodeLanguage, (call: ApiCall, options: CodeOptions) => string> = { curl, typescript, python };
+/** For an app that already works with OpenAI: the two settings its libraries read by themselves, and a model to name. */
+const openai = ({ body }: ApiCall, { origin, secret }: CodeOptions): string => `OPENAI_BASE_URL=${origin}/api/v1\nOPENAI_API_KEY=${secret ?? "your-key"}\n\n# Then use a model from here, such as:\n# ${String(body.app)}`;
+
+/** Whether an app that works with OpenAI can make this call: one for a picture or a video, which this instance asks in its own words. */
+export const speaksOpenAi = ({ follow }: ApiCall): boolean => follow !== undefined;
+
+const WRITERS: Record<CodeLanguage, (call: ApiCall, options: CodeOptions) => string> = { curl, typescript, python, openai };
 
 export const codeFor = (language: CodeLanguage, call: ApiCall, options: CodeOptions): string => WRITERS[language](call, options);

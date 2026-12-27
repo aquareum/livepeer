@@ -65,6 +65,9 @@ Variables the image reads:
 | `KAFKA_ACCOUNTING_SECRET`, `KAFKA_PRODUCER_SECRET` | The two sides of the signing-event feed |
 | `PAYER_ADDRESS` | Optional. Read from the keystore when empty |
 
+Set `PAYER_ADDRESS` on the `app` service as well, to the wallet's public address, and Funding says how expensive a job the wallet
+can pay for right now. The app reads the wallet's public figures on Arbitrum One and nothing else.
+
 ## 4. Images
 
 Railway builds from a branch, not a commit, and only from repositories a project member can push to. So
@@ -355,7 +358,10 @@ new orchestrators, and none of their app names is on the capability list.
 Batteries v0.0.4 (`c2a5aaa`), the pair the pinned engine is built and tested with. Neither has a database migration or needs a new
 setting. The control center's answer has grown to about 5.6 MiB and the stock limit to 3 MiB, so the discovery patch stays.
 Both images get new tags, so an instance here takes them when its config is next applied, which restarts `paid` and
-`discovery`: jobs can't be paid for while `paid` restarts. **Not applied to the live instance yet.**
+`discovery`: jobs can't be paid for while `paid` restarts. Applied to the live
+instance the same day, after backups of `paid-state`, `engine-data` and `db`: payments were down for about 4 seconds, the
+engine was not restarted, and it reads balances through the new version. No paid job was run. The apply also removed the
+app's old `STUDIO_APP` variable, which nothing reads since Studio became its own app.
 
 **One more operator, and a larger ticket (25 December 2026).** `discovery.toml` adds
 `https://ai3.eliteencoder.net:8936`, which serves `text-to-image`, and `signer.toml` sets `MaxTicketEV`. Both files

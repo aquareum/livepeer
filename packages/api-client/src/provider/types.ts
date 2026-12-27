@@ -376,14 +376,13 @@ export function creditsFor(wholesaleUsd: number, app: string, rule: MarkupRule):
 export const debitedCredits = (usd: number, rule: MarkupRule): number => (rule.inDollars ? exactCredits(usd, rule) : Math.max(0, Math.ceil(usd * rule.creditsPerUsd - 1e-9)));
 
 /**
- * A fee the engine has settled, as the person was charged it. A fee is turned into dollars as it is paid, so a fixed
- * $0.02 ends as $0.02002: that is said to the nearest credit, or to a tenth of a cent where the owner pays, unless the
- * whole fee is less than a cent.
+ * A fee the engine has settled, as the price it was asked at. A fee is paid in ether and turned back into dollars, so a
+ * fixed $0.02 ends as $0.02002: it is read to a tenth of a cent, unless the whole fee is less than a cent.
  */
-export function settledCredits(usd: number, rule: MarkupRule): number {
-  if (rule.inDollars) return exactCredits(usd >= 0.01 ? Number(usd.toFixed(3)) : usd, rule);
-  return usd > 0 ? Math.max(1, Math.round(usd * rule.creditsPerUsd)) : 0;
-}
+export const settledUsd = (usd: number): number => (usd >= 0.01 ? Number(usd.toFixed(3)) : usd);
+
+/** A settled fee as the person was charged it: rounded as the quote was, so that a fixed price is charged as it was quoted. */
+export const settledCredits = (usd: number, rule: MarkupRule): number => debitedCredits(settledUsd(usd), rule);
 
 /**
  * Credits for a top-up of the user's own amount: the rate of the largest pack it reaches, so an

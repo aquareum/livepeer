@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const { surfaces } = await instance();
   return (
     <ConsolePage title="Playground" description={`Run any model${surfaces.api ? ", then copy the code that does the same" : " and see what comes back"}.`}>
-      <ApiPlayground model={(await searchParams).model} jobs={{ href: ADMIN_PATHS.jobs, label: "Open Jobs" }} />
+      <ApiPlayground model={(await searchParams).model} jobs={{ href: ADMIN_PATHS.jobs, label: "Jobs" }} />
     </ConsolePage>
   );
 }

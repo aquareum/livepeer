@@ -1,4 +1,7 @@
+"use client";
+
 import { cn } from "@livepeer/ui";
+import { createContext, useContext } from "react";
 
 import { AuroraSky } from "./aurora-sky";
 import { LivingStill } from "./living-still";
@@ -79,4 +82,14 @@ export function HomeBackdrop({ video, poster, image, aurora = false }: HomeBackd
       />
     </div>
   );
+}
+
+const BackdropContext = createContext<HomeBackdropProps | null>(null);
+/** For the shell, which knows the instance's backdrop before the home page has been read. */
+export const BackdropProvider = BackdropContext.Provider;
+
+/** The backdrop while the home page is still being read, so it is there from the first moment. */
+export function OpeningBackdrop() {
+  const backdrop = useContext(BackdropContext);
+  return backdrop ? <HomeBackdrop {...backdrop} /> : null;
 }

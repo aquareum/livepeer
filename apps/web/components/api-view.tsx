@@ -1,10 +1,10 @@
-import { can, operatorCan, type OperatorClient } from "@livepeer/api-client";
+import { can, operatorCan, type Generation, type OperatorClient } from "@livepeer/api-client";
 import { ModelRecordView, networkPrice } from "@livepeer/console";
 import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, callFor, offeringDescription, offeringLabel, type KeyList } from "@livepeer/user-app";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { notFound } from "next/navigation";
 
-import { createApiKeyAction, getGenerationAction, makeInPlaygroundAction, quoteInPlaygroundAction, revokeApiKeyAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
+import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, revokeApiKeyAction, setApiKeyLimitAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api, currentAccount } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
@@ -35,7 +35,7 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
   const current = using?.kind === "workspace" ? using : null;
   const keptBy = current && !can(current.role, "manage_keys") ? current.name : null;
   const account = current && role ? { name: current.name, href: `${ADMIN_PATHS.workspaces}/${encodeURIComponent(current.id)}` } : null;
-  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction };
+  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction, setLimit: setApiKeyLimitAction };
   // The keys of the account in use: the reader's own, or a workspace's, which are on no one person's list.
   const own = (!role || current) && keptBy === null ? await (await api()).listApiKeys() : null;
   if (!role) {
@@ -123,10 +123,14 @@ export async function ModelPage({ app, operator = null }: { app: string; operato
   );
 }
 
+/** Whether someone has made a picture, and whether a video. */
+const madeKinds = (made: Generation[]): Array<"image" | "video"> =>
+  (["image", "video"] as const).filter((kind) => made.some(({ state, request }) => state === "succeeded" && request.kind === kind));
+
 /** Run a model and copy the code for it. `jobs` is where the reader's jobs are listed. */
 export async function ApiPlayground({ model, jobs }: { model: string | string[] | undefined; jobs: { href: string; label: string } }) {
   const [{ surfaces }, session, client] = await Promise.all([instance(), getSession(), api()]);
-  const offerings = await client.listOfferings();
+  const [offerings, made] = await Promise.all([client.listOfferings(), session ? client.listGenerations().catch(() => null) : null]);
   return (
     <>
       <Playground
@@ -137,12 +141,13 @@ export async function ApiPlayground({ model, jobs }: { model: string | string[] 
         run={runCapabilityAction}
         getRunCost={getRunCostAction}
         make={makeInPlaygroundAction}
+        // When it can't be read, nothing is called someone's first.
+        madeBefore={session && !made ? ["image", "video"] : madeKinds(made?.data ?? [])}
         quote={quoteInPlaygroundAction}
-        getGeneration={getGenerationAction}
         jobs={jobs}
         signInHref={session ? null : "/sign-in?next=%2Fdevelopers%2Fplayground"}
       />
-      {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }, { name: "quoteGeneration", source: offerings.source }, { name: "createGeneration", source: offerings.source }, { name: "runCapability", source: offerings.source }, { name: "getRunCost", source: offerings.source }]} /> : null}
+      {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }, { name: "quoteGeneration", source: offerings.source }, { name: "createGeneration", source: offerings.source }, { name: "listGenerations", source: made?.source ?? offerings.source }, { name: "runCapability", source: offerings.source }, { name: "getRunCost", source: offerings.source }]} /> : null}
     </>
   );
 }

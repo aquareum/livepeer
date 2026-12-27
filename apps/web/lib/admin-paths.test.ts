@@ -1,4 +1,4 @@
-import { grouped, isCurrent } from "../../../packages/console/src/shell/admin-nav";
+import { grouped, isCurrent, phoneBar, rowsOf } from "../../../packages/console/src/shell/admin-nav";
 import type { InstanceConfig } from "@livepeer/config";
 import { describe, expect, it } from "vitest";
 
@@ -14,10 +14,21 @@ const groups = (preview: PreviewCase) => Object.fromEntries(grouped(adminNav(as(
 describe("the admin's pages", () => {
   it("lists every page under the same groups on every instance, and leaves out selling where nothing is sold", () => {
     const same = { Network: ["models", "compute"], Instance: ["settings", "team", "activity", "alerts", "system"], Build: ["connect", "api", "playground"] };
-    expect(groups("owner")).toEqual({ ...same, Operate: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
-    expect(groups("owner-app")).toEqual({ ...same, Operate: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
-    expect(groups("merchant")).toEqual({ ...same, Operate: ["home", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
-    expect(groups("merchant-app")).toEqual({ ...same, Operate: ["home", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+    expect(groups("owner")).toEqual({ ...same, Main: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
+    expect(groups("owner-app")).toEqual({ ...same, Main: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
+    expect(groups("merchant")).toEqual({ ...same, Main: ["home", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+    expect(groups("merchant-app")).toEqual({ ...same, Main: ["home", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+  });
+
+  it("writes a heading above every group but the first", () => {
+    expect(grouped(adminNav(as("merchant-app"), true)).filter(({ headed }) => !headed).map(({ group }) => group)).toEqual(["Main"]);
+  });
+
+  it("gives the first and last groups the width of a phone's list, and pairs those between", () => {
+    const rows = (preview: PreviewCase, runs: boolean) => rowsOf(grouped(adminNav(as(preview), runs))).map(({ group: { group }, wide }) => (wide ? group.toUpperCase() : group));
+    for (const preview of ["owner", "merchant-app"] as const) expect(rows(preview, true)).toEqual(["MAIN", "Build", "Network", "MONEY", "INSTANCE"]);
+    expect(rows("owner", false)).toEqual(["MAIN", "Build", "Money", "NETWORK"]);
+    expect(rowsOf([])).toEqual([]);
   });
 
   it("keeps a customer's page under Costs where nothing is sold, and under Customers where it is", () => {
@@ -30,6 +41,18 @@ describe("the admin's pages", () => {
   it("gives someone with no role the pages about themselves, and a customer nothing", () => {
     for (const preview of ["owner", "owner-app", "merchant"] as const) expect(nav(preview, false)).toEqual(["home", "jobs", "connect", "api", "playground", "costs", "models"]);
     expect(nav("merchant-app", false)).toEqual([]);
+  });
+
+  it("keeps the pages looked at most in a phone's bar, and the rest behind Menu", () => {
+    const bar = (preview: PreviewCase, runs: boolean) => {
+      const { near, menu } = phoneBar(adminNav(as(preview), runs));
+      return [...near.map(({ page }) => page), ...(menu ? ["menu"] : [])];
+    };
+    for (const preview of ["owner", "merchant-app"] as const) expect(bar(preview, true)).toEqual(["home", "jobs", "reports", "menu"]);
+    // Someone with no role has no reports to decide.
+    expect(bar("owner", false)).toEqual(["home", "jobs", "connect", "menu"]);
+    const four = adminNav(as("owner"), true).slice(2, 6);
+    expect(phoneBar(four)).toEqual({ near: four, menu: false });
   });
 
   it("keeps the playground where there is nothing to call from outside, and drops the API page", () => {

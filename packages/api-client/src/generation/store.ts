@@ -1,3 +1,4 @@
+import type { HandedInput } from "./session";
 import type { AsyncJobBody, SessionBody } from "../live/engine";
 import type { JobOutcome } from "../operator/types";
 import type { GenerationFailureCode, GenerationInput, GenerationRequest, GenerationState } from "../types";
@@ -24,6 +25,8 @@ export interface GenerationRecord {
   profile: string;
   request: GenerationRequest;
   inputs: GenerationInput[];
+  /** Where its inputs were handed over from, so that asking again is the same request. Short-lived addresses, taken off when it ends. Null: it was given none. */
+  handed: HandedInput[] | null;
   state: GenerationState;
   failure_code: GenerationFailureCode | null;
   /** Whether a runner was paid. How much is the engine's to answer. */

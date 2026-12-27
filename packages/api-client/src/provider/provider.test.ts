@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { OutcomeUnknown, UnsupportedByProvider, balanceInCredits, createBatteriesProvider, createMockProvider, creditsFor, isOperationRef, topUpCredits } from "./index";
+import { OutcomeUnknown, UnsupportedByProvider, balanceInCredits, createBatteriesProvider, createMockProvider, creditsFor, debitedCredits, isOperationRef, settledCredits, topUpCredits } from "./index";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -12,6 +12,17 @@ describe("pricing rules", () => {
     expect(creditsFor(0.4, "music", rule)).toBe(52);
     expect(creditsFor(0.4, "text-to-video", rule)).toBe(60);
     expect(creditsFor(0.0001, "chat", rule)).toBe(1);
+  });
+
+  it("a settled fee is charged as it was quoted, though it is paid in ether and comes back a hair off", () => {
+    // Each price with the fee the network has settled for it, or one as far off.
+    for (const [price, fee] of [[0.02, 0.020020705496132274], [0.024, 0.024024846595358728], [0.15, 0.15015], [0.15, 0.14985], [0.46, 0.46046]] as const) {
+      expect(settledCredits(fee, rule)).toBe(debitedCredits(price, rule));
+      expect(settledCredits(fee, { ...rule, inDollars: true })).toBe(debitedCredits(price, { ...rule, inDollars: true }));
+    }
+    expect(settledCredits(0.024024846595358728, rule)).toBe(3);
+    expect(settledCredits(0.000001, rule)).toBe(1);
+    expect(settledCredits(0, rule)).toBe(0);
   });
 
   it("a credit balance is the allocation's available amount", () => {

@@ -10,7 +10,7 @@ import type { CapabilityRow } from "../views/models";
 import { networkPrice } from "./format";
 import { ModelName } from "./parts";
 
-const FIGURE = "px-3 text-right font-mono text-[12px] text-muted-foreground";
+const FIGURE = "px-3 text-right tabular-nums text-muted-foreground";
 
 interface RowsProps {
   defaultMarkup: number | null;
@@ -29,7 +29,7 @@ export function ModelRows({ models, defaultMarkup, ...props }: RowsProps & { mod
       <table className="w-full border-collapse text-[13px] leading-[18px]">
         <caption className="sr-only">Models</caption>
         <thead>
-          <tr className="border-b border-hairline text-left text-[11px] font-medium uppercase tracking-[0.04em] text-subtle-foreground">
+          <tr className="border-b border-hairline text-left text-[12px] text-subtle-foreground">
             <th scope="col" className="h-9 pl-4 pr-1 font-medium sm:pr-3">Model</th>
             <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">Runners</th>
             <th scope="col" className="hidden h-9 px-3 text-right font-medium sm:table-cell">{defaultMarkup === null ? "Price" : "Network price"}</th>
@@ -81,9 +81,8 @@ function ModelRow({ entry: { model, items }, open, onToggle, defaultMarkup, Link
             {allowed ? null : <Badge tone="warn">Blocked by config</Badge>}
             {offered > 0 && offered < items.length ? <Badge>{offered} of {items.length} offered</Badge> : null}
           </span>
-          {/* A phone has no room for the price's own column, nor for the name the API calls it by. */}
-          <span className="mt-0.5 block font-mono text-[12px] text-muted-foreground sm:hidden"><span className="sr-only">{defaultMarkup === null ? "Price" : "Network price"} </span>{price}</span>
-          <span className="hidden font-mono text-[11px] text-subtle-foreground sm:block">{model} · {first.kind}</span>
+          {/* A phone has no room for the price's own column. */}
+          <span className="mt-0.5 block text-[12px] tabular-nums text-muted-foreground sm:hidden"><span className="sr-only">{defaultMarkup === null ? "Price" : "Network price"} </span>{price}</span>
         </ModelName>
       </td>
       <td className={cn("hidden md:table-cell", FIGURE)}>{runners(items)}</td>
@@ -102,7 +101,7 @@ function ModelRow({ entry: { model, items }, open, onToggle, defaultMarkup, Link
               const value = event.target.value ? Math.max(1, Number(event.target.value)) : null;
               if (value !== (markup ?? null)) save(model, { markup: value });
             }}
-            className="ml-auto h-8 w-[60px] rounded-full px-3 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none font-mono text-[12px] sm:w-[76px]"
+            className="ml-auto h-8 w-[60px] rounded-full px-3 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none text-[13px] tabular-nums sm:w-[76px]"
           />
         </td>
       )}
@@ -125,11 +124,11 @@ function SizeRow({ item: { offering, allowed, setting }, markup, Link }: { item:
     <tr className="bg-hover/40">
       <td className="py-1.5 pl-[50px] pr-1 sm:pr-3">
         <Link href={`/console/models/${offering.app}`} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{sizeWords(offering.app) ?? "No size given"}</Link>
-        <span className="ml-2 font-mono text-[12px] text-subtle-foreground sm:hidden">{networkPrice(offering)}</span>
+        <span className="ml-2 text-[12px] tabular-nums text-subtle-foreground sm:hidden">{networkPrice(offering)}</span>
       </td>
       <td className={cn("hidden md:table-cell", FIGURE)}>{offering.ready_count}/{offering.runner_count}</td>
       <td className={cn("hidden sm:table-cell", FIGURE)}>{networkPrice(offering)}</td>
-      {markup ? <td className="px-1 pr-4 text-right font-mono text-[12px] text-muted-foreground sm:px-3 sm:pr-6">{setting.markup?.toFixed(2)}</td> : null}
+      {markup ? <td className="px-1 pr-4 text-right tabular-nums text-muted-foreground sm:px-3 sm:pr-6">{setting.markup?.toFixed(2)}</td> : null}
       <td className="pl-1 pr-4 text-right text-[12px] text-muted-foreground sm:pl-3">{!allowed ? "Blocked" : setting.enabled ? null : "Off"}</td>
     </tr>
   );

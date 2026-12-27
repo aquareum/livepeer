@@ -15,6 +15,10 @@ describe("amounts where the owner pays", () => {
     expect(inDollars({ failure: { code: "insufficient_credits" }, credits: null }, 100, { only: true })).toEqual({ failure: { code: "insufficient_budget" }, usd: null });
   });
 
+  it("say an agent's limits in dollars, the month's and the day's", () => {
+    expect(inDollars({ agent_limit: { limit_credits: 500, left_credits: 120, daily_limit_credits: 100, left_today_credits: 40 } }, 100, { only: true })).toEqual({ agent_limit: { limit_usd: "5.00", left_usd: "1.20", daily_limit_usd: "1.00", left_today_usd: "0.40" } });
+  });
+
   it("leave what a caller sent and what a capability answered alone", () => {
     const run = { request: { credits: 3 }, response: { credits: 9 }, credits_charged: 1 };
     expect(inDollars(run, 100, { only: true })).toEqual({ request: { credits: 3 }, response: { credits: 9 }, charged_usd: "0.01" });

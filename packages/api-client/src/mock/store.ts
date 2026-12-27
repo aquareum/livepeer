@@ -1,7 +1,8 @@
 import { resolveInputs } from "../generation-inputs";
 import type { Generation, GenerationFailure, GenerationFilter, GenerationInput, GenerationRequest, MockArtwork } from "../types";
 import { creditsFor, USUAL_PRICING, type MarkupRule } from "../provider/types";
-import { sampleCost } from "./offerings";
+import { offeringFor } from "../generation/sizes";
+import { MOCK_OFFERINGS, sampleCost } from "./offerings";
 import { shared, type Owner } from "./shared";
 
 /** Realistic latency for mocked calls. */
@@ -47,8 +48,10 @@ function artworkFor(prompt: string, variant: number): MockArtwork {
 /** The length a sample video's price is for, in seconds. */
 const PRICED_SECONDS = 5;
 
-/** What the network is paid for a mocked generation, in dollars: its model's price, and for a video more when it is longer or at 1080p. */
+/** What the network is paid for a mocked generation, in dollars: its size's price where its model is sold by size, or else its model's, and for a video more when it is longer or at 1080p. */
 function generationCost(request: GenerationRequest): number {
+  const sold = offeringFor(request.app, { resolution: request.resolution, seconds: request.duration_seconds }, MOCK_OFFERINGS);
+  if (sold && sold.app !== request.app) return sampleCost(sold.app);
   const each = sampleCost(request.app);
   return request.kind === "video" ? each * ((request.duration_seconds ?? PRICED_SECONDS) / PRICED_SECONDS) * (request.resolution === "1080p" ? 1.6 : 1) : each;
 }

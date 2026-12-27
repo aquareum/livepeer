@@ -1,10 +1,14 @@
+import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium } from "@livepeer/api-client/types";
-import { capabilityOf, isSessionApp, studioRank } from "@livepeer/config/session-apps";
+import { capabilityOf, isSessionApp, lengthsFor, resolutionsFor, shapesFor, studioRank, usualResolution } from "@livepeer/config/session-apps";
 import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
 
 import { amountOf, figureOf, type MoneyShown } from "../shell/money";
 
 export type Medium = MediaKind;
+
+/** The shapes a picture or a video is made in. */
+export type Shape = "16:9" | "9:16" | "1:1";
 
 export interface SlotSpec {
   /** What the input is for, which is the request field it fills. */
@@ -39,21 +43,27 @@ export interface MediumSpec {
   label: string;
   icon: LucideIcon;
   modes: ModeSpec[];
-  aspects: Array<"16:9" | "9:16" | "1:1"> | null;
+  aspects: Shape[] | null;
   resolutions: Array<"720p" | "1080p"> | null;
   promptLimit: number;
   /** How many at once. */
   maxVariants: number;
   noun: string;
+  /** What starts the next one, and what the ones already made are called. */
+  another: string;
+  yours: string;
   empty: { title: string; body: string };
 }
+
+/** The lengths a video can be asked for in. */
+const VIDEO_SECONDS = [5, 10, 15];
 
 const frame: SlotSpec = { role: "first_frame", label: "First frame", icon: ImagePlus, accepts: ["image"] };
 const reference: SlotSpec = { role: "reference", label: "Reference", icon: Images, accepts: ["image"], compact: true };
 
 /** The shape and length a person likes a new video to start at. */
 export interface StudioDefaults {
-  aspect: "16:9" | "9:16" | "1:1";
+  aspect: Shape;
   durationSeconds: number;
 }
 
@@ -75,6 +85,8 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
     label: "Video",
     icon: Clapperboard,
     noun: "video generation",
+    another: "New shot",
+    yours: "Your shots",
     aspects: ["16:9", "9:16", "1:1"],
     resolutions: ["720p", "1080p"],
     promptLimit: 2500,
@@ -89,7 +101,7 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         apps: /^(text|image)-to-video$/,
         fallbackApp: "text-to-video",
         inputApp: "image-to-video",
-        durations: [5, 10, 15],
+        durations: VIDEO_SECONDS,
       },
       {
         value: "references",
@@ -98,7 +110,7 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         slots: [{ ...reference, required: true }, reference, reference],
         apps: /^image-to-video$/,
         fallbackApp: "image-to-video",
-        durations: [5, 10, 15],
+        durations: VIDEO_SECONDS,
         needsInput: true,
       },
       {
@@ -111,7 +123,7 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         ],
         apps: /^video-to-video$/,
         fallbackApp: "video-to-video",
-        durations: [5, 10, 15],
+        durations: VIDEO_SECONDS,
         needsInput: true,
       },
     ],
@@ -124,6 +136,8 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
     label: "Image",
     icon: ImageIcon,
     noun: "image generation",
+    another: "New image",
+    yours: "Your images",
     aspects: ["1:1", "16:9", "9:16"],
     resolutions: null,
     promptLimit: 1500,
@@ -159,6 +173,8 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
     label: "Audio",
     icon: AudioLines,
     noun: "audio generation",
+    another: "New audio",
+    yours: "Your audio",
     aspects: null,
     resolutions: null,
     promptLimit: 4000,
@@ -195,18 +211,67 @@ export function isMedium(value: string): value is Medium {
   return (MEDIUM_ORDER as string[]).includes(value);
 }
 
+/** Whether an app takes anything in a role. */
+function takes(app: string, role: GenerationInputRole): boolean {
+  const inputs = inputsOf(app);
+  return role === "reference" ? (inputs.references ?? 0) > 0 : Boolean(inputs[role]);
+}
+
+/** Whether an app can't start from words alone, in a mode where others can. */
+const needsFrame = (app: string): boolean => inputsOf(app).first_frame === "needed";
+
+/** The nearest a model comes to a length: the longest it makes within it, or its shortest. */
+function lengthOn(app: string, seconds: number): number {
+  const makes = lengthsFor(app, VIDEO_SECONDS);
+  return makes.findLast((length) => length <= seconds) ?? makes[0] ?? seconds;
+}
+
 /**
- * The capability a draft in this mode runs once it has an input, when that differs from the one it runs on
- * words alone. Null when the mode has one capability either way, or when nothing on offer can take an input.
+ * A draft's request on another model. A size, length or shape someone chose is kept where that model makes it. Otherwise it
+ * takes that model's usual size, the nearest length and a wide shape.
+ */
+export function onModel(request: GenerationRequest, app: string): GenerationRequest {
+  if (request.kind !== "video") return { ...request, app };
+  const { resolution, duration_seconds: seconds, aspect } = request;
+  const kept = resolution === null || (resolution !== usualResolution(request.app) && resolutionsFor(app).includes(resolution));
+  return {
+    ...request,
+    app,
+    aspect: shapesFor(app, [aspect])[0] ?? "16:9",
+    resolution: kept ? resolution : usualResolution(app),
+    duration_seconds: seconds === null ? null : lengthOn(app, seconds),
+  };
+}
+
+/**
+ * What a draft in this mode runs once it has an input, when that differs from what it runs on words alone: the
+ * first on offer that takes one, and one that also needs a last frame only when nothing else does. Null when the
+ * mode has one capability either way, or when nothing on offer can take an input.
  */
 export function inputAppFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): string | null {
   if (!mode.inputApp) return null;
-  return offeringsFor(mode, offerings).some((offering) => offering.app === mode.inputApp) ? mode.inputApp : null;
+  const fits = offeringsFor(mode, offerings).filter((offering) => capabilityOf(offering.app) === mode.inputApp);
+  return (fits.find((offering) => inputsOf(offering.app).last_frame !== "needed") ?? fits[0])?.app ?? null;
 }
 
-/** The slots a mode shows: none when its inputs need a capability nobody offers. */
-export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): SlotSpec[] {
-  return mode.inputApp && !inputAppFor(mode, offerings) ? [] : mode.slots;
+/** What a draft can choose between: once it has an input, only what takes one, and until then only what can do without. */
+export function choicesFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, filled: boolean): Offering[] {
+  const all = offeringsFor(mode, offerings);
+  if (!mode.inputApp) return all;
+  const fits = all.filter(({ app }) => (filled ? capabilityOf(app) === mode.inputApp : !needsFrame(app)));
+  return fits.length > 0 ? fits : all;
+}
+
+/**
+ * The slots a mode shows: those that what the draft runs on takes, or would once it has an input. None when its
+ * inputs need a capability nobody offers.
+ */
+export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, app?: string): SlotSpec[] {
+  const first = choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp;
+  const chosen = app ?? first;
+  const taker = mode.inputApp && capabilityOf(chosen) !== mode.inputApp ? inputAppFor(mode, offerings) : chosen;
+  if (!taker || (mode.inputApp && !inputAppFor(mode, offerings))) return [];
+  return mode.slots.filter((slot) => takes(taker, slot.role)).map((slot) => ((slot.role === "first_frame" || slot.role === "last_frame") && inputsOf(chosen)[slot.role] === "needed" ? { ...slot, required: true } : slot));
 }
 
 /** What fills a slot: something in the library, as much of it as the slot shows and the request names. */
@@ -214,6 +279,13 @@ export interface SlotInput {
   id: string;
   title: string;
   image: string | null;
+  /** Whose portrait it is, when it is a character's. */
+  who?: string;
+}
+
+/** A character cast in a shot: it starts from their portrait, which goes by its address. */
+export function castInput({ name, image }: { name: string; image: string }): SlotInput {
+  return { id: image, title: name, image, who: name };
 }
 
 /** A library item as a slot's input, or null when the slot can't take that kind of thing. */
@@ -240,13 +312,14 @@ export function requestWithInputs(request: GenerationRequest, slots: ReadonlyArr
   };
 }
 
-/** A made generation's inputs laid back into a mode's slots, for making another like it. Addresses aren't library items and are left out. */
+/** A made generation's inputs laid back into a mode's slots, for making another like it. A picture that isn't in the library goes by its address, as a character's does. */
 export function inputsFrom(generation: Generation, slots: ReadonlyArray<SlotSpec>): Array<SlotInput | null> {
-  const left = generation.inputs.filter((input) => input.media_id !== null);
+  const left = generation.inputs.filter((input) => input.media_id !== null || input.image !== null);
   return slots.map((slot) => {
     const at = left.findIndex((input) => input.role === slot.role && slot.accepts.includes(input.kind));
     const [found] = at < 0 ? [] : left.splice(at, 1);
-    return found?.media_id ? { id: found.media_id, title: found.title, image: found.image } : null;
+    const id = found?.media_id ?? found?.image;
+    return found && id ? { id, title: found.title, image: found.image } : null;
   });
 }
 
@@ -258,6 +331,8 @@ export function inputsFrom(generation: Generation, slots: ReadonlyArray<SlotSpec
 export function offeringsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): Offering[] {
   return offerings
     .filter((offering) => (offering.modes.includes("single-shot") || isSessionApp(offering.app)) && mode.apps.test(capabilityOf(offering.app)))
+    // A model that takes less than its capability doesn't fit a mode built on what it leaves out.
+    .filter((offering) => mode.slots.every((slot) => !slot.required || takes(offering.app, slot.role)))
     .sort((a, b) => (studioRank(a.app) === studioRank(b.app) ? 0 : studioRank(a.app) < studioRank(b.app) ? -1 : 1));
 }
 
@@ -301,7 +376,7 @@ export function describeStudio(network: ReadonlyArray<Offering>, offered: Readon
       empty: spec.empty,
       modes: modes.map((mode) => {
         const resolved = offeringsFor(mode, offered);
-        const app = resolved[0]?.app ?? mode.fallbackApp;
+        const app = choicesFor(mode, offered, false)[0]?.app ?? mode.fallbackApp;
         const inputApp = inputAppFor(mode, offered);
         return {
           value: mode.value,

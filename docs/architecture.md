@@ -3,7 +3,7 @@
 ## Packages
 
 ```
-apps/web                    Next.js host: routes, session, role guard, /api/v1, /api/mcp, /api/health
+apps/web                    Next.js host: routes, session, role guard, /api/v1, /api/fal, /api/mcp, /api/health
 apps/studio                 Studio as an app of its own, on the public API alone. Served at the instance's /studio (docs/studio-as-an-app.md)
 apps/example                Postcard, an app built from outside on the public API alone (docs/studio-as-an-app.md)
 packages/api-client         Types, one function per operation (live + mock), data-source map, provider interface
@@ -114,7 +114,7 @@ person and account, removed when the person signs out or deletes the account.
 **A person's builder key is made at sign-in.** `/auth/callback` asks `builderKeyFor` (`apps/web/lib/builder-keys`)
 for the person's key before it writes the session. The first time, `createBuilderAccess`
 (`packages/api-client/src/builder-access.ts`) opens their allocation from the grant named in
-on the console's Funding page under New people, or failing that in `payments.newAccounts`
+on the console's Funding page under Starting budget, or failing that in `payments.newAccounts`
 (`provisionAllocation`, the engine actor's id is the provider's user id) and issues an
 actor key with the admin token. The key is kept sealed in `builder_keys` and given back at the next sign-in
 after one read with the key itself to see the engine still accepts it. A key the engine no longer knows is

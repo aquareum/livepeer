@@ -40,6 +40,7 @@ describe("surfaces", () => {
     ["/connect/approve", [true, true, true, false]],
     ["/skill.md", [true, false, true, false]],
     ["/.well-known/oauth-protected-resource/api/mcp", [true, true, true, false]],
+    ["/api/fal/fal-ai/flux/schnell", [true, false, true, false]],
     ["/api/oauth/token", [true, true, true, false]],
     ["/developers", [true, false, true, false]],
     ["/developers/models/livepeer/text-to-video", [true, false, true, false]],

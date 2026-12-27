@@ -37,7 +37,9 @@ It holds everything that makes up an instance:
 
 Each surface can be switched on or off in the instance config. An instance can run the console and API
 without Studio (the `headless` preset), or the API alone. Without Studio it still has its API pages,
-where people sign in, make an API key and see what they have used.
+where people sign in, make an API key and see what they have used. An app made for OpenAI can
+[make pictures and video here by changing its address, key and model](docs/openai-format.md), and one made for fal
+[by changing its address and key](docs/switching-from-fal.md).
 
 The engine ([livepeer-builder-core](https://github.com/NE-Build-Track/livepeer-builder-core)) is a separate
 service, reached over its REST API.
@@ -60,17 +62,26 @@ it installs or publishes anything.
 ./livepeer setup --preset full
 ```
 
-That writes `.env` (with a generated session secret) and `instance.config.json`, builds and starts the app,
-and waits for its health check. It asks one question: whether you will charge people to use it. Enter is no,
-and you can change it later in the console. With no engine keys it starts in **mock-only mode**, where every function
-returns realistic mocked data, so a first run needs nothing else. Open the URL it prints.
+It asks whether you will charge people to use it, whether you have a domain, and has you save the wallet that will pay for
+jobs. Then it builds and starts everything, which takes several minutes the first time, and prints a link. Open it to make
+your account. In the console, choose how much to spend and send that much ETH to the wallet, and it can run jobs. Until you
+do, nothing costs anything. How that works is in [docs/clearinghouse-setup.md](docs/clearinghouse-setup.md).
+
+To look around first, with sample data and no wallet:
+
+```bash
+./livepeer setup --preset full --mock-only
+```
+
+`./livepeer clearinghouse` moves it to real jobs later. An instance that charges people runs on sample data for now, because
+nothing can collect their money on the network yet.
 
 To connect a real engine, set `ENGINE_URL`, `ENGINE_READER_TOKEN` and `ENGINE_ADMIN_TOKEN` in `.env` and run
 `./livepeer setup` again. To start the engine, payment provider and signer from the same bundle, see
 [deploy/README.md](deploy/README.md).
 
-A first run signs people in with a test sign-in, which is only for looking around. For real sign-in that
-depends on no outside service, the bundle runs its own identity provider (Keycloak):
+Real jobs come with real sign-in: the bundle runs its own identity provider (Keycloak), which depends on no outside service.
+On sample data people sign in with a test sign-in, which is only for looking around. To have the real one there too:
 
 ```bash
 ./livepeer setup --identity
@@ -81,6 +92,7 @@ Any other OpenID Connect provider works too. Both are in [deploy/README.md](depl
 ```bash
 ./livepeer doctor      # checks config, keys, engine and provider, and says what to fix
 ./livepeer upgrade     # moves the app and its pinned engine to this checkout's release
+./livepeer clearinghouse     # says what the wallet that pays for jobs has; with `withdraw`, takes unspent ETH back
 ./livepeer invite-operator   # prints a link that makes whoever opens it an owner of the instance
 ```
 
@@ -123,7 +135,7 @@ the plan and what is built.
 ## Folder structure
 
 ```
-apps/web                  Next.js host: routes, sessions, role guard, /api/v1, /api/mcp, /api/health
+apps/web                  Next.js host: routes, sessions, role guard, /api/v1, /api/fal, /api/mcp, /api/health
 apps/studio               Studio as an app of its own, on /api/v1 alone. apps/web starts it and passes /studio on to it
 apps/example              Postcard, a small app built from outside on /api/v1 alone
 apps/ios                  Native iOS app (Swift, SwiftUI): a client of an instance's /api/v1
@@ -136,7 +148,7 @@ packages/ui               Theme tokens, primitives, motion, the video player
 packages/identity         The bundle's own sign-in (Keycloak): its realm, and its pages drawn with the app's tokens
 packages/user-app         User-app screens
 packages/console          The console's screens
-packages/cli              livepeer setup | doctor | upgrade | invite-operator | connect-engine | grant-names
+packages/cli              livepeer setup | doctor | upgrade | invite-operator | connect-engine | clearinghouse | grant-names
 deploy/                   Compose bundle and deploy templates
 docs/                     Brief, research, design brief, route map, architecture, data sources
 release.config.json       The GitHub organisation, registry and pinned engine/provider/signer versions

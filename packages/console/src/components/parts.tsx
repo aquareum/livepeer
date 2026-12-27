@@ -4,7 +4,7 @@ import { Badge, cn, MakesIcon, Popover, PopoverContent, PopoverTrigger, Tooltip 
 import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
-import { count, label, wait } from "./format";
+import { count, label, usd, wait } from "./format";
 import { Waited } from "./when";
 
 /** A console page: dense header, optional actions, content. */
@@ -92,7 +92,7 @@ export function Stat({ label, value, hint, meter, tone, about }: { label: string
         ) : null}
       </p>
       <p className={cn("mt-1 text-[22px] font-semibold leading-7 tabular-nums tracking-[-0.01em]", tone === "positive" && "text-brand", tone === "negative" && "text-destructive")}>{value}</p>
-      {hint ? <p className="mt-0.5 font-mono text-[11px] text-subtle-foreground">{hint}</p> : null}
+      {hint ? <p className="mt-0.5 text-[12px] text-subtle-foreground">{hint}</p> : null}
       {meter ? <div className="mt-2">{meter}</div> : null}
     </div>
   );
@@ -139,14 +139,23 @@ const STATUS_TONE: Record<string, "neutral" | "live" | "caution" | "warn"> = {
   failed_after_payment: "warn",
 };
 
-/** Ended well. A dot and not a tinted pill, since most of a list is these and the ones that aren't have to stand out. */
 const DONE = new Set(["succeeded", "delivered", "paid"]);
 
 export function Status({ value }: { value: string }) {
-  return <Badge tone={STATUS_TONE[value] ?? "neutral"}>{DONE.has(value) ? <DoneDot /> : null}{value.replace(/_/g, " ")}</Badge>;
+  return DONE.has(value) ? <Done>{value}</Done> : <Badge tone={STATUS_TONE[value] ?? "neutral"}>{value.replace(/_/g, " ")}</Badge>;
 }
 
-export const DoneDot = () => <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-brand" />;
+/** Ended well. Words and not a pill, since most of a list is these and the ones that aren't have to stand out. */
+export const Done = ({ children }: { children: ReactNode }) => <span className="whitespace-nowrap text-[12px] text-subtle-foreground">{children}</span>;
+
+/** An amount in a list. One of less than a cent says only that, with the exact figure on hover, so a column can be read down. */
+export function Amount({ value }: { value: number | string | null | undefined }) {
+  const amount = Number(value ?? 0);
+  if (amount === 0) return <span className="text-subtle-foreground">{usd(0)}</span>;
+  if (Math.abs(amount) >= 0.01) return <>{usd(amount)}</>;
+  // A loss of less than a cent is nothing worth reading as one.
+  return <Tooltip content={<span className="tabular-nums">{usd(amount)}</span>}><span className="text-subtle-foreground">{amount < 0 ? usd(0) : "under $0.01"}</span></Tooltip>;
+}
 
 /** A model in a list: what it makes, then its name, which the caller may have made a link. */
 export function ModelName({ app, children }: { app: string; children?: ReactNode }) {
@@ -168,7 +177,7 @@ export function Meter({ left, of, tone = "good" }: { left: number; of: number; t
  * can't say the end of, which is said in full; and one someone ended while it waited didn't fail.
  */
 export function JobStatus({ job }: { job: Pick<EngineJob, "state" | "attempts" | "failure" | "created_at"> }) {
-  if (job.state === "queued") return <Badge className="whitespace-nowrap">waiting <span className="font-mono"><Waited since={job.created_at} /></span></Badge>;
+  if (job.state === "queued") return <Badge className="whitespace-nowrap">waiting <span className="tabular-nums"><Waited since={job.created_at} /></span></Badge>;
   if (wasCancelled(job)) return <Badge>cancelled</Badge>;
   if (job.state !== "uncertain") return <Status value={job.state} />;
   return <Badge tone="warn" className="whitespace-nowrap">{wasPaid(job) ? "paid, no result" : "outcome not known"}</Badge>;

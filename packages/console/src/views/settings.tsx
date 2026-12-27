@@ -269,8 +269,8 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
           </Section>
         </div>
 
-        {/* Over the page's bottom padding, so the bar ends where the page does. */}
-        <div className="sticky bottom-0 -mx-4 -mb-12 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline bg-panel px-4 py-3 md:-mx-6 md:px-6">
+        {/* Over the page's bottom padding, so the bar ends where the page does. On a phone it reaches under the menu. */}
+        <div className="sticky bottom-[calc(-1*var(--menu-room,0px))] -mx-4 mb-[calc(-48px-var(--menu-room,0px))] flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline bg-panel px-4 pb-[calc(12px+var(--menu-room,0px))] pt-3 md:-mx-6 md:px-6">
           <Button type="submit" variant="primary" disabled={!dirty || state.kind === "saving"}>{state.kind === "saving" ? "Saving…" : "Save changes"}</Button>
           {/* On a narrow screen the two buttons share a row and what they did reads underneath. */}
           <p role="status" className={`order-last basis-full text-[13px] sm:order-none sm:min-w-0 sm:flex-1 sm:basis-0 ${state.kind === "error" ? "text-destructive" : "text-muted-foreground"}`}>

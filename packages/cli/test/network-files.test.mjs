@@ -12,7 +12,7 @@ import { credentialsFile, networkFiles, networkUser } from "../lib/network-files
 const bin = fileURLToPath(new URL("../bin/livepeer.mjs", import.meta.url));
 const fresh = () => mkdtempSync(path.join(tmpdir(), "livepeer-network-"));
 const read = (dir, name) => readFileSync(path.join(dir, name), "utf8");
-const ALL = ["secrets/clearinghouse.toml", "secrets/webhook-url", "secrets/webhook-headers", "secrets/kafka-username", "secrets/kafka-password", "network.env"];
+const ALL = ["secrets/clearinghouse.toml", "secrets/webhook-url", "secrets/webhook-headers", "secrets/kafka-username", "secrets/kafka-password", "secrets/set-aside", "network.env"];
 const secretOf = (toml, id) => new RegExp(`id = "${id}"\\nsecret = "([0-9a-f]{64})"`).exec(toml)?.[1];
 
 test("the credentials are the ones the one-container image makes", () => {
@@ -46,6 +46,16 @@ test("what is there is kept, and what is missing is made to match it", () => {
   assert.deepEqual(ALL.slice(0, -1).map((name) => read(dir, name)), before.slice(0, -1));
   const lines = (text) => text.trim().split("\n").sort();
   assert.deepEqual(lines(read(dir, "network.env")), lines(before.at(-1).replace("LPB_LOG_JSON=true", "LPB_LOG_JSON=false")));
+});
+
+test("ETH in a wallet that was already there isn't set aside until its owner says so", () => {
+  const dir = fresh();
+  networkFiles(dir);
+  assert.equal(read(dir, "secrets/set-aside"), "on");
+  rmSync(path.join(dir, "secrets/set-aside"));
+  writeFileSync(path.join(dir, "secrets/keystore.json"), "{}");
+  assert.deepEqual(networkFiles(dir).made, ["secrets/set-aside"]);
+  assert.equal(read(dir, "secrets/set-aside"), "off");
 });
 
 test("credentials whose other half is gone are refused, and nothing is written", () => {

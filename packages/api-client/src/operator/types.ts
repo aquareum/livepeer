@@ -316,6 +316,21 @@ export interface OverviewStats {
   series: Array<{ day: string; revenue_usd: number; wholesale_usd: number }>;
 }
 
+/** How far back the money is looked at: today by the hour, the last 7 or 30 days by the day, or the last 12 months. */
+export type MoneyRange = "today" | "week" | "month" | "year";
+
+/** What was earned and paid over a range, a step at a time, oldest first. Hours still to come are there, with nothing in them. */
+export interface MoneySeries {
+  range: MoneyRange;
+  /** Where the hours and days are counted, and so what they are called. */
+  time_zone: string;
+  /** True while revenue is worked out from cost at the default markup, rather than reported by the payment provider. */
+  revenue_estimated: boolean;
+  steps: Array<{ at: string; revenue_usd: number; wholesale_usd: number; /** Whether it hasn't begun. */ later: boolean }>;
+  /** The same length of time just before, up to the same moment in it. Null where nothing was paid for then. */
+  before: { revenue_usd: number; wholesale_usd: number } | null;
+}
+
 /** A workspace as the operator sees it: the provider's shared account joined with its budget and plan. */
 export interface OperatorWorkspace {
   id: string;
@@ -346,4 +361,38 @@ export interface OperatorWorkspaceDetail extends OperatorWorkspace {
   invitations: Array<Omit<WorkspaceInvitation, "token">>;
   /** What the workspace's API keys and people who have left used. */
   other_usage: Array<{ kind: "key" | "former_member"; id: string; credits: number; jobs: number; last_used_at: string | null }>;
+}
+
+/**
+ * How far setting up payments has got, from the amount an owner chose and what the wallet that pays for jobs has. There is
+ * no key in it: the wallet's address is public.
+ */
+export interface ClearinghouseSetup {
+  /** ETH still to be sent, ETH being set aside, or jobs can be paid for. */
+  step: "eth" | "starting" | "ready";
+  /** What the instance may spend to start with, in US dollars. */
+  limit_usd: number;
+  address: string;
+  /** What is still to be sent, in ETH to four places. Null when nothing is, or while the wallet can't be read. */
+  send_eth: string | null;
+  send_usd: number | null;
+  /** The part of it that is held in reserve rather than spent. */
+  reserve_usd: number | null;
+  /** What has arrived so far, when it wasn't enough. */
+  arrived_eth: string | null;
+}
+
+/** ETH its owner has asked for back with `livepeer clearinghouse withdraw`. */
+export interface ClearinghouseTakingBack {
+  /** How much is on its way, in ETH to four places. Null once nothing is set aside any more. */
+  eth: string | null;
+  /** When the network lets go of it, at the latest. */
+  ready_at: string | null;
+}
+
+/** What a clearinghouse's wallet has set aside on the network to pay for jobs. */
+export interface ClearinghouseFunds {
+  deposit: { eth: string; usd: number };
+  /** Paid from only once the deposit runs out. */
+  reserve: { eth: string; usd: number };
 }
