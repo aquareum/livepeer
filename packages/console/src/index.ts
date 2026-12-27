@@ -25,6 +25,7 @@ export { joinedOf, usePeopleInvitations, type InvitationsChanged, type PeopleInv
 export { TrustedApps, type TrustedAppsProps } from "./views/trusted-apps";
 export { PeopleKeys, type PeopleKeysProps, type PersonKeyRow } from "./views/people-keys";
 export { ActivityView, type ActivityViewProps } from "./views/activity";
+export { ActivityStoryView, type Story } from "./views/activity-story";
 export type { ConsoleAlert, FindingAnswers } from "./components/alert-row";
 export { AlertsView, type AlertsViewProps } from "./views/alerts";
 export { AlertSettingsView, type AlertSettingsViewProps, type EmailAlertsChanged, type DestinationAdded, type DestinationsChanged, type OwnEmail, type TeamDestination, type WebhookService } from "./views/alert-settings";
