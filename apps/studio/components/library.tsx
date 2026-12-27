@@ -3,22 +3,40 @@
 import type { MediaItem, Offering } from "@livepeer/api-client/types";
 import { LibraryScreen } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
+import { useRef } from "react";
 
 import { deleteMediaAction, searchMediaAction } from "@/lib/actions";
 
 import { useConversations } from "./conversations";
+import { noteCopy, useCopy } from "./page-copies";
 import { resultReporting } from "./reporting";
 
 export function Library({ items, openOn, actions, reportTo, instanceUrl }: { items: MediaItem[]; openOn: string | null; actions: Offering[]; reportTo: string | null; instanceUrl: string }) {
   const router = useRouter();
   const { start } = useConversations();
+  const { latest, again } = useCopy(items);
+  const shown = useRef(latest);
+  const note = (now: MediaItem[]) => {
+    shown.current = now;
+    noteCopy(items, now);
+  };
   return (
     <LibraryScreen
-      initialItems={items}
+      initialItems={latest}
+      // A guest has nothing to be behind on.
+      behind={again && reportTo !== null}
       openOn={openOn}
       mediaActions={actions}
-      search={searchMediaAction}
-      remove={deleteMediaAction}
+      search={async (filter) => {
+        const found = await searchMediaAction(filter);
+        if (!filter.query.trim() && !filter.kind) note(found);
+        return found;
+      }}
+      remove={async (id) => {
+        const gone = await deleteMediaAction(id);
+        if (gone) note(shown.current.filter((item) => item.id !== id));
+        return gone;
+      }}
       onOpenInStudio={(item) => router.push(`/studio/create/${item.kind}?prompt=${encodeURIComponent(item.prompt ?? item.description)}`)}
       onUseInChat={async (item) => {
         const conversation = await start({

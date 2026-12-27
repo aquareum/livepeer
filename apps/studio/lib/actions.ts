@@ -228,7 +228,10 @@ export async function getLiveHealthAction(id: string): Promise<LiveHealth | null
 }
 
 export async function updatePreferencesAction(patch: Partial<Preferences>): Promise<Preferences> {
-  return forPerson(api.updatePreferences(patch));
+  const saved = await forPerson(api.updatePreferences(patch));
+  // The browser keeps pages it has opened, and most of them go by these.
+  revalidatePath("/studio", "layout");
+  return saved;
 }
 
 export async function buyCreditPackAction(packId: string, operationRef: string): Promise<CreditBalance> {

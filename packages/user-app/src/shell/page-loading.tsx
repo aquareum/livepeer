@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { Composer } from "../home/composer";
 import { COMPOSER_DEFAULTS, emptyComposer } from "../home/composer-defaults";
+import { OpeningBackdrop } from "../home/home-backdrop";
 import { HomeWords } from "../home/home-words";
 import { StudioHeader } from "../studio/studio-header";
 import { CHARACTERS_HEAD, LIBRARY_HEAD } from "./page-heads";
@@ -31,15 +32,18 @@ function Outline({ of, children }: { of: string; children: ReactNode }) {
 export function HomeLoading() {
   return (
     <Outline of="Chat">
-      <HomeWords>
-        <div className="mt-8 w-full">
-          <Composer value={emptyComposer(COMPOSER_DEFAULTS)} onChange={nothing} onSubmit={nothing} offerings={[]} agentModels={[]} guest={{ signIn: nothing, characters: true }} />
-        </div>
-        <div className="-mx-4 mt-3 flex w-[calc(100%+2rem)] justify-center-safe gap-2 overflow-hidden px-4 py-1 md:mx-0 md:w-full md:px-0">
-          {[132, 156, 168, 132].map((width, at) => <span key={at} style={{ width }} className="shrink-0"><Place className="h-9 rounded-full" /></span>)}
-        </div>
-        <div className="mt-6 h-5" />
-      </HomeWords>
+      <div className="relative flex flex-1 flex-col overflow-y-auto">
+        <OpeningBackdrop />
+        <HomeWords>
+          <div className="mt-8 w-full">
+            <Composer value={emptyComposer(COMPOSER_DEFAULTS)} onChange={nothing} onSubmit={nothing} offerings={[]} agentModels={[]} guest={{ signIn: nothing, characters: true }} />
+          </div>
+          <div className="-mx-4 mt-3 flex w-[calc(100%+2rem)] justify-center-safe gap-2 overflow-hidden px-4 py-1 md:mx-0 md:w-full md:px-0">
+            {[132, 156, 168, 132].map((width, at) => <span key={at} style={{ width }} className="shrink-0"><Place className="h-9 rounded-full" /></span>)}
+          </div>
+          <div className="mt-6 h-5" />
+        </HomeWords>
+      </div>
     </Outline>
   );
 }

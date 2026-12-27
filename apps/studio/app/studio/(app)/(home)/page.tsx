@@ -2,6 +2,9 @@ import { Home } from "@/components/home";
 import { agentModels, character, chatAvailability, instance, offerings, starters } from "@/lib/api";
 import { choices, deviceAccountOf, person, reading } from "@/lib/page";
 
+/** Seconds the browser may open this page again from the copy it has (`components/page-copies.ts`). */
+export const unstable_dynamicStaleTime = 300;
+
 type Props = { searchParams: Promise<{ with?: string | string[] }> };
 
 export default async function HomePage({ searchParams }: Props) {

@@ -4,6 +4,9 @@ import { Chat } from "@/components/chat";
 import { agentModels, chatAvailability, conversation, instance, me, models, offerings } from "@/lib/api";
 import { choices, deviceAccountOf, reading } from "@/lib/page";
 
+/** Seconds the browser may open this page again from the copy it has (`components/page-copies.ts`). */
+export const unstable_dynamicStaleTime = 300;
+
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

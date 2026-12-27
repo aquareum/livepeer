@@ -8,6 +8,9 @@ import type { LiveReads } from "@/components/live";
 import { character, destinations, instance, looks, mediums, models, offerings } from "@/lib/api";
 import { choices, person, reading } from "@/lib/page";
 
+/** Seconds the browser may open this page again from the copy it has (`components/page-copies.ts`). */
+export const unstable_dynamicStaleTime = 300;
+
 export const metadata: Metadata = { title: "Create" };
 
 /** What Live opens with. Saved looks and destinations belong to an account; a guest starts with none. */

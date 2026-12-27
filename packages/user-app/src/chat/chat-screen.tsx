@@ -15,6 +15,8 @@ import type { ResultReporting } from "../reporting/result-report";
 
 export interface ChatScreenProps {
   conversation: Conversation;
+  /** It was read a while ago: it is shown, and the instance is asked once for anything said since. */
+  behind?: boolean;
   offerings: ReadonlyArray<Offering>;
   /** The language models the agent can run on, for its model menu. */
   agentModels: ReadonlyArray<AgentModel>;
@@ -52,7 +54,7 @@ export interface ChatScreenProps {
 
 const POLL_MS = 700;
 
-export function ChatScreen({ conversation: initial, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations, defaults = COMPOSER_DEFAULTS, reporting, memory }: ChatScreenProps) {
+export function ChatScreen({ conversation: initial, behind = false, offerings, agentModels, chatUnavailable = false, models, getConversation, sendMessage, getGeneration, cancelGeneration, onOpenInStudio, onOpenMoment, loadLibrary, loadCharacters, upload, deviceAccount, initialGenerations, defaults = COMPOSER_DEFAULTS, reporting, memory }: ChatScreenProps) {
   const [empty] = useState(() => emptyComposer(defaults));
   const [conversation, setConversation] = useState(initial);
   // Steps name the model that did each piece of work, the agent's own model included.
@@ -110,6 +112,21 @@ export function ChatScreen({ conversation: initial, offerings, agentModels, chat
       clearInterval(timer);
     };
   }, [working, rendering, conversation.id, generationIds]);
+
+  // What has been sent or read since it opened is newer than this answer, which is then left alone.
+  useEffect(() => {
+    if (!behind) return;
+    let gone = false;
+    calls.current
+      .getConversation(initial.id)
+      .then((latest) => {
+        if (latest && !gone) setConversation((current) => (current === initial ? mergeConversation(current, latest) : current));
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, []);
 
   // What this device kept of a finished one may be behind what the instance knows: a cost settled or given
   // back, or the address its video plays from, which copies kept before videos could be played don't have.

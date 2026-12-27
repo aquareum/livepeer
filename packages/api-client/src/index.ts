@@ -1,7 +1,7 @@
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
-import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, type EngineConfig } from "./live/engine";
+import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, shownOfferingsLive, type EngineConfig } from "./live/engine";
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { listOwnJobs, ownJob, readOwnUsage } from "./live/own-jobs";
@@ -121,6 +121,7 @@ export const MOCK_ONLY_DEMO_KEY = "lpk_mock_only_demo_key";
 export * from "./types";
 export * from "./provider";
 export { DATA_SOURCES, isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
+export { recent } from "./recent";
 export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
 export { deleteStoredMedia, listStoredMedia } from "./mock/library";
@@ -376,7 +377,7 @@ export interface ApiClientOptions {
    * user's client doesn't hold, so the server supplies this; without it, apps are named from
    * their names alone.
    */
-  describeApps?: (apps: string[]) => Promise<AppModel[]>;
+  describeApps?: (apps: string[], current?: boolean) => Promise<AppModel[]>;
   /**
    * The instance's own model for turning text into vectors (`docs/memory.md`, section 6a), or null when it has
    * none. Without it no vectors are made, and a device finds its memories by keyword.
@@ -688,12 +689,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const languageModel = async (offerings: Offering[], picked?: string): Promise<{ app: string; model: string | null }> => {
     const models = picked ? [] : await liveAgentModels(offerings);
     const app = picked ?? (models.find((model) => !model.busy) ?? models[0])?.app ?? offerings.find((offering) => isLanguageApp(offering.app))?.app ?? "chat";
-    const declared = (await options.describeApps?.([app]))?.find((entry) => entry.app === app)?.model ?? null;
+    const declared = (await options.describeApps?.([app], true))?.find((entry) => entry.app === app)?.model ?? null;
     return { app, model: declared?.includes(" or ") ? null : declared };
   };
   const liveAgentModels = async (read?: Offering[]): Promise<AgentModel[]> => {
     if (!engine) return [];
-    const offerings = read ?? (await listOfferingsLive(engine));
+    const offerings = read ?? (await shownOfferingsLive(engine));
     const languageApps = [...new Set(offerings.map((offering) => offering.app).filter(isLanguageApp))];
     const models = options.describeApps ? await options.describeApps(languageApps) : [];
     return agentModelsFrom(offerings, models).filter((model) => offers(model.app));
@@ -928,7 +929,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     async listOfferings() {
       if (resolveSource("listOfferings", env) === "live" && engine) {
-        return offered({ data: await listOfferingsLive(engine), source: "live" });
+        return offered({ data: await shownOfferingsLive(engine), source: "live" });
       }
       await latency();
       return offered(mock(MOCK_OFFERINGS));

@@ -1,4 +1,5 @@
 import { listedOnce } from "../generation/sizes";
+import { recent } from "../recent";
 import type { Allowance, Offering } from "../types";
 
 export interface EngineConfig {
@@ -152,6 +153,16 @@ export function networkOfferingsLive(config: EngineConfig): Promise<Offering[]> 
 /** The offerings as this instance shows them: a hosted model the network lists by size is listed once. */
 export async function listOfferingsLive(config: EngineConfig): Promise<Offering[]> {
   return listedOnce(await networkOfferingsLive(config));
+}
+
+const recentOfferings = recent<Offering[]>({ freshMs: 10_000, keptMs: 5 * 60_000 });
+
+/**
+ * The same, for showing what is on offer: one page asks for it several times over, and the network's list changes
+ * slowly. Deciding whether a job can run reads it anew with `listOfferingsLive`.
+ */
+export function shownOfferingsLive(config: EngineConfig): Promise<Offering[]> {
+  return recentOfferings(config.url, () => listOfferingsLive(config));
 }
 
 /** The engine's own name for a refusal, from an error's body. */

@@ -82,7 +82,7 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     // Kept in the instance's database; for an hour after the last message unless the operator keeps chats.
     ...(conversations ? { conversations } : {}),
     keepConversations: true,
-    describeApps: async (apps) => (await describeApps(apps)).data,
+    describeApps: async (apps, current) => (await describeApps(apps, current)).data,
     describeProfile,
     // Vectors for a person's memories are made here, by the instance's own model, held to that person's limit.
     ...(user ? { embedder: () => embedderFor(user.id) } : {}),
