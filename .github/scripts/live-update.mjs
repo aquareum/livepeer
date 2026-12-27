@@ -103,7 +103,9 @@ async function environmentId() {
 const nodes = (connection) => connection.edges.map((edge) => edge.node);
 
 function railway(args, allowed = [0]) {
-  const { status, stdout, stderr, error } = spawnSync("railway", args, { encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } });
+  // Railway's SDK asks whatever `_` names for its version, taking it for Railway's command. The shell set it to node.
+  const env = { ...process.env, NO_COLOR: "1", _: "railway" };
+  const { status, stdout, stderr, error } = spawnSync("railway", args, { encoding: "utf8", env });
   if (error) throw error;
   const said = `${stdout}${stderr}`.trim();
   console.log(said);

@@ -149,8 +149,8 @@ delete the token in Railway.
 - **The data.** In Railway, open the volume's Backups tab, restore the one named `before-update-<run>`, and
   deploy. It puts back everything on that volume, so what happened since is lost. A restore has not been tried.
 
-**Not yet confirmed.** Railway's documentation says a project token can plan and apply. It doesn't say whether one
-can make a backup. If it can't, the run stops before changing anything. Run "Only back up" once to find out.
+**Checked on the live project.** On 27 December 2026 "Only back up" backed up all three volumes with a project
+token. Planning and applying with one is what Railway's documentation says works, and has not finished here yet.
 
 Sources: https://docs.railway.com/cli/config, https://docs.railway.com/integrations/api,
 https://docs.railway.com/volumes/backups (read 26 December 2026).
