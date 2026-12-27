@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { BACKUPS_KEPT, backup, finished, images, open, progress, removals, seal, unprotected } from "./live-update.mjs";
+import { BACKUPS_KEPT, backup, finished, held, images, open, progress, removals, seal, unprotected } from "./live-update.mjs";
 
 const reviewed = {
   can_admins_bypass: false,
@@ -61,6 +61,11 @@ test("services are ready together, and one that failed is named", () => {
   assert.equal(progress([service("app", "SUCCESS"), service("paid", "DEPLOYING")]), "waiting");
   assert.equal(progress([service("app", "SKIPPED"), service("paid", "SUCCESS"), service("new")]), "ready");
   assert.deepEqual(progress([service("app", "DEPLOYING"), service("paid", "CRASHED")]), ["paid"]);
+  // The app's waits for this very run to finish, so the run mustn't wait for it.
+  const waiting = [service("app", "WAITING"), service("paid", "SUCCESS")];
+  assert.equal(progress(waiting), "ready");
+  assert.deepEqual(held(waiting), ["app"]);
+  assert.equal(progress([service("app", "WAITING"), service("paid", "DEPLOYING")]), "waiting");
 });
 
 /** Runs the plan step with a stand-in for Railway's command that saves `saved` and exits as the real one does. */
