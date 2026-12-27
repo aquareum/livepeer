@@ -36,10 +36,15 @@ manage grants. On sample data it shows the command instead, and never an address
 
 A small program beside the signer (`wallet` in `deploy/compose.yaml`, `packages/cli/lib/set-aside.mjs`; on Railway, `docs/railway.md`, section 3) looks at the wallet
 every 15 seconds and moves what arrives into Livepeer's TicketBroker contract, the reserve first. All of it is set aside but
-0.0005 ETH for fees, so adding money later is only sending ETH. **Add ETH** on Funding gives the amount and the address, and
-remembers what the wallet had. When more is set aside, the engine's limit is raised by what arrived, once, and never past what
-the wallet has (`chooseTopUp` and `countArrival`). ETH set aside any other way is offered on Funding as "ready to use". `docker compose logs wallet` says what
-it has done, and `./livepeer doctor` says when it can't.
+0.0005 ETH for fees, so adding money later is only sending ETH. `docker compose logs wallet` says what it has done, and
+`./livepeer doctor` says when it can't.
+
+Whenever more is set aside, the engine's limit is raised by what arrived, once, and never past what the wallet has
+(`countArrival`). It makes no difference who sent it or how much was asked for. **Add ETH** on Funding only gives the amount and
+the address, and says when it has come (`chooseTopUp`). The app looks when someone who manages money opens Funding, and about
+every five minutes otherwise. Two more cases raise the limit to all the wallet has: the first look at a wallet, and a limit
+that runs out while there is still ETH, which happens because paying for jobs costs a little more or less than they were
+counted at. So the way to cap what jobs spend is to keep less ETH in the wallet.
 
 `./livepeer clearinghouse withdraw` turns it off, then takes everything back. The network holds it for two rounds, about two
 days, and the signer refuses to pay meanwhile. Run it once to ask and once to finish. `./livepeer clearinghouse` says what
