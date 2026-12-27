@@ -2,10 +2,10 @@
 
 import type { DataSource, Grant, NewAccounts, SpendStanding } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
-import { Coins, Plus, Users } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
-import { AddEth, UseDeposit, type FundingWallet } from "../components/add-eth";
+import { AddEth, type FundingWallet } from "../components/add-eth";
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { CarriesAcross, PAYMENTS_AMOUNT, PAYMENTS_SURFACE } from "../components/carries-across";
 import { usd } from "../components/format";
@@ -49,9 +49,6 @@ function Detail({ name, children }: { name: string; children: ReactNode }) {
   return <div className="flex gap-1.5"><dt className="text-muted-foreground">{name}</dt><dd className="tabular-nums">{children}</dd></div>;
 }
 
-/** Under this, what is set aside past the limit is only the price of ETH moving. */
-const LEAST_READY_USD = 1;
-
 export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, wallet, justConnected, sources }: FundingViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
@@ -65,7 +62,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   const ids = useId();
   const refs = useOperationRefs();
   const [sheet, setSheet] = useState<{ mode: "create" } | { mode: "fund"; grant: Grant } | { mode: "start" } | null>(null);
-  const [ethSheet, setEthSheet] = useState<"add" | "use" | null>(null);
+  const [addingEth, setAddingEth] = useState(false);
   const [startGrantId, setStartGrantId] = useState<string | null>(null);
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("100");
@@ -85,8 +82,6 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   const single = grants.length === 1 ? grants[0]! : null;
   // The engine counts a limit and holds no money. Where the wallet is known, money is added to it and the limit follows.
   const has = wallet?.has ?? null;
-  const limitLeft = total("funded") - total("spent");
-  const ready = has ? Math.floor((has.usd - limitLeft) * 100 + 1e-6) / 100 : 0;
   const startGrant = start ? grants.find((grant) => grant.id === start.grantId) : undefined;
   const chosen = grants.find((grant) => grant.id === startGrantId);
   const openStart = () => {
@@ -146,10 +141,9 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   const mayManage = can("manage_grants");
   const back = clearinghouse.takingBack;
   const low = standing && !back ? spendNeeds(standing) : null;
-  const mayUse = mayManage && canFund && !unavailable && !back && ready >= LEAST_READY_USD;
   const mayAdd = mayManage && canFund && grants.length > 0 && !unavailable && !back && wallet?.canAdd === true;
   const stopped = standing?.state === "blocked";
-  const act = mayUse ? "Use what\u2019s ready below" : mayAdd ? "Add ETH" : wallet ? "Add ETH to the wallet that pays" : "Raise the limit, and make sure the wallet that pays has the ETH for it";
+  const act = mayAdd ? "Add ETH" : wallet ? "Add ETH to the wallet that pays" : "Raise the limit, and make sure the wallet that pays has the ETH for it";
   const needs = low && (stopped ? `${act}, and jobs can run again.` : `${act}${wallet ? " before it runs out" : ""}, or jobs will stop.`);
   // One thing to do next at a time: put money in, then say how much each person gets, then nothing until it runs low.
   const next = unavailable || back ? null : grants.length === 0 || needs ? "money" : !startGrant ? "budget" : null;
@@ -176,7 +170,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
               <p className="flex min-h-5 flex-wrap items-center gap-2 text-[13px] text-muted-foreground">{selling ? "Left to pay the network" : "Left to spend"}{standing.state === "active" || standing.funded_usd === 0 ? null : <SpendBadge state={standing.state} />}</p>
               <p style={justConnected ? PAYMENTS_AMOUNT : undefined} className="mt-1 w-fit text-[36px] font-semibold leading-[44px] tabular-nums tracking-[-0.02em]">{usd(standing.left_usd)}</p>
             </div>
-            {mayAdd ? <Button variant={next === "money" && !mayUse ? "primary" : "outline"} onClick={() => setEthSheet("add")}><Plus />Add ETH</Button> : null}
+            {mayAdd ? <Button variant={next === "money" ? "primary" : "outline"} onClick={() => setAddingEth(true)}><Plus />Add ETH</Button> : null}
             {raise ? <Button variant={next === "money" ? "primary" : "outline"} onClick={raise}>{grants.length === 0 ? "New fund" : "Raise limit"}</Button> : null}
           </div>
           {standing.funded_usd > 0 ? (
@@ -191,7 +185,6 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
       {canFund || unavailable ? null : <GapNote>Money is added on the server that runs the engine. To add it here instead, set ENGINE_CLEARINGHOUSE_TOKEN there.</GapNote>}
 
       <div className="mb-6 divide-y divide-hairline rounded-card border border-hairline bg-card empty:hidden">
-        {mayUse ? <SettingRow icon={Coins} title={`${usd(ready)} more is ready to use`} about="It’s ETH that’s already in your wallet. Jobs can’t spend it until you allow it." action={<Button size="sm" variant={next === "money" ? "primary" : "outline"} onClick={() => setEthSheet("use")}>Use it</Button>} /> : null}
         {/* With the ETH on its way back there is nothing for a budget to come out of. */}
         {back || unavailable ? null : (
           <SettingRow
@@ -226,8 +219,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
       )}
       {single && !back && newFund ? <p className="flex flex-wrap items-center gap-x-1 text-[13px] text-muted-foreground">Want to keep some money apart, such as for a project?{newFund}</p> : null}
 
-      {wallet ? <AddEth wallet={wallet} open={ethSheet === "add"} close={() => setEthSheet(null)} /> : null}
-      {wallet ? <UseDeposit use={wallet.use} amount={ready} open={ethSheet === "use"} close={() => setEthSheet(null)} /> : null}
+      {wallet ? <AddEth wallet={wallet} open={addingEth} close={() => setAddingEth(false)} /> : null}
       <Sheet
         open={sheet !== null}
         onOpenChange={(open) => !open && close()}
