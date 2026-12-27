@@ -3,7 +3,7 @@ import "server-only";
 import { spendStanding, type OperatorClient, type SpendStanding } from "@livepeer/api-client";
 
 import { instance } from "../instance";
-import { backed, ownClearinghouse } from "./clearinghouse";
+import { backed, ownClearinghouse, payingWallet } from "./clearinghouse";
 import { buildReaderClient } from "./client";
 
 /** Every page of the admin shows what is left, and working it out is a read of the engine for each of 14 days. */
@@ -16,8 +16,8 @@ let kept: { at: number; standing: Promise<SpendStanding> } | null = null;
  * are low: they may be, so nobody should be told they are enough.
  */
 export async function readStanding(client: Pick<OperatorClient, "provider" | "getOverview">): Promise<{ standing: SpendStanding; sure: boolean }> {
-  const [grants, spent, config] = await Promise.all([client.provider.budgets.listGrants(), client.getOverview().catch(() => null), instance()]);
-  const standing = backed(spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd }), await ownClearinghouse(config));
+  const [wallet, grants, spent, config] = await Promise.all([payingWallet(), client.provider.budgets.listGrants(), client.getOverview().catch(() => null), instance()]);
+  const standing = backed(spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd, walletUsd: wallet?.usd }), await ownClearinghouse(config));
   return { standing, sure: spent !== null || standing.state !== "active" };
 }
 

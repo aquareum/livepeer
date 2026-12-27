@@ -7,7 +7,7 @@ const ADDRESS = `0x${"ab".repeat(20)}`;
 const { chain, budgets, features } = vi.hoisted(() => ({
   features: { fund_grants: true },
   chain: { wallet: null as null | { balance: bigint; deposit: bigint; reserve: bigint; returns_at: string | null }, price: 2000 as number | null },
-  budgets: { funded: 0.01, listGrants: vi.fn(), fundGrant: vi.fn() },
+  budgets: { funded: 0.01, spent: 0, listGrants: vi.fn(), fundGrant: vi.fn() },
 }));
 
 vi.mock("server-only", () => ({}));
@@ -18,16 +18,19 @@ vi.mock("@livepeer/api-client", async (original) => ({
   readEthPrice: async () => chain.price ?? Promise.reject(new Error("Arbitrum One didn't answer")),
 }));
 
-import { eq, schema } from "@livepeer/db";
+import { eq, inArray, schema } from "@livepeer/db";
 
 import { testDatabase, useTestDatabase } from "../data/testing";
-import { backed, chooseFirstLimit, forgetWallet, largestJob, ownClearinghouse } from "./clearinghouse";
+import { backed, canAddEth, chooseFirstLimit, chooseTopUp, countArrival, forgetWallet, grantForDeposit, ownClearinghouse, payingWallet, readTopUp } from "./clearinghouse";
 
 const config = { ...preset("full"), payments: { mode: "owner" as const } };
 const eth = (amount: number) => (BigInt(Math.round(amount * 10_000)) * WEI) / 10_000n;
 const EMPTY = { balance: 0n, deposit: 0n, reserve: 0n, returns_at: null as string | null };
 
 useTestDatabase();
+
+/** What is kept of a top-up or of setup. */
+const store = async (id: string) => (await testDatabase().select().from(schema.instanceSettings).where(eq(schema.instanceSettings.id, id)))[0]?.settings as Record<string, unknown> | undefined;
 
 /** Looks as if for the first time in a while. */
 const now = (wallet: Partial<typeof EMPTY> | null) => {
@@ -42,12 +45,13 @@ beforeEach(async () => {
   vi.stubEnv("PAYER_ADDRESS", ADDRESS);
   chain.price = 2000;
   budgets.funded = 0.01;
+  budgets.spent = 0;
   features.fund_grants = true;
-  budgets.listGrants.mockReset().mockImplementation(async () => [{ id: "g", funded: { amount: String(budgets.funded), currency: "USD" } }]);
+  budgets.listGrants.mockReset().mockImplementation(async () => [{ id: "g", funded: { amount: String(budgets.funded), currency: "USD" }, spent: { amount: String(budgets.spent), currency: "USD" } }]);
   budgets.fundGrant.mockReset().mockImplementation(async (_id: string, { amount }: { amount: string }) => {
     budgets.funded += Number(amount);
   });
-  await testDatabase().delete(schema.instanceSettings).where(eq(schema.instanceSettings.id, "clearinghouse"));
+  await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up", "deposit_use"]));
 });
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -188,28 +192,143 @@ describe("taking ETH back", () => {
   });
 });
 
-describe("the most expensive job the wallet can pay for", () => {
-  const largest = (wallet: Partial<typeof EMPTY> | null) => {
-    chain.wallet = wallet && { ...EMPTY, ...wallet };
-    forgetWallet();
-    return largestJob();
-  };
+/** Reads the wallet as if for the first time in a while. */
+const look = async (wallet: Partial<typeof EMPTY> | null) => {
+  chain.wallet = wallet && { ...EMPTY, ...wallet };
+  forgetWallet();
+  await countArrival();
+  return payingWallet();
+};
 
-  it("is said wherever the wallet's address is known, in the bundle or not", async () => {
-    expect(await largest({ deposit: eth(0.1), reserve: eth(0.05) })).toBe(0.83);
+describe("what the wallet that pays has", () => {
+  it("is said wherever its address is known, in the bundle or not", async () => {
+    expect(await look({ deposit: eth(0.1), reserve: eth(0.05) })).toEqual({ usd: 200, reserve_eth: "0.0500", largest_usd: 0.83 });
     vi.stubEnv("LIVEPEER_BUNDLE", "");
-    expect(await largest({ deposit: eth(0.1), reserve: eth(0.49) })).toBe(8.1);
+    expect(await look({ deposit: eth(0.02), reserve: eth(0.49) })).toEqual({ usd: 40, reserve_eth: "0.4900", largest_usd: 8.1 });
   });
 
-  it("isn't said without an address, an answer or a price, or once the ETH is asked for back", async () => {
+  it("isn't said without an address, an answer or a price, and is nothing once the ETH is asked for back", async () => {
     const paid = { deposit: eth(0.1), reserve: eth(0.05) };
-    expect(await largest(null)).toBeNull();
-    expect(await largest({ ...paid, returns_at: "2026-12-28T12:00:00.000Z" })).toBeNull();
+    expect(await look(null)).toBeNull();
+    expect(await look({ ...paid, returns_at: "2026-12-28T12:00:00.000Z" })).toMatchObject({ usd: 0, largest_usd: 0 });
     chain.price = null;
-    expect(await largest(paid)).toBeNull();
+    expect(await look(paid)).toBeNull();
     chain.price = 2000;
     vi.stubEnv("PAYER_ADDRESS", "");
-    expect(await largest(paid)).toBeNull();
+    expect(await look(paid)).toBeNull();
+  });
+
+  it("says what is there past what jobs may spend, counting what they spent", async () => {
+    budgets.funded = 30;
+    budgets.spent = 10;
+    await look({ deposit: eth(0.013), reserve: eth(0.05) });
+    expect(await grantForDeposit(6.01, "a")).toBe("changed");
+    expect(await grantForDeposit(6, "a")).toEqual({ grantId: "g" });
+    // The answer was lost after it was added: the same press reaches the engine again, and another doesn't.
+    budgets.funded = 36;
+    expect(await grantForDeposit(6, "a")).toEqual({ grantId: "g" });
+    expect(await grantForDeposit(6, "b")).toBe("changed");
+    expect(await grantForDeposit(60, "a")).toBe("changed");
+    await look(null);
+    expect(await grantForDeposit(6, "c")).toBe("unread");
+  });
+});
+
+describe("adding ETH", () => {
+  const before = { balance: eth(0.008), deposit: eth(0.01), reserve: eth(0.05) };
+  beforeEach(() => {
+    budgets.funded = 20;
+  });
+
+  it("is offered only where something sets it aside", async () => {
+    expect(canAddEth()).toBe(true);
+    vi.stubEnv("LIVEPEER_BUNDLE", "");
+    expect(canAddEth()).toBe(false);
+    await expect(chooseTopUp(25)).rejects.toThrow("can't be added from here");
+    vi.stubEnv("WALLET_SETS_ASIDE", "1");
+    expect(canAddEth()).toBe(true);
+    vi.stubEnv("WALLET_SETS_ASIDE", "");
+  });
+
+  it("lets jobs spend what arrives, once", async () => {
+    await look(before);
+    expect(await chooseTopUp(25)).toEqual({ usd: 25, send_eth: "0.0125", address: ADDRESS, step: "waiting" });
+    expect((await readTopUp())?.step).toBe("waiting");
+    await look({ ...before, balance: eth(0.0205) });
+    expect((await readTopUp())?.step).toBe("arriving");
+    expect(budgets.fundGrant).not.toHaveBeenCalled();
+    chain.wallet = { ...EMPTY, ...before, deposit: eth(0.0225) };
+    forgetWallet();
+    // Seeing what the wallet has, as anyone on the team may, never changes what jobs may spend.
+    expect(await payingWallet()).toMatchObject({ usd: 45 });
+    expect(budgets.fundGrant).not.toHaveBeenCalled();
+    await Promise.all([countArrival(), countArrival()]);
+    expect((await readTopUp())?.step).toBe("done");
+    expect(budgets.fundGrant.mock.calls).toEqual([["g", { amount: "25.00", currency: "USD" }, expect.stringMatching(/^eth-top-up-/)]]);
+  });
+
+  it("counts what arrives in full when jobs were paid for while it was on its way", async () => {
+    await look(before);
+    await chooseTopUp(25);
+    await look({ ...before, deposit: eth(0.002) });
+    expect((await readTopUp())?.step).toBe("waiting");
+    budgets.spent = 16;
+    await look({ ...before, deposit: eth(0.0095) });
+    expect((await readTopUp())?.step).toBe("done");
+    expect(budgets.fundGrant.mock.calls[0]?.[1]).toEqual({ amount: "15.00", currency: "USD" });
+  });
+
+  it("says so when all of it went into a reserve that was short, and lets jobs spend none of it", async () => {
+    const short = { ...before, reserve: eth(0.03) };
+    await look(short);
+    await chooseTopUp(25);
+    await look({ ...short, reserve: eth(0.0425) });
+    expect((await readTopUp())?.step).toBe("reserve");
+    expect(budgets.fundGrant).not.toHaveBeenCalled();
+  });
+
+  it("keeps an amount chosen while the one before was still being counted", async () => {
+    await look(before);
+    await chooseTopUp(25);
+    const next = { ...(await store("eth_top_up")), usd: 100, ref: "newer", raise_usd: null };
+    budgets.fundGrant.mockImplementationOnce(async () => {
+      await testDatabase().update(schema.instanceSettings).set({ settings: next }).where(eq(schema.instanceSettings.id, "eth_top_up"));
+    });
+    await look({ ...before, deposit: eth(0.0225) });
+    expect(await store("eth_top_up")).toEqual(next);
+  });
+
+  it("never lets jobs spend more than the wallet has", async () => {
+    budgets.funded = 40;
+    await look(before);
+    await chooseTopUp(25);
+    await look({ ...before, deposit: eth(0.0225) });
+    expect(budgets.fundGrant.mock.calls[0]?.[1]).toEqual({ amount: "5.00", currency: "USD" });
+  });
+
+  it("asks the engine for the same amount under the same name when it has to try again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await look(before);
+    await chooseTopUp(25);
+    budgets.fundGrant.mockRejectedValueOnce(new Error("the engine is starting"));
+    await look({ ...before, deposit: eth(0.0225) });
+    expect((await store("eth_top_up"))?.done_at).toBeNull();
+    chain.price = 3000;
+    await expect(chooseTopUp(50)).resolves.toMatchObject({ usd: 50 });
+    const [first, second] = budgets.fundGrant.mock.calls;
+    expect(second).toEqual(first);
+  });
+
+  it("refuses an amount that isn't one, and one it can't work out the ETH for", async () => {
+    await look(before);
+    for (const amount of [0, -5, 1.5, Number.NaN, 1e9]) await expect(chooseTopUp(amount)).rejects.toThrow("whole number");
+    await look(null);
+    await expect(chooseTopUp(25)).rejects.toThrow("Arbitrum One didn't answer");
+  });
+
+  it("never gives an address on sample data", async () => {
+    vi.stubEnv("MOCK_ONLY", "1");
+    expect(await chooseTopUp(50)).toEqual({ usd: 50, send_eth: "0.0250", address: null, step: "waiting" });
   });
 });
 

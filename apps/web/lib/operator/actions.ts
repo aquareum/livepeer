@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES, PROPOSALS, readClearinghouseFunds } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, ClearinghouseFunds, ClearinghouseSetup, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, ClearinghouseFunds, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
@@ -23,7 +23,7 @@ import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
 import { addMoney, explain, setAccountStatus } from "./carry-out";
 import { change, finishPausedChange, type AskAgain } from "./change";
-import { arbitrum, chooseFirstLimit, ownClearinghouse } from "./clearinghouse";
+import { arbitrum, chooseFirstLimit, chooseTopUp, grantForDeposit, ownClearinghouse, readTopUp } from "./clearinghouse";
 import { buildOperatorClient, operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
 import { passkeyAddress, passkeys, type Passkey } from "../passkeys";
@@ -185,6 +185,38 @@ export const chooseFirstLimitAction = change("chooseFirstLimit", { doing: "Choos
   } catch (error) {
     return { ok: false, error: explain(error) };
   }
+});
+
+/** Works out the ETH for an amount to add, and starts looking out for it. Nothing is spent by asking. */
+export const chooseTopUpAction = change("chooseTopUp", { doing: (amountUsd) => `Adding ${dollars(amountUsd)} of ETH`, done: "Press Add ETH again to see where to send it.", record: (amountUsd) => `Asked where to send ${dollars(amountUsd)} of ETH.` }, async (amountUsd: number): Promise<{ ok: true; topUp: EthTopUp } | { ok: false; error: string }> => {
+  await requireOperator("manage_grants");
+  try {
+    return { ok: true, topUp: await chooseTopUp(amountUsd) };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
+
+/** Where the ETH someone is adding has got to, asked every few seconds while they wait. */
+export async function readTopUpAction(): Promise<EthTopUp | null> {
+  await requireOperator("manage_grants");
+  const topUp = await readTopUp();
+  if (topUp?.step === "done" || topUp?.step === "reserve") fundingChanged();
+  return topUp;
+}
+
+/** Lets jobs spend ETH that is already set aside, up to all of it. The amount is checked against the wallet here, and not only in the browser. */
+export const spendDepositAction = change("spendDeposit", { doing: (amountUsd) => `Letting jobs use ${dollars(amountUsd)} more of the wallet`, done: (amountUsd) => `Jobs can use ${dollars(amountUsd)} more of the wallet.` }, async (amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
+  const { budgets } = (await operatorApi("manage_grants")).provider;
+  const found = await grantForDeposit(amountUsd, operationRef).catch(() => "unread" as const);
+  if (found === "unread") return { ok: false, error: "The wallet couldn\u2019t be read, so nothing was changed. Try again." };
+  if (found === "changed") {
+    fundingChanged();
+    return { ok: false, error: "What\u2019s ready to use has changed. Close this and look at the page again." };
+  }
+  const result = await addMoney(amountUsd, operationRef, (amount) => budgets.fundGrant(found.grantId, amount, operationRef));
+  if (result.ok) fundingChanged();
+  return result.ok ? { ok: true, value: undefined } : result;
 });
 
 /** What the clearinghouse's wallet has set aside, read when someone opens Manage. The address is the instance's own, never the browser's. */

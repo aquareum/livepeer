@@ -2,9 +2,10 @@
 
 import type { DataSource, Grant, NewAccounts, SpendStanding } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
-import { Plus, Users } from "lucide-react";
+import { Coins, Plus, Users } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
+import { AddEth, UseDeposit, type FundingWallet } from "../components/add-eth";
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { CarriesAcross, PAYMENTS_AMOUNT, PAYMENTS_SURFACE } from "../components/carries-across";
 import { usd } from "../components/format";
@@ -37,6 +38,8 @@ export interface FundingViewProps {
   newAccountsLive: boolean;
   /** A clearinghouse of the instance's own, on the same server. */
   clearinghouse: OwnClearinghouseProps;
+  /** The wallet that pays for jobs. Null on an instance that doesn't know which it is. */
+  wallet: FundingWallet | null;
   /** Whether setting that up has just finished, and its surface settles into this page. */
   justConnected: boolean;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
@@ -46,13 +49,23 @@ function Detail({ name, children }: { name: string; children: ReactNode }) {
   return <div className="flex gap-1.5"><dt className="text-muted-foreground">{name}</dt><dd className="tabular-nums">{children}</dd></div>;
 }
 
-export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, justConnected, sources }: FundingViewProps) {
+/** Under this, what is set aside past the limit is only the price of ETH moving. */
+const LEAST_READY_USD = 1;
+
+export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, wallet, justConnected, sources }: FundingViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
+  // The page is read again as money is added and spent, and what the server says then is newer than what is here.
+  const [read, setRead] = useState(initial);
+  if (initial !== read) {
+    setRead(initial);
+    setGrants(initial);
+  }
   const [start, setStart] = useState(newAccounts);
   const ids = useId();
   const refs = useOperationRefs();
   const [sheet, setSheet] = useState<{ mode: "create" } | { mode: "fund"; grant: Grant } | { mode: "start" } | null>(null);
+  const [ethSheet, setEthSheet] = useState<"add" | "use" | null>(null);
   const [startGrantId, setStartGrantId] = useState<string | null>(null);
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("100");
@@ -68,10 +81,12 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
     setAmount("100");
   };
 
-  const total = (what: "funded" | "spent" | "allocated") => grants.reduce((sum, grant) => sum + Number(grant[what].amount), 0);
+  const total = (what: "funded" | "spent") => grants.reduce((sum, grant) => sum + Number(grant[what].amount), 0);
   const single = grants.length === 1 ? grants[0]! : null;
-  // The engine counts a limit. With a wallet of the instance's own the money is its ETH, which is added there.
-  const adding = clearinghouse.address ? "Raise limit" : "Add funding";
+  // The engine counts a limit and holds no money. Where the wallet is known, money is added to it and the limit follows.
+  const has = wallet?.has ?? null;
+  const limitLeft = total("funded") - total("spent");
+  const ready = has ? Math.floor((has.usd - limitLeft) * 100 + 1e-6) / 100 : 0;
   const startGrant = start ? grants.find((grant) => grant.id === start.grantId) : undefined;
   const chosen = grants.find((grant) => grant.id === startGrantId);
   const openStart = () => {
@@ -131,10 +146,14 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   const mayManage = can("manage_grants");
   const back = clearinghouse.takingBack;
   const low = standing && !back ? spendNeeds(standing) : null;
-  const needs = low && clearinghouse.address ? (standing?.state === "blocked" ? "Raise the limit and add ETH for it, and jobs can run again." : "Raise the limit and add ETH for it, or jobs will stop.") : low;
+  const mayUse = mayManage && canFund && !unavailable && !back && ready >= LEAST_READY_USD;
+  const mayAdd = mayManage && canFund && grants.length > 0 && !unavailable && !back && wallet?.canAdd === true;
+  const stopped = standing?.state === "blocked";
+  const act = mayUse ? "Use what\u2019s ready below" : mayAdd ? "Add ETH" : wallet ? "Add ETH to the wallet that pays" : "Raise the limit, and make sure the wallet that pays has the ETH for it";
+  const needs = low && (stopped ? `${act}, and jobs can run again.` : `${act}${wallet ? " before it runs out" : ""}, or jobs will stop.`);
   // One thing to do next at a time: put money in, then say how much each person gets, then nothing until it runs low.
   const next = unavailable || back ? null : grants.length === 0 || needs ? "money" : !startGrant ? "budget" : null;
-  const add = !mayManage || back || unavailable ? null : single && canFund ? () => setSheet({ mode: "fund", grant: single }) : grants.length === 0 && canCreate ? () => setSheet({ mode: "create" }) : null;
+  const raise = !mayManage || back || unavailable ? null : single && canFund && !wallet ? () => setSheet({ mode: "fund", grant: single }) : grants.length === 0 && canCreate ? () => setSheet({ mode: "create" }) : null;
   const startsFrom = startGrant && start ? null
     : grants.length === 0 ? "Once there\u2019s money here, choose how much each person can spend."
     : start ? "The fund this came from is gone, so people who join can\u2019t run jobs. Choose the amount again."
@@ -157,20 +176,22 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
               <p className="flex min-h-5 flex-wrap items-center gap-2 text-[13px] text-muted-foreground">{selling ? "Left to pay the network" : "Left to spend"}{standing.state === "active" || standing.funded_usd === 0 ? null : <SpendBadge state={standing.state} />}</p>
               <p style={justConnected ? PAYMENTS_AMOUNT : undefined} className="mt-1 w-fit text-[36px] font-semibold leading-[44px] tabular-nums tracking-[-0.02em]">{usd(standing.left_usd)}</p>
             </div>
-            {add ? <Button variant={next === "money" ? "primary" : "outline"} onClick={add}><Plus />{adding}</Button> : null}
+            {mayAdd ? <Button variant={next === "money" && !mayUse ? "primary" : "outline"} onClick={() => setEthSheet("add")}><Plus />Add ETH</Button> : null}
+            {raise ? <Button variant={next === "money" ? "primary" : "outline"} onClick={raise}>{grants.length === 0 ? "New fund" : "Raise limit"}</Button> : null}
           </div>
           {standing.funded_usd > 0 ? (
             <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
               <Detail name="Spent">{usd(total("spent"))}</Detail>
-              {back ? null : <Detail name="Given to people">{usd(total("allocated"))}</Detail>}
             </dl>
           ) : null}
           {needs ? <p role="status" className="mt-3 text-[13px]">{needs}</p> : null}
         </section>
       ) : null}
+      {wallet && !has && !back ? <GapNote>Arbitrum One didn&rsquo;t answer, so this is what jobs may spend and the wallet may hold less.</GapNote> : null}
       {canFund || unavailable ? null : <GapNote>Money is added on the server that runs the engine. To add it here instead, set ENGINE_CLEARINGHOUSE_TOKEN there.</GapNote>}
 
       <div className="mb-6 divide-y divide-hairline rounded-card border border-hairline bg-card empty:hidden">
+        {mayUse ? <SettingRow icon={Coins} title={`${usd(ready)} more is ready to use`} about="It’s ETH that’s already in your wallet. Jobs can’t spend it until you allow it." action={<Button size="sm" variant={next === "money" ? "primary" : "outline"} onClick={() => setEthSheet("use")}>Use it</Button>} /> : null}
         {/* With the ETH on its way back there is nothing for a budget to come out of. */}
         {back || unavailable ? null : (
           <SettingRow
@@ -181,7 +202,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
             action={mayManage && grants.length > 0 ? <Button size="sm" variant={next === "budget" ? "primary" : "outline"} onClick={openStart}>{startGrant ? "Change" : "Choose amount"}</Button> : null}
           />
         )}
-        <OwnClearinghouse {...clearinghouse} />
+        <OwnClearinghouse {...clearinghouse} wallet={has} />
       </div>
 
       {/* One fund is simply the instance's money, which the card at the top already tells. */}
@@ -198,18 +219,20 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
               { key: "spent", header: "Spent", cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
               { key: "allocated", header: "Given to people", cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right", wide: true },
               { key: "free", header: "Free to give", cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.allocated.amount)), mono: true, align: "right", wide: true },
-              ...(mayManage && canFund ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>{adding}</Button> }] : []),
+              ...(mayManage && canFund && !wallet ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>Raise limit</Button> }] : []),
             ]}
           />
         </Panel>
       )}
       {single && !back && newFund ? <p className="flex flex-wrap items-center gap-x-1 text-[13px] text-muted-foreground">Want to keep some money apart, such as for a project?{newFund}</p> : null}
 
+      {wallet ? <AddEth wallet={wallet} open={ethSheet === "add"} close={() => setEthSheet(null)} /> : null}
+      {wallet ? <UseDeposit use={wallet.use} amount={ready} open={ethSheet === "use"} close={() => setEthSheet(null)} /> : null}
       <Sheet
         open={sheet !== null}
         onOpenChange={(open) => !open && close()}
-        title={review ? "Review" : sheet?.mode === "fund" ? (clearinghouse.address ? "Raise the spending limit" : single ? "Add funding" : `Add funding to ${sheet.grant.label}`) : sheet?.mode === "start" ? "Starting budget" : "New fund"}
-        description={sheet?.mode === "start" ? (review ? "From now on, each person gets this much the first time they sign in." : "Each new person gets this much to spend when they first sign in. They get it once, and you can add more for anyone later. Changing it affects only people who haven\u2019t had it yet.") : review ? (sheet?.mode === "fund" && clearinghouse.address ? "Check this before it\u2019s recorded. The limit can\u2019t be lowered again." : "Check this before it's recorded. Funding can't be taken back out.") : sheet?.mode === "fund" && clearinghouse.address ? "How much more this instance may spend. It\u2019s paid from your wallet, so add the ETH for it too, under Manage." : undefined}
+        title={review ? "Review" : sheet?.mode === "fund" ? (single ? "Raise the spending limit" : `Raise the limit of ${sheet.grant.label}`) : sheet?.mode === "start" ? "Starting budget" : "New fund"}
+        description={sheet?.mode === "start" ? (review ? "From now on, each person gets this much the first time they sign in." : "Each new person gets this much to spend when they first sign in. They get it once, and you can add more for anyone later. Changing it affects only people who haven\u2019t had it yet.") : review ? (sheet?.mode === "fund" ? "Check this before it\u2019s recorded. The limit can\u2019t be lowered again." : "Check this before it's recorded. Funding can't be taken back out.") : sheet?.mode === "fund" ? "How much more this instance may spend. It adds no money: jobs are paid for from the wallet your clearinghouse uses, so add the ETH for it there too." : undefined}
       >
         <form onSubmit={submit} className="flex flex-col gap-3">
           {review ? (

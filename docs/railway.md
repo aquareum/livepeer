@@ -65,8 +65,12 @@ Variables the image reads:
 | `KAFKA_ACCOUNTING_SECRET`, `KAFKA_PRODUCER_SECRET` | The two sides of the signing-event feed |
 | `PAYER_ADDRESS` | Optional. Read from the keystore when empty |
 
-Set `PAYER_ADDRESS` on the `app` service as well, to the wallet's public address, and Funding says how expensive a job the wallet
-can pay for right now. The app reads the wallet's public figures on Arbitrum One and nothing else.
+Set `PAYER_ADDRESS` on the `app` service as well, to the wallet's public address, and what is left on Funding is never more than
+the wallet has set aside for jobs. It also says how expensive a job the wallet can pay for. The app reads the wallet's public
+figures on Arbitrum One and nothing else.
+
+Nothing on Railway sets aside the ETH that arrives in the wallet yet, as the Compose bundle's `wallet` service does. Until something
+does, ETH sent to the address pays for nothing, so Funding doesn't offer Add ETH. `WALLET_SETS_ASIDE=1` on `app` says that it does.
 
 ## 4. Images
 

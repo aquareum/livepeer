@@ -1,6 +1,6 @@
 "use client";
 
-import type { ClearinghouseFunds, ClearinghouseTakingBack } from "@livepeer/api-client";
+import type { ClearinghouseFunds, ClearinghouseTakingBack, PayingWallet } from "@livepeer/api-client";
 import { Button, RaisedSurface, Sheet } from "@livepeer/ui";
 import { ChevronDown, Landmark } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -20,8 +20,6 @@ export interface OwnClearinghouseProps {
   /** The wallet of the one that pays for this instance's jobs. Null when there is none that setup made. */
   address: string | null;
   takingBack: ClearinghouseTakingBack | null;
-  /** The most expensive job its wallet can pay for right now. Null when that isn't known. */
-  largestUsd: number | null;
   /** What the wallet has set aside, read when Manage is opened. */
   readFunds: () => Promise<ClearinghouseFunds>;
 }
@@ -69,15 +67,16 @@ function Manage({ address, takingBack, readFunds, open, close }: { address: stri
           <dl className="divide-y divide-hairline"><Amount name="Set aside for jobs" amount={funds === null ? null : funds?.deposit} /><Amount name="Reserve, used only if that runs out" amount={funds === null ? null : funds?.reserve} /></dl>
           {funds === null ? <p role="alert" className="text-muted-foreground">Arbitrum One didn&rsquo;t answer, so the amounts aren&rsquo;t here. Close this and open it again to retry.</p> : null}
         </div>
-        <div className="border-t border-hairline pt-4">
-          <p className="mb-3 font-medium">{takingBack ? "Start payments again" : "Add ETH"}</p>
-          <div className="flex flex-col gap-3">
-            {/* What someone asked for back stays out until they say otherwise, on the server. */}
-            {takingBack ? <Copyable label="Run in your Livepeer folder" value="./livepeer clearinghouse" /> : null}
-            <Copyable label={takingBack ? "To add ETH, send it on Arbitrum One to" : "Send it on Arbitrum One to"} value={address} />
+        {/* What someone asked for back stays out until they say otherwise, on the server. */}
+        {takingBack ? (
+          <div className="border-t border-hairline pt-4">
+            <p className="mb-3 font-medium">Start payments again</p>
+            <div className="flex flex-col gap-3">
+              <Copyable label="Run in your Livepeer folder" value="./livepeer clearinghouse" />
+              <Copyable label="If the ETH has left the wallet, send it on Arbitrum One to" value={address} />
+            </div>
           </div>
-          <p className="mt-3 text-muted-foreground">It&rsquo;s set aside for jobs a minute or two after it arrives. To let more be spent, raise the limit too.</p>
-        </div>
+        ) : null}
         <div className="border-t border-hairline pt-2">
           <button type="button" aria-expanded={back} onClick={() => setBack(!back)} className="flex h-10 w-full items-center justify-between font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring">Take your ETH back<ChevronDown aria-hidden className={`size-4 text-muted-foreground transition-transform ${back ? "rotate-180" : ""}`} /></button>
           <Unfold open={back}>
@@ -109,15 +108,15 @@ export function NoClearinghouse({ setUp }: { setUp: NonNullable<OwnClearinghouse
 }
 
 /** The clearinghouse someone runs beside this instance, as a line among what is set: going on with it, or what there is to do with it afterwards. */
-export function OwnClearinghouse({ setUp, address, takingBack, largestUsd, readFunds }: OwnClearinghouseProps) {
+export function OwnClearinghouse({ setUp, address, takingBack, readFunds, wallet }: OwnClearinghouseProps & { /** What the wallet that pays has. Null when that isn't known. */ wallet: PayingWallet | null }) {
   const can = useOperatorCan();
   const [managing, setManaging] = useState(false);
-  if (!can("manage_grants") || (!setUp && !address && largestUsd === null)) return null;
+  if (!can("manage_grants") || (!setUp && !address && !wallet)) return null;
   if (setUp) return <SettingRow icon={Landmark} title="Set up payments" about="Each job is paid for from a wallet on your server." action={<Button size="sm" variant="outline" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button>} />;
-  const pays = `${address ? "Your self-hosted clearinghouse pays" : "Your clearinghouse pays"} for each job from your wallet.${largestUsd === null ? "" : largestUsd === 0 ? " It has nothing in reserve, so jobs can\u2019t run." : ` Right now it can pay for jobs up to about ${usd(largestUsd)} each.`}`;
+  const reserve = `ETH the network asks you to keep aside, which you can take back.${!wallet ? "" : wallet.largest_usd === 0 ? " There isn\u2019t enough of it for jobs to run." : ` It covers jobs up to about ${usd(wallet.largest_usd)} each.`}`;
   return (
     <>
-      <SettingRow icon={Landmark} title="Paying with ETH" live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : pays} action={address ? <Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button> : null} />
+      <SettingRow icon={Landmark} title={takingBack ? "Paying with ETH" : "Reserve"} live={takingBack !== null} about={takingBack ? <TakingBack {...takingBack} /> : reserve} value={wallet && !takingBack ? <span className="font-mono">{wallet.reserve_eth} ETH</span> : null} action={address ? <Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button> : null} />
       {address ? <Manage address={address} takingBack={takingBack} readFunds={readFunds} open={managing} close={() => setManaging(false)} /> : null}
     </>
   );

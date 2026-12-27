@@ -11,7 +11,7 @@ import { api } from "@/lib/api";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { HOME_RANGE } from "@/lib/home-range";
 import { instance } from "@/lib/instance";
-import { backed, ownClearinghouse } from "@/lib/operator/clearinghouse";
+import { backed, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
 import { setupSteps, todayOf } from "@/lib/operator/home";
 import { keptMoney } from "@/lib/operator/money";
@@ -33,13 +33,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const range = rangeOf((await searchParams).range) ?? HOME_RANGE;
   // A month is a read of the engine for each day of it, so it starts now and the rest of the page doesn't wait.
   const money = readerZone().then((zone) => keptMoney(range, zone)).catch(() => null);
-  const [stats, health, jobs, actors, grants, own, zone] = await Promise.all([
+  const [stats, health, jobs, actors, grants, own, wallet, zone] = await Promise.all([
     client.getOverview(),
     client.getEngineHealth(),
     client.listJobs(8),
     client.listActors(),
     client.provider.budgets.listGrants().catch((): Grant[] | null => null),
     ownClearinghouse(config),
+    payingWallet(),
     readerZone(),
   ]);
   const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
@@ -71,7 +72,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         recent={asNew ? [] : jobs.data}
         names={await actorNames(client, actors.data)}
         customers={selling && !asNew ? customers : null}
-        standing={asNew ? spendStanding([]) : grants && backed(spendStanding(grants, { perDay: stats.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd }), own)}
+        standing={asNew ? spendStanding([]) : grants && backed(spendStanding(grants, { perDay: stats.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd, walletUsd: wallet?.usd }), own)}
         steps={steps}
         selling={selling}
         links={{

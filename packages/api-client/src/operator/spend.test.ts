@@ -40,4 +40,11 @@ describe("what is left to pay the network with", () => {
   it("gives no time left when nothing was spent lately", () => {
     expect(spendStanding([fund("10", "0")], { perDay: steady(0) })).toMatchObject({ state: "active", days_left: null });
   });
+
+  it("is never more than the wallet that pays has, and is low when that is", () => {
+    const grants = [fund("20", "8")];
+    expect(spendStanding(grants, { walletUsd: 25 })).toEqual(spendStanding(grants));
+    expect(spendStanding(grants, { walletUsd: 4.5, perDay: steady(1) })).toMatchObject({ left_usd: 4.5, funded_usd: 20, state: "at_risk" });
+    expect(spendStanding(grants, { walletUsd: 0 })).toMatchObject({ left_usd: 0, state: "blocked" });
+  });
 });
