@@ -1,15 +1,13 @@
 "use client";
 
 import { byModelGroup, makes } from "@livepeer/api-client/makes";
-import { Button, cn, EASE_OUT_EXPO, MakesIcon, RollingNumber, Select, Textarea } from "@livepeer/ui";
-import { motion } from "motion/react";
+import { Button, cn, MakesIcon, RollingNumber, Select, Textarea } from "@livepeer/ui";
 import { useMemo, type RefObject } from "react";
 
-import type { Shape } from "../studio/mediums";
+import { ShapeMark } from "../studio/shape-mark";
 import type { PlaygroundModel } from "./playground-model";
 import { nextLength, nextShape, wordsOf } from "./playground-words";
 
-const SHAPES: Record<Shape, { width: number; height: number }> = { "16:9": { width: 17, height: 10 }, "9:16": { width: 10, height: 17 }, "1:1": { width: 13, height: 13 } };
 const CHIP = "inline-flex h-9 select-none items-center gap-[7px] rounded-full border border-hairline bg-card px-3.5 text-[13px] font-medium outline-none transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96]";
 
 /** What to make, in a sentence, with its shape and length to press. */
@@ -28,7 +26,7 @@ function Sentence({ request, change, words }: Pick<AskProps, "change" | "words">
       />
       <div className="mt-3 flex gap-1.5">
         <button type="button" className={CHIP} aria-label={`Shape ${shape}. Press to change.`} onClick={() => change({ aspect: nextShape(shape) })}>
-          <motion.span aria-hidden initial={false} animate={SHAPES[shape]} transition={{ duration: 0.36, ease: EASE_OUT_EXPO }} className="block rounded-[3px] border-[1.75px] border-current" />
+          <ShapeMark shape={shape} />
           <span className="tabular-nums">{shape}</span>
         </button>
         {seconds === null ? null : (

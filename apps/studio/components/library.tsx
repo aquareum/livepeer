@@ -8,11 +8,12 @@ import { createConversationAction, deleteMediaAction, searchMediaAction } from "
 
 import { resultReporting } from "./reporting";
 
-export function Library({ items, actions, reportTo, instanceUrl }: { items: MediaItem[]; actions: Offering[]; reportTo: string | null; instanceUrl: string }) {
+export function Library({ items, openOn, actions, reportTo, instanceUrl }: { items: MediaItem[]; openOn: string | null; actions: Offering[]; reportTo: string | null; instanceUrl: string }) {
   const router = useRouter();
   return (
     <LibraryScreen
       initialItems={items}
+      openOn={openOn}
       mediaActions={actions}
       search={searchMediaAction}
       remove={deleteMediaAction}

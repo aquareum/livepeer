@@ -219,6 +219,7 @@ html[data-theme="light"] {
   --animate-drift: drift 18s ease-in-out infinite alternate;
   --animate-settle: settle 1.4s var(--ease-out-expo) both;
   --animate-sweep: sweep 1.6s ease-in-out infinite;
+  --animate-words-light: words-light 2.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 /* A bar for work whose length isn't known: a short run that crosses the track. */
@@ -228,6 +229,16 @@ html[data-theme="light"] {
   }
   to {
     transform: translateX(300%);
+  }
+}
+
+/* Light that passes through words set in a gradient three times their width. */
+@keyframes words-light {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
   }
 }
 
