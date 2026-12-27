@@ -231,7 +231,7 @@ export function storyOf(entry: OperatorAuditEntry, names: Names): Story {
     id: entry.id,
     at: entry.at,
     who: { id: entry.user_id, name: entry.user_name, agent: isTeamAgentId(entry.user_id) },
-    kind: changedByAgent(operation, entry.detail) ?? words?.kind ?? "settings",
+    kind: changedByAgent(operation, entry.detail) ?? words?.kind ?? null,
     said: joined([verb, ...(said.rest ?? [])]),
     failed: why === null ? null : sentence(why),
     phone: entry.device_name,

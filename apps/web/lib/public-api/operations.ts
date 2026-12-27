@@ -2157,6 +2157,8 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => {
       operator(context);
       const kind = ACTIVITY_KINDS_READ.find((one) => one === input.kind);
+      if (input.kind !== undefined && !kind) throw new ApiError(400, `kind must be one of ${ACTIVITY_KINDS_READ.join(", ")}.`, "invalid_request");
+      if (kind && input.only === "phones") throw new ApiError(400, "kind narrows changes, so it can't go with only=phones.", "invalid_request");
       const only = kind ? "changes" : input.only === "changes" || input.only === "phones" ? input.only : undefined;
       const [from, until] = [momentGiven(input, "from"), momentGiven(input, "until")];
       return context.audit.list(Math.trunc(Number(input.limit)) || 100, {

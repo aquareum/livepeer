@@ -14,8 +14,8 @@ export interface Story {
   /** ISO 8601. */
   at: string;
   who: { id: string; name: string; agent: boolean };
-  /** What its mark says it was to. */
-  kind: ActivityKind;
+  /** What its mark says it was to. Null for a change no kind has, such as one with an old name. */
+  kind: ActivityKind | null;
   /** What they did, to read on from their name. Plain words are quiet, and what has a name stands out. */
   said: ReadonlyArray<string | Named>;
   /** Why it didn't go through. Null for a change that did. */

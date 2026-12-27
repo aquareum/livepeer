@@ -92,6 +92,10 @@ describe("a change as a sentence", () => {
     expect(operationsOf(["agents"])).toEqual(expect.arrayContaining(["agent_change", "operator_approve_proposal"]));
   });
 
+  it("gives a change it has no words for no kind's mark, since no kind finds it", () => {
+    expect(storyOf(entry("renamed_long_ago", null, null), NAMES).kind).toBeNull();
+  });
+
   it("has words for every change the console and the API make", () => {
     const inConsole = [...readFileSync(new URL("actions.ts", import.meta.url), "utf8").matchAll(/= change\("(\w+)"/g)].map(([, name]) => name as string);
     expect(inConsole.length).toBeGreaterThan(50);
@@ -149,5 +153,21 @@ describe("narrowing the record", () => {
   it("gives each change one kind", () => {
     expect(operationsOf(["keys"])).toContain("revokeSharedApiKey");
     expect(operationsOf(["keys"])).not.toContain("fundGrant");
+  });
+});
+
+describe("the API's record of changes", () => {
+  const list = OPERATIONS.find(({ name }) => name === "operator_list_audit");
+  const asked: unknown[] = [];
+  const context = { operator: {}, audit: { list: async (_limit: number, wanted: unknown) => (asked.push(wanted), []) } } as unknown as Parameters<NonNullable<typeof list>["run"]>[0];
+  const run = async (input: Record<string, unknown>) => list?.run(context, input);
+
+  it("takes a kind and a span of time", async () => {
+    await run({ kind: "keys", from: "2026-12-26T00:00:00-05:00" });
+    expect(asked.at(-1)).toEqual({ only: "changes", operations: operationsOf(["keys"]), from: "2026-12-26T05:00:00.000Z" });
+  });
+
+  it("refuses a kind there isn't, a kind of what phones did, and a day it can't read", async () => {
+    for (const input of [{ kind: "key" }, { kind: "keys", only: "phones" }, { from: "nope" }]) await expect(run(input)).rejects.toMatchObject({ status: 400 });
   });
 });

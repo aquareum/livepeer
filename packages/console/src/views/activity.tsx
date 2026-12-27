@@ -57,7 +57,9 @@ export function ActivityView({ stories, people, filter, onFilter, waiting, older
     days.set(day, [...(days.get(day) ?? []), told]);
   }
   const narrowed = isFiltered(filter);
-  const [agents, persons] = [people.filter(({ agent }) => agent), people.filter(({ agent }) => !agent)];
+  // An address can name someone with no change in the record. The menu still says that the list is narrowed.
+  const unknown = filter.people.filter((id) => !people.some((person) => person.id === id)).map((id) => ({ id, name: "Someone else", agent: false }));
+  const [agents, persons] = [people.filter(({ agent }) => agent), [...people.filter(({ agent }) => !agent), ...unknown]];
   const optionsFor = (some: ReadonlyArray<ActivityPerson>) => some.map(({ id, name, agent }) => ({ value: id, label: name, ...(agent ? { icon: glyph(Bot) } : {}) }));
   return (
     <ConsolePage title="Activity" description="Who changed what on this instance.">
@@ -80,11 +82,12 @@ export function ActivityView({ stories, people, filter, onFilter, waiting, older
           ) : newest ? "There are no older changes." : "Nothing has been changed yet. Each change to keys, funding, models, settings and the team appears here."}
         </div>
       ) : (
-        <div aria-busy={waiting} className={cn("overflow-hidden rounded-card border border-hairline bg-card text-[13px] leading-[18px] transition-opacity duration-200", waiting && "opacity-60")}>
+        <div aria-busy={waiting} className={cn("space-y-4 text-[13px] leading-[18px] transition-opacity duration-200", waiting && "opacity-60")}>
           {[...days].map(([day, told]) => (
-            <section key={day} aria-label={day} className="border-b border-hairline last:border-b-0">
-              <h2 className="border-b border-hairline bg-foreground/[0.025] px-4 py-1.5 text-[12px] font-medium text-muted-foreground">{day}</h2>
-              <ul className="divide-y divide-hairline">
+            <section key={day} aria-label={day}>
+              {/* It stays at the top while its day is read, so it covers the lines that pass under it. */}
+              <h2 className="sticky top-0 z-10 bg-panel px-4 py-2 font-medium text-foreground">{day}</h2>
+              <ul className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-card">
                 {told.map((one) => <Line key={one.story.id} told={one} open={open === one.story.id} onToggle={() => setOpen(open === one.story.id ? null : one.story.id)} Link={Link} />)}
               </ul>
             </section>
@@ -115,12 +118,12 @@ function Line({ told: { story, each }, open, onToggle, Link }: { told: Told; ope
     ...(story.target ? [["ID", story.target, true] as const] : []),
   ];
   const opens = each !== null || facts.length > 0;
-  const Icon = KINDS[story.kind].icon;
+  const Icon = story.kind ? KINDS[story.kind].icon : null;
   return (
     <li className={cn("transition-colors duration-200", open && "bg-hover")}>
       {/* The arrow is what opens it for a keyboard. For a pointer the whole line does. */}
       <div onClick={(event) => opens && !(event.target as Element).closest("a, button") && onToggle()} className={cn("flex items-start gap-3 px-4 py-[11px] transition-colors duration-200", opens && "cursor-pointer", !open && "hover:bg-hover")}>
-        <Icon aria-hidden className="mt-px size-4 shrink-0 text-subtle-foreground" strokeWidth={1.75} />
+        {Icon ? <Icon aria-hidden className="mt-px size-4 shrink-0 text-subtle-foreground" strokeWidth={1.75} /> : <span aria-hidden className="size-4 shrink-0" />}
         <span className="min-w-0 flex-1">
           <span className="break-words text-muted-foreground">
             <span className="font-medium text-foreground">{story.who.name}</span>
