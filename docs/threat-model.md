@@ -124,6 +124,11 @@ extra defence.
   unlocked browser could make those, and each is put right in the console or by asking again. Taking down a character
   or deleting a reported result can't be undone, so it asks. A change nobody has sorted asks. Joining the team, or adding a phone to the console, needs one
   from the last 5 minutes.
+- An operator can confirm with a passkey of the console's own instead of at the sign-in page (`docs/confirm-in-place.md`). It
+  works only inside a session that already stands and signs nobody in. Each answer counts once, for the change on
+  screen, from a device that checked who held it. Setting one up needs the provider's sign-in from the last 5 minutes, so an
+  unlocked browser can't be given a stranger's finger. Whoever can unlock a device a passkey is on, or the account it is
+  shared through, can confirm there.
 - A phone alone never administers an instance: each change there is signed in the phone's secure hardware after a face
   or fingerprint, for exactly that change.
 

@@ -19,6 +19,8 @@ export interface Session {
   operatorSource?: "claim" | "grant";
   /** Unix seconds of the sign-in itself, as the provider reported it. Null when it didn't say. */
   authenticatedAt?: number | null;
+  /** Unix seconds of when they last confirmed it was them with a passkey, inside this session. Not a sign-in. */
+  confirmedAt?: number | null;
   /** Unix seconds of when this session began: the end of the sign-in that made it. */
   startedAt: number;
   /** The signed-in user's engine key (lpk_…), sent on their behalf. */

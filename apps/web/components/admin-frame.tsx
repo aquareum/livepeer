@@ -13,7 +13,7 @@ import { getSession } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
 import { moneyShown } from "@/lib/money";
 import { operatorDevices } from "@/lib/operator-devices";
-import { dismissNewPhonesAction, dropPausedChangeAction, finishPausedChangeAction } from "@/lib/operator/actions";
+import { askToConfirmAction, askToSetUpPasskeyAction, confirmChangeAction, dismissNewPhonesAction, dropPausedChangeAction, finishPausedChangeAction, setUpPasskeyAction } from "@/lib/operator/actions";
 import { pendingChange } from "@/lib/operator/change";
 import { operatorRoleOf } from "@/lib/operator/client";
 import { firstOwnerOpen } from "@/lib/operators/first-owner";
@@ -53,8 +53,8 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
         <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} account={{ name: session.name, email: session.email }}>
           {role ? (
             // Nothing here says how old the sign-in is. A change asked for with one too old is kept while whoever
-            // asked confirms it is them, and finished here when they return (`lib/operator/change.ts`).
-            <PausedChange pending={await pendingChange(session.id)} finish={finishPausedChangeAction} drop={dropPausedChangeAction}>
+            // asked confirms it is them, here or at the sign-in page, and finished here (`lib/operator/change.ts`).
+            <PausedChange pending={await pendingChange(session)} finish={finishPausedChangeAction} drop={dropPausedChangeAction} confirming={{ ask: askToConfirmAction, answer: confirmChangeAction }} setUp={{ ask: askToSetUpPasskeyAction, answer: setUpPasskeyAction }}>
               <NewPhoneNotice phones={announced} dismiss={dismissNewPhonesAction.bind(null, announced.map((phone) => phone.id))} Link={ConsoleLink} />
               {children}
             </PausedChange>

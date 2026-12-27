@@ -55,6 +55,8 @@ export const browserSessions = pgTable(
     workspaceId: text("workspace_id"),
     /** When the provider says they actually signed in. Null when it didn't say. */
     authenticatedAt: time("authenticated_at"),
+    /** When the person last confirmed it was them with a passkey, inside this session. It is not a sign-in. */
+    confirmedAt: time("confirmed_at"),
     createdAt: time("created_at").notNull(),
     lastUsedAt: time("last_used_at").notNull(),
   },
@@ -167,6 +169,45 @@ export const pausedChanges = pgTable(
     expiresAt: time("expires_at").notNull(),
   },
   (table) => [index("paused_changes_expires_at").on(table.expiresAt)],
+);
+
+/**
+ * A passkey an operator confirms a change with (`docs/confirm-in-place.md`). It signs nobody in: it is asked for
+ * only inside a session that already stands. Only the public half is here, so a copy of the table confirms nothing.
+ */
+export const passkeys = pgTable(
+  "passkeys",
+  {
+    /** The credential's own id, as the device gave it. */
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    /** The address it was made at. It works at no other. */
+    rpId: text("rp_id").notNull(),
+    /** Base64url of the COSE key. */
+    publicKey: text("public_key").notNull(),
+    /** How often the device says it was used, for the devices that count. */
+    counter: bigint("counter", { mode: "number" }).notNull(),
+    transports: jsonb("transports").$type<string[]>().notNull(),
+    /** The browser it was made in, as "Safari on iPhone". */
+    label: text("label").notNull(),
+    createdAt: time("created_at").notNull(),
+    lastUsedAt: time("last_used_at"),
+  },
+  (table) => [index("passkeys_user_id").on(table.userId)],
+);
+
+/** What a device is asked to sign, once, to set up a passkey or to confirm a change. One of each for a browser session. */
+export const passkeyChallenges = pgTable(
+  "passkey_challenges",
+  {
+    sessionId: text("session_id").notNull().references(() => browserSessions.id, { onDelete: "cascade" }),
+    purpose: text("purpose", { enum: ["setup", "confirm"] }).notNull(),
+    challenge: text("challenge").notNull(),
+    /** The paused change it confirms, by when that was asked. Null for a set-up. */
+    changeAskedAt: time("change_asked_at"),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.sessionId, table.purpose] })],
 );
 
 /** A finished sign-in waiting for its app to collect it. */

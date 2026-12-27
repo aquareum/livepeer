@@ -8,7 +8,8 @@ import { alerts } from "@/lib/alerts";
 import { env } from "@/lib/env";
 import { mobileConsoleEnabled, operatorAudit, operatorDevices } from "@/lib/operator-devices";
 import { getSession } from "@/lib/auth/session";
-import { issueKeyAction, revokeAllOperatorPhonesAction, revokeKeyAction, revokeOperatorPhoneAction, seeNewPhonesAction } from "@/lib/operator/actions";
+import { passkeyAddress, passkeys } from "@/lib/passkeys";
+import { issueKeyAction, removePasskeyAction, revokeAllOperatorPhonesAction, revokeKeyAction, revokeOperatorPhoneAction, seeNewPhonesAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { runDoctor } from "@/lib/operator/doctor";
 import { pushSetup } from "@/lib/push";
@@ -60,6 +61,7 @@ export default async function SystemPage() {
       sources={[{ name: "getEngineHealth", source: healthSource }, ...(tally ? [{ name: "getGenerationTally", source: tally.source }] : []), ...(keys ? [{ name: "listAccessKeys", source: keys.source }] : [])]}
       engineKeys={keys ? { keys: keys.data, issue: issueKeyAction, revoke: revokeKeyAction } : null}
       phones={{ phones: await operatorDevices().list(), added: [...recent.announced, ...recent.dismissed].map((phone) => phone.id), unseen: recent.marked.length, seen: seeNewPhonesAction, me: session?.userId ?? "", offered: await mobileConsoleEnabled(), revoke: revokeOperatorPhoneAction, revokeAll: revokeAllOperatorPhonesAction }}
+      passkeys={{ passkeys: session ? await passkeys().list(session.userId, (await passkeyAddress()).rpId) : [], remove: removePasskeyAction }}
       phoneActivity={await operatorAudit().list(200, { only: "phones" })}
       alerts={await mobileConsoleEnabled() ? await alertConnections() : null}
     />

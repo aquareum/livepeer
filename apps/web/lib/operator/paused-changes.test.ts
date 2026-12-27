@@ -22,7 +22,7 @@ describe("a change paused for a confirmation", () => {
   it("is kept as it was asked, sealed, and shown to nobody while it waits", async () => {
     const { paused } = setUp();
     await paused.pause(asked);
-    expect(await paused.peek("web_old")).toEqual({ name: "topUpUser", args: asked.args, page: asked.page, state: "waiting" });
+    expect(await paused.peek("web_old")).toEqual({ name: "topUpUser", args: asked.args, page: asked.page, state: "waiting", asked: expect.any(Number) });
     // Waiting is not confirmed: nothing carries it out.
     expect(await paused.take("web_old", "usr_demo_sam")).toBeNull();
     const kept = await everythingKept();

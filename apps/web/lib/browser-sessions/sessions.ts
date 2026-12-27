@@ -29,6 +29,8 @@ export interface BrowserSessions {
   find(token: string): Promise<Session | null>;
   /** Keeps a change to the person's standing or the account they work in. False when the session has ended. */
   save(session: Session): Promise<boolean>;
+  /** Notes that the session's person has just confirmed it was them, with a passkey. */
+  confirm(id: string): Promise<void>;
   /** Ends the session a token opens. Any other token does nothing. */
   end(token: string): Promise<void>;
   /** The browsers a person is signed in on, most recently used first. `currentId` marks the one asking. */
@@ -79,6 +81,7 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
     role: record.role,
     ...(record.role === "operator" && record.operatorSource ? { operatorSource: record.operatorSource } : {}),
     authenticatedAt: record.authenticatedAt ? Math.floor(Date.parse(record.authenticatedAt) / 1000) : null,
+    confirmedAt: record.confirmedAt ? Math.floor(Date.parse(record.confirmedAt) / 1000) : null,
     startedAt: Math.floor(Date.parse(record.createdAt) / 1000),
     builderKey: record.builderKey ? unseal<string>(record.builderKey, secret) : null,
     workspaceId: record.workspaceId,
@@ -103,6 +106,7 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
         builderKey: builderKey ? seal(builderKey, secret) : null,
         workspaceId: null,
         authenticatedAt: typeof authenticatedAt === "number" ? new Date(authenticatedAt * 1000).toISOString() : null,
+        confirmedAt: null,
         createdAt: stamp,
         lastUsedAt: stamp,
       };
@@ -121,6 +125,8 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
     },
 
     save: (changed) => store.change(changed.id, { role: changed.role, operatorSource: changed.role === "operator" ? (changed.operatorSource ?? null) : null, workspaceId: changed.workspaceId ?? null }),
+
+    confirm: (id) => store.confirm(id, new Date(now()).toISOString()),
 
     async end(token) {
       if (!token.startsWith(BROWSER_TOKEN_PREFIX)) return;

@@ -18,6 +18,8 @@ export interface BrowserRecord {
   workspaceId: string | null;
   /** When the provider says they actually signed in. Null when it didn't say. */
   authenticatedAt: string | null;
+  /** When they last confirmed it was them with a passkey. Null when they never have. */
+  confirmedAt: string | null;
   createdAt: string;
   lastUsedAt: string;
 }
@@ -34,6 +36,8 @@ export interface BrowserSessionStore {
   findByTokenHash(tokenHash: string): Promise<BrowserRecord | null>;
   /** Notes when a session was last used. */
   touch(id: string, at: string): Promise<void>;
+  /** Notes that its person confirmed it was them. */
+  confirm(id: string, at: string): Promise<void>;
   /** False when there is no such session. */
   change(id: string, change: BrowserChange): Promise<boolean>;
   listForUser(userId: string): Promise<BrowserRecord[]>;

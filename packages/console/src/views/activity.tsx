@@ -10,6 +10,8 @@ import type { ConsoleLinkProps } from "../shell/console-shell";
 /** Changes whose own names wouldn't read right: the code says operator where the console says team, or GPU operator. */
 const NAMED: Readonly<Record<string, string>> = {
   setOperatorBlocked: "Block or allow GPU operator",
+  setUpPasskey: "Set up a passkey",
+  removePasskey: "Remove a passkey",
   revokeOperatorPhone: "Revoke console phone",
   revokeAllOperatorPhones: "Revoke every console phone",
   operator_revoke_device: "Revoke console phone",

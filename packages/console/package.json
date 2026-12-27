@@ -8,6 +8,7 @@
   "dependencies": {
     "@livepeer/api-client": "workspace:*",
     "@livepeer/ui": "workspace:*",
+    "@simplewebauthn/browser": "^14.2.0",
     "lucide-react": "catalog:",
     "motion": "catalog:",
     "qrcode-generator": "^2.0.4"
