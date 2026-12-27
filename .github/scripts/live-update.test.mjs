@@ -73,6 +73,7 @@ function runPlan(saved, more = {}) {
   command(
     "railway",
     `const { writeFileSync } = require("node:fs");
+if (process.env._ !== "railway") throw new Error("Railway's SDK would ask the wrong program for its version");
 console.log("paid  image changes");
 const saved = ${JSON.stringify(saved)};
 if (saved) writeFileSync(process.argv[process.argv.indexOf("--out") + 1], JSON.stringify(saved));
@@ -81,6 +82,7 @@ process.exit(saved ? 2 : 0);`,
   command("docker", `process.exit(process.argv[4].endsWith(":missing") ? 1 : 0);`);
   const env = {
     PATH: `${folder}:${process.env.PATH}`,
+    _: process.execPath,
     RAILWAY_TOKEN: "key",
     PLAN: join(folder, "plan.sealed"),
     GITHUB_OUTPUT: join(folder, "output"),
