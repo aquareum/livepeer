@@ -1,7 +1,7 @@
 import { costsByApp } from "../operator/costs";
 import { wasCancelled } from "../operator/jobs";
 import type { CostSummary, EngineJob, EngineJobCost } from "../operator/types";
-import { creditsFor, type MarkupRule, type UsageEntry, type UsageSummary } from "../provider/types";
+import { creditsFor, settledUsd, type MarkupRule, type UsageEntry, type UsageSummary } from "../provider/types";
 import type { OwnJob } from "../types";
 
 import { readJobCost, type EngineConfig } from "./engine";
@@ -43,7 +43,7 @@ const THE_START = "1970-01-01T00:00:00Z";
 /** What an account has spent, by capability. What is still being settled is left out until it is final. */
 export function usageSummary(costs: CostSummary, pricing: MarkupRule): UsageSummary {
   const rows = costsByApp(costs, null).filter((row) => row.jobs > 0);
-  const by_app = rows.map((row) => ({ app: row.id, credits: creditsFor(row.spent, row.id, pricing), jobs: row.jobs }));
+  const by_app = rows.map((row) => ({ app: row.id, credits: creditsFor(settledUsd(row.spent), row.id, pricing), jobs: row.jobs }));
   return {
     credits: Number(by_app.reduce((total, row) => total + row.credits, 0).toFixed(4)),
     wholesale: { amount: rows.reduce((total, row) => total + row.spent, 0).toFixed(6), currency: "USD" },
@@ -64,7 +64,7 @@ export function usageEntry(job: OwnJob, userId: string, pricing: MarkupRule): Us
     key_id: null,
     app: job.app,
     wholesale: { amount: spent.toFixed(6), currency: "USD" },
-    credits: creditsFor(spent, job.app, pricing),
+    credits: creditsFor(settledUsd(spent), job.app, pricing),
     status: job.cost_usd === null ? "pending" : job.state === "succeeded" ? "delivered" : "failed_after_payment",
     created_at: job.created_at,
   };

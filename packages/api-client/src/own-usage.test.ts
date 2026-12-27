@@ -11,7 +11,8 @@ const job = (id: string, app: string, state: string) => ({ id, app, state, failu
 function engine(): Array<{ path: string; authorization: string | null }> {
   const calls: Array<{ path: string; authorization: string | null }> = [];
   const costs: Record<string, unknown> = {
-    job_picture: { status: "observed", fees: { fee_usd: "0.024" } },
+    // Paid in ether, so a hair over the $0.024 it was asked at.
+    job_picture: { status: "observed", fees: { fee_usd: "0.024024846595358728" } },
     job_paid_and_failed: { status: "observed", fees: { fee_usd: "0.15" } },
     job_refused: { status: "none", fees: { fee_usd: null } },
     job_settling: { status: "pending", fees: { fee_usd: null } },
