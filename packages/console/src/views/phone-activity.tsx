@@ -32,8 +32,8 @@ export function PhoneActivityPanel({ entries }: { entries: OperatorAuditEntry[] 
               </span>
             ),
           },
-          { key: "operation", header: "Operation", cell: (entry) => entry.operation ?? <span className="text-subtle-foreground">—</span>, mono: true, wide: true },
-          { key: "target", header: "On", cell: (entry) => entry.target ?? <span className="text-subtle-foreground">—</span>, mono: true, wide: true },
+          { key: "operation", header: "Operation", cell: (entry) => entry.operation ?? <span className="text-subtle-foreground">—</span>, code: true, wide: true },
+          { key: "target", header: "On", cell: (entry) => entry.target ?? <span className="text-subtle-foreground">—</span>, code: true, wide: true },
           { key: "detail", header: "Detail", cell: (entry) => entry.detail?.replace(/_/g, " ") ?? <span className="text-subtle-foreground">—</span>, wide: true },
         ]}
       />

@@ -50,7 +50,7 @@ export function Received({ payments: initialPayments, refund }: ReceivedProps) {
             { key: "user", header: "Customer", cell: (payment) => payment.user_name },
             { key: "what", header: "For", cell: (payment) => payment.description, wide: true },
             { key: "status", header: "Status", cell: (payment) => <Status value={payment.status} /> },
-            { key: "invoice", header: "Invoice", cell: (payment) => payment.invoice_id ?? "—", mono: true, wide: true },
+            { key: "invoice", header: "Invoice", cell: (payment) => payment.invoice_id ?? "—", code: true, wide: true },
             { key: "amount", header: "Amount", cell: (payment) => usd(payment.amount.amount), mono: true, align: "right" },
             { key: "when", header: "Date", cell: (payment) => <When at={payment.created_at} />, mono: true, align: "right", wide: true },
             ...(can("adjust_account") ? [{ key: "act", header: "", align: "right" as const, cell: (payment: Payment) => (payment.status === "paid" ? <Button size="sm" variant="ghost" onClick={() => setRefunding(payment)}>Refund</Button> : null) }] : []),

@@ -15,6 +15,7 @@ import { keyNotices } from "../key-notices";
 import { personInvitations } from "../invitations";
 import { instanceMedia } from "../media";
 import { operators } from "../operators";
+import { readerZone } from "../reader-zone";
 import { noteActor } from "../operator-devices/recording";
 import { noteSignInTooOld } from "./change";
 import { customersOf, knowsSales } from "./sales";
@@ -74,11 +75,11 @@ export async function requireOperator(action?: OperatorAction): Promise<Operator
 /**
  * The operator's API client, for a read or for the change named. Every console read and action is guarded
  * here as well as in the proxy and the layout. A viewer's client holds no admin token, so a change that
- * slipped past a check would still be refused by the engine.
+ * slipped past a check would still be refused by the engine. Its days are the reader's own.
  */
 export async function operatorApi(action?: OperatorAction): Promise<OperatorClient> {
   const { role } = await requireOperator(action);
-  return role === "viewer" ? buildReaderClient() : buildOperatorClient();
+  return build(role === "viewer", await readerZone());
 }
 
 /** Builds the operator client. Callers must have checked the operator role first. */
@@ -94,7 +95,7 @@ export function buildReaderClient(): Promise<OperatorClient> {
   return build(true);
 }
 
-async function build(readOnly: boolean): Promise<OperatorClient> {
+async function build(readOnly: boolean, timeZone?: string): Promise<OperatorClient> {
   const config = await instance();
   const url = config.engine?.url ?? env("ENGINE_URL");
   const reader = env("ENGINE_READER_TOKEN");
@@ -105,6 +106,7 @@ async function build(readOnly: boolean): Promise<OperatorClient> {
   return createOperatorClient({
     ...(url ? { engine: { url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}) } } : {}),
     provider,
+    timeZone,
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     pricing: await pricing(),
     capabilities: configCapabilityStore(config),

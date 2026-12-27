@@ -5,7 +5,7 @@ import { cn, Tooltip } from "@livepeer/ui";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { usd } from "../components/format";
-import { spendLasts, spendName } from "../components/spend-state";
+import { spendName } from "../components/spend-state";
 
 /** How old the figure may get before going to another page asks for it again. */
 const FRESH_MS = 60_000;
@@ -54,10 +54,9 @@ export function BalanceNow({ standing }: { standing: SpendStanding | null }) {
 export function Balance({ standing }: { standing: SpendStanding | null }) {
   if (!standing || standing.funded_usd === 0) return null;
   const { left_usd: left, state } = standing;
-  const lasts = spendLasts(standing);
-  const says = [state === "active" ? null : spendName(state), lasts].filter((part) => part !== null).join(", ");
+  const says = state === "active" ? null : spendName(state);
   const figure = (
-    <span className={cn("shrink-0 font-mono text-[11px] font-normal tabular-nums", state === "active" ? "text-subtle-foreground" : state === "at_risk" ? "text-caution" : "text-destructive")}>
+    <span className={cn("shrink-0 text-[12px] font-normal tabular-nums", state === "active" ? "text-subtle-foreground" : state === "at_risk" ? "text-caution" : "text-destructive")}>
       {/* Cents stop mattering in the thousands, and the row is narrow. */}
       <span className="sr-only">, </span>{left >= 1000 ? usd(Math.floor(left), 0) : usd(left)}<span className="sr-only"> left{says ? `, ${says}` : ""}</span>
     </span>
