@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
+import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, HeldSignInMethods, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { VIDEO_RESOLUTIONS } from "@livepeer/config/session-apps";
@@ -59,6 +59,11 @@ export interface BrowserAccess {
   revokeOthers(userId: string, currentId: string | null): Promise<number>;
   /** Ends every browser session a person has. */
   endAll(userId: string): Promise<number>;
+}
+
+/** How people sign in, as the identity provider keeps it. */
+export interface SignInMethodAccess {
+  of(userId: string): Promise<HeldSignInMethods>;
 }
 
 /** An agent someone signed in to, and the most it may spend in a month and in a day. */
@@ -205,6 +210,7 @@ export interface Context {
   operatorDevice: OperatorDeviceRecord | null;
   /** The instance's operator device sessions. */
   operatorDevices: OperatorDeviceSessions;
+  signInMethods: SignInMethodAccess;
   /** The passkeys the caller confirms console changes with, at this address. */
   passkeys: { list(userId: string): Promise<ConsolePasskey[]>; remove(userId: string, id: string): Promise<boolean>; forget(userId: string): Promise<void> };
   /** The record of what operators' phones did and were refused. */
@@ -728,6 +734,15 @@ export const OPERATIONS: Operation[] = [
       if (!await context.devices.revoke(signedIn(context).user.id, str(input, "id"))) throw new ApiError(404, "Device not found");
       return { deleted: true };
     },
+  },
+  {
+    name: "list_sign_in_methods",
+    description: "List the ways the person can sign in: their passkeys, accounts elsewhere such as Google, and a password. `readable` is false when this instance can't ask its identity provider. Adding and removing one is done on the provider's own pages.",
+    method: "GET",
+    path: "/sign-in-methods",
+    output: "HeldSignInMethods",
+    input: object({}),
+    run: async (context) => context.signInMethods.of(signedIn(context).user.id),
   },
   { name: "list_browser_sessions", description: "List the browsers signed in to the person's account on the web, most recently used first.", method: "GET", path: "/browsers", output: ["BrowserSession"], input: object({}), run: async (context) => { const { user, browserId } = signedIn(context); return context.browsers.list(user.id, browserId ?? null); } },
   {

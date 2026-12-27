@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import type { AuthProvider, Identity } from "./types";
+import type { AuthProvider, Identity, SignInChange } from "./types";
 
 interface Discovery {
   authorization_endpoint: string;
@@ -72,6 +72,18 @@ function saysOperator(claims: Record<string, unknown>, operatorClaim: OidcOption
   return roles.includes(operatorClaim?.value ?? "operator");
 }
 
+/** What Keycloak calls each change someone can make to how they sign in (its "application initiated actions"). */
+function keycloakAction(change: SignInChange): string {
+  switch (change.kind) {
+    case "add_passkey":
+      return "webauthn-register-passwordless";
+    case "remove_passkey":
+      return `delete_credential:${change.id}`;
+    case "change_password":
+      return "UPDATE_PASSWORD";
+  }
+}
+
 /** Authorization-code flow with PKCE against any OpenID Connect issuer. */
 export function oidcProvider(options: OidcOptions): AuthProvider {
   let discovery: Promise<Discovery> | null = null;
@@ -82,7 +94,7 @@ export function oidcProvider(options: OidcOptions): AuthProvider {
 
   return {
     id: "oidc",
-    async authorizationUrl({ redirectUri, state, codeVerifier, method, email, fresh, confirming, theme, app }) {
+    async authorizationUrl({ redirectUri, state, codeVerifier, method, email, fresh, confirming, change, theme, app }) {
       const { authorization_endpoint } = await discover();
       const url = new URL(authorization_endpoint);
       url.search = new URLSearchParams({
@@ -98,6 +110,7 @@ export function oidcProvider(options: OidcOptions): AuthProvider {
         ...(email ?? confirming ? { login_hint: email ?? confirming } : {}),
         // A sign-in that must be new: the provider asks again even when it has a session for this browser.
         ...(fresh ? { prompt: "login", max_age: "0" } : {}),
+        ...(change ? { kc_action: keycloakAction(change) } : {}),
         // The bundle's own sign-in pages read this and match the app (packages/identity). Others ignore it.
         ...(theme ? { ui_theme: theme } : {}),
         ...(app ? { ui_app: app } : {}),

@@ -6,7 +6,8 @@ import { isFresh } from "@/lib/auth/fresh";
 import { seal, unseal } from "@/lib/auth/seal";
 import { admitted } from "@/lib/auth/sign-up";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
-import type { Identity } from "@/lib/auth/types";
+import { signInChangeEnd, signInChangePath } from "@/lib/auth/sign-in-methods";
+import type { Identity, SignInChange } from "@/lib/auth/types";
 import { FLOW_COOKIE, SESSION_COOKIE, STUDIO_COOKIE, SESSION_COOKIE_OPTIONS, SIGNED_OUT_COOKIE, authProvider, readSessionValue, sessionSecret, startSession } from "@/lib/auth/session";
 import { browserSessions } from "@/lib/browser-sessions";
 import { builderKeyFor } from "@/lib/builder-keys";
@@ -26,6 +27,8 @@ interface Flow {
   invitation?: string;
   /** A link for new people the sign-in began from, which lets one in while it has room. */
   personInvitation?: string;
+  /** The change to how they sign in that the person went to the provider to make. */
+  change?: SignInChange["kind"];
   native?: NativeFlow;
 }
 
@@ -57,6 +60,7 @@ export async function GET(request: NextRequest) {
     if (flow?.native && callback) return finish(returnToApp(callback, { error: reason, state: flow.native.state }));
     // Someone still signed in who was confirming a change in the console goes back to it, to read that nothing was changed.
     const standing = await readSessionValue(before);
+    if (standing && flow?.change) return finish(NextResponse.redirect(new URL(signInChangePath(flow.next, flow.change, "failed"), origin)));
     const page = standing ? await pausedChanges().cancel(standing.id) : null;
     return finish(NextResponse.redirect(new URL(page ?? `/sign-in?error=${reason === "expired" || reason === "closed" ? reason : "failed"}`, origin)));
   };
@@ -74,6 +78,13 @@ export async function GET(request: NextRequest) {
     // provider refused, and its error code. Neither the code nor any token is in it.
     console.error(`[auth] sign-in failed: ${error instanceof Error ? error.message : "unknown error"}`);
     return fail("failed");
+  }
+
+  // Someone who went to change how they sign in comes back as themselves. If another person answered at the
+  // provider, this browser isn't handed to them.
+  if (flow.change) {
+    const standing = await readSessionValue(before);
+    if (standing?.userId !== identity.userId) return finish(NextResponse.redirect(new URL(standing ? signInChangePath(flow.next, flow.change, "other") : "/sign-in", origin)));
   }
 
   // Whether they are an operator is the identity provider's word or this instance's own team list.
@@ -117,7 +128,7 @@ export async function GET(request: NextRequest) {
 
   // Someone who came through a link for new people has used it: they go to the front door, not back to the link.
   const destination = flow.personInvitation ? "/" : identity.role === "operator" || !flow.next.startsWith("/console") || mayOpenAdmin(flow.next.split(/[?#]/)[0] ?? "", await instance(), false) ? flow.next : "/";
-  const response = NextResponse.redirect(new URL(destination, origin));
+  const response = NextResponse.redirect(new URL(flow.change ? signInChangePath(destination, flow.change, signInChangeEnd(params)) : destination, origin));
   // Their own engine key, made for them the first time: what they run is paid for from their own budget.
   const builderKey = await builderKeyFor(identity);
   // Signing in again, as for a change in the console, replaces this browser's session instead of adding one.
@@ -127,7 +138,8 @@ export async function GET(request: NextRequest) {
   if (replaced?.userId === identity.userId) await agentConnections().moveBrowser(replaced.id, session.id);
   if (before) await browserSessions().end(before);
   // A change the console paused for this sign-in goes on with the same person, and with nobody else.
-  if (replaced) await pausedChanges().signedIn({ from: replaced.id, to: session.id, userId: identity.userId, authenticatedAt });
+  // A trip to change how they sign in was for that alone, and confirms nothing else.
+  if (replaced && !flow.change) await pausedChanges().signedIn({ from: replaced.id, to: session.id, userId: identity.userId, authenticatedAt });
   response.cookies.set(SESSION_COOKIE, token, SESSION_COOKIE_OPTIONS);
   response.cookies.delete(SIGNED_OUT_COOKIE);
   // Whoever was in Studio on this browser before isn't who is in it now.

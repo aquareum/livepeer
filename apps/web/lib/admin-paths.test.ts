@@ -82,6 +82,8 @@ describe("the admin's pages", () => {
     expect(movedTo("/developers/models/livepeer/x", as("owner-app"))).toBe("/console/models/livepeer/x");
     expect(movedTo("/developers/playground", as("owner-app"))).toBe("/console/playground");
     expect(movedTo("/settings/usage", as("owner-app"))).toBe("/console/costs");
+    expect(movedTo("/console/account/devices", as("owner"))).toBe("/console/account/security");
+    expect(movedTo("/console/account/security", as("owner"))).toBeNull();
     for (const page of ["/developers/keys", "/developers/examples"]) expect(movedTo(page, as("merchant-app"))).toBe("/developers");
     expect(movedTo("/developers/playground", as("merchant-app"))).toBeNull();
   });

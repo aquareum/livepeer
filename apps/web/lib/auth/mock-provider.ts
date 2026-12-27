@@ -1,5 +1,6 @@
 import "server-only";
 
+import { changeMockSignIn } from "./mock-sign-in-methods";
 import type { AuthProvider, Identity, Role } from "./types";
 
 const PEOPLE: Record<Role, Identity> = {
@@ -26,13 +27,17 @@ function newcomer(email: string): Identity {
  */
 export const mockProvider: AuthProvider = {
   id: "mock",
-  async authorizationUrl({ redirectUri, state, method, email, confirming }) {
+  async authorizationUrl({ redirectUri, state, method, email, confirming, change }) {
     const url = new URL(redirectUri);
     const address = (email ?? confirming)?.trim().toLowerCase() ?? "";
     const asOperator = method === "operator" || address === PEOPLE.operator.email;
     const typed = method === "email" || (method === undefined && confirming !== undefined);
     url.searchParams.set("code", asOperator ? "operator" : typed && address.endsWith(NEWCOMER_DOMAIN) ? `new:${address}` : "user");
     url.searchParams.set("state", state);
+    if (change) {
+      changeMockSignIn(asOperator ? PEOPLE.operator.userId : PEOPLE.user.userId, change);
+      url.searchParams.set("kc_action_status", "success");
+    }
     return url.toString();
   },
   async exchange({ code }) {

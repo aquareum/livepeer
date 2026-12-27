@@ -1179,6 +1179,45 @@ struct Money: Codable, Sendable, Hashable {
     var currency: String
 }
 
+/// How someone can sign in. `readable` is false when this instance can't ask its identity provider, and nothing is then listed.
+struct HeldSignInMethods: Codable, Sendable, Hashable {
+    var readable: Bool
+    var methods: [HeldSignInMethod]
+}
+
+enum HeldSignInMethodKind: String, Codable, Sendable, Hashable, CaseIterable {
+    case passkey = "passkey"
+    case password = "password"
+    case provider = "provider"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// A way someone can sign in to their account, as the identity provider keeps it.
+struct HeldSignInMethod: Codable, Sendable, Hashable {
+    var kind: HeldSignInMethodKind
+    /// The provider's own id for it. Null for an account elsewhere, such as Google's, which has none.
+    var id: String?
+    /// The passkey's name, or the account elsewhere it is ("ada@example.com"). Null when it has none.
+    var name: String?
+    /// Whose account it is, for `provider`: "google". Null otherwise.
+    var provider: String?
+    /// When it was added, or for a password when it was last set. Null when the provider doesn't say.
+    var addedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case name
+        case provider
+        case addedAt = "added_at"
+    }
+}
+
 struct InstanceDescriptionLogo: Codable, Sendable, Hashable {
     /// A square mark, or null to set the name's first letter in type.
     var symbol: String?

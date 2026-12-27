@@ -504,6 +504,44 @@
         }
       }
     },
+    "/sign-in-methods": {
+      "get": {
+        "operationId": "list_sign_in_methods",
+        "summary": "List the ways the person can sign in: their passkeys, accounts elsewhere such as Google, and a password. `readable` is false when this instance can't ask its identity provider. Adding and removing one is done on the provider's own pages.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldSignInMethods"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/browsers": {
       "get": {
         "operationId": "list_browser_sessions",
@@ -8066,6 +8104,76 @@
         ],
         "additionalProperties": false,
         "description": "The payment and identity provider behind the engine, in the engine's terms: grants fund allocations, an allocation is a user's budget, usage is what was spent, a plan is the provider's plan. Nothing here is a second ledger: every amount is read from the provider."
+      },
+      "HeldSignInMethods": {
+        "type": "object",
+        "properties": {
+          "readable": {
+            "type": "boolean"
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldSignInMethod"
+            }
+          }
+        },
+        "required": [
+          "readable",
+          "methods"
+        ],
+        "additionalProperties": false,
+        "description": "How someone can sign in. `readable` is false when this instance can't ask its identity provider, and nothing is then listed."
+      },
+      "HeldSignInMethod": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "passkey",
+              "password",
+              "provider"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's own id for it. Null for an account elsewhere, such as Google's, which has none."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The passkey's name, or the account elsewhere it is (\"ada@example.com\"). Null when it has none."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose account it is, for `provider`: \"google\". Null otherwise."
+          },
+          "added_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was added, or for a password when it was last set. Null when the provider doesn't say."
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "provider",
+          "added_at"
+        ],
+        "additionalProperties": false,
+        "description": "A way someone can sign in to their account, as the identity provider keeps it."
       },
       "InstanceDescription": {
         "type": "object",

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { oidcProvider } from "./oidc-provider";
+import type { SignInChange } from "./types";
 
 const ISSUER = "https://id.example.test";
 const idToken = (claims: Record<string, unknown>) => `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.signature`;
@@ -108,5 +109,15 @@ describe("who an OIDC sign-in says signed in", () => {
     expect([asked.get("prompt"), asked.get("max_age"), asked.get("login_hint")]).toEqual(["login", "0", "sam@example.test"]);
     const plain = new URL(await signIn.authorizationUrl(base)).searchParams;
     expect([plain.has("prompt"), plain.has("max_age"), plain.has("login_hint")]).toEqual([false, false, false]);
+  });
+
+  it("asks Keycloak, by its own names, for a change to how someone signs in", async () => {
+    provider(answer({}), answer({}));
+    const signIn = oidcProvider({ issuer: ISSUER, clientId: "web_test" });
+    const action = async (change?: SignInChange) => new URL(await signIn.authorizationUrl({ redirectUri: "https://app.example.test/auth/callback", state: "s", codeVerifier: "v", ...(change ? { change } : {}) })).searchParams.get("kc_action");
+    expect(await action({ kind: "add_passkey" })).toBe("webauthn-register-passwordless");
+    expect(await action({ kind: "remove_passkey", id: "cred-1" })).toBe("delete_credential:cred-1");
+    expect(await action({ kind: "change_password" })).toBe("UPDATE_PASSWORD");
+    expect(await action()).toBeNull();
   });
 });

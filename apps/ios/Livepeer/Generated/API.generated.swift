@@ -64,6 +64,11 @@ struct API: Sendable {
         try await transport.send("DELETE", "/devices/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
+    /// List the ways the person can sign in: their passkeys, accounts elsewhere such as Google, and a password. `readable` is false when this instance can't ask its identity provider. Adding and removing one is done on the provider's own pages.
+    func listSignInMethods() async throws -> HeldSignInMethods {
+        try await transport.send("GET", "/sign-in-methods", query: [:], body: nil)
+    }
+
     /// List the browsers signed in to the person's account on the web, most recently used first.
     func listBrowserSessions() async throws -> [BrowserSession] {
         try await transport.send("GET", "/browsers", query: [:], body: nil)

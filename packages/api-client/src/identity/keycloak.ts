@@ -1,3 +1,5 @@
+import type { HeldSignInMethod } from "../types";
+
 /** Someone who can sign in, as the identity provider knows them. */
 export interface Person {
   id: string;
@@ -11,6 +13,8 @@ export interface PeopleDirectory {
   /** People, a page at a time. `search` is matched by the provider against names, usernames and emails. */
   list(options: { search?: string; max: number }): Promise<Person[]>;
   get(id: string): Promise<Person | null>;
+  /** The ways one person can sign in: passkeys first, then accounts elsewhere, then a password. Null for nobody. */
+  signInMethods(id: string): Promise<HeldSignInMethod[] | null>;
 }
 
 /** Why the directory couldn't be read: not allowed to, or not answering. */
@@ -38,6 +42,24 @@ interface KeycloakUser {
   lastName?: string;
   createdTimestamp?: number;
 }
+
+interface KeycloakCredential {
+  id: string;
+  type: string;
+  userLabel?: string;
+  createdDate?: number;
+}
+
+/** What Keycloak calls a passkey nobody named. It says nothing to its person. */
+const UNNAMED = /^WebAuthn Authenticator \(Default Label\)$/;
+
+const methodFrom = ({ id, type, userLabel, createdDate }: KeycloakCredential): HeldSignInMethod | null => {
+  // A passkey signs someone in by itself. The other kinds (a code from an app, a key as a second step) don't.
+  const kind = type === "webauthn-passwordless" ? "passkey" : type === "password" ? "password" : null;
+  if (!kind) return null;
+  const name = userLabel?.trim();
+  return { kind, id, name: kind === "passkey" && name && !UNNAMED.test(name) ? name : null, provider: null, added_at: createdDate ? new Date(createdDate).toISOString() : null };
+};
 
 const person = (user: KeycloakUser): Person => {
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
@@ -115,6 +137,18 @@ export function keycloakDirectory(options: { issuer: string; clientId: string; c
       if (!id.trim()) return null;
       const user = await read<KeycloakUser>(`/users/${encodeURIComponent(id)}`);
       return user ? person(user) : null;
+    },
+    async signInMethods(id) {
+      if (!id.trim()) return null;
+      const user = `/users/${encodeURIComponent(id)}`;
+      const [credentials, elsewhere] = await Promise.all([read<KeycloakCredential[]>(`${user}/credentials`), read<Array<{ identityProvider: string; userName?: string }>>(`${user}/federated-identity`)]);
+      if (!credentials || !elsewhere) return null;
+      const own = credentials.map(methodFrom).filter((entry) => entry !== null);
+      return [
+        ...own.filter(({ kind }) => kind === "passkey").sort((a, b) => (b.added_at ?? "").localeCompare(a.added_at ?? "")),
+        ...elsewhere.map(({ identityProvider, userName }): HeldSignInMethod => ({ kind: "provider", id: null, name: userName ?? null, provider: identityProvider, added_at: null })),
+        ...own.filter(({ kind }) => kind === "password"),
+      ];
     },
   };
 }
