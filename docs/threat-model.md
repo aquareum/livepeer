@@ -58,10 +58,14 @@ extra defence.
 - The wallet that pays for jobs never reaches the app, the console or a log. `./livepeer` makes it on the server, offline,
   shows its file and password once in the terminal and clears the screen. Two programs are given it, the signer and the one
   that sets its ETH aside (`wallet` in `deploy/compose.yaml`). Whoever gets into the server can take all of it, reserve
-  included, which the terminal and the page both say.
+  included, which the terminal and the page both say. On Railway the wallet is in the variables of `paid`, and `wallet` reads
+  them by reference when an instance turns it on (`docs/railway.md`, section 3). Whoever gets into the Railway project can take it.
 - The one that sets ETH aside has no port, no other secret, no volume and no say over Docker, and nothing can ask it for
   anything. It makes one kind of transaction, from the wallet to that wallet's own deposit and reserve. It stops when the
-  file beside the wallet says so, which only `./livepeer clearinghouse withdraw` writes, so ETH on its way back stays out.
+  file beside the wallet says so, which `./livepeer clearinghouse withdraw` writes, so ETH on its way back stays out. On
+  Railway `SET_ASIDE` writes that file. It takes the contract's address from the RPC, so a dishonest RPC provider could name another.
+- The images given the wallet are built only from `main`. The one that sets ETH aside is tagged by its program's own files, so
+  the plan a person approves shows when that program changed. Someone who can write to the repository could still replace a tag.
 - The address people send ETH to comes from `PAYER_ADDRESS` in `.env`, which only someone on the server can write, and no
   request can change it. It is never shown on sample data.
 - When the ETH for a first amount is there, the app raises the grant to what an owner chose, whoever's visit finds it so. It

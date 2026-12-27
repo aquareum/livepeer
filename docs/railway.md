@@ -29,6 +29,7 @@ What it costs us is in section 3. The alternatives and why they lost are in sect
 | `engine` | the pinned engine | No | a volume at `/data` | `lpb serve` |
 | `discovery` | the pinned engine | No | none | `lpb discovery`, with the orchestrator list from a variable |
 | `paid` | `livepeer-paid` (section 3) | No | a volume at `/data` | Clearinghouse Batteries and the signer in one container |
+| `wallet` | `livepeer-wallet` (section 3) | No | none | Only with `LIVEPEER_SET_ASIDE`: sets aside the ETH that arrives in the wallet |
 
 Services reach each other at `<service>.railway.internal`. Only `app` gets a public address.
 
@@ -69,8 +70,25 @@ Set `PAYER_ADDRESS` on the `app` service as well, to the wallet's public address
 the wallet has set aside for jobs. It also says how expensive a job the wallet can pay for. The app reads the wallet's public
 figures on Arbitrum One and nothing else.
 
-Nothing on Railway sets aside the ETH that arrives in the wallet yet, as the Compose bundle's `wallet` service does. Until something
-does, ETH sent to the address pays for nothing, so Funding doesn't offer Add ETH. `WALLET_SETS_ASIDE=1` on `app` says that it does.
+### Setting aside the ETH that arrives
+
+ETH sent to the wallet pays for nothing until a second transaction moves it to the wallet's deposit and reserve. `LIVEPEER_SET_ASIDE=on`
+adds a service, `wallet`, that sends it: the program the Compose bundle runs (`docs/clearinghouse-setup.md`), as an image of its own,
+`livepeer-wallet`. It also has Funding offer Add ETH, by setting `WALLET_SETS_ASIDE=1` on `app`.
+
+- **It moves what is there already.** As soon as it starts, everything in the wallet but 0.0005 ETH for network fees goes to the
+  reserve, when that is under 0.05 ETH, and then the deposit. Say so to the wallet's owner before the first apply.
+- **What it holds.** The wallet's file, its password and the RPC address, by reference to `paid`'s variables, so nobody enters them
+  again and they stay in one place. A second service can then read the key. It has no public address, listens on nothing, holds no other
+  secret, and its program sends ETH only to the wallet's own deposit and reserve. It asks the RPC for Livepeer's contract address, so
+  use a provider you trust, over `https`: a dishonest one could name another.
+- **A changed program is a new image.** The image's tag is made from the program's own files, so an update's plan shows it and a
+  person approves it before it is given the key.
+- **It is apart from `paid`.** When it stops, jobs are still paid for, and ETH that arrives waits.
+- **Turning it off.** `LIVEPEER_SET_ASIDE=off` and an apply. To stop it at once, set `SET_ASIDE` to `off` on `wallet` in Railway,
+  deploy that, and wait for its log to say `off`. Then change the flag as well, or the next apply turns it on again. Do this
+  before taking ETH back out, or what comes back is set aside again: `./livepeer clearinghouse withdraw` only turns off the
+  Compose bundle's. Leaving the flag out plans to delete the service, which holds nothing of its own.
 
 ## 4. Images
 
@@ -82,6 +100,7 @@ every service runs a published image, unless an instance chooses to have the app
 | `livepeer` | this repository | this repository's CI |
 | `livepeer-engine` | the engine repository at its pin | this repository's CI, until the engine publishes its own |
 | `livepeer-paid` | the payment provider and signer at their pins | this repository's CI |
+| `livepeer-wallet` | this repository and the signer's own command line at its pin | this repository's CI |
 
 The registry, organisation and pins come from `release.config.json`, as they do for Compose.
 

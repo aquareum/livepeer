@@ -117,3 +117,10 @@ test("an instance whose payments setup made starts them again with it", () => {
   assert.ok(JSON.parse(again("setup", "--no-start").stdout).network);
   assert.equal(JSON.parse(again("setup", "--no-start", "--mock-only").stdout).network, undefined);
 });
+
+test("given its wallet as variables, the image refuses to start without all of it, and never repeats what it was given", () => {
+  const start = fileURLToPath(new URL("../../../deploy/images/wallet/entrypoint.sh", import.meta.url));
+  const { status, stdout, stderr } = spawnSync("sh", [start], { encoding: "utf8", env: { PATH: process.env.PATH, KEYSTORE_JSON_B64: "a-wallet", RPC_URL: "https://rpc.example/a-key" } });
+  assert.equal(status, 64);
+  assert.equal(stdout + stderr, "livepeer-wallet: KEYSTORE_PASSWORD is not set\n");
+});
