@@ -1,18 +1,16 @@
 import type { Generation, Offering } from "@livepeer/api-client";
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { instance } from "@/lib/instance";
-import { authenticate, requestContext } from "@/lib/public-api/auth";
+import { keyCaller, requestContext } from "@/lib/public-api/auth";
 import { runOperation } from "@/lib/public-api/dispatch";
 import { FAL_TARGET_HEADER, FalRefusal, appForModel, falCall, falPath, falResult, falStatus, generationInput } from "@/lib/public-api/fal";
-import { failureOf } from "@/lib/public-api/failure";
+import { SAFE_TO_REPEAT, failureOf, secondsToNextMinute } from "@/lib/public-api/failure";
 import { publicOrigin } from "@/lib/public-api/instance";
 import { ApiError, OPERATIONS } from "@/lib/public-api/operations";
 
 export const dynamic = "force-dynamic";
 
-/** Refusals that say for certain nothing started, so a library that sends the same request again is safe to. */
-const SAFE_TO_REPEAT = new Set(["busy", "not_available", "too_many_in_progress", "rate_limited"]);
 /** What fal's libraries send again by themselves. */
 const REPEATED = new Set([408, 409, 429, 502, 503, 504]);
 
@@ -23,7 +21,7 @@ function refused(cause: unknown, starting: boolean): NextResponse {
   const status = starting && REPEATED.has(found) && !SAFE_TO_REPEAT.has(code ?? "") ? 500 : found;
   const field = cause instanceof FalRefusal ? cause.field : null;
   const detail = field ? [{ loc: ["body", field], msg: message, type: "value_error" }] : message;
-  return NextResponse.json({ detail, message, ...(code ? { error_type: code } : {}) }, { status, ...(code === "rate_limited" ? { headers: { "Retry-After": String(60 - (Math.floor(Date.now() / 1000) % 60)) } } : {}) });
+  return NextResponse.json({ detail, message, ...(code ? { error_type: code } : {}) }, { status, ...(code === "rate_limited" ? { headers: { "Retry-After": String(secondsToNextMinute()) } } : {}) });
 }
 
 /** The instance's API in the format of fal's queue, for an app that already speaks it. It takes an API key and nothing else. */
@@ -32,10 +30,9 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   try {
     if (!(await instance()).surfaces.api) throw new FalRefusal(404, "Not found");
     const key = /^(?:key|bearer)\s+(\S+)$/i.exec(request.headers.get("authorization")?.trim() ?? "")?.[1];
-    // A browser's cookie is never looked at: a page elsewhere could send one.
     if (!key) throw new FalRefusal(401, "Send an API key from this instance: Authorization: Key <key>");
-    const caller = await authenticate(new NextRequest(request.url, { headers: { authorization: `Bearer ${key}` } }));
-    if (caller?.via !== "api_key") throw new FalRefusal(401, "That isn't an API key from this instance, or it has been revoked.");
+    const caller = await keyCaller(request, key);
+    if (!caller) throw new FalRefusal(401, "That isn't an API key from this instance, or it has been revoked.");
 
     const target = request.headers.get(FAL_TARGET_HEADER);
     const call = falCall(request.method, falPath((await context.params).path, target));

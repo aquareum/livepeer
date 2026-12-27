@@ -37,8 +37,9 @@ It holds everything that makes up an instance:
 
 Each surface can be switched on or off in the instance config. An instance can run the console and API
 without Studio (the `headless` preset), or the API alone. Without Studio it still has its API pages,
-where people sign in, make an API key and see what they have used. An app that already uses fal can
-[switch by changing its address and key](docs/switching-from-fal.md).
+where people sign in, make an API key and see what they have used. An app made for OpenAI can
+[make pictures and video here by changing its address, key and model](docs/openai-format.md), and one made for fal
+[by changing its address and key](docs/switching-from-fal.md).
 
 The engine ([livepeer-builder-core](https://github.com/NE-Build-Track/livepeer-builder-core)) is a separate
 service, reached over its REST API.

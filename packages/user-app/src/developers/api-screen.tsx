@@ -104,7 +104,7 @@ function Address({ of: origin }: { of: string }) {
   return (
     <section>
       <h2 className="text-body font-semibold">API address</h2>
-      <p className="mt-0.5 text-caption text-muted-foreground">Your app sends its requests here, with a key.</p>
+      <p className="mt-0.5 text-caption text-muted-foreground">Your app sends its requests here, with a key. It also works as the base URL in apps made for OpenAI.</p>
       <Card className="mt-3 flex items-center gap-2 py-1.5 pl-4 pr-2">
         <code className="min-w-0 flex-1 select-all font-mono text-[12.5px] leading-5 [overflow-wrap:anywhere]">{address}</code>
         <CopyButton text={address} what="the API address" />

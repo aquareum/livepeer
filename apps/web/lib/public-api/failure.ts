@@ -10,6 +10,12 @@ export interface Failure {
   code?: string;
 }
 
+/** Refusals that say for certain nothing started, so a library that sends the same request again by itself is safe to. */
+export const SAFE_TO_REPEAT: ReadonlySet<string> = new Set(["busy", "not_available", "too_many_in_progress", "rate_limited"]);
+
+/** The seconds left of the minute requests are counted in. */
+export const secondsToNextMinute = (): number => 60 - (Math.floor(Date.now() / 1000) % 60);
+
 export function failureOf(cause: unknown): Failure {
   if (cause instanceof ApiError) return { status: cause.status, message: cause.message, ...(cause.code ? { code: cause.code } : {}) };
   if (cause instanceof NotAllowed) return { status: 403, message: cause.message, code: "role" };

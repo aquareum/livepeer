@@ -11,6 +11,8 @@ export interface SkillOptions {
   sells: boolean;
   /** Whether Studio is on, so there is a library page to send someone to. */
   studio: boolean;
+  /** Whether code can call the instance with a key. */
+  api: boolean;
 }
 
 /** A name as one line of plain text, so it can't start a heading or a list of its own. */
@@ -32,7 +34,7 @@ const steps = ({ name, steps: each, eitherWay }: AgentSetup): string =>
  * What an agent reads to connect to this instance and to make video well with it (`docs/agents.md`). It is served to
  * anyone, so it holds nothing private. It names no model, price or limit: those change, and the tools say them.
  */
-export function agentSkill({ origin, instanceName, sells, studio }: SkillOptions): string {
+export function agentSkill({ origin, instanceName, sells, studio, api }: SkillOptions): string {
   const name = plain(instanceName);
   const server = `${origin}/api/mcp`;
   const connect = `${origin}${studio ? "/studio" : "/console"}/connect`;
@@ -169,7 +171,19 @@ A generation can also start and then fail. \`failure\` has a code, and a message
 | \`insufficient_credits\`, \`account_paused\` | As in the table above. |
 | \`cancelled\` | Nothing to do. |
 
-## Always
+${api ? `## Put it in an app's code
+
+When they want their own app or script to make pictures or video here, write code that calls the API. The tools above are for you, and an app can't use them.
+
+- **It takes OpenAI's format**, at ${origin}/api/v1. An app that already uses an OpenAI library needs \`OPENAI_BASE_URL=${origin}/api/v1\`, \`OPENAI_API_KEY\` and a model from here, and its code can stay as it is.
+- **Read \`GET ${origin}/api/v1/models\` first.** It needs no key. Each model has its \`id\`, the \`endpoint\` it answers at, the lengths, sizes and inputs it takes, and a price.
+- **Pictures** are \`POST /images/generations\` and \`/images/edits\`, answered when they are made. **Video** is \`POST /videos\`, then \`GET /videos/{id}\` until its \`status\` is \`completed\` or \`failed\`, then \`GET /videos/{id}/content\`. Chat and speech aren't in it.
+- **Have the code send an \`Idempotency-Key\`**, one for each result. A request sent twice under one key is made and charged once.
+- They make the key at ${origin}/developers and put it in the app's environment on a server. Never in a page or a phone app, and never in the chat.
+- Running the code spends their balance. Say what a run costs and wait for a yes, as with a tool. An error's \`code\` and \`param\` say what to fix.
+- For anything else, \`GET ${origin}/api/v1\` lists every operation.
+
+` : ""}## Always
 
 - One yes covers what they saw, at the price they saw, once.
 - Read prices, lengths and what is on offer from the tools each time.

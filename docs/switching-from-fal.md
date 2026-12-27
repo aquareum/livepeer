@@ -1,7 +1,8 @@
 # Switching an app from fal
 
 An app that already makes pictures or video through [fal](https://fal.ai) can use an instance instead by changing where
-it sends requests and its key. Model names, inputs and results stay fal's.
+it sends requests and its key. Model names, inputs and results stay fal's. For any other app, OpenAI's format is the
+one more tools speak: `docs/openai-format.md`.
 
 It is the queue half of fal's format, at `/api/fal`, over the same operations as `/api/v1`. A job started this way is
 like any other: the same key and budget, the same price, limits and content rules, and it shows in the console.
@@ -69,11 +70,10 @@ holds here too.
 
 Issue 235 asked both.
 
-- **fal's.** Most of the video models the network offers are fal's already, so even the model names carry over.
-  OpenAI's was the other choice, and OpenAI ended its video API on
-  [24 September 2026](https://help.make.com/openai-sora-and-video-modules-deprecation-by-september-24-2026).
+- **fal's, beside OpenAI's.** OpenAI's is the format most tools have a setting for, and is the one to use first
+  (`docs/openai-format.md`). fal's is for an app already built on fal's libraries: most of the video models the network
+  offers are fal's already, so even the model names carry over.
 - **In this app.** Keys, budgets and the price before it runs are here. A gateway beside it would need its own.
-  OpenAI's format for chat, speech and transcription isn't part of this, and the separate gateway has it.
 
 **Checked** on sample data, 27 December 2026, with fal's own libraries: JavaScript 1.11.0 and Python 1.1.1. Sample data
 has no files, so the address of a finished one is checked in tests, by the JavaScript library. **Not checked:** a paid
