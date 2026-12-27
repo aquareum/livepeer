@@ -7,7 +7,7 @@ import { Fragment, Suspense, use, useState, type ComponentType, type ReactNode }
 
 import { count, label, span, usd } from "../components/format";
 import { JobOpened, ON_OPEN_ROW, type DetailState } from "../components/job-detail";
-import { ConsolePage, GapNote, JobStatus, ModelName } from "../components/parts";
+import { Amount, ConsolePage, GapNote, JobStatus, ModelName } from "../components/parts";
 import { SearchField } from "../components/search-field";
 import { Unfold } from "../components/unfold";
 import { When } from "../components/when";
@@ -62,11 +62,11 @@ function duration(job: EngineJob): string {
 }
 
 /** What the network was paid for a job. It can be unknown, or not final. */
-function fee(cost: EngineJobCost | null | undefined): string {
+function fee(cost: EngineJobCost | null | undefined): ReactNode {
   if (!cost) return "unknown";
   if (cost.status === "none") return usd(0);
   if (cost.status === "pending") return "not final yet";
-  return cost.fees.fee_usd === null ? `${cost.fees.fee_eth} ETH` : usd(cost.fees.fee_usd, 3);
+  return cost.fees.fee_usd === null ? `${cost.fees.fee_eth} ETH` : <Amount value={cost.fees.fee_usd} />;
 }
 
 function Fee({ id, costs }: { id: string; costs: JobsViewProps["costs"] }) {
