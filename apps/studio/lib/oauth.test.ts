@@ -113,7 +113,8 @@ describe("what is kept in the browser", () => {
     const value = seal({ access: "a" }, "one");
     expect(unseal(value, "one")).toEqual({ access: "a" });
     expect(unseal(value, "two")).toBeNull();
-    expect(unseal(`${value.slice(0, -2)}AA`, "one")).toBeNull();
+    // Never the character already there: a fixed ending is sometimes the one the value has.
+    expect(unseal(`${value.startsWith("A") ? "B" : "A"}${value.slice(1)}`, "one")).toBeNull();
     expect(unseal("nonsense", "one")).toBeNull();
   });
 });
