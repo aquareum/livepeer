@@ -73,17 +73,17 @@ Called the operator console until 14 December 2026 and the admin until 18 Decemb
 `operator` role, the `operator_*` operations and the package keep their names.
 
 What is served depends on who pays (`payments.mode`) and whether the app is on; `docs/owner-and-merchant.md`
-has the reasons. Someone with no role reaches Home, Jobs, Costs, Models, Keys and API, about themselves, where the people
+has the reasons. A group of "None" is the first one in the sidebar, which has no heading. Someone with no role reaches Home, Jobs, Costs, Models, Keys and API, about themselves, where the people
 signed in belong to the instance. On a merchant instance with the app, a customer finds nothing under `/console`.
 
 | Group | Route | View | Served | Data |
 |-------|-------|------|--------|------|
-| Operate | `/console` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
-| Operate | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
-| Operate | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
-| Operate | `/console/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
-| Operate | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |
-| Operate | `/console/reports/results/{id}/file` | A reported picture, video or audio clip, sent on to storage | a role that decides reports, and only while the report is open; otherwise 404 | instance |
+| None | `/console` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
+| None | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
+| None | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
+| None | `/console/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
+| None | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |
+| None | `/console/reports/results/{id}/file` | A reported picture, video or audio clip, sent on to storage | a role that decides reports, and only while the report is open; otherwise 404 | instance |
 | Build | `/console/connect` | Connect: the same page as the app's | MCP on | instance |
 | Build | `/console/api` | API: keys (the team's with a role, else the person's own), how to use one, and for the team the apps it trusts (with both on) | API or MCP on | live + instance |
 | Build | `/console/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |

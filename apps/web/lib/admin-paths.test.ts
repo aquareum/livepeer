@@ -14,10 +14,14 @@ const groups = (preview: PreviewCase) => Object.fromEntries(grouped(adminNav(as(
 describe("the admin's pages", () => {
   it("lists every page under the same groups on every instance, and leaves out selling where nothing is sold", () => {
     const same = { Network: ["models", "compute"], Instance: ["settings", "team", "activity", "alerts", "system"], Build: ["connect", "api", "playground"] };
-    expect(groups("owner")).toEqual({ ...same, Operate: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
-    expect(groups("owner-app")).toEqual({ ...same, Operate: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
-    expect(groups("merchant")).toEqual({ ...same, Operate: ["home", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
-    expect(groups("merchant-app")).toEqual({ ...same, Operate: ["home", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+    expect(groups("owner")).toEqual({ ...same, Main: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
+    expect(groups("owner-app")).toEqual({ ...same, Main: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
+    expect(groups("merchant")).toEqual({ ...same, Main: ["home", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+    expect(groups("merchant-app")).toEqual({ ...same, Main: ["home", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+  });
+
+  it("writes a heading above every group but the first", () => {
+    expect(grouped(adminNav(as("merchant-app"), true)).filter(({ headed }) => !headed).map(({ group }) => group)).toEqual(["Main"]);
   });
 
   it("keeps a customer's page under Costs where nothing is sold, and under Customers where it is", () => {
