@@ -9,8 +9,14 @@ import { fileURLToPath } from "node:url";
 import { RESERVE_WEI, SETTING_ASIDE, addressOf, balanceOf, escrowOf, eth, toSetAside, walletFlags } from "./clearinghouse.mjs";
 
 const SECRETS = "/run/secrets";
-/** How often the wallet is looked at, and how long to leave it after something went wrong or a transaction was sent. */
-const LOOK_MS = 15_000;
+/**
+ * How often the wallet is looked at, which is most of what someone adding ETH waits for. Each look asks the RPC one thing, so this
+ * stays inside what the free plans of common providers allow in a day.
+ */
+const LOOK_MS = 4000;
+/** How long to leave it once a transaction is sent, for the network to take it, or the same ETH would be sent again. */
+const SENT_MS = 10_000;
+/** How long to leave it after something went wrong. */
 const REST_MS = 60_000;
 
 /** One of the files the container is given. */
@@ -50,7 +56,7 @@ async function main() {
       const amount = await look({ chain, address, balance: () => balanceOf(read("rpc-url"), address), on });
       if (amount !== null) {
         say(`${eth(amount)} ETH set aside to pay for jobs`);
-        rest = REST_MS;
+        rest = SENT_MS;
       }
       said = null;
     } catch (error) {

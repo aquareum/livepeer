@@ -108,9 +108,9 @@ function SendEth({ setup }: { setup: ClearinghouseSetup }) {
 }
 
 /** How often the page asks what the wallet has. */
-const ASK_MS = 4000;
-/** How long setting ETH aside takes when all is well, with room to spare. After it, the page says where to look. */
-const LONG_MS = 240_000;
+const ASK_MS = 2000;
+/** How long starting payments takes when all is well, with room to spare. After it, the page says where to look. */
+const LONG_MS = 90_000;
 
 /** What the page follows: where setup has got to, and the price of ETH, which says what an amount takes to start. */
 export interface ClearinghouseProgress {
@@ -255,7 +255,7 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, finished,
           <>
             <Top step={step} back={back} />
             <Mark />
-            <Heading about={long ? <>This is taking longer than it should. Your ETH is safe. Run <code className="font-mono text-foreground">./livepeer doctor</code> on your server to see why.</> : "It\u2019s being set aside to pay for jobs. That takes a minute or two."}>Your ETH arrived</Heading>
+            <Heading about={long ? <>This is taking longer than it should. Your ETH is safe. Run <code className="font-mono text-foreground">./livepeer doctor</code> on your server to see why.</> : "Payments start in a few seconds."}>Your ETH arrived</Heading>
             <Status>Starting payments</Status>
           </>
         );

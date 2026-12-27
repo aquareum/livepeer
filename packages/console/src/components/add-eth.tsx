@@ -28,14 +28,22 @@ const wholeDollars = (typed: string): number | null => {
   const digits = typed.trim().replace(/^\$\s*/, "").replace(/,/g, "");
   return /^\d+$/.test(digits) && Number(digits) >= 1 && Number(digits) <= MOST ? Number(digits) : null;
 };
-const ASK_MS = 4000;
+const ASK_MS = 2000;
+/** How long adding ETH takes when all is well, with room to spare. */
+const LONG_MS = 60_000;
 const NO_ANSWER = "Your instance didn\u2019t answer. Try again.";
-const SAYS = { waiting: "Waiting for your ETH", arriving: "Setting your ETH aside", done: "Your ETH was added", reserve: "Your ETH went into the reserve" } as const;
+const SAYS = { waiting: "Waiting for your ETH", arriving: "Adding your ETH", done: "Your ETH was added", reserve: "Your ETH went into the reserve" } as const;
 
-const AFTER = { arriving: "That takes a minute or two. You can close this.", done: "Jobs can spend it now.", reserve: "The reserve was short, so it is filled first. Add more ETH for jobs to spend." } as const;
+const AFTER = { arriving: "This takes a few seconds.", done: "Jobs can spend it now.", reserve: "The reserve was short, so it is filled first. Add more ETH for jobs to spend." } as const;
 
 function Send({ topUp: { address, send_eth, usd: amount, step } }: { topUp: EthTopUp }) {
   const { copied, copy } = useCopied(address ?? "");
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (step !== "arriving") return;
+    const timer = setTimeout(() => setLong(true), LONG_MS);
+    return () => clearTimeout(timer);
+  }, [step]);
   if (address === null) return <p className="rounded-card border border-hairline p-4">This is where the amount and the address to send it to are shown. There is no wallet here, since this instance is on sample data.</p>;
   // Once it has come the address goes, so that nobody sends it twice.
   if (step !== "waiting") {
@@ -43,7 +51,7 @@ function Send({ topUp: { address, send_eth, usd: amount, step } }: { topUp: EthT
       <div className="flex flex-col items-center text-center">
         <EthMark className="size-28" />
         <div className="mt-4"><StatusPill tone={step === "arriving" ? "waiting" : "done"}>{SAYS[step]}</StatusPill></div>
-        <p className="mt-3 text-muted-foreground">{AFTER[step]}</p>
+        <p className="mt-3 text-muted-foreground">{step === "arriving" && long ? "This is taking longer than usual. Your ETH is safe, and you can close this." : AFTER[step]}</p>
       </div>
     );
   }
