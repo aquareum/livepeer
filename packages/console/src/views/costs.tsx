@@ -2,7 +2,8 @@ import type { CostFigures, CostRow, CostSummary, DataSource } from "@livepeer/ap
 import type { ComponentType, ReactNode } from "react";
 
 import { count, usd } from "../components/format";
-import { Amount, ConsolePage, GapNote, ModelName, Stat } from "../components/parts";
+import { Amount, ConsolePage, GapNote, ModelName } from "../components/parts";
+import { MoneyFigures } from "../components/money-card";
 import { LinkSwitch } from "../components/link-switch";
 import { Table } from "../components/table";
 
@@ -23,7 +24,7 @@ export interface CostsViewProps {
   totals: CostFigures;
   /** Where jobs are sold, what the instance ran for itself: part of the cost, and none of the revenue. */
   own: { spent: number; href: string; /** Accounts of its own that couldn't be read, so are counted as customers'. */ unread: number } | null;
-  days: number;
+  ranges: ReactNode;
   by: CostsBy;
   /** The views there are, in order, each with its address. */
   views: ReadonlyArray<{ by: CostsBy; href: string }>;
@@ -36,51 +37,41 @@ export interface CostsViewProps {
 const FAILED_JOBS = "/console/jobs?status=failed";
 
 /**
- * What the network was paid over a period, as three figures and one table that the switch above it regroups.
+ * What the network was paid over a period, as figures and one list that the switch above it regroups.
  * Network cost is everything paid for jobs that have ended, failed ones included, so revenue less cost is margin
  * with nothing left over.
  */
-export function CostsView({ summary, totals, own, days, by, views, children, Link, sources }: CostsViewProps) {
+export function CostsView({ summary, totals, own, ranges, by, views, children, Link, sources }: CostsViewProps) {
   const { spent, failed, pending, revenue, margin } = totals;
-  const onFailed = failed > 0 ? <Link href={FAILED_JOBS} className="text-destructive underline underline-offset-2">{usd(failed)} on failed jobs</Link> : undefined;
   const jobs = `${count(summary.jobs_with_cost)} ${summary.jobs_with_cost === 1 ? "job" : "jobs"}`;
   const selling = revenue !== null && margin !== null;
   return (
     <ConsolePage
       title="Costs"
-      description={selling ? `What customers earned you over the last ${days} days, and what everything run cost.` : `What everyone ran over the last ${days} days, and what the network was paid for it.`}
       sources={sources}
+      actions={ranges}
       {...(selling ? { note: "Network cost is the engine's own record. Revenue is that cost at each one's markup; the engine doesn't know what customers were charged." } : {})}
     >
-      <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {selling ? (
-          <>
-            <Stat label="Revenue" value={usd(revenue)} hint="estimated from markup" about="What customers' delivered jobs earned: the network's price for each job, times that model's markup. Failed jobs earn nothing." />
-            <Stat label="Network cost" value={usd(spent)} hint={onFailed ?? jobs} about="What the network was paid for every job that has ended, your team's included. It is paid when a job starts, so a job that fails still costs money." />
-            <Stat label="Margin" value={usd(margin)} hint={revenue > 0 ? `${Math.round((margin / revenue) * 100)}% of revenue` : undefined} tone={margin >= 0 ? "positive" : "negative"} about="Revenue less network cost, your team's included." />
-          </>
-        ) : (
-          <>
-            <Stat label="Spent" value={usd(spent)} about="What the network was paid for every job that has ended. It is paid when a job starts, so a job that fails still costs money." />
-            <Stat label="Jobs" value={count(summary.jobs_with_cost)} />
-            <Stat label="Spent on failed jobs" value={usd(failed)} hint={spent > 0 ? `${Math.round((failed / spent) * 100)}% of spend` : undefined} />
-          </>
-        )}
-      </div>
-      {own && own.spent > 0 && by !== "team" ? (
-        <GapNote>
-          {usd(own.spent)} of the network cost is your team and shared keys, which earn nothing. <Link href={own.href} className="underline underline-offset-2">See it by person</Link>.
-        </GapNote>
-      ) : null}
-      {own && own.unread > 0 ? <GapNote>Some accounts couldn’t be read ({own.unread}), so these figures may be off.</GapNote> : null}
-      {pending > 0 ? (
-        <GapNote>
-          {usd(pending)} more is paid for {count(summary.jobs_pending)} {summary.jobs_pending === 1 ? "job" : "jobs"} in progress. It's counted when {summary.jobs_pending === 1 ? "the job ends" : "they end"}.
-        </GapNote>
-      ) : null}
+      <MoneyFigures
+        figures={
+          selling
+            ? [
+                { id: "margin", label: "Margin", value: margin },
+                { id: "revenue", label: <><span className="@[560px]:hidden">Est. revenue</span><span className="@max-[560px]:hidden">Estimated revenue</span></>, value: revenue },
+                { id: "cost", label: "Network cost", value: spent },
+              ]
+            : [
+                { id: "spent", label: "Spent", value: spent },
+                { id: "failed", label: <Link href={FAILED_JOBS} className="underline-offset-2 hover:text-foreground hover:underline">On failed jobs</Link>, value: failed },
+                { id: "pending", label: "In progress", value: pending },
+              ]
+        }
+      />
+      {own && own.unread > 0 ? <GapNote className="mt-3">Some accounts couldn’t be read ({own.unread}), so these figures may be off.</GapNote> : null}
       <section className="mt-6">
-        <div className="mb-3 flex">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <LinkSwitch name="Costs by" value={by} options={views.map((view) => ({ value: view.by, label: VIEWS[view.by].label, href: view.href }))} Link={Link} />
+          <p className="text-[13px] text-muted-foreground">{jobs}{selling && failed > 0 ? <>, <Link href={FAILED_JOBS} className="underline-offset-2 hover:text-foreground hover:underline">{usd(failed)} on failed ones</Link></> : null}{selling && pending > 0 ? `, ${usd(pending)} still in progress` : null}{own && own.spent >= 0.01 ? <>, <Link href={own.href} className="underline-offset-2 hover:text-foreground hover:underline">{usd(own.spent)} by your team</Link></> : null}</p>
         </div>
         {children}
       </section>
@@ -113,13 +104,15 @@ export function CostsTable({ by, rows, selling, hrefOf, note, Link }: CostsTable
         columns={[
           { key: "name", header, cell: (row) => {
             const link = <Link href={hrefOf(row.id)} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>;
-            return by === "model" ? <ModelName app={row.id}>{link}</ModelName> : link;
+            // On a phone there is room for one figure a line, so the rest of a line that sells is under its name.
+            const name = selling ? <>{link}<span className="block text-[12px] tabular-nums text-subtle-foreground md:hidden">{count(row.jobs)} {row.jobs === 1 ? "job" : "jobs"}, <Amount value={row.spent} /> cost</span></> : link;
+            return by === "model" ? <ModelName app={row.id}>{name}</ModelName> : name;
           } },
           { key: "jobs", header: "Jobs", cell: (row) => count(row.jobs), mono: true, align: "right", wide: selling },
           ...(selling ? [{ key: "revenue", header: "Revenue", cell: (row: CostRow) => <Amount value={row.revenue} />, mono: true, align: "right" as const, wide: true }] : []),
-          { key: "spent", header: selling ? "Network cost" : "Spent", cell: (row) => <Amount value={row.spent} />, mono: true, align: "right" },
-          { key: "failed", header: "Of which failed", cell: (row) => <Amount value={row.failed} />, mono: true, align: "right", wide: true },
-          ...(selling ? [{ key: "margin", header: "Margin", cell: (row: CostRow) => <Amount value={row.margin} />, mono: true, align: "right" as const }] : []),
+          { key: "spent", header: selling ? "Cost" : "Spent", cell: (row) => <Amount value={row.spent} />, mono: true, align: "right", wide: selling },
+          { key: "failed", header: "Failed", cell: (row) => <Amount value={row.failed} />, mono: true, align: "right", wide: true },
+          ...(selling ? [{ key: "margin", header: "Margin", cell: (row: CostRow) => <span className="text-foreground"><Amount value={row.margin} /></span>, mono: true, align: "right" as const }] : []),
         ]}
       />
       {note ? <GapNote className="mt-3">{note}</GapNote> : null}

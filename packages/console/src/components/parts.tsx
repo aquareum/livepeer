@@ -92,7 +92,7 @@ export function Stat({ label, value, hint, meter, tone, about }: { label: string
         ) : null}
       </p>
       <p className={cn("mt-1 text-[22px] font-semibold leading-7 tabular-nums tracking-[-0.01em]", tone === "positive" && "text-brand", tone === "negative" && "text-destructive")}>{value}</p>
-      {hint ? <p className="mt-0.5 font-mono text-[11px] text-subtle-foreground">{hint}</p> : null}
+      {hint ? <p className="mt-0.5 text-[12px] text-subtle-foreground">{hint}</p> : null}
       {meter ? <div className="mt-2">{meter}</div> : null}
     </div>
   );
@@ -151,8 +151,10 @@ export const Done = ({ children }: { children: ReactNode }) => <span className="
 /** An amount in a list. One of less than a cent says only that, with the exact figure on hover, so a column can be read down. */
 export function Amount({ value }: { value: number | string | null | undefined }) {
   const amount = Number(value ?? 0);
-  if (amount <= 0 || amount >= 0.01) return <>{usd(amount)}</>;
-  return <Tooltip content={<span className="font-mono text-[11px]">{usd(amount)}</span>}><span>under $0.01</span></Tooltip>;
+  if (amount === 0) return <span className="text-subtle-foreground">{usd(0)}</span>;
+  if (Math.abs(amount) >= 0.01) return <>{usd(amount)}</>;
+  // A loss of less than a cent is nothing worth reading as one.
+  return <Tooltip content={<span className="tabular-nums">{usd(amount)}</span>}><span className="text-subtle-foreground">{amount < 0 ? usd(0) : "under $0.01"}</span></Tooltip>;
 }
 
 /** A model in a list: what it makes, then its name, which the caller may have made a link. */
@@ -175,7 +177,7 @@ export function Meter({ left, of, tone = "good" }: { left: number; of: number; t
  * can't say the end of, which is said in full; and one someone ended while it waited didn't fail.
  */
 export function JobStatus({ job }: { job: Pick<EngineJob, "state" | "attempts" | "failure" | "created_at"> }) {
-  if (job.state === "queued") return <Badge className="whitespace-nowrap">waiting <span className="font-mono"><Waited since={job.created_at} /></span></Badge>;
+  if (job.state === "queued") return <Badge className="whitespace-nowrap">waiting <span className="tabular-nums"><Waited since={job.created_at} /></span></Badge>;
   if (wasCancelled(job)) return <Badge>cancelled</Badge>;
   if (job.state !== "uncertain") return <Status value={job.state} />;
   return <Badge tone="warn" className="whitespace-nowrap">{wasPaid(job) ? "paid, no result" : "outcome not known"}</Badge>;

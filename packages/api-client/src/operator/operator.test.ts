@@ -104,6 +104,44 @@ describe("operator client, token use", () => {
     expect(windows).toEqual([new Date(new Date().setHours(0, 0, 0, 0)).toISOString()]);
   });
 
+  it("reads the money of a range a step at a time where the reader is, with the same time before it", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-27T03:30:00Z"), toFake: ["Date"] });
+    const fees = (usd: string) => ({ fee_eth: "0", fee_usd: usd, row_count: 1 });
+    const windows: Array<[string, string]> = [];
+    let [reading, most] = [0, 0];
+    vi.stubGlobal("fetch", vi.fn(async (url: URL | string) => {
+      const at = new URL(String(url));
+      windows.push([at.searchParams.get("start") as string, at.searchParams.get("end") as string]);
+      most = Math.max(most, ++reading);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      reading -= 1;
+      return new Response(JSON.stringify({ start: "", end: "", by_class: { delivered: fees("0.10"), failed_after_payment: fees("0.02"), uncertain: fees("0"), pending: fees("0") }, jobs_with_cost: 1, jobs_pending: 0, by_app: {} }), { status: 200 });
+    }));
+    const client = createOperatorClient({ engine, provider: createMockProvider(), env: {}, pricing, timeZone: "America/New_York" });
+    const { data: today } = await client.getMoneySeries("today");
+    // It is half past ten in the evening there: 23 hours have begun, and one is still to come.
+    expect(today.steps).toHaveLength(24);
+    expect(today.steps.filter(({ later }) => later).map(({ at }) => at)).toEqual(["2026-12-27T04:00:00.000Z"]);
+    expect(today.steps.at(-1)).toMatchObject({ revenue_usd: 0, wholesale_usd: 0 });
+    expect(today.steps[0]!.revenue_usd).toBeCloseTo(0.13, 6);
+    expect(today.steps[0]!.wholesale_usd).toBeCloseTo(0.12, 6);
+    expect(windows).toHaveLength(24);
+    expect(windows).toContainEqual(["2026-12-25T05:00:00.000Z", "2026-12-26T03:30:00.000Z"]);
+    expect(windows).toContainEqual(["2026-12-26T05:00:00.000Z", "2026-12-26T06:00:00.000Z"]);
+    expect(today.before?.wholesale_usd).toBeCloseTo(0.12, 6);
+    const { data: month } = await client.getMoneySeries("month");
+    expect([month.time_zone, month.steps.length, month.steps[0]!.at]).toEqual(["America/New_York", 30, "2026-11-27T05:00:00.000Z"]);
+    expect(most).toBeLessThanOrEqual(8);
+    vi.useRealTimers();
+  });
+
+  it("compares with nothing where nothing was paid for before", async () => {
+    const fees = { fee_eth: "0", fee_usd: "0", row_count: 0 };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ start: "", end: "", by_class: { delivered: fees, failed_after_payment: fees, uncertain: fees, pending: fees }, jobs_with_cost: 0, jobs_pending: 0, by_app: {} }), { status: 200 })));
+    const client = createOperatorClient({ engine, provider: createMockProvider(), env: {}, pricing });
+    expect((await client.getMoneySeries("year")).data.before).toBeNull();
+  });
+
   it("makes no engine call in mock-only mode", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

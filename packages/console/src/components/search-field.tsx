@@ -39,7 +39,7 @@ export function SearchField({ label, search, placeholder, searching, onSearch }:
     <form
       method="get"
       role="search"
-      className="relative mb-4 max-w-md"
+      className="relative w-full max-w-md lg:max-w-[300px]"
       onSubmit={
         onSearch
           ? (event) => {
