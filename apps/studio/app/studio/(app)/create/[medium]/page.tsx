@@ -4,13 +4,13 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { Studio } from "@/components/studio";
-import { instance, mediums, models, offerings } from "@/lib/api";
+import { character, instance, mediums, models, offerings } from "@/lib/api";
 import { choices, person, reading } from "@/lib/page";
 
 export const metadata: Metadata = { title: "Create" };
 
-export default async function CreatePage({ params, searchParams }: { params: Promise<{ medium: string }>; searchParams: Promise<{ prompt?: string }> }) {
-  const [{ medium }, { prompt }] = await Promise.all([params, searchParams]);
+export default async function CreatePage({ params, searchParams }: { params: Promise<{ medium: string }>; searchParams: Promise<{ prompt?: string; cast?: string }> }) {
+  const [{ medium }, { prompt, cast }] = await Promise.all([params, searchParams]);
   if (!isMedium(medium)) notFound();
   const [offered, shown, named, who, { defaults }, { name }] = await reading(Promise.all([offerings("create"), mediums(), models(), person(), choices(), instance()]));
   // The instance says what it offers. What it leaves out of what Studio knows, it has taken out.
@@ -22,5 +22,7 @@ export default async function CreatePage({ params, searchParams }: { params: Pro
     if (!next) notFound();
     redirect(`/studio/create/${next}${prompt ? `?prompt=${encodeURIComponent(prompt)}` : ""}`);
   }
-  return <Studio medium={medium} offerings={offered} withdrawn={withdrawn} models={named} initialPrompt={prompt ?? ""} signedIn={who !== null} instanceName={name} defaults={defaults} />;
+  // Only a video starts from someone's portrait.
+  const found = cast && medium === "video" && (await instance()).content.characters ? await reading(character(cast)) : null;
+  return <Studio medium={medium} offerings={offered} withdrawn={withdrawn} models={named} initialPrompt={prompt ?? ""} cast={found && { slug: found.slug, name: found.name, image: found.image }} signedIn={who !== null} instanceName={name} defaults={defaults} />;
 }

@@ -59,6 +59,12 @@ describe("what a session is sent", () => {
     expect(sessionRequest("storyboard/fal-wan-22-5b-t2v", { ...picture, kind: "video", app: "storyboard/fal-wan-22-5b-t2v", aspect: "9:16", duration_seconds: 10, resolution: "1080p" })).toEqual({ model_id: "fal-ai/wan/v2.2-5b/text-to-video", prompt: picture.prompt, aspect_ratio: "9:16", resolution: "720p", num_frames: 81, frames_per_second: 16, num_interpolated_frames: 1 });
   });
 
+  it("names the picture it was handed, and asks for no shape, since the picture has one", () => {
+    const url = "https://files.example/a.jpg?signed=1";
+    expect(sessionRequest("storyboard/fal-kontext-edit", { ...picture, app: "storyboard/fal-kontext-edit", source: "med_1" }, [{ role: "source", url }])).toEqual({ model_id: "fal-ai/flux-pro/kontext", prompt: picture.prompt, image_url: url, num_images: 1 });
+    expect(sessionRequest("storyboard/fal-grok-imagine-lite-i2v", { ...picture, kind: "video", app: "storyboard/fal-grok-imagine-lite-i2v", first_frame: "med_1", duration_seconds: 5, resolution: "720p" }, [{ role: "first_frame", url }])).toEqual({ model_id: "xai/grok-imagine-video/v1.5/lite/image-to-video", prompt: picture.prompt, image_url: url, duration: 5, resolution: "720p" });
+  });
+
   it("is nothing for an app this instance hasn't confirmed", () => {
     expect(sessionRequest("storyboard/fal-kling-o3-t2v", picture)).toBeNull();
   });
@@ -172,7 +178,7 @@ describe("following a generation that runs in a session", () => {
     };
     const store = memoryGenerations();
     const clock = { at: Date.parse("2026-12-25T12:00:03Z") };
-    const record: GenerationRecord = { id: "gen_1", api_key_id: null, user_id: "usr_1", workspace_id: null, app: APP, job_id: "job-1", submission: sessionOpening(`${APP}--8mp`, "gen_1"), profile: "session.image.v1", request: picture, inputs: [], state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: null, collecting_until: null, created_at: "2026-12-25T12:00:00.000Z", started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: null, notice_failures: 0 };
+    const record: GenerationRecord = { id: "gen_1", api_key_id: null, user_id: "usr_1", workspace_id: null, app: APP, job_id: "job-1", submission: sessionOpening(`${APP}--8mp`, "gen_1"), profile: "session.image.v1", request: picture, inputs: [], handed: null, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: null, collecting_until: null, created_at: "2026-12-25T12:00:00.000Z", started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: null, notice_failures: 0 };
     await store.insert(record, 4);
     const { follow } = createFollower({ engine: ENGINE, store, media: createMediaStore({ records: memoryUploadRecords(), storage: memoryStorage() }), now: () => clock.at });
     const again = async (afterMs = 2000) => {

@@ -1,3 +1,4 @@
+import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium } from "@livepeer/api-client/types";
 import { capabilityOf, isSessionApp, studioRank } from "@livepeer/config/session-apps";
 import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
@@ -207,18 +208,43 @@ export function isMedium(value: string): value is Medium {
   return (MEDIUM_ORDER as string[]).includes(value);
 }
 
+/** Whether an app takes anything in a role. */
+function takes(app: string, role: GenerationInputRole): boolean {
+  const inputs = inputsOf(app);
+  return role === "reference" ? (inputs.references ?? 0) > 0 : Boolean(inputs[role]);
+}
+
+/** Whether an app can't start from words alone, in a mode where others can. */
+const needsFrame = (app: string): boolean => inputsOf(app).first_frame === "needed";
+
 /**
- * The capability a draft in this mode runs once it has an input, when that differs from the one it runs on
- * words alone. Null when the mode has one capability either way, or when nothing on offer can take an input.
+ * What a draft in this mode runs once it has an input, when that differs from what it runs on words alone: the
+ * first on offer that takes one. Null when the mode has one capability either way, or when nothing on offer can
+ * take an input.
  */
 export function inputAppFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): string | null {
   if (!mode.inputApp) return null;
-  return offeringsFor(mode, offerings).some((offering) => offering.app === mode.inputApp) ? mode.inputApp : null;
+  return offeringsFor(mode, offerings).find((offering) => capabilityOf(offering.app) === mode.inputApp)?.app ?? null;
 }
 
-/** The slots a mode shows: none when its inputs need a capability nobody offers. */
-export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): SlotSpec[] {
-  return mode.inputApp && !inputAppFor(mode, offerings) ? [] : mode.slots;
+/** What a draft can choose between: once it has an input, only what takes one, and until then only what can do without. */
+export function choicesFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, filled: boolean): Offering[] {
+  const all = offeringsFor(mode, offerings);
+  if (!mode.inputApp) return all;
+  const fits = all.filter(({ app }) => (filled ? capabilityOf(app) === mode.inputApp : !needsFrame(app)));
+  return fits.length > 0 ? fits : all;
+}
+
+/**
+ * The slots a mode shows: those that what the draft runs on takes, or would once it has an input. None when its
+ * inputs need a capability nobody offers.
+ */
+export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, app?: string): SlotSpec[] {
+  const first = choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp;
+  const chosen = app ?? first;
+  const taker = mode.inputApp && capabilityOf(chosen) !== mode.inputApp ? inputAppFor(mode, offerings) : chosen;
+  if (!taker || (mode.inputApp && !inputAppFor(mode, offerings))) return [];
+  return mode.slots.filter((slot) => takes(taker, slot.role)).map((slot) => (slot.role === "first_frame" && needsFrame(chosen) ? { ...slot, required: true } : slot));
 }
 
 /** What fills a slot: something in the library, as much of it as the slot shows and the request names. */
@@ -226,6 +252,13 @@ export interface SlotInput {
   id: string;
   title: string;
   image: string | null;
+  /** Whose portrait it is, when it is a character's. */
+  who?: string;
+}
+
+/** A character cast in a shot: it starts from their portrait, which goes by its address. */
+export function castInput({ name, image }: { name: string; image: string }): SlotInput {
+  return { id: image, title: name, image, who: name };
 }
 
 /** A library item as a slot's input, or null when the slot can't take that kind of thing. */
@@ -252,13 +285,14 @@ export function requestWithInputs(request: GenerationRequest, slots: ReadonlyArr
   };
 }
 
-/** A made generation's inputs laid back into a mode's slots, for making another like it. Addresses aren't library items and are left out. */
+/** A made generation's inputs laid back into a mode's slots, for making another like it. A picture that isn't in the library goes by its address, as a character's does. */
 export function inputsFrom(generation: Generation, slots: ReadonlyArray<SlotSpec>): Array<SlotInput | null> {
-  const left = generation.inputs.filter((input) => input.media_id !== null);
+  const left = generation.inputs.filter((input) => input.media_id !== null || input.image !== null);
   return slots.map((slot) => {
     const at = left.findIndex((input) => input.role === slot.role && slot.accepts.includes(input.kind));
     const [found] = at < 0 ? [] : left.splice(at, 1);
-    return found?.media_id ? { id: found.media_id, title: found.title, image: found.image } : null;
+    const id = found?.media_id ?? found?.image;
+    return found && id ? { id, title: found.title, image: found.image } : null;
   });
 }
 
@@ -270,6 +304,8 @@ export function inputsFrom(generation: Generation, slots: ReadonlyArray<SlotSpec
 export function offeringsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): Offering[] {
   return offerings
     .filter((offering) => (offering.modes.includes("single-shot") || isSessionApp(offering.app)) && mode.apps.test(capabilityOf(offering.app)))
+    // A model that takes less than its capability doesn't fit a mode built on what it leaves out.
+    .filter((offering) => mode.slots.every((slot) => !slot.required || takes(offering.app, slot.role)))
     .sort((a, b) => (studioRank(a.app) === studioRank(b.app) ? 0 : studioRank(a.app) < studioRank(b.app) ? -1 : 1));
 }
 
@@ -313,7 +349,7 @@ export function describeStudio(network: ReadonlyArray<Offering>, offered: Readon
       empty: spec.empty,
       modes: modes.map((mode) => {
         const resolved = offeringsFor(mode, offered);
-        const app = resolved[0]?.app ?? mode.fallbackApp;
+        const app = choicesFor(mode, offered, false)[0]?.app ?? mode.fallbackApp;
         const inputApp = inputAppFor(mode, offered);
         return {
           value: mode.value,

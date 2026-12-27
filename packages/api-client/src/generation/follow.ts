@@ -52,7 +52,7 @@ export function createFollower({ engine, store, media, now }: FollowerOptions): 
 
   // One that was paid for and made nothing has its cost looked at next. When nobody can say how it ended, that is the operator's to decide (G7).
   const fail = (record: GenerationRecord, code: GenerationFailureCode, paid: boolean): Promise<GenerationRecord | null> =>
-    store.change(record.id, { state: "failed", failure_code: code, paid, ended_at: stamp(), collecting_until: null, settle_at: paid && code !== "outcome_unknown" ? stamp() : null });
+    store.change(record.id, { state: "failed", failure_code: code, paid, ended_at: stamp(), collecting_until: null, handed: null, settle_at: paid && code !== "outcome_unknown" ? stamp() : null });
 
   /** Keeps what was made in the library, under the generation's own name, so keeping it twice is keeping it once. */
   const keep = (record: GenerationRecord, kind: "image" | "video", made: MadeFile) =>
@@ -76,13 +76,13 @@ export function createFollower({ engine, store, media, now }: FollowerOptions): 
     };
     try {
       const { kind } = record.request;
-      const body = sessionRequest(record.app, record.request);
+      const body = sessionRequest(record.app, record.request, record.handed ?? []);
       if (!body || (kind !== "image" && kind !== "video")) return await end(fail(record, "result_lost", true));
       const step = await askSession({ engine, sessionId: job.id, generationId: record.id, body, kind });
       if (step.state === "failed") return await end(fail(record, "failed", true));
       if (step.state === "making") return await store.change(record.id, { collecting_until: null });
       const kept = await keep(record, kind, step.file);
-      return await end(store.change(record.id, { state: "succeeded", media_id: kept.id, paid: true, ended_at: stamp(), collecting_until: null }));
+      return await end(store.change(record.id, { state: "succeeded", media_id: kept.id, paid: true, ended_at: stamp(), collecting_until: null, handed: null }));
     } catch (cause) {
       if (cause instanceof UnreadableAnswer) return end(fail(record, "result_lost", true));
       // The engine, the model's host or storage didn't answer. The session is still open, so the next read tries again.

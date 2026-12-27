@@ -18,6 +18,7 @@ const made = (id: string, extra: Partial<GenerationRecord> = {}): GenerationReco
   profile: "openai.images.v1",
   request: { kind: "image", app: "text-to-image", prompt: "A lighthouse", aspect: "1:1", duration_seconds: null, resolution: null },
   inputs: [],
+  handed: null,
   state: "queued",
   failure_code: null,
   paid: false,

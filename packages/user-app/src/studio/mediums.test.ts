@@ -1,7 +1,7 @@
 import type { Offering } from "@livepeer/api-client/types";
 import { describe, expect, it } from "vitest";
 
-import { MEDIUMS, describeStudio, offeringsFor, shortfallWords, startingFrame, studioModes, withdrawnModes } from "./mediums";
+import { MEDIUMS, choicesFor, describeStudio, offeringsFor, shortfallWords, slotsFor, startingFrame, studioModes, withdrawnModes, type ModeSpec } from "./mediums";
 
 const offering = (app: string): Offering => ({ app, modes: ["single-shot"] }) as unknown as Offering;
 const network = ["text-to-video", "image-to-video", "text-to-image", "image-edit", "music"].map(offering);
@@ -34,6 +34,28 @@ describe("the studio an instance offers", () => {
     // From words alone: nothing on offer starts from a frame, so the mode shows no slots.
     expect(studio.find((medium) => medium.kind === "video")?.modes.find((mode) => mode.value === "frames")).toMatchObject({ app: "storyboard/fal-grok-imagine-lite-t2v", available: true, inputs: [], input_app: null });
     expect(studio.find((medium) => medium.kind === "video")?.modes.find((mode) => mode.value === "edit")).toMatchObject({ available: false });
+  });
+
+  it("starts from a picture only once there is one, and leaves out what a model doesn't take", () => {
+    const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
+    const T2V = "storyboard/fal-grok-imagine-lite-t2v";
+    const I2V = "storyboard/fal-grok-imagine-lite-i2v";
+    const EDIT = "storyboard/fal-kontext-edit";
+    const listed = [offering("text-to-video"), ...[I2V, T2V, EDIT].map(session)];
+    const [frames, references] = MEDIUMS.video.modes as [ModeSpec, ModeSpec];
+    expect(choicesFor(frames, listed, false).map(({ app }) => app)).toEqual([T2V, "text-to-video"]);
+    expect(choicesFor(frames, listed, true).map(({ app }) => app)).toEqual([I2V]);
+    // It has no last frame, and can't start without its first.
+    expect(slotsFor(frames, listed, T2V)).toMatchObject([{ role: "first_frame" }]);
+    expect(slotsFor(frames, listed, T2V)[0]?.required).toBeUndefined();
+    expect(slotsFor(frames, listed, I2V)).toMatchObject([{ role: "first_frame", required: true }]);
+    // It follows no references, so it isn't what References runs on.
+    expect(offeringsFor(references, listed)).toEqual([]);
+    expect(describeStudio(listed).flatMap(({ modes }) => modes).filter(({ value }) => ["frames", "edit"].includes(value)).map(({ app, input_app, inputs }) => [app, input_app, inputs.map(({ role }) => role)])).toEqual([
+      [T2V, I2V, ["first_frame"]],
+      ["video-to-video", null, ["source", "reference"]],
+      [EDIT, null, ["source"]],
+    ]);
   });
 
   it("lists session endpoints first, Luma Ray leading as in chat, then the rest in the network's order", () => {

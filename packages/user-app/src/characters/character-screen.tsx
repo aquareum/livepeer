@@ -3,19 +3,22 @@
 import type { Character } from "@livepeer/api-client/types";
 import { Badge, Button, Textarea } from "@livepeer/ui";
 import { ArrowLeft, Clapperboard, Phone, Star, Video } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { CharacterModeration, type CharacterModerationProps } from "./character-moderation";
 import { CharacterOwnerMenu, type CharacterOwnerMenuProps } from "./character-owner-menu";
 import { CharacterPortrait } from "./character-portrait";
 import { useLink } from "../shell/link";
+import { lift } from "../studio/flight";
 
 export interface CharacterScreenProps {
   character: Character;
   onStartChat: (message: string) => void | Promise<void>;
   /** Present when the instance can place calls. */
   callHref?: string;
-  /** Opens the composer with this character cast. */
+  /** Opens Create on a shot that starts from this character's portrait. Absent when they have none, or nothing here can start from one. */
+  castHref?: string;
+  /** Opens the chat composer with this character in it, for one who can't be cast in Create. */
   videoHref?: string;
   /** Report and Block, offered on someone else's character. */
   moderation?: Omit<CharacterModerationProps, "character">;
@@ -23,8 +26,10 @@ export interface CharacterScreenProps {
   owner?: Omit<CharacterOwnerMenuProps, "character">;
 }
 
-export function CharacterScreen({ character, onStartChat, callHref, videoHref, moderation, owner }: CharacterScreenProps) {
+export function CharacterScreen({ character, onStartChat, callHref, castHref, videoHref, moderation, owner }: CharacterScreenProps) {
   const Link = useLink();
+  const portrait = useRef<HTMLDivElement>(null);
+  const sceneHref = castHref ?? videoHref;
   const [message, setMessage] = useState("");
   const [starting, setStarting] = useState(false);
 
@@ -43,7 +48,7 @@ export function CharacterScreen({ character, onStartChat, callHref, videoHref, m
         <ArrowLeft className="size-4" />Characters
       </Link>
       <div className="flex flex-col gap-6 md:flex-row">
-        <div className="relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-card ring-1 ring-hairline md:w-[280px]">
+        <div ref={portrait} data-portrait className="relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-card ring-1 ring-hairline md:w-[280px] md:self-start">
           <CharacterPortrait character={character} eager initialClassName="text-[96px]" />
         </div>
         <div className="min-w-0 flex-1">
@@ -64,16 +69,22 @@ export function CharacterScreen({ character, onStartChat, callHref, videoHref, m
           <p className="mt-4 max-w-[60ch] text-body text-foreground">{character.description}</p>
 
           {/* Casting comes first: characters are for putting on screen; talking to them is the second use. */}
-          {videoHref ? (
+          {sceneHref ? (
             <div className="mt-6">
               <Button variant="primary" asChild className="w-full sm:w-auto">
-                <Link href={videoHref}>
+                <Link
+                  href={sceneHref}
+                  onClick={(event) => {
+                    const picture = portrait.current?.querySelector("img");
+                    if (castHref && picture && !event.metaKey && !event.ctrlKey && !event.shiftKey) lift(picture);
+                  }}
+                >
                   <Clapperboard />
-                  Cast {character.name} in a scene
+                  Put {character.name} in a scene
                 </Link>
               </Button>
               <p className="mt-2 text-caption text-muted-foreground">
-                {character.image && character.pictures.length === 0 ? "Their portrait is the first frame, so they look like themselves in every shot." : "Describe a scene and they'll be drawn into it from how they look."}
+                {castHref || (character.image && character.pictures.length === 0) ? "Their portrait is the first frame, so they look like themselves in every shot." : "Describe a scene and they'll be drawn into it from how they look."}
               </p>
             </div>
           ) : null}
@@ -90,7 +101,7 @@ export function CharacterScreen({ character, onStartChat, callHref, videoHref, m
               className="mt-3"
             />
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant={videoHref ? "secondary" : "primary"} className="flex-1" disabled={starting} onClick={start}>
+              <Button variant={sceneHref ? "secondary" : "primary"} className="flex-1" disabled={starting} onClick={start}>
                 {starting ? "Starting…" : "Start chatting"}
               </Button>
               {character.calls && callHref ? (

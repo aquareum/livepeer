@@ -8,7 +8,7 @@ import { blockCharacterAction, createCharacterAction, createConversationAction, 
 import { signInHref } from "@/lib/paths";
 import { uploadFile } from "@/lib/upload";
 
-export function CharacterDetail({ character, signedIn, instanceName }: { character: Character; signedIn: boolean; instanceName: string }) {
+export function CharacterDetail({ character, castable, signedIn, instanceName }: { character: Character; /** Create can start a shot from a picture. */ castable: boolean; signedIn: boolean; instanceName: string }) {
   const router = useRouter();
   return (
     <CharacterScreen
@@ -30,6 +30,7 @@ export function CharacterDetail({ character, signedIn, instanceName }: { charact
         },
       }}
       callHref={`/studio/characters/${character.slug}/call`}
+      {...(castable && character.image ? { castHref: `/studio/create/video?cast=${encodeURIComponent(character.slug)}` } : {})}
       videoHref={`/studio?with=${encodeURIComponent(character.slug)}`}
       onStartChat={async (message) => {
         const conversation = await createConversationAction({ text: message, app: null, aspect: "16:9", duration_seconds: 5 });
