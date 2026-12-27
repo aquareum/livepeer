@@ -14,7 +14,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { clearinghouse, installPayments, run } from "../lib/clearinghouse-setup.mjs";
+import { FIRST_LIMIT_USD, clearinghouse, installPayments, run } from "../lib/clearinghouse-setup.mjs";
 import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names.mjs";
 import { networkFiles, networkUser } from "../lib/network-files.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
@@ -259,6 +259,13 @@ function startFailure(dir, up) {
   if (/"ExitCode":\s*[1-9]/.test(states.stdout ?? "")) {
     const logs = compose(dir, ["logs", "--no-log-prefix", "--tail", "1", "migrate"], { capture: true });
     return `the database migration failed, so the app was not started${logs.stdout?.trim() ? ` (${logs.stdout.trim()})` : ""}`;
+  }
+  const port = /:(\d+)(?:\/tcp)?: (?:bind: )?(?:address already in use|port is already allocated)|:(\d+) failed: port is already allocated/.exec(up.stderr ?? "")?.slice(1).find(Boolean);
+  if (port) {
+    const env = parseEnv(readFileSync(path.join(dir, ".env"), "utf8"));
+    // Sign-in is made for one address the first time it starts, port included, so with it the port stays.
+    const move = port === (env.APP_PORT || "3000") && !hasIdentity(env) ? `, or choose another port: livepeer setup --port ${port === "3210" ? "3211" : "3210"}` : "";
+    return `port ${port} is already in use by another program on this computer. Close that and run this again${move}`;
   }
   return `docker compose up failed${up.stderr ? `: ${up.stderr.trim().split("\n").pop()}` : ""}`;
 }
@@ -774,6 +781,7 @@ async function doctor(options) {
   }
 
   // Engine and provider
+  let grant = null;
   if (mockOnly) {
     add("engine", true, "skipped (mock-only mode)");
     add("provider", true, "skipped (mock-only mode)");
@@ -789,7 +797,7 @@ async function doctor(options) {
     }
     if (ready.status === 200 && env.ENGINE_ADMIN_TOKEN) {
       // A tenant's own grant answers its admin and its reader, and refuses every other kind of key with 403.
-      const grant = await probe(new URL("/v1/clearinghouse/grant", engine), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` });
+      grant = await probe(new URL("/v1/clearinghouse/grant", engine), { authorization: `Bearer ${env.ENGINE_ADMIN_TOKEN}` });
       add("admin token", grant.status === 200, grant.status === 200 ? "accepted" : `refused (HTTP ${grant.status})`, "ENGINE_ADMIN_TOKEN must be a tenant admin key. A builder key or a clearinghouse admin key gets 403 here. Run: livepeer connect-engine");
       add("provider", grant.status === 200, grant.status === 200 ? "reachable through the engine" : "not verified (needs a working admin token)", "Fix the admin token first; then check the payment provider container is healthy");
     }
@@ -813,7 +821,9 @@ async function doctor(options) {
   if (answered && !mockOnly && typeof app.body.new_accounts === "string") {
     const state = app.body.new_accounts;
     const detail = { set: "a starting budget is set", off: 'not given: payments.provider is not "batteries", so people who sign in work on sample data', none: "no starting budget is set, so people who sign in can't run jobs" }[state] ?? "could not be read";
-    add("keys for new sign-ins", state === "set" || state === "off", detail, "On the console's Funding page, choose an amount under Starting budget. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
+    // Setup starts the instance with a cent. Until ETH has come there is nothing to give anyone, so nothing is wrong yet.
+    const beforePaying = state === "none" && paysHere(env) && grant?.status === 200 && Number(grant.body?.total?.amount) <= Number(FIRST_LIMIT_USD);
+    add("keys for new sign-ins", state === "set" || state === "off" || beforePaying, beforePaying ? "not yet: set up payments in the console, then choose a starting budget on its Funding page" : detail, "On the console's Funding page, choose an amount under Starting budget. Or set payments.newAccounts {grantId, allowanceUsd} in instance.config.json");
   }
 
   // The developer console, where people make keys: whether it is served and who can reach it. The running app

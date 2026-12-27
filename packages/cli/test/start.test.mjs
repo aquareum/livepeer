@@ -64,6 +64,16 @@ test("the owner's link is given again after a first run that failed, and not onc
   }
 });
 
+test("a port someone else is using is named, with the way round it", async () => {
+  const busy = docker('case "$*" in *" up "*) echo "Error response from daemon: failed to bind host port 127.0.0.1:3000/tcp: address already in use" >&2; exit 1;; esac; exit 0');
+  const { status, said } = await setup(fresh(), busy.path);
+  assert.equal(status, 5);
+  assert.match(said.error, /^port 3000 is already in use.*--port 3210$/);
+  // Docker Desktop words it differently.
+  const desktop = docker('case "$*" in *" up "*) echo "Bind for 0.0.0.0:3000 failed: port is already allocated" >&2; exit 1;; esac; exit 0');
+  assert.match((await setup(fresh(), desktop.path)).said.error, /^port 3000 is already in use/);
+});
+
 test("the wallet's tool is given a home it can open, since it doesn't run as the image's own account", async () => {
   const folder = fresh();
   const tool = docker("echo 'stopped here' >&2; exit 1");

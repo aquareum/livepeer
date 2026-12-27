@@ -46,6 +46,8 @@ service, reached over its REST API.
 
 ## Quick start
 
+New here? [Getting started](docs/getting-started.md) goes from nothing to your first video, one step at a time, with pictures.
+
 **With an agent.** Paste this into Claude Code, Codex or another agent that can run commands, with the address of this
 page at the end:
 

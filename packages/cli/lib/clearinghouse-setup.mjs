@@ -200,7 +200,7 @@ function addressHere(secrets) {
 }
 
 /** What the instance may spend before its owner has chosen, in dollars: the least the engine will start one with. */
-const FIRST_LIMIT_USD = "0.01";
+export const FIRST_LIMIT_USD = "0.01";
 
 /**
  * Makes the wallet, with its owner's help, then starts what pays from it and connects the instance to that, with the
