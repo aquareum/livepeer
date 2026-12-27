@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { MediaStill } from "../media/media-still";
 import type { ResultReporting } from "../reporting/result-report";
 import { useAccount } from "../shell/account";
+import { LIBRARY_HEAD } from "../shell/page-heads";
 import { LibraryRoom } from "./library-room";
 
 export interface LibraryScreenProps {
@@ -88,7 +89,7 @@ export function LibraryScreen({ initialItems, openOn = null, mediaActions, searc
   const filtered = query.trim() !== "" || kind !== "all";
 
   return (
-    <Page title="Library" description="Everything you've made or uploaded. Search by what's in it, not just what it's called." width="wide">
+    <Page {...LIBRARY_HEAD}>
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[240px] flex-1 sm:max-w-[420px]">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" aria-hidden />
