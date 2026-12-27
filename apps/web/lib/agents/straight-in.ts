@@ -14,7 +14,7 @@ export async function straightIn({ clientId, codeChallenge, redirectUri }: Agent
   const app = await appAt(redirectUri, origin);
   if (!app) return null;
   try {
-    return await agentConnections().approve({ userId, clientId, name: app.name, redirectUri, codeChallenge, held: await suspended(userId), limitCredits: null, audience: "api", trusted: { appId: app.id, person: { name, email }, browserSessionId: id, workspaceId: app.id === STUDIO_APP_ID ? workspaceId : null } });
+    return await agentConnections().approve({ userId, clientId, name: app.name, redirectUri, codeChallenge, held: await suspended(userId), limitCredits: null, dailyLimitCredits: null, audience: "api", trusted: { appId: app.id, person: { name, email }, browserSessionId: id, workspaceId: app.id === STUDIO_APP_ID ? workspaceId : null } });
   } catch (cause) {
     // An owner removed the app between it being looked up and the connection being written, which refers to it.
     if (!(await appAt(redirectUri, origin))) return null;

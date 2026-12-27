@@ -150,11 +150,11 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
         const user = { id: agent.userId, ...agent.person };
         const workspaceId = await workspaceOf({ userId: agent.userId, workspaceId: agent.workspaceId });
         const role = (await operators().role(agent.userId)) ? "operator" : "user";
-        return { via: "app", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", workspaceId, false, await lateBuilderKey(agent.userId)), operator: null, operatorRole: null, account: { user, role, deviceId: null, browserId: agent.browserSessionId }, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
+        return { via: "app", agent: { id: agent.id, limitCredits: agent.limitCredits, dailyLimitCredits: agent.dailyLimitCredits }, client: await apiFor(user, "offered", workspaceId, false, await lateBuilderKey(agent.userId)), operator: null, operatorRole: null, account: { user, role, deviceId: null, browserId: agent.browserSessionId }, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
       }
       // As with a key: it acts as its person, in their own account, and manages nothing about the account.
       const user = { id: agent.userId, name: await nameBehindKey(agent.userId) };
-      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits }, client: await apiFor(user, "offered", null, false, await lateBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
+      return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits, dailyLimitCredits: agent.dailyLimitCredits }, client: await apiFor(user, "offered", null, false, await lateBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: null }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;

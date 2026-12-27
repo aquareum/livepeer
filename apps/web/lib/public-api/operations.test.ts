@@ -445,6 +445,15 @@ describe("public API operations", () => {
     expect(OPERATIONS.filter((operation) => operation.mcp === false).map((operation) => operation.name).sort()).toEqual(["add_live_destination", "buy_credit_pack", "buy_credits", "change_plan", "complete_upload", "create_device_session", "create_operator_challenge", "create_operator_device_session", "create_workspace", "delete_account", "delete_character", "delete_operator_device_session", "disconnect_agent", "end_call", "end_device_session", "get_member_usage", "get_session_health", "get_workspace", "invite_member", "leave_workspace", "list_agents", "list_live_destinations", "list_live_looks", "list_owners", "remove_live_destination", "remove_member", "rename_workspace", "request_upload", "revoke_invitation", "save_live_look", "set_agent_limit", "set_member_role", "start_call", "switch_account", "transfer_workspace", "unlock_operator_device_session"]);
   });
 
+  it("changes only the agent's limit that was sent, and refuses one that isn't an amount", async () => {
+    const run = (input: Record<string, unknown>) => OPERATIONS.find((operation) => operation.name === "set_agent_limit")!.run({ ...base, via: "device", account: adam }, { id: "agc_1", ...input });
+    await expect(run({ daily_limit_credits: 100 })).rejects.toMatchObject({ status: 404 });
+    expect(agents.setLimit).toHaveBeenLastCalledWith(adam.user.id, "agc_1", { dailyLimitCredits: 100 });
+    await expect(run({ limit_credits: null })).rejects.toMatchObject({ status: 404 });
+    expect(agents.setLimit).toHaveBeenLastCalledWith(adam.user.id, "agc_1", { limitCredits: null });
+    for (const input of [{}, { limit_credits: 500, daily_limit_credits: 0 }, { limit_credits: 1.5 }]) await expect(run(input)).rejects.toMatchObject({ status: 400 });
+  });
+
   it("says where to send a file, and refuses one it can't take with a reason a client can act on", async () => {
     const ask = OPERATIONS.find((operation) => operation.name === "request_upload")!;
     const done = OPERATIONS.find((operation) => operation.name === "complete_upload")!;
@@ -512,7 +521,7 @@ describe("public API operations", () => {
   it("makes and runs a workspace for an app, and says in words what a role can't do", async () => {
     const fresh = createMockProvider();
     const as = (workspaceId: string | null) => createApiClient({ env: { MOCK_ONLY: "1" }, provider: fresh, user: { id: "usr_demo_adam", name: "Adam Soffer" }, workspaceId });
-    const run = (name: string, input: Record<string, unknown>, context: Partial<Context> = {}) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "app", agent: { id: "agc_1", limitCredits: null }, account: { ...adam, deviceId: null }, client: as(null), ...context }, input);
+    const run = (name: string, input: Record<string, unknown>, context: Partial<Context> = {}) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, via: "app", agent: { id: "agc_1", limitCredits: null, dailyLimitCredits: null }, account: { ...adam, deviceId: null }, client: as(null), ...context }, input);
 
     const made = (await run("create_workspace", { name: "Night Shoot" })) as { current: string; accounts: Array<{ id: string; name: string }> };
     expect(made.accounts.find((entry) => entry.id === made.current)).toMatchObject({ name: "Night Shoot", role: "owner" });

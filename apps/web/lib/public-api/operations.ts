@@ -57,11 +57,15 @@ export interface BrowserAccess {
   endAll(userId: string): Promise<number>;
 }
 
-/** An agent someone signed in to, and the most it may spend in a month. */
+/** An agent someone signed in to, and the most it may spend in a month and in a day. */
 export interface CallingAgent {
   id: string;
   limitCredits: number | null;
+  dailyLimitCredits: number | null;
 }
+
+/** Whether an agent has a spending limit of either kind, and so makes only what has a price first. */
+export const hasLimit = ({ limitCredits, dailyLimitCredits }: CallingAgent): boolean => limitCredits !== null || dailyLimitCredits !== null;
 
 /** The apps an owner trusts, as the operations change them. Each change is written to the audit log. */
 export interface TrustedAppAccess {
@@ -128,7 +132,7 @@ export interface AgentAccess {
   list(userId: string): Promise<ConnectedAgent[]>;
   revoke(userId: string, id: string): Promise<boolean>;
   /** Sets the most one may spend in a month, or null for no limit. Null when the person has no such agent. */
-  setLimit(userId: string, id: string, credits: number | null): Promise<ConnectedAgent | null>;
+  setLimit(userId: string, id: string, change: { limitCredits?: number | null; dailyLimitCredits?: number | null }): Promise<ConnectedAgent | null>;
   /** Stops a suspended person's agents (`held`), or lets them work again. */
   hold(userId: string, held: boolean): Promise<void>;
   /** Points an owner's own app at a workspace, or at the personal account with null. */
@@ -747,17 +751,22 @@ export const OPERATIONS: Operation[] = [
   { name: "list_agents", description: "List the agents the person connected by signing in, most recently used first.", method: "GET", path: "/agents", output: ["ConnectedAgent"], mcp: false, input: object({}), run: async (context) => context.agents.list(signedIn(context).user.id) },
   {
     name: "set_agent_limit",
-    description: "Set the most one of the person's agents may spend in a calendar month (UTC), or null for no limit. With a limit it can only make things whose price is known before they start.",
+    description: "Set the most one of the person's agents may spend in a calendar month (UTC), in a day (UTC), or both. Null takes a limit away, and one left out stays as it is. With a limit it can only make things whose price is known before they start.",
     method: "PATCH",
     path: "/agents/{id}",
     output: "ConnectedAgent",
     mcp: false,
-    input: object({ id: text("Agent id, from list_agents"), limit_credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_AGENT_LIMIT, description: "Credits a month, or null" } }, ["id"]),
+    input: object({ id: text("Agent id, from list_agents"), limit_credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_AGENT_LIMIT, description: "Credits a month, or null" }, daily_limit_credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_AGENT_LIMIT, description: "Credits a day, or null" } }, ["id"]),
     run: async (context, input) => {
       const { id: userId } = signedIn(context).user;
-      const credits = input.limit_credits;
-      if (credits !== null && !(typeof credits === "number" && Number.isInteger(credits) && credits >= 1 && credits <= MAX_AGENT_LIMIT)) throw new ApiError(400, "limit_credits is a whole number of credits, or null for no limit.");
-      return found(await context.agents.setLimit(userId, str(input, "id"), credits), "Agent");
+      const given = (name: "limit_credits" | "daily_limit_credits"): number | null => {
+        const credits = input[name];
+        if (credits === null || (typeof credits === "number" && Number.isInteger(credits) && credits >= 1 && credits <= MAX_AGENT_LIMIT)) return credits;
+        throw new ApiError(400, `${name} is a whole number of credits, or null for no limit.`);
+      };
+      const change = { ...(input.limit_credits === undefined ? {} : { limitCredits: given("limit_credits") }), ...(input.daily_limit_credits === undefined ? {} : { dailyLimitCredits: given("daily_limit_credits") }) };
+      if (Object.keys(change).length === 0) throw new ApiError(400, "Send limit_credits, daily_limit_credits or both.");
+      return found(await context.agents.setLimit(userId, str(input, "id"), change), "Agent");
     },
   },
   {

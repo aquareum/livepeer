@@ -1,6 +1,6 @@
 import type { InstanceDescription } from "@livepeer/api-client/types";
 
-/** The most an agent may spend in a month as someone typed it: in dollars where the instance's owner pays, and in credits where people do. Nothing typed is no limit (null). Undefined when it isn't an amount. */
+/** The most an agent may spend as someone typed it: in dollars where the instance's owner pays, and in credits where people do. Nothing typed is no limit (null). Undefined when it isn't an amount. */
 export function limitFrom(typed: string, { payments_mode, credits_per_usd = 100 }: Pick<InstanceDescription, "payments_mode" | "credits_per_usd">): number | null | undefined {
   const value = typed.trim();
   if (value === "") return null;

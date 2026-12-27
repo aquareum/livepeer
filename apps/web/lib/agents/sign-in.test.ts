@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { schema } from "@livepeer/db";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,7 +21,7 @@ import { GET as serverMetadata } from "../../app/.well-known/oauth-authorization
 import { GET as resourceMetadata } from "../../app/.well-known/oauth-protected-resource/[[...path]]/route";
 import { startSession } from "../auth/session";
 import { browserSessions } from "../browser-sessions";
-import { emptyDatabase, everythingKept, useTestDatabase } from "../data/testing";
+import { emptyDatabase, everythingKept, testDatabase, useTestDatabase } from "../data/testing";
 import { authenticate } from "../public-api/auth";
 import { agentConnections } from "./index";
 import { registerClient } from "./clients";
@@ -69,16 +70,16 @@ const asking = (clientId: string, challenge: string, more: Record<string, string
   new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: CALLBACK, state: "s1", code_challenge: challenge, code_challenge_method: "S256", resource: `${ORIGIN}/api/mcp`, ...more });
 
 /** The page reads the request and gives its form a ticket; pressing the button posts it. */
-async function answered(params: URLSearchParams, decision: "approve" | "deny" = "approve", from = ORIGIN, limit = "", person = "usr_ines") {
+async function answered(params: URLSearchParams, decision: "approve" | "deny" = "approve", from = ORIGIN, limit = "", person = "usr_ines", daily?: string) {
   const read = readRequest(params, ORIGIN, SECRET, { api: true, mcp: true });
   if (!("request" in read)) throw new Error("The request wasn't shown.");
-  return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, person, SECRET), decision, limit }, { origin: from }));
+  return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, person, SECRET), decision, limit, ...(daily === undefined ? {} : { daily_limit: daily }) }, { origin: from }));
 }
 
-async function connected(limit = "", more: Record<string, string> = {}, person = "usr_ines") {
+async function connected(limit = "", more: Record<string, string> = {}, person = "usr_ines", daily?: string) {
   const { body } = await registered();
   const { verifier, challenge } = pkce();
-  const location = new URL((await answered(asking(body.client_id, challenge, more), "approve", ORIGIN, limit, person)).headers.get("location")!);
+  const location = new URL((await answered(asking(body.client_id, challenge, more), "approve", ORIGIN, limit, person, daily)).headers.get("location")!);
   const fields = { grant_type: "authorization_code", code: location.searchParams.get("code")!, code_verifier: verifier, client_id: body.client_id, redirect_uri: CALLBACK };
   const response = await token(form("/api/oauth/token", fields));
   return { location, fields, clientId: body.client_id, status: response.status, tokens: (await response.json()) as { access_token: string; refresh_token: string; expires_in: number } };
@@ -180,16 +181,46 @@ describe("connecting an agent by signing in", () => {
       const { tokens } = await connected("1");
       expect((await tool(tokens.access_token, "create_generation", clip("one"))).structuredContent.error?.code).toBe("agent_limit_reached");
       const [agent] = await agentConnections().list("usr_ines");
-      expect(await agentConnections().setLimit("usr_sam", agent!.id, null)).toBeNull();
-      expect(await agentConnections().setLimit("usr_ines", agent!.id, null)).toMatchObject({ limit_credits: null });
+      expect(await agentConnections().setLimit("usr_sam", agent!.id, { limitCredits: null })).toBeNull();
+      expect(await agentConnections().setLimit("usr_ines", agent!.id, { limitCredits: null })).toMatchObject({ limit_credits: null });
       expect((await tool(tokens.access_token, "create_generation", clip("one"))).isError).toBeUndefined();
       expect(await spent()).toBeGreaterThan(0);
+    });
+
+    it("keeps to a day's limit as well as the month's, says which it would pass, and starts again the next day", async () => {
+      // Someone of their own: what others here started is still in progress, and a person can have four at once.
+      jar.session = (await startSession({ userId: "usr_teo", name: "Teo", email: "teo@example.test", role: "user" }, { builderKey: null })).token;
+      const cost = await price((await connected("", {}, "usr_teo")).tokens.access_token);
+      const { tokens } = await connected(String(cost * 10), {}, "usr_teo", String(cost + 1));
+      expect((await tool(tokens.access_token, "create_generation", clip("one"))).isError).toBeUndefined();
+      expect((await tool(tokens.access_token, "quote_generation", clip("two"))).structuredContent).toMatchObject({ affordable: false, agent_limit: { limit_credits: cost * 10, left_credits: cost * 9, daily_limit_credits: cost + 1, left_today_credits: 1 } });
+      const refused = await tool(tokens.access_token, "create_generation", clip("two"));
+      expect(refused.structuredContent.error?.code).toBe("agent_limit_reached");
+      expect(refused.content[0]!.text).toContain("may spend today");
+      const [agent] = await agentConnections().list("usr_teo");
+      expect(agent).toMatchObject({ daily_limit_credits: cost + 1, spent_today_credits: cost, spent_credits: cost });
+      // Moved to the day before rather than the clock forward, which would end the sign-in too.
+      await testDatabase().update(schema.agentSpending).set({ createdAt: new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000 - 1) });
+      expect((await agentConnections().list("usr_teo"))[0]!.spent_today_credits).toBe(0);
+      expect((await tool(tokens.access_token, "create_generation", clip("two"))).isError).toBeUndefined();
+    });
+
+    it("holds an agent with only a daily limit to it, and to what has a price first", async () => {
+      const { tokens } = await connected("", {}, "usr_ines", "1");
+      const { agent_limit } = (await tool(tokens.access_token, "get_balance")).structuredContent;
+      expect(agent_limit).toEqual({ daily_limit_credits: 1, left_today_credits: 1 });
+      expect((await tool(tokens.access_token, "create_generation", clip("one"))).structuredContent.error?.code).toBe("agent_limit_reached");
+      expect((await tool(tokens.access_token, "run_capability", { app: "text-to-image" })).structuredContent.error?.code).toBe("agent_limit_unpriced");
+      const [agent] = await agentConnections().list("usr_ines");
+      expect(await agentConnections().setLimit("usr_ines", agent!.id, { limitCredits: 500 })).toMatchObject({ limit_credits: 500, daily_limit_credits: 1 });
+      expect(await agentConnections().setLimit("usr_ines", agent!.id, { dailyLimitCredits: null })).toMatchObject({ limit_credits: 500, daily_limit_credits: null });
     });
 
     it("isn't taken as no limit when the form's answer has none, or isn't an amount", async () => {
       const { body } = await registered();
       const params = asking(body.client_id, pkce().challenge);
       for (const limit of ["0", "-5", "ten", "1e9", "99999999999"]) expect((await answered(params, "approve", ORIGIN, limit)).status, limit).toBe(400);
+      expect((await answered(params, "approve", ORIGIN, "500", "usr_ines", "ten")).status).toBe(400);
       const read = readRequest(params, ORIGIN, SECRET, { api: true, mcp: true });
       if (!("request" in read)) throw new Error("The request wasn't shown.");
       expect((await approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, "usr_ines", SECRET), decision: "approve" }, { origin: ORIGIN }))).status).toBe(400);

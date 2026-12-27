@@ -805,8 +805,12 @@ export interface ConnectedAgent {
   last_used_at: string;
   /** The most it may spend in a calendar month (UTC). Null: no limit of its own. */
   limit_credits: number | null;
+  /** The most it may spend in a day (UTC). Null: no daily limit. */
+  daily_limit_credits: number | null;
   /** What it has made this month counts for this much. */
   spent_credits: number;
+  /** What it has made today counts for this much. */
+  spent_today_credits: number;
 }
 
 /** An app the owner runs beside the instance, trusted to sign people in without asking them first. */

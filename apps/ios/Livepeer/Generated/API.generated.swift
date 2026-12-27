@@ -84,9 +84,9 @@ struct API: Sendable {
         try await transport.send("GET", "/agents", query: [:], body: nil)
     }
 
-    /// Set the most one of the person's agents may spend in a calendar month (UTC), or null for no limit. With a limit it can only make things whose price is known before they start.
-    func setAgentLimit(id: String, limitCredits: JSONValue? = nil) async throws -> ConnectedAgent {
-        try await transport.send("PATCH", "/agents/\(APITransport.escape(id))", query: [:], body: ["limit_credits": limitCredits.map { $0 }])
+    /// Set the most one of the person's agents may spend in a calendar month (UTC), in a day (UTC), or both. Null takes a limit away, and one left out stays as it is. With a limit it can only make things whose price is known before they start.
+    func setAgentLimit(id: String, limitCredits: JSONValue? = nil, dailyLimitCredits: JSONValue? = nil) async throws -> ConnectedAgent {
+        try await transport.send("PATCH", "/agents/\(APITransport.escape(id))", query: [:], body: ["limit_credits": limitCredits.map { $0 }, "daily_limit_credits": dailyLimitCredits.map { $0 }])
     }
 
     /// Disconnect one of the person's agents. It stops on its next request, and has to be connected again.
