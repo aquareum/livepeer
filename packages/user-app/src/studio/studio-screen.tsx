@@ -1,6 +1,7 @@
 "use client";
 
 import type { AppModel, CharacterCast, Generation, GenerationRequest, Offering, Quote } from "@livepeer/api-client/types";
+import { resolutionsFor } from "@livepeer/config/session-apps";
 import { Button, GrowingSurface, SurfacePart } from "@livepeer/ui";
 import { Info } from "lucide-react";
 import { AnimatePresence, MotionConfig } from "motion/react";
@@ -14,7 +15,7 @@ import { useMoney } from "../shell/money";
 import { changeRequest, changedFrom, changerOf, takesOf } from "./changes";
 import { DraftCard, type Draft } from "./draft-card";
 import type { SlotSources } from "./media-slot";
-import { MEDIUMS, MEDIUM_ORDER, castInput, choicesFor, inputAppFor, inputsFrom, missingInputs, offeringsFor, requestWithInputs, shortfallWords, slotsFor, startingFrame, studioModes, type Medium, type MediumSpec, type ModeSpec, type StudioDefaults } from "./mediums";
+import { MEDIUMS, MEDIUM_ORDER, castInput, choicesFor, inputAppFor, inputsFrom, missingInputs, offeringsFor, onModel, requestWithInputs, shortfallWords, slotsFor, startingFrame, studioModes, type Medium, type MediumSpec, type ModeSpec, type StudioDefaults } from "./mediums";
 import { Price } from "./price";
 import { ShotStage } from "./shot-stage";
 import { ShotStrip } from "./shot-strip";
@@ -53,13 +54,14 @@ export interface StudioScreenProps {
 
 function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings: ReadonlyArray<Offering>, prompt: string, defaults: StudioDefaults | null): GenerationRequest {
   const frame = startingFrame(medium, spec, mode, defaults);
+  const app = choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp;
   return {
     kind: medium,
-    app: choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp,
+    app,
     prompt,
     aspect: frame.aspect,
     duration_seconds: frame.durationSeconds,
-    resolution: spec.resolutions?.[0] ?? null,
+    resolution: spec.resolutions ? resolutionsFor(app)[0] : null,
   };
 }
 
@@ -77,7 +79,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
     const castApp = inputAppFor(firstMode, offerings);
     const inputs = cast?.image && castApp && firstMode.slots[0]?.role === "first_frame" ? [castInput({ name: cast.name, image: cast.image })] : [];
     // A portrait is tall, so the shot is too.
-    return { mode: firstMode.value, variants: 1, inputs, request: castApp && inputs.length > 0 ? { ...request, app: castApp, aspect: "9:16" } : request };
+    return { mode: firstMode.value, variants: 1, inputs, request: castApp && inputs.length > 0 ? { ...onModel(request, castApp), aspect: "9:16" } : request };
   });
   const [sending, setSending] = useState(0);
   // What is on the surface in place of the draft. Someone who left while something was being made comes back to it, unless they came with new words.
@@ -125,7 +127,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
           ...current,
           mode: value,
           inputs: [],
-          request: { ...fresh, aspect: current.request.aspect, resolution: current.request.resolution },
+          request: { ...fresh, aspect: current.request.aspect, resolution: onModel(current.request, fresh.app).resolution },
         };
       });
     },

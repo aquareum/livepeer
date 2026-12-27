@@ -46,7 +46,7 @@ words and one from a picture, either name does both. The answer's `model` says w
 | In OpenAI's format | Here |
 | --- | --- |
 | `seconds`, `size` of a video | Kept to exactly, or refused with what the model has. They decide what is paid for. `duration`, `resolution` and `aspect_ratio` are taken too |
-| Left out | 16:9, 720p and 5 seconds |
+| Left out | 16:9, 5 seconds and the model's usual size: 720p for most, 480p for Kling 4.5 and Pixverse 7 |
 | `size` of a picture | Taken as a shape: square, wide (16:9) or tall (9:16). `aspect_ratio` in the answer says which. With none, square |
 | `input_reference`, `image` | A file, a `data:` address, an `https` link anyone can open, or a library id. One picture. A file goes in the key owner's library. A shared key has no library, so it sends a link |
 | A video that starts from a picture | Has the picture's shape, whatever `size` says |

@@ -1489,6 +1489,8 @@
             "required": false,
             "schema": {
               "enum": [
+                "480p",
+                "540p",
                 "720p",
                 "1080p",
                 null
@@ -1562,6 +1564,8 @@
                   },
                   "resolution": {
                     "enum": [
+                      "480p",
+                      "540p",
                       "720p",
                       "1080p",
                       null
@@ -7867,14 +7871,13 @@
             "description": "Video and audio only."
           },
           "resolution": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "720p",
-              "1080p",
-              null
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoResolution"
+              },
+              {
+                "type": "null"
+              }
             ],
             "description": "Video only."
           },
@@ -7917,6 +7920,15 @@
           "video",
           "image",
           "audio"
+        ]
+      },
+      "VideoResolution": {
+        "type": "string",
+        "enum": [
+          "480p",
+          "540p",
+          "720p",
+          "1080p"
         ]
       },
       "GenerationInput": {

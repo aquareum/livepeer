@@ -1026,18 +1026,6 @@ enum GenerationRequestAspect: String, Codable, Sendable, Hashable, CaseIterable 
     }
 }
 
-/// Video only.
-enum GenerationRequestResolution: String, Codable, Sendable, Hashable, CaseIterable {
-    case v720p = "720p"
-    case v1080p = "1080p"
-    /// A value this build doesn't know, from a newer instance.
-    case unknown = "\u{0}unknown"
-
-    init(from decoder: Decoder) throws {
-        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
-    }
-}
-
 struct GenerationRequest: Codable, Sendable, Hashable {
     var kind: MediaKind
     var app: String
@@ -1046,7 +1034,7 @@ struct GenerationRequest: Codable, Sendable, Hashable {
     /// Video and audio only.
     var durationSeconds: Double?
     /// Video only.
-    var resolution: GenerationRequestResolution?
+    var resolution: VideoResolution?
     var negativePrompt: String?
     /// Image-to-video only: the image the shot starts from, such as a character's portrait.
     var firstFrame: String?
@@ -1076,6 +1064,19 @@ enum MediaKind: String, Codable, Sendable, Hashable, CaseIterable {
     case video = "video"
     case image = "image"
     case audio = "audio"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+enum VideoResolution: String, Codable, Sendable, Hashable, CaseIterable {
+    case v480p = "480p"
+    case v540p = "540p"
+    case v720p = "720p"
+    case v1080p = "1080p"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
 

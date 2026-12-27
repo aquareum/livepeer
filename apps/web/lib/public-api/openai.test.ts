@@ -88,6 +88,11 @@ describe("OpenAI's own library", () => {
     expect((await call(`${AT}/models/%E0%A4%A`)).status).toBe(404);
   });
 
+  it("leaves out a model that needs two pictures, which this format can't send", async () => {
+    offering("storyboard/fal-pixverse-transition", LITE);
+    expect((await openai.models.list()).data.map(({ id }) => id)).toEqual([LITE]);
+  });
+
   it("makes a picture, and is given both the file and its address", async () => {
     const { id } = await keptPicture();
     const asked = making({ media_id: id, image: `/api/media/${id}` });
@@ -216,7 +221,8 @@ describe("what is refused, before anything starts or is kept", () => {
       ["videos", { model: LITE }, "prompt"],
       ["videos", { model: FLUX, prompt: "x" }, "model"],
       ["videos", { model: RAY, prompt: "x", input_reference: "http://pictures.example/a.jpg" }, "input_reference"],
-      ["videos", { model: RAY, prompt: "x", input_reference: `data:image/jpeg;base64,${Buffer.from(JPEG).toString("base64")}` }, "model"],
+      // Kling has no version that starts from a picture.
+      ["videos", { model: "storyboard/fal-kling-45-t2v", prompt: "x", input_reference: `data:image/jpeg;base64,${Buffer.from(JPEG).toString("base64")}` }, "model"],
       ["images/generations", { prompt: "x", n: 2 }, "n"],
       ["images/generations", { prompt: "x", stream: true }, "stream"],
       ["images/edits", { prompt: "x" }, "image"],

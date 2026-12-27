@@ -1,6 +1,7 @@
 "use client";
 
 import type { AppModel, GenerationRequest, Offering } from "@livepeer/api-client/types";
+import { resolutionsFor } from "@livepeer/config/session-apps";
 import { Button, Chip, EASE_OUT_EXPO, Popover, PopoverContent, PopoverTrigger, RollingNumber, Segmented, SurfacePart, cn } from "@livepeer/ui";
 import { SlidersHorizontal, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -11,7 +12,7 @@ import { useLink } from "../shell/link";
 import { land } from "./flight";
 import { Frame } from "./frame";
 import { MediaSlot, type SlotSources } from "./media-slot";
-import { choicesFor, inputAppFor, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
+import { choicesFor, inputAppFor, onModel, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
 import { ShapeMark } from "./shape-mark";
 
 export interface Draft {
@@ -75,7 +76,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
     const has = inputs.some(Boolean);
     // A frame moves the draft to what can start from one; taking the last away moves it back.
     const app = !inputApp || has === filled ? request.app : has ? inputApp : (choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp);
-    onChange({ ...draft, inputs, request: { ...request, app } });
+    onChange({ ...draft, inputs, request: onModel(request, app) });
   };
 
   const castAt = slots.findIndex((_, at) => draft.inputs[at]?.who);
@@ -125,7 +126,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               // Only before there are words, which leaving would lose.
               <Button asChild variant="ghost" className={SETTING}><Link href="/studio/characters"><Users />Add a character</Link></Button>
             ) : null}
-            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={(app) => set({ app })} className={cn(SETTING, "pr-2.5")} /> : null}
+            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={(app) => onChange({ ...draft, request: onModel(request, app) })} className={cn(SETTING, "pr-2.5")} /> : null}
             {spec.aspects ? (
               <Chip className={SETTING} aria-label={`Aspect ratio ${request.aspect}. Press to change.`} onClick={() => set({ aspect: next(spec.aspects ?? [], request.aspect) })}>
                 <ShapeMark shape={request.aspect} />
@@ -138,7 +139,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               </Chip>
             ) : null}
             {spec.resolutions && request.resolution ? (
-              <Chip className={SETTING} aria-label={`Resolution ${request.resolution}. Press to change.`} onClick={() => set({ resolution: next(spec.resolutions ?? [], request.resolution ?? "720p") })}>
+              <Chip className={SETTING} aria-label={`Resolution ${request.resolution}. Press to change.`} onClick={() => set({ resolution: next(resolutionsFor(request.app), request.resolution ?? "720p") })}>
                 {request.resolution}
               </Chip>
             ) : null}

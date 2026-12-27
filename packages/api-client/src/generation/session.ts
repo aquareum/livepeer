@@ -1,4 +1,4 @@
-import { SESSION_APPS, isSessionApp, type SessionApp } from "@livepeer/config/session-apps";
+import { SESSION_APPS, isSessionApp, resolutionsFor, type SessionApp } from "@livepeer/config/session-apps";
 
 import { callSession, type AsyncJobBody, type EngineConfig, type SessionBody } from "../live/engine";
 import type { GenerationInputRole, GenerationRequest, MediaKind } from "../types";
@@ -35,6 +35,9 @@ const grokShot = (request: GenerationRequest): Record<string, unknown> => ({
 
 const grokInput = (request: GenerationRequest): Record<string, unknown> => ({ ...grokShot(request), aspect_ratio: request.aspect });
 
+/** A length in whole seconds, 5 when none is asked for, within what a model makes. */
+const secondsWithin = (request: GenerationRequest, shortest: number): number => Math.min(15, Math.max(shortest, Math.round(request.duration_seconds ?? 5)));
+
 /** Each confirmed inside a paid session, with the input its host publishes for it. */
 export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
   "storyboard/fal-flux-schnell": {
@@ -58,7 +61,17 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     model: "minimax/h3/text-to-video",
     // It makes 768 or 2K lines and nothing under 5 seconds. Left to itself it makes 2K, which costs more than
     // the size that was paid for, so 768 is always named.
-    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: Math.min(15, Math.max(5, Math.round(request.duration_seconds ?? 5))), resolution: "768P" }),
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: secondsWithin(request, 5), resolution: "768P" }),
+  },
+  // Each of these is told its size, since its own default costs more than the smallest size that is paid for.
+  "storyboard/fal-kling-45-t2v": {
+    model: "kling/v4.5-preview/text-to-video",
+    // It makes 480 or 1080 lines and nothing between.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: secondsWithin(request, 3), resolution: request.resolution === null || request.resolution === "480p" ? "480p" : "1080p" }),
+  },
+  "storyboard/fal-pixverse-v7-t2v": {
+    model: "pixverse/v7/text-to-video",
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: secondsWithin(request, 3), resolution: request.resolution ?? "480p" }),
   },
   "storyboard/fal-kontext-edit": {
     model: "fal-ai/flux-pro/kontext",
@@ -69,6 +82,14 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     model: "xai/grok-imagine-video/v1.5/lite/image-to-video",
     // It takes no shape either: the shot has its first frame's.
     input: (request, handed) => ({ ...grokShot(request), image_url: handed("first_frame") }),
+  },
+  "storyboard/fal-ray-32-i2v": {
+    model: "luma/agent/ray/v3.2/image-to-video",
+    input: (request, handed) => ({ prompt: request.prompt, image_url: handed("first_frame"), aspect_ratio: request.aspect, duration: "5s", resolution: request.resolution ?? "720p" }),
+  },
+  "storyboard/fal-pixverse-transition": {
+    model: "fal-ai/pixverse/c1/transition",
+    input: (request, handed) => ({ prompt: request.prompt, first_image_url: handed("first_frame"), end_image_url: handed("last_frame"), aspect_ratio: request.aspect, duration: secondsWithin(request, 1), resolution: request.resolution ?? "540p" }),
   },
 };
 
@@ -94,7 +115,7 @@ export function sessionSettings(app: SessionApp): ModelSettings {
   const shaped = JSON.stringify(asked({ aspect: "9:16" })) !== JSON.stringify(asked({ aspect: "1:1" }));
   return {
     seconds: !video ? [] : seconds.length > 0 ? seconds : [ONLY_SECONDS],
-    resolutions: video ? (["720p", "1080p"] as const).filter((resolution) => asked({ resolution }).resolution === resolution) : [],
+    resolutions: video ? resolutionsFor(app).filter((resolution) => asked({ resolution }).resolution === resolution) : [],
     aspects: shaped ? ["16:9", "9:16", "1:1"] : [],
   };
 }

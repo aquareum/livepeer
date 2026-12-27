@@ -1,6 +1,6 @@
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium } from "@livepeer/api-client/types";
-import { capabilityOf, isSessionApp, studioRank } from "@livepeer/config/session-apps";
+import { capabilityOf, isSessionApp, resolutionsFor, studioRank } from "@livepeer/config/session-apps";
 import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
 
 import { amountOf, figureOf, type MoneyShown } from "../shell/money";
@@ -217,6 +217,13 @@ function takes(app: string, role: GenerationInputRole): boolean {
 /** Whether an app can't start from words alone, in a mode where others can. */
 const needsFrame = (app: string): boolean => inputsOf(app).first_frame === "needed";
 
+/** A draft's request on another model. A size someone chose is kept where that model makes it. Otherwise it takes that model's usual one, which is a size it can be paid for. */
+export function onModel(request: GenerationRequest, app: string): GenerationRequest {
+  const makes = resolutionsFor(app);
+  const chosen = request.resolution !== resolutionsFor(request.app)[0];
+  return { ...request, app, resolution: request.resolution === null || (chosen && makes.includes(request.resolution)) ? request.resolution : makes[0] };
+}
+
 /**
  * What a draft in this mode runs once it has an input, when that differs from what it runs on words alone: the
  * first on offer that takes one. Null when the mode has one capability either way, or when nothing on offer can
@@ -244,7 +251,7 @@ export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, app
   const chosen = app ?? first;
   const taker = mode.inputApp && capabilityOf(chosen) !== mode.inputApp ? inputAppFor(mode, offerings) : chosen;
   if (!taker || (mode.inputApp && !inputAppFor(mode, offerings))) return [];
-  return mode.slots.filter((slot) => takes(taker, slot.role)).map((slot) => (slot.role === "first_frame" && needsFrame(chosen) ? { ...slot, required: true } : slot));
+  return mode.slots.filter((slot) => takes(taker, slot.role)).map((slot) => ((slot.role === "first_frame" || slot.role === "last_frame") && inputsOf(chosen)[slot.role] === "needed" ? { ...slot, required: true } : slot));
 }
 
 /** What fills a slot: something in the library, as much of it as the slot shows and the request names. */

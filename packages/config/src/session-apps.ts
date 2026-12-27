@@ -1,14 +1,20 @@
+/** The sizes a video can be asked for in, by its lines. */
+export const VIDEO_RESOLUTIONS = ["480p", "540p", "720p", "1080p"] as const;
+export type VideoResolution = (typeof VIDEO_RESOLUTIONS)[number];
+
 interface Listed {
   serves: "text-to-image" | "text-to-video" | "image-edit" | "image-to-video";
   name: string;
-  takes?: ReadonlyArray<"source" | "first_frame">;
+  takes?: ReadonlyArray<"source" | "first_frame" | "last_frame">;
+  /** The sizes a video model is asked for in, the usual one first, where they aren't the usual ones. */
+  resolutions?: readonly [VideoResolution, ...VideoResolution[]];
 }
 
 /**
  * Hosted model endpoints that an orchestrator serves only as sessions, and that this app knows how to ask
  * (docs/generation.md, section 17). Each serves a capability, so it is offered wherever that capability is,
- * under its model's name. An app is listed only once a paid session has confirmed how it is asked, and that
- * its model answers before the session ends, about 70 seconds after it opens. Where several serve a
+ * under its model's name. An app stays listed only if a paid session confirms how it is asked and
+ * that it answers. Where several serve a
  * capability, the chat agent uses the first. `takes` is what one is given beside the words, where it is less
  * than its capability takes, and it can't run without them.
  */
@@ -19,8 +25,12 @@ export const SESSION_APPS = {
   "storyboard/fal-grok-imagine-video-t2v": { serves: "text-to-video", name: "Grok Imagine" },
   "storyboard/fal-grok-imagine-lite-t2v": { serves: "text-to-video", name: "Grok Imagine Lite" },
   "storyboard/fal-minimax-h3-t2v": { serves: "text-to-video", name: "MiniMax H3" },
+  "storyboard/fal-kling-45-t2v": { serves: "text-to-video", name: "Kling 4.5", resolutions: ["480p", "1080p"] },
+  "storyboard/fal-pixverse-v7-t2v": { serves: "text-to-video", name: "Pixverse 7", resolutions: ["480p", "720p", "1080p"] },
   "storyboard/fal-kontext-edit": { serves: "image-edit", name: "FLUX Kontext", takes: ["source"] },
   "storyboard/fal-grok-imagine-lite-i2v": { serves: "image-to-video", name: "Grok Imagine Lite", takes: ["first_frame"] },
+  "storyboard/fal-ray-32-i2v": { serves: "image-to-video", name: "Luma Ray 3.2", takes: ["first_frame"] },
+  "storyboard/fal-pixverse-transition": { serves: "image-to-video", name: "Pixverse Transition", takes: ["first_frame", "last_frame"], resolutions: ["540p", "720p", "1080p"] },
 } as const satisfies Record<string, Listed>;
 
 export type SessionApp = keyof typeof SESSION_APPS;
@@ -29,6 +39,12 @@ export type SessionApp = keyof typeof SESSION_APPS;
 export function takenBy(app: string): NonNullable<Listed["takes"]> | null {
   const listed: Listed | undefined = isSessionApp(app) ? SESSION_APPS[app] : undefined;
   return listed?.takes ?? null;
+}
+
+/** The sizes a video can be asked for in from an app, the one it gets when none is named first. */
+export function resolutionsFor(app: string): readonly [VideoResolution, ...VideoResolution[]] {
+  const listed: Listed | undefined = isSessionApp(app) ? SESSION_APPS[app] : undefined;
+  return listed?.resolutions ?? ["720p", "1080p"];
 }
 
 /**

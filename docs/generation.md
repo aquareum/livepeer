@@ -749,8 +749,21 @@ What a generation that failed is called is not known, so any other state is read
 - **MiniMax H3 connected (27 December 2026).** `storyboard/fal-minimax-h3-t2v`, $0.30 for 5 seconds at 768 lines,
   is the model that was still running when its session ended on 8 December. It is listed last, so no default
   changes. It is always asked for 768 lines, since its own default is 2K and costs more than the size paid for.
-  8 seconds is $0.48, over what one payment can carry, so only 5 can be made for now. It has not yet been run
-  for real with the heartbeat: a paid run is what shows whether a slow model now finishes.
+  8 seconds is $0.48, over what one payment can carry, so only 5 can be made for now. One paid run on 27
+  December took just under two minutes and made its video, so a slow model now finishes: the heartbeat works.
+- **Four more connected (27 December 2026).** Each is told its size, and comes after the models that were there.
+
+  | Model | App | Sizes asked for | Fits one payment today |
+  |---|---|---|---|
+  | Kling 4.5 | `storyboard/fal-kling-45-t2v` | 480p, 1080p | 480p, up to 7 seconds |
+  | Pixverse 7 | `storyboard/fal-pixverse-v7-t2v` | 480p, 720p, 1080p | 480p |
+  | Luma Ray 3.2 from a picture | `storyboard/fal-ray-32-i2v` | 720p, 1080p | 720p, 5 seconds |
+  | Pixverse Transition | `storyboard/fal-pixverse-transition` | 540p, 720p, 1080p | 540p, up to 9 seconds |
+
+  `resolutions` in `SESSION_APPS` lists what a model is asked for, the usual one first. A size it doesn't make
+  becomes the next one up, never a smaller one. Transition needs a first and a last frame, so its `last_frame` is
+  `"needed"`, and it is left out of OpenAI's format, which sends one picture. Where some of a model's sizes name
+  their lines, one that doesn't (`--3s`) is never used for a request that does.
 - **What the network lists (27 December 2026).** The control center sells 67 video models, by size, and 49 of
   them have a size at or under $0.46. Every Veo and Seedance size costs more.
 - **Next: names from the catalogue.** The `livepeer/agent-apps` release that document comes from is reported to

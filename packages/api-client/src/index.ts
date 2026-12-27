@@ -39,6 +39,7 @@ import {
   updateStoredSessionPrompt,
 } from "./mock/live";
 import { MOCK_AGENT_MODELS } from "./mock/agent-models";
+import { listedOnce } from "./generation/sizes";
 import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore, type JobApps } from "./mock/conversations";
@@ -939,7 +940,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         return offered({ data: await shownOfferingsLive(engine), source: "live" });
       }
       await latency();
-      return offered(mock(MOCK_OFFERINGS));
+      return offered(mock(listedOnce(MOCK_OFFERINGS)));
     },
     async runCapability(app, request) {
       mustOffer(app);
