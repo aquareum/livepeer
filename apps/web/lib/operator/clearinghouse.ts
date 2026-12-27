@@ -1,6 +1,6 @@
 import "server-only";
 
-import { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, readClearinghouseWallet, readEthPrice, spendStanding, type ArbitrumRpc, type ClearinghouseSetup, type ClearinghouseTakingBack, type ClearinghouseWallet, type SpendStanding } from "@livepeer/api-client";
+import { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseWallet, readEthPrice, spendStanding, type ArbitrumRpc, type ClearinghouseSetup, type ClearinghouseTakingBack, type ClearinghouseWallet, type SpendStanding } from "@livepeer/api-client";
 import { modeOf, type InstanceConfig } from "@livepeer/config";
 import { eq, schema, type Database } from "@livepeer/db";
 
@@ -198,6 +198,22 @@ export async function keptEthPrice(now = Date.now()): Promise<number | null> {
   const usd = await readEthPrice(arbitrum()).catch(() => null);
   price = { at: now, usd };
   return usd;
+}
+
+/** On sample data, what a reserve of about half an ETH covers. */
+const SAMPLE_LARGEST_USD = 6.5;
+
+/**
+ * The most expensive job the wallet can pay for right now, in dollars. It needs only the wallet's address, so an instance
+ * whose clearinghouse runs somewhere else can say it too. Null when there is no address, when Arbitrum One doesn't answer,
+ * and when the ETH has been asked for back. Callers must have checked the operator role first.
+ */
+export async function largestJob(now = Date.now()): Promise<number | null> {
+  if (mockOnly()) return SAMPLE_LARGEST_USD;
+  const address = payer();
+  if (!address) return null;
+  const [wallet, ethUsd] = await Promise.all([keptWallet(address, true, now), keptEthPrice(now)]);
+  return wallet === null || ethUsd === null || takingBack(wallet) !== null ? null : largestJobUsd(wallet.reserve, ethUsd);
 }
 
 /** For tests, which each have a wallet of their own. */

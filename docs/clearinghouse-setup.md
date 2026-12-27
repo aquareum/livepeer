@@ -49,7 +49,8 @@ the wallet has, and turns it on again.
 - **Reserve:** 0.05 ETH. An orchestrator can claim a hundredth of it and sizes its tickets to fit, so that decides the
   dearest single job it can pay for, about $0.65 with 0.05 ETH. For 0.0003 ETH, 0.03 ETH is too little and 0.035 ETH is
   enough (R12 in `docs/engine-requests.md`), so allow about 120 times the job: some 0.09 ETH for $1.20, and 0.22 ETH for $3.
-  A dearer job is refused before anything is paid. The signer's own limit, `MaxBatchEV` in `deploy/config/signer.toml`, is
+  A dearer job is refused before anything is paid. Funding says what the reserve covers right now, worked out the same way
+  (`largestJobUsd`). The signer's own limit, `MaxBatchEV` in `deploy/config/signer.toml`, is
   0.01 ETH, more than any model costs. It is paid from only once the deposit runs out.
 - **Fees:** 0.0005 ETH stays in the wallet.
 

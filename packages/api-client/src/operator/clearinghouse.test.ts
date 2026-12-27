@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readClearinghouseFunds, readClearinghouseWallet, readEthPrice } from "./clearinghouse";
+import { largestJobUsd, readClearinghouseFunds, readClearinghouseWallet, readEthPrice } from "./clearinghouse";
 
 const word = (value: bigint) => value.toString(16).padStart(64, "0");
 const answer = (...values: bigint[]) => ({ jsonrpc: "2.0", id: 1, result: `0x${values.map(word).join("")}` });
@@ -26,6 +26,22 @@ describe("a self-hosted clearinghouse's wallet", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(answer(0n))));
     await expect(readEthPrice()).rejects.toThrow();
     await expect(readClearinghouseFunds("0x12")).rejects.toThrow("not a wallet address");
+  });
+});
+
+describe("the most expensive job a wallet can pay for", () => {
+  const eth = (amount: number) => BigInt(amount * 10_000) * 10n ** 14n;
+
+  it("follows from its reserve, rounded down", () => {
+    expect(largestJobUsd(eth(0.05), 1600)).toBe(0.66);
+    expect(largestJobUsd(eth(0.49), 1600)).toBe(6.5);
+    expect(largestJobUsd(eth(1), 1600)).toBe(13);
+    expect(largestJobUsd(0n, 1600)).toBe(0);
+  });
+
+  it("is never more than the signer pays for one job", () => {
+    expect(largestJobUsd(eth(50), 1600)).toBe(16);
+    expect(largestJobUsd(eth(50), 4000)).toBe(20);
   });
 });
 
