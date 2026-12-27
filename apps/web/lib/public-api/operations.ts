@@ -16,6 +16,7 @@ import type { ReportSender, ResultReports } from "../moderation/results";
 import type { AuditLog } from "../operator-devices/audit";
 import type { OperatorDeviceSessions, PhoneAlertState } from "../operator-devices/sessions";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
+import { SIGN_IN_AGAIN, needsRecentSignIn } from "../auth/fresh.ts";
 import { ownerPays } from "./dollars.ts";
 
 type Schema = Record<string, unknown>;
@@ -182,7 +183,7 @@ export interface Context {
   can: (action: OperatorAction) => boolean;
   /** Who is signed in. API keys, the operator token and guests have no account. */
   account: Account | null;
-  /** A browser whose sign-in is too old for an operator's change (`mayChange`). Reads are served as ever. */
+  /** A browser whose sign-in is too old for a change that asks for a recent one (`mayChange`). Reads are served as ever. */
   signInStale?: boolean;
   browsers: BrowserAccess;
   agents: AgentAccess;
@@ -286,6 +287,8 @@ export interface Operation {
    * role may make. A read leaves it out, unless not every role may see what it answers. A test fails if a change has none.
    */
   needs?: OperatorAction | "self";
+  /** Whether a change asked with this input can't be undone, so it asks for a recent sign-in even where others of its kind don't (`needsRecentSignIn`). */
+  lasting?: (input: Record<string, unknown>) => boolean;
   /** Answers without a caller, as the instance's default account: what a guest can see on the web. */
   public?: boolean;
   /** Left out of the MCP server: sign-in plumbing for the native apps, which agents have no use for. */
@@ -1452,6 +1455,7 @@ export const OPERATIONS: Operation[] = [
     input: object({ id: text("Report id"), outcome: { enum: ["dismissed", "hidden"] } }, ["id", "outcome"]),
     operator: true,
     needs: "resolve_report",
+    lasting: (input) => input.outcome !== "dismissed",
     mobile: "confirm",
     run: async (context, input) => {
       operator(context);
@@ -1484,6 +1488,7 @@ export const OPERATIONS: Operation[] = [
     input: object({ id: text("Report id"), outcome: { enum: ["dismissed", "removed"] } }, ["id", "outcome"]),
     operator: true,
     needs: "resolve_report",
+    lasting: (input) => input.outcome !== "dismissed",
     mobile: "confirm",
     run: async (context, input) => {
       operator(context);
@@ -2009,6 +2014,8 @@ export const OPERATIONS: Operation[] = [
       const { id, proposal } = found(await context.findings.find(str(input, "id")), "Finding");
       if (!proposal) throw new ApiError(409, "This finding proposes no change, so there is nothing to approve.", "nothing_to_approve");
       if (!context.can(PROPOSALS[proposal.change].needs)) throw roleRefused();
+      // Approving is an everyday change, but it asks for whatever making the change itself would.
+      if (context.signInStale && needsRecentSignIn(PROPOSALS[proposal.change].needs)) throw new ApiError(403, SIGN_IN_AGAIN, "sign_in_again");
       const approved = await context.findings.approve(changedBy(context), id, client);
       if (!approved.ok) throw new ApiError(409, approved.error, "not_approved");
       return approved.finding;

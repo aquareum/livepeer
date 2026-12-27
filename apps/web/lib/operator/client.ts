@@ -5,7 +5,7 @@ import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, moc
 
 import { apiKeys } from "../api-keys";
 import { builderKeyStore } from "../builder-keys";
-import { SIGN_IN_AGAIN, mayChange } from "../auth/fresh";
+import { SIGN_IN_AGAIN, mayChange, needsRecentSignIn } from "../auth/fresh";
 import { getSession } from "../auth/session";
 import type { Session } from "../auth/types";
 import { env } from "../env";
@@ -56,14 +56,15 @@ export async function operatorRoleOf(session: Session | null): Promise<OperatorR
 
 /**
  * Refuses anyone who isn't a signed-in operator, and, for a change, anyone whose role doesn't allow it or
- * whose sign-in is too old (`mayChange`). Reading needs no action: every operator reads everything.
+ * whose sign-in is too old for it (`needsRecentSignIn`, `mayChange`). `lasting` marks a change that can't be
+ * undone, which always asks. Reading needs no action: every operator reads everything.
  */
-export async function requireOperator(action?: OperatorAction): Promise<OperatorStanding> {
+export async function requireOperator(action?: OperatorAction, { lasting = false }: { lasting?: boolean } = {}): Promise<OperatorStanding> {
   const session = await getSession();
   const role = await operatorRoleOf(session);
   if (!session || !role) throw new Error("Operator role required");
   if (action && !operatorCan(role, action)) throw new OperatorRoleRefused();
-  if (action && !mayChange(session)) {
+  if (action && needsRecentSignIn(action, lasting) && !mayChange(session)) {
     // Refused all the same. Saying so lets the console keep the change while its operator confirms (`change`).
     noteSignInTooOld();
     throw new Error(SIGN_IN_AGAIN);

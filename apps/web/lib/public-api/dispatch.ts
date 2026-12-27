@@ -1,7 +1,7 @@
 import { OutcomeUnknown } from "@livepeer/api-client";
 
 import { runWithinLimits, spenderOf } from "../agents/spending";
-import { SIGN_IN_AGAIN } from "../auth/fresh";
+import { SIGN_IN_AGAIN, needsRecentSignIn } from "../auth/fresh";
 import { FAILED, recorded } from "../operator-devices/recording";
 import { runForTeamAgent } from "../team-agents/reads";
 import { inDollars, ownerPays } from "./dollars";
@@ -43,9 +43,10 @@ async function carryOut(operation: Operation, context: Context, input: Record<st
     if (operation.plans === "refused" && ownerPays(context.instance)) throw new ApiError(403, NO_PLANS, "selling_off");
     if (!roleAllows(operation, context)) throw roleRefused();
     // A read can need a role too, and is still not a change.
-    const changing = operation.operator && operation.method !== "GET" && operation.needs !== undefined && operation.needs !== "self";
-    // A browser session lasts for as long as it is used, so an operator's change asks for a recent sign-in.
-    if (context.signInStale && changing) throw new ApiError(403, SIGN_IN_AGAIN, "sign_in_again");
+    const change = operation.operator && operation.method !== "GET" && operation.needs !== "self" ? operation.needs : undefined;
+    const changing = change !== undefined;
+    // A browser session lasts for as long as it is used, so an operator's change asks for a recent sign-in, unless it is an everyday one.
+    if (context.signInStale && change && needsRecentSignIn(change, operation.lasting?.(input))) throw new ApiError(403, SIGN_IN_AGAIN, "sign_in_again");
     // A team member's change over the API is recorded as one on the web is. Someone who isn't on the team is refused by the operation, and leaves nothing.
     const changes = changing && context.operator !== null;
     const run = (operation: Operation, given: Record<string, unknown>) =>

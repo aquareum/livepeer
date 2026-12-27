@@ -108,7 +108,7 @@ extra defence.
   agent's name, and only an owner with a recent sign-in can loosen a choice.
 - An agent can propose a change to a model, an account's status or credit, or a waiting job, and a person makes it. The
   change is said in our words with names we looked up, above the agent's own, so its reasons can't pass for what will
-  happen. Whoever approves it needs the role to make it themselves and a sign-in as recent as for any other change. Approved, it is
+  happen. Whoever approves it needs the role to make it themselves and a sign-in as recent as making it themselves would. Approved, it is
   made once, with their client and never with the agent's key. Keys, the team, funding, settings and what an agent may do can't be proposed, and
   nor can suspending someone on the team. Credit is at most $1,000 at a time. One nobody answers ends after 7 days.
 - What an agent posts may repeat that stranger's words. The console shows it as plain text under the agent's name, with
@@ -119,7 +119,10 @@ extra defence.
 **How recent a sign-in must be**
 
 - A web session ends after 30 days without use, and can be ended from the server at once.
-- A console change needs a sign-in from the last 8 hours. Joining the team, or adding a phone to the console, needs one
+- A console change needs a sign-in from the last 8 hours, except four everyday ones: switching a model on or off,
+  cancelling a waiting job, dismissing a report and closing what an agent found (`needsRecentSignIn`). Someone at an
+  unlocked browser could make those, and each is put right in the console or by asking again. Taking down a character
+  or deleting a reported result can't be undone, so it asks. A change nobody has sorted asks. Joining the team, or adding a phone to the console, needs one
   from the last 5 minutes.
 - A phone alone never administers an instance: each change there is signed in the phone's secure hardware after a face
   or fingerprint, for exactly that change.
