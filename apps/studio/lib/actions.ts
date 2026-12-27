@@ -29,7 +29,7 @@ import type {
   UploadTicket,
 } from "@livepeer/api-client/types";
 import type { Money, WorkspaceInvitation, WorkspaceRole } from "@livepeer/api-client/provider";
-import type { Outcome, ReplyToReport } from "@livepeer/user-app";
+import type { Outcome, ReplyToReport, TypedLimits } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -266,11 +266,12 @@ export async function disconnectAgentAction(id: string): Promise<boolean> {
   return forPerson(api.disconnectAgent(id));
 }
 
-/** Sets the most one of the person's agents may spend in a month, as typed. Null when it couldn't be. */
-export async function setAgentLimitAction(id: string, typed: string): Promise<ConnectedAgent | null> {
-  const credits = limitFrom(typed, await api.instance());
-  if (credits === undefined) return null;
-  return forPerson(api.limitAgent(id, credits)).catch(unlessRefused);
+/** Sets the most one of the person's agents may spend in a month and in a day, as typed. Null when it couldn't be. */
+export async function setAgentLimitAction(id: string, typed: TypedLimits): Promise<ConnectedAgent | null> {
+  const instance = await api.instance();
+  const [month, day] = [limitFrom(typed.month, instance), limitFrom(typed.day, instance)];
+  if (month === undefined || day === undefined) return null;
+  return forPerson(api.limitAgent(id, month, day)).catch(unlessRefused);
 }
 
 /** Deletes the person's account and everything the instance holds for it, and signs them out here. */

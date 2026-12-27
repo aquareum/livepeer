@@ -5,14 +5,18 @@ import { randomUUID } from "node:crypto";
 import { EngineError, NotAvailable, NotOffered, amountWords, type Generation, type Quote } from "@livepeer/api-client";
 
 import { ownerPays } from "../public-api/dollars";
-import { ApiError, OPERATIONS, type CallingAgent, type Context, type Operation } from "../public-api/operations";
+import { ApiError, OPERATIONS, hasLimit, type CallingAgent, type Context, type Operation } from "../public-api/operations";
 import { agentConnections } from "./index";
 
-/** What an agent is told of its own limit, beside a quote and the balance. */
+/** What an agent is told of its own limits, beside a quote and the balance. Only the ones it has. */
 interface AgentLimit {
-  limit_credits: number;
-  left_credits: number;
+  limit_credits?: number;
+  left_credits?: number;
+  daily_limit_credits?: number;
+  left_today_credits?: number;
 }
+
+const fits = (credits: number, { left_credits: month = Infinity, left_today_credits: day = Infinity }: AgentLimit): boolean => credits <= Math.min(month, day);
 
 /** Runs an operation for the caller. `runOperation` gives its own, so that it stays the one place a request reaches one. */
 type Run = (operation: Operation, input: Record<string, unknown>) => Promise<unknown>;
@@ -23,17 +27,24 @@ const QUOTE = OPERATIONS.find(({ name }) => name === "quote_generation")!;
 const neverStarted = (cause: unknown): boolean => cause instanceof ApiError || cause instanceof NotAvailable || cause instanceof NotOffered || (cause instanceof EngineError && cause.status < 500);
 
 /**
- * Runs an operation for an agent someone signed in to, within the most they let it spend in a month. What it makes is
+ * Runs an operation for an agent someone signed in to, within the most they let it spend in a month and in a day. What it makes is
  * counted at the quoted price before it starts, and at what it took once that is known. Something whose price is only
  * known afterwards is refused while there is a limit, because by then it would be too late to keep to it.
  */
 export async function runForAgent(agent: CallingAgent, operation: Operation, context: Context, input: Record<string, unknown>, run: Run): Promise<unknown> {
   const { spending } = agentConnections();
-  const limit = agent.limitCredits;
-  if (limit !== null && operation.unpriced) {
+  if (hasLimit(agent) && operation.unpriced) {
     throw new ApiError(403, "This agent has a spending limit, and what this costs is only known afterwards, so nothing was started. create_generation has a price first. The person can change the limit on the Connect page.", "agent_limit_unpriced");
   }
-  const standing = async (): Promise<AgentLimit | null> => (limit === null ? null : { limit_credits: limit, left_credits: Math.max(0, limit - (await spending.thisMonth(agent.id))) });
+  const standing = async (): Promise<AgentLimit | null> => {
+    if (!hasLimit(agent)) return null;
+    const { limitCredits: monthly, dailyLimitCredits: daily } = agent;
+    const [month, today] = await Promise.all([monthly === null ? 0 : spending.thisMonth(agent.id), daily === null ? 0 : spending.today(agent.id)]);
+    return {
+      ...(monthly === null ? {} : { limit_credits: monthly, left_credits: Math.max(0, monthly - month) }),
+      ...(daily === null ? {} : { daily_limit_credits: daily, left_today_credits: Math.max(0, daily - today) }),
+    };
+  };
 
   switch (operation.name) {
     case "get_balance": {
@@ -42,7 +53,7 @@ export async function runForAgent(agent: CallingAgent, operation: Operation, con
     }
     case "quote_generation": {
       const [quote, agentLimit] = await Promise.all([run(operation, input) as Promise<Quote>, standing()]);
-      return agentLimit ? { ...quote, affordable: quote.affordable && quote.credits <= agentLimit.left_credits, agent_limit: agentLimit } : quote;
+      return agentLimit ? { ...quote, affordable: quote.affordable && fits(quote.credits, agentLimit), agent_limit: agentLimit } : quote;
     }
     case "get_generation":
     case "cancel_generation": {
@@ -65,12 +76,12 @@ async function create(agent: CallingAgent, operation: Operation, context: Contex
   let price = 0;
   let added = false;
   // Asking again about something already started is answered even when the limit has nothing left.
-  if (agent.limitCredits !== null && !(await spending.counted(agent.id, ref))) {
+  if (hasLimit(agent) && !(await spending.counted(agent.id, ref))) {
     price = ((await run(QUOTE, input)) as Quote).credits;
     const reserved = await spending.reserve(agent.id, ref, price);
     if (!reserved.room) {
       const words = (credits: number) => amountWords(credits, { creditsPerUsd: context.instance.credits_per_usd ?? 100, inDollars: ownerPays(context.instance) });
-      throw new ApiError(402, `This costs ${words(price)}, and this agent has ${words(reserved.left)} left of the ${words(agent.limitCredits)} it may spend this month. Nothing was started. The person can change the limit on the Connect page.`, "agent_limit_reached");
+      throw new ApiError(402, `This costs ${words(price)}, and this agent has ${words(reserved.left)} left of the ${words(reserved.limit)} it may spend ${reserved.period === "day" ? "today" : "this month"}. Nothing was started. The person can change the limit on the Connect page.`, "agent_limit_reached");
     }
     added = reserved.added;
   }

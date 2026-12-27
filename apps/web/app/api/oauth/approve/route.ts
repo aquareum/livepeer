@@ -23,8 +23,11 @@ export async function POST(request: NextRequest) {
   if (!session || !asked) return NextResponse.redirect(new URL("/connect/approve?expired=1", origin), 303);
   if (form.get("decision") !== "approve") return NextResponse.redirect(answerTo(asked, origin, { error: "access_denied", error_description: "The request was declined." }), 303);
   // The form checks this too. One sent without it is not let in as if it had asked for no limit.
-  const limitCredits = limitFrom(form.get("limit") ?? "missing", moneyShown(await instance()));
-  if (limitCredits === undefined) return new NextResponse("That spending limit isn't an amount. Go back and change it.", { status: 400 });
-  const code = await agentConnections().approve({ userId: session.userId, clientId: asked.clientId, name: asked.client.name, redirectUri: asked.redirectUri, codeChallenge: asked.codeChallenge, held: await suspended(session.userId), limitCredits, audience: asked.audience });
+  const money = moneyShown(await instance());
+  const limitCredits = limitFrom(form.get("limit") ?? "missing", money);
+  // The page asks for a daily limit only when someone adds one.
+  const dailyLimitCredits = limitFrom(form.get("daily_limit") ?? "", money);
+  if (limitCredits === undefined || dailyLimitCredits === undefined) return new NextResponse("That spending limit isn't an amount. Go back and change it.", { status: 400 });
+  const code = await agentConnections().approve({ userId: session.userId, clientId: asked.clientId, name: asked.client.name, redirectUri: asked.redirectUri, codeChallenge: asked.codeChallenge, held: await suspended(session.userId), limitCredits, dailyLimitCredits, audience: asked.audience });
   return NextResponse.redirect(answerTo(asked, origin, { code }), 303);
 }

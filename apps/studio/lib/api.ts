@@ -149,7 +149,7 @@ export const signOutBrowser = (id: string): Promise<boolean> => deleted(`/browse
 export const signOutOtherBrowsers = (): Promise<boolean> => deleted("/browsers");
 export const agents = (): Promise<ConnectedAgent[]> => read("/agents");
 export const disconnectAgent = (id: string): Promise<boolean> => deleted(`/agents/${at(id)}`);
-export const limitAgent = (id: string, credits: number | null): Promise<ConnectedAgent> => call("PATCH", `/agents/${at(id)}`, { body: { limit_credits: credits } });
+export const limitAgent = (id: string, month: number | null, day: number | null): Promise<ConnectedAgent> => call("PATCH", `/agents/${at(id)}`, { body: { limit_credits: month, daily_limit_credits: day } });
 
 // What it costs, and paying for it.
 export const balance = (): Promise<CreditBalance> => read("/balance");

@@ -21,7 +21,7 @@ import { modeOf } from "@livepeer/config";
 import { ApiKeyRefused, GenerationRefused, InputRefused, NotAllowed, NotAvailable, isOperationRef } from "@livepeer/api-client";
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { MemoryLimited, MemoryRefused, textsToEmbed } from "@livepeer/api-client/memory";
-import type { Outcome } from "@livepeer/user-app";
+import type { Outcome, TypedLimits } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -111,12 +111,13 @@ export async function disconnectAgentAction(id: string): Promise<boolean> {
   return agentConnections().revoke(session.userId, id);
 }
 
-/** Sets the most one of the person's agents may spend in a month (`set_agent_limit`), as typed. Null when it couldn't be. */
-export async function setAgentLimitAction(id: string, typed: string): Promise<ConnectedAgent | null> {
+/** Sets the most one of the person's agents may spend in a month and in a day (`set_agent_limit`), as typed. Null when it couldn't be. */
+export async function setAgentLimitAction(id: string, typed: TypedLimits): Promise<ConnectedAgent | null> {
   const session = await getSession();
   if (!session) redirect("/sign-in?next=%2Fconnect");
-  const credits = limitFrom(typed, moneyShown(await instance()));
-  return credits === undefined ? null : agentConnections().setLimit(session.userId, id, credits);
+  const money = moneyShown(await instance());
+  const [limitCredits, dailyLimitCredits] = [limitFrom(typed.month, money), limitFrom(typed.day, money)];
+  return limitCredits === undefined || dailyLimitCredits === undefined ? null : agentConnections().setLimit(session.userId, id, { limitCredits, dailyLimitCredits });
 }
 
 /** Signs one of the person's other browsers out (`revoke_browser_session`). */
