@@ -22,7 +22,7 @@ vi.mock("@livepeer/api-client", async (original) => ({
 import { eq, inArray, schema } from "@livepeer/db";
 
 import { testDatabase, useTestDatabase } from "../data/testing";
-import { backed, canAddEth, chooseFirstLimit, chooseTopUp, countArrival, forgetWallet, ownClearinghouse, payingWallet, readTopUp } from "./clearinghouse";
+import { backed, canAddEth, canTakeBack, chooseFirstLimit, chooseTopUp, countArrival, forgetWallet, ownClearinghouse, payingWallet, readTakingBack, readTopUp, startPayments, takeEthBack, walletOrder } from "./clearinghouse";
 
 const config = { ...preset("full"), payments: { mode: "owner" as const } };
 const eth = (amount: number) => (BigInt(Math.round(amount * 10_000)) * WEI) / 10_000n;
@@ -52,7 +52,7 @@ beforeEach(async () => {
   budgets.fundGrant.mockReset().mockImplementation(async (_id: string, { amount }: { amount: string }) => {
     budgets.funded += Number(amount);
   });
-  await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up"]));
+  await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up", "eth_back", "eth_back_sample", "wallet_program"]));
 });
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -188,8 +188,137 @@ describe("taking ETH back", () => {
     const paid = { deposit: eth(0.025), reserve: eth(0.05) };
     await now(paid);
     const returns_at = "2026-12-28T12:00:00.000Z";
-    expect((await now({ ...paid, returns_at })).taking_back).toEqual({ eth: "0.0750", ready_at: returns_at });
-    expect((await now({ balance: eth(0.075) })).taking_back).toEqual({ eth: null, ready_at: null });
+    expect((await now({ ...paid, returns_at })).taking_back).toEqual({ step: "waiting", eth: "0.0750", ready_at: returns_at });
+    expect((await now({ balance: eth(0.075) })).taking_back).toEqual({ step: "back", eth: null, ready_at: null });
+  });
+});
+
+describe("taking ETH back from the console", () => {
+  const paid = { balance: eth(0.0005), deposit: eth(0.02), reserve: eth(0.06) };
+  const returns_at = "2026-12-28T12:00:00.000Z";
+  /** The network as it is now, with nothing kept from before. */
+  const chainHas = (wallet: Partial<typeof EMPTY> | null) => {
+    chain.wallet = wallet && { ...EMPTY, ...wallet };
+    forgetWallet();
+  };
+  beforeEach(() => {
+    vi.stubEnv("LIVEPEER_BUNDLE", "");
+    vi.stubEnv("WALLET_SETS_ASIDE", "1");
+    chainHas(paid);
+    return () => vi.stubEnv("WALLET_SETS_ASIDE", "");
+  });
+
+  it("is offered only once the program that has the wallet has asked what to do, and while it goes on asking", async () => {
+    const at = Date.now();
+    expect(await canTakeBack(at)).toBe(false);
+    await expect(takeEthBack(at)).rejects.toThrow("isn't answering");
+    expect(await walletOrder(at)).toEqual({ payments: "on", reserve_share: 0 });
+    expect(await canTakeBack(at)).toBe(true);
+    expect(await canTakeBack(at + 6 * 60_000)).toBe(false);
+    vi.stubEnv("WALLET_SETS_ASIDE", "");
+    expect(await canTakeBack(at)).toBe(false);
+  });
+
+  it("goes from asked for to on its way to back, with nothing to spend once the network has been told", async () => {
+    await walletOrder();
+    expect(await takeEthBack()).toEqual({ step: "asked", eth: "0.0800", ready_at: null });
+    expect(await walletOrder()).toEqual({ payments: "back", reserve_share: 0 });
+    const standing = { left_usd: 40, funded_usd: 50, state: "active", risk: null, days_left: 12 } as const;
+    // Until the network has been told, jobs may still be paid for, and nobody is told otherwise.
+    expect(backed(standing, await ownClearinghouse(config))).toBe(standing);
+    await expect(chooseTopUp(25)).rejects.toThrow("Start payments again first");
+    chainHas({ ...paid, returns_at });
+    expect(await readTakingBack()).toEqual({ step: "waiting", eth: "0.0800", ready_at: returns_at });
+    expect(backed(standing, await ownClearinghouse(config))).toMatchObject({ left_usd: 0, state: "blocked" });
+    chainHas({ balance: eth(0.0805) });
+    expect(await readTakingBack()).toEqual({ step: "back", eth: "0.0805", ready_at: null });
+    // However long the program has been quiet, what was asked for here can be called off here.
+    expect(await canTakeBack(Date.now() + 86_400_000)).toBe(true);
+  });
+
+  it("still says jobs are stopped when the network can't be read", async () => {
+    await walletOrder();
+    await takeEthBack();
+    chainHas(null);
+    expect(await readTakingBack()).toEqual({ step: "asked", eth: null, ready_at: null });
+  });
+
+  it("starts again with as much of it in reserve as before, and says so until jobs can run", async () => {
+    await walletOrder();
+    await takeEthBack();
+    chainHas({ balance: eth(0.0805) });
+    const at = Date.now();
+    expect(await startPayments(at)).toEqual({ step: "starting", eth: "0.0805", ready_at: null });
+    expect(await walletOrder(at)).toEqual({ payments: "again", reserve_share: 750 });
+    chainHas(paid);
+    expect(await readTakingBack(at)).toBeNull();
+    // What is done by hand long after isn't undone.
+    expect(await walletOrder(at + 25 * 3_600_000)).toEqual({ payments: "on", reserve_share: 0 });
+    chainHas({ ...paid, returns_at });
+    expect(await readTakingBack(at + 25 * 3_600_000)).toMatchObject({ step: "waiting" });
+  });
+
+  it("asks for more ETH when it has all been moved on, enough to fill the reserve too", async () => {
+    await walletOrder();
+    await takeEthBack();
+    chainHas({ balance: eth(0.0001) });
+    expect(await startPayments()).toBeNull();
+    expect(await walletOrder()).toEqual({ payments: "again", reserve_share: 0 });
+    expect(await chooseTopUp(50)).toMatchObject({ send_eth: "0.0754", reserve_eth: "0.0500" });
+    // Never less than can be set aside, however little it is.
+    expect(await chooseTopUp(1)).toMatchObject({ send_eth: "0.0524" });
+    // In the bundle too, however long after, while something sets it aside.
+    vi.stubEnv("LIVEPEER_BUNDLE", "1");
+    await walletOrder(Date.now() + 3_600_000);
+    expect(await readTakingBack(Date.now() + 3_600_000)).toBeNull();
+  });
+
+  it("goes on telling the program to start again until a day after it has heard", async () => {
+    const at = Date.now();
+    await walletOrder(at);
+    await takeEthBack(at);
+    await startPayments(at);
+    const later = at + 3 * 86_400_000;
+    expect((await walletOrder(later))?.payments).toBe("again");
+    expect((await walletOrder(later + 23 * 3_600_000))?.payments).toBe("again");
+    expect((await walletOrder(later + 25 * 3_600_000))?.payments).toBe("on");
+  });
+
+  it("doesn't raise what jobs may spend for ETH that was there before", async () => {
+    budgets.funded = 40;
+    await look(paid);
+    await walletOrder();
+    await takeEthBack();
+    await look({ balance: eth(0.0805) });
+    await startPayments();
+    budgets.fundGrant.mockClear();
+    await look(paid);
+    expect(budgets.fundGrant).not.toHaveBeenCalled();
+  });
+
+  it("can't be asked for when there is none, or when the network can't be read", async () => {
+    await walletOrder();
+    chainHas({});
+    await expect(takeEthBack()).rejects.toThrow("nothing to take back");
+    chainHas({ ...paid, balance: 0n });
+    await expect(takeEthBack()).rejects.toThrow("no ETH left for the network's fee");
+    chainHas(null);
+    await expect(takeEthBack()).rejects.toThrow("Arbitrum One didn't answer");
+    expect((await walletOrder())?.payments).toBe("on");
+  });
+
+  it("can be tried on sample data", async () => {
+    vi.stubEnv("MOCK_ONLY", "1");
+    const at = Date.now();
+    expect(await takeEthBack(at)).toMatchObject({ step: "waiting", eth: "0.4900" });
+    expect(await payingWallet(at)).toMatchObject({ usd: 0, largest_usd: 0 });
+    expect(await readTakingBack(at + 3 * 86_400_000)).toMatchObject({ step: "back" });
+    expect(await walletOrder(at)).toBeNull();
+    vi.stubEnv("MOCK_ONLY", "");
+    // Nothing tried there reaches a real wallet later.
+    expect((await walletOrder(at))?.payments).toBe("on");
+    vi.stubEnv("MOCK_ONLY", "1");
+    expect(await startPayments(at)).toBeNull();
   });
 });
 
@@ -203,9 +332,9 @@ const look = async (wallet: Partial<typeof EMPTY> | null) => {
 
 describe("what the wallet that pays has", () => {
   it("is said wherever its address is known, in the bundle or not", async () => {
-    expect(await look({ deposit: eth(0.1), reserve: eth(0.05) })).toEqual({ usd: 200, eth: "0.1000", reserve_eth: "0.0500", largest_usd: 0.83 });
+    expect(await look({ deposit: eth(0.1), reserve: eth(0.05) })).toEqual({ usd: 200, eth: "0.1000", reserve_eth: "0.0500", reserve_usd: 100, largest_usd: 0.83 });
     vi.stubEnv("LIVEPEER_BUNDLE", "");
-    expect(await look({ deposit: eth(0.02), reserve: eth(0.49) })).toEqual({ usd: 40, eth: "0.0200", reserve_eth: "0.4900", largest_usd: 8.1 });
+    expect(await look({ deposit: eth(0.02), reserve: eth(0.49) })).toEqual({ usd: 40, eth: "0.0200", reserve_eth: "0.4900", reserve_usd: 980, largest_usd: 8.1 });
   });
 
   it("isn't said without an address, an answer or a price, and is nothing once the ETH is asked for back", async () => {
@@ -317,7 +446,7 @@ describe("adding ETH", () => {
 
   it("lets jobs spend what arrives, once", async () => {
     await look(before);
-    expect(await chooseTopUp(25)).toEqual({ usd: 25, send_eth: "0.0125", address: ADDRESS, step: "waiting" });
+    expect(await chooseTopUp(25)).toEqual({ usd: 25, send_eth: "0.0125", reserve_eth: null, address: ADDRESS, step: "waiting" });
     expect((await readTopUp())?.step).toBe("waiting");
     await look({ ...before, balance: eth(0.0205) });
     expect((await readTopUp())?.step).toBe("arriving");
@@ -393,7 +522,7 @@ describe("adding ETH", () => {
 
   it("never gives an address on sample data", async () => {
     vi.stubEnv("MOCK_ONLY", "1");
-    expect(await chooseTopUp(50)).toEqual({ usd: 50, send_eth: "0.0250", address: null, step: "waiting" });
+    expect(await chooseTopUp(50)).toEqual({ usd: 50, send_eth: "0.0250", reserve_eth: null, address: null, step: "waiting" });
   });
 });
 
@@ -406,7 +535,7 @@ describe("what there is to spend", () => {
   });
 
   it("is nothing once the ETH behind it is asked for back, whatever the limit", () => {
-    const taking_back = { eth: "0.1516", ready_at: "2026-12-28T18:00:00.000Z" };
+    const taking_back = { step: "waiting" as const, eth: "0.1516", ready_at: "2026-12-28T18:00:00.000Z" };
     expect(backed(standing, { unpaid: false, taking_back })).toEqual({ left_usd: 0, funded_usd: 50, state: "blocked", risk: null, days_left: null });
   });
 });

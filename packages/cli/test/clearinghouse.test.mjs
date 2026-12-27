@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { FEES_WEI, RESERVE_WEI, addressOf, eth, readyAt, toSetAside } from "../lib/clearinghouse.mjs";
-import { look } from "../lib/set-aside.mjs";
+import { looker, wanted } from "../lib/set-aside.mjs";
 
 const bin = fileURLToPath(new URL("../bin/livepeer.mjs", import.meta.url));
 const run = (dir, ...args) => spawnSync(process.execPath, [bin, ...args, "--dir", dir], { encoding: "utf8" });
@@ -27,18 +27,42 @@ test("what is kept back for fees is never set aside, nor an amount the fee would
 });
 
 /** A wallet, and what was asked of the tool that opens it. */
-function wallet({ balance, reserve = 0n, on = () => true }) {
+function wallet({ balance, reserve = 0n, on = () => true, ...more }) {
+  const { asked, look } = network({ balance, reserve, on, ...more });
+  return { asked, look };
+}
+
+/** The same, on a network that does what it is asked. `has.want` is what the console says, and `has.now` the time. */
+function network({ balance = 0n, deposit = 0n, reserve = 0n, on = () => true, want = "on", share = 0 }) {
   const asked = [];
+  const has = { balance, deposit, reserve, withdrawRound: 0n, round: 100n, want, share, now: 0 };
+  const act = {
+    "ticketbroker get": () => ({ deposit_wei: String(has.deposit), reserve_wei: String(has.reserve), withdraw_round: String(has.withdrawRound) }),
+    "round get": () => ({ current_round: String(has.round) }),
+    "ticketbroker unlock": () => (has.withdrawRound = has.round + 2n),
+    "ticketbroker cancel-unlock": () => (has.withdrawRound = 0n),
+    "ticketbroker withdraw": () => {
+      assert.ok(has.withdrawRound > 0n && has.withdrawRound <= has.round && has.deposit + has.reserve > 0n, "the network would refuse this");
+      Object.assign(has, { balance: has.balance + has.deposit + has.reserve, deposit: 0n, reserve: 0n });
+      // The contract keeps the round until ETH is set aside again.
+    },
+    "ticketbroker fund": (args) => {
+      const [toDeposit, toReserve] = [BigInt(args[4]), BigInt(args[6])];
+      Object.assign(has, { balance: has.balance - toDeposit - toReserve, deposit: has.deposit + toDeposit, reserve: has.reserve + toReserve, withdrawRound: 0n });
+    },
+  };
   const chain = async (args) => {
     asked.push(args);
-    return args[1] === "get" ? { deposit_wei: "0", reserve_wei: String(reserve), withdraw_round: "0" } : {};
+    return act[args.slice(0, 2).join(" ")](args);
   };
-  return { asked, look: () => look({ chain, address: `0x${"ab".repeat(20)}`, balance: async () => balance, folder: "/w", on }) };
+  const look = looker({ chain, address: `0x${"ab".repeat(20)}`, balance: async () => has.balance, folder: "/w", on, wants: async () => has.want && { payments: has.want, share: has.share }, now: () => has.now });
+  const sent = () => asked.filter((args) => args.includes("--submit")).map((args) => args[1]);
+  return { asked, look, has, sent };
 }
 
 test("ETH that arrives is set aside in one transaction, to the wallet's own account and nowhere else", async () => {
   const { asked, look: once } = wallet({ balance: ETH / 5n + FEES_WEI });
-  assert.equal(await once(), ETH / 5n);
+  assert.equal(await once(), "0.2000 ETH set aside to pay for jobs");
   assert.deepEqual(asked.map((args) => args.slice(0, 2).join(" ")), ["ticketbroker get", "ticketbroker fund"]);
   assert.deepEqual(asked[1], ["ticketbroker", "fund", "--base-units", "--deposit", String(ETH / 5n - RESERVE_WEI), "--reserve", String(RESERVE_WEI), "--submit", "--keystore-file", "/w/keystore.json", "--keystore-password-file", "/w/keystore-password"]);
 });
@@ -55,6 +79,88 @@ test("the wallet isn't opened while there is nothing to set aside, or once its o
   const late = wallet({ balance: ETH, on: () => (times += 1) === 1 });
   assert.equal(await late.look(), null);
   assert.deepEqual(late.asked.map((args) => args[1]), ["get"]);
+});
+
+test("all of it is asked for back, waited for and taken, and stays in the wallet until its owner starts again", async () => {
+  const { look, has, sent } = network({ balance: FEES_WEI, deposit: ETH, reserve: ETH / 2n, want: "back" });
+  await look();
+  assert.deepEqual(sent(), ["unlock"]);
+  await look();
+  has.round += 1n;
+  has.now += 600_000;
+  assert.equal(await look(), null);
+  has.round += 1n;
+  has.now += 600_000;
+  assert.equal(await look(), "1.5000 ETH is back in the wallet");
+  has.now += 600_000;
+  assert.equal(await look(), null);
+  // Nor is it put in again while the console can't be asked.
+  has.want = null;
+  assert.equal(await look(), null);
+  assert.deepEqual(sent(), ["unlock", "withdraw"]);
+  has.want = "again";
+  has.share = 333;
+  await look();
+  assert.deepEqual(sent(), ["unlock", "withdraw", "fund"]);
+  assert.equal(has.reserve, ((ETH * 3n) / 2n) * 333n / 1000n);
+  assert.equal(has.balance, FEES_WEI);
+});
+
+test("starting again before it is back calls it off, once", async () => {
+  const { look, has, sent } = network({ balance: FEES_WEI, deposit: ETH, reserve: ETH, want: "back" });
+  await look();
+  has.want = "again";
+  assert.equal(await look(), "payments started again");
+  await look();
+  // One made by hand later is its owner's.
+  has.withdrawRound = 102n;
+  await look();
+  assert.deepEqual(sent(), ["unlock", "cancel-unlock"]);
+  assert.equal(has.deposit, ETH);
+});
+
+test("ETH that arrives while it is on its way back, or while that can't be told, isn't set aside", async () => {
+  const { look, has, sent } = network({ balance: ETH, deposit: ETH, reserve: ETH, want: "back" });
+  await look();
+  await look();
+  has.want = null;
+  await look();
+  assert.deepEqual(sent(), ["unlock"]);
+  // With nothing on its way back it is, as before the console was asked anything.
+  const quiet = network({ balance: ETH, deposit: ETH, reserve: ETH, want: null });
+  await quiet.look();
+  assert.deepEqual(quiet.sent(), ["fund"]);
+});
+
+test("changing one's mind while it looks stops what it was about to do", async () => {
+  const { has } = network({});
+  for (const [first, then, held] of [["back", "again", { withdrawRound: 1n, deposit: ETH }], ["on", "back", { balance: ETH, deposit: ETH }]]) {
+    const asked = [];
+    let times = 0;
+    const state = { ...has, ...held };
+    const chain = async (args) => {
+      asked.push(args[1]);
+      return args[0] === "round" ? { current_round: "100" } : { deposit_wei: String(state.deposit), reserve_wei: "0", withdraw_round: String(state.withdrawRound) };
+    };
+    const look = looker({ chain, address: "0x", balance: async () => state.balance, folder: "/w", on: () => true, wants: async () => ({ payments: (times += 1) === 1 ? first : then, share: 0 }) });
+    assert.equal(await look(), null);
+    assert.ok(asked.every((name) => name === "get"));
+  }
+});
+
+test("the console's answer is taken only when it is one of three words and a share", async (t) => {
+  let answer;
+  let status = 200;
+  t.mock.method(globalThis, "fetch", async () => new Response(answer, { status }));
+  const says = async (text) => {
+    answer = text;
+    return wanted("https://app.example");
+  };
+  assert.deepEqual(await wanted(undefined), { payments: "on" });
+  assert.deepEqual(await says('{"payments":"back","reserve_share":0}'), { payments: "back", share: 0 });
+  for (const bad of ["<html>", "null", "{}", '{"payments":"all"}', '{"payments":"again","reserve_share":1001}', '{"payments":"again","reserve_share":"9"}']) assert.equal(await says(bad), null, bad);
+  status = 404;
+  assert.equal(await says('{"payments":"back"}'), null);
 });
 
 test("ETH asked for back is promised for when the network must have let go of it", () => {

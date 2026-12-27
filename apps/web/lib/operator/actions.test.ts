@@ -14,7 +14,7 @@ const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhone
 const READS = { readJobDetailAction: "getJobDetail" } as const;
 
 /** A read that asks the engine nothing, so it takes no client: public figures on Arbitrum One. It names who may ask, as the wallet's address does. */
-const PUBLIC_READS = ["readClearinghouseFundsAction", "readTopUpAction"];
+const PUBLIC_READS = ["readClearinghouseFundsAction", "readTopUpAction", "readTakingBackAction"];
 
 const source = readFileSync(path.join(import.meta.dirname, "actions.ts"), "utf8");
 const actions = source.split(/\n(?=export async function |export const \w+ = change\()/).slice(1).map((body) => ({ name: /^export (?:async function|const) (\w+)/.exec(body)![1]!, body }));

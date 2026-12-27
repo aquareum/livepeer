@@ -170,8 +170,8 @@ export default defineRailway(() => {
     },
   });
 
-  // Moves the ETH that arrives in the wallet to the deposit jobs are paid from (docs/railway.md, section 3). It is given
-  // the wallet `paid` has and no other secret, and it has no address of its own.
+  // Moves the ETH that arrives in the wallet to the deposit jobs are paid from, and back when an owner asks the app for that
+  // (docs/railway.md, section 3). It is given the wallet `paid` has and no other secret, and it has no address of its own.
   const wallet = setAside
     ? [
         service("wallet", {
@@ -181,6 +181,8 @@ export default defineRailway(() => {
             KEYSTORE_JSON_B64: "${{paid.KEYSTORE_JSON_B64}}",
             KEYSTORE_PASSWORD: "${{paid.KEYSTORE_PASSWORD}}",
             SET_ASIDE: setAside,
+            // Where it asks. The answer is no secret, and this address works whichever way the app listens.
+            APP_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}",
           },
         }),
       ]

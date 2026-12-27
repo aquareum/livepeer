@@ -84,9 +84,11 @@ export async function readClearinghouseWallet(address: string, rpc: ArbitrumRpc 
   if (!/^0x[0-9a-f]{40}$/i.test(address)) throw new Error("not a wallet address");
   const [balance, held] = await Promise.all([ask("eth_getBalance", [address, "latest"], rpc), call(TICKET_BROKER, `${GET_SENDER_INFO}${address.slice(2).toLowerCase().padStart(64, "0")}`, rpc)]);
   // The answer is the deposit, the round it may be taken back in, the reserve, and what was claimed of it this round.
-  const round = word(held, 1);
+  const [deposit, reserve] = [word(held, 0), word(held, 2)];
+  // The contract keeps the round after everything has been taken back, until ETH is set aside again.
+  const round = deposit + reserve === 0n ? 0n : word(held, 1);
   const left = round === 0n ? null : round - word(await call(ROUNDS_MANAGER, CURRENT_ROUND, rpc), 0);
-  return { balance: BigInt(balance), deposit: word(held, 0), reserve: word(held, 2), returns_at: left === null ? null : new Date(now + Math.max(0, Number(left)) * ROUND_MS).toISOString() };
+  return { balance: BigInt(balance), deposit, reserve, returns_at: left === null ? null : new Date(now + Math.max(0, Number(left)) * ROUND_MS).toISOString() };
 }
 
 /** ETH to four places, rounded down, so nobody is told they have more than they do. */
