@@ -6,7 +6,7 @@ import { X, type LucideIcon } from "lucide-react";
 import { animate, AnimatePresence, motion, MotionConfig, useMotionValue, type PanInfo } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from "react";
 
-import { entryOf, isCurrent, type AdminNavGroup, type AdminNavItem } from "./admin-nav";
+import { entryOf, isCurrent, rowsOf, type AdminNavGroup, type AdminNavItem } from "./admin-nav";
 import { Balance } from "./balance";
 import type { ConsoleLinkProps } from "./console-shell";
 import { JobsUnderway, Mark } from "./marks";
@@ -20,6 +20,8 @@ const GROW = { duration: 0.46, ease: EASE_OUT_EXPO } as const;
 /** What takes its place can be pressed at once. */
 const HERE = { opacity: 1, pointerEvents: "auto" } as const;
 const LEAVE = { opacity: 0, pointerEvents: "none", transition: { duration: 0.11 } } as const;
+/** What the list leaves of the screen above and below it. */
+const LIST_MARGIN = 28;
 const LIST_WIDTH = "min(420px, calc(100vw - 16px))";
 /** In the middle of the surface at its final width from the start, so that growing never moves what is on it. */
 const centred = (width: string) => ({ width, left: `calc(50% - ${width} / 2)` });
@@ -88,15 +90,16 @@ export function PhoneMenu({ label, pathname, Link, bar, groups, marks, standing,
   /** How far a finger has pulled the surface. */
   const pulled = useMotionValue(0);
   const [height, setHeight] = useState(BAR_HEIGHT);
-  // Taller than the screen, as on a phone held sideways, the list scrolls and a swipe is for that.
+  // Taller than the screen, the list scrolls and a swipe is for that. Close then has a row of its own, under the list.
   const [scrolls, setScrolls] = useState(false);
 
   useLayoutEffect(() => {
     const element = list.current;
     if (!open || !element) return;
     const measure = () => {
-      setHeight(element.offsetHeight);
-      setScrolls(element.scrollHeight > element.clientHeight + 1);
+      const tall = element.scrollHeight > window.innerHeight - LIST_MARGIN + 1;
+      setScrolls(tall);
+      setHeight(tall ? window.innerHeight - LIST_MARGIN : element.offsetHeight);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -181,14 +184,13 @@ export function PhoneMenu({ label, pathname, Link, bar, groups, marks, standing,
       </Link>
     );
   };
-  // A button and not one more name in the list, where Menu was, so the same thumb closes it. It stays put when the list scrolls.
+  // A button and not one more name in the list, where Menu was, so the same thumb closes it.
   const close = (
-    <button type="button" data-menu aria-expanded onClick={() => onOpenChange(false)} className={cn("absolute bottom-2 right-2 flex h-11 w-[calc(50%-10px)] items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-medium text-primary-foreground", FOCUS)}>
+    <button type="button" data-menu aria-expanded onClick={() => onOpenChange(false)} className={cn("absolute bottom-2 right-2 flex h-11 items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-medium text-primary-foreground", scrolls ? "left-2" : "w-[calc(50%-10px)]", FOCUS)}>
       <Moves id="menu" icon={X} label="Close" />
     </button>
   );
-  // An odd last group has the width to itself, and Close is over the place its names leave.
-  const alone = groups.length % 2 === 1;
+  const rows = rowsOf(groups);
 
   const slots = bar.near.length + (bar.menu ? 1 : 0);
   const barWidth = `min(${slots * 81}px, calc(100vw - 16px))`;
@@ -209,21 +211,16 @@ export function PhoneMenu({ label, pathname, Link, bar, groups, marks, standing,
             <AnimatePresence initial={false}>
               {open ? (
                 <motion.nav key="list" initial={false} aria-label={label} animate={HERE} exit={LEAVE} style={centred(LIST_WIDTH)} className="absolute -bottom-px">
-                  <div ref={list} className={cn("scrollbar-none grid max-h-[calc(100dvh-28px)] grid-cols-2 gap-x-1 gap-y-2.5 px-2 pb-2 pt-4", scrolls ? "touch-pan-y overflow-y-auto overscroll-contain" : "overflow-hidden")}>
-                    {groups.map(({ group, headed, items }, index) => {
-                      const last = alone && index === groups.length - 1;
-                      return (
-                        <div key={group} role="group" aria-label={group} className={cn(last && "col-span-2")}>
-                          {/* Without a heading its room stays, so the names line up with the group beside it. */}
-                          {headed ? <Arrives className="block px-3.5 text-[12px] font-medium leading-7 text-muted-foreground"><span aria-hidden>{group}</span></Arrives> : <span aria-hidden className="block h-7" />}
-                          <div className={cn("grid gap-x-1", last && "grid-cols-2")}>
-                            {items.map(inList)}
-                            {last ? <span aria-hidden className="col-start-2 h-11" /> : null}
-                          </div>
+                  <div ref={list} style={{ maxHeight: `calc(100dvh - ${LIST_MARGIN}px${scrolls ? " - 60px" : ""})` }} className={cn("scrollbar-none grid grid-cols-2 gap-x-1 gap-y-2.5 px-2 pb-2 pt-5", scrolls ? "mb-[60px] touch-pan-y overflow-y-auto overscroll-contain border-b border-hairline" : "overflow-hidden")}>
+                    {rows.map(({ group: { group, headed, items }, wide }, index) => (
+                      <div key={group} role="group" aria-label={group} className={cn(wide && "col-span-2")}>
+                        {headed ? <Arrives className="block px-3.5 text-[12px] font-medium leading-7 text-muted-foreground"><span aria-hidden>{group}</span></Arrives> : null}
+                        <div className={cn("grid gap-x-1", wide && "grid-cols-2")}>
+                          {items.map(inList)}
+                          {index === rows.length - 1 && !scrolls ? <span aria-hidden className="col-start-2 h-11" /> : null}
                         </div>
-                      );
-                    })}
-                    {alone ? null : <span aria-hidden className="col-start-2 h-11" />}
+                      </div>
+                    ))}
                   </div>
                   {/* It can be pulled down. */}
                   {scrolls ? null : <span aria-hidden className="absolute left-1/2 top-2 h-1 w-9 -translate-x-1/2 rounded-full bg-foreground/20" />}
