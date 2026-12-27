@@ -235,6 +235,9 @@ describe("public API operations", () => {
     await expect(run(true, "operator_overview")).resolves.toHaveProperty("jobs_today");
     await expect(run(true, "operator_create_grant", { label: "Launch", amount_usd: 1 })).rejects.toMatchObject({ status: 403, code: "sign_in_again" });
     await expect(run(false, "operator_create_grant", { label: "Launch", amount_usd: 1 })).resolves.toHaveProperty("id");
+    // An everyday change asks for none, and one of its kind that can't be undone does.
+    await expect(run(true, "operator_resolve_report", { id: "rep_none", outcome: "dismissed" })).rejects.toMatchObject({ status: 404 });
+    for (const [name, outcome] of [["operator_resolve_report", "hidden"], ["operator_resolve_result_report", "removed"]] as const) await expect(run(true, name, { id: "rep_none", outcome })).rejects.toMatchObject({ code: "sign_in_again" });
   });
 
   it("holds each operator to their role on the team, whatever the operation itself would do", async () => {

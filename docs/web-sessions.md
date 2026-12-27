@@ -19,6 +19,22 @@ for 90 days of use. This plan brings the web in line and keeps the console no ea
 
 Built 6 December 2026 as decided, with migration `0020_browser_sessions`.
 
+## Everyday changes don't ask (27 December 2026)
+
+W4 asked before every operator change. The owner found it too often, so it now asks before what could do lasting harm,
+as GitHub does. `needsRecentSignIn` in `apps/web/lib/auth/fresh.ts` is the one list, for the console and `/api/v1`.
+
+| Doesn't ask | Still asks |
+| --- | --- |
+| Switch a model on or off | Prices, plans, credit, refunds, funding and billing |
+| Cancel a job that is still waiting | Keys and trusted apps |
+| Dismiss a report | Suspend or resume someone, invite people, and customers |
+| Close what an agent on the team found | The team, its agents and phones |
+| Approve an agent's proposal to do one of these | Settings, alert destinations, blocking a GPU operator |
+| | Take down a character or delete a reported result, which can't be undone |
+
+A new kind of change asks until someone adds it to the list. The 8 hours still count from the last sign-in.
+
 ## Browsers in Settings
 
 Built 6 December 2026, with migration `0021_browser_session_labels`.
@@ -44,5 +60,5 @@ Built 6 December 2026, with migration `0021_browser_session_labels`.
 - Last-used is written at most once an hour, so most requests read one indexed row and write nothing.
 - The cookie itself is long-lived. Whether it still opens anything is the row's decision alone.
 - `requireOperator(action)` in `lib/operator/client.ts` and `runOperation` for a browser caller refuse a
-  change on a stale sign-in. The console layout shows the line that fixes it.
+  change on a stale sign-in, unless it is an everyday one.
 - Cookies sealed the old way open nothing after the upgrade. Everyone signs in once more.
