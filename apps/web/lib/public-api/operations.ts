@@ -15,6 +15,7 @@ import type { Moderation } from "../moderation/moderation";
 import type { ReportSender, ResultReports } from "../moderation/results";
 import type { AuditLog } from "../operator-devices/audit";
 import type { OperatorDeviceSessions, PhoneAlertState } from "../operator-devices/sessions";
+import type { Passkey as ConsolePasskey } from "../passkeys/passkeys";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
 import { SIGN_IN_AGAIN, needsRecentSignIn } from "../auth/fresh.ts";
 import { ownerPays } from "./dollars.ts";
@@ -204,6 +205,8 @@ export interface Context {
   operatorDevice: OperatorDeviceRecord | null;
   /** The instance's operator device sessions. */
   operatorDevices: OperatorDeviceSessions;
+  /** The passkeys the caller confirms console changes with, at this address. */
+  passkeys: { list(userId: string): Promise<ConsolePasskey[]>; remove(userId: string, id: string): Promise<boolean>; forget(userId: string): Promise<void> };
   /** The record of what operators' phones did and were refused. */
   audit: AuditLog;
   /** Alerts to operators' phones. */
@@ -1290,6 +1293,7 @@ export const OPERATIONS: Operation[] = [
       await context.client.deleteAccount();
       await context.devices.revokeAll(user.id);
       await context.browsers.endAll(user.id);
+      await context.passkeys.forget(user.id);
       await context.operatorDevices.revokeUser(user.id, "account deleted");
       await context.moderation.forget(user.id);
       await context.results.forget(user.id);
@@ -1639,6 +1643,32 @@ export const OPERATIONS: Operation[] = [
       const phone = (await context.operatorDevices.list()).find((entry) => entry.id === str(input, "id"));
       if (phone && phone.user_id !== context.account?.user.id && !context.can("manage_team")) throw roleRefused();
       if (!await context.operatorDevices.revoke(str(input, "id"), changedBy(context))) throw new ApiError(404, "Operator phone not found");
+      return { deleted: true };
+    },
+  },
+  {
+    name: "operator_list_passkeys",
+    description: "Operator: your own passkeys for confirming a change in the console on the web, with where each was set up and when it was last used. They sign nobody in.",
+    method: "GET",
+    path: "/operator/passkeys",
+    input: object({}),
+    operator: true,
+    run: async (context) => {
+      operator(context);
+      return context.account ? context.passkeys.list(context.account.user.id) : [];
+    },
+  },
+  {
+    name: "operator_remove_passkey",
+    description: "Operator: remove one of your own passkeys for confirming a change. Without one, the console asks at the sign-in page.",
+    method: "DELETE",
+    path: "/operator/passkeys/{id}",
+    input: object({ id: text("Passkey id, from operator_list_passkeys") }, ["id"]),
+    operator: true,
+    needs: "self",
+    run: async (context, input) => {
+      operator(context);
+      if (!context.account || !await context.passkeys.remove(context.account.user.id, str(input, "id"))) throw new ApiError(404, "Passkey not found");
       return { deleted: true };
     },
   },

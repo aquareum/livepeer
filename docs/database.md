@@ -135,13 +135,15 @@ provider's opaque ids.
 
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
-| `browser_sessions` | `id`, `token_hash`, `user_id`, `label`, `role`, `operator_source` null, `builder_key_sealed` null, `identity_sealed` (D1), `workspace_id` null, `authenticated_at` null, `created_at`, `last_used_at` | PK `id`; unique `token_hash`; index `user_id`; index `last_used_at` |
+| `browser_sessions` | `id`, `token_hash`, `user_id`, `label`, `role`, `operator_source` null, `builder_key_sealed` null, `identity_sealed` (D1), `workspace_id` null, `authenticated_at` null, `confirmed_at` null, `created_at`, `last_used_at` | PK `id`; unique `token_hash`; index `user_id`; index `last_used_at` |
 
 **Paused changes (the console)**, added 6 December 2026 (`docs/sign-in-keycloak.md`, "Asking again at the moment of a change")
 
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
 | `paused_changes` | `session_id`, `user_id`, `name`, `asked_sealed`, `state` (`waiting`, `confirmed`, `cancelled`, `late`), `created_at`, `expires_at` | PK `session_id`; index `expires_at` |
+| `passkeys` | `id` (the credential's), `user_id`, `rp_id`, `public_key`, `counter`, `transports`, `label`, `created_at`, `last_used_at` null | PK `id`; index `user_id` |
+| `passkey_challenges` | `session_id`, `purpose` (`setup`, `confirm`), `challenge`, `change_asked_at` null, `expires_at` | PK `session_id`, `purpose`; FK `session_id` to `browser_sessions`, cascade |
 
 A row lives for minutes. `asked_sealed` is what a console change was asked with and the page it was asked
 from. Rows an hour past their end are deleted whenever a new one is written.

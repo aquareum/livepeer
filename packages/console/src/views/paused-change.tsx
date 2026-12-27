@@ -2,7 +2,9 @@
 
 import { Button, Sheet } from "@livepeer/ui";
 import { Check, CircleAlert, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+
+import { ConfirmInPlace, SetUpPasskey, type Confirming, type SettingUp } from "./confirm-in-place";
 
 /** What a change answered with that is shown once and kept nowhere. A `path` is shown as a link on this instance. */
 export interface ChangeShown {
@@ -16,11 +18,12 @@ export interface ChangeShown {
 export type ChangeOutcome = { ok: true; message: string; shown?: ChangeShown } | { ok: false; message: string };
 
 /**
- * A change this browser's operator asked for when their sign-in was too old for it. `confirmed` once they
- * have signed in again: it is carried out as the page opens, or asked about once more when `again` is set.
+ * A change this browser's operator asked for when their sign-in was too old for it. `waiting` for them to confirm
+ * it is them in a dialog here, when they have a passkey for it. `confirmed` once they have signed in again: it is carried out as the page opens, or asked about once more when `again` is set.
  * `cancelled` and `late` are the two ways it ends with nothing changed.
  */
 export type PendingChange =
+  | { state: "waiting"; asked: number; elsewhere: string; doing: string; again: { title: string; body: string; confirm: string } | null }
   | { state: "confirmed"; doing: string; again: { title: string; body: string; confirm: string } | null }
   | { state: "cancelled" | "late" };
 
@@ -35,15 +38,25 @@ type Phase = { kind: "idle" } | { kind: "asking" } | { kind: "running" } | { kin
 /**
  * Wraps every console page, and is where a change paused for a confirmation is finished. The console says
  * nothing about how old a sign-in is while its operator reads. When they change something and the sign-in is
- * too old, the server keeps the change and sends them to confirm; they come back to the page they were on,
- * and this carries the change out before the page is drawn, so the page opens showing it. `finish` carries
- * it out, once; `drop` forgets it.
+ * too old, the server keeps the change and asks them to confirm it is them: in a dialog over the page, or at the
+ * sign-in page when they have no passkey here. This then carries the change out before the page is drawn, so the
+ * page opens showing it. `finish` carries it out, once; `drop` forgets it. Back from the sign-in page, they are
+ * offered a passkey for next time (`docs/confirm-in-place.md`).
  */
-export function PausedChange({ pending, finish, drop, children }: { pending: PendingChange | null; finish: () => Promise<ChangeOutcome | null>; drop: () => Promise<void>; children: ReactNode }) {
-  const [first] = useState(pending);
+export function PausedChange({ pending, finish, drop, confirming, setUp, children }: { pending: PendingChange | null; finish: () => Promise<ChangeOutcome | null>; drop: () => Promise<void>; confirming: Confirming; setUp: SettingUp; children: ReactNode }) {
+  // What the page opened with: a return from the sign-in page. One that waits here can come at any time after.
+  const [first] = useState(() => (pending?.state === "waiting" ? null : pending));
+  const waiting = pending?.state === "waiting" ? pending : null;
+  // The page under the dialog starts afresh, so the form the change was pressed in isn't left open and busy.
+  const [asked, setAsked] = useState(waiting?.asked ?? 0);
+  if (waiting && waiting.asked !== asked) setAsked(waiting.asked);
+  const [declined, setDeclined] = useState(0);
+  const [doing, setDoing] = useState(first?.state === "confirmed" ? first.doing : "");
   const [phase, setPhase] = useState<Phase>(() =>
     first === null ? { kind: "idle" } : first.state === "confirmed" ? { kind: first.again ? "asking" : "running" } : { kind: "said", outcome: { ok: false, message: NOT_MADE[first.state] } },
   );
+  /** Whether the change the page opened with was made, which is when a passkey is offered for the next. */
+  const [made, setMade] = useState(false);
   const [shown, setShown] = useState<ChangeShown | null>(null);
   const [copied, setCopied] = useState(false);
   const begun = useRef(false);
@@ -62,6 +75,7 @@ export function PausedChange({ pending, finish, drop, children }: { pending: Pen
     if (phase.kind !== "settling") return;
     const show = () => {
       setPhase(phase.outcome ? { kind: "said", outcome: phase.outcome } : { kind: "idle" });
+      if (phase.outcome?.ok) setMade(true);
       if (phase.outcome?.ok && phase.outcome.shown) setShown(phase.outcome.shown);
     };
     if (settled) return show();
@@ -102,13 +116,30 @@ export function PausedChange({ pending, finish, drop, children }: { pending: Pen
   if (phase.kind === "running" || phase.kind === "settling") {
     return (
       <div role="status" className="flex min-h-[50dvh] flex-1 items-center justify-center px-6 text-body text-muted-foreground">
-        {first?.state === "confirmed" ? `${first.doing}…` : null}
+        {doing}…
       </div>
     );
   }
   return (
     <>
-      {children}
+      <Fragment key={asked}>{children}</Fragment>
+      {waiting && waiting.asked !== declined ? (
+        <ConfirmInPlace
+          key={`confirm-${waiting.asked}`}
+          change={waiting}
+          {...confirming}
+          confirmed={() => {
+            setDoing(waiting.doing);
+            void run();
+          }}
+          decline={() => {
+            setDeclined(waiting.asked);
+            setPhase({ kind: "said", outcome: { ok: false, message: NOT_MADE.cancelled } });
+            void drop().catch(() => undefined);
+          }}
+        />
+      ) : null}
+      {first?.state === "confirmed" ? <SetUpPasskey ready={shown === null && phase.kind !== "asking" && made} {...setUp} done={(message) => setPhase({ kind: "said", outcome: { ok: true, message } })} /> : null}
       {again ? (
         <Sheet open={phase.kind === "asking"} onOpenChange={(open) => !open && phase.kind === "asking" && decline()} title={again.title} description={`You've confirmed it's you. ${again.body}`}>
           <div className="flex gap-2">

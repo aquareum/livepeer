@@ -27,6 +27,8 @@ export interface PausedChange {
   /** The console page it was asked from, where its person returns. */
   page: string;
   state: PausedState;
+  /** When it was asked for, in milliseconds: which change this is, among those a session has asked for. */
+  asked: number;
 }
 
 /**
@@ -43,6 +45,8 @@ export interface PausedChanges {
    * waiting, in time, and the provider's sign-in is not older than the change.
    */
   signedIn(input: { from: string; to: string; userId: string; authenticatedAt: number | null }): Promise<void>;
+  /** Its person confirmed it was them without leaving the page. False when that change isn't the one waiting any more, or is late. */
+  confirm(input: { sessionId: string; userId: string; asked: number }): Promise<boolean>;
   /** The sign-in came back without one. Answers the page to return to, when a change was waiting. */
   cancel(sessionId: string): Promise<string | null>;
   /** What the session's pages should show. A confirmed change that has waited too long reads as `late`. */
@@ -57,7 +61,7 @@ export function pausedChangesOver(db: Database, secret: string, now: () => numbe
   const until = () => new Date(now() + PAUSE_MINUTES * 60_000);
   const open = (row: typeof rows.$inferSelect, state: PausedState = row.state): PausedChange | null => {
     const asked = unseal<{ args?: unknown; page?: unknown }>(row.askedSealed, secret);
-    return asked && Array.isArray(asked.args) && typeof asked.page === "string" ? { name: row.name, args: asked.args, page: asked.page, state } : null;
+    return asked && Array.isArray(asked.args) && typeof asked.page === "string" ? { name: row.name, args: asked.args, page: asked.page, state, asked: row.createdAt.getTime() } : null;
   };
   const find = async (sessionId: string) => (await db.select().from(rows).where(eq(rows.sessionId, sessionId)).limit(1))[0] ?? null;
   const drop = async (sessionId: string) => {
@@ -79,6 +83,14 @@ export function pausedChangesOver(db: Database, secret: string, now: () => numbe
       const state: PausedState = row.expiresAt.getTime() <= now() ? "late" : authenticatedAt !== null && authenticatedAt < asked - CLOCK_SLACK_SECONDS ? "cancelled" : "confirmed";
       await drop(to);
       await db.update(rows).set({ sessionId: to, state, expiresAt: until() }).where(eq(rows.sessionId, from));
+    },
+    async confirm({ sessionId, userId, asked }) {
+      const made = await db
+        .update(rows)
+        .set({ state: "confirmed", expiresAt: until() })
+        .where(and(eq(rows.sessionId, sessionId), eq(rows.userId, userId), eq(rows.state, "waiting"), eq(rows.createdAt, new Date(asked)), gt(rows.expiresAt, new Date(now()))))
+        .returning({ sessionId: rows.sessionId });
+      return made.length > 0;
     },
     async cancel(sessionId) {
       const [row] = await db.update(rows).set({ state: "cancelled", expiresAt: until() }).where(and(eq(rows.sessionId, sessionId), eq(rows.state, "waiting"))).returning();
