@@ -209,10 +209,23 @@ describe.each(implementations)("the operator device store over %s", (_kind, open
     expect(await ids(10, { only: "changes" })).toEqual(["aud_4", "aud_2", "aud_1"]);
     // What a phone changed is something it did as well.
     expect(await ids(10, { only: "phones" })).toEqual(["aud_3", "aud_2"]);
-    expect(await ids(10, { userId: "usr_ola" })).toEqual(["aud_4", "aud_1"]);
+    expect(await ids(10, { userIds: ["usr_ola"] })).toEqual(["aud_4", "aud_1"]);
+    expect(await ids(10, { only: "changes", userIds: ["usr_ola", "usr_sam"] })).toEqual(["aud_4", "aud_2", "aud_1"]);
     expect(await ids(1, { only: "changes", before: "aud_4" })).toEqual(["aud_2"]);
     expect(await ids(10, { before: "aud_gone" })).toEqual([]);
     expect(await opened.audit.changers()).toEqual([{ id: "usr_ola", name: "Ola Operator" }, { id: "usr_sam", name: "Sam Whitfield" }]);
+  });
+
+  it("reads some operations, and those written between two moments", async () => {
+    await opened.audit.append(entry("aud_1", { event: "change", operation: "fundGrant", at: at(0) }), 100);
+    await opened.audit.append(entry("aud_2", { event: "change", operation: "revokeKey", at: at(1000) }), 100);
+    await opened.audit.append(entry("aud_3", { event: "change", operation: "savePlan", at: at(2000) }), 100);
+    const ids = async (...read: Parameters<AuditStore["newest"]>) => (await opened.audit.newest(...read)).map((kept) => kept.id);
+    expect(await ids(10, { operations: ["fundGrant", "savePlan"] })).toEqual(["aud_3", "aud_1"]);
+    // From a moment, and up to one but not at it.
+    expect(await ids(10, { from: at(1000) })).toEqual(["aud_3", "aud_2"]);
+    expect(await ids(10, { until: at(1000) })).toEqual(["aud_1"]);
+    expect(await ids(10, { from: at(1000), until: at(2000) })).toEqual(["aud_2"]);
   });
 
   it("counts a phone's entries of one kind since a time, by how their detail starts", async () => {

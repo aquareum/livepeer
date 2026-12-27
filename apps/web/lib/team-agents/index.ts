@@ -11,6 +11,7 @@ import { storeOver } from "../data/database";
 import { operatorAudit } from "../operator-devices";
 import { operators } from "../operators";
 import type { TeamAgentAccess } from "../public-api/operations";
+import { TEAM_AGENT_ID_PREFIX } from "./ids";
 
 const { teamAgents: agents } = schema;
 
@@ -73,7 +74,7 @@ function teamAgentsOver(db: Database, secret: string): TeamAgents {
       const [held] = await db.select({ value: count() }).from(agents);
       if ((held?.value ?? 0) >= MAX_TEAM_AGENTS) throw new TeamAgentRefused(`A team has up to ${MAX_TEAM_AGENTS} agents. Remove one first.`);
       const key = newKey();
-      const [row] = await db.insert(agents).values({ id: `tag_${randomBytes(9).toString("base64url")}`, name, tokenHash: hash(key), expiresAt: lasting(days), addedBy: actor.userId, createdAt: new Date() }).returning();
+      const [row] = await db.insert(agents).values({ id: `${TEAM_AGENT_ID_PREFIX}${randomBytes(9).toString("base64url")}`, name, tokenHash: hash(key), expiresAt: lasting(days), addedBy: actor.userId, createdAt: new Date() }).returning();
       if (!row) throw new Error("The agent wasn't recorded.");
       await wrote(actor, "operator_add_team_agent", row.id, `${name}: key for ${days} days`);
       return { ...shown(row, await teamNames()), key };
