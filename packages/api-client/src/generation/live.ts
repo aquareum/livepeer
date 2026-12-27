@@ -6,7 +6,7 @@ import { createFollower, ended, refusedOutright } from "./follow";
 import type { AppProfile } from "./profiles";
 import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./refusals";
 import { mustBeSameRequest, referencedId } from "./reference";
-import { SESSION_FOR_S, opensSession, sessionOpening } from "./session";
+import { SESSION_FOR_S, callable, opensSession, sessionOpening, type HandedInput } from "./session";
 import { offeringFor } from "./sizes";
 import type { GenerationAccount, GenerationRecord, GenerationStore, Placed } from "./store";
 
@@ -30,7 +30,9 @@ export interface LiveGenerationsOptions {
   /** Whether the app behind the key wants to be told when this ends (`key-notices.ts`). Asked as each one starts. */
   noticeWanted?: () => Promise<boolean>;
   store: GenerationStore;
-  media: Pick<MediaStore, "keepMade">;
+  media: Pick<MediaStore, "keepMade" | "urlFor">;
+  /** The instance's address on the internet, for a file it serves itself. Null when nobody has said what it is. */
+  origin?: (() => Promise<string | null>) | undefined;
   /** How an app's runners are spoken to. Null when this instance doesn't know. */
   profileFor: (app: string) => Promise<AppProfile | null>;
   /** What the network offers, under its own names. */
@@ -198,6 +200,25 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     return view(await refresh(record), true);
   };
 
+  /** The library file an address on this instance leads to. */
+  const fileAt = (address: string): string | null => /^\/api\/media\/([\w-]+)$/.exec(address)?.[1] ?? null;
+
+  /**
+   * Addresses a model's host can read a request's inputs from, good for as long as the session may last. A file of
+   * the instance's own gets one signed for it alone; any other path is made whole, and a link is handed on as it is.
+   */
+  const handOver = async (app: string, inputs: ReadonlyArray<GenerationInput>, named: GenerationRequest): Promise<HandedInput[]> =>
+    Promise.all(
+      inputs.map(async ({ role, media_id }) => {
+        const given = role === "reference" ? undefined : named[role];
+        const id = media_id ?? (given ? fileAt(given) : null);
+        const signed = id ? await options.media.urlFor(id, SESSION_FOR_S + 60) : given;
+        const url = callable(signed?.startsWith("/") ? `${(await options.origin?.()) ?? ""}${signed}` : signed);
+        if (!url) throw new NotAvailable(app, id && signed ? "This instance can’t be reached from the internet, so a model can’t be given your picture. Nothing was started." : "That picture can’t be given to a model. Choose one from your library. Nothing was started.");
+        return { role, url: url.href };
+      }),
+    );
+
   return {
     async startedAs(operationRef, request) {
       const record = await find(await referencedId(account, operationRef));
@@ -208,15 +229,16 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       const [profile, from] = await Promise.all([options.profileFor(request.app), offering(request)]);
       if (!from) throw await unoffered(request);
       const quoted = await price(request.app, from);
-      if (!profile || profile.profile.kind !== request.kind || inputs.length > 0) throw new NotAvailable(request.app, "That can’t be made here yet.");
+      if (!profile || profile.profile.kind !== request.kind || (inputs.length > 0 && !profile.profile.session)) throw new NotAvailable(request.app, "That can’t be made here yet.");
       if (!quoted) throw new NotAvailable(request.app, "Nobody is saying what this costs right now, so nothing was started.");
       const held = await balance();
       if (held && !held.active) throw new GenerationRefused("account_paused", "Your account is paused, so nothing was started.");
       if (!held || held.credits < quoted.credits) throw new GenerationRefused("insufficient_credits", `This costs ${amountWords(quoted.credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
 
+      const handed = inputs.length > 0 ? await handOver(request.app, inputs, request) : null;
       const id = operationRef === undefined ? `gen_${token()}` : await referencedId(account, operationRef);
       const submission: GenerationRecord["submission"] = profile.profile.session ? sessionOpening(from.app, id) : { app: from.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
-      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: (await options.noticeWanted?.()) ? stamp() : null, notice_failures: 0 };
+      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, handed, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: (await options.noticeWanted?.()) ? stamp() : null, notice_failures: 0 };
       const placed = await place(record);
       if (placed === "taken") {
         // The same reference arrived twice at once, and the other one got here first.

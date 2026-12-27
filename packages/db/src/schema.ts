@@ -804,6 +804,8 @@ export const generations = pgTable(
     profile: text("profile").notNull(),
     request: jsonb("request").notNull(),
     inputs: jsonb("inputs").notNull(),
+    /** Where its inputs were handed over from: short-lived addresses, taken off when it ends. */
+    handed: jsonb("handed"),
     state: text("state", { enum: ["queued", "running", "succeeded", "failed"] }).notNull(),
     failureCode: text("failure_code"),
     /** Whether a runner was paid. Says nothing of how much, which is the engine's to answer. */

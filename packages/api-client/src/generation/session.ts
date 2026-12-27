@@ -1,7 +1,7 @@
 import { SESSION_APPS, isSessionApp, type SessionApp } from "@livepeer/config/session-apps";
 
 import { callSession, type AsyncJobBody, type EngineConfig, type SessionBody } from "../live/engine";
-import type { GenerationRequest, MediaKind } from "../types";
+import type { GenerationInputRole, GenerationRequest, MediaKind } from "../types";
 import { UnreadableAnswer, WIRE_PROFILES, appProfile, type AppProfile, type MadeFile, type WireProfile } from "./profiles";
 
 /**
@@ -9,22 +9,31 @@ import { UnreadableAnswer, WIRE_PROFILES, appProfile, type AppProfile, type Made
  * opens the session, pays for it and passes requests on to it. This file is what those requests are.
  */
 
+/** A picture or video a model is given: what it is for, and the address its host reads it from. */
+export interface HandedInput {
+  role: GenerationInputRole;
+  url: string;
+}
+
 /** How one session app is asked: the model its runners serve, and a request as that model's own input. */
 interface SessionModel {
   /** The model's id on its host, which the runner checks against the session. */
   model: string;
-  input(request: GenerationRequest): Record<string, unknown>;
+  input(request: GenerationRequest, handed: Handed): Record<string, unknown>;
 }
+
+type Handed = (role: GenerationInputRole) => string | undefined;
 
 const FLUX_SIZE: Record<GenerationRequest["aspect"], string> = { "1:1": "square_hd", "16:9": "landscape_16_9", "9:16": "portrait_16_9" };
 
-/** What both Grok Imagine models take: a length in whole seconds, from 1 to 15. */
-const grokInput = (request: GenerationRequest): Record<string, unknown> => ({
+/** What every Grok Imagine model takes: a length in whole seconds, from 1 to 15. */
+const grokShot = (request: GenerationRequest): Record<string, unknown> => ({
   prompt: request.prompt,
-  aspect_ratio: request.aspect,
   ...(request.duration_seconds ? { duration: Math.min(15, Math.max(1, Math.round(request.duration_seconds))) } : {}),
   ...(request.resolution ? { resolution: request.resolution } : {}),
 });
+
+const grokInput = (request: GenerationRequest): Record<string, unknown> => ({ ...grokShot(request), aspect_ratio: request.aspect });
 
 /** Each confirmed inside a paid session, with the input its host publishes for it. */
 export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
@@ -45,15 +54,25 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     // 5 seconds at 32. Its default 81 frames at 24 a second came back 19 seconds after it was asked, as 3 seconds.
     input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, resolution: "720p", num_frames: 81, frames_per_second: 16, num_interpolated_frames: 1 }),
   },
+  "storyboard/fal-kontext-edit": {
+    model: "fal-ai/flux-pro/kontext",
+    // No shape is asked for: what is changed keeps its own.
+    input: (request, handed) => ({ prompt: request.prompt, image_url: handed("source"), num_images: 1 }),
+  },
+  "storyboard/fal-grok-imagine-lite-i2v": {
+    model: "xai/grok-imagine-video/v1.5/lite/image-to-video",
+    // It takes no shape either: the shot has its first frame's.
+    input: (request, handed) => ({ ...grokShot(request), image_url: handed("first_frame") }),
+  },
 };
 
-const KIND: Record<(typeof SESSION_APPS)[SessionApp]["serves"], MediaKind> = { "text-to-image": "image", "text-to-video": "video" };
+const KIND: Record<(typeof SESSION_APPS)[SessionApp]["serves"], MediaKind> = { "text-to-image": "image", "text-to-video": "video", "image-edit": "image", "image-to-video": "video" };
 
 /** What is sent to a session to have its model make something. The same body again changes nothing. */
-export function sessionRequest(app: string, request: GenerationRequest): Record<string, unknown> | null {
+export function sessionRequest(app: string, request: GenerationRequest, handed: ReadonlyArray<HandedInput> = []): Record<string, unknown> | null {
   if (!isSessionApp(app)) return null;
   const { model, input } = SESSION_MODELS[app];
-  return { model_id: model, ...input(request) };
+  return { model_id: model, ...input(request, (role) => handed.find((entry) => entry.role === role)?.url) };
 }
 
 const unread = (): never => {

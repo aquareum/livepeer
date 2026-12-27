@@ -1,14 +1,17 @@
 "use client";
 
 import type { AppModel, GenerationRequest, Offering } from "@livepeer/api-client/types";
-import { Chip, EASE_OUT_EXPO, Popover, PopoverContent, PopoverTrigger, RollingNumber, Segmented, SurfacePart, cn } from "@livepeer/ui";
-import { SlidersHorizontal } from "lucide-react";
+import { Button, Chip, EASE_OUT_EXPO, Popover, PopoverContent, PopoverTrigger, RollingNumber, Segmented, SurfacePart, cn } from "@livepeer/ui";
+import { SlidersHorizontal, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { useLayoutEffect, useRef } from "react";
 
 import { OfferingPicker } from "../home/offering-picker";
+import { useLink } from "../shell/link";
+import { land } from "./flight";
 import { Frame } from "./frame";
 import { MediaSlot, type SlotSources } from "./media-slot";
-import { inputAppFor, offeringsFor, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
+import { choicesFor, inputAppFor, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
 import { ShapeMark } from "./shape-mark";
 
 export interface Draft {
@@ -43,22 +46,40 @@ function next<T>(options: ReadonlyArray<T>, current: T): T {
   return options[(options.indexOf(current) + 1) % options.length] ?? current;
 }
 
+/** Who is in the shot: the portrait it starts from, at the size of the words beside it. */
+function Cast({ image, name }: { image: string; name: string }) {
+  const place = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (place.current) land(place.current);
+  }, []);
+  return (
+    <div ref={place} className="relative aspect-[3/4] w-[108px] shrink-0 overflow-hidden rounded-media ring-1 ring-hairline sm:w-[148px]">
+      {/* eslint-disable-next-line @next/next/no-img-element -- the character's own picture; the frame reserves its size */}
+      <img src={image} alt={name} className="absolute inset-0 size-full object-cover" />
+    </div>
+  );
+}
+
 /** One draft: what to make, in words, with what it starts from above them and its settings below. */
 export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, offerings, models, sources, onGuest, onSending }: DraftCardProps) {
+  const Link = useLink();
   const { request } = draft;
   const set = (patch: Partial<GenerationRequest>) => onChange({ ...draft, request: { ...request, ...patch } });
-  const slots = slotsFor(mode, offerings);
+  const slots = slotsFor(mode, offerings, request.app);
   const inputApp = inputAppFor(mode, offerings);
-  const filled = draft.inputs.some(Boolean);
+  const filled = slots.some((_, at) => draft.inputs[at]);
   // Once a draft has an input, only what can take one is on offer.
-  const available = offeringsFor(mode, offerings).filter((offering) => !filled || !inputApp || offering.app === inputApp);
+  const available = choicesFor(mode, offerings, filled);
   const setInput = (index: number, value: SlotInput | null) => {
     const inputs = slots.map((_, at) => (at === index ? value : (draft.inputs[at] ?? null)));
     const has = inputs.some(Boolean);
     // A frame moves the draft to what can start from one; taking the last away moves it back.
-    const app = !inputApp || has === filled ? request.app : has ? inputApp : (offeringsFor(mode, offerings)[0]?.app ?? mode.fallbackApp);
+    const app = !inputApp || has === filled ? request.app : has ? inputApp : (choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp);
     onChange({ ...draft, inputs, request: { ...request, app } });
   };
+
+  const castAt = slots.findIndex((_, at) => draft.inputs[at]?.who);
+  const cast = draft.inputs[castAt];
 
   return (
     <>
@@ -70,7 +91,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
       <Frame className="transition-colors duration-200 focus-within:border-input">
         <SurfacePart className="flex flex-col gap-3 px-4 pb-2.5 pt-4">
           <AnimatePresence mode="popLayout" initial={false}>
-            {slots.length > 0 ? (
+            {slots.length > 0 && !cast ? (
               <motion.div
                 key={draft.mode}
                 initial={{ opacity: 0, scale: 0.97, filter: "blur(4px)" }}
@@ -85,16 +106,25 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               </motion.div>
             ) : null}
           </AnimatePresence>
+          <div className="flex gap-3.5">
+          {cast?.image ? <Cast image={cast.image} name={cast.title} /> : null}
           <textarea
             value={request.prompt}
             maxLength={spec.promptLimit}
             onChange={(event) => set({ prompt: event.target.value })}
             aria-label="Prompt"
-            placeholder={slots.length > 0 ? mode.placeholder : (mode.wordsPlaceholder ?? mode.placeholder)}
+            placeholder={cast ? `What happens to ${cast.title}?` : slots.length > 0 ? mode.placeholder : (mode.wordsPlaceholder ?? mode.placeholder)}
             rows={3}
-            className="block field-sizing-content max-h-[336px] min-h-[84px] w-full resize-none bg-transparent text-[20px] font-medium leading-7 tracking-[-0.014em] text-foreground outline-none placeholder:text-subtle-foreground"
+            className="block field-sizing-content max-h-[336px] min-h-[84px] w-full min-w-0 resize-none bg-transparent text-[20px] font-medium leading-7 tracking-[-0.014em] text-foreground outline-none placeholder:text-subtle-foreground"
           />
+          </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            {cast ? (
+              <Chip className={SETTING} onClick={() => setInput(castAt, null)}><X />Without {cast.title}</Chip>
+            ) : mode.inputApp && slots.length > 0 && !filled && !request.prompt ? (
+              // Only before there are words, which leaving would lose.
+              <Button asChild variant="ghost" className={SETTING}><Link href="/studio/characters"><Users />Add a character</Link></Button>
+            ) : null}
             {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={(app) => set({ app })} className={cn(SETTING, "pr-2.5")} /> : null}
             {spec.aspects ? (
               <Chip className={SETTING} aria-label={`Aspect ratio ${request.aspect}. Press to change.`} onClick={() => set({ aspect: next(spec.aspects ?? [], request.aspect) })}>

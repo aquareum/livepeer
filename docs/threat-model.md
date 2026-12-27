@@ -161,6 +161,8 @@ extra defence.
 - **A library file's address works for whoever has it,** for as long as the file exists. Its id is long, random and given
   only to the person whose library it is in, and each use is answered with a storage address that soon lapses. That is
   how pictures load on the web, in the apps and from an agent without a session.
+- **A model's host reads the picture it is given.** Changing a picture, or starting a shot from one, hands whoever runs
+  the model an address for that one file, which works for 16 minutes. The privacy page says so.
 
 ## When unsure
 

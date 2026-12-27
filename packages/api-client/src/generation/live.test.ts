@@ -778,6 +778,69 @@ describe("a session, from the moment it opens", () => {
   });
 });
 
+describe("a session given a picture", () => {
+  const EDIT = "storyboard/fal-kontext-edit";
+  const change: GenerationRequest = { ...request, app: EDIT, prompt: "Make it snow" };
+
+  async function given(origin: string | null = "https://studio.example") {
+    const made = setup();
+    made.state.sessions = [EDIT];
+    const bodies: string[] = [];
+    const { fetch } = globalThis;
+    vi.stubGlobal("fetch", async (url: URL | string, init?: RequestInit) => {
+      if (String(url).endsWith("/app/generate")) bodies.push(String(init?.body));
+      return fetch(url, init);
+    });
+    // Its files are read from an address on the instance, signed anew each time.
+    made.state.override = (_method, path) => (path === "/made" ? { status: 200, body: "RIFF0000WEBP" } : null);
+    let signed = 0;
+    const storage = { ...made.storage, signGet: async (key: string, { expiresInSeconds }: { expiresInSeconds: number }) => `/files/${key}?for=${expiresInSeconds}&n=${++signed}` };
+    const media = createMediaStore({ records: memoryUploadRecords(), storage });
+    const kept = await media.keepMade({ userId: "usr_real_adam", workspaceId: null }, { generationId: "gen_source", bytes: Uint8Array.from(Buffer.from(PNG, "base64")), contentType: "image/png", kind: "image", app: "text-to-image", prompt: "A lighthouse", aspect: "1:1" });
+    const api = made.client({ media, describeProfile: async (app) => knownProfile(app, []), origin: async () => origin });
+    return { ...made, api, bodies, source: kept.id };
+  }
+
+  it("hands its host an address for the picture, the same one each time it asks, and forgets it at the end", async () => {
+    const { api, bodies, state, generations, later, source } = await given();
+    const { data } = await api.createGeneration({ ...change, source });
+    expect(data).toMatchObject({ state: "running", inputs: [{ role: "source", media_id: source }] });
+    later();
+    await api.getGeneration(data.id);
+    const [first, ...rest] = bodies;
+    expect(JSON.parse(first ?? "")).toMatchObject({ prompt: "Make it snow", image_url: expect.stringMatching(/^https:\/\/studio\.example\/files\/.+for=960/) });
+    expect(rest.length).toBeGreaterThan(0);
+    expect(rest.every((body) => body === first)).toBe(true);
+    state.model = "completed";
+    later();
+    expect((await api.getGeneration(data.id)).data?.state).toBe("succeeded");
+    expect(await generations.get(data.id)).toMatchObject({ handed: null, inputs: [{ media_id: source }] });
+  });
+
+  it("reads a picture named by its address on this instance, and hands a link on as it is", async () => {
+    const { api, bodies, source } = await given();
+    await api.createGeneration({ ...change, source: `/api/media/${source}` });
+    // A character this instance comes with has its portrait at a path of its own.
+    await api.createGeneration({ ...change, source: "/characters/mara.webp" });
+    await api.createGeneration({ ...change, source: "https://pictures.example/a.jpg" });
+    expect(JSON.parse(bodies[0] ?? "").image_url).toMatch(/^https:\/\/studio\.example\/files\//);
+    expect(JSON.parse(bodies[1] ?? "").image_url).toBe("https://studio.example/characters/mara.webp");
+    expect(JSON.parse(bodies.at(-1) ?? "").image_url).toBe("https://pictures.example/a.jpg");
+  });
+
+  it("starts nothing when a model couldn't read the picture", async () => {
+    for (const origin of [null, "http://localhost:3100"]) {
+      const { api, submits, source } = await given(origin);
+      await expect(api.createGeneration({ ...change, source })).rejects.toThrow(/can’t be reached from the internet/);
+      expect(submits).toEqual([]);
+    }
+    const { api, submits } = await given();
+    for (const source of ["/api/media/med_gone", "http://10.0.0.5/a.jpg"]) await expect(api.createGeneration({ ...change, source })).rejects.toThrow(/Choose one from your library/);
+    await expect(api.createGeneration(change)).rejects.toMatchObject({ code: "input_required" });
+    expect(submits).toEqual([]);
+  });
+});
+
 describe("what the agent makes with a session model", () => {
   const FLUX = "storyboard/fal-flux-schnell";
   const GROK = "storyboard/fal-grok-imagine-lite-t2v";

@@ -127,8 +127,8 @@ export interface MediaStore {
   find(mediaId: string): Promise<StoredMedia | null>;
   /** Keeps what a job made and puts it in the account's library. Keeping the same generation again answers with the same file. */
   keepMade(account: MediaAccount, made: MadeMedia): Promise<StoredMedia>;
-  /** A short-lived address the file can be read from. Null when there is no such file. */
-  urlFor(mediaId: string): Promise<string | null>;
+  /** An address the file can be read from for a few minutes, or for as long as is asked. Null when there is no such file. */
+  urlFor(mediaId: string, forSeconds?: number): Promise<string | null>;
   remove(account: MediaAccount, mediaId: string): Promise<boolean>;
   /** Removes everything in a person's own library, when their account is deleted. A workspace's files stay. */
   forget(userId: string): Promise<number>;
@@ -247,9 +247,9 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
       return record ? stored(record) : null;
     },
 
-    async urlFor(mediaId) {
+    async urlFor(mediaId, forSeconds = READ_SECONDS) {
       const record = await records.findStoredMedia(mediaId);
-      return record ? storage.signGet(record.object_key, { expiresInSeconds: READ_SECONDS }) : null;
+      return record ? storage.signGet(record.object_key, { expiresInSeconds: forSeconds }) : null;
     },
 
     async remove(account, mediaId) {

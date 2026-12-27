@@ -9,6 +9,7 @@ import { apiKeys, suspended } from "./api-keys";
 import { getSession } from "./auth/session";
 import { lateBuilderKey } from "./builder-keys";
 import { characters } from "./characters";
+import { origin } from "./origin";
 import { preferences } from "./preferences";
 import { conversationStore } from "./conversations";
 import { env } from "./env";
@@ -76,6 +77,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
     ...(builderKey && scope === "offered" ? { builderKey } : {}),
     background: keepAlive,
+    // With no domain set and no request to go by, nobody knows it.
+    origin: () => origin().catch(() => null),
     // Kept in the instance's database; for an hour after the last message unless the operator keeps chats.
     ...(conversations ? { conversations } : {}),
     keepConversations: true,
