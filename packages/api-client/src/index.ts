@@ -8,7 +8,7 @@ import { listOwnJobs, ownJob, readOwnUsage } from "./live/own-jobs";
 import { readRunCostById, runCapabilityLive } from "./live/run-capability";
 import { mockJobDetail, mockJobs } from "./operator/mock";
 import { mockSharedKeys } from "./mock/shared-keys";
-import { createStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
+import { createStoredKey, limitStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -50,6 +50,7 @@ import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
 import { GenerationRefused, NO_BUDGET, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
 import type { ApiKeys } from "./api-keys";
+import type { LimitChange } from "./spending";
 import type { KeptPreferences } from "./preferences";
 import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
@@ -155,6 +156,8 @@ export {
   type PersonInvitationsOptions,
   type Redeemed,
 } from "./person-invitations";
+export * from "./spending";
+export { storedKeySpending } from "./mock/account";
 export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, SHARED_ACCOUNT_PREFIX, isSharedAccount, type SharedApiKey } from "./api-keys";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
@@ -328,7 +331,10 @@ export interface ApiClient {
   listJobs(limit?: number): Promise<Sourced<OwnJob[]>>;
 
   listApiKeys(): Promise<Sourced<ApiKey[]>>;
-  createApiKey(label: string): Promise<Sourced<CreatedApiKey>>;
+  /** With no limits given, it may spend as much as its account has. */
+  createApiKey(label: string, limits?: LimitChange): Promise<Sourced<CreatedApiKey>>;
+  /** The most one of the account's own keys may spend in a month and in a day. */
+  setApiKeyLimit(id: string, change: LimitChange): Promise<Sourced<ApiKey | null>>;
   revokeApiKey(id: string): Promise<Sourced<ApiKey | null>>;
   /** Checks a bearer token presented to the instance API. */
   verifyApiKey(secret: string): Promise<Sourced<VerifiedApiKey | null>>;
@@ -908,7 +914,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await allow("view_all_usage");
       await latency(120, 240);
       const [rows, members, users] = await Promise.all([provider.usage.getUsageByMember(id, pricing), provider.workspaces.listMembers(id), provider.identity.listUsers()]);
-      const keys = listStoredKeys(id, user.id);
+      const keys = await listStoredKeys(id, user.id);
       return mock(
         rows.map((row): MemberUsageRow => {
           const figures = { credits: row.credits, jobs: row.jobs, last_used_at: row.last_used_at };
@@ -1249,36 +1255,42 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         return { data: workspaceId ? [] : await keys.list(keyOwner()), source: "live" };
       }
       await latency(100, 200);
-      return mock(listStoredKeys(workspaceId, user.id));
+      return mock(await listStoredKeys(workspaceId, user.id));
     },
-    async createApiKey(label) {
+    async createApiKey(label, limits = {}) {
       await allow("manage_keys");
       if (keys) {
         if (workspaceId) throw new NotAllowed("Keys for a workspace aren't available here yet. Switch to your personal account to make one.");
-        return { data: await keys.create({ userId: keyOwner(), label, held: (await options.apiKeysHeld?.()) ?? false }), source: "live" };
+        return { data: await keys.create({ userId: keyOwner(), label, ...limits, held: (await options.apiKeysHeld?.()) ?? false }), source: "live" };
       }
       await latency(250, 450);
-      return mock(createStoredKey(label, owner, user.id));
+      return mock(await createStoredKey(label, owner, user.id, limits));
+    },
+    async setApiKeyLimit(id, change) {
+      await allow("manage_keys");
+      if (keys) return { data: workspaceId ? null : await keys.setLimit(keyOwner(), id, change), source: "live" };
+      await latency(150, 300);
+      return mock(await limitStoredKey(id, workspaceId, user.id, change));
     },
     async revokeApiKey(id) {
       await allow("manage_keys");
       if (keys) return { data: workspaceId ? null : await keys.revoke(keyOwner(), id), source: "live" };
       await latency(200, 350);
-      return mock(revokeStoredKey(id, workspaceId, user.id));
+      return mock(await revokeStoredKey(id, workspaceId, user.id));
     },
 
     async verifyApiKey(secret) {
       // Mock-only instances accept one documented key, so tests, CI and development builds of the native
       // apps can call the API without a sign-in. It is refused whenever the instance isn't mock-only.
       if (isMockOnly(env) && secret === MOCK_ONLY_DEMO_KEY) {
-        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null, user_id: null });
+        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null, user_id: null, spending: null });
       }
       if (keys) {
         const key = await keys.verify(secret);
         return { data: key ? { ...key, workspace_id: null } : null, source: "live" };
       }
       const shared = await mockSharedKeys().verify(secret);
-      return mock(verifyStoredKey(secret) ?? (shared && { ...shared, workspace_id: null }));
+      return mock((await verifyStoredKey(secret)) ?? (shared && { ...shared, workspace_id: null }));
     },
 
     async deleteAccount() {

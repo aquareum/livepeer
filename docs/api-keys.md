@@ -385,6 +385,23 @@ server, of who is given back how much, and of the stores over Postgres and memor
 test notice, then one 5-second video for 15 credits, as quoted. One notice arrived, 5 seconds after the video was done
 and 33 after it was asked for, and agreed with the API. It was signed, but the signature wasn't checked there.
 
+## 14. What a person's key may spend
+
+Added on 27 December 2026, after the owner called a key with no limit "a pretty big hole". A person's own key can have a
+monthly and a daily limit (UTC), as a connected agent can, by the same rules and code (`docs/agents.md`, "What an agent may
+spend").
+
+- **A new key starts at $5 a month, or its worth in credits.** The New key card offers $5, $25, $100 and no limit. Any
+  other amount, and a daily limit, are under Limit on the key's row. A key made before this has none until its person
+  sets one, so nothing already running stops.
+- **With a limit, a key makes only what has a price first.** `POST /run` and the rest marked `unpriced` are refused with
+  `key_limit_unpriced`. The example call given with a new key is one that works with its limit.
+- `GET /balance` and a quote carry `key_limit`, and a refusal is `key_limit_reached`.
+- What a key starts is counted with or without a limit, so one set later in the month counts from the start of it.
+- **A shared key has neither.** It has a budget of its own, which already stops it (section 12).
+- Only the key's person changes its limits. Whoever runs the instance can revoke it.
+- Kept in `api_keys` (`limit_credits`, `daily_limit_credits`) and `api_key_spending` (migration `0046_api_key_limits`).
+
 ## Built so far
 
 **Slice 1, 4 December 2026.** The `api_keys` table (migration `0014_api_keys`), the key service and its

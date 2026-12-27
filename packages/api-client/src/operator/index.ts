@@ -572,12 +572,12 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     async listPeopleApiKeys() {
       if (peopleKeys) return { data: await peopleKeys.listAll(), source: "live" };
       await latency(100, 200);
-      return mock(listPeopleStoredKeys());
+      return mock(await listPeopleStoredKeys());
     },
     async revokePersonApiKey(id) {
       if (peopleKeys) return { data: await peopleKeys.revokeAsOperator(id), source: "live" };
       await latency(200, 350);
-      return mock(revokePersonStoredKey(id));
+      return mock(await revokePersonStoredKey(id));
     },
     async listSharedApiKeys() {
       return { data: (await sharedKeys?.list()) ?? null, source: sharedKeysFrom };

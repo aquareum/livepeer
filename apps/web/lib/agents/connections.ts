@@ -2,11 +2,11 @@ import "server-only";
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import type { ConnectedAgent } from "@livepeer/api-client";
+import { spendingOver, type ConnectedAgent, type LimitChange, type Spending } from "@livepeer/api-client";
 
 import { seal, unseal } from "../auth/seal";
 import type { Audience } from "./audience";
-import type { AgentRecord, AgentStore, LimitChange, Reserved } from "./store";
+import type { AgentRecord, AgentStore } from "./store";
 
 /** Access tokens start with this, so one is never mistaken for a key and a leaked one is recognisable. */
 export const AGENT_TOKEN_PREFIX = "aqg_";
@@ -71,15 +71,7 @@ export interface AgentConnections {
   /** The most an agent may spend in a month and in a day, in credits. Null when the person has no such agent. */
   setLimit(userId: string, id: string, change: LimitChange): Promise<ConnectedAgent | null>;
   /** What an agent makes, counted against its limits (`lib/agents/spending.ts`). */
-  spending: {
-    reserve(id: string, ref: string, credits: number): Promise<Reserved>;
-    count(id: string, ref: string, generationId: string, credits: number): Promise<void>;
-    counted(id: string, ref: string): Promise<boolean>;
-    release(id: string, ref: string): Promise<void>;
-    settle(id: string, generationId: string, credits: number): Promise<void>;
-    thisMonth(id: string): Promise<number>;
-    today(id: string): Promise<number>;
-  };
+  spending: Spending;
   hold(userId: string, held: boolean): Promise<void>;
   endAll(userId: string): Promise<number>;
 }
@@ -111,16 +103,11 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
   };
   const idle = (lastUsedAt: string) => Date.parse(lastUsedAt) + AGENT_IDLE_DAYS * DAY_MS <= now();
 
-  const month = () => {
-    const today = new Date(now());
-    return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)).toISOString();
-  };
-  const day = () => iso(Math.floor(now() / DAY_MS) * DAY_MS);
+  const spending = spendingOver(store, now);
   const list = async (userId: string): Promise<ConnectedAgent[]> => {
     const records = (await store.listForUser(userId)).filter((record) => !idle(record.lastUsedAt)).sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt));
-    const ids = records.map(({ id }) => id);
-    const [spent, today] = await Promise.all([store.spentSince(ids, month()), store.spentSince(ids, day())]);
-    return records.map((record) => ({ id: record.id, name: record.name, created_at: record.createdAt, last_used_at: record.lastUsedAt, limit_credits: record.limitCredits, daily_limit_credits: record.dailyLimitCredits, spent_credits: spent.get(record.id) ?? 0, spent_today_credits: today.get(record.id) ?? 0 }));
+    const spent = await spending.of(records.map(({ id }) => id));
+    return records.map((record) => ({ id: record.id, name: record.name, created_at: record.createdAt, last_used_at: record.lastUsedAt, limit_credits: record.limitCredits, daily_limit_credits: record.dailyLimitCredits, ...spent(record.id) }));
   };
 
   return {
@@ -197,15 +184,7 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       return (await store.setLimit({ id, userId, change })) ? ((await list(userId)).find((agent) => agent.id === id) ?? null) : null;
     },
 
-    spending: {
-      reserve: (id, ref, credits) => store.reserve({ id, ref, credits, month: month(), day: day(), at: iso(now()) }),
-      count: (id, ref, generationId, credits) => store.count({ id, ref, generationId, credits, at: iso(now()) }),
-      counted: (id, ref) => store.counted(id, ref),
-      release: (id, ref) => store.release(id, ref),
-      settle: (id, generationId, credits) => store.settle(id, generationId, credits),
-      thisMonth: async (id) => (await store.spentSince([id], month())).get(id) ?? 0,
-      today: async (id) => (await store.spentSince([id], day())).get(id) ?? 0,
-    },
+    spending,
 
     revoke: async (userId, id) => (await store.remove({ id, userId })) > 0,
     hold: (userId, held) => store.setHeld(userId, held ? iso(now()) : null),

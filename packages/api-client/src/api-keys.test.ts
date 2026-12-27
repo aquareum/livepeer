@@ -29,6 +29,20 @@ describe("API keys people make", () => {
     expect((await service.create({ userId: "usr_adam", label: "Other" })).secret).not.toBe(made.secret);
   });
 
+  it("makes a key with limits, counts what it has spent by this month and today, and lets only its person change them", async () => {
+    const { service, pass } = keys();
+    const made = await service.create({ userId: "usr_adam", label: "CLI", limitCredits: 500 });
+    expect(made.spending).toEqual({ limit_credits: 500, daily_limit_credits: null, spent_credits: 0, spent_today_credits: 0 });
+    await service.spending.reserve(made.id, "one", 40);
+    pass(DAY);
+    await service.spending.reserve(made.id, "two", 10);
+    expect((await service.setLimit("usr_adam", made.id, { dailyLimitCredits: 100 }))?.spending).toEqual({ limit_credits: 500, daily_limit_credits: 100, spent_credits: 50, spent_today_credits: 10 });
+    pass(30 * DAY);
+    expect((await service.list("usr_adam"))[0]?.spending).toMatchObject({ spent_credits: 0, spent_today_credits: 0 });
+    expect(await service.setLimit("usr_sam", made.id, { limitCredits: null })).toBeNull();
+    await expect(service.setLimit("usr_adam", made.id, { limitCredits: 0 })).rejects.toThrow(ApiKeyRefused);
+  });
+
   it("finds whose key a token is, and nothing for a wrong one", async () => {
     const { service } = keys();
     const made = await service.create({ userId: "usr_adam", label: "CLI" });

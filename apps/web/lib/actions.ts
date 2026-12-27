@@ -7,6 +7,7 @@ import type {
   CapabilityRun,
   RunCost,
   CreatedApiKey,
+  SpendingLimits,
   CreditBalance,
   Generation,
   GenerationRequest,
@@ -115,9 +116,15 @@ export async function disconnectAgentAction(id: string): Promise<boolean> {
 export async function setAgentLimitAction(id: string, typed: TypedLimits): Promise<ConnectedAgent | null> {
   const session = await getSession();
   if (!session) redirect("/sign-in?next=%2Fconnect");
+  const limits = await limitsFrom(typed);
+  return limits && agentConnections().setLimit(session.userId, id, limits);
+}
+
+/** Two limits as someone typed them, in credits. Null when one isn't an amount. */
+async function limitsFrom(typed: TypedLimits): Promise<SpendingLimits | null> {
   const money = moneyShown(await instance());
   const [limitCredits, dailyLimitCredits] = [limitFrom(typed.month, money), limitFrom(typed.day, money)];
-  return limitCredits === undefined || dailyLimitCredits === undefined ? null : agentConnections().setLimit(session.userId, id, { limitCredits, dailyLimitCredits });
+  return limitCredits === undefined || dailyLimitCredits === undefined ? null : { limitCredits, dailyLimitCredits };
 }
 
 /** Signs one of the person's other browsers out (`revoke_browser_session`). */
@@ -138,13 +145,22 @@ export async function revokeOtherBrowsersAction(): Promise<boolean> {
 /** A new key, or the words to show when it wasn't made. A thrown error's message doesn't reach the browser in production. */
 type ApiKeyOutcome = { key: CreatedApiKey } | { refused: string };
 
-export async function createApiKeyAction(label: string): Promise<ApiKeyOutcome> {
+/** `typed` is the most it may spend, as typed: empty for no limit (`createApiKey`). */
+export async function createApiKeyAction(label: string, typed: TypedLimits): Promise<ApiKeyOutcome> {
   try {
-    return { key: (await (await client()).createApiKey(label)).data };
+    const limits = await limitsFrom(typed);
+    if (!limits) return { refused: "That spending limit isn’t an amount." };
+    return { key: (await (await client()).createApiKey(label, limits)).data };
   } catch (cause) {
     if (cause instanceof ApiKeyRefused || cause instanceof NotAllowed) return { refused: cause.message };
     throw cause;
   }
+}
+
+/** Sets the most one of the person's keys may spend in a month and in a day (`setApiKeyLimit`), as typed. Null when it couldn't be. */
+export async function setApiKeyLimitAction(id: string, typed: TypedLimits): Promise<ApiKey | null> {
+  const limits = await limitsFrom(typed);
+  return limits && (await (await client()).setApiKeyLimit(id, limits)).data;
 }
 
 export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {

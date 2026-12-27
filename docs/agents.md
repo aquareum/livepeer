@@ -79,9 +79,10 @@ Either works without the other, and everything below holds for both.
 - An agent reads it as `agent_limit` beside its balance and each quote, with only the limits it has. It can't change it.
 - A refusal is `agent_limit_reached` for either, and its words say which. When both would be passed it names the month's.
 - Connecting an agent again asks for its limit again, and the count starts from nothing.
-- An API key has no limit of its own yet.
+- A person's API key has the same two limits, by the same rules, under its own names: `key_limit`, `key_limit_reached` and
+  `key_limit_unpriced` (`docs/api-keys.md`, section 14).
 
-The rules are in `apps/web/lib/agents/spending.ts`.
+The rules are in `apps/web/lib/agents/spending.ts`, and the count in `packages/api-client/src/spending.ts`.
 
 ## How signing in works
 
