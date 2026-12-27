@@ -122,6 +122,8 @@ extra defence.
 **Money**
 
 - Running anything needs a signed-in person, a key or an agent, and spends that person's allowance.
+- `/api/fal` takes an API key alone, never a browser's session, and goes through `runOperation` like `/api/v1`. The address a
+  fal library names in `x-fal-target-url` is read for its path and never called.
 - A new agent starts with a monthly spending limit, which only its person can change or take away. An API key has none.
 - Mock-only mode never reaches the engine. Tests, CI and checks use it. A paid job on a live engine needs the owner's
   yes first.

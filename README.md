@@ -37,7 +37,8 @@ It holds everything that makes up an instance:
 
 Each surface can be switched on or off in the instance config. An instance can run the console and API
 without Studio (the `headless` preset), or the API alone. Without Studio it still has its API pages,
-where people sign in, make an API key and see what they have used.
+where people sign in, make an API key and see what they have used. An app that already uses fal can
+[switch by changing its address and key](docs/switching-from-fal.md).
 
 The engine ([livepeer-builder-core](https://github.com/NE-Build-Track/livepeer-builder-core)) is a separate
 service, reached over its REST API.
@@ -133,7 +134,7 @@ the plan and what is built.
 ## Folder structure
 
 ```
-apps/web                  Next.js host: routes, sessions, role guard, /api/v1, /api/mcp, /api/health
+apps/web                  Next.js host: routes, sessions, role guard, /api/v1, /api/fal, /api/mcp, /api/health
 apps/studio               Studio as an app of its own, on /api/v1 alone. apps/web starts it and passes /studio on to it
 apps/example              Postcard, a small app built from outside on /api/v1 alone
 apps/ios                  Native iOS app (Swift, SwiftUI): a client of an instance's /api/v1

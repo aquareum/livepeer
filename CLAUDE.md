@@ -24,6 +24,7 @@ reading them through.
 | The engine: what it does, or something it lacks | `docs/research/engine.md`, `docs/research/capabilities-and-discovery.md`, `docs/engine-requests.md` (requests and questions for Mike, the engine maintainer) |
 | Payments, grants, plans, or selling and not selling | `docs/research/payment-providers.md`, `docs/owner-and-merchant.md` |
 | The database | `docs/database.md` |
+| Requests in fal's format (`/api/fal`) | `docs/switching-from-fal.md` |
 | One feature | Its own plan: `generation`, `characters`, `memory`, `media-storage`, `preferences`, `workspaces`, `api-keys`, `agents`, `web-sessions`, `operator-invitations`, `team-agents`, `developer-only-instance`, `sign-in-keycloak` or `railway`, each `docs/<name>.md` |
 | `apps/example`, or moving Studio out of `apps/web` | `docs/studio-as-an-app.md` |
 | The iOS or Android app | The section of `docs/mobile/plan.md` you need, and `docs/mobile/console-testing-notes.md` to run and capture the console on phones |

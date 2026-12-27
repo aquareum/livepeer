@@ -28,6 +28,7 @@
     "react-dom": "19.2.1"
   },
   "devDependencies": {
+    "@fal-ai/client": "1.11.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
