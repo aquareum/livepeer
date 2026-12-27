@@ -84,7 +84,7 @@ Choose **Set up**, then how much jobs may spend. $25 is the least, and you can a
 <img alt="Set up payments, asking how much for jobs, with $25 chosen from $25, $50, $100 and $250, and what it takes to start." src="getting-started/amount.jpg" width="640">
 
 You send more than that amount, because the network needs a reserve in your wallet before anyone will run your jobs. It isn't
-spent on jobs in the normal run of things, and you can take it back.
+spent on jobs in the normal run of things, and you can take it back on the console's Funding page. That takes about two days.
 
 Send the ETH it shows to the address it shows, **on Arbitrum One**. ETH sent on another network won't arrive.
 
@@ -138,7 +138,6 @@ at your own address. An agent can do most of it with you: point it at [agent-run
 ./livepeer setup                      # start it again, with everything still there
 git pull && ./livepeer upgrade        # move to a newer version
 ./livepeer clearinghouse              # what the wallet has
-./livepeer clearinghouse withdraw     # take back what isn't spent. It takes about two days, so run it again to finish
 docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity stop    # stop it
 ```
 

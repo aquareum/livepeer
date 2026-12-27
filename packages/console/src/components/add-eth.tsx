@@ -36,7 +36,7 @@ const SAYS = { waiting: "Waiting for your ETH", arriving: "Adding your ETH", don
 
 const AFTER = { arriving: "This takes a few seconds.", done: "Jobs can spend it now.", reserve: "The reserve was short, so it is filled first. Add more ETH for jobs to spend." } as const;
 
-function Send({ topUp: { address, send_eth, usd: amount, step } }: { topUp: EthTopUp }) {
+function Send({ topUp: { address, send_eth, reserve_eth, usd: amount, step } }: { topUp: EthTopUp }) {
   const { copied, copy } = useCopied(address ?? "");
   const [long, setLong] = useState(false);
   useEffect(() => {
@@ -58,7 +58,8 @@ function Send({ topUp: { address, send_eth, usd: amount, step } }: { topUp: EthT
   return (
     <div className="flex flex-col items-center text-center">
       <QrCode value={address} label="Copy the wallet’s address" onPress={copy}><EthMark className="size-full" on="white" /></QrCode>
-      <p className="mt-4 flex flex-wrap items-baseline justify-center gap-x-2"><span className="text-[28px] font-semibold leading-9 tabular-nums tracking-[-0.03em]">{send_eth} ETH</span><span className="text-[15px] text-muted-foreground">about ${amount}</span></p>
+      <p className="mt-4 flex flex-wrap items-baseline justify-center gap-x-2"><span className="text-[28px] font-semibold leading-9 tabular-nums tracking-[-0.03em]">{send_eth} ETH</span>{reserve_eth ? null : <span className="text-[15px] text-muted-foreground">about ${amount}</span>}</p>
+      {reserve_eth ? <p className="mt-1 text-muted-foreground">About ${amount} for jobs, and {reserve_eth} ETH the network asks you to keep in reserve.</p> : null}
       <p className="mt-1 text-muted-foreground"><span className="font-medium text-foreground">Send it on Arbitrum One.</span> Any wallet or exchange that supports it works.</p>
       <div className="mt-4 flex w-full items-center gap-2 rounded-2xl border border-hairline bg-muted py-2 pl-4 pr-2 text-left">
         <code className="min-w-0 flex-1 break-all font-mono text-[12px] leading-5">{address}</code>

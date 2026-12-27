@@ -171,6 +171,8 @@ from. Rows an hour past their end are deleted whenever a new one is written.
 | Table | Columns | Keys and indexes |
 | --- | --- | --- |
 | `instance_settings`, row `new-accounts` | The same table as the Settings page's row: `settings` holds `{ grantId, allowance }`, what a new person's builder account starts with, as the Grants page last set it. Resetting the Settings page leaves it. | PK `id` |
+| `instance_settings`, row `eth_back` | That someone asked for the ETH back in the console, or then to start again: `{ asked, at, share, heard_at }`. On sample data the row is `eth_back_sample`, which no real wallet is told of. Resetting the Settings page leaves it |
+| `instance_settings`, row `wallet_program` | When the program that has the wallet last asked what to do: `{ at }`, written at most once a minute |
 | `instance_settings`, row `clearinghouse` | What an owner chose when they set up payments, and whether that is done: `{ limit_usd, deposit_eth, done }`. What the wallet has is read from Arbitrum One each time. Resetting the Settings page leaves it |
 | `conversations` | `id`, `user_id`, `workspace_id` null, `title`, `updated_at`, `record` (jsonb, the whole conversation as the API client shapes it: messages, the agent's turns and what each made) | PK `id`; (`user_id`, `workspace_id`, `updated_at`); `updated_at`. A row stays until the person deletes it. `privacy.retainChats` is no longer read (2026-12-06); switching storage off is a planned follow-up, see `docs/architecture.md`. A change locks the row (`SELECT … FOR UPDATE`) so a turn the model finishes and a new message never undo each other |
 | `builder_keys` | `user_id`, `key_id` (the engine's id for the key), `key_sealed` (the key, sealed with `SESSION_SECRET`), `issued_at` | PK `user_id` |

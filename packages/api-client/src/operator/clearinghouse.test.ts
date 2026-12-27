@@ -63,6 +63,11 @@ describe("what a wallet has", () => {
     expect(new Set(fetched.mock.calls.map(([url]) => url))).toEqual(new Set(["https://rpc.example/key"]));
   });
 
+  it("isn't on its way back once it has all been taken, though the network keeps the round", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, { body }: { body: string }) => Response.json({ result: JSON.parse(body).method === "eth_getBalance" ? "0x1f4" : `0x${[0n, 4400n, 0n, 0n].map((value) => value.toString(16).padStart(64, "0")).join("")}` })));
+    expect(await readClearinghouseWallet(ADDRESS, {}, NOW)).toEqual({ balance: 500n, deposit: 0n, reserve: 0n, returns_at: null });
+  });
+
   it("says when ETH that was asked for back is let go of, and never a time that has passed", async () => {
     vi.stubGlobal("fetch", network(4455n));
     expect((await readClearinghouseWallet(ADDRESS, {}, NOW)).returns_at).toBe(new Date(NOW + 2 * 6377 * 12_000).toISOString());

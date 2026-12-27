@@ -276,7 +276,8 @@ services:
 
   # Sets aside, for jobs, the ETH that arrives in the signer's wallet (docs/clearinghouse-setup.md), so that sending it is
   # all anyone has to do. It has the wallet, as the signer does, and nothing else: no port, no other secret, no volume and
-  # no say over Docker. `livepeer clearinghouse withdraw` turns it off with the file `set-aside`.
+  # no say over Docker. It asks the app whether its owner wants the ETH back. `livepeer clearinghouse withdraw` turns it off
+  # with the file `set-aside`.
   wallet:
     profiles: [network]
     image: ${REGISTRY}/${ORG}/livepeer-wallet:${APP_VERSION:-local}
@@ -289,6 +290,8 @@ services:
     read_only: true
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
+    environment:
+      APP_URL: http://app:3000
     volumes:
       - { type: bind, source: "${NETWORK_DIR:-.}/secrets/keystore.json", target: /run/secrets/keystore.json, read_only: true, bind: { create_host_path: false } }
       - { type: bind, source: "${NETWORK_DIR:-.}/secrets/keystore-password", target: /run/secrets/keystore-password, read_only: true, bind: { create_host_path: false } }
