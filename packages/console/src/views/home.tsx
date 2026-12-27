@@ -1,4 +1,4 @@
-import { LONG_WAIT_S, type DataSource, type EngineHealth, type EngineJob, type MoneySeries, type OverviewStats, type OwnJob, type SpendStanding } from "@livepeer/api-client";
+import { LONG_WAIT_S, type DataSource, type EngineHealth, type EngineJob, type OverviewStats, type OwnJob, type SpendStanding } from "@livepeer/api-client";
 import { Badge, cn } from "@livepeer/ui";
 import { ArrowRight, Check } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
@@ -6,9 +6,6 @@ import type { ComponentType, ReactNode } from "react";
 import { count, usd } from "../components/format";
 import { ConsolePage, GapNote, JobStatus, Meter, ModelName, Panel } from "../components/parts";
 import { EnginePill } from "../components/engine-pill";
-import { MarginChart } from "../components/margin-chart";
-import { MoneyCardLoading } from "../components/money-card";
-import { SpendChart } from "../components/spend-chart";
 import { SpendBadge, spendNeeds } from "../components/spend-state";
 import { Table } from "../components/table";
 import { Lately } from "../components/when";
@@ -31,7 +28,7 @@ export interface HomeProps {
   /** Null before the engine is first started, which setting up payments does. */
   health: EngineHealth | null;
   recent: EngineJob[];
-  /** `HomeChart`, or `HomeChartLoading` while it is on its way. */
+  /** `HomeMoney`. */
   chart: ReactNode;
   /** Display names by actor id. */
   names: Record<string, string>;
@@ -118,19 +115,6 @@ function Figure({ label: name, value, hint, meter, href, Link, wide = false }: {
 }
 
 const NoChart = ({ children }: { children: ReactNode }) => <div className="flex min-h-[240px] items-center justify-center rounded-card border border-dashed border-input px-6 text-center text-[13px] text-muted-foreground">{children}</div>;
-
-/** What came in and went out over a range, or only what was spent where nothing is sold. Null when it couldn't be read. */
-export function HomeChart({ money, selling, ranges }: { money: MoneySeries | null; selling: boolean; ranges: ReactNode }) {
-  if (!money) return <NoChart><span className="flex flex-col items-center gap-3">These figures couldn’t be read from the engine. Try again in a moment.{ranges}</span></NoChart>;
-  return selling ? <MarginChart series={money} ranges={ranges} /> : <SpendChart series={money} ranges={ranges} />;
-}
-
-/** The chart's card while its figures are read, at the height it will have. */
-export function HomeChartLoading({ selling, ranges }: { selling: boolean; ranges: ReactNode }) {
-  return (
-    <MoneyCardLoading name={selling ? "Margin, revenue and network cost" : "Spent"} figures={selling ? 3 : 1} ranges={ranges} />
-  );
-}
 
 /** Home for the people who run the instance: whether it works, whether there is money left, and what ran lately. */
 export function HomeView({ stats, chart, health, recent, names, customers, standing, steps, selling, links, Link, sources }: HomeProps) {

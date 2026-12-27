@@ -102,7 +102,7 @@ export function MoneyCardLoading({ name, figures, ranges }: { name: string; figu
     <section role="status" aria-label={`${name} loading`} className="@container flex h-full flex-col rounded-card border border-hairline bg-card">
       <div aria-hidden className={cn("grid px-1 @[560px]:px-2", figures > 1 && "grid-cols-3 border-b border-hairline")}>
         {Array.from({ length: figures }, (_, index) => (
-          <div key={index} className={cn(CELL, "h-[104px] animate-pulse pt-5 @[560px]:h-[108px]", figures === 1 && "h-[90px] @[560px]:h-[94px]")}>
+          <div key={index} className={cn(CELL, "h-[102px] animate-pulse pt-5 @[560px]:h-[106px]", figures === 1 && "h-[88px] @[560px]:h-[92px]")}>
             <span className="block h-3 w-16 rounded-[3px] bg-foreground/[0.06]" />
             <span className="mt-3 block h-6 w-20 rounded-[5px] bg-foreground/[0.08]" />
           </div>
