@@ -39,6 +39,14 @@ describe("offeringFor", () => {
     expect(offeringFor(FLUX, { resolution: null, seconds: null }, NETWORK)?.app).toBe(`${FLUX}--8mp`);
   });
 
+  it("gives MiniMax H3 its 768-line size, never the dearer 2K ones", () => {
+    const H3 = "storyboard/fal-minimax-h3-t2v";
+    const listed = [sold(`${H3}--2k6s`, "0.78"), sold(`${H3}--768p8s`, "0.48"), sold(`${H3}--768p5s`, "0.30")];
+    for (const resolution of [null, "720p"]) expect(offeringFor(H3, { resolution, seconds: 5 }, listed)?.app).toBe(`${H3}--768p5s`);
+    expect(offeringFor(H3, { resolution: "1080p", seconds: 5 }, listed)).toBeUndefined();
+    expect(offeringFor(H3, { resolution: "720p", seconds: 8 }, listed)).toBeUndefined();
+  });
+
   it("has nothing for a request no size covers, or that costs more than one payment can carry", () => {
     expect(offeringFor(GROK, { resolution: "720p", seconds: 16 }, NETWORK)).toBeUndefined();
     expect(offeringFor(GROK, { resolution: "1080p", seconds: 5 }, NETWORK)).toBeUndefined();

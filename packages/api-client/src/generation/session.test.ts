@@ -57,6 +57,12 @@ describe("what a session is sent", () => {
     expect(sessionRequest(VIDEO, { ...picture, kind: "video", app: VIDEO, duration_seconds: 60 })).toMatchObject({ duration: 15 });
     // Wan makes one length, at no more than 720p, whatever is asked.
     expect(sessionRequest("storyboard/fal-wan-22-5b-t2v", { ...picture, kind: "video", app: "storyboard/fal-wan-22-5b-t2v", aspect: "9:16", duration_seconds: 10, resolution: "1080p" })).toEqual({ model_id: "fal-ai/wan/v2.2-5b/text-to-video", prompt: picture.prompt, aspect_ratio: "9:16", resolution: "720p", num_frames: 81, frames_per_second: 16, num_interpolated_frames: 1 });
+    // MiniMax names its own size, and its own default would cost more than was paid. It makes nothing under 5 seconds.
+    const H3 = "storyboard/fal-minimax-h3-t2v";
+    const h3 = { model_id: "minimax/h3/text-to-video", prompt: picture.prompt, aspect_ratio: "9:16", resolution: "768P" };
+    expect(sessionRequest(H3, { ...picture, kind: "video", app: H3, aspect: "9:16" })).toEqual({ ...h3, duration: 5 });
+    expect(sessionRequest(H3, { ...picture, kind: "video", app: H3, aspect: "9:16", duration_seconds: 3, resolution: "720p" })).toEqual({ ...h3, duration: 5 });
+    expect(sessionRequest(H3, { ...picture, kind: "video", app: H3, aspect: "9:16", duration_seconds: 8 })).toEqual({ ...h3, duration: 8 });
   });
 
   it("names the picture it was handed, and asks for no shape, since the picture has one", () => {

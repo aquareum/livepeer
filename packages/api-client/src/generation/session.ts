@@ -54,6 +54,12 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     // 5 seconds at 32. Its default 81 frames at 24 a second came back 19 seconds after it was asked, as 3 seconds.
     input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, resolution: "720p", num_frames: 81, frames_per_second: 16, num_interpolated_frames: 1 }),
   },
+  "storyboard/fal-minimax-h3-t2v": {
+    model: "minimax/h3/text-to-video",
+    // It makes 768 or 2K lines and nothing under 5 seconds. Left to itself it makes 2K, which costs more than
+    // the size that was paid for, so 768 is always named.
+    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: Math.min(15, Math.max(5, Math.round(request.duration_seconds ?? 5))), resolution: "768P" }),
+  },
   "storyboard/fal-kontext-edit": {
     model: "fal-ai/flux-pro/kontext",
     // No shape is asked for: what is changed keeps its own.

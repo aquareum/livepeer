@@ -18,6 +18,7 @@ export const SESSION_APPS = {
   "storyboard/fal-wan-22-5b-t2v": { serves: "text-to-video", name: "Wan 2.2" },
   "storyboard/fal-grok-imagine-video-t2v": { serves: "text-to-video", name: "Grok Imagine" },
   "storyboard/fal-grok-imagine-lite-t2v": { serves: "text-to-video", name: "Grok Imagine Lite" },
+  "storyboard/fal-minimax-h3-t2v": { serves: "text-to-video", name: "MiniMax H3" },
   "storyboard/fal-kontext-edit": { serves: "image-edit", name: "FLUX Kontext", takes: ["source"] },
   "storyboard/fal-grok-imagine-lite-i2v": { serves: "image-to-video", name: "Grok Imagine Lite", takes: ["first_frame"] },
 } as const satisfies Record<string, Listed>;

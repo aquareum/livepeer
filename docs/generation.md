@@ -746,6 +746,13 @@ What a generation that failed is called is not known, so any other state is read
   that says a session's hold has to be renewed at `POST {app_url}/heartbeat` until its result is collected.
   `askSession` now sends one on every ask. That may be why sessions ended after 70 seconds. It has not been
   run in a paid session, so the models left out for being slow stay out.
+- **MiniMax H3 connected (27 December 2026).** `storyboard/fal-minimax-h3-t2v`, $0.30 for 5 seconds at 768 lines,
+  is the model that was still running when its session ended on 8 December. It is listed last, so no default
+  changes. It is always asked for 768 lines, since its own default is 2K and costs more than the size paid for.
+  8 seconds is $0.48, over what one payment can carry, so only 5 can be made for now. It has not yet been run
+  for real with the heartbeat: a paid run is what shows whether a slow model now finishes.
+- **What the network lists (27 December 2026).** The control center sells 67 video models, by size, and 49 of
+  them have a size at or under $0.46. Every Veo and Seedance size costs more.
 - **Next: names from the catalogue.** The `livepeer/agent-apps` release that document comes from is reported to
   carry names, inputs and sizes for every hosted model. Reading it could replace `SESSION_APPS` and
   `SESSION_MODELS`. Ask John first whether it is meant to be relied on.
