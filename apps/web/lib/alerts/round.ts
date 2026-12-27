@@ -9,6 +9,7 @@ import { media } from "../media";
 import { reportDesk } from "../moderation";
 import { waitingReports } from "../moderation/filing";
 import { buildReaderClient } from "../operator/client";
+import { countArrival } from "../operator/clearinghouse";
 import { readStanding } from "../operator/funding";
 import { mobileConsoleEnabled, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
@@ -82,6 +83,8 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
   // An engine that didn't answer says nothing of its queue, so nothing is concluded from that.
   if (health) await tell({ type: "queue", oldest: health.oldest_queued_s ?? null });
 
+  // ETH someone sent and didn't wait for. Before the funds are read, and tried again the next time.
+  if (jobsDue) await countArrival().catch((cause: unknown) => console.error(`[alerts] looking for ETH that was sent failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
   const [jobs, funds] = jobsDue
     ? await Promise.all([
         answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null),

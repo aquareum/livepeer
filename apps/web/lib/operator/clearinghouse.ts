@@ -266,28 +266,45 @@ export const knowsWallet = (): boolean => mockOnly() || payer() !== null;
 
 const dollarsOf = (wei: bigint, ethUsd: number) => Math.floor((Number(wei) / 1e18) * ethUsd * 100) / 100;
 
+/** ETH still on its way, and whether the wallet may be about to change, or just has, so that nobody keeps it long. */
+async function addingTo(now: number): Promise<{ added: TopUpRecord | null; changing: boolean }> {
+  const last = await store().readTopUp();
+  const added = last?.done_at === null ? last : null;
+  // Another part of the app may have read the wallet before the ETH was in it.
+  return { added, changing: added !== null || (last !== null && now - last.done_at! < 2 * KEPT_MS.paying) };
+}
+
 /**
  * What the wallet that pays for this instance's jobs has. It needs only the wallet's address, so an instance whose
  * clearinghouse runs somewhere else can say it too. Null when there is no address and when Arbitrum One doesn't answer.
- * ETH someone was adding is let be spent as soon as it is seen here. Callers must have checked the operator role first.
+ * It only reads. Callers must have checked the operator role first.
  */
 export async function payingWallet(now = Date.now()): Promise<PayingWallet | null> {
   if (mockOnly()) return SAMPLE_WALLET;
   const address = payer();
   if (!address) return null;
-  const added = await store().readTopUp();
-  const adding = added !== null && added.done_at === null;
-  // Another part of the app may have read the wallet before the ETH was in it, so for a while nobody keeps it long.
-  const changing = adding || (added !== null && now - added.done_at! < 2 * KEPT_MS.paying);
+  // Only decides how old an answer may be, so what is left can be said without it.
+  const { changing } = await addingTo(now).catch(() => ({ changing: true }));
   const [wallet, ethUsd] = await Promise.all([keptWallet(address, !changing, now), keptEthPrice(now)]);
   if (wallet === null || ethUsd === null) return null;
   if (takingBack(wallet) !== null) return { usd: 0, reserve_eth: ethOf(wallet.reserve), largest_usd: 0 };
-  if (adding) {
-    const least = leastOf(added, wallet);
-    const kept = least === added || (await store().replaceTopUp(added, least));
-    if (kept && arrived(least, wallet)) await finishTopUp(least, wallet, ethUsd);
-  }
   return { usd: dollarsOf(wallet.deposit, ethUsd), reserve_eth: ethOf(wallet.reserve), largest_usd: largestJobUsd(wallet.reserve, ethUsd) };
+}
+
+/**
+ * Lets jobs spend ETH someone was adding, once it is set aside. This raises what the engine lets jobs spend, so it is called
+ * only for someone who may manage money, and by the alert round, which is how it is counted when they have closed the page.
+ */
+export async function countArrival(now = Date.now()): Promise<void> {
+  const address = payer();
+  if (mockOnly() || !address) return;
+  const { added } = await addingTo(now);
+  if (!added) return;
+  const [wallet, ethUsd] = await Promise.all([keptWallet(address, false, now), keptEthPrice(now)]);
+  if (wallet === null || ethUsd === null || takingBack(wallet) !== null) return;
+  const least = leastOf(added, wallet);
+  const kept = least === added || (await store().replaceTopUp(added, least));
+  if (kept && arrived(least, wallet)) await finishTopUp(least, wallet, ethUsd);
 }
 
 /** Under a ten-thousandth of an ETH isn't someone's top-up. */
@@ -340,7 +357,7 @@ export async function chooseTopUp(usd: number): Promise<EthTopUp> {
   if (!canAddEth()) throw new Error("ETH can't be added from here.");
   if (!Number.isInteger(usd) || usd < 1 || usd > 100_000) throw new Error("Choose a whole number of dollars.");
   // Whatever arrived for the amount before is counted first.
-  await payingWallet();
+  await countArrival();
   const address = mockOnly() ? null : payer();
   const ethUsd = mockOnly() ? SAMPLE_ETH_USD : await keptEthPrice();
   const wallet = address && (await keptWallet(address, false, Date.now()));
@@ -361,7 +378,7 @@ export async function chooseTopUp(usd: number): Promise<EthTopUp> {
 export async function readTopUp(now = Date.now()): Promise<EthTopUp | null> {
   const address = payer();
   if (!address || mockOnly()) return null;
-  await payingWallet(now);
+  await countArrival(now);
   const record = await store().readTopUp();
   if (!record) return null;
   const at = { usd: record.usd, send_eth: record.send_eth, address };
@@ -376,6 +393,7 @@ export async function readTopUp(now = Date.now()): Promise<EthTopUp | null> {
  * press tried again is let through, for the engine to say whether it was added: once it was, there is less.
  */
 export async function grantForDeposit(usd: number, ref: string): Promise<{ grantId: string } | "unread" | "changed"> {
+  await countArrival();
   const [wallet, { budgets }] = await Promise.all([payingWallet(), paymentProvider()]);
   const grants = await budgets.listGrants();
   if (!wallet || !grants[0]) return "unread";

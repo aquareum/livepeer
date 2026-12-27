@@ -21,7 +21,7 @@ vi.mock("@livepeer/api-client", async (original) => ({
 import { eq, inArray, schema } from "@livepeer/db";
 
 import { testDatabase, useTestDatabase } from "../data/testing";
-import { backed, canAddEth, chooseFirstLimit, chooseTopUp, forgetWallet, grantForDeposit, ownClearinghouse, payingWallet, readTopUp } from "./clearinghouse";
+import { backed, canAddEth, chooseFirstLimit, chooseTopUp, countArrival, forgetWallet, grantForDeposit, ownClearinghouse, payingWallet, readTopUp } from "./clearinghouse";
 
 const config = { ...preset("full"), payments: { mode: "owner" as const } };
 const eth = (amount: number) => (BigInt(Math.round(amount * 10_000)) * WEI) / 10_000n;
@@ -193,9 +193,10 @@ describe("taking ETH back", () => {
 });
 
 /** Reads the wallet as if for the first time in a while. */
-const look = (wallet: Partial<typeof EMPTY> | null) => {
+const look = async (wallet: Partial<typeof EMPTY> | null) => {
   chain.wallet = wallet && { ...EMPTY, ...wallet };
   forgetWallet();
+  await countArrival();
   return payingWallet();
 };
 
@@ -249,7 +250,7 @@ describe("adding ETH", () => {
     vi.stubEnv("WALLET_SETS_ASIDE", "");
   });
 
-  it("lets jobs spend what arrives, once, whoever is looking", async () => {
+  it("lets jobs spend what arrives, once", async () => {
     await look(before);
     expect(await chooseTopUp(25)).toEqual({ usd: 25, send_eth: "0.0125", address: ADDRESS, step: "waiting" });
     expect((await readTopUp())?.step).toBe("waiting");
@@ -258,7 +259,10 @@ describe("adding ETH", () => {
     expect(budgets.fundGrant).not.toHaveBeenCalled();
     chain.wallet = { ...EMPTY, ...before, deposit: eth(0.0225) };
     forgetWallet();
-    await Promise.all([payingWallet(), payingWallet()]);
+    // Seeing what the wallet has, as anyone on the team may, never changes what jobs may spend.
+    expect(await payingWallet()).toMatchObject({ usd: 45 });
+    expect(budgets.fundGrant).not.toHaveBeenCalled();
+    await Promise.all([countArrival(), countArrival()]);
     expect((await readTopUp())?.step).toBe("done");
     expect(budgets.fundGrant.mock.calls).toEqual([["g", { amount: "25.00", currency: "USD" }, expect.stringMatching(/^eth-top-up-/)]]);
   });

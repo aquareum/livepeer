@@ -7,7 +7,7 @@ import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { instance } from "@/lib/instance";
 import { chooseTopUpAction, createGrantAction, fundGrantAction, readClearinghouseFundsAction, readTopUpAction, setNewAccountsAction, spendDepositAction } from "@/lib/operator/actions";
 import { operatorApi, requireOperator } from "@/lib/operator/client";
-import { backed, canAddEth, knowsWallet, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
+import { backed, canAddEth, countArrival, knowsWallet, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
 import { knowsSales } from "@/lib/operator/sales";
 
 export const metadata: Metadata = { title: "Funding" };
@@ -18,7 +18,8 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
   const config = await instance();
   // Only says how long the funding lasts, so the page is whole without it.
   const overview = client.getOverview().catch(() => null);
-  // Before the funds, since it lets jobs spend ETH that has just arrived.
+  // Before the funds, since jobs may spend ETH that has just arrived. The page is whole without it, and it is tried again.
+  if (operatorCan(role, "manage_grants")) await countArrival().catch(() => undefined);
   const wallet = await payingWallet();
   let grants: Grant[] = [];
   let unavailable: string | null = null;

@@ -147,13 +147,13 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   const back = clearinghouse.takingBack;
   const low = standing && !back ? spendNeeds(standing) : null;
   const mayUse = mayManage && canFund && !unavailable && !back && ready >= LEAST_READY_USD;
-  const mayAdd = mayManage && canFund && !unavailable && !back && wallet?.canAdd === true;
+  const mayAdd = mayManage && canFund && grants.length > 0 && !unavailable && !back && wallet?.canAdd === true;
   const stopped = standing?.state === "blocked";
   const act = mayUse ? "Use what\u2019s ready below" : mayAdd ? "Add ETH" : wallet ? "Add ETH to the wallet that pays" : "Raise the limit, and make sure the wallet that pays has the ETH for it";
   const needs = low && (stopped ? `${act}, and jobs can run again.` : `${act}${wallet ? " before it runs out" : ""}, or jobs will stop.`);
   // One thing to do next at a time: put money in, then say how much each person gets, then nothing until it runs low.
   const next = unavailable || back ? null : grants.length === 0 || needs ? "money" : !startGrant ? "budget" : null;
-  const raise = !mayManage || back || unavailable || wallet ? null : single && canFund ? () => setSheet({ mode: "fund", grant: single }) : grants.length === 0 && canCreate ? () => setSheet({ mode: "create" }) : null;
+  const raise = !mayManage || back || unavailable ? null : single && canFund && !wallet ? () => setSheet({ mode: "fund", grant: single }) : grants.length === 0 && canCreate ? () => setSheet({ mode: "create" }) : null;
   const startsFrom = startGrant && start ? null
     : grants.length === 0 ? "Once there\u2019s money here, choose how much each person can spend."
     : start ? "The fund this came from is gone, so people who join can\u2019t run jobs. Choose the amount again."

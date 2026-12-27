@@ -16,9 +16,7 @@ let kept: { at: number; standing: Promise<SpendStanding> } | null = null;
  * are low: they may be, so nobody should be told they are enough.
  */
 export async function readStanding(client: Pick<OperatorClient, "provider" | "getOverview">): Promise<{ standing: SpendStanding; sure: boolean }> {
-  // First, since it lets jobs spend ETH that has just arrived.
-  const wallet = await payingWallet();
-  const [grants, spent, config] = await Promise.all([client.provider.budgets.listGrants(), client.getOverview().catch(() => null), instance()]);
+  const [wallet, grants, spent, config] = await Promise.all([payingWallet(), client.provider.budgets.listGrants(), client.getOverview().catch(() => null), instance()]);
   const standing = backed(spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd, walletUsd: wallet?.usd }), await ownClearinghouse(config));
   return { standing, sure: spent !== null || standing.state !== "active" };
 }
