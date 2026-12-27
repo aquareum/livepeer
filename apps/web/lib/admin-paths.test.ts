@@ -1,4 +1,4 @@
-import { grouped, isCurrent } from "../../../packages/console/src/shell/admin-nav";
+import { grouped, isCurrent, phoneBar } from "../../../packages/console/src/shell/admin-nav";
 import type { InstanceConfig } from "@livepeer/config";
 import { describe, expect, it } from "vitest";
 
@@ -30,6 +30,18 @@ describe("the admin's pages", () => {
   it("gives someone with no role the pages about themselves, and a customer nothing", () => {
     for (const preview of ["owner", "owner-app", "merchant"] as const) expect(nav(preview, false)).toEqual(["home", "jobs", "connect", "api", "playground", "costs", "models"]);
     expect(nav("merchant-app", false)).toEqual([]);
+  });
+
+  it("keeps the pages looked at most in a phone's bar, and the rest behind Menu", () => {
+    const bar = (preview: PreviewCase, runs: boolean) => {
+      const { near, menu } = phoneBar(adminNav(as(preview), runs));
+      return [...near.map(({ page }) => page), ...(menu ? ["menu"] : [])];
+    };
+    for (const preview of ["owner", "merchant-app"] as const) expect(bar(preview, true)).toEqual(["home", "jobs", "reports", "menu"]);
+    // Someone with no role has no reports to decide.
+    expect(bar("owner", false)).toEqual(["home", "jobs", "connect", "menu"]);
+    const four = adminNav(as("owner"), true).slice(2, 6);
+    expect(phoneBar(four)).toEqual({ near: four, menu: false });
   });
 
   it("keeps the playground where there is nothing to call from outside, and drops the API page", () => {
