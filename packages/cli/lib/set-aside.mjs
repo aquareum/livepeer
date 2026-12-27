@@ -41,12 +41,13 @@ export async function look({ chain: run, address, balance, folder = SECRETS, on 
 async function main() {
   const address = addressOf(read("keystore.json"));
   if (!address) throw new Error("the wallet file doesn't say which address it is for");
-  say(`watching ${address}`);
+  const on = () => read("set-aside") === SETTING_ASIDE;
+  say(on() ? `watching ${address}` : `off, so ETH that arrives in ${address} stays there`);
   let said = null;
   for (;;) {
     let rest = LOOK_MS;
     try {
-      const amount = await look({ chain, address, balance: () => balanceOf(read("rpc-url"), address), on: () => read("set-aside") === SETTING_ASIDE });
+      const amount = await look({ chain, address, balance: () => balanceOf(read("rpc-url"), address), on });
       if (amount !== null) {
         say(`${eth(amount)} ETH set aside to pay for jobs`);
         rest = REST_MS;
