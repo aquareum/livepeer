@@ -176,7 +176,8 @@ network. A development machine is not, and refuses such a job with `not_availabl
 submitting.
 
 **Built for session models (27 December 2026).** Two are given a picture: FLUX Kontext changes one, and Grok Imagine
-Lite starts a video from one. Neither is confirmed by a paid job yet. What each takes is `takes` in `SESSION_APPS`,
+Lite starts a video from one. The owner ran one paid job of each on the live instance on 26 December 2026, New York
+time, and said both worked. What each takes is `takes` in `SESSION_APPS`,
 which narrows the capability's inputs, so Create shows no last frame or references for them. The address is signed
 for as long as the session may last (16 minutes) and kept on the generation (`handed`), because a session is sent
 the same body on every ask and a second body is refused with 409. It is taken off when the generation ends. A path
