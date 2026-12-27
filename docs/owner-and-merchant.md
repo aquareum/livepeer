@@ -510,7 +510,7 @@ pages in H7, and the parts of H12, H26 and H27 that put Keys and Models and serv
 
 | Group | Every instance | Added on a `merchant` one |
 | --- | --- | --- |
-| Operate | Home, Jobs, Reports | Customers, and Workspaces with the app on |
+| No heading (it was Operate until 27 December 2026) | Home, Jobs, Reports | Customers, and Workspaces with the app on |
 | Build | API: keys, and how to use one. Playground | |
 | Money | Costs, Funding | Pricing and plans, Billing |
 | Network | Models, Compute | |

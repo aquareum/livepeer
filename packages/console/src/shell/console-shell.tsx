@@ -109,9 +109,9 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
             <div ref={list} className="scrollbar-none -mx-3 min-h-0 flex-1 scroll-py-4 overflow-y-auto px-3 py-2 [mask-image:linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-20px),transparent)]">
               {/* Someone with no role has too few pages to need headings. */}
               {role ? (
-                grouped(nav).map(({ group, items }) => (
+                grouped(nav).map(({ group, headed, items }) => (
                   <div key={group} role="group" aria-label={group} className="mb-3">
-                    <p aria-hidden className={SIDEBAR.heading}>{group}</p>
+                    {headed ? <p aria-hidden className={SIDEBAR.heading}>{group}</p> : null}
                     <div className="flex flex-col gap-0.5">{items.map(entry)}</div>
                   </div>
                 ))

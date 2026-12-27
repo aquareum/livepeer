@@ -6,7 +6,7 @@ import { X, type LucideIcon } from "lucide-react";
 import { animate, AnimatePresence, motion, MotionConfig, useMotionValue, type PanInfo } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from "react";
 
-import { entryOf, isCurrent, type AdminNavItem } from "./admin-nav";
+import { entryOf, isCurrent, type AdminNavGroup, type AdminNavItem } from "./admin-nav";
 import { Balance } from "./balance";
 import type { ConsoleLinkProps } from "./console-shell";
 import { JobsUnderway, Mark } from "./marks";
@@ -65,7 +65,7 @@ export interface PhoneMenuProps {
   pathname: string;
   Link: ComponentType<ConsoleLinkProps>;
   bar: { near: ReadonlyArray<AdminNavItem>; menu: boolean };
-  groups: ReadonlyArray<{ group: string; items: ReadonlyArray<AdminNavItem> }>;
+  groups: ReadonlyArray<AdminNavGroup>;
   marks: Readonly<Record<string, string>>;
   standing: SpendStanding | null;
   open: boolean;
@@ -210,11 +210,12 @@ export function PhoneMenu({ label, pathname, Link, bar, groups, marks, standing,
               {open ? (
                 <motion.nav key="list" initial={false} aria-label={label} animate={HERE} exit={LEAVE} style={centred(LIST_WIDTH)} className="absolute -bottom-px">
                   <div ref={list} className={cn("scrollbar-none grid max-h-[calc(100dvh-28px)] grid-cols-2 gap-x-1 gap-y-2.5 px-2 pb-2 pt-4", scrolls ? "touch-pan-y overflow-y-auto overscroll-contain" : "overflow-hidden")}>
-                    {groups.map(({ group, items }, index) => {
+                    {groups.map(({ group, headed, items }, index) => {
                       const last = alone && index === groups.length - 1;
                       return (
                         <div key={group} role="group" aria-label={group} className={cn(last && "col-span-2")}>
-                          <Arrives className="block px-3.5 text-[12px] font-medium leading-7 text-muted-foreground"><span aria-hidden>{group}</span></Arrives>
+                          {/* Without a heading its room stays, so the names line up with the group beside it. */}
+                          {headed ? <Arrives className="block px-3.5 text-[12px] font-medium leading-7 text-muted-foreground"><span aria-hidden>{group}</span></Arrives> : <span aria-hidden className="block h-7" />}
                           <div className={cn("grid gap-x-1", last && "grid-cols-2")}>
                             {items.map(inList)}
                             {last ? <span aria-hidden className="col-start-2 h-11" /> : null}

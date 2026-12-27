@@ -1,15 +1,18 @@
 import { Activity, Bell, Blocks, Building2, CirclePlay, Cpu, CreditCard, Flag, History, House, Plug, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
+/** The group everyone starts from. It comes first and has no heading on screen, only a name for a screen reader. */
+const MAIN = "Main";
+
 /** The sidebar's groups, in order. */
-const GROUPS = ["Operate", "Build", "Money", "Network", "Instance"] as const;
+const GROUPS = [MAIN, "Build", "Money", "Network", "Instance"] as const;
 
 /** Every page of the admin: its name, its mark and the group it is listed in. */
 const ENTRIES = {
-  home: { label: "Home", icon: House, group: "Operate" },
-  customers: { label: "Customers", icon: Users, group: "Operate" },
-  workspaces: { label: "Workspaces", icon: Building2, group: "Operate" },
-  jobs: { label: "Jobs", icon: Activity, group: "Operate" },
-  reports: { label: "Reports", icon: Flag, group: "Operate" },
+  home: { label: "Home", icon: House, group: MAIN },
+  customers: { label: "Customers", icon: Users, group: MAIN },
+  workspaces: { label: "Workspaces", icon: Building2, group: MAIN },
+  jobs: { label: "Jobs", icon: Activity, group: MAIN },
+  reports: { label: "Reports", icon: Flag, group: MAIN },
   connect: { label: "Connect", icon: Plug, group: "Build" },
   api: { label: "API", icon: Terminal, group: "Build" },
   playground: { label: "Playground", icon: CirclePlay, group: "Build" },
@@ -38,9 +41,17 @@ export interface AdminNavItem {
 
 export const entryOf = (page: AdminEntry): { label: string; icon: LucideIcon } => ENTRIES[page];
 
+export interface AdminNavGroup {
+  /** What the group is called, to a screen reader and in its heading. */
+  group: string;
+  /** Whether its name is also written above it. */
+  headed: boolean;
+  items: AdminNavItem[];
+}
+
 /** The entries under their groups, leaving out a group with nothing in it. */
-export const grouped = (nav: ReadonlyArray<AdminNavItem>): Array<{ group: string; items: AdminNavItem[] }> =>
-  GROUPS.map((group) => ({ group, items: nav.filter((item) => ENTRIES[item.page].group === group) })).filter(({ items }) => items.length > 0);
+export const grouped = (nav: ReadonlyArray<AdminNavItem>): AdminNavGroup[] =>
+  GROUPS.map((group) => ({ group, headed: group !== MAIN, items: nav.filter((item) => ENTRIES[item.page].group === group) })).filter(({ items }) => items.length > 0);
 
 /** Whether the page on screen belongs to an entry. Home is the one whose address every other page starts with. */
 export function isCurrent(pathname: string, { page, href, within }: AdminNavItem): boolean {
