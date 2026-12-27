@@ -20,12 +20,6 @@ export interface Needs {
   seconds: number | null;
 }
 
-/**
- * The most one session may cost, in dollars. The bundled signer pays at most 0.0003 ETH at a time
- * (`deploy/config/signer.toml`), so a dearer size would be started and then refused.
- */
-const MOST_USD = 0.46;
-
 const LINES = /^(\d+)p/;
 
 /** Reads the end of an offering's name, as `720p5s`, `10s` or `8mp`. Null for one that isn't understood. */
@@ -45,11 +39,11 @@ const covers = (size: Size, needs: Needs, named: boolean): boolean => {
   return (size.lines === null ? !named || lines === 0 : size.lines >= lines) && (size.seconds === null || size.seconds >= (needs.seconds ?? 0));
 };
 
-/** The sizes of an app that this instance can pay for, cheapest first. */
+/** The sizes of an app that have a price, cheapest first. */
 const sizesOf = (app: string, offerings: ReadonlyArray<Offering>): Array<{ offering: Offering; size: Size }> =>
   offerings
     .flatMap((offering) => {
-      if (offering.app === app || listedApp(offering.app) !== app || !(usd(offering) <= MOST_USD)) return [];
+      if (offering.app === app || listedApp(offering.app) !== app || Number.isNaN(usd(offering))) return [];
       const size = sizeOf(offering.app);
       return size ? [{ offering, size }] : [];
     })

@@ -1,4 +1,4 @@
-import { VIDEO_RESOLUTIONS, resolutionsFor } from "@livepeer/config/session-apps";
+import { VIDEO_RESOLUTIONS, resolutionsFor, usualResolution } from "@livepeer/config/session-apps";
 
 import type { GenerationRequest } from "../types";
 
@@ -6,8 +6,8 @@ import type { GenerationRequest } from "../types";
 function videoResolution(app: string, asked: unknown): GenerationRequest["resolution"] {
   const makes = resolutionsFor(app);
   const least = VIDEO_RESOLUTIONS.findIndex((resolution) => resolution === asked);
-  if (least < 0) return makes[0];
-  return makes.find((resolution) => VIDEO_RESOLUTIONS.indexOf(resolution) >= least) ?? makes[makes.length - 1] ?? makes[0];
+  if (least < 0) return usualResolution(app);
+  return makes.find((resolution) => VIDEO_RESOLUTIONS.indexOf(resolution) >= least) ?? makes.at(-1) ?? makes[0];
 }
 
 const ASPECTS: ReadonlyArray<GenerationRequest["aspect"]> = ["16:9", "9:16", "1:1"];

@@ -63,7 +63,7 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     // the size that was paid for, so 768 is always named.
     input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: secondsWithin(request, 5), resolution: "768P" }),
   },
-  // Each of these is told its size, since its own default costs more than the smallest size that is paid for.
+  // Each of these is told its size. With none named, the smallest size was paid for, so that is what is asked for.
   "storyboard/fal-kling-45-t2v": {
     model: "kling/v4.5-preview/text-to-video",
     // It makes 480 or 1080 lines and nothing between.

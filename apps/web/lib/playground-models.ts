@@ -1,5 +1,5 @@
 import { creditsFor, type MarkupRule, type Offering } from "@livepeer/api-client";
-import { capabilityOf, resolutionsFor } from "@livepeer/config/session-apps";
+import { capabilityOf, usualResolution } from "@livepeer/config/session-apps";
 import type { PlaygroundModel, RunPrice } from "@livepeer/user-app";
 
 const PROMPT = "A harbour at first light, boats still at anchor";
@@ -31,7 +31,7 @@ export function playgroundModel(offering: Offering, { name, session, known }: { 
   const { app, modes } = offering;
   const makes = known ? (MAKES[capabilityOf(app)] ?? null) : null;
   if (!makes && (session || !modes.includes("single-shot"))) return null;
-  const request = makes ? { ...GENERATION[makes], ...(makes === "video" ? { resolution: resolutionsFor(app)[0] } : {}) } : /(^|\/)chat(\/|$)/.test(app) ? { messages: [{ role: "user", content: "Describe a harbour at first light in one line." }] } : { prompt: PROMPT };
+  const request = makes ? { ...GENERATION[makes], ...(makes === "video" ? { resolution: usualResolution(app) } : {}) } : /(^|\/)chat(\/|$)/.test(app) ? { messages: [{ role: "user", content: "Describe a harbour at first light in one line." }] } : { prompt: PROMPT };
   return { app, name, makes, request, price: runPrice(offering, rule) };
 }
 

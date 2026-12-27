@@ -132,9 +132,9 @@ describe("a fal request as one of ours", () => {
     expect(generationInput(ray, { prompt: "x", duration: "5s", resolution: "1080p", aspect_ratio: "9:16" })).toMatchObject({ kind: "video", app: ray, aspect: "9:16", duration_seconds: 5, resolution: "1080p" });
     expect(() => generationInput(ray, { prompt: "x", duration: "10s" })).toThrow("The nearest is 5");
     expect(() => generationInput(ray, { prompt: "x", resolution: "480p" })).toThrow("The nearest is 720p");
-    // Kling makes 480 and 1080 lines: its smallest when none is named, and never less than was asked for.
+    // Kling makes 480 and 1080 lines: its larger when none is named, and never less than was asked for.
     const kling = "storyboard/fal-kling-45-t2v";
-    expect(generationInput(kling, { prompt: "x" })).toMatchObject({ resolution: "480p" });
+    expect(generationInput(kling, { prompt: "x" })).toMatchObject({ resolution: "1080p" });
     expect(() => generationInput(kling, { prompt: "x", resolution: "720p" })).toThrow("The nearest is 1080p");
     const flux = "storyboard/fal-flux-schnell";
     for (const input of [{ num_images: 4 }, { image_size: "landscape_4_3" }, { image_size: { width: 512, height: 512 } }]) expect(() => generationInput(flux, { prompt: "x", ...input })).toThrow("Nothing was started");

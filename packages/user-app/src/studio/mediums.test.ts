@@ -65,11 +65,14 @@ describe("the studio an instance offers", () => {
   });
 
   it("gives a draft another model's usual size, unless someone chose one that model makes too", () => {
-    const draft = { app: "storyboard/fal-ray-32-t2v", resolution: "720p" } as GenerationRequest;
-    expect(onModel(draft, "storyboard/fal-pixverse-v7-t2v").resolution).toBe("480p");
+    const draft = { kind: "video", app: "storyboard/fal-ray-32-t2v", resolution: "720p", duration_seconds: 5 } as GenerationRequest;
+    expect(onModel(draft, "storyboard/fal-pixverse-v7-t2v").resolution).toBe("720p");
     expect(onModel({ ...draft, resolution: "1080p" }, "storyboard/fal-pixverse-v7-t2v").resolution).toBe("1080p");
-    expect(onModel({ ...draft, app: "storyboard/fal-pixverse-v7-t2v", resolution: "540p" }, "storyboard/fal-kling-45-t2v").resolution).toBe("480p");
-    expect(onModel(draft, "storyboard/fal-kling-45-t2v").resolution).toBe("480p");
+    expect(onModel({ ...draft, app: "storyboard/fal-pixverse-v7-t2v", resolution: "480p" }, "storyboard/fal-kling-45-t2v").resolution).toBe("480p");
+    // Nor a length: Ray makes 5 seconds and MiniMax up to 10.
+    expect(onModel({ ...draft, app: "storyboard/fal-kling-45-t2v", duration_seconds: 15 }, "storyboard/fal-minimax-h3-t2v").duration_seconds).toBe(10);
+    expect(onModel({ ...draft, app: "storyboard/fal-kling-45-t2v", duration_seconds: 10 }, "storyboard/fal-ray-32-t2v").duration_seconds).toBe(5);
+    expect(onModel(draft, "storyboard/fal-kling-45-t2v").resolution).toBe("1080p");
     expect(onModel({ ...draft, resolution: null }, "storyboard/fal-kling-45-t2v").resolution).toBeNull();
   });
 

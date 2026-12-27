@@ -1,7 +1,7 @@
 "use client";
 
 import type { AppModel, CharacterCast, Generation, GenerationRequest, Offering, Quote } from "@livepeer/api-client/types";
-import { resolutionsFor } from "@livepeer/config/session-apps";
+import { usualResolution } from "@livepeer/config/session-apps";
 import { Button, GrowingSurface, SurfacePart } from "@livepeer/ui";
 import { Info } from "lucide-react";
 import { AnimatePresence, MotionConfig } from "motion/react";
@@ -61,7 +61,7 @@ function requestFor(medium: Medium, spec: MediumSpec, mode: ModeSpec, offerings:
     prompt,
     aspect: frame.aspect,
     duration_seconds: frame.durationSeconds,
-    resolution: spec.resolutions ? resolutionsFor(app)[0] : null,
+    resolution: spec.resolutions ? usualResolution(app) : null,
   };
 }
 
