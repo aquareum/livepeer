@@ -94,7 +94,7 @@ async function validate(config) {
     if (typeof surfaces !== "object" || surfaces === null) issues.push("/surfaces is required");
     else for (const key of schema.properties.surfaces.required) if (typeof surfaces[key] !== "boolean") issues.push(`/surfaces/${key} must be true or false`);
     for (const key of Object.keys(config)) if (!(key in schema.properties)) issues.push(`/ must NOT have additional properties ("${key}")`);
-    return issues;
+    return issues.length > 0 ? issues : modeIssues(config);
   }
   const ajv = new Ajv({ allErrors: true, strict: false, formats: { uri: true } });
   const check = ajv.compile(schema);
@@ -198,8 +198,16 @@ function prepareNetwork(dir, json, say) {
 /** The signer can't start without what only the person has, so this says so before anything is built. */
 const stillNeeded = (missing) => `the network needs what only you have:\n${missing.map(({ file, holds }) => `  ${file}: ${holds}`).join("\n")}\nAdd ${missing.length === 1 ? "it" : "them"}, then run this again`;
 
-function dockerAvailable() {
-  return spawnSync("docker", ["compose", "version"], { stdio: "ignore" }).status === 0;
+/** Why Docker can't be used here, or null when it can: the plugin may be there with nothing running behind it. */
+function dockerProblem() {
+  if (spawnSync("docker", ["compose", "version"], { stdio: "ignore" }).status !== 0) return "Docker with the Compose plugin is required. Install it, then run this again.";
+  if (spawnSync("docker", ["info"], { stdio: "ignore" }).status !== 0) return "Docker is installed but isn't answering. Start it (on a Mac or Windows, open Docker Desktop), then run this again. If it is running, this account may not be allowed to use it.";
+  return null;
+}
+
+function needDocker(json) {
+  const problem = dockerProblem();
+  if (problem) fail(EXIT.docker, problem, json);
 }
 
 async function waitForHealth(url, seconds) {
@@ -401,6 +409,9 @@ async function setup(given) {
     fail(EXIT.usage, `unknown --mode "${options.mode}" (expected ${MODES.join(" or ")})`, json);
   }
 
+  // Before any question is asked or file written: without Docker nothing here can be finished.
+  if (!options["no-start"]) needDocker(json);
+
   // 1. Instance config: keep an existing file; otherwise write the preset or the given file.
   const configFile = path.join(dir, "instance.config.json");
   let configAction = "kept";
@@ -530,7 +541,6 @@ async function setup(given) {
     return;
   }
   if (!options["no-start"]) {
-    if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required. Install Docker, or pass --no-start.", json);
     const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity, capture: json });
     if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
     result.migrations = migrations(dir);
@@ -549,8 +559,9 @@ async function setup(given) {
   }
   if (identity) result.identity = { url: identityUrl, issuer: `${identityUrl}/realms/${IDENTITY_REALM}`, admin_console: `${identityUrl}/admin`, ...(names ? { names } : {}) };
 
-  // 4. A new instance has nobody who can open its console. The first setup prints the way in, once.
-  if (merged.changed.includes("SESSION_SECRET")) {
+  // 4. A new instance has nobody who can open its console, so setup prints the way in until someone has used it: a
+  // first run that failed never got this far.
+  if (merged.changed.includes("SESSION_SECRET") || result.health?.owner === "none") {
     const link = operatorLink({ secret: parseEnv(merged.text).SESSION_SECRET, origin: publicAddress(config, port) });
     result.owner_invitation = link;
     say(`first owner: open this link, sign in, and the console is yours. It works once, for ${LINK_HOURS} hours.\n  ${link.url}\n  For another later: livepeer invite-operator`);
@@ -568,7 +579,7 @@ function printOwnerLink(dir, config) {
 
 /** Makes the wallet and starts everything that real jobs need. */
 async function goReal(dir, options, json) {
-  if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required, and has to be running. Install or start it, then run this again.", json);
+  needDocker(json);
   const { auth } = readJson(path.join(dir, "instance.config.json"));
   const tools = networkTools(dir);
   try {
@@ -949,7 +960,7 @@ async function connectEngine(options) {
     if (!admin) fail(EXIT.usage, "--admin-token-stdin was given and nothing came on stdin", json);
   }
   if (!admin) {
-    if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required to ask the bundle's engine for an admin token. Or pass one with --admin-token-stdin", json);
+    needDocker(json);
     const issued = compose(dir, ["exec", "-T", "engine", "lpb", "bootstrap-admin", "--label", "livepeer connect-engine"], { network: true, capture: true });
     try {
       admin = JSON.parse(issued.stdout).token;
@@ -1078,7 +1089,7 @@ async function clearinghouseCommand(options, action) {
     printOwnerLink(dir, readJson(configFile));
     return;
   }
-  if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required, and has to be running.", json);
+  needDocker(json);
   try {
     await clearinghouse({ action, folder: networkFolder(), rpcUrl: options["rpc-url"], tools: networkTools(dir) });
   } catch (error) {
@@ -1099,7 +1110,7 @@ async function upgrade(options) {
     const { missing } = prepareNetwork(dir, json, (message) => json || process.stdout.write(`${message}\n`));
     if (missing.length > 0) fail(EXIT.config, stillNeeded(missing), json);
   }
-  if (!dockerAvailable()) fail(EXIT.docker, "Docker with the Compose plugin is required.", json);
+  needDocker(json);
   const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity: hasIdentity(parseEnv(merged.text)), capture: json });
   if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
   const migrated = migrations(dir);

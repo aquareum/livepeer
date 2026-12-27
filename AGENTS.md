@@ -80,8 +80,7 @@ carries a `fix`.
 
 ## The first operator
 
-`./livepeer setup --json` includes `owner_invitation` (`url`, `expiresAt`) the first time it makes
-`SESSION_SECRET`: whoever opens that link and signs in becomes the first owner of the console. For
+`./livepeer setup --json` includes `owner_invitation` (`url`, `expiresAt`) until the instance has an owner: whoever opens that link and signs in becomes the first owner of the console. For
 another owner link later:
 
 ```bash
@@ -131,7 +130,7 @@ had. On Railway, follow `docs/railway.md`, "Starting the engine on a new databas
 | 1 | `doctor` found problems | Apply each check's `fix`, run `doctor` again |
 | 2 | Bad usage | Check flags with `./livepeer --help` |
 | 3 | Invalid instance config | The error lists each field; compare with the schema |
-| 4 | Docker unavailable | Install or start Docker, or pass `--no-start` |
+| 4 | Docker isn't installed, isn't running, or this account may not use it | Install or start Docker, or pass `--no-start` |
 | 5 | `docker compose up` failed | Read the last line of the error; commonly the port is in use: pass `--port` |
 | 6 | Health check did not pass in 120s | `docker logs livepeer-app-1`, then `./livepeer doctor` |
 
