@@ -19,6 +19,9 @@ const plain = (name: string): string => name.replace(/[\s`<>]+/g, " ").trim();
 /** What a spending limit does, where someone sets one: as they connect an agent, and on Connect. */
 export const AGENT_LIMIT_HINT = "With a limit, it can only make things that have a price before they start. Leave it empty for no limit.";
 
+/** What a daily limit is for, under its field. */
+export const AGENT_DAILY_LIMIT_HINT = "Stops it for the day if it gets stuck repeating itself. A day starts at midnight UTC. Leave it empty for no daily limit.";
+
 /** What someone pastes into their agent. It is all they need to do before signing in. */
 export const setupLine = (origin: string, instanceName: string): string => `Set up ${plain(instanceName)} for me: ${origin}${SKILL_PATH}`;
 
@@ -112,7 +115,7 @@ Call \`quote_generation\` for the exact kind, capability, length and resolution.
 
 End by asking whether to make it, and wait. **Never call \`create_generation\` before they have said yes to that price.** "You decide" lets you choose the shot, not spend their money. If they have told you to go ahead up to an amount, that is the total for everything you make until they say otherwise. Show the same message, start without waiting, and say how much of the amount is left. If anything that changes the price changes, quote again.
 
-If there is an \`agent_limit\`, it is the most they let you spend in a calendar month, and what is left of it. It is yours alone, and their balance can be larger.
+If there is an \`agent_limit\`, it is the most they let you spend in a calendar month, in a day, or both, and what is left of each. The day starts at midnight UTC. It is yours alone, and their balance can be larger.
 
 If \`affordable\` is false, don't start it. Say what it costs and what they have. ${more} You can offer something shorter or simpler, with its own quote.
 
@@ -143,7 +146,7 @@ A refused tool call says why and ends with a code. Nothing was started or charge
 | Code | What to do |
 |---|---|
 | \`insufficient_credits\` | Say the price and the balance. ${more} |
-| \`agent_limit_reached\` | They gave you a monthly limit, and this would pass it. Say what it costs and what you have left. They can change the limit at ${connect}, or wait for the next month. Offer something that fits, with its own quote. |
+| \`agent_limit_reached\` | They gave you a monthly or a daily limit, and this would pass it. The message says which. Say what it costs and what you have left. They can change the limit at ${connect}, or wait for the next month or day, unless this costs more than the whole limit. Don't wait and start it later by yourself. Offer something that fits, with its own quote. |
 | \`agent_limit_unpriced\` | With a limit you can only make things that have a price first. Use \`create_generation\`, or say what you can't do and that the limit is at ${connect}. |
 | \`account_paused\`, \`account_suspended\` | Stop. Only whoever runs ${name} can change this. |
 | \`too_many_in_progress\` | Wait for one in \`list_generations\` to finish, then send the same request again. |

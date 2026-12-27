@@ -64,19 +64,22 @@ export function postgresAgentStore(db: Database, secret: string): AgentStore {
     async listForUser(userId) {
       return (await db.select().from(agents).where(and(eq(agents.userId, userId), isNotNull(agents.refreshHash), isNull(agents.trustedAppId)))).map(record);
     },
-    async setLimit({ id, userId, credits }) {
-      return (await db.update(agents).set({ limitCredits: credits }).where(and(eq(agents.id, id), eq(agents.userId, userId))).returning({ id: agents.id })).length > 0;
+    async setLimit({ id, userId, change }) {
+      return (await db.update(agents).set(change).where(and(eq(agents.id, id), eq(agents.userId, userId))).returning({ id: agents.id })).length > 0;
     },
-    async reserve({ id, ref, credits, since, at }) {
+    async reserve({ id, ref, credits, month, day, at }) {
       return db.transaction(async (tx) => {
         // Holding the agent's row makes its other requests wait, so what is added up here is still so when it is written.
-        const [agent] = await tx.select({ limit: agents.limitCredits }).from(agents).where(eq(agents.id, id)).for("update");
-        if (!agent) return { room: false, left: 0 };
+        const [agent] = await tx.select({ month: agents.limitCredits, day: agents.dailyLimitCredits }).from(agents).where(eq(agents.id, id)).for("update");
+        if (!agent) return { room: false, period: "month", limit: 0, left: 0 };
         const [already] = await tx.select().from(spending).where(and(eq(spending.agentId, id), eq(spending.ref, ref)));
         if (already?.generationId) return { room: true, added: false };
-        const [others] = await tx.select({ credits: total }).from(spending).where(and(eq(spending.agentId, id), ne(spending.ref, ref), gte(spending.createdAt, new Date(since))));
-        const spent = others?.credits ?? 0;
-        if (agent.limit !== null && spent + credits > agent.limit) return { room: false, left: Math.max(0, agent.limit - spent) };
+        for (const [period, limit, since] of [["month", agent.month, month], ["day", agent.day, day]] as const) {
+          if (limit === null) continue;
+          const [others] = await tx.select({ credits: total }).from(spending).where(and(eq(spending.agentId, id), ne(spending.ref, ref), gte(spending.createdAt, new Date(since))));
+          const spent = others?.credits ?? 0;
+          if (spent + credits > limit) return { room: false, period, limit, left: Math.max(0, limit - spent) };
+        }
         await tx.insert(spending).values({ agentId: id, ref, credits, createdAt: new Date(at) }).onConflictDoUpdate({ target: [spending.agentId, spending.ref], set: { credits, createdAt: new Date(at) } });
         return { room: true, added: !already };
       });

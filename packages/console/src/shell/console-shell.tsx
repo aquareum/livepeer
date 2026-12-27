@@ -18,6 +18,8 @@ export interface ConsoleLinkProps {
   children: ReactNode;
   title?: string;
   onClick?: () => void;
+  /** Off where the page stays as it was scrolled. */
+  scroll?: boolean;
   "aria-current"?: "page" | undefined;
 }
 

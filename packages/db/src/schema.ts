@@ -103,6 +103,8 @@ export const agentConnections = pgTable(
     heldAt: time("held_at"),
     /** The most it may spend in a calendar month (UTC), in credits. Null: as much as its person's balance. */
     limitCredits: integer("limit_credits"),
+    /** The most it may spend in a day (UTC), in credits. Null: no limit but the month's. */
+    dailyLimitCredits: integer("daily_limit_credits"),
     /** What its tokens open: the MCP server, for an agent, or the REST API, for an app. Never both. */
     audience: text("audience").$type<"mcp" | "api">().notNull().default("mcp"),
     /** The app an owner trusts that this was approved as. No longer trusting it ends the connection. */

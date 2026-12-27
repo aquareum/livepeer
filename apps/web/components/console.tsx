@@ -9,10 +9,10 @@ import { useMemo, useTransition, type ReactNode } from "react";
 
 import { approveProposalAction, closeFindingAction, createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
-export function ConsoleLink({ href, ...props }: ConsoleLinkProps) {
+export function ConsoleLink({ href, scroll = true, ...props }: ConsoleLinkProps) {
   // Studio is another app, so its pages are opened and not fetched into this one.
   if (href === "/" || href.startsWith("/studio")) return <a href={href} {...props} />;
-  return <NextLink href={href} {...props} />;
+  return <NextLink href={href} scroll={scroll} {...props} />;
 }
 
 async function readBalance(address: string): Promise<SpendStanding> {

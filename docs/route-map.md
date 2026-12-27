@@ -101,6 +101,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Instance | `/console/alerts` | Alerts: what is wrong with the service and what the team's agents found, open or done (`?show=done`) | a role | live + instance (Postgres) |
 | Instance | `/console/alerts/settings` | Alert settings: what the person signed in is emailed, each place the whole team's alerts go (Slack, Discord, Teams or another address) and what is sent there, and a test of each | a role | instance (Postgres) |
 | Instance | `/console/alerts/open` | What the bell in the frame holds, as JSON: every open alert. Not a page | a role; anyone else gets a 404 | live + instance (Postgres) |
+| Instance | `/console/costs/over-time` | Home's chart over one range (`?range=`), as JSON. Not a page | a role; anyone else gets a 404 | as `getMoneySeries` |
 | Instance | `/console/system` | System | a role | live |
 
 **Where we differ from builder-core-console, flagged:**

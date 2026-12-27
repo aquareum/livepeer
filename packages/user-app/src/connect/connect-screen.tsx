@@ -1,15 +1,16 @@
 "use client";
 
 import type { ConnectedAgent } from "@livepeer/api-client/types";
-import { Button, Card, Field, Input, Segmented, Sheet } from "@livepeer/ui";
+import { Button, Card, Segmented, Sheet } from "@livepeer/ui";
 import { ArrowUpRight } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { CodeBlock } from "../developers/code-block";
-import { useMoney } from "../shell/money";
+import { useMoney, type Money } from "../shell/money";
 import { AgentMark } from "./agent-mark";
 import { agentSetups, onTheInternet } from "./setups";
-import { AGENT_LIMIT_HINT, SKILL_PATH, setupLine } from "./skill";
+import { AgentLimitFields, typedLimits, type TypedLimits } from "./limit-fields";
+import { SKILL_PATH, setupLine } from "./skill";
 
 export interface ConnectScreenProps {
   origin: string;
@@ -20,11 +21,18 @@ export interface ConnectScreenProps {
   agents: ConnectedAgent[];
   /** Disconnects one of them; answers whether it was connected. */
   disconnect: (id: string) => Promise<boolean>;
-  /** Sets the most one may spend in a month, as typed: empty for no limit. Null when it couldn't be. */
-  setLimit: (id: string, typed: string) => Promise<ConnectedAgent | null>;
+  /** Sets the most one may spend in a month and in a day, as typed. Null when it couldn't be. */
+  setLimit: (id: string, typed: TypedLimits) => Promise<ConnectedAgent | null>;
 }
 
 const date = (value: string) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value));
+
+/** How much of its limits an agent has used, the month's first. */
+function used(agent: ConnectedAgent, { figure, amount }: Money): string {
+  const month = agent.limit_credits === null ? null : `${figure(agent.spent_credits)} of ${amount(agent.limit_credits)} used this month`;
+  if (agent.daily_limit_credits === null) return month ?? "No spending limit";
+  return month ? `${month} · ${figure(agent.spent_today_credits)} of ${figure(agent.daily_limit_credits)} today` : `${figure(agent.spent_today_credits)} of ${amount(agent.daily_limit_credits)} used today`;
+}
 
 /** Putting the instance in the agent someone already works in: paste one line and let it do the rest, or pick it and do its two or three steps. */
 export function ConnectScreen({ origin, instanceName, prompts, agents, disconnect, setLimit }: ConnectScreenProps) {
@@ -116,7 +124,7 @@ function Connected({ agents: initial, disconnect, setLimit, instanceName }: { ag
               <div className="min-w-56 flex-1">
                 <p className="truncate text-body font-medium">{agent.name}</p>
                 <p className="text-caption text-muted-foreground">Connected {date(agent.created_at)} · last used {date(agent.last_used_at)}</p>
-                <p className="text-caption text-muted-foreground">{agent.limit_credits === null ? "No spending limit" : `${money.figure(agent.spent_credits)} of ${money.amount(agent.limit_credits)} used this month`}</p>
+                <p className="text-caption text-muted-foreground">{used(agent, money)}</p>
               </div>
               <div className="ml-auto flex gap-1">
                 <Button size="sm" variant="ghost" onClick={() => setLimiting(agent)}>Limit</Button>
@@ -142,25 +150,23 @@ function Connected({ agents: initial, disconnect, setLimit, instanceName }: { ag
 
 function LimitForm({ agent, setLimit, onSaved }: { agent: ConnectedAgent; setLimit: ConnectScreenProps["setLimit"]; onSaved: (agent: ConnectedAgent) => void }) {
   const { ownerPays, creditsPerUsd } = useMoney();
-  const [typed, setTyped] = useState(agent.limit_credits === null ? "" : ownerPays ? (agent.limit_credits / creditsPerUsd).toFixed(2) : String(agent.limit_credits));
+  const typed = (credits: number | null) => (credits === null ? "" : ownerPays ? (credits / creditsPerUsd).toFixed(2) : String(credits));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const save = async (event: FormEvent) => {
+  const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
     setFailed(false);
-    const changed = await setLimit(agent.id, typed).catch(() => null);
+    const changed = await setLimit(agent.id, typedLimits(new FormData(event.currentTarget))).catch(() => null);
     setBusy(false);
     if (changed) onSaved(changed);
     else setFailed(true);
   };
   return (
     <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4">
-      <Field label={ownerPays ? "Most it can spend a month (USD)" : "Most it can spend a month (credits)"} hint={AGENT_LIMIT_HINT}>
-        <Input type="number" inputMode="decimal" min={ownerPays ? "0.01" : "1"} step={ownerPays ? "0.01" : "1"} value={typed} onChange={(event) => setTyped(event.target.value)} className="font-mono" />
-      </Field>
+      <AgentLimitFields month={typed(agent.limit_credits)} day={typed(agent.daily_limit_credits)} ownerPays={ownerPays} creditsPerUsd={creditsPerUsd} />
       {failed ? <p role="alert" className="text-caption text-destructive">The limit wasn’t changed. Check the amount and try again.</p> : null}
-      <Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save limit"}</Button>
+      <Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
     </form>
   );
 }

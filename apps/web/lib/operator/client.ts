@@ -91,8 +91,8 @@ export function buildOperatorClient(): Promise<OperatorClient> {
  * An operator client that holds the reader token and no admin token, so it can read and change nothing. The
  * alert watcher uses it: it runs with no caller, and only ever reads.
  */
-export function buildReaderClient(): Promise<OperatorClient> {
-  return build(true);
+export function buildReaderClient(timeZone?: string): Promise<OperatorClient> {
+  return build(true, timeZone);
 }
 
 async function build(readOnly: boolean, timeZone?: string): Promise<OperatorClient> {
