@@ -46,3 +46,17 @@ export const grouped = (nav: ReadonlyArray<AdminNavItem>): Array<{ group: string
 export function isCurrent(pathname: string, { page, href, within }: AdminNavItem): boolean {
   return pathname === href || (page !== "home" && pathname.startsWith(`${href}/`)) || (within !== undefined && pathname.startsWith(`${within}/`));
 }
+
+/** What someone looks at away from their desk: how it is going, what is running and what needs deciding. */
+const NEAREST: ReadonlyArray<AdminEntry> = ["home", "jobs", "reports"];
+
+/**
+ * What a phone's bar holds: every page where four or fewer are served, and otherwise three, with Menu beside them for
+ * the rest. One of the three that isn't served gives its place to the first page that is.
+ */
+export function phoneBar(nav: ReadonlyArray<AdminNavItem>): { near: AdminNavItem[]; menu: boolean } {
+  if (nav.length <= 4) return { near: [...nav], menu: false };
+  const near = nav.filter(({ page }) => NEAREST.includes(page));
+  const others = nav.filter(({ page }) => !NEAREST.includes(page));
+  return { near: [...near, ...others.slice(0, 3 - near.length)], menu: true };
+}

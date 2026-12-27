@@ -127,7 +127,7 @@ export function PausedChange({ pending, finish, drop, children }: { pending: Pen
         </div>
       </Sheet>
       {outcome && shown === null ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+16px)] z-40 flex justify-center px-4">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[max(var(--menu-room,0px),calc(env(safe-area-inset-bottom)+16px))] z-40 flex justify-center px-4">
           <div role={outcome.ok ? "status" : "alert"} className="pointer-events-auto flex max-w-[480px] items-start gap-2.5 rounded-card border border-hairline bg-popover py-2.5 pl-3.5 pr-2 text-[13px] text-popover-foreground shadow-float animate-[pop-in_240ms_var(--ease-out-expo)]">
             {outcome.ok ? <Check className="mt-0.5 size-4 shrink-0 text-brand" /> : <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />}
             <p className="min-w-0 py-px">{outcome.message}</p>

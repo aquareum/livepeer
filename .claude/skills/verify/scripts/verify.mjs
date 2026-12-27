@@ -239,6 +239,47 @@ const FLOWS = [
     },
   },
   {
+    name: "on a phone every page of the console is behind Menu",
+    role: "operator",
+    size: "mobile",
+    async run(page) {
+      await page.goto(`${base}/console`);
+      await settle(page);
+      const pages = page.getByRole("navigation").getByRole("link");
+      const menu = page.getByRole("button", { name: /^Menu/ });
+      const close = page.getByRole("button", { name: "Close", exact: true });
+      const near = await pages.count();
+      await menu.click();
+      await close.waitFor();
+      if ((await pages.count()) <= near) throw new Error("Menu lists no more pages than the bar");
+      await pages.filter({ hasText: /^System/ }).click();
+      await page.waitForURL(/\/console\/system$/);
+      await close.waitFor({ state: "detached" });
+      // Pulled up it opens, and pulled down it closes, without opening the page under the finger.
+      const pull = async (by) => {
+        const box = await pages.filter({ hasText: /^Jobs/ }).boundingBox();
+        await page.mouse.move(box.x + 20, box.y + 20);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 20, box.y + 20 + by, { steps: 8 });
+        await page.mouse.up();
+      };
+      await pull(-60);
+      await close.waitFor();
+      await settle(page);
+      await pull(120);
+      await close.waitFor({ state: "detached" });
+      await menu.click();
+      await close.waitFor();
+      await page.keyboard.press("Escape");
+      await close.waitFor({ state: "detached" });
+      // The list has faded out, so only the bar's own Jobs is left.
+      await settle(page);
+      if (new URL(page.url()).pathname !== "/console/system") throw new Error("a pull opened a page");
+      await pages.filter({ hasText: /^Jobs/ }).click();
+      await page.waitForURL(/\/console\/jobs$/);
+    },
+  },
+  {
     name: "a new key is copied once, then it is on the list",
     role: "operator",
     async run(page) {
@@ -580,8 +621,8 @@ const FLOWS = [
   },
 ];
 
-async function flow(browser, { name, role, run }) {
-  const { context, page, problems } = await openAs(browser, role);
+async function flow(browser, { name, role, size, run }) {
+  const { context, page, problems } = await openAs(browser, role, { size });
   await run(page, problems).catch((error) => problems.push(error.message.split("\n")[0]));
   await settle(page);
   await page.screenshot({ path: join(out, `flow-${name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}.png`) }).catch(() => undefined);
