@@ -68,7 +68,6 @@ export const MOCK_OFFERINGS: Offering[] = [
   ...sizes("storyboard/fal-pixverse-v7-t2v", { "480p3s": 0.10656, "480p5s": 0.1776, "480p7s": 0.24864, "480p13s": 0.46176, "720p8s": 0.56832, "720p15s": 1.0656, "1080p10s": 1.4208 }),
   ...sizes("storyboard/fal-veo-t2v", { "720p4s": 0.6, "4k4s": 1.4, "4k6s": 2.1, "4k8s": 2.8 }),
   ...sizes("storyboard/fal-seedance-26-t2v", { "720p4s": 1.964946, "720p7s": 3.438655, "720p9s": 4.421128, "720p12s": 5.894838 }),
-  ...sizes("storyboard/fal-ray-32-i2v", { "720p5s": 0.3, "1080p5s": 1.2 }),
   ...sizes("storyboard/fal-pixverse-transition", { "2s": 0.1, "3s": 0.15, "540p2s": 0.08, "540p9s": 0.36, "1080p3s": 0.285, "1080p5s": 0.475, "720p12s": 0.6, "1080p11s": 1.045, "1080p15s": 1.425 }),
   ...sizes("storyboard/fal-flux-dev", { "1mp": 0.01, "4mp": 0.03, "8mp": 0.05 }),
   ...sizes("storyboard/fal-kontext-edit", { "1mp": 0.04, "4mp": 0.08 }),

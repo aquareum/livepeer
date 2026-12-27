@@ -245,12 +245,13 @@ export function onModel(request: GenerationRequest, app: string): GenerationRequ
 
 /**
  * What a draft in this mode runs once it has an input, when that differs from what it runs on words alone: the
- * first on offer that takes one. Null when the mode has one capability either way, or when nothing on offer can
- * take an input.
+ * first on offer that takes one, and one that also needs a last frame only when nothing else does. Null when the
+ * mode has one capability either way, or when nothing on offer can take an input.
  */
 export function inputAppFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): string | null {
   if (!mode.inputApp) return null;
-  return offeringsFor(mode, offerings).find((offering) => capabilityOf(offering.app) === mode.inputApp)?.app ?? null;
+  const fits = offeringsFor(mode, offerings).filter((offering) => capabilityOf(offering.app) === mode.inputApp);
+  return (fits.find((offering) => inputsOf(offering.app).last_frame !== "needed") ?? fits[0])?.app ?? null;
 }
 
 /** What a draft can choose between: once it has an input, only what takes one, and until then only what can do without. */

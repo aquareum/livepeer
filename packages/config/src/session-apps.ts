@@ -37,7 +37,6 @@ export const SESSION_APPS = {
   "storyboard/fal-seedance-26-t2v": { serves: "text-to-video", name: "Seedance 2.6", resolutions: ["720p"], lengths: [4, 7, 12] },
   "storyboard/fal-kontext-edit": { serves: "image-edit", name: "FLUX Kontext", takes: ["source"] },
   "storyboard/fal-grok-imagine-lite-i2v": { serves: "image-to-video", name: "Grok Imagine Lite", takes: ["first_frame"] },
-  "storyboard/fal-ray-32-i2v": { serves: "image-to-video", name: "Luma Ray 3.2", takes: ["first_frame"], lengths: [5] },
   "storyboard/fal-pixverse-transition": { serves: "image-to-video", name: "Pixverse Transition", takes: ["first_frame", "last_frame"], resolutions: ["540p", "720p", "1080p"] },
 } as const satisfies Record<string, Listed>;
 
