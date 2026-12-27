@@ -78,7 +78,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 
 | Group | Route | View | Served | Data |
 |-------|-------|------|--------|------|
-| None | `/console` | Home: getting started, what is left, today, recent jobs | always | live + mock (revenue) |
+| None | `/console`, `?range=` | Home: getting started, money over time, what is left, today, recent jobs | always | live + mock (revenue) |
 | None | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
 | None | `/console/workspaces`, `/[id]` | Workspaces | merchant, app on | mock (provider) |
 | None | `/console/jobs`, `?q=`, `?id=` | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
@@ -89,7 +89,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | Build | `/console/playground`, `?model=` | Playground | always with a role, else API or MCP on | live |
 | Money | `/console/pricing` | Pricing and plans | merchant | mock (PymtHouse shape) |
 | Money | `/console/billing` | Billing: processor, tax, currency, payments, refunds | merchant | mock |
-| Money | `/console/costs`, `?by=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
+| Money | `/console/costs`, `?by=`, `?range=` | Costs: everyone's with a role, else the person's own. One table, by model, customer or team. A merchant's has revenue and margin | always | live (costs) + mock (retail) |
 | Money | `/console/funding` | Funding: what is left, budgets set aside, what new people start with | a role | live |
 | Money | `/console/funding/clearinghouse` | Set up payments: the one command to run on the server, and where it has got to. Its `/progress` answers the page every few seconds | a role that may manage grants, in the Compose bundle, where nothing is sold, until one is connected. 404 otherwise | live, on sample data too |
 | Network | `/console/models` | Models: what is offered and at what markup, grouped by type. Without a role, the list alone | always with a role, else API or MCP on | live (discovery) + config |

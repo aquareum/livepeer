@@ -316,6 +316,21 @@ export interface OverviewStats {
   series: Array<{ day: string; revenue_usd: number; wholesale_usd: number }>;
 }
 
+/** How far back the money is looked at: today by the hour, the last 7 or 30 days by the day, or the last 12 months. */
+export type MoneyRange = "today" | "week" | "month" | "year";
+
+/** What was earned and paid over a range, a step at a time, oldest first. Hours still to come are there, with nothing in them. */
+export interface MoneySeries {
+  range: MoneyRange;
+  /** Where the hours and days are counted, and so what they are called. */
+  time_zone: string;
+  /** True while revenue is worked out from cost at the default markup, rather than reported by the payment provider. */
+  revenue_estimated: boolean;
+  steps: Array<{ at: string; revenue_usd: number; wholesale_usd: number; /** Whether it hasn't begun. */ later: boolean }>;
+  /** The same length of time just before, up to the same moment in it. Null where nothing was paid for then. */
+  before: { revenue_usd: number; wholesale_usd: number } | null;
+}
+
 /** A workspace as the operator sees it: the provider's shared account joined with its budget and plan. */
 export interface OperatorWorkspace {
   id: string;

@@ -6,8 +6,10 @@ export interface Column<T> {
   header: string;
   cell: (row: T) => ReactNode;
   align?: "left" | "right";
-  /** Geist Mono, for ids, amounts and times. */
+  /** Figures of one width, for amounts and times, so a column lines up. */
   mono?: boolean;
+  /** Geist Mono, for ids and what a machine calls something. */
+  code?: boolean;
   /** Hidden below the medium breakpoint. */
   wide?: boolean;
 }
@@ -30,7 +32,7 @@ export function Table<T>({ columns, rows, rowKey, caption, empty }: TableProps<T
       <table className="w-full border-collapse text-[13px] leading-[18px]">
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="border-b border-hairline text-left text-[11px] font-medium uppercase tracking-[0.04em] text-subtle-foreground">
+          <tr className="border-b border-hairline text-left text-[12px] text-subtle-foreground">
             {columns.map((column) => (
               <th key={column.key} scope="col" className={cn("h-9 whitespace-nowrap px-3 font-medium first:pl-4 last:pr-4", column.align === "right" && "text-right", column.wide && "hidden md:table-cell")}>
                 {column.header}
@@ -48,7 +50,8 @@ export function Table<T>({ columns, rows, rowKey, caption, empty }: TableProps<T
                     // The height keeps one-line rows dense; the padding is what a two-line cell gets to breathe.
                     "h-10 px-3 py-2 align-middle first:pl-4 last:pr-4",
                     column.align === "right" && "text-right",
-                    column.mono && "whitespace-nowrap font-mono text-[12px] text-muted-foreground",
+                    column.mono && "whitespace-nowrap tabular-nums text-muted-foreground",
+                    column.code && "whitespace-nowrap font-mono text-[12px] text-muted-foreground",
                     column.wide && "hidden md:table-cell",
                   )}
                 >

@@ -1,4 +1,4 @@
-import { grouped, isCurrent, phoneBar } from "../../../packages/console/src/shell/admin-nav";
+import { grouped, isCurrent, phoneBar, rowsOf } from "../../../packages/console/src/shell/admin-nav";
 import type { InstanceConfig } from "@livepeer/config";
 import { describe, expect, it } from "vitest";
 
@@ -22,6 +22,13 @@ describe("the admin's pages", () => {
 
   it("writes a heading above every group but the first", () => {
     expect(grouped(adminNav(as("merchant-app"), true)).filter(({ headed }) => !headed).map(({ group }) => group)).toEqual(["Main"]);
+  });
+
+  it("gives the first and last groups the width of a phone's list, and pairs those between", () => {
+    const rows = (preview: PreviewCase, runs: boolean) => rowsOf(grouped(adminNav(as(preview), runs))).map(({ group: { group }, wide }) => (wide ? group.toUpperCase() : group));
+    for (const preview of ["owner", "merchant-app"] as const) expect(rows(preview, true)).toEqual(["MAIN", "Build", "Network", "MONEY", "INSTANCE"]);
+    expect(rows("owner", false)).toEqual(["MAIN", "Build", "Money", "NETWORK"]);
+    expect(rowsOf([])).toEqual([]);
   });
 
   it("keeps a customer's page under Costs where nothing is sold, and under Customers where it is", () => {
