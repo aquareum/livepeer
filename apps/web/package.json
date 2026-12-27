@@ -28,10 +28,12 @@
     "react-dom": "19.2.1"
   },
   "devDependencies": {
+    "@fal-ai/client": "1.11.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "openai": "7.82.1",
     "server-only": "^0.0.1",
     "tailwindcss": "^4.3.3",
     "typescript": "catalog:",

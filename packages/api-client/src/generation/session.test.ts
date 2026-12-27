@@ -5,7 +5,7 @@ import { createMediaStore, memoryGenerations, memoryUploadRecords } from "../ind
 import type { GenerationRequest } from "../types";
 import { createFollower } from "./follow";
 import { UnreadableAnswer } from "./profiles";
-import { askSession, callable, knownProfile, sessionOpening, sessionRequest } from "./session";
+import { askSession, callable, knownProfile, sessionOpening, sessionRequest, sessionSettings } from "./session";
 import type { GenerationRecord } from "./store";
 
 const APP = "storyboard/fal-flux-schnell";
@@ -242,5 +242,18 @@ describe("following a generation that runs in a session", () => {
     const { again, called } = await following({ state: "completed", file: new TextEncoder().encode("<html>") });
     expect(await again()).toMatchObject({ state: "failed", failure_code: "result_lost", paid: true });
     expect(called().at(-1)).toBe(CLOSE);
+  });
+});
+
+describe("what a session's model keeps to", () => {
+  it("is read from what it would be asked", () => {
+    expect(sessionSettings(VIDEO)).toEqual({ seconds: Array.from({ length: 15 }, (_, index) => index + 1), resolutions: ["720p", "1080p"], aspects: ["16:9", "9:16", "1:1"] });
+    expect(sessionSettings("storyboard/fal-ray-32-t2v")).toMatchObject({ seconds: [5], resolutions: ["720p", "1080p"] });
+    // One length it doesn't name, and one resolution.
+    expect(sessionSettings("storyboard/fal-wan-22-5b-t2v")).toMatchObject({ seconds: [5], resolutions: ["720p"] });
+    expect(sessionSettings(APP)).toEqual({ seconds: [], resolutions: [], aspects: ["16:9", "9:16", "1:1"] });
+    // What works from a picture keeps the picture's shape.
+    expect(sessionSettings("storyboard/fal-kontext-edit").aspects).toEqual([]);
+    expect(sessionSettings("storyboard/fal-grok-imagine-lite-i2v").aspects).toEqual([]);
   });
 });

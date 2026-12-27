@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { codeFor, pythonLiteral } from "./request-code";
+import { codeFor, pythonLiteral, speaksOpenAi } from "./request-code";
 
 const origin = "https://video.example.com";
 const call = { path: "/api/v1/run", body: { app: "chat", request: { prompt: "It's dawn", stream: false, seed: null } } };
@@ -30,5 +30,12 @@ describe("a call written out to copy", () => {
       expect(codeFor(language, follow, { origin })).toContain(`${origin}/api/v1/generations/`);
       expect(codeFor(language, call, { origin })).not.toContain("generations");
     }
+  });
+
+  it("gives an app made for OpenAI its address, its key and a model, and only where it can make the call", () => {
+    const image = { ...follow, body: { kind: "image", app: "text-to-image" } };
+    expect(speaksOpenAi(image)).toBe(true);
+    expect(speaksOpenAi(call)).toBe(false);
+    expect(codeFor("openai", image, { origin, secret: "lpi_test" })).toBe(`OPENAI_BASE_URL=${origin}/api/v1\nOPENAI_API_KEY=lpi_test\n\n# Then use a model from here, such as:\n# text-to-image`);
   });
 });

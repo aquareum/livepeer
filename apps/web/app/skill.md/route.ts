@@ -11,6 +11,6 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const config = await instance();
   if (!config.surfaces.mcp) return new Response("Not found", { status: 404 });
-  const body = agentSkill({ origin: await publicOrigin(request), instanceName: config.name, sells: modeOf(config) === "merchant", studio: config.surfaces.app });
+  const body = agentSkill({ origin: await publicOrigin(request), instanceName: config.name, sells: modeOf(config) === "merchant", studio: config.surfaces.app, api: config.surfaces.api });
   return new Response(body, { headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" } });
 }

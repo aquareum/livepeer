@@ -50,6 +50,8 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   const developers = developerConsole(surfaces);
   const people = surfaces.app || developers;
   if (under(pathname, "/console")) return surfaces.console;
+  // The API again, in fal's format, for apps outside.
+  if (under(pathname, "/api/fal")) return surfaces.api;
   // The native apps, and Studio where it runs by itself, are clients of the API. With it off they still reach it, and nobody else.
   if (pathname.startsWith("/api/v1")) return surfaces.api || surfaces.app || phones;
   // An agent reads its guide before it connects to the MCP server. Signing in is for its tokens or an app's, which open the API.
