@@ -92,5 +92,6 @@ Issue 235 asked which format, and where.
 An app built on fal's libraries has a format of its own: `docs/switching-from-fal.md`.
 
 **Checked** on 27 December 2026, on sample data, with OpenAI's own libraries: JavaScript 7.82.1 and Python 3.76.1. Sample
-data has no files, so files in and out were checked with the instance's own storage and a stand-in for the model. **Not
-checked:** a paid job on a live instance.
+data has no files, so files in and out were checked with the instance's own storage and a stand-in for the model. **On a live
+instance**, the same day: one 5-second video at 1280x720 with the Python library, started, followed and downloaded in 33
+seconds, for the 15 credits quoted. **Not checked there:** pictures, and starting from a picture.
