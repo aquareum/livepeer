@@ -1,4 +1,4 @@
-import { creditsFor, settledCredits, type MarkupRule } from "../provider/types";
+import { creditsFor, settledUsd, type MarkupRule } from "../provider/types";
 import type { CapabilityRun, RunCost } from "../types";
 import { NotAvailable } from "../generation/refusals";
 import { EngineError, readJob, readJobCost, runJobRaw, type EngineConfig, type RawJobAnswer } from "./engine";
@@ -50,7 +50,7 @@ export async function readRunCost(config: EngineConfig, jobId: string, app: stri
 }
 
 /** What a settled run is charged. `creditsFor` rounds a free run to -0. */
-const charged = (usd: number, app: string, pricing: MarkupRule): number => (pricing.inDollars ? settledCredits(usd, pricing) : Math.max(0, creditsFor(usd, app, pricing)));
+const charged = (usd: number, app: string, pricing: MarkupRule): number => Math.max(0, creditsFor(settledUsd(usd), app, pricing));
 
 /** The same for a run made earlier, by its job. Null when the key's own account has no such job. */
 export async function readRunCostById(config: EngineConfig, jobId: string, pricing: MarkupRule): Promise<RunCost | null> {

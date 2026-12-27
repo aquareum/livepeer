@@ -63,6 +63,8 @@ describe("runCapabilityLive", () => {
     expect(await runCapabilityLive(ENGINE, OFFERING.app, {}, owner)).toMatchObject({ job_id: "job_4", credits_final: false });
     vi.stubGlobal("fetch", vi.fn(async (input: URL | string) => (String(input).endsWith("/cost") ? Response.json({ status: "observed", fees: { fee_usd: "0.024021" } }) : Response.json({ id: "job_4", app: OFFERING.app }))));
     expect(await readRunCostById(ENGINE, "job_4", owner)).toEqual({ credits_charged: 2.4, credits_final: true });
+    // Sold in credits, it is what its price of $0.024 comes to.
+    expect(await readRunCostById(ENGINE, "job_4", { creditsPerUsd: 100, default: 1.25 })).toEqual({ credits_charged: 3, credits_final: true });
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 404 })));
     expect(await readRunCostById(ENGINE, "someone-elses", owner)).toBeNull();
   });

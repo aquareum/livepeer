@@ -288,7 +288,7 @@ describe("how it can fail", () => {
     expect((await api.getGeneration(id)).data).toMatchObject({ credits_charged: 1, credits_final: true, failure: { message: "It didn’t work. 1 credit was charged." } });
   });
 
-  it("says what an unconfirmed job took, to the nearest credit, once the engine has settled it", async () => {
+  it("says what an unconfirmed job took, as it was quoted, once the engine has settled it", async () => {
     const { api, state, later, finish } = setup();
     const { id } = (await api.createGeneration(request)).data;
     later();

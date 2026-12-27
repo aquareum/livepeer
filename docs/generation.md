@@ -456,7 +456,8 @@ to set there. This plan leaves them at the defaults.
   seconds with payment sent, so the job ended `uncertain` and no picture came of it. It cost $0.0200207. The
   price an offering carries is what the runner registered in dollars, and the fee is paid in ether, so the
   two differ slightly. What a job took is therefore said to the nearest credit, and at least one, where the
-  quote still rounds up. The console's costs and overview left unconfirmed fees out and now count them.
+  quote still rounds up. (Since 26 December 2026 it is rounded up as the quote is, once read to a tenth of a cent, so a
+  $0.024 picture quoted at 3 credits is charged as 3 and not 2.) The console's costs and overview left unconfirmed fees out and now count them.
 - **Not checked.** No real runner's answer has been read, and nothing has been written to Railway's bucket.
 - Deleting a picture deletes its generation record, and with it the prompt. A generation that failed has no
   library item to delete, so its record stays until the account is deleted. Slice 3's round should remove
