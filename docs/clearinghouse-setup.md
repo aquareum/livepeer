@@ -93,5 +93,9 @@ with the limit raised by the engine. Then more ETH added, asked for back, taken 
 payments started again. An install stopped at the wallet and carried on, and an instance
 moved from sample data to real jobs with a wallet of its owner's, after a wrong file and a wrong password.
 
-The images were put together from the same sources outside Compose, because that machine couldn't build inside a container.
-Not tried: `docker compose build` of the `wallet` image, real ETH, or a paid job.
+On 27 December 2026, the whole install again on a clean machine by the public instructions alone, with every image built by
+Compose, up to the page that waits for ETH: on a new instance, and on one moved from sample data. The first run found that a
+new wallet couldn't be made at all: the wallet's tool looks in the image's home folder, which only the image's own account may
+open. It is given another home now.
+
+Not tried there: a server with a domain, Windows, real ETH, or a paid job.

@@ -8,7 +8,7 @@ Setup itself costs nothing. You decide how much to put in at step 4, and can sto
 
 ## What you need
 
-- A computer or server with about 4 GB of memory and 20 GB of free disk.
+- A computer or server with about 4 GB of memory and 30 GB of free disk.
 - [Docker](https://docs.docker.com/get-started/get-docker/), open and running. On Linux, with its Compose plugin.
 - [Node](https://nodejs.org) 22 or later, and git.
 - A password manager, for the wallet you make at step 2.
@@ -79,7 +79,7 @@ Choose **Join the team**, and you are in your console as its owner. Home shows t
 
 ## 4. Add money for jobs
 
-Choose **Set up**, then how much jobs may spend. Start small: you can add more whenever you like.
+Choose **Set up**, then how much jobs may spend. $25 is the least, and you can add more whenever you like.
 
 <img alt="Set up payments, asking how much for jobs, with $25 chosen from $25, $50, $100 and $250, and what it takes to start." src="getting-started/amount.jpg" width="640">
 
