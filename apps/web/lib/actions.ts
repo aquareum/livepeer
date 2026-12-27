@@ -39,6 +39,7 @@ import { personInvitations } from "./invitations";
 import { forgetBuilderKey } from "./builder-keys";
 import { devices } from "./devices";
 import { moderation, resultReports } from "./moderation";
+import { passkeys } from "./passkeys";
 
 /** Every action is a signed-in user's call to one API client function. A guest is sent to sign in. */
 async function client() {
@@ -88,6 +89,7 @@ export async function deleteAccountAction(): Promise<void> {
   await (await api()).deleteAccount();
   await devices().revokeAll(session.userId);
   await browserSessions().endAll(session.userId);
+  await passkeys().forget(session.userId);
   await moderation().forget(session.userId);
   await resultReports().forget(session.userId);
   await forgetBuilderKey(session.userId);

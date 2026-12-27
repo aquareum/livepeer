@@ -23,6 +23,7 @@ export function postgresBrowserSessionStore(db: Database, secret: string): Brows
     builderKey: row.builderKeySealed,
     workspaceId: row.workspaceId,
     authenticatedAt: row.authenticatedAt?.toISOString() ?? null,
+    confirmedAt: row.confirmedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     lastUsedAt: row.lastUsedAt.toISOString(),
   });
@@ -40,6 +41,7 @@ export function postgresBrowserSessionStore(db: Database, secret: string): Brows
         identitySealed: identity.seal(session),
         workspaceId: session.workspaceId,
         authenticatedAt: session.authenticatedAt ? new Date(session.authenticatedAt) : null,
+        confirmedAt: session.confirmedAt ? new Date(session.confirmedAt) : null,
         createdAt: new Date(session.createdAt),
         lastUsedAt: new Date(session.lastUsedAt),
       });
@@ -50,6 +52,9 @@ export function postgresBrowserSessionStore(db: Database, secret: string): Brows
     },
     async touch(id, at) {
       await db.update(sessions).set({ lastUsedAt: new Date(at) }).where(eq(sessions.id, id));
+    },
+    async confirm(id, at) {
+      await db.update(sessions).set({ confirmedAt: new Date(at) }).where(eq(sessions.id, id));
     },
     async change(id, { role, operatorSource, workspaceId }) {
       const found = (await db.update(sessions).set({ role, operatorSource, workspaceId }).where(eq(sessions.id, id)).returning({ id: sessions.id })).length > 0;

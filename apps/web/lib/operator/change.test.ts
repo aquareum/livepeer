@@ -14,10 +14,13 @@ class Sent extends Error {
     this.to = to;
   }
 }
-vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Sent(to); } }));
+vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
+vi.mock("next/navigation", () => ({ RedirectType: { replace: "replace" }, redirect: (to: string) => { throw new Sent(to); } }));
 
 import { CHANGE_HOURS, SIGN_IN_AGAIN } from "../auth/fresh";
-import { emptyDatabase, rowsOf, useTestDatabase } from "../data/testing";
+import { schema } from "@livepeer/db";
+
+import { emptyDatabase, rowsOf, testDatabase, useTestDatabase } from "../data/testing";
 import { operatorAudit } from "../operator-devices";
 import { noteDetail } from "../operator-devices/recording";
 import { operators } from "../operators";
@@ -101,21 +104,34 @@ describe("a change in the console", () => {
     // The change swallows the refusal into its answer. The operator is sent all the same.
     expect(await pressed(() => addCredit("usr_demo_priya", 50))).toBe("/auth/start?fresh=1&next=%2Fconsole%2Fcustomers%2Fusr_demo_priya%3Ftab%3Dcredit");
     expect(made).toEqual([]);
-    expect(await pausedChanges().peek("web_old")).toEqual({ name: "test_add_credit", args: ["usr_demo_priya", 50], page: "/console/customers/usr_demo_priya?tab=credit", state: "waiting" });
+    expect(await pausedChanges().peek("web_old")).toEqual({ name: "test_add_credit", args: ["usr_demo_priya", 50], page: "/console/customers/usr_demo_priya?tab=credit", state: "waiting", asked: expect.any(Number) });
     // Nothing of the change is in the address, and nothing is shown or carried out until they confirm.
-    expect(await pendingChange("web_old")).toBeNull();
+    expect(await pendingChange({ id: "web_old", userId: "usr_demo_sam" })).toBeNull();
     expect(await finishPausedChange()).toBeNull();
+  });
+
+  it("is confirmed on the page it was asked from by someone with a passkey here, who is told what it is", async () => {
+    const added = { id: "cred_1", userId: "usr_demo_sam", rpId: "localhost", publicKey: "AA", counter: 0, transports: [], label: "Safari on iPhone", createdAt: new Date() };
+    await testDatabase().insert(schema.passkeys).values(added);
+    browser.session = sam("web_old", OLD);
+    expect(await pressed(() => addCredit("usr_demo_priya", 50))).toBe("/console/customers/usr_demo_priya?tab=credit");
+    expect(made).toEqual([]);
+    const pending = await pendingChange({ id: "web_old", userId: "usr_demo_sam" });
+    expect(pending).toMatchObject({ state: "waiting", doing: "Adding credit", again: null, elsewhere: "/auth/start?fresh=1&next=%2Fconsole%2Fcustomers%2Fusr_demo_priya%3Ftab%3Dcredit" });
+    // Being asked changes nothing: the change still needs the confirmation.
+    expect(await finishPausedChange()).toBeNull();
+    expect(made).toEqual([]);
   });
 
   it("is carried out once on return, with what was typed, and says so", async () => {
     browser.session = sam("web_old", OLD);
     await pressed(() => addCredit("usr_demo_priya", 50));
     await confirmAs(sam("web_new", 0));
-    expect(await pendingChange("web_new")).toEqual({ state: "confirmed", doing: "Adding credit", again: null });
+    expect(await pendingChange({ id: "web_new", userId: "usr_demo_sam" })).toEqual({ state: "confirmed", doing: "Adding credit", again: null });
     expect(await finishPausedChange()).toEqual({ ok: true, message: "$50.00 of credit added." });
     expect(made).toEqual(["added 50 to usr_demo_priya"]);
     expect(await finishPausedChange()).toBeNull();
-    expect(await pendingChange("web_new")).toBeNull();
+    expect(await pendingChange({ id: "web_new", userId: "usr_demo_sam" })).toBeNull();
     expect(made).toHaveLength(1);
   });
 
@@ -131,7 +147,7 @@ describe("a change in the console", () => {
     browser.session = sam("web_old", OLD);
     await pressed(() => addCredit("usr_demo_priya", 50));
     await confirmAs(sam("web_new", 0, { userId: "usr_demo_owner", name: "Dana Okafor" }));
-    expect(await pendingChange("web_new")).toBeNull();
+    expect(await pendingChange({ id: "web_new", userId: "usr_demo_sam" })).toBeNull();
     expect(await finishPausedChange()).toBeNull();
     expect(made).toEqual([]);
     expect(await rowsOf("paused_changes")).toEqual([]);
@@ -141,7 +157,7 @@ describe("a change in the console", () => {
     browser.session = sam("web_old", OLD);
     await pressed(() => addCredit("usr_demo_priya", 50));
     expect(await pausedChanges().cancel("web_old")).toBe("/console/customers/usr_demo_priya?tab=credit");
-    expect(await pendingChange("web_old")).toEqual({ state: "cancelled" });
+    expect(await pendingChange({ id: "web_old", userId: "usr_demo_sam" })).toEqual({ state: "cancelled" });
     expect(await finishPausedChange()).toBeNull();
     expect(made).toEqual([]);
   });
@@ -153,7 +169,7 @@ describe("a change in the console", () => {
       await pressed(() => addCredit("usr_demo_priya", 50));
       vi.advanceTimersByTime(PAUSE_MINUTES * 60_000);
       await confirmAs(sam("web_new", 0));
-      expect(await pendingChange("web_new")).toEqual({ state: "late" });
+      expect(await pendingChange({ id: "web_new", userId: "usr_demo_sam" })).toEqual({ state: "late" });
       expect(await finishPausedChange()).toBeNull();
       expect(made).toEqual([]);
     } finally {
@@ -177,7 +193,7 @@ describe("a change in the console", () => {
     browser.session = sam("web_old", OLD);
     await pressed(() => refund("pay_1"));
     await confirmAs(sam("web_new", 0));
-    expect(await pendingChange("web_new")).toEqual({ state: "confirmed", doing: "Refunding the payment", again: { title: "Refund pay_1?", body: "This can't be undone.", confirm: "Refund" } });
+    expect(await pendingChange({ id: "web_new", userId: "usr_demo_sam" })).toEqual({ state: "confirmed", doing: "Refunding the payment", again: { title: "Refund pay_1?", body: "This can't be undone.", confirm: "Refund" } });
     expect(made).toEqual([]);
     expect(await finishPausedChange()).toEqual({ ok: true, message: "Payment refunded." });
     expect(made).toEqual(["refunded pay_1"]);

@@ -14,10 +14,11 @@ export const CHANGE_HOURS = 8;
 /**
  * Whether a session's sign-in is recent enough for an operator's change. A session lasts for as long as it is
  * used, so this is what stands between a browser left open and the instance's money, keys and team. A
- * provider that doesn't say when the person signed in is taken to mean when the session began.
+ * provider that doesn't say when the person signed in is taken to mean when the session began. Confirming with
+ * a passkey counts as well (`docs/confirm-in-place.md`), here and nowhere else a recent sign-in is asked for.
  */
-export function mayChange(session: { authenticatedAt?: number | null; startedAt: number }, now: number = Date.now()): boolean {
-  return now / 1000 - (session.authenticatedAt ?? session.startedAt) <= CHANGE_HOURS * 3600;
+export function mayChange(session: { authenticatedAt?: number | null; confirmedAt?: number | null; startedAt: number }, now: number = Date.now()): boolean {
+  return now / 1000 - Math.max(session.authenticatedAt ?? session.startedAt, session.confirmedAt ?? 0) <= CHANGE_HOURS * 3600;
 }
 
 /**

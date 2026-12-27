@@ -18,6 +18,7 @@
     "@livepeer/storage": "workspace:*",
     "@livepeer/ui": "workspace:*",
     "@livepeer/user-app": "workspace:*",
+    "@simplewebauthn/server": "^14.2.1",
     "@vercel/functions": "^3.11.4",
     "geist": "^1.7.2",
     "lucide-react": "catalog:",

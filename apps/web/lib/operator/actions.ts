@@ -6,7 +6,9 @@ import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
 import { type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type DestinationAdded, type DestinationsChanged } from "@livepeer/console";
+import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
@@ -24,6 +26,8 @@ import { change, finishPausedChange, type AskAgain } from "./change";
 import { arbitrum, chooseFirstLimit, chooseTopUp, ownClearinghouse, readTopUp, unusedDeposit } from "./clearinghouse";
 import { buildOperatorClient, operatorApi, requireOperator } from "./client";
 import { forgetStanding } from "./funding";
+import { passkeyAddress, passkeys, type Passkey } from "../passkeys";
+import { browserLabel } from "../browser-sessions/sessions";
 import { pausedChanges } from "./paused-changes";
 import { agentKeyDays, agentPermissions } from "../public-api/operations";
 import { DestinationRefused, addDestination, removeDestination } from "../webhook";
@@ -87,7 +91,7 @@ export const assignPlanAction = change("assignPlan", { doing: "Changing the plan
   revalidatePath("/console/customers", "layout");
 });
 
-export const topUpUserAction = change("topUpUser", { doing: "Adding credit", done: (_id, amountUsd) => `${dollars(amountUsd)} of credit added.` }, async (userId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
+export const topUpUserAction = change("topUpUser", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)} of credit`, done: (_id, amountUsd) => `${dollars(amountUsd)} of credit added.` }, async (userId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
   const { budgets } = (await operatorApi("adjust_account")).provider;
   const result = await addMoney(amountUsd, operationRef, (amount) => budgets.topUpAllocation(userId, amount, operationRef));
   // Also after a try whose outcome isn't known: the page then shows what the account really holds.
@@ -111,7 +115,7 @@ export const assignWorkspacePlanAction = change("assignWorkspacePlan", { doing: 
   revalidatePath("/console/workspaces", "layout");
 });
 
-export const topUpWorkspaceAction = change("topUpWorkspace", { doing: "Adding credit", done: (_id, amountUsd) => `${dollars(amountUsd)} of credit added.` }, async (workspaceId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
+export const topUpWorkspaceAction = change("topUpWorkspace", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)} of credit`, done: (_id, amountUsd) => `${dollars(amountUsd)} of credit added.` }, async (workspaceId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
   const { budgets } = (await operatorApi("adjust_account")).provider;
   const result = await addMoney(amountUsd, operationRef, (amount) => budgets.topUpAllocation(workspaceId, amount, operationRef));
   revalidatePath("/console/workspaces", "layout");
@@ -156,7 +160,7 @@ function fundingChanged(): void {
   revalidatePath("/console/funding");
 }
 
-export const createGrantAction = change("createGrant", { doing: "Adding the fund", done: "Fund added.", record: (input) => `Fund added: ${input.label}, ${dollars(input.amountUsd)}.` }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
+export const createGrantAction = change("createGrant", { doing: (input) => `Adding a fund of ${dollars(input.amountUsd)}`, done: "Fund added.", record: (input) => `Fund added: ${input.label}, ${dollars(input.amountUsd)}.` }, async (input: { label: string; amountUsd: number }): Promise<Grant> => {
   try {
     const grant = await (await operatorApi("manage_grants")).provider.budgets.createGrant({ label: input.label, amount: usd(input.amountUsd) });
     fundingChanged();
@@ -166,7 +170,7 @@ export const createGrantAction = change("createGrant", { doing: "Adding the fund
   }
 });
 
-export const fundGrantAction = change("fundGrant", { doing: "Adding funding", done: (_id, amountUsd) => `${dollars(amountUsd)} of funding added.` }, async (id: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult<Grant>> => {
+export const fundGrantAction = change("fundGrant", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)} of funding`, done: (_id, amountUsd) => `${dollars(amountUsd)} of funding added.` }, async (id: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult<Grant>> => {
   const { budgets } = (await operatorApi("manage_grants")).provider;
   const result = await addMoney(amountUsd, operationRef, (amount) => budgets.fundGrant(id, amount, operationRef));
   if (result.ok) fundingChanged();
@@ -184,7 +188,7 @@ export const chooseFirstLimitAction = change("chooseFirstLimit", { doing: "Choos
 });
 
 /** Works out the ETH for an amount to add, and starts looking out for it. Nothing is spent by asking. */
-export const chooseTopUpAction = change("chooseTopUp", { doing: "Choosing the amount", done: (amountUsd) => `${dollars(amountUsd)} of ETH to be added.` }, async (amountUsd: number): Promise<{ ok: true; topUp: EthTopUp } | { ok: false; error: string }> => {
+export const chooseTopUpAction = change("chooseTopUp", { doing: (amountUsd) => `Adding ${dollars(amountUsd)} of ETH`, done: "Press Add ETH again to see where to send it.", record: (amountUsd) => `Asked where to send ${dollars(amountUsd)} of ETH.` }, async (amountUsd: number): Promise<{ ok: true; topUp: EthTopUp } | { ok: false; error: string }> => {
   await requireOperator("manage_grants");
   try {
     return { ok: true, topUp: await chooseTopUp(amountUsd) };
@@ -202,7 +206,7 @@ export async function readTopUpAction(): Promise<EthTopUp | null> {
 }
 
 /** Lets jobs spend ETH that is already set aside, up to all of it. The amount is checked against the wallet here, and not only in the browser. */
-export const spendDepositAction = change("spendDeposit", { doing: "Letting jobs use it", done: (amountUsd) => `Jobs can use ${dollars(amountUsd)} more of the wallet.` }, async (amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
+export const spendDepositAction = change("spendDeposit", { doing: (amountUsd) => `Letting jobs use ${dollars(amountUsd)} more of the wallet`, done: (amountUsd) => `Jobs can use ${dollars(amountUsd)} more of the wallet.` }, async (amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
   const { budgets } = (await operatorApi("manage_grants")).provider;
   const unused = await unusedDeposit().catch(() => null);
   if (!unused) return { ok: false, error: "The wallet couldn\u2019t be read, so nothing was changed. Try again." };
@@ -329,7 +333,7 @@ export const revokeSharedApiKeyAction = change("revokeSharedApiKey", { doing: "R
   return { row: row as SharedKeyRow };
 });
 
-export const addToSharedApiKeyAction = change("addToSharedApiKey", { doing: "Adding budget", done: (_id, amountUsd) => `${dollars(amountUsd)} of budget added.` }, async (id: string, amountUsd: number, operationRef: string): Promise<{ row: SharedKeyRow } | { refused: string }> => {
+export const addToSharedApiKeyAction = change("addToSharedApiKey", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)} of budget`, done: (_id, amountUsd) => `${dollars(amountUsd)} of budget added.` }, async (id: string, amountUsd: number, operationRef: string): Promise<{ row: SharedKeyRow } | { refused: string }> => {
   const client = await operatorApi("manage_keys");
   const key = (await client.listSharedApiKeys()).data?.find((entry) => entry.id === id && entry.status === "active");
   if (!key) return { refused: "That key isn't here any more." };
@@ -669,6 +673,40 @@ export async function dropPausedChangeAction(): Promise<void> {
   await pausedChanges().drop(session.id);
   revalidatePath("/console", "layout");
 }
+
+/** What this browser's operator confirms the change on screen with. Null when they have no passkey here any more. Their own, so any role. */
+export async function askToConfirmAction(asked: number): Promise<PublicKeyCredentialRequestOptionsJSON | null> {
+  const { session } = await requireOperator();
+  return Number.isSafeInteger(asked) ? passkeys().beginConfirm(session, await passkeyAddress(), asked) : null;
+}
+
+/** Whether a device's answer confirms the change it was asked about, which `finishPausedChangeAction` then carries out. */
+export async function confirmChangeAction(answer: AuthenticationResponseJSON): Promise<boolean> {
+  const { session } = await requireOperator();
+  return passkeys().confirm(session, await passkeyAddress(), answer);
+}
+
+/** What this browser sets up a passkey with. Null when the operator's sign-in at the provider is older than five minutes. */
+export async function askToSetUpPasskeyAction(): Promise<PublicKeyCredentialCreationOptionsJSON | null> {
+  const { session } = await requireOperator();
+  return passkeys().beginSetup(session, await passkeyAddress(), (await instance()).name);
+}
+
+/** Keeps the passkey this browser made. */
+export async function setUpPasskeyAction(answer: RegistrationResponseJSON): Promise<boolean> {
+  const { session } = await requireOperator();
+  const made = await passkeys().finishSetup(session, await passkeyAddress(), answer, browserLabel((await headers()).get("user-agent")));
+  if (made) await operatorAudit().write("change", actorOf(session), { operation: "setUpPasskey", target: null, detail: `Added in ${made.name}.` });
+  return made !== null;
+}
+
+/** Removes one of the operator's own passkeys; answers with those left. */
+export const removePasskeyAction = change("removePasskey", { doing: "Removing it", done: "Removed." }, async (id: string): Promise<Passkey[]> => {
+  const { session } = await requireOperator();
+  await passkeys().remove(session.userId, String(id));
+  revalidatePath("/console/system");
+  return passkeys().list(session.userId, (await passkeyAddress()).rpId);
+});
 
 /** Makes a change to a customer, and says in words why one didn't go through. */
 async function customerChange(work: () => Promise<Customer>): Promise<CustomerChanged> {

@@ -3,13 +3,16 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { ChangeOutcome, ChangeShown, PendingChange } from "@livepeer/console";
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { RedirectType, redirect } from "next/navigation";
 
 import { SIGN_IN_AGAIN, signInAgainPath } from "../auth/fresh";
 import { getSession } from "../auth/session";
+import type { Session } from "../auth/types";
 import { operatorAudit } from "../operator-devices";
 import { FAILED, recorded, type Ended } from "../operator-devices/recording";
+import { passkeyAddress, passkeys } from "../passkeys";
 import { pausedChanges } from "./paused-changes";
 
 /**
@@ -17,8 +20,8 @@ import { pausedChanges } from "./paused-changes";
  * when they return (`docs/sign-in-keycloak.md`, "Asking again at the moment of a change").
  */
 export interface ChangeWords<A extends unknown[], R> {
-  /** While it is carried out: "Adding credit". */
-  doing: string;
+  /** While it is carried out, and in the dialog that asks its operator to confirm it is them: "Adding $5.00 of credit". */
+  doing: string | ((...args: A) => string);
   /** Once it is done: "Credit added." */
   done: string | ((...args: A) => string);
   /**
@@ -85,7 +88,8 @@ async function askedFrom(): Promise<string> {
 /**
  * Makes one of the console's changes. Every server action that changes something is made with this, and it
  * is the one place the console deals with a sign-in that is too old: the guard still refuses the change, and
- * here the change is kept as it was asked and its operator is sent to confirm. Nothing about it travels in
+ * here the change is kept as it was asked and its operator confirms it is them: in a dialog on the page they are on
+ * when they have a passkey here (`docs/confirm-in-place.md`), else at the sign-in page. Nothing about it travels in
  * the address or is kept in the browser. Each one made is also written in the console's record, with who made it
  * (`docs/team-agents.md`). `name` is the change's own and is never reused.
  */
@@ -109,6 +113,11 @@ export function change<A extends unknown[], R>(name: string, words: ChangeWords<
       if (session) {
         const page = await askedFrom();
         await pausedChanges().pause({ sessionId: session.id, userId: session.userId, name, args, page });
+        if (await passkeys().has(session.userId, (await passkeyAddress()).rpId)) {
+          // The page they are already on: its layout, read again, finds the change waiting and asks.
+          revalidatePath("/console", "layout");
+          redirect(page, RedirectType.replace);
+        }
         redirect(signInAgainPath(page));
       }
     }
@@ -155,10 +164,15 @@ export async function finishPausedChange(): Promise<ChangeOutcome | null> {
 }
 
 /** What the console's pages show this session about a change it paused, if anything. */
-export async function pendingChange(sessionId: string): Promise<PendingChange | null> {
-  const paused = await pausedChanges().peek(sessionId);
-  if (!paused || paused.state === "waiting") return null;
-  if (paused.state !== "confirmed") return { state: paused.state };
+export async function pendingChange({ id, userId }: Pick<Session, "id" | "userId">): Promise<PendingChange | null> {
+  const paused = await pausedChanges().peek(id);
+  if (!paused) return null;
+  const { state, asked, args, page } = paused;
+  if (state !== "waiting" && state !== "confirmed") return { state };
+  // Without a passkey they are at the sign-in page, and the console says nothing until they are back.
+  if (state === "waiting" && !await passkeys().has(userId, (await passkeyAddress()).rpId)) return null;
   const words = changes.get(paused.name)?.words;
-  return words ? { state: "confirmed", doing: words.doing, again: words.again ? await words.again(...paused.args) : null } : null;
+  if (!words) return null;
+  const said = { doing: typeof words.doing === "string" ? words.doing : words.doing(...args), again: words.again ? await words.again(...args) : null };
+  return state === "waiting" ? { state, asked, elsewhere: signInAgainPath(page), ...said } : { state, ...said };
 }
