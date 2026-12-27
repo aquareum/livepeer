@@ -40,7 +40,7 @@ export function ProfileSettings({ name, email, teamRole, signOutAction, deleteAc
           <span className="text-body text-muted-foreground">{email ?? "Not provided"}</span>
         </Row>
         {teamRole ? (
-          <Row label="Role on the team" hint={OPERATOR_ROLE_COPY[teamRole].can}>
+          <Row label="Role on the team">
             <span className="text-body text-muted-foreground">{OPERATOR_ROLE_COPY[teamRole].name}</span>
           </Row>
         ) : null}
