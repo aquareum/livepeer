@@ -55,8 +55,8 @@ page at the end:
 Set up Livepeer for me. Follow skills/set-up-livepeer/SKILL.md in the repository at
 ```
 
-It starts an instance on your computer with sample data, shows it to you, and can put it online after that. It asks before
-it installs or publishes anything.
+It starts an instance on your computer with sample data and shows it to you. When you ask, it takes you on to real video, or
+puts it online. It asks before it installs or publishes anything, and the wallet and the money stay in your hands.
 
 **By hand.** You need Docker with the Compose plugin and Node 22.
 
