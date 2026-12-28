@@ -149,6 +149,7 @@ export const ACTIVITY_WORDS: Readonly<Record<string, Words>> = {
   fundGrant: { kind: "money", say: ({ it, detail }) => ({ did: ["added", "add"], rest: [`${money(detail) ?? "money"} to `, it("your funding")] }) },
   chooseFirstLimit: { kind: "money", say: ({ detail }) => ({ did: ["chose", "choose"], rest: [money(detail) ? `${money(detail)} to start with` : "how much to start with"] }) },
   chooseTopUp: { kind: "money", say: ({ detail }) => ({ did: ["asked", "ask"], rest: [`where to send ${money(detail) ? `${money(detail)} of ETH` : "ETH"}`] }) },
+  startCardPayment: { kind: "money", say: ({ detail }) => ({ did: ["went", "go"], rest: [`to pay ${money(detail) ? `${money(detail)} ` : ""}by card`] }) },
   takeEthBack: { kind: "money", say: () => ({ did: ["stopped", "stop"], rest: ["jobs and asked for all the ETH back"] }) },
   startPayments: { kind: "money", say: () => ({ did: ["started", "start"], rest: ["payments again"] }) },
   // No longer a change of its own, but still in the record of those who made it.

@@ -351,6 +351,8 @@ const FLOWS = [
       await pages.filter({ hasText: /^System/ }).click();
       await page.waitForURL(/\/console\/system$/);
       await close.waitFor({ state: "detached" });
+      // The list fades out for a moment after, with a Jobs of its own in it.
+      await settle(page);
       // Pulled up it opens, and pulled down it closes, without opening the page under the finger.
       const pull = async (by) => {
         const box = await pages.filter({ hasText: /^Jobs/ }).boundingBox();

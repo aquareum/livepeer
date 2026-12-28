@@ -69,6 +69,13 @@ extra defence.
   called decides only whether the button is offered: jobs are said to be stopped once Arbitrum One shows it. While the app can't be asked, nothing is done that would call off ETH on its way back. It stops when the
   file beside the wallet says so, which `./livepeer clearinghouse withdraw` writes, so ETH on its way back stays out. On
   Railway `SET_ASIDE` writes that file. It takes the contract's address from the RPC, so a dishonest RPC provider could name another.
+- Card payments are taken by a service of their own beside the clearinghouse (`docs/card-payments.md`), so an instance never
+  holds a Stripe key and never sees a card. That service holds a Stripe key and a clearinghouse admin key: whoever takes it over
+  can add money to any tenant's funds without paying. It has no way to spend or send any. An instance shows it the reader token,
+  which says whose funds they are, and can't add to anyone else's. The amount and the tenant are read from Stripe, so
+  neither the browser nor a forged message can change them. Only an operator who may manage grants, and signed in lately, can start one.
+- Stripe's test payments are free, and what they add pays for real jobs. So the service won't start with a test key unless
+  `TEST_PAYMENTS_ADD_FUNDS=1` says that is meant, nor with a live one without `TAKE_REAL_PAYMENTS=1`.
 - The images given the wallet are built only from `main`. The one that sets ETH aside is tagged by its program's own files, so
   the plan a person approves shows when that program changed. Someone who can write to the repository could still replace a tag.
 - The address people send ETH to comes from `PAYER_ADDRESS` in `.env`, which only someone on the server can write, and no

@@ -6,6 +6,7 @@
 apps/web                    Next.js host: routes, session, role guard, /api/v1, /api/fal, /api/mcp, /api/health
 apps/studio                 Studio as an app of its own, on the public API alone. Served at the instance's /studio (docs/studio-as-an-app.md)
 apps/example                Postcard, an app built from outside on the public API alone (docs/studio-as-an-app.md)
+apps/card-payments          Takes card payments beside a clearinghouse, for whoever runs that (docs/card-payments.md)
 packages/api-client         Types, one function per operation (live + mock), data-source map, provider interface
 packages/config             Instance config: JSON Schema, generated types, presets, loader, surface mapping
 packages/db                 The instance's Postgres: Drizzle schema, connection pool, SQL migrations, migration runner
@@ -140,6 +141,7 @@ Uses the engine's terms; not coupled to one provider.
 ```
 identity:   getSession, listUsers, getUser, setUserStatus, setUserRole
 budgets:   listGrants, createGrant, fundGrant, getAllocation, provisionAllocation, topUpAllocation, getBalance
+cards:     limits, start, read
 plans:     listPlans, createPlan, updatePlan, assignPlan, getUserPlan, listCreditPacks
 usage:     listUsage, getUsageSummary, getUsageByMember
 workspaces: list, listForUser, get, create, rename, setStatus, listMembers, setMemberRole, removeMember,

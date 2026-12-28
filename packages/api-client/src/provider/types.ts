@@ -201,6 +201,8 @@ export interface ProviderFeatures {
   create_grants: boolean;
   /** This instance can add funding to a grant with the credentials it holds. */
   fund_grants: boolean;
+  /** The clearinghouse takes a card for what it adds, so nobody here needs ETH. */
+  fund_by_card: boolean;
   plans: boolean;
   allowances: boolean;
   credit_packs: boolean;
@@ -218,6 +220,36 @@ export class UnsupportedByProvider extends Error {
   constructor(provider: string, operation: string) {
     super(`${provider} does not support ${operation}`);
     this.name = "UnsupportedByProvider";
+  }
+}
+
+/** What the clearinghouse takes by card at once, and whether it is only trying it out. */
+export interface CardLimits {
+  min: Money;
+  max: Money;
+  /** Stripe's test mode: no card is charged. */
+  test: boolean;
+}
+
+/**
+ * Where a card payment has got to. `adding` is paid and on its way, with nothing to do but wait. `needs_person` is
+ * paid and refused by the clearinghouse, whose people have to look at it: nobody should pay again for it.
+ */
+export interface CardPayment {
+  id: string;
+  state: "unpaid" | "expired" | "adding" | "added" | "needs_person";
+  amount: Money;
+}
+
+/** The card payment service refused, or didn't answer (`status` null). */
+export class CardPaymentsError extends Error {
+  readonly status: number | null;
+  readonly code: string | null;
+  constructor(status: number | null, code: string | null) {
+    super(status === null ? "The card payment service didn't answer" : `The card payment service answered ${status}${code ? ` (${code})` : ""}`);
+    this.name = "CardPaymentsError";
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -256,6 +288,18 @@ export interface PaymentProvider {
     topUpAllocation(accountId: string, amount: Money, operationRef: string): Promise<Allocation>;
     /** Ends an account's allocation for good. What it hadn't spent goes back to the grant. */
     closeAllocation(accountId: string): Promise<void>;
+  };
+
+  /** Adding to this instance's funds by card, where `features.fund_by_card`. The clearinghouse takes the payment, and adds it once. */
+  cards: {
+    limits(): Promise<CardLimits>;
+    /**
+     * Opens a page of Stripe's to pay on. The payer comes back to `returnUrl`, with `card_payment` and the payment's id
+     * in it once they have paid. `requestRef` names this one press of the button: repeating it gives the same page.
+     */
+    start(input: { amount: Money; returnUrl: string; requestRef: string }): Promise<{ id: string; url: string }>;
+    /** Null when this instance has no such payment. Reading one that is paid also adds it, if that hasn't happened yet. */
+    read(id: string): Promise<CardPayment | null>;
   };
 
   plans: {

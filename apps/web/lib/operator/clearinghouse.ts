@@ -7,6 +7,7 @@ import { and, eq, schema, sql, type Database } from "@livepeer/db";
 import { storeOver } from "../data/database";
 import { env } from "../env";
 import { instance } from "../instance";
+import { paysByCard } from "./cards";
 import { paymentProvider } from "./client";
 
 /** What an owner chose when they set up payments, and whether that is done. The rest is read from the wallet each time. */
@@ -245,6 +246,8 @@ const NONE: OwnClearinghouse = { open: false, unpaid: false, sample: false, setu
 
 /** What there is to show of a clearinghouse of the instance's own. Callers must have checked the operator role first. */
 export async function ownClearinghouse(config: InstanceConfig, now = Date.now()): Promise<OwnClearinghouse> {
+  // One that takes cards is somebody else's, with a wallet of its own that isn't this instance's to show.
+  if (paysByCard()) return NONE;
   if (!bundled() || modeOf(config) === "merchant") return { ...NONE, taking_back: await readTakingBack(now) };
   if (mockOnly()) return { ...NONE, open: true, unpaid: true, sample: true };
   const address = payer();
@@ -308,10 +311,10 @@ async function sampleWallet(): Promise<Pick<ClearinghouseWallet, "deposit" | "re
 const setsAside = () => bundled() || env("WALLET_SETS_ASIDE") === "1";
 
 /** Whether ETH can be added from the console: there is a wallet, and what is sent to it ends up paying for jobs. */
-export const canAddEth = (): boolean => mockOnly() || (payer() !== null && setsAside());
+export const canAddEth = (): boolean => !paysByCard() && (mockOnly() || (payer() !== null && setsAside()));
 
 /** Whether the instance knows which wallet pays for its jobs, so that what is left can be told from the money and not only from the limit. */
-export const knowsWallet = (): boolean => mockOnly() || payer() !== null;
+export const knowsWallet = (): boolean => !paysByCard() && (mockOnly() || payer() !== null);
 
 const dollarsOf = (wei: bigint, ethUsd: number) => Math.floor((Number(wei) / 1e18) * ethUsd * 100) / 100;
 
@@ -331,6 +334,7 @@ async function addingTo(now: number): Promise<{ added: TopUpRecord | null; chang
  * It only reads. Callers must have checked the operator role first.
  */
 export async function payingWallet(now = Date.now()): Promise<PayingWallet | null> {
+  if (!knowsWallet()) return null;
   if (mockOnly()) {
     const { deposit, reserve } = await sampleWallet();
     return toldOf({ balance: 0n, deposit, reserve, returns_at: (await readTakingBack(now)) ? "" : null }, SAMPLE_ETH_USD);
@@ -392,7 +396,7 @@ async function raise(record: TopUpRecord, budgets: PaymentProvider["budgets"], g
 
 async function count(now: number): Promise<void> {
   const address = payer();
-  if (mockOnly() || !address) return;
+  if (mockOnly() || !address || paysByCard()) return;
   const { added, changing } = await addingTo(now);
   if (!added && (await settingUp())) return;
   const [wallet, ethUsd, before] = await Promise.all([keptWallet(address, !changing, now), keptEthPrice(now), store().readTopUp()]);
@@ -536,6 +540,7 @@ async function isThere(now: number): Promise<boolean> {
  * What was asked for here can always be called off here.
  */
 export async function canTakeBack(now = Date.now()): Promise<boolean> {
+  if (paysByCard()) return false;
   if (mockOnly()) return !bundled();
   if (payer() === null || !setsAside()) return false;
   if ((await store().readBack())?.asked === "back") return true;

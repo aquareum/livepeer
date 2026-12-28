@@ -34,7 +34,8 @@ export async function paymentProvider(readOnly = false): Promise<PaymentProvider
     const admin = readOnly ? undefined : env("ENGINE_ADMIN_TOKEN");
     // The only token that can enlarge the grant. Optional: without it the grant is topped up on the host.
     const clearinghouse = readOnly ? undefined : env("ENGINE_CLEARINGHOUSE_TOKEN");
-    return createBatteriesProvider({ url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}), ...(clearinghouse ? { clearinghouse } : {}) });
+    const cardsUrl = env("CARD_PAYMENTS_URL");
+    return createBatteriesProvider({ url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}), ...(clearinghouse ? { clearinghouse } : {}), ...(cardsUrl ? { cardsUrl } : {}) });
   }
   return mockProvider();
 }

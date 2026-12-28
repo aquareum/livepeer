@@ -5,6 +5,7 @@ import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/
 import { Plus, Users } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
+import { AddByCard, type FundingByCard } from "../components/add-by-card";
 import { AddEth, type FundingWallet } from "../components/add-eth";
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { CarriesAcross, PAYMENTS_AMOUNT, PAYMENTS_SURFACE } from "../components/carries-across";
@@ -41,6 +42,8 @@ export interface FundingViewProps {
   clearinghouse: OwnClearinghouseProps;
   /** The wallet that pays for jobs. Null on an instance that doesn't know which it is. */
   wallet: FundingWallet | null;
+  /** Set where the clearinghouse takes cards, which is then the only way money is added here. */
+  card: FundingByCard | null;
   /** Whether setting that up has just finished, and its surface settles into this page. */
   justConnected: boolean;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
@@ -50,7 +53,7 @@ function Detail({ name, children }: { name: string; children: ReactNode }) {
   return <div className="flex gap-1.5"><dt className="text-muted-foreground">{name}</dt><dd className="tabular-nums">{children}</dd></div>;
 }
 
-export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, wallet, justConnected, sources }: FundingViewProps) {
+export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, wallet, card, justConnected, sources }: FundingViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
   // The page is read again as money is added and spent, and what the server says then is newer than what is here.
@@ -63,7 +66,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   const ids = useId();
   const refs = useOperationRefs();
   const [sheet, setSheet] = useState<{ mode: "create" } | { mode: "fund"; grant: Grant } | { mode: "start" } | null>(null);
-  const [addingEth, setAddingEth] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [startGrantId, setStartGrantId] = useState<string | null>(null);
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("100");
@@ -127,7 +130,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
     }
   };
 
-  const newFund = can("manage_grants") && canCreate && !unavailable ? <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "create" })}>New fund</Button> : null;
+  const newFund = can("manage_grants") && !card && canCreate && !unavailable ? <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "create" })}>New fund</Button> : null;
 
   // Nothing pays for jobs yet, so there is no money to show: only how to change that.
   if (clearinghouse.setUp?.unpaid) {
@@ -142,13 +145,14 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   const mayManage = can("manage_grants");
   const back = clearinghouse.takingBack;
   const low = standing && !back ? spendNeeds(standing) : null;
-  const mayAdd = mayManage && canFund && grants.length > 0 && !unavailable && !back && wallet?.canAdd === true;
+  const mayAddEth = mayManage && canFund && grants.length > 0 && !unavailable && !back && wallet?.canAdd === true;
+  const mayPay = mayManage && standing !== null && card !== null && card.limits !== null;
   const stopped = standing?.state === "blocked";
-  const act = mayAdd ? "Add ETH" : wallet ? "Add ETH to the wallet that pays" : "Raise the limit, and make sure the wallet that pays has the ETH for it";
-  const needs = low && (stopped ? `${act}, and jobs can run again.` : `${act}${wallet ? " before it runs out" : ""}, or jobs will stop.`);
+  const act = card ? "Add money" : mayAddEth ? "Add ETH" : wallet ? "Add ETH to the wallet that pays" : "Raise the limit, and make sure the wallet that pays has the ETH for it";
+  const needs = low && (stopped ? `${act}, and jobs can run again.` : `${act}${wallet || card ? " before it runs out" : ""}, or jobs will stop.`);
   // One thing to do next at a time: put money in, then say how much each person gets, then nothing until it runs low.
   const next = unavailable || back ? null : grants.length === 0 || needs ? "money" : !startGrant ? "budget" : null;
-  const raise = !mayManage || back || unavailable ? null : single && canFund && !wallet ? () => setSheet({ mode: "fund", grant: single }) : grants.length === 0 && canCreate ? () => setSheet({ mode: "create" }) : null;
+  const raise = !mayManage || back || unavailable || card ? null : single && canFund && !wallet ? () => setSheet({ mode: "fund", grant: single }) : grants.length === 0 && canCreate ? () => setSheet({ mode: "create" }) : null;
   const startsFrom = startGrant && start ? null
     : grants.length === 0 ? "Once there\u2019s money here, choose how much each person can spend."
     : start ? "The fund this came from is gone, so people who join can\u2019t run jobs. Choose the amount again."
@@ -172,7 +176,7 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
               <p style={justConnected ? PAYMENTS_AMOUNT : undefined} className="mt-1 w-fit text-[36px] font-semibold leading-[44px] tabular-nums tracking-[-0.02em]">{usd(standing.left_usd)}</p>
               {has && !back ? <p className="mt-1 flex items-center gap-[7px] text-[15px] leading-[22px] tabular-nums text-muted-foreground"><EthMark inline className="h-4 w-auto shrink-0" />{leftInEth(standing.left_usd, has)} ETH</p> : null}
             </div>
-            {mayAdd ? <Button variant={next === "money" ? "primary" : "outline"} onClick={() => setAddingEth(true)}><Plus />Add ETH</Button> : null}
+            {mayAddEth || mayPay ? <Button variant={next === "money" ? "primary" : "outline"} onClick={() => setAdding(true)}><Plus />{mayPay ? "Add money" : "Add ETH"}</Button> : null}
             {raise ? <Button variant={next === "money" ? "primary" : "outline"} onClick={raise}>{grants.length === 0 ? "New fund" : "Raise limit"}</Button> : null}
           </div>
           {standing.funded_usd > 0 ? (
@@ -184,7 +188,8 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
         </section>
       ) : null}
       {wallet && !has && !back ? <GapNote>Arbitrum One didn&rsquo;t answer, so this is what jobs may spend and the wallet may hold less.</GapNote> : null}
-      {canFund || unavailable ? null : <GapNote>Money is added on the server that runs the engine. To add it here instead, set ENGINE_CLEARINGHOUSE_TOKEN there.</GapNote>}
+      {card && !card.limits && mayManage ? <GapNote>Your clearinghouse&rsquo;s card payments didn&rsquo;t answer, so money can&rsquo;t be added right now. Reload the page to try again.</GapNote> : null}
+      {canFund || card || unavailable ? null : <GapNote>Money is added on the server that runs the engine. To add it here instead, set ENGINE_CLEARINGHOUSE_TOKEN there.</GapNote>}
 
       <div className="mb-6 divide-y divide-hairline rounded-card border border-hairline bg-card empty:hidden">
         {/* With the ETH on its way back there is nothing for a budget to come out of. */}
@@ -214,14 +219,15 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
               { key: "spent", header: "Spent", cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
               { key: "allocated", header: "Given to people", cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right", wide: true },
               { key: "free", header: "Free to give", cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.allocated.amount)), mono: true, align: "right", wide: true },
-              ...(mayManage && canFund && !wallet ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>Raise limit</Button> }] : []),
+              ...(mayManage && canFund && !wallet && !card ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>Raise limit</Button> }] : []),
             ]}
           />
         </Panel>
       )}
       {single && !back && newFund ? <p className="flex flex-wrap items-center gap-x-1 text-[13px] text-muted-foreground">Want to keep some money apart, such as for a project?{newFund}</p> : null}
 
-      {wallet ? <AddEth wallet={wallet} open={addingEth} close={() => setAddingEth(false)} /> : null}
+      {wallet ? <AddEth wallet={wallet} open={adding} close={() => setAdding(false)} /> : null}
+      {card && mayManage && standing ? <AddByCard card={card} left={standing.left_usd} open={adding} close={() => setAdding(false)} /> : null}
       <Sheet
         open={sheet !== null}
         onOpenChange={(open) => !open && close()}

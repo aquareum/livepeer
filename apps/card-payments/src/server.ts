@@ -1,0 +1,155 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+
+import { PaymentChanged, type Credit, type Log } from "./credit";
+import { EngineUnreachable, type Engine, type Tenant } from "./engine";
+import { centsOfDecimal, decimalOfCents } from "./money";
+import type { PaymentRow } from "./store";
+import { BadSignature, StripeRefused, type Checkout, type Payments } from "./stripe";
+
+const LARGEST_REQUEST = 8 * 1024;
+/** Stripe's messages carry the whole checkout. */
+const LARGEST_MESSAGE = 512 * 1024;
+
+export interface ServerDeps {
+  engine: Pick<Engine, "tenantOf">;
+  payments: Payments;
+  credit: Pick<Credit, "credit">;
+  /** Rejects when the database can't be asked. */
+  ready: () => Promise<void>;
+  limits: { minCents: number; maxCents: number };
+  livemode: boolean;
+  log: Log;
+}
+
+class Refusal extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const usd = (cents: number) => ({ amount: decimalOfCents(cents), currency: "USD" });
+
+async function bodyOf(request: IncomingMessage, largest: number): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of request as AsyncIterable<Buffer>) {
+    size += part.length;
+    if (size > largest) throw new Refusal(413, "too_large", "That is more than this takes.");
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
+/** Where a payer may be sent back to: any page over https, or one on the payer's own computer. */
+function returnUrlOf(value: unknown): URL {
+  try {
+    const url = new URL(String(value));
+    const own = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || url.hostname.endsWith(".localhost");
+    if (typeof value === "string" && value.length <= 2000 && !url.username && !url.password && (url.protocol === "https:" || (url.protocol === "http:" && own))) return url;
+  } catch {
+    // Said below.
+  }
+  throw new Refusal(422, "bad_return_url", "return_url has to be an https address, or http on localhost.");
+}
+
+/** What the payer is told of a checkout. `needs_person` is money taken and not added, which nobody should pay again for. */
+const standing = (checkout: Checkout, row: PaymentRow | null): "unpaid" | "expired" | "adding" | "added" | "needs_person" =>
+  checkout.state !== "paid" ? checkout.state : row?.state === "added" || row?.state === "needs_person" ? row.state : "adding";
+
+export function createCardServer({ engine, payments, credit, ready, limits, livemode, log }: ServerDeps): Server {
+  const tenantFor = async (request: IncomingMessage): Promise<Tenant> => {
+    const key = /^Bearer (\S{1,500})$/.exec(request.headers.authorization ?? "")?.[1];
+    const tenant = key ? await engine.tenantOf(key) : null;
+    if (!tenant) throw new Refusal(401, "not_authenticated", "Send a key of the tenant whose funds this is about.");
+    return tenant;
+  };
+
+  const start = async (request: IncomingMessage) => {
+    const tenant = await tenantFor(request);
+    let input: { amount?: { amount?: unknown; currency?: unknown }; return_url?: unknown; request_ref?: unknown } | null;
+    try {
+      input = JSON.parse((await bodyOf(request, LARGEST_REQUEST)).toString("utf8")) as typeof input;
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      input = null;
+    }
+    const amountCents = input?.amount?.currency === "USD" ? centsOfDecimal(input.amount.amount) : null;
+    if (amountCents === null) throw new Refusal(422, "bad_amount", "amount has to be US dollars and cents, such as 50.00.");
+    if (amountCents < limits.minCents || amountCents > limits.maxCents) throw new Refusal(422, "amount_out_of_range", `The amount has to be from $${decimalOfCents(limits.minCents)} to $${decimalOfCents(limits.maxCents)}.`);
+    const requestRef = input?.request_ref;
+    if (typeof requestRef !== "string" || !/^[\w-]{8,100}$/.test(requestRef)) throw new Refusal(422, "bad_request_ref", "request_ref has to be 8 to 100 letters, digits, dashes or underscores.");
+    const checkout = await payments.open({ tenant, amountCents, returnUrl: returnUrlOf(input?.return_url), requestRef });
+    log("info", "checkout opened", { checkout: checkout.id, tenant: tenant.id });
+    return checkout;
+  };
+
+  /** Asks Stripe, and adds the payment if it is paid: a payer who is back needn't wait for Stripe's message. */
+  const read = async (request: IncomingMessage, id: string) => {
+    const tenant = await tenantFor(request);
+    const checkout = await payments.read(id);
+    if (!checkout || checkout.tenantId !== tenant.id) throw new Refusal(404, "not_found", "There is no such payment.");
+    const row = checkout.state === "paid" ? await credit.credit(checkout.payment) : null;
+    return { id, state: standing(checkout, row), amount: usd(checkout.amountCents) };
+  };
+
+  const hear = async (request: IncomingMessage) => {
+    const signature = request.headers["stripe-signature"];
+    const id = payments.checkoutIn(await bodyOf(request, LARGEST_MESSAGE), typeof signature === "string" ? signature : "");
+    const checkout = id ? await payments.read(id) : null;
+    // Another kind of message, or something else sold on the same Stripe account.
+    if (checkout?.state !== "paid") return { received: true };
+    const { state } = await credit.credit(checkout.payment);
+    // Written down, so it is tried again from here: Stripe has nothing more to tell.
+    return { received: true, state };
+  };
+
+  const route = async (request: IncomingMessage): Promise<{ status: number; body: unknown }> => {
+    const { pathname } = new URL(request.url ?? "/", "http://card-payments");
+    const asked = `${request.method} ${pathname}`;
+    if (asked === "GET /healthz") {
+      await ready();
+      return { status: 200, body: { ok: true } };
+    }
+    if (asked === "GET /v1/card-payments") {
+      await tenantFor(request);
+      return { status: 200, body: { min: usd(limits.minCents), max: usd(limits.maxCents), test: !livemode } };
+    }
+    if (asked === "POST /v1/card-payments") return { status: 201, body: await start(request) };
+    const one = request.method === "GET" ? /^\/v1\/card-payments\/(cs_\w{1,200})$/.exec(pathname)?.[1] : undefined;
+    if (one) return { status: 200, body: await read(request, one) };
+    if (asked === "POST /stripe/webhook") return { status: 200, body: await hear(request) };
+    throw new Refusal(404, "not_found", "There is nothing here.");
+  };
+
+  const refusalOf = (error: unknown): Refusal => {
+    if (error instanceof Refusal) return error;
+    if (error instanceof BadSignature) return new Refusal(400, "bad_signature", error.message);
+    if (error instanceof EngineUnreachable) return new Refusal(503, "engine_unavailable", "The clearinghouse didn't answer. Try again.");
+    if (error instanceof StripeRefused) return new Refusal(502, "stripe_unavailable", "Stripe didn't take that. Try again.");
+    if (error instanceof PaymentChanged) return new Refusal(409, "payment_changed", "This payment doesn't match what was recorded. Contact whoever runs the clearinghouse.");
+    return new Refusal(500, "internal", "Something went wrong here. Try again.");
+  };
+
+  const answer = (response: ServerResponse, status: number, body: unknown) => {
+    response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    response.end(JSON.stringify(body));
+  };
+
+  return createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, (request, response) => {
+    route(request).then(
+      ({ status, body }) => answer(response, status, body),
+      (error: unknown) => {
+        const refusal = refusalOf(error);
+        // Only the kind of error: its words can hold an address or what someone sent.
+        if (refusal.status >= 500 || error instanceof PaymentChanged) log("error", "request failed", { path: new URL(request.url ?? "/", "http://card-payments").pathname.slice(0, 100), code: refusal.code, reason: error instanceof StripeRefused || error instanceof EngineUnreachable || error instanceof PaymentChanged ? error.message : error instanceof Error ? error.name : "unknown" });
+        // What is left of a request that was too large isn't read.
+        if (refusal.status === 413) response.setHeader("connection", "close");
+        answer(response, refusal.status, { error: refusal.message, code: refusal.code });
+      },
+    );
+  });
+}

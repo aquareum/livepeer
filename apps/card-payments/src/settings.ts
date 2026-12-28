@@ -1,0 +1,86 @@
+import { centsOfDecimal } from "./money";
+
+export interface Settings {
+  port: number;
+  databaseUrl: string;
+  /** Where a tenant's own key is checked. */
+  engineUrl: string;
+  /** Where funds are added: the engine's private address where it has one, else the same. */
+  enginePrivateUrl: string;
+  clearinghouseToken: string;
+  stripeKey: string;
+  stripeWebhookSecret: string;
+  /** Whether the Stripe key takes real money. */
+  livemode: boolean;
+  minCents: number;
+  maxCents: number;
+}
+
+export class SettingsError extends Error {}
+
+const yes = (value: string | undefined) => value === "1" || value === "true";
+
+function origin(name: string, value: string): string {
+  let url: URL | null = null;
+  try {
+    url = new URL(value);
+  } catch {
+    // Said below, without the value: an address can have a password in it.
+  }
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+    throw new SettingsError(`${name} has to be an http or https address with nothing after the host, such as http://engine:8080`);
+  }
+  return url.origin;
+}
+
+/**
+ * The service's settings, or why it won't start. A Stripe test key costs a payer nothing, and what it adds can
+ * be spent on real jobs, so each kind of key has to be allowed by name.
+ */
+export function readSettings(env: Record<string, string | undefined>): Settings {
+  const need = (name: string): string => {
+    const value = env[name]?.trim();
+    if (!value) throw new SettingsError(`${name} is not set`);
+    return value;
+  };
+  const cents = (name: string, usual: number): number => {
+    const value = env[name]?.trim();
+    if (!value) return usual;
+    const read = centsOfDecimal(value);
+    if (read === null || read < 100) throw new SettingsError(`${name} has to be an amount of dollars, 1 or more, such as 5 or 7.50`);
+    return read;
+  };
+
+  const stripeKey = need("STRIPE_SECRET_KEY");
+  const kind = /^(?:sk|rk)_(test|live)_/.exec(stripeKey)?.[1];
+  if (!kind) throw new SettingsError("STRIPE_SECRET_KEY has to be a Stripe secret or restricted key: it starts with sk_ or rk_");
+  const livemode = kind === "live";
+  if (livemode && !yes(env.TAKE_REAL_PAYMENTS)) {
+    throw new SettingsError("STRIPE_SECRET_KEY takes real money. Set TAKE_REAL_PAYMENTS=1 to allow that, or use a test key");
+  }
+  if (!livemode && !yes(env.TEST_PAYMENTS_ADD_FUNDS)) {
+    throw new SettingsError("STRIPE_SECRET_KEY is a test key: its payments are free, and what they add can pay for real jobs. Set TEST_PAYMENTS_ADD_FUNDS=1 only on a clearinghouse whose wallet is empty or yours to spend");
+  }
+  const stripeWebhookSecret = need("STRIPE_WEBHOOK_SECRET");
+  if (!stripeWebhookSecret.startsWith("whsec_")) throw new SettingsError("STRIPE_WEBHOOK_SECRET has to be the webhook's signing secret: it starts with whsec_");
+
+  const minCents = cents("CARD_PAYMENT_MIN_USD", 500);
+  const maxCents = cents("CARD_PAYMENT_MAX_USD", 100_000);
+  if (minCents > maxCents) throw new SettingsError("CARD_PAYMENT_MIN_USD is more than CARD_PAYMENT_MAX_USD");
+
+  const port = Number(env.PORT?.trim() || "8095");
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new SettingsError("PORT has to be a port number");
+  const engineUrl = origin("ENGINE_URL", need("ENGINE_URL"));
+  return {
+    port,
+    databaseUrl: need("DATABASE_URL"),
+    engineUrl,
+    enginePrivateUrl: env.ENGINE_PRIVATE_URL?.trim() ? origin("ENGINE_PRIVATE_URL", env.ENGINE_PRIVATE_URL.trim()) : engineUrl,
+    clearinghouseToken: need("ENGINE_CLEARINGHOUSE_TOKEN"),
+    stripeKey,
+    stripeWebhookSecret,
+    livemode,
+    minCents,
+    maxCents,
+  };
+}

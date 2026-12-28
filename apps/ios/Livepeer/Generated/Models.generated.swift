@@ -2246,6 +2246,8 @@ struct ProviderFeatures: Codable, Sendable, Hashable {
     var createGrants: Bool
     /// This instance can add funding to a grant with the credentials it holds.
     var fundGrants: Bool
+    /// The clearinghouse takes a card for what it adds, so nobody here needs ETH.
+    var fundByCard: Bool
     var plans: Bool
     var allowances: Bool
     var creditPacks: Bool
@@ -2263,6 +2265,7 @@ struct ProviderFeatures: Codable, Sendable, Hashable {
         case grants
         case createGrants = "create_grants"
         case fundGrants = "fund_grants"
+        case fundByCard = "fund_by_card"
         case plans
         case allowances
         case creditPacks = "credit_packs"
