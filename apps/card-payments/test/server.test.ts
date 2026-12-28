@@ -409,6 +409,21 @@ describe("taking a card payment", () => {
         expect(clearinghouse.funds(JO)).toBe(0n);
       });
 
+      it("takes nothing from their other credit when a worker stopped halfway through closing one that was never added", async () => {
+        const { id } = (await (await start({ ...customer(), request_ref: "press-0002" }, ADMIN)).json()) as { id: string };
+        const key = { livemode: false, paymentIntentId: `pi_${id}` };
+        stripe.pay(id);
+        clearinghouse.next.push({ kind: "refused", detail: "no" });
+        await hear(stripe.message(id));
+        await bought();
+        const never = (await database.store.get(key))!;
+        await database.store.move(never, { state: "refunded" }, clock);
+        await database.store.addReversal({ ...key, step: 1, tenantId: never.tenantId, accountId: never.accountId!, kind: "take", owedUsdMicros: never.addsUsdMicros }, clock);
+        await pass(60_000);
+        expect(await steps(key.paymentIntentId)).toMatchObject([{ state: "done", movedUsdMicros: 0n }]);
+        expect(clearinghouse.funds(JO)).toBe(ADDS);
+      });
+
       it("leaves one the clearinghouse refuses for a person, who can try it again", async () => {
         const paid = await bought();
         refund(paid, 5000);

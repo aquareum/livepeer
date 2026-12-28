@@ -56,7 +56,7 @@ somebody you trust. **A live key** also needs `TAKE_REAL_PAYMENTS=1`, which the 
 
 **The webhook makes itself.** The service has Stripe send its messages to `WEBHOOK_URL`, which on an instance is
 `https://<your site>/api/card-payments/webhook`: the app passes them on, so the service needs no address of its own. When a later version
-listens for more, it updates the webhook when it starts. An instance with no https address has no webhook: a payment is
+listens for more, it updates the webhook when it starts, and one deleted or turned off at Stripe is put back within the hour. An instance with no https address has no webhook: a payment is
 added when the customer comes back from Stripe's page, and a refund isn't noticed.
 
 A webhook made by hand works too, with its signing secret in `STRIPE_WEBHOOK_SECRET`. The service adds the events it needs to it:

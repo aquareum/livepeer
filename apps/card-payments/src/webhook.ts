@@ -11,6 +11,7 @@ import type { Log } from "./credit";
 import { StripeRefused, type Payments } from "./stripe";
 
 const AGAIN_AFTER_MS = 5 * 60_000;
+const LOOK_EVERY_MS = 60 * 60_000;
 
 export const webhookKey = (stripeKey: string): string => createHmac("sha256", stripeKey).update("livepeer-card-payments-webhook:v1").digest("hex");
 
@@ -24,18 +25,18 @@ export type WebhookState = "ready" | "trying" | "off" | "by_hand";
 
 export function createWebhook({ payments, address, stripeKey, byHand, log, now = Date.now }: { payments: Pick<Payments, "listenAt">; address: string | null; stripeKey: string; byHand: boolean; log: Log; now?: () => number }) {
   let state: WebhookState = byHand ? "by_hand" : address ? "trying" : "off";
-  let settled = !address;
   let next = 0;
   return {
     state: () => state,
-    /** Makes the webhook, or brings the one that is there up to date. Until that has worked it can be asked again and again. */
+    /** Makes the webhook, or brings the one that is there up to date. To be called again and again: one that somebody deletes or turns off at Stripe is put back within the hour. */
     async ensure(): Promise<void> {
-      if (settled || !address || now() < next) return;
+      if (!address || now() < next) return;
       try {
         const did = await payments.listenAt(address, byHand ? null : webhookKey(stripeKey));
-        settled = true;
+        // One made by hand is its maker's to change, so it is only looked at when the service starts.
+        next = byHand ? Infinity : now() + LOOK_EVERY_MS;
+        if (state !== "ready" || did !== "unchanged") log("info", "Stripe's webhook is set up", { did });
         if (!byHand) state = "ready";
-        log("info", "Stripe's webhook is set up", { did });
       } catch (error) {
         next = now() + AGAIN_AFTER_MS;
         if (!(error instanceof StripeRefused)) throw error;

@@ -103,10 +103,12 @@ export function createReversal({ store, engine, payments, credit, livemode, log,
     if (!payment || before.some(({ state }) => state !== "done")) return void (await wait(row));
     if (row.state === "due") {
       if (payment.state === "needs_person" && row.kind === "take" && net([...before, row], "owedUsdMicros") === payment.addsUsdMicros) {
-        // It was never added, and all of it went back.
-        await store.move(payment, { state: "refunded", lastError: null }, now());
-        return void (await finish(row));
+        // It was never added, and all of it went back. If somebody is trying to add it again meanwhile, that comes first.
+        const closed = await store.move(payment, { state: "refunded", lastError: null }, now());
+        return void (await (closed ? finish(row) : wait(row)));
       }
+      // Closed just above by a worker that stopped before it finished this step: none of its credit is there to take.
+      if (payment.state === "refunded" && row.kind === "take") return void (await finish(row));
       if (payment.state === "refunded" && row.kind === "give") {
         await store.move(payment, { state: "needs_person", lastError: "Its refund didn't go through" }, now());
         return void (await finish(row));

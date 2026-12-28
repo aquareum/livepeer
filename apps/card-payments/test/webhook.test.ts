@@ -67,6 +67,21 @@ describe("the webhook the service makes for itself", () => {
     expect(made.state()).toBe("ready");
   });
 
+  it("is put back when somebody deletes it or turns it off at Stripe", async () => {
+    const made = webhook();
+    await made.ensure();
+    stripe.webhooks.length = 0;
+    await made.ensure();
+    expect(stripe.webhooks).toEqual([]);
+    clock += 60 * 60_000;
+    await made.ensure();
+    expect(stripe.webhooks).toMatchObject([{ status: "enabled" }]);
+    stripe.webhooks[0]!.status = "disabled";
+    clock += 60 * 60_000;
+    await made.ensure();
+    expect(stripe.webhooks).toMatchObject([{ status: "enabled" }]);
+  });
+
   it("isn't made where Stripe can't reach", async () => {
     const none = webhook(null);
     await none.ensure();
