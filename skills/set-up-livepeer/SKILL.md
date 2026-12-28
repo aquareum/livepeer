@@ -186,6 +186,9 @@ Only when they ask for it, once step 9 works and the instance is online: Stripe 
 Stripe's page. The money goes to their own Stripe account, and jobs are still paid for from their wallet, so they keep adding ETH.
 Nothing turns one into the other. [docs/card-payments.md](../../docs/card-payments.md) has the detail.
 
+This has been done with Stripe on Railway. On a server of their own it hasn't been tried with Stripe yet, so tell them that, and
+check each step.
+
 **Before they start,** tell them:
 
 - Start in Stripe's test mode, where no real money moves. But credits bought with a test card are spent on real jobs, from
