@@ -10,6 +10,7 @@ const NOTICES: Readonly<Record<string, { title: string; body: string }>> = {
   expired: { title: "That sign-in ran out", body: "It took too long, or began in another tab. Try again." },
   deleted: { title: "Your account is deleted", body: "Everything you made here is gone too." },
   guest: { title: "Sign in to do that", body: "Your work is saved to your account." },
+  invitation: { title: "You need an invite", body: "Ask whoever runs this for an invite link." },
   unreachable: { title: "Couldn’t sign you in", body: "Studio can’t be reached right now. Try again in a moment." },
 };
 const LEFT = { title: "You’re signed out of Studio", body: "Everything you made is still in your library." };

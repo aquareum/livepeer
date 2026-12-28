@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
 
+import { callGateway, onThisComputer } from "./gateway/call";
+import { GATEWAYS_COOKIE, cookieIn, keptIn } from "./gateway/kept";
+
 /** Where Studio and its instance are. */
 export interface Addresses {
   /** The Livepeer instance Studio runs on, as people open it. */
@@ -8,6 +11,28 @@ export interface Addresses {
   app: string;
   /** Where Studio itself reaches the instance, when that isn't the address people use. */
   inside: string | null;
+  /** Whether people choose the instance themselves, so it is an address nobody here has vouched for. */
+  chosen: boolean;
+}
+
+/** Whether this is a Studio for any gateway (`docs/any-gateway.md`). */
+export const anyGateway = (): boolean => process.env.ANY_GATEWAY === "1";
+
+/** Nobody has said which gateway to use yet. */
+export class NoGateway extends Error {
+  constructor() {
+    super("No gateway has been chosen.");
+    this.name = "NoGateway";
+  }
+}
+
+/** Whether Studio itself is on someone's own computer. */
+export const runsLocally = (app: string): boolean => onThisComputer(new URL(app).hostname);
+
+/** Where people open a Studio for any gateway. It is told, since a request could say anything. */
+export function ownAddress(): string {
+  if (!process.env.APP_URL) throw new Error("Set APP_URL to the address people open Studio at. ANY_GATEWAY needs it.");
+  return originOf(process.env.APP_URL);
 }
 
 const originOf = (address: string): string => new URL(address).origin;
@@ -16,21 +41,29 @@ const originOf = (address: string): string => new URL(address).origin;
 const TOLD = "x-livepeer-origin";
 
 /**
- * Studio runs in one of two ways. By itself it is told its own address and the instance's (`APP_URL`, `LIVEPEER_URL`).
+ * Studio runs in one of three ways. For any gateway (`ANY_GATEWAY`) it goes by the one kept in the browser, or starts
+ * at `LIVEPEER_URL`. By itself it is told its own address and the instance's (`APP_URL`, `LIVEPEER_URL`).
  * Beside an instance that passes requests on to it, it is told only how to reach that instance (`LIVEPEER_INTERNAL_URL`),
  * and both are at the address the person opened. Nothing but the instance may be able to reach it then.
  */
 export function addressesFrom(headers: Pick<Headers, "get">): Addresses {
   const { LIVEPEER_URL, LIVEPEER_INTERNAL_URL, APP_URL } = process.env;
+  if (anyGateway()) {
+    const app = ownAddress();
+    const instance = keptIn(cookieIn(headers.get("cookie"), GATEWAYS_COOKIE), appSecret())?.current ?? (LIVEPEER_URL ? originOf(LIVEPEER_URL) : null);
+    if (!instance) throw new NoGateway();
+    return { instance, app, inside: null, chosen: true };
+  }
   const inside = LIVEPEER_INTERNAL_URL ? originOf(LIVEPEER_INTERNAL_URL) : null;
-  if (LIVEPEER_URL || !inside) return { instance: originOf(LIVEPEER_URL || "http://localhost:3100"), app: originOf(APP_URL || "http://localhost:3300"), inside };
+  if (LIVEPEER_URL || !inside) return { instance: originOf(LIVEPEER_URL || "http://localhost:3100"), app: originOf(APP_URL || "http://localhost:3300"), inside, chosen: false };
   const told = headers.get(TOLD);
   if (!told) throw new Error("Studio runs beside an instance, and this request didn't come through it. Open Studio at the instance's address, or set LIVEPEER_URL and APP_URL.");
-  return { instance: originOf(told), app: originOf(told), inside };
+  return { instance: originOf(told), app: originOf(told), inside, chosen: false };
 }
 
 /** Asks the instance something. At an inside address it is told which one people use, since it goes by that. */
-export function reach({ instance, inside }: Addresses, path: string, init: RequestInit = {}): Promise<Response> {
+export function reach({ instance, inside, app, chosen }: Addresses, path: string, init: RequestInit = {}): Promise<Response> {
+  if (chosen) return callGateway(`${instance}${path}`, init, { local: runsLocally(app) });
   if (!inside) return fetch(`${instance}${path}`, init);
   const known = new URL(instance);
   const headers = new Headers(init.headers);

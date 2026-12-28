@@ -44,7 +44,8 @@ import { cache } from "react";
 
 import { addresses } from "./addresses";
 import { reach } from "./env";
-import { SESSION_COOKIE, tokensIn } from "./session";
+import { recent } from "./gateway/recent";
+import { tokensAt } from "./session";
 
 /** The instance's public API, for whoever is signed in, or for a guest. Every call Studio makes is here. */
 
@@ -68,7 +69,7 @@ export const wordsFor = (cause: unknown): string | null =>
   cause instanceof Refused && !signedOut(cause) && cause.code !== "engine_error" && (cause.status < 500 || cause.code === "not_available") ? cause.message : null;
 
 /** Someone's access token, or null when nobody is signed in here. */
-export const accessToken = async (): Promise<string | null> => tokensIn((await cookies()).get(SESSION_COOKIE)?.value)?.access ?? null;
+export const accessToken = async (): Promise<string | null> => tokensAt(await addresses(), await cookies())?.access ?? null;
 
 /** The fields that hold a file's address. The instance gives one of its own without saying which site it is on. */
 const ADDRESSES = new Set(["image", "video", "audio", "url", "poster"]);
@@ -128,7 +129,12 @@ async function maybe<T>(work: Promise<T>): Promise<T | null> {
 }
 
 /** Its name, marks and what it serves. The same for everyone, and asked for again after a minute. */
-export const instance = cache(async (): Promise<InstanceDescription> => asked("/api/v1/instance", { next: { revalidate: 60 } }));
+export const instance = cache(async (): Promise<InstanceDescription> => {
+  const at = await addresses();
+  const ask = () => asked<InstanceDescription>("/api/v1/instance", { next: { revalidate: 60 } });
+  // Next.js keeps answers to its own `fetch`, which a gateway somebody chose isn't asked with.
+  return at.chosen ? recent(at.instance, ask) : ask();
+});
 /** Whether the instance runs on sample data, for the label that says so in development. */
 export const onSampleData = async (): Promise<boolean> => (await asked<{ mode: string }>("/api/health", { cache: "no-store" })).mode === "mock-only";
 

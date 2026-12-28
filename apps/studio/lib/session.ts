@@ -1,4 +1,5 @@
 import { appSecret, type Addresses } from "./env";
+import { signInCookieAt } from "./gateway/kept";
 import type { Flow, Tokens } from "./oauth";
 import { seal, unseal } from "./seal";
 
@@ -6,11 +7,26 @@ import { seal, unseal } from "./seal";
 export const SESSION_COOKIE = "studio_session";
 export const FLOW_COOKIE = "studio_sign_in";
 
-const options = ({ app }: Addresses, maxAge: number) => ({ httpOnly: true, sameSite: "lax", secure: app.startsWith("https:"), path: "/", maxAge }) as const;
-/** The instance forgets an app that hasn't been used for 90 days. */
-export const sessionOptions = (at: Addresses) => options(at, 90 * 86_400);
-export const flowOptions = (at: Addresses) => options(at, 600);
+/** Where the sign-in is kept. When people choose the gateway there is one for each. */
+export const sessionCookie = ({ instance, chosen }: Addresses): string => (chosen ? signInCookieAt(instance) : SESSION_COOKIE);
 
-export const sealed = (value: Tokens | Flow): string => seal(value, appSecret());
-export const tokensIn = (cookie: string | undefined): Tokens | null => (cookie ? unseal<Tokens>(cookie, appSecret()) : null);
+const options = ({ app }: Pick<Addresses, "app">, maxAge: number) => ({ httpOnly: true, sameSite: "lax", secure: app.startsWith("https:"), path: "/", maxAge }) as const;
+/** The instance forgets an app that hasn't been used for 90 days. */
+export const sessionOptions = (at: Pick<Addresses, "app">) => options(at, 90 * 86_400);
+export const flowOptions = (at: Pick<Addresses, "app">) => options(at, 600);
+/** Gateways are remembered for as long as a browser keeps a cookie. */
+export const gatewaysOptions = (at: Pick<Addresses, "app">) => options(at, 400 * 86_400);
+
+type Jar = { get(name: string): { value: string } | undefined };
+
+/** Tokens are sealed with the address they are for, so they can't be sent to another. */
+export const sealedTokens = (at: Addresses, tokens: Tokens): string => seal({ ...tokens, instance: at.instance }, appSecret());
+export function tokensAt(at: Addresses, jar: Jar): Tokens | null {
+  const cookie = jar.get(sessionCookie(at))?.value;
+  const found = cookie ? unseal<Tokens & { instance?: string }>(cookie, appSecret()) : null;
+  // One sealed before they said where they are for is this Studio's only instance's.
+  return found && (found.instance === at.instance || (!at.chosen && found.instance === undefined)) ? found : null;
+}
+
+export const sealedFlow = (flow: Flow): string => seal(flow, appSecret());
 export const flowIn = (cookie: string | undefined): Flow | null => (cookie ? unseal<Flow>(cookie, appSecret()) : null);

@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { addressesFrom } from "./lib/env";
+import { NoGateway, addressesFrom, ownAddress, type Addresses } from "./lib/env";
 import { SignInRefused, renew } from "./lib/oauth";
 import { needsPerson, signInHref } from "./lib/paths";
-import { SESSION_COOKIE, sealed, sessionOptions, tokensIn } from "./lib/session";
+import { sealedTokens, sessionCookie, sessionOptions, tokensAt } from "./lib/session";
 
 /** Renewed this long before it ends, so it doesn't run out between here and the instance. */
 const EARLY_MS = 60_000;
@@ -14,9 +14,17 @@ const EARLY_MS = 60_000;
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const at = addressesFrom(request.headers);
-  const cookie = request.cookies.get(SESSION_COOKIE)?.value;
-  const tokens = tokensIn(cookie);
+  let at: Addresses;
+  try {
+    at = addressesFrom(request.headers);
+  } catch (cause) {
+    if (!(cause instanceof NoGateway)) throw cause;
+    // Nothing to open yet, so they are asked which gateway to use.
+    return pathname === "/studio/gateway" ? NextResponse.next() : NextResponse.redirect(`${ownAddress()}/studio/gateway`);
+  }
+  const name = sessionCookie(at);
+  const cookie = request.cookies.get(name)?.value;
+  const tokens = tokensAt(at, request.cookies);
   if (!tokens) {
     if (request.method !== "GET" || !needsPerson(pathname)) return NextResponse.next();
     // A cookie this server can't open belongs to someone who was signed in: they are told, not sent round again.
@@ -24,21 +32,21 @@ export async function proxy(request: NextRequest) {
   }
   if (tokens.expiresAt - EARLY_MS > Date.now()) return NextResponse.next();
   try {
-    const value = sealed(await renew(at, tokens));
-    request.cookies.set(SESSION_COOKIE, value);
+    const value = sealedTokens(at, await renew(at, tokens));
+    request.cookies.set(name, value);
     const response = NextResponse.next({ request: { headers: request.headers } });
-    response.cookies.set(SESSION_COOKIE, value, sessionOptions(at));
+    response.cookies.set(name, value, sessionOptions(at));
     return response;
   } catch (cause) {
     // Refused: the person signed out elsewhere, or it went unused too long. Anything else may pass, so the cookie stays.
     if (!(cause instanceof SignInRefused)) return NextResponse.next();
     if (request.method === "GET" && needsPerson(pathname)) return NextResponse.redirect(`${at.app}/studio/ended`);
-    request.cookies.delete(SESSION_COOKIE);
+    request.cookies.delete(name);
     const response = NextResponse.next({ request: { headers: request.headers } });
-    response.cookies.delete(SESSION_COOKIE);
+    response.cookies.delete(name);
     return response;
   }
 }
 
 /** Not the scripts and styles, nor the way in and out. */
-export const config = { matcher: ["/studio/((?!_next/|sign-in$|callback$|sign-out$|signed-out$|ended$).*)", "/studio"] };
+export const config = { matcher: ["/studio/((?!_next/|sign-in$|callback$|sign-out$|signed-out$|ended$|brand/).*)", "/studio"] };

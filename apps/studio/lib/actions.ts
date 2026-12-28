@@ -36,7 +36,8 @@ import { redirect } from "next/navigation";
 
 import * as api from "./api";
 import { limitFrom } from "./limit";
-import { SESSION_COOKIE } from "./session";
+import { addresses } from "./addresses";
+import { sessionCookie } from "./session";
 
 /** What the screens can do: one call each to the instance's public API. */
 
@@ -49,8 +50,9 @@ async function forPerson<T>(work: Promise<T>): Promise<T> {
   if ("value" in done) return done.value;
   if (!api.signedOut(done.cause)) throw done.cause;
   const jar = await cookies();
-  const was = jar.has(SESSION_COOKIE);
-  jar.delete(SESSION_COOKIE);
+  const name = sessionCookie(await addresses());
+  const was = jar.has(name);
+  jar.delete(name);
   redirect(`/studio/signed-out?notice=${was ? "ended" : "guest"}`);
 }
 
@@ -245,7 +247,11 @@ export async function buyCreditsAction(amount: Money, operationRef: string): Pro
 /** Opens Stripe's page to buy credits on, or says why it can't. Nothing is charged by asking. */
 export async function startPurchaseAction(amount: Money, operationRef: string): Promise<Outcome<{ url: string }>> {
   const page = await orRefusal(api.startPurchase(amount, operationRef));
-  return "refused" in page ? { ok: false, error: page.refused } : { ok: true, data: { url: page.url } };
+  if ("refused" in page) return { ok: false, error: page.refused };
+  // The browser is sent there, so it has to be a page: an instance somebody chose could answer with anything.
+  const { protocol, origin } = new URL(page.url);
+  if (protocol !== "https:" && origin !== (await addresses()).instance) throw new Error("The instance's page to pay on isn't one.");
+  return { ok: true, data: { url: page.url } };
 }
 
 export async function readPurchaseAction(id: string): Promise<CreditPurchase | null> {
@@ -287,7 +293,7 @@ export async function setAgentLimitAction(id: string, typed: TypedLimits): Promi
 /** Deletes the person's account and everything the instance holds for it, and signs them out here. */
 export async function deleteAccountAction(): Promise<void> {
   await forPerson(api.deleteAccount());
-  (await cookies()).delete(SESSION_COOKIE);
+  (await cookies()).delete(sessionCookie(await addresses()));
   redirect("/studio/signed-out?notice=deleted");
 }
 

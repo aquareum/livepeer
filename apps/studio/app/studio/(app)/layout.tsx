@@ -21,7 +21,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         person={who && { name: who.name, email: who.email, role: who.role }}
         accounts={list}
         recents={recents.slice(0, LISTED)}
-        deviceAccount={who && deviceAccountOf(who)}
+        deviceAccount={who && (await deviceAccountOf(who))}
         sidebarOpen={sidebarOpenFrom((await cookies()).get(SIDEBAR_COOKIE)?.value)}
       >
         {children}

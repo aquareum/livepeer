@@ -25,7 +25,7 @@ export default async function HomePage({ searchParams }: Props) {
       characters={content.characters}
       cast={found && { slug: found.slug, name: found.name, image: found.image }}
       defaults={defaults}
-      deviceAccount={who && deviceAccountOf(who)}
+      deviceAccount={who && (await deviceAccountOf(who))}
       memory={memory}
       backdrop={{ video: home.background_video, poster: home.background_poster, image: home.background_image, aurora: home.aurora }}
     />
