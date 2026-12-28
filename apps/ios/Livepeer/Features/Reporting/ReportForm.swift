@@ -31,12 +31,24 @@ struct ReportForm: View {
                     Text(note).text(.body).foregroundStyle(palette.mutedForeground).fixedSize(horizontal: false, vertical: true)
                 }
                 reasons
-                TextField("Anything to add (optional)", text: $words, axis: .vertical)
-                    .lineLimit(2...4)
-                    .text(.body)
-                    .padding(12)
-                    .background(palette.muted, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-                    .onChange(of: words) { _, value in if value.count > ReportReason.noteLimit { words = String(value.prefix(ReportReason.noteLimit)) } }
+                // The field's own placeholder cuts off at one line. This one wraps, at any text size.
+                ZStack(alignment: .topLeading) {
+                    if words.isEmpty {
+                        Text("Anything to add (optional)")
+                            .text(.body)
+                            .foregroundStyle(palette.subtleForeground)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(true)
+                    }
+                    TextField("", text: $words, axis: .vertical)
+                        .lineLimit(2...4)
+                        .text(.body)
+                        .accessibilityLabel("Anything to add (optional)")
+                        .onChange(of: words) { _, value in if value.count > ReportReason.noteLimit { words = String(value.prefix(ReportReason.noteLimit)) } }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(12)
+                .background(palette.muted, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
                 if let failure {
                     Text(failure).text(.caption).foregroundStyle(palette.destructive).fixedSize(horizontal: false, vertical: true)
                 }
