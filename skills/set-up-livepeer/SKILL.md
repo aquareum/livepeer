@@ -122,8 +122,9 @@ On sample data these answer with samples. Then, in two or three lines and only w
 
 - **Put it online:** a server and a domain of their own. Follow [docs/agent-runbook.md](../../docs/agent-runbook.md).
 - **Make real video:** connect it to the network, where each job costs money. Step 9 here.
-- **Stop it:** `docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity stop`. Keep both
-  profiles, or the wallet and payments stay on. `./livepeer setup` starts it again, with everything still there.
+- **Charge their own customers:** people pay them by card. It comes after real video, and online. Step 10 here.
+- **Stop it:** `docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity --profile cards stop`.
+  Keep all three profiles, or the wallet and payments stay on. `./livepeer setup` starts it again, with everything still there.
 
 Don't start any of these unasked. Don't delete the instance's volumes or `.env` unless they ask for exactly that: what
 they made is in the volumes, and can't be read without that `.env`.
@@ -178,6 +179,60 @@ them included, and nobody can run anything until it is set.
 
 **4. The first video (them).** They ask for one in the studio. Each job's cost is under **Jobs**. If you make it for them
 through the instance's API, that is a paid job: tell them the price and wait for a yes.
+
+## 10. Charge their customers
+
+Only when they ask for it, once step 9 works and the instance is online: Stripe has to reach it. Customers pay them by card on
+Stripe's page. The money goes to their own Stripe account, and jobs are still paid for from their wallet, so they keep adding ETH.
+Nothing turns one into the other. [docs/card-payments.md](../../docs/card-payments.md) has the detail.
+
+This has been done with Stripe on Railway. On a server of their own it hasn't been tried with Stripe yet, so tell them that, and
+check each step.
+
+**Before they start,** tell them:
+
+- Start in Stripe's test mode, where no real money moves. But credits bought with a test card are spent on real jobs, from
+  their wallet. So nobody they don't trust should be able to sign in until they use live keys or turn selling off again.
+- Customers pay a markup over the network's price, 30% to begin with. It is `pricing.markup.default` in
+  `instance.config.json`, and Stripe's fee comes out of it.
+- Refunding someone in Stripe doesn't take their credits back yet.
+
+**1. Stripe (them).** In their Stripe account, in test mode, they add a webhook to
+`https://<their address>/api/card-payments/webhook` for `checkout.session.completed` and
+`checkout.session.async_payment_succeeded`. They need two values from Stripe: the webhook's signing secret, which starts with
+`whsec_`, and the secret key, which starts with `sk_test_`. The publishable key, `pk_test_`, is the wrong one.
+
+**2. The keys (them).** They type these themselves, never in the chat. In the instance's folder on the server, they make
+`.env.card-payments` with an editor. Don't open that file afterwards.
+
+```
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+TEST_PAYMENTS_ADD_FUNDS=1
+```
+
+On Railway there is no such file, and the keys go in the service's variables: "Taking customers' cards" in
+[docs/railway.md](../../docs/railway.md). Then go to 4.
+
+**3. Turn it on.** Ask first, because from then on everyone who uses the instance needs credits:
+
+```bash
+./livepeer setup --mode merchant --json
+docker compose -f deploy/compose.yaml --env-file .env --profile cards ps card-payments
+```
+
+It should say `healthy` within a minute. If it keeps restarting, a key is missing or of the wrong kind: the same command with
+`logs card-payments` in place of `ps card-payments` says which, without showing it.
+
+**4. Selling (them).** In the console, **Settings**, check that **Charge people through this instance** is on, and turn it on if it
+isn't. New customers also need the **Starting budget** from step 9.
+
+**5. A test purchase (them).** In the studio's settings, **Plan and credits**, then **Add credits**. On Stripe's page they pay with card
+4242 4242 4242 4242, any later date and any three digits. The credits should be there a few seconds after they come back.
+If they aren't, Stripe's page for the webhook shows whether its message arrived and what was answered.
+
+**Real money** comes later, and only on their clear yes: a webhook and keys from Stripe's live mode, and `TAKE_REAL_PAYMENTS=1`
+in place of the last line. They enter those the same way.
 
 ## Before you say it's done
 

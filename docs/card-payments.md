@@ -147,10 +147,11 @@ is no page to pay on: the payment is there straight away. `CUSTOMER_PAYMENTS_URL
 On 28 December 2026 the built service ran on Postgres 16 with the engine's own code at the pinned commit, over the
 engine's stand-in for the clearinghouse, and a stand-in for Stripe. The console ran against both. Ten copies of
 Stripe's message at once, a message that never came, an engine that was away and an answer that was lost each added
-the payment once. Clearinghouse Batteries hasn't been tried.
+the payment once.
 
 The same day, customers' payments ran the same way: a customer bought credits in a real browser and saw them added, eleven copies of
 one message added them once, and of two people who bought the last of the funds together, the second was given theirs once there were
 more. **With Stripe itself, in test mode,** a customer bought credits in a browser, with the payment made through Stripe's API. Stripe's
-own message, delivered ten times, added them once, and declined cards and an expired page added nothing. Stripe's page itself and the
-signature on its messages couldn't be reached from there. The Compose service hasn't been started, and the wallet check ran only in tests.
+own message, delivered ten times, added them once, and declined cards and an expired page added nothing. Later that day a
+test purchase on a live instance on Railway went through Stripe's own page, its signed message and Clearinghouse Batteries, and the
+customer's credits were added. The Compose service hasn't been started, and the wallet check ran only in tests.
