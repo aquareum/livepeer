@@ -3,7 +3,7 @@
 import type { WorkspaceDetail, WorkspaceMemberRow } from "@livepeer/api-client";
 import type { WorkspaceInvitation, WorkspaceRole } from "@livepeer/api-client/provider";
 import { ASSIGNABLE_ROLES, can, canChangeRole, canLeave, canRemoveMember } from "@livepeer/api-client/workspaces";
-import { Badge, Button, Card, Field, Input, Row, Section, Segmented, Sheet } from "@livepeer/ui";
+import { Badge, Button, Card, Field, Input, Row, Section, Segmented, Sheet, useCopied } from "@livepeer/ui";
 import { Check, Copy, UserPlus } from "lucide-react";
 import { useState, useTransition, type FormEvent } from "react";
 
@@ -30,19 +30,13 @@ function expiry(invitation: WorkspaceInvitation): string {
   return days <= 1 ? "expires today" : `expires in ${days} days`;
 }
 
-/** Copies an invitation's link, and says so for a moment. */
+/** Copies an invitation's link, and says so for a moment. The link is shown only where the browser won't copy it. */
 function CopyLink({ token, variant = "ghost" }: { token: string; variant?: "ghost" | "secondary" }) {
-  const [copied, setCopied] = useState(false);
+  const link = typeof window === "undefined" ? "" : `${window.location.origin}/join/${token}`;
+  const { copied, refused, copy } = useCopied(link);
+  if (refused) return <p className="min-w-0 select-all break-all rounded-field bg-muted px-3 py-2 font-mono text-[12px]">{link}</p>;
   return (
-    <Button
-      variant={variant}
-      size="sm"
-      onClick={async () => {
-        await navigator.clipboard.writeText(`${window.location.origin}/join/${token}`);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1600);
-      }}
-    >
+    <Button variant={variant} size="sm" onClick={copy}>
       {copied ? <Check /> : <Copy />}
       {copied ? "Copied" : "Copy link"}
     </Button>
@@ -186,7 +180,7 @@ export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, se
                       {invitation.status === "pending" ? ` · ${expiry(invitation)}` : ""}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1">
                     {invitation.status === "pending" ? <CopyLink token={invitation.token} /> : null}
                     <Button variant="ghost" size="sm" disabled={pending} onClick={() => run(() => invite({ email: invitation.email, role: invitation.role }))}>Resend</Button>
                     <Button variant="ghost" size="sm" disabled={pending} onClick={() => run(() => revokeInvitation(invitation.id))}>Cancel</Button>
