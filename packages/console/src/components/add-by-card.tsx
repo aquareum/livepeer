@@ -1,9 +1,9 @@
 "use client";
 
 import type { CardLimits, CardPayment } from "@livepeer/api-client";
-import { Badge, Button, Input, PillChoice, Sheet, StatusPill, useOperationRefs } from "@livepeer/ui";
+import { Badge, Button, Input, PaymentReturn, PillChoice, Sheet, useOperationRefs } from "@livepeer/ui";
 import { ArrowUpRight } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { usd } from "./format";
 
@@ -20,9 +20,6 @@ export interface FundingByCard {
 
 const AMOUNTS = [25, 50, 100] as const;
 type Amount = (typeof AMOUNTS)[number] | "other";
-const ASK_MS = 2000;
-/** How long adding a payment takes when all is well, with room to spare. */
-const LONG_MS = 30_000;
 const NO_ANSWER = "Your instance didn\u2019t answer, and nothing was charged. Try again.";
 
 /** What someone typed, in dollars and cents, or null while it isn't an amount. */
@@ -31,54 +28,24 @@ const typedDollars = (typed: string): number | null => {
   return /^\d{1,7}(\.\d{1,2})?$/.test(digits) ? Number(digits) : null;
 };
 
-/** Paid for, and nothing more will happen by itself. */
-const SETTLED: ReadonlySet<CardPayment["state"]> = new Set(["added", "needs_person", "unpaid", "expired"]);
-
 /** What became of a payment someone has come back from. */
 function Returned({ id, read, close }: { id: string; read: FundingByCard["read"]; close: () => void }) {
-  const [payment, setPayment] = useState<CardPayment | "missing" | null>(null);
-  const [long, setLong] = useState(false);
-  const settled = payment === "missing" || (payment !== null && SETTLED.has(payment.state));
-  useEffect(() => {
-    if (settled) {
-      // Out of the address, so that reloading the page or coming back to it doesn't tell the same news again.
-      window.history.replaceState(null, "", window.location.pathname);
-      return;
-    }
-    let left = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const slow = setTimeout(() => setLong(true), LONG_MS);
-    const ask = async () => {
-      const now = await read(id).then((found) => found ?? ("missing" as const)).catch(() => null);
-      if (left) return;
-      if (now) setPayment(now);
-      timer = setTimeout(() => void ask(), ASK_MS);
-    };
-    void ask();
-    return () => {
-      left = true;
-      clearTimeout(timer);
-      clearTimeout(slow);
-    };
-  }, [id, read, settled]);
-
-  if (payment === "missing") return <Said tone="stopped" status={"That payment wasn\u2019t found"} note="Nothing was added here. If you were charged, contact whoever runs your clearinghouse." close={close} />;
-  const amount = payment ? usd(payment.amount.amount) : null;
-  if (payment?.state === "added") return <Said tone="done" amount={amount} status="Your money was added" note="Jobs can spend it now." close={close} />;
-  if (payment?.state === "needs_person") return <Said tone="stopped" amount={amount} status="Paid, but not added yet" note={<>Please don&rsquo;t pay again. Your clearinghouse has your payment and couldn&rsquo;t add it. Contact whoever runs it and give them this: <span className="break-all font-mono text-[12px]">{id}</span></>} close={close} />;
-  if (payment?.state === "unpaid" || payment?.state === "expired") return <Said tone="stopped" amount={amount} status={"This wasn\u2019t paid"} note="Nothing was charged." close={close} />;
-  return <Said tone="waiting" amount={amount} status="Adding your money" note={long ? "This is taking longer than usual. Your payment is safe and will be added by itself, so you can close this." : "This takes a few seconds."} />;
-}
-
-function Said({ tone, amount = null, status, note, close }: { tone: "waiting" | "done" | "stopped"; amount?: string | null; status: string; note: ReactNode; close?: () => void }) {
+  const look = useCallback(async (payment: string) => {
+    const found = await read(payment);
+    return found && { state: found.state, amount: usd(found.amount.amount) };
+  }, [read]);
   return (
-    <div className="flex flex-col items-center text-center text-[13px]">
-      {/* The space is kept, so nothing moves when the amount is read. */}
-      <p className="h-11 text-[36px] font-semibold leading-[44px] tabular-nums tracking-[-0.02em]">{amount}</p>
-      <div className="mt-4"><StatusPill tone={tone}>{status}</StatusPill></div>
-      <p className="mt-3 text-muted-foreground">{note}</p>
-      {close ? <Button variant="primary" className="mt-5 w-full" onClick={close}>Done</Button> : null}
-    </div>
+    <PaymentReturn
+      id={id}
+      read={look}
+      close={close}
+      words={{
+        adding: { status: "Adding your money", note: "This takes a few seconds." },
+        added: { status: "Your money was added", note: "Jobs can spend it now." },
+        needsPerson: { status: "Paid, but not added yet", note: <>Please don&rsquo;t pay again. Your clearinghouse has your payment and couldn&rsquo;t add it. Contact whoever runs it and give them this: <span className="break-all font-mono text-[12px]">{id}</span></> },
+        missing: { status: "That payment wasn\u2019t found", note: "Nothing was added here. If you were charged, contact whoever runs your clearinghouse." },
+      }}
+    />
   );
 }
 

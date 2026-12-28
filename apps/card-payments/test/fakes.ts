@@ -34,7 +34,11 @@ export function fakeEngine() {
   const next: Array<AddResult | "lost"> = [];
   const engine: Engine = {
     async tenantOf(token) {
-      return token.startsWith("lpk_tenant_") ? { id: token.slice(4), name: "Acme Video" } : null;
+      return token.startsWith("lpk_tenant_") ? { id: token.slice(4).replace(/_admin$/, ""), name: "Acme Video", freeUsdMicros: 100_000_000n } : null;
+    },
+    givesCredit: async (token) => token.endsWith("_admin"),
+    async addCredit(tenantId, accountId, amount, ref) {
+      return engine.addFunds(`${tenantId}/${accountId}`, amount, ref);
     },
     async addFunds(tenantId, amount, ref) {
       asked.push(ref);
@@ -82,7 +86,7 @@ export async function fakeStripe() {
         livemode: false,
         currency: "usd",
         amount_total: Number(form.get("line_items[0][price_data][unit_amount]")),
-        metadata: { purpose: form.get("metadata[purpose]"), tenant_id: form.get("metadata[tenant_id]"), amount_usd: form.get("metadata[amount_usd]") },
+        metadata: { purpose: form.get("metadata[purpose]"), tenant_id: form.get("metadata[tenant_id]"), amount_usd: form.get("metadata[amount_usd]"), ...(form.has("metadata[account_id]") ? { account_id: form.get("metadata[account_id]"), adds_usd: form.get("metadata[adds_usd]") } : {}) },
       });
     }
     return answer(200, sessions.get(made));

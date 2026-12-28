@@ -33,7 +33,7 @@ describe("taking a card payment", () => {
     clearinghouse = fakeEngine();
     credit = createCredit({ store: database.store, engine: clearinghouse.engine, log, now: () => clock });
     const payments = createPayments({ key: "sk_test_1", webhookSecret: WEBHOOK_SECRET, livemode: false, options: stripe.options });
-    server = createCardServer({ engine: clearinghouse.engine, payments, credit, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, livemode: false, log });
+    server = createCardServer({ engine: clearinghouse.engine, payments, credit, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: true, livemode: false, log });
     url = `http://127.0.0.1:${await listen(server)}`;
   });
   afterEach(async () => {
@@ -94,7 +94,7 @@ describe("taking a card payment", () => {
     const message = stripe.message(id);
     const answers = await Promise.all([hear(message), hear(message), read(id)]);
     expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
-    expect((await read(id)).body).toEqual({ id, state: "added", amount: { amount: "50.00", currency: "USD" } });
+    expect((await read(id)).body).toEqual({ id, state: "added", amount: { amount: "50.00", currency: "USD" }, account_id: null });
     expect(await hear(message)).toMatchObject({ status: 200, body: { state: "added" } });
     expect(clearinghouse.funds(TENANT)).toBe(50_000_000n);
     expect(new Set(clearinghouse.asked)).toEqual(new Set([`owner-grant:v1:sbx:platform:pi_${id}`]));
@@ -175,7 +175,7 @@ describe("taking a card payment", () => {
   });
 
   it("finishes what a worker that stopped halfway had begun", async () => {
-    const payment = { livemode: false, paymentIntentId: "pi_left", checkoutId: "cs_test_left", tenantId: TENANT, amountUsdMicros: 5_000_000n };
+    const payment = { livemode: false, paymentIntentId: "pi_left", checkoutId: "cs_test_left", tenantId: TENANT, accountId: null, amountUsdMicros: 5_000_000n, addsUsdMicros: 5_000_000n };
     await database.store.open(payment, clock, new Date(clock.getTime() + 30_000));
     expect(await database.store.take(payment, clock, new Date(clock.getTime() + 60_000))).not.toBeNull();
     clock = new Date(clock.getTime() + 45_000);
@@ -196,6 +196,50 @@ describe("taking a card payment", () => {
     expect(await database.store.notAdded()).toMatchObject([{ paymentIntentId: `pi_${id}`, lastError: "The engine answered 404 (not_found)" }]);
     expect(await credit.retry({ livemode: false, paymentIntentId: `pi_${id}` })).toMatchObject({ state: "added" });
     expect(clearinghouse.funds(TENANT)).toBe(50_000_000n);
+  });
+
+  describe("from a tenant's customer", () => {
+    const customer = (change: Record<string, unknown> = {}) => ({ customer: { account_id: "person-1", adds: { amount: "38.461539", currency: "USD" }, label: "5,000 credits", ...change } });
+    const ADMIN = `${KEY}_admin`;
+
+    it("adds what the tenant said it buys to that customer alone, once, and nothing to the tenant's funds", async () => {
+      const { id } = (await (await start(customer(), ADMIN)).json()) as { id: string };
+      expect(stripe.requests[0]!.get("line_items[0][price_data][product_data][name]")).toBe("5,000 credits");
+      stripe.pay(id);
+      await Promise.all([hear(stripe.message(id)), hear(stripe.message(id)), read(id)]);
+      expect((await read(id)).body).toEqual({ id, state: "added", amount: { amount: "50.00", currency: "USD" }, account_id: "person-1" });
+      expect(clearinghouse.funds(`${TENANT}/person-1`)).toBe(38_461_539n);
+      expect(clearinghouse.funds(TENANT)).toBe(0n);
+      expect(new Set(clearinghouse.asked)).toEqual(new Set([`customer-credit:v1:sbx:platform:pi_${id}`]));
+    });
+
+    it("refuses a key that only reads, since what is added is whatever its holder says", async () => {
+      expect((await start(customer())).status).toBe(403);
+      expect(stripe.requests).toHaveLength(0);
+    });
+
+    it("refuses where the Stripe account isn't the tenant's own", async () => {
+      const other = createCardServer({ engine: clearinghouse.engine, payments: createPayments({ key: "sk_test_x", webhookSecret: WEBHOOK_SECRET, livemode: false }), credit, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: false, livemode: false, log });
+      const address = await listen(other);
+      const response = await fetch(`http://127.0.0.1:${address}/v1/card-payments`, { method: "POST", headers: { Authorization: `Bearer ${ADMIN}` }, body: JSON.stringify({ amount: { amount: "50", currency: "USD" }, return_url: "https://acme.test/", request_ref: "press-0001", ...customer() }) });
+      expect([response.status, ((await response.json()) as { code: string }).code]).toEqual([403, "customers_cannot_pay"]);
+      other.close();
+    });
+
+    it("takes no money for what the tenant's funds don't cover", async () => {
+      const response = await start(customer({ adds: { amount: "100.000001", currency: "USD" } }), ADMIN);
+      expect([response.status, ((await response.json()) as { code: string }).code]).toEqual([409, "not_covered"]);
+      expect(stripe.requests).toHaveLength(0);
+    });
+
+    it.each([[{ account_id: "" }], [{ account_id: "two words" }], [{ adds: { amount: "0", currency: "USD" } }], [{ adds: { amount: "-1", currency: "USD" } }], [{ adds: { amount: "1", currency: "EUR" } }], [{ label: " " }]])("refuses %j", async (change) => {
+      expect((await start(customer(change), ADMIN)).status).toBe(422);
+    });
+
+    it("gives two customers who send the same reference a page each", async () => {
+      const ids = await Promise.all(["person-1", "person-2"].map(async (account_id) => ((await (await start(customer({ account_id }), ADMIN)).json()) as { id: string }).id));
+      expect(new Set(ids).size).toBe(2);
+    });
   });
 
   it("says when the engine or Stripe doesn't answer, and not in their words", async () => {

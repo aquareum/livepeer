@@ -1,5 +1,5 @@
 /**
- * Adds a paid payment to its payer's funds, once. Reworked from PymtHouse's `prepaid-credit.ts`, with its author's
+ * Adds a paid payment to its payer's funds, or to a customer's credit, once. Reworked from PymtHouse's `prepaid-credit.ts`, with its author's
  * permission.
  *
  *   received → added          the clearinghouse took it
@@ -25,18 +25,19 @@ export interface Log {
 
 export interface CreditDeps {
   store: Store;
-  engine: Pick<Engine, "addFunds">;
+  engine: Pick<Engine, "addFunds" | "addCredit">;
   now?: () => Date;
   log: Log;
 }
 
 /** The clearinghouse keeps every reference for good, so how this is written can never change. */
-export const operationRef = ({ livemode, paymentIntentId }: PaymentKey): string => `owner-grant:v1:${livemode ? "live" : "sbx"}:platform:${paymentIntentId}`;
+export const operationRef = ({ livemode, paymentIntentId, accountId }: PaymentKey & Pick<PaidPayment, "accountId">): string =>
+  `${accountId === null ? "owner-grant" : "customer-credit"}:v1:${livemode ? "live" : "sbx"}:platform:${paymentIntentId}`;
 
 /** 30 seconds, 1 minute, 2 minutes, and so on up to an hour. */
 export const waitAfter = (failures: number): number => Math.min(FIRST_WAIT_MS * 2 ** Math.min(failures - 1, 20), LONGEST_WAIT_MS);
 
-const same = (a: PaidPayment, b: PaidPayment) => a.checkoutId === b.checkoutId && a.tenantId === b.tenantId && a.amountUsdMicros === b.amountUsdMicros;
+const same = (a: PaidPayment, b: PaidPayment) => a.checkoutId === b.checkoutId && a.tenantId === b.tenantId && a.accountId === b.accountId && a.amountUsdMicros === b.amountUsdMicros && a.addsUsdMicros === b.addsUsdMicros;
 
 export function createCredit({ store, engine, log, now = () => new Date() }: CreditDeps) {
   const later = (ms: number) => new Date(now().getTime() + ms);
@@ -46,7 +47,7 @@ export function createCredit({ store, engine, log, now = () => new Date() }: Cre
     const taken = await store.take(key, now(), later(LEASE_MS));
     if (!taken) return store.get(key);
     const about = { payment: taken.paymentIntentId, tenant: taken.tenantId };
-    const result = await engine.addFunds(taken.tenantId, taken.amountUsdMicros, operationRef(taken));
+    const result = await (taken.accountId === null ? engine.addFunds(taken.tenantId, taken.addsUsdMicros, operationRef(taken)) : engine.addCredit(taken.tenantId, taken.accountId, taken.addsUsdMicros, operationRef(taken)));
     if (result.kind === "added") {
       log("info", "payment added", about);
       return (await store.move(taken, { state: "added", addedAt: now(), lastError: null, nextAttemptAt: null, leaseExpiresAt: null }, now())) ?? store.get(key);

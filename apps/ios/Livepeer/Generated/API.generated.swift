@@ -326,6 +326,16 @@ struct API: Sendable {
         try await transport.send("POST", "/account/credits", query: [:], body: ["amount": .string(amount), "currency": .string(currency), "operation_ref": .string(operationRef)])
     }
 
+    /// Buy credits by card, where get_account says by_card. Answers with the address of a page of Stripe's to pay on. The person comes back to return_path with card_payment, the purchase's id, in it.
+    func startPurchase(amount: String, currency: String, returnPath: String, operationRef: String) async throws -> PurchasePage {
+        try await transport.send("POST", "/account/purchases", query: [:], body: ["amount": .string(amount), "currency": .string(currency), "return_path": .string(returnPath), "operation_ref": .string(operationRef)])
+    }
+
+    /// Where one of the person's own purchases by card has got to. Its credits are there once it is added.
+    func getPurchase(id: String) async throws -> CreditPurchase {
+        try await transport.send("GET", "/account/purchases/\(APITransport.escape(id))", query: [:], body: nil)
+    }
+
     /// Choose or switch the plan of the account the person is working in, or cancel it with null. Answers with the account as it then stands.
     func changePlan(planId: String? = nil) async throws -> PlanAndCredits {
         try await transport.send("PUT", "/account/plan", query: [:], body: ["plan_id": planId.map { .string($0) }])

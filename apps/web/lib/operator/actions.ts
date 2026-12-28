@@ -182,7 +182,7 @@ export const fundGrantAction = change("fundGrant", { doing: (_id, amountUsd) => 
 export const chooseFirstLimitAction = change("chooseFirstLimit", { doing: "Choosing the amount", done: (amountUsd) => `${dollars(amountUsd)} chosen to start with.` }, async (amountUsd: number): Promise<{ ok: true; setup: ClearinghouseSetup } | { ok: false; error: string }> => {
   await requireOperator("manage_grants");
   try {
-    return { ok: true, setup: await chooseFirstLimit(await instance(), amountUsd) };
+    return { ok: true, setup: await chooseFirstLimit(amountUsd) };
   } catch (error) {
     return { ok: false, error: explain(error) };
   }
@@ -254,7 +254,7 @@ export async function readTakingBackAction(): Promise<ClearinghouseTakingBack | 
 /** What the clearinghouse's wallet has set aside, read when someone opens Manage. The address is the instance's own, never the browser's. */
 export async function readClearinghouseFundsAction(): Promise<ClearinghouseFunds> {
   await requireOperator("manage_grants");
-  const { address } = await ownClearinghouse(await instance());
+  const { address } = await ownClearinghouse();
   if (!address) throw new Error("This instance has no clearinghouse of its own.");
   return readClearinghouseFunds(address, arbitrum());
 }

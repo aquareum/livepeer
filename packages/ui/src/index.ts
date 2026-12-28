@@ -12,6 +12,7 @@ export { FilterButton, MultiSelect, Select, type MultiSelectProps, type SelectPr
 export type { SelectGroup, SelectOption } from "./lib/filter-options";
 export { GrowingSurface, RaisedSurface, SurfacePart, Travels } from "./components/growing-surface";
 export { Room, type RoomProps } from "./components/room";
+export { PaymentReturn, type PaymentReturnProps, type ReturnedPayment } from "./components/payment-return";
 export { StatusPill, type StatusPillProps } from "./components/status-pill";
 export { MakesRoom, type MakesRoomProps } from "./components/makes-room";
 export { MakingCard, type MakingCardProps } from "./components/making-card";

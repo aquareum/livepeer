@@ -1,4 +1,4 @@
-import { EngineError, operatorCan, spendStanding, type Grant } from "@livepeer/api-client";
+import { EngineError, creditCover, operatorCan, spendStanding, type Grant } from "@livepeer/api-client";
 import { FundingView } from "@livepeer/console";
 import type { Metadata } from "next";
 
@@ -10,6 +10,7 @@ import { cardLimits, paysByCard } from "@/lib/operator/cards";
 import { operatorApi, requireOperator } from "@/lib/operator/client";
 import { backed, canAddEth, canTakeBack, countArrival, knowsWallet, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
 import { knowsSales } from "@/lib/operator/sales";
+import { cardSales } from "@/lib/sales";
 
 export const metadata: Metadata = { title: "Funding" };
 
@@ -32,12 +33,14 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
         ? "The engine refused to read the funding with the configured reader token. ENGINE_READER_TOKEN must be an auditor key of this instance's tenant. See System for the check."
         : "The funding couldn't be read from the engine. Check the connection on the System page.";
   }
-  const [spent, own, { clearinghouse, card_payment: returned }, limits] = await Promise.all([overview, ownClearinghouse(config), searchParams, paysByCard() ? cardLimits() : null]);
+  const [spent, own, { clearinghouse, card_payment: returned }, limits] = await Promise.all([overview, ownClearinghouse(), searchParams, paysByCard() ? cardLimits() : null]);
+  const standing = unavailable ? null : backed(spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd, walletUsd: wallet?.usd }), own);
   return (
     <FundingView
       grants={grants}
-      standing={unavailable ? null : backed(spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd, walletUsd: wallet?.usd }), own)}
+      standing={standing}
       selling={knowsSales(config, provider)}
+      cover={standing && cardSales(config) ? creditCover(grants, standing.left_usd) : null}
       unavailable={unavailable}
       create={createGrantAction}
       fund={fundGrantAction}

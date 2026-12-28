@@ -7,8 +7,9 @@ const TIMEOUT_MS = 25_000;
 const LIMITS_TIMEOUT_MS = 4_000;
 
 /**
- * The card payment service beside the clearinghouse (`apps/card-payments`). It is given the reader token, the least
- * that says whose funds these are: all it opens there is paying in.
+ * The card payment service beside the clearinghouse (`apps/card-payments`). For paying into the instance's own funds it is
+ * given the reader token, the least that says whose they are. Selling credit to a customer gives some of those funds away,
+ * so that takes the tenant's admin token.
  */
 export function createCards({ url, token }: { url: string; token: string }): PaymentProvider["cards"] {
   const call = async <T>(path: string, timeoutMs: number, body?: unknown): Promise<T> => {
@@ -31,7 +32,7 @@ export function createCards({ url, token }: { url: string; token: string }): Pay
   };
   return {
     limits: () => call<CardLimits>("", LIMITS_TIMEOUT_MS),
-    start: ({ amount, returnUrl, requestRef }) => call<{ id: string; url: string }>("", TIMEOUT_MS, { amount, return_url: returnUrl, request_ref: requestRef }),
+    start: ({ amount, returnUrl, requestRef, customer }) => call<{ id: string; url: string }>("", TIMEOUT_MS, { amount, return_url: returnUrl, request_ref: requestRef, ...(customer ? { customer } : {}) }),
     async read(id) {
       // An id from an address bar goes into a path.
       if (!/^cs_\w{1,200}$/.test(id)) return null;

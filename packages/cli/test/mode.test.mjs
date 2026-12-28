@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -51,10 +51,19 @@ test("setup and doctor say whether it sells, and never which kind of business it
   assert.doesNotMatch(doctor, /merchant/);
 });
 
-test("with a live engine it says charging isn't available yet", () => {
-  const result = spawnSync(process.execPath, [bin, "setup", "--no-start", "--network", "--dir", fresh()], { encoding: "utf8", env: { ...process.env, NETWORK_DIR: fresh() } });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /selling: off\..*isn't available yet with a live engine/);
+test("with a live engine, one that sells is told how to take cards until its Stripe keys are there", () => {
+  const dir = fresh();
+  const setup = () => {
+    const result = spawnSync(process.execPath, [bin, "setup", "--no-start", "--network", "--mode", "merchant", "--dir", dir], { encoding: "utf8", env: { ...process.env, NETWORK_DIR: fresh() } });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  assert.match(setup(), /selling: on\..*\.env\.card-payments/);
+  writeFileSync(path.join(dir, ".env.card-payments"), "STRIPE_SECRET_KEY=sk_test_example\n");
+  assert.doesNotMatch(setup(), /To take their cards/);
+  const env = readFileSync(path.join(dir, ".env"), "utf8");
+  assert.match(env, /^CUSTOMER_PAYMENTS_URL=http:\/\/card-payments:8095$/m);
+  assert.doesNotMatch(env, /sk_test_example/);
 });
 
 test("setup and doctor say when nobody can sign in, and not on sample data", () => {

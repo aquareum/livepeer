@@ -16,5 +16,13 @@ export function centsOfDecimal(amount: unknown): number | null {
 
 export const decimalOfCents = (cents: number): string => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 
+/** Millionths from a decimal with up to six places, or null for anything else, or none. */
+export function microsOfDecimal(amount: unknown): bigint | null {
+  const match = typeof amount === "string" ? /^(0|[1-9]\d{0,8})(?:\.(\d{1,6}))?$/.exec(amount) : null;
+  if (!match) return null;
+  const micros = BigInt(match[1]!) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"));
+  return micros > 0n ? micros : null;
+}
+
 /** Millionths as the decimal the clearinghouse takes: "50.000000". */
 export const decimalOfMicros = (micros: bigint): string => `${micros / 1_000_000n}.${String(micros % 1_000_000n).padStart(6, "0")}`;

@@ -14,6 +14,7 @@ import { instance } from "@/lib/instance";
 import { backed, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
 import { setupSteps, todayOf } from "@/lib/operator/home";
+import { cardSales } from "@/lib/sales";
 import { keptMoney } from "@/lib/operator/money";
 import { actorNames } from "@/lib/operator/names";
 import { knowsSales } from "@/lib/operator/sales";
@@ -39,7 +40,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     client.listJobs(8),
     client.listActors(),
     client.provider.budgets.listGrants().catch((): Grant[] | null => null),
-    ownClearinghouse(config),
+    ownClearinghouse(),
     payingWallet(),
     readerZone(),
   ]);
@@ -57,6 +58,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     grants: asNew ? [] : grants,
     ranAnything: !asNew && jobs.data.length > 0,
     customers: sold && !asNew,
+    takesCards: cardSales(config) !== null,
     newPeople: asNew ? false : (await builderAccess()) ? (await newAccounts()) !== null : null,
     clearinghouse: own.unpaid ? { begun: own.setup !== null } : null,
   });

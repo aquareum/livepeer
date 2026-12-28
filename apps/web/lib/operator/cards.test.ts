@@ -10,7 +10,6 @@ vi.mock("./client", () => ({ paymentProvider }));
 
 import { cardLimits, paysByCard, startCardPayment } from "./cards";
 import { canAddEth, canTakeBack, knowsWallet, ownClearinghouse, payingWallet } from "./clearinghouse";
-import { preset } from "@livepeer/config";
 
 beforeEach(() => {
   for (const ask of Object.values(cards)) ask.mockReset();
@@ -49,6 +48,6 @@ describe("an instance whose clearinghouse takes cards", () => {
     expect([paysByCard(), canAddEth(), knowsWallet()]).toEqual([false, true, true]);
     vi.stubEnv("CARD_PAYMENTS_URL", "http://cards.test");
     expect([paysByCard(), canAddEth(), knowsWallet(), await canTakeBack(), await payingWallet()]).toEqual([true, false, false, false, null]);
-    expect(await ownClearinghouse({ ...preset("full"), payments: { mode: "owner" } })).toMatchObject({ open: false, taking_back: null });
+    expect(await ownClearinghouse()).toMatchObject({ open: false, taking_back: null });
   });
 });

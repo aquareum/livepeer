@@ -14,6 +14,8 @@ const FIGURE = "px-3 text-right tabular-nums text-muted-foreground";
 
 interface RowsProps {
   defaultMarkup: number | null;
+  /** Whether nothing is sold here, so that the network's price is simply the price. */
+  networkOnly: boolean;
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   save: (model: string, patch: Partial<Omit<CapabilitySetting, "app">>) => void;
   mayPrice: boolean;
@@ -21,7 +23,7 @@ interface RowsProps {
 }
 
 /** One row for each model, with one markup and one switch for every size it is sold in. The sizes open under it. */
-export function ModelRows({ models, defaultMarkup, ...props }: RowsProps & { models: ReadonlyArray<ModelEntry<CapabilityRow>> }) {
+export function ModelRows({ models, defaultMarkup, networkOnly, ...props }: RowsProps & { models: ReadonlyArray<ModelEntry<CapabilityRow>> }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (key: string) => setOpen((current) => new Set(current.has(key) ? [...current].filter((entry) => entry !== key) : [...current, key]));
   return (
@@ -32,7 +34,7 @@ export function ModelRows({ models, defaultMarkup, ...props }: RowsProps & { mod
           <tr className="border-b border-hairline text-left text-[12px] text-subtle-foreground">
             <th scope="col" className="h-9 pl-4 pr-1 font-medium sm:pr-3">Model</th>
             <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">Runners</th>
-            <th scope="col" className="hidden h-9 px-3 text-right font-medium sm:table-cell">{defaultMarkup === null ? "Price" : "Network price"}</th>
+            <th scope="col" className="hidden h-9 px-3 text-right font-medium sm:table-cell">{networkOnly ? "Price" : "Network price"}</th>
             {defaultMarkup === null ? null : <th scope="col" className="h-9 px-1 text-right font-medium sm:px-3">Markup</th>}
             <th scope="col" className="h-9 pl-1 pr-4 text-right font-medium sm:pl-3">Offered</th>
           </tr>
@@ -40,7 +42,7 @@ export function ModelRows({ models, defaultMarkup, ...props }: RowsProps & { mod
         <tbody className="divide-y divide-hairline">
           {models.map((entry) => (
             <Fragment key={entry.key}>
-              <ModelRow entry={entry} open={open.has(entry.key)} onToggle={() => toggle(entry.key)} defaultMarkup={defaultMarkup} {...props} />
+              <ModelRow entry={entry} open={open.has(entry.key)} onToggle={() => toggle(entry.key)} defaultMarkup={defaultMarkup} networkOnly={networkOnly} {...props} />
               {open.has(entry.key) ? entry.items.map((item) => <SizeRow key={item.offering.app} item={item} markup={defaultMarkup !== null} Link={props.Link} />) : null}
             </Fragment>
           ))}
@@ -50,7 +52,7 @@ export function ModelRows({ models, defaultMarkup, ...props }: RowsProps & { mod
   );
 }
 
-function ModelRow({ entry: { model, items }, open, onToggle, defaultMarkup, Link, save, mayPrice, maySwitch }: RowsProps & { entry: ModelEntry<CapabilityRow>; open: boolean; onToggle: () => void }) {
+function ModelRow({ entry: { model, items }, open, onToggle, defaultMarkup, networkOnly, Link, save, mayPrice, maySwitch }: RowsProps & { entry: ModelEntry<CapabilityRow>; open: boolean; onToggle: () => void }) {
   const [first] = items;
   const many = items.length > 1;
   const allowed = items.some((item) => item.allowed);
@@ -82,7 +84,7 @@ function ModelRow({ entry: { model, items }, open, onToggle, defaultMarkup, Link
             {offered > 0 && offered < items.length ? <Badge>{offered} of {items.length} offered</Badge> : null}
           </span>
           {/* A phone has no room for the price's own column. */}
-          <span className="mt-0.5 block text-[12px] tabular-nums text-muted-foreground sm:hidden"><span className="sr-only">{defaultMarkup === null ? "Price" : "Network price"} </span>{price}</span>
+          <span className="mt-0.5 block text-[12px] tabular-nums text-muted-foreground sm:hidden"><span className="sr-only">{networkOnly ? "Price" : "Network price"} </span>{price}</span>
         </ModelName>
       </td>
       <td className={cn("hidden md:table-cell", FIGURE)}>{runners(items)}</td>

@@ -12,6 +12,8 @@ export interface Settings {
   stripeWebhookSecret: string;
   /** Whether the Stripe key takes real money. */
   livemode: boolean;
+  /** Whether a tenant's customers may pay here. The Stripe account is then that tenant's own: it is who they pay. */
+  customersPay: boolean;
   minCents: number;
   maxCents: number;
 }
@@ -80,6 +82,7 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
     stripeKey,
     stripeWebhookSecret,
     livemode,
+    customersPay: yes(env.CUSTOMERS_PAY),
     minCents,
     maxCents,
   };

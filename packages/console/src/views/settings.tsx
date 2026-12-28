@@ -31,7 +31,7 @@ export interface SettingsViewProps {
   initial: InstanceSettings;
   /** What a config that names no mode comes to, as the instance runs now. */
   payer: "owner" | "merchant";
-  /** Whether selling can be turned on: the payment provider can charge customers, or the instance was deployed to sell. Otherwise it would raise prices and collect nothing. */
+  /** Whether selling can be turned on: customers can pay by card, the payment provider can charge them, or the instance was deployed to sell. Otherwise it would raise prices and collect nothing. */
   canStartSelling: boolean;
   /** Whether the config names an iOS or Android app built for this instance; the phone switches are shown only with one. */
   phoneAppsNamed: boolean;
@@ -208,7 +208,7 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
                   <Switch checked={selling} disabled={state.kind === "saving"} onCheckedChange={() => setSwitching(true)} aria-label="Charge people through this instance" />
                 </Line>
               ) : (
-                <Line label="Charge people through this instance" hint="Not available yet. It needs a payment provider that can charge customers." />
+                <Line label="Charge people through this instance" hint="Not available yet. Connect your Stripe account first: docs/card-payments.md says how." />
               )}
             </div>
           </Section>
@@ -308,7 +308,7 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
         </div>
       </Sheet>
 
-      <Sheet open={switching} onOpenChange={setSwitching} title={selling ? "Stop selling?" : "Start selling?"} description={`It applies within 10 seconds${canStartSelling ? ", and you can change it back here." : ". You can't turn it back on here until there is a payment provider that can charge customers."}${dirty ? " Your other changes on this page are saved too." : ""}`}>
+      <Sheet open={switching} onOpenChange={setSwitching} title={selling ? "Stop selling?" : "Start selling?"} description={`It applies within 10 seconds${canStartSelling ? ", and you can change it back here." : ". You can't turn it back on here until your Stripe account is connected."}${dirty ? " Your other changes on this page are saved too." : ""}`}>
         <ul className="mb-4 flex flex-col gap-2">
           {(selling ? STOPPING : starting(value.surfaces.app)).map(({ what, then }) => (
             <li key={what} className="text-[13px]">

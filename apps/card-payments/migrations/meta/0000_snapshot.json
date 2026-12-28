@@ -1,5 +1,5 @@
 {
-  "id": "2422e4cb-967c-42a3-91f9-1d89e304c2cb",
+  "id": "7d481129-d066-484b-a3ae-ddcde7bb56e5",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -32,8 +32,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "amount_usd_micros": {
           "name": "amount_usd_micros",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "adds_usd_micros": {
+          "name": "adds_usd_micros",
           "type": "bigint",
           "primaryKey": false,
           "notNull": true
@@ -121,7 +133,7 @@
       "checkConstraints": {
         "card_payments_amount": {
           "name": "card_payments_amount",
-          "value": "\"card_payments\".\"amount_usd_micros\" > 0"
+          "value": "\"card_payments\".\"amount_usd_micros\" > 0 and \"card_payments\".\"adds_usd_micros\" > 0"
         },
         "card_payments_state": {
           "name": "card_payments_state",

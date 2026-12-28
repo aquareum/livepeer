@@ -15,7 +15,7 @@ export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type PaymentRow = typeof cardPayments.$inferSelect;
 export type PaymentKey = Pick<PaymentRow, "livemode" | "paymentIntentId">;
 /** What Stripe says was paid, and for whom. None of it ever changes. */
-export type PaidPayment = Pick<PaymentRow, "livemode" | "paymentIntentId" | "checkoutId" | "tenantId" | "amountUsdMicros">;
+export type PaidPayment = Pick<PaymentRow, "livemode" | "paymentIntentId" | "checkoutId" | "tenantId" | "accountId" | "amountUsdMicros" | "addsUsdMicros">;
 export type PaymentPatch = Partial<Pick<PaymentRow, "state" | "attempts" | "lastError" | "nextAttemptAt" | "leaseExpiresAt" | "addedAt">>;
 
 const OPEN = ["received", "retry_due"] as const;

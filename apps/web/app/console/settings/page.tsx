@@ -8,6 +8,7 @@ import { instance } from "@/lib/instance";
 import { settingsOf } from "@/lib/instance-overrides";
 import { currentSettings } from "@/lib/operator/settings";
 import { previewCase } from "@/lib/preview";
+import { takesCustomersCards } from "@/lib/sales";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -22,7 +23,7 @@ export default async function SettingsPage() {
       initial={(await previewCase()) ? settingsOf(config) : settings}
       payer={modeOf(config)}
       // One deployed to sell can go back to it after stopping, even where the provider can't charge.
-      canStartSelling={features.plans || features.credit_packs || deployedSelling}
+      canStartSelling={features.plans || features.credit_packs || takesCustomersCards() || deployedSelling}
       phoneAppsNamed={Boolean(apps?.ios?.bundleId || apps?.android?.applicationId)}
       source={source}
       overridden={saved}

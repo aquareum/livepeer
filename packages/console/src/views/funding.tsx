@@ -1,6 +1,6 @@
 "use client";
 
-import { leftInEth, type DataSource, type Grant, type NewAccounts, type SpendStanding } from "@livepeer/api-client";
+import { leftInEth, type CreditCover, type DataSource, type Grant, type NewAccounts, type SpendStanding } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
 import { Plus, Users } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
@@ -25,6 +25,8 @@ export interface FundingViewProps {
   standing: SpendStanding | null;
   /** Whether customers pay the instance, which is money apart from this. */
   selling: boolean;
+  /** How what is left compares with the credit customers hold. Null where credits aren't sold, or it couldn't be read. */
+  cover: CreditCover | null;
   /** Set when the grants couldn't be read, with the reason to show. */
   unavailable: string | null;
   create: (input: { label: string; amountUsd: number }) => Promise<Grant>;
@@ -49,11 +51,14 @@ export interface FundingViewProps {
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
+/** Under this there is nothing worth selling: the smallest card payment is about this much. */
+const LEAST_TO_SELL_USD = 5;
+
 function Detail({ name, children }: { name: string; children: ReactNode }) {
   return <div className="flex gap-1.5"><dt className="text-muted-foreground">{name}</dt><dd className="tabular-nums">{children}</dd></div>;
 }
 
-export function FundingView({ grants: initial, standing, selling, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, wallet, card, justConnected, sources }: FundingViewProps) {
+export function FundingView({ grants: initial, standing, selling, cover, unavailable, create, fund, canCreate, canFund, newAccounts, setNewAccounts, newAccountsLive, clearinghouse, wallet, card, justConnected, sources }: FundingViewProps) {
   const can = useOperatorCan();
   const [grants, setGrants] = useState(initial);
   // The page is read again as money is added and spent, and what the server says then is newer than what is here.
@@ -150,8 +155,13 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
   const stopped = standing?.state === "blocked";
   const act = card ? "Add money" : mayAddEth ? "Add ETH" : wallet ? "Add ETH to the wallet that pays" : "Raise the limit, and make sure the wallet that pays has the ETH for it";
   const needs = low && (stopped ? `${act}, and jobs can run again.` : `${act}${wallet || card ? " before it runs out" : ""}, or jobs will stop.`);
+  // Customers have paid for the credit they hold, so running short of it comes before running low.
+  const uncovered = !cover || back || stopped ? null
+    : cover.short_usd > 0 ? `Customers hold ${usd(cover.held_usd)} of credit, and there is ${usd(standing?.left_usd ?? 0)} to pay for it. ${act}, or some of what they paid for won\u2019t run.`
+    : cover.free_usd < LEAST_TO_SELL_USD ? `Customers can\u2019t buy more credits, because what is left only covers what they hold. ${act} to sell more.`
+    : null;
   // One thing to do next at a time: put money in, then say how much each person gets, then nothing until it runs low.
-  const next = unavailable || back ? null : grants.length === 0 || needs ? "money" : !startGrant ? "budget" : null;
+  const next = unavailable || back ? null : grants.length === 0 || needs || uncovered ? "money" : !startGrant ? "budget" : null;
   const raise = !mayManage || back || unavailable || card ? null : single && canFund && !wallet ? () => setSheet({ mode: "fund", grant: single }) : grants.length === 0 && canCreate ? () => setSheet({ mode: "create" }) : null;
   const startsFrom = startGrant && start ? null
     : grants.length === 0 ? "Once there\u2019s money here, choose how much each person can spend."
@@ -182,9 +192,10 @@ export function FundingView({ grants: initial, standing, selling, unavailable, c
           {standing.funded_usd > 0 ? (
             <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
               <Detail name="Spent">{usd(total("spent"))}</Detail>
+              {cover ? <><Detail name="Customers hold">{usd(cover.held_usd)}</Detail><Detail name="Free to sell">{usd(cover.free_usd)}</Detail></> : null}
             </dl>
           ) : null}
-          {needs ? <p role="status" className="mt-3 text-[13px]">{needs}</p> : null}
+          {needs || uncovered ? <p role="status" className="mt-3 text-[13px]">{uncovered ?? needs}</p> : null}
         </section>
       ) : null}
       {wallet && !has && !back ? <GapNote>Arbitrum One didn&rsquo;t answer, so this is what jobs may spend and the wallet may hold less.</GapNote> : null}

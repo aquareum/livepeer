@@ -157,7 +157,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Pricing | Create or edit a plan | `provider.plans.createPlan`, `provider.plans.updatePlan` | Not on mobile |
 | Operator · Pricing | Add a credit pack; change its credits or price, highlight it, stop offering it | `provider.plans.createCreditPack`, `provider.plans.updateCreditPack` | Not on mobile |
 | Operator · Pricing | Allow other amounts; set the minimum and maximum | `provider.plans.getTopUpRange`, `provider.plans.updateTopUpRange` | Not on mobile |
-| Operator · Billing | Connect a processor, tax setting (on sample data only: on the network the page says card payments aren't available yet) | `getBillingSettings`, `updateBillingSettings` | Not on mobile |
+| Operator · Billing | Connect a processor, tax setting (on sample data only: on the network the page points to Stripe's dashboard) | `getBillingSettings`, `updateBillingSettings` | Not on mobile |
 | Operator · Billing | See payments, invoices, failed payments; refund | `listPayments`, `refundPayment` | Not on mobile |
 | Operator · Costs | Revenue, network cost and margin, in total and per capability, over today, a week, a month or a year (`?range=`); open the failed jobs (navigation to Jobs, filtered). Where the instance sells, revenue is its customers', the cost is everyone's, and a line says how much of it is the team's | `getSales`, then `listJobs` | iOS and Android stage 2, read only: More ▸ Network cost reads `operator_costs` for 30 days, by outcome and by capability. Retail against wholesale per capability stays on the web |
 | Operator · Costs | Switch the table between models, customers and the team, over the same time; open the jobs behind a line (navigation) | `getSales`; `getAccountCosts`, `listActors`, `provider.customers.list` | Not on mobile |
@@ -279,3 +279,4 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console · Settings | Start or stop selling | `saveInstanceSettingsAction` (`mode`, `signUp`) | Not on mobile |
 | Settings · Budget (owner) | See what you were given, have used and have left, and who to ask for more | `getCreditBalance` | iOS and Android: Budget (`get_me`), in place of Plan and credits |
 | Settings · Plan and credits (merchant) | Buy credits or change plan. Refused on an owner instance | `buyCredits`, `buyCreditPack`, `changePlan` | Not on mobile |
+| Settings · Plan and credits (merchant) | Buy credits by card: choose an amount, pay on Stripe's page, come back and see them added. Where the account says `by_card`, in place of the two above | `startPurchase` (`start_purchase`), then `getPurchase` (`get_purchase`) | Not on mobile |

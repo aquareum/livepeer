@@ -16,8 +16,12 @@ export const cardPayments = pgTable(
     checkoutId: text("checkout_id").notNull(),
     /** Whose funds it adds to: the clearinghouse's id for them, fixed when the payment was started. */
     tenantId: text("tenant_id").notNull(),
-    /** Millionths of a US dollar, before Stripe's fee. */
+    /** Which of the tenant's accounts it is for, when a customer paid. Null when the tenant paid for its own funds. */
+    accountId: text("account_id"),
+    /** What was paid: millionths of a US dollar, before Stripe's fee. */
     amountUsdMicros: bigint("amount_usd_micros", { mode: "bigint" }).notNull(),
+    /** What it adds. Less than was paid where the tenant keeps a margin. */
+    addsUsdMicros: bigint("adds_usd_micros", { mode: "bigint" }).notNull(),
     state: text("state", { enum: ["received", "retry_due", "added", "needs_person"] }).notNull(),
     /** How many tries have failed. */
     attempts: integer("attempts").notNull().default(0),
@@ -32,7 +36,7 @@ export const cardPayments = pgTable(
   (table) => [
     primaryKey({ columns: [table.livemode, table.paymentIntentId] }),
     index("card_payments_due").on(table.nextAttemptAt).where(sql`${table.nextAttemptAt} is not null`),
-    check("card_payments_amount", sql`${table.amountUsdMicros} > 0`),
+    check("card_payments_amount", sql`${table.amountUsdMicros} > 0 and ${table.addsUsdMicros} > 0`),
     check("card_payments_state", sql`${table.state} in ('received', 'retry_due', 'added', 'needs_person')`),
     check("card_payments_added", sql`(${table.state} = 'added') = (${table.addedAt} is not null)`),
   ],

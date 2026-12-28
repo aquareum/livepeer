@@ -672,6 +672,35 @@ struct BudgetSummary: Codable, Sendable, Hashable {
     var currency: String
 }
 
+enum CreditPurchaseState: String, Codable, Sendable, Hashable, CaseIterable {
+    case unpaid = "unpaid"
+    case expired = "expired"
+    case adding = "adding"
+    case added = "added"
+    case needsPerson = "needs_person"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// A purchase of credits by card. `adding` is paid and on its way. `needs_person` is paid, and whoever runs the instance has to look at it.
+struct CreditPurchase: Codable, Sendable, Hashable {
+    var id: String
+    var state: CreditPurchaseState
+    var amount: Money
+    var credits: Double
+}
+
+/// The payment and identity provider behind the engine, in the engine's terms: grants fund allocations, an allocation is a user's budget, usage is what was spent, a plan is the provider's plan. Nothing here is a second ledger: every amount is read from the provider.
+struct Money: Codable, Sendable, Hashable {
+    /// Decimal string, as the engine and providers report amounts.
+    var amount: String
+    var currency: String
+}
+
 /// The answer to a delete.
 struct Deleted: Codable, Sendable, Hashable {
     var deleted: Bool
@@ -1170,13 +1199,6 @@ struct Grant: Codable, Sendable, Hashable {
         case spent
         case createdAt = "created_at"
     }
-}
-
-/// The payment and identity provider behind the engine, in the engine's terms: grants fund allocations, an allocation is a user's budget, usage is what was spent, a plan is the provider's plan. Nothing here is a second ledger: every amount is read from the provider.
-struct Money: Codable, Sendable, Hashable {
-    /// Decimal string, as the engine and providers report amounts.
-    var amount: String
-    var currency: String
 }
 
 /// How someone can sign in. `readable` is false when this instance can't ask its identity provider, and nothing is then listed.
@@ -2203,6 +2225,10 @@ struct PlanAndCreditsTopUp: Codable, Sendable, Hashable {
     }
 }
 
+struct PlanAndCreditsByCard: Codable, Sendable, Hashable {
+    var test: Bool
+}
+
 struct PlanAndCreditsProvider: Codable, Sendable, Hashable {
     var id: String
     var name: String
@@ -2216,6 +2242,8 @@ struct PlanAndCredits: Codable, Sendable, Hashable {
     var packs: [CreditPack]
     /// Top-ups of the user's own amount, or null when the provider can't take them or the operator turned them off.
     var topUp: PlanAndCreditsTopUp?
+    /// Set where credits are paid for by card on Stripe's page, with `startPurchase`. `test` is Stripe's test mode, where nobody is charged.
+    var byCard: PlanAndCreditsByCard?
     var provider: PlanAndCreditsProvider
 
     enum CodingKeys: String, CodingKey {
@@ -2223,6 +2251,7 @@ struct PlanAndCredits: Codable, Sendable, Hashable {
         case plans
         case packs
         case topUp = "top_up"
+        case byCard = "by_card"
         case provider
     }
 }
@@ -2341,6 +2370,12 @@ struct PromptStarter: Codable, Sendable, Hashable {
     var label: String
     var app: String
     var examples: [String]
+}
+
+/// Where to pay for a purchase of credits: a page of Stripe's.
+struct PurchasePage: Codable, Sendable, Hashable {
+    var id: String
+    var url: String
 }
 
 /// What one result of a draft would cost.

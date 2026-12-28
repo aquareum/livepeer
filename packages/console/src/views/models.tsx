@@ -21,6 +21,8 @@ export interface ModelsViewProps {
   rows: CapabilityRow[];
   /** The markup one has unless it has its own. Null where nothing is sold, so there is no price but the network's. */
   defaultMarkup: number | null;
+  /** The markup every model has, where it is kept back when credits are bought and none can have its own. */
+  oneMarkup: number | null;
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
   update: (app: string, patch: Partial<Omit<CapabilitySetting, "app">>) => Promise<CapabilitySetting>;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
@@ -40,7 +42,7 @@ const SHOW: ReadonlyArray<{ value: Show; label: string }> = [{ value: "all", lab
 
 const isOffered = ({ allowed, setting }: CapabilityRow): boolean => allowed && setting.enabled;
 
-export function ModelsView({ rows: initial, defaultMarkup, Link, update, sources, overridden, ignored, reset }: ModelsViewProps) {
+export function ModelsView({ rows: initial, defaultMarkup, oneMarkup, Link, update, sources, overridden, ignored, reset }: ModelsViewProps) {
   const can = useOperatorCan();
   // Offering a capability is a member's to switch; what it costs is an owner's.
   const prices = can("set_pricing");
@@ -96,7 +98,7 @@ export function ModelsView({ rows: initial, defaultMarkup, Link, update, sources
   };
 
   return (
-    <ConsolePage title="Models" description={`Everything the network offers right now. Choose what this instance offers${defaultMarkup === null ? "" : " and what it charges"}.`} sources={sources} actions={kept.saved && prices ? <Button variant="ghost" onClick={() => setResetting(true)}>Reset to deployed config</Button> : null} note="Discovery is live. What you set here is kept by this instance over the config it was deployed with, and is what people are served from; a change applies everywhere within 10 seconds. Allow and block rules come from the deployed config. Routing preferences need the engine to accept a routing constraint.">
+    <ConsolePage title="Models" description={`Everything the network offers right now. Choose what this instance offers${defaultMarkup === null ? "" : " and what it charges"}.${oneMarkup === null ? "" : ` Customers pay ${oneMarkup.toFixed(2)}× the network\u2019s price, for every model.`}`} sources={sources} actions={kept.saved && prices ? <Button variant="ghost" onClick={() => setResetting(true)}>Reset to deployed config</Button> : null} note="Discovery is live. What you set here is kept by this instance over the config it was deployed with, and is what people are served from; a change applies everywhere within 10 seconds. Allow and block rules come from the deployed config. Routing preferences need the engine to accept a routing constraint.">
       {failed ? <p role="alert" className="mb-3 text-[13px] text-destructive">The change to {failed} didn't save.</p> : null}
       {kept.ignored ? (
         <div role="status" className="mb-3 flex items-start gap-3 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]">
@@ -129,7 +131,7 @@ export function ModelsView({ rows: initial, defaultMarkup, Link, update, sources
             </div>
           ) : (
             <>
-              <ModelRows key={drawn} models={listed.slice(0, limit)} defaultMarkup={defaultMarkup} Link={Link} save={(app, patch) => void save(app, patch)} mayPrice={prices} maySwitch={can("switch_capability")} />
+              <ModelRows key={drawn} networkOnly={oneMarkup === null && defaultMarkup === null} models={listed.slice(0, limit)} defaultMarkup={defaultMarkup} Link={Link} save={(app, patch) => void save(app, patch)} mayPrice={prices} maySwitch={can("switch_capability")} />
               <div className="mt-3 flex min-h-8 items-center justify-between gap-3 text-[12px] text-muted-foreground">
                 <p role="status">Showing {Math.min(limit, listed.length)} of {listed.length} {listed.length === 1 ? "model" : "models"}</p>
                 {listed.length > limit ? <Button variant="secondary" size="sm" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, listed.length - limit)} more</Button> : null}

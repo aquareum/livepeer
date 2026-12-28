@@ -604,6 +604,41 @@ data class BudgetSummary(
     @SerialName("currency") val currency: String,
 )
 
+@Serializable(with = CreditPurchaseState.Serializer::class)
+enum class CreditPurchaseState(val value: String) {
+    Unpaid("unpaid"),
+    Expired("expired"),
+    Adding("adding"),
+    Added("added"),
+    NeedsPerson("needs_person"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<CreditPurchaseState> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("CreditPurchaseState", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): CreditPurchaseState = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: CreditPurchaseState) = encoder.encodeString(value.value)
+    }
+}
+
+/** A purchase of credits by card. `adding` is paid and on its way. `needs_person` is paid, and whoever runs the instance has to look at it. */
+@Serializable
+data class CreditPurchase(
+    @SerialName("id") val id: String,
+    @SerialName("state") val state: CreditPurchaseState,
+    @SerialName("amount") val amount: Money,
+    @SerialName("credits") val credits: Double,
+)
+
+/** The payment and identity provider behind the engine, in the engine's terms: grants fund allocations, an allocation is a user's budget, usage is what was spent, a plan is the provider's plan. Nothing here is a second ledger: every amount is read from the provider. */
+@Serializable
+data class Money(
+    /** Decimal string, as the engine and providers report amounts. */
+    @SerialName("amount") val amount: String,
+    @SerialName("currency") val currency: String,
+)
+
 /** The answer to a delete. */
 @Serializable
 data class Deleted(
@@ -1041,14 +1076,6 @@ data class Grant(
     @SerialName("spent") val spent: Money,
     /** When it was made, where the provider says. */
     @SerialName("created_at") val createdAt: String? = null,
-)
-
-/** The payment and identity provider behind the engine, in the engine's terms: grants fund allocations, an allocation is a user's budget, usage is what was spent, a plan is the provider's plan. Nothing here is a second ledger: every amount is read from the provider. */
-@Serializable
-data class Money(
-    /** Decimal string, as the engine and providers report amounts. */
-    @SerialName("amount") val amount: String,
-    @SerialName("currency") val currency: String,
 )
 
 /** How someone can sign in. `readable` is false when this instance can't ask its identity provider, and nothing is then listed. */
@@ -1904,6 +1931,11 @@ data class PlanAndCreditsTopUp(
 )
 
 @Serializable
+data class PlanAndCreditsByCard(
+    @SerialName("test") val test: Boolean,
+)
+
+@Serializable
 data class PlanAndCreditsProvider(
     @SerialName("id") val id: String,
     @SerialName("name") val name: String,
@@ -1918,6 +1950,8 @@ data class PlanAndCredits(
     @SerialName("packs") val packs: List<CreditPack>,
     /** Top-ups of the user's own amount, or null when the provider can't take them or the operator turned them off. */
     @SerialName("top_up") val topUp: PlanAndCreditsTopUp? = null,
+    /** Set where credits are paid for by card on Stripe's page, with `startPurchase`. `test` is Stripe's test mode, where nobody is charged. */
+    @SerialName("by_card") val byCard: PlanAndCreditsByCard? = null,
     @SerialName("provider") val provider: PlanAndCreditsProvider,
 )
 
@@ -2015,6 +2049,13 @@ data class PromptStarter(
     @SerialName("label") val label: String,
     @SerialName("app") val app: String,
     @SerialName("examples") val examples: List<String>,
+)
+
+/** Where to pay for a purchase of credits: a page of Stripe's. */
+@Serializable
+data class PurchasePage(
+    @SerialName("id") val id: String,
+    @SerialName("url") val url: String,
 )
 
 /** What one result of a draft would cost. */

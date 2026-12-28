@@ -1,9 +1,56 @@
 # Card payments
 
-An owner adds money to their clearinghouse funds with a card, on the console's Funding page. This is the first of
-two steps (issues 180 and 181). The second is an instance's customers paying it by card (issue 182).
+One small service, `apps/card-payments`, takes cards on Stripe's page for either of two things:
 
-## What happens
+| Who pays | Whom | What it adds to | Set on the instance |
+|---|---|---|---|
+| **An instance's customers** (issue 182) | Whoever runs the instance | The customer's own credits | `CUSTOMER_PAYMENTS_URL` |
+| **An instance's owner** (issues 180 and 181) | Whoever runs the clearinghouse, where that is somebody else | The instance's funds, on Funding | `CARD_PAYMENTS_URL` |
+
+## Customers paying an instance
+
+For someone who runs an instance that sells, with a clearinghouse and wallet of their own. **Money comes in through Stripe and goes
+out as ETH, and nothing turns one into the other.** What customers pay lands in the owner's Stripe account. Jobs are paid for from the
+owner's wallet, so they add ETH on Funding as before.
+
+1. In **Settings › Plan and credits**, a customer presses **Add credits**, chooses an amount and pays on Stripe's page.
+2. They come back and see their credits added, a few seconds later. If they close the page first, they are added all the same.
+
+**The markup** (`pricing.markup.default` in the config, 1.3 to start with) is kept when credits are bought. The engine takes only the
+network's price for a job, so a customer who pays $10 is given 1,000 credits, which are $7.69 of the network's work, and a job that
+costs the network $1 takes 130 of them. It is one markup for every model, and `perApp` is not used on the network. Changing it
+changes what every credit already held is worth in jobs: nobody's balance at the engine moves, but its figure in credits does.
+Stripe's fee comes out of what is kept.
+
+**Nothing is sold that can't be paid for.** Before Stripe's page opens, what would be added is checked against the engine's limit and
+the wallet. If two people buy the last of it at once, the second one's credits wait and are added once there is ETH for them. Funding
+shows what customers hold and what is free to sell. If the wallet later holds less than customers do, such as when the price of ETH falls,
+Funding says so.
+
+A new customer needs a balance to add to, so choose a **Starting budget** on Funding first.
+
+### Turning it on
+
+With the Compose bundle, put your Stripe keys in `.env.card-payments`, beside `.env`. The app is never given that file.
+
+```
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+TEST_PAYMENTS_ADD_FUNDS=1
+```
+
+Then run `./livepeer setup --mode merchant`. In Stripe, add a webhook to `https://<your site>/api/card-payments/webhook` for
+`checkout.session.completed` and `checkout.session.async_payment_succeeded`. The app passes it on, so the service needs no address of
+its own. Test payments cost nothing and what they add can pay for real jobs. For real payments, use a live key and
+`TAKE_REAL_PAYMENTS=1` in place of the last line.
+
+Anywhere else, run the app's image with `node card-payments.cjs`, `MIGRATIONS_DIR=card-payments-migrations`, `CUSTOMERS_PAY=1` and the
+variables below, and set `CUSTOMER_PAYMENTS_URL` on the app. Railway's setup doesn't do this yet.
+
+`CUSTOMERS_PAY=1` is only for a service whose Stripe account belongs to the instance that sells. On a clearinghouse with several
+instances the money would go to the wrong people, which is what issue 183 is for.
+
+## An owner paying a clearinghouse
 
 1. On **Funding**, the owner presses **Add money**, chooses an amount and goes to Stripe's page. Card details are
    typed there and never reach the console or this service.
@@ -33,6 +80,8 @@ console ──reader token──▶ card-payments ──▶ Stripe's page
 - **Added once.** A payment is written down first, then added under a reference made from Stripe's payment id. The
   clearinghouse keeps each reference and adds it once, so Stripe's message, the payer coming back and any retry can
   all happen, in any order.
+- **A customer's payment** is sent with the instance's admin token, and is added through
+  `POST …/tenants/{id}/actors/{account}/allocation/top-up`, out of the instance's own funds.
 - **What is believed.** The amount and the tenant are read from Stripe each time, never from the browser or from the
   message itself.
 - **When the engine doesn't answer.** The payment is tried again after 30 seconds, then a minute, then two, up to an
@@ -58,6 +107,7 @@ corepack pnpm --filter @livepeer/card-payments start     # reads apps/card-payme
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook below |
 | `TEST_PAYMENTS_ADD_FUNDS` | `1` to start with a Stripe test key. Test payments cost nothing, and what they add can pay for real jobs |
 | `TAKE_REAL_PAYMENTS` | `1` to start with a live key |
+| `CUSTOMERS_PAY` | `1` where the Stripe account is the instance's own and its customers pay here |
 | `ENGINE_URL`, `ENGINE_PRIVATE_URL` | The clearinghouse's engine, and its private address where it has one |
 | `ENGINE_CLEARINGHOUSE_TOKEN` | A clearinghouse admin key, the only kind that can add to a tenant's funds |
 | `DATABASE_URL` | Its own database. Its table is made when it starts |
@@ -77,18 +127,20 @@ refused again, once the reason is mended.
 ## Seeing it without Stripe
 
 `MOCK_ONLY=1 CARD_PAYMENTS_URL=http://sample.localhost corepack pnpm dev` shows Funding this way on sample data. There
-is no page to pay on: the payment is there straight away.
+is no page to pay on: the payment is there straight away. `CUSTOMER_PAYMENTS_URL` does the same for a customer's Plan page.
 
 ## What it doesn't do yet
 
 - **Refunds and disputes.** Refunding in Stripe doesn't take the money back from the funds. The clearinghouse can't
   take back part of a balance today: R16 in `docs/engine-requests.md`.
-- **Check the wallet.** Money paid by card doesn't become ETH. Whoever runs the clearinghouse has to keep enough in its
-  wallet to pay for what has been added.
+- **Buy ETH.** Money paid by card doesn't become ETH. Whoever runs the clearinghouse has to keep enough in its wallet to pay for
+  what has been added. For an owner's payment, unlike a customer's, nothing checks that.
+- **Workspaces.** Credits are bought for a person's own account.
+- **Email.** Nobody is written to when customers can't buy more. Funding says it.
+- **Phones.** Nothing is bought in the iOS and Android apps.
 - **Stripe's fee.** The whole payment is added, so the fee is the clearinghouse's to bear.
 - **A list of past payments.** Stripe can email a receipt, if its settings say so.
 - **An engine that only runs jobs.** One in its `work` role doesn't serve the routes Funding reads (R15).
-- **A published image.** It is built from source.
 
 ## What was tested
 
@@ -96,3 +148,7 @@ On 28 December 2026 the built service ran on Postgres 16 with the engine's own c
 engine's stand-in for the clearinghouse, and a stand-in for Stripe. The console ran against both. Ten copies of
 Stripe's message at once, a message that never came, an engine that was away and an answer that was lost each added
 the payment once. **Stripe itself hasn't been tried,** nor Clearinghouse Batteries: no key was at hand.
+
+The same day, customers' payments ran the same way: a customer bought credits in a real browser and saw them added, eleven copies of
+one message added them once, and of two people who bought the last of the funds together, the second was given theirs once there were
+more. The Compose service hasn't been started, and the wallet check ran only in tests.

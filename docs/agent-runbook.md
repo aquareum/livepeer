@@ -84,8 +84,8 @@ Ask whether their users get an app to make things in. Yes is `--preset full`. No
 which serves the API and a developer console where people make keys.
 
 Ask whether they will charge people to use it. No is the default and needs no flag: they pay for everything
-that runs. Yes adds `--mode merchant`. Tell them it is on sample data for now: with a live engine no payment
-provider can collect money yet.
+that runs. Yes adds `--mode merchant`. Customers pay by card once the owner's own Stripe keys are in
+`.env.card-payments` (`docs/card-payments.md`). Never ask for those keys in a chat: the owner types them on the server.
 
 Ask who should be able to sign in. Only their own team is `--sign-up closed`, where headless starts. People
 they invite is `--sign-up invite`, where an instance with the app starts. Anyone is `--sign-up open`, which is

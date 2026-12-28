@@ -37,7 +37,7 @@ async function main(): Promise<number | null> {
   if (command === "stuck") {
     for (const row of await store.notAdded()) {
       const standing = row.state === "needs_person" ? "needs a person" : "being tried again";
-      process.stdout.write(`${row.paymentIntentId}  $${decimalOfCents(Number(row.amountUsdMicros / 10_000n))}  ${row.tenantId}  ${row.createdAt.toISOString()}  ${standing}${row.lastError ? `: ${row.lastError}` : ""}\n`);
+      process.stdout.write(`${row.paymentIntentId}  $${decimalOfCents(Number(row.amountUsdMicros / 10_000n))}  ${row.tenantId}${row.accountId ? ` for ${row.accountId}` : ""}  ${row.createdAt.toISOString()}  ${standing}${row.lastError ? `: ${row.lastError}` : ""}\n`);
     }
     await pool.end();
     return 0;
@@ -52,7 +52,7 @@ async function main(): Promise<number | null> {
   await migrate({ url: settings.databaseUrl, folder: process.env.MIGRATIONS_DIR ?? path.resolve("migrations") });
   const payments = createPayments({ key: settings.stripeKey, webhookSecret: settings.stripeWebhookSecret, livemode });
   const ready = async () => void (await pool.query("select 1"));
-  const server = createCardServer({ engine, payments, credit, ready, limits: settings, livemode, log });
+  const server = createCardServer({ engine, payments, credit, ready, limits: settings, customersPay: settings.customersPay, livemode, log });
 
   let stopping = false;
   let timer: NodeJS.Timeout | undefined;

@@ -74,6 +74,12 @@ extra defence.
   can add money to any tenant's funds without paying. It has no way to spend or send any. An instance shows it the reader token,
   which says whose funds they are, and can't add to anyone else's. The amount and the tenant are read from Stripe, so
   neither the browser nor a forged message can change them. Only an operator who may manage grants, and signed in lately, can start one.
+- Customers pay the same way, into the instance's own Stripe account. What a payment adds is less than was paid, by the markup, so
+  the instance says how much and Stripe carries it, out of the payer's reach. Whoever says it gives the instance's funds
+  away, so the service takes that only from the tenant's admin key, never the reader token, only with `CUSTOMERS_PAY=1`, and never
+  for more than the funds have. The app opens a page for the signed-in person's own account and shows nobody another's
+  purchase. A payer is only sent back to the instance's own address. The app passes Stripe's messages on unread, and the
+  service checks Stripe's signature. The Stripe keys are in a file the app isn't given.
 - Stripe's test payments are free, and what they add pays for real jobs. So the service won't start with a test key unless
   `TEST_PAYMENTS_ADD_FUNDS=1` says that is meant, nor with a live one without `TAKE_REAL_PAYMENTS=1`.
 - The images given the wallet are built only from `main`. The one that sets ETH aside is tagged by its program's own files, so

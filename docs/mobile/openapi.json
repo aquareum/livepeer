@@ -3675,6 +3675,130 @@
         }
       }
     },
+    "/account/purchases": {
+      "post": {
+        "operationId": "start_purchase",
+        "summary": "Buy credits by card, where get_account says by_card. Answers with the address of a page of Stripe's to pay on. The person comes back to return_path with card_payment, the purchase's id, in it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}(\\.\\d{1,2})?$",
+                    "description": "How much to pay, as a decimal"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "Its currency, such as USD"
+                  },
+                  "return_path": {
+                    "type": "string",
+                    "description": "The page of this instance to come back to, such as /studio/settings/plan"
+                  },
+                  "operation_ref": {
+                    "type": "string",
+                    "description": "Your reference for this one purchase, 1 to 200 printable characters without spaces. Repeat a purchase that got no clear answer with the same one, and it is made once",
+                    "pattern": "^[\\x21-\\x7e]{1,200}$"
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency",
+                  "return_path",
+                  "operation_ref"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/purchases/{id}": {
+      "get": {
+        "operationId": "get_purchase",
+        "summary": "Where one of the person's own purchases by card has got to. Its credits are there once it is added.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Purchase id, from start_purchase"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditPurchase"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account/plan": {
       "put": {
         "operationId": "change_plan",
@@ -7272,6 +7396,56 @@
         "additionalProperties": false,
         "description": "A user's budget in the provider's currency: what was granted, spent and is left."
       },
+      "CreditPurchase": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "unpaid",
+              "expired",
+              "adding",
+              "added",
+              "needs_person"
+            ]
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "credits": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "amount",
+          "credits"
+        ],
+        "additionalProperties": false,
+        "description": "A purchase of credits by card. `adding` is paid and on its way. `needs_person` is paid, and whoever runs the instance has to look at it."
+      },
+      "Money": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "Decimal string, as the engine and providers report amounts."
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "additionalProperties": false,
+        "description": "The payment and identity provider behind the engine, in the engine's terms: grants fund allocations, an allocation is a user's budget, usage is what was spent, a plan is the provider's plan. Nothing here is a second ledger: every amount is read from the provider."
+      },
       "Deleted": {
         "type": "object",
         "properties": {
@@ -8113,24 +8287,6 @@
           "created_at"
         ],
         "additionalProperties": false
-      },
-      "Money": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "string",
-            "description": "Decimal string, as the engine and providers report amounts."
-          },
-          "currency": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "amount",
-          "currency"
-        ],
-        "additionalProperties": false,
-        "description": "The payment and identity provider behind the engine, in the engine's terms: grants fund allocations, an allocation is a user's budget, usage is what was spent, a plan is the provider's plan. Nothing here is a second ledger: every amount is read from the provider."
       },
       "HeldSignInMethods": {
         "type": "object",
@@ -9842,6 +9998,26 @@
             ],
             "description": "Top-ups of the user's own amount, or null when the provider can't take them or the operator turned them off."
           },
+          "by_card": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "test": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "test"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set where credits are paid for by card on Stripe's page, with `startPurchase`. `test` is Stripe's test mode, where nobody is charged."
+          },
           "provider": {
             "type": "object",
             "properties": {
@@ -10102,6 +10278,23 @@
           "examples"
         ],
         "additionalProperties": false
+      },
+      "PurchasePage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
+        "additionalProperties": false,
+        "description": "Where to pay for a purchase of credits: a page of Stripe's."
       },
       "Quote": {
         "type": "object",

@@ -1,6 +1,6 @@
 "use server";
 
-import type { PlanAndCredits } from "@livepeer/api-client";
+import type { CreditPurchase, PlanAndCredits } from "@livepeer/api-client";
 import type {
   Character,
   CharacterCall,
@@ -240,6 +240,16 @@ export async function buyCreditPackAction(packId: string, operationRef: string):
 
 export async function buyCreditsAction(amount: Money, operationRef: string): Promise<CreditBalance> {
   return forPerson(api.buyCredits(amount, operationRef));
+}
+
+/** Opens Stripe's page to buy credits on, or says why it can't. Nothing is charged by asking. */
+export async function startPurchaseAction(amount: Money, operationRef: string): Promise<Outcome<{ url: string }>> {
+  const page = await orRefusal(api.startPurchase(amount, operationRef));
+  return "refused" in page ? { ok: false, error: page.refused } : { ok: true, data: { url: page.url } };
+}
+
+export async function readPurchaseAction(id: string): Promise<CreditPurchase | null> {
+  return forPerson(api.purchase(id));
 }
 
 export async function changePlanAction(planId: string | null): Promise<PlanAndCredits["plan"]> {

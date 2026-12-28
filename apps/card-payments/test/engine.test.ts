@@ -8,7 +8,7 @@ const engine = (ask: typeof fetch) => createEngine({ url: "http://engine:8080", 
 describe("the engine", () => {
   it("is asked whose key a caller has at its public address, with that key", async () => {
     const ask = answering(200, { tenant_id: "tenant_1", name: "Acme" });
-    expect(await engine(ask).tenantOf("lpk_caller")).toEqual({ id: "tenant_1", name: "Acme" });
+    expect(await engine(ask).tenantOf("lpk_caller")).toEqual({ id: "tenant_1", name: "Acme", freeUsdMicros: 0n });
     expect(String(ask.mock.calls[0]![0])).toBe("http://engine:8080/v1/clearinghouse/grant");
     expect(ask.mock.calls[0]![1]!.headers).toEqual({ Authorization: "Bearer lpk_caller" });
     expect(await engine(answering(403)).tenantOf("lpk_person")).toBeNull();
@@ -34,6 +34,18 @@ describe("the engine", () => {
     [422, "validation_failed", "refused"],
   ])("answering %i %s means %s", async (status, code, kind) => {
     expect((await engine(answering(status, { code })).addFunds("tenant_1", 1n, "ref")).kind).toBe(kind);
+  });
+
+  it("adds a customer's credit to that account, and waits where the tenant's funds don't cover it yet", async () => {
+    const ask = answering(409, { detail: "clearinghouse refused: insufficient unallocated grant balance" });
+    expect((await engine(ask).addCredit("tenant_1", "a/person", 7_692_308n, "ref")).kind).toBe("later");
+    expect(String(ask.mock.calls[0]![0])).toBe("http://engine:8081/v1/clearinghouse/tenants/tenant_1/actors/a%2Fperson/allocation/top-up");
+  });
+
+  it("knows a key that may give credit from one that only reads", async () => {
+    expect(await engine(answering(200, { kind: "tenant_admin" })).givesCredit("lpk_admin")).toBe(true);
+    expect(await engine(answering(200, { kind: "auditor" })).givesCredit("lpk_reader")).toBe(false);
+    expect(await engine(answering(401)).givesCredit("lpk_none")).toBe(false);
   });
 
   it("not answering means later, since it may have been added", async () => {

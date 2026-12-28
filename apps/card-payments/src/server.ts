@@ -2,21 +2,23 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { PaymentChanged, type Credit, type Log } from "./credit";
 import { EngineUnreachable, type Engine, type Tenant } from "./engine";
-import { centsOfDecimal, decimalOfCents } from "./money";
+import { centsOfDecimal, decimalOfCents, microsOfDecimal } from "./money";
 import type { PaymentRow } from "./store";
-import { BadSignature, StripeRefused, type Checkout, type Payments } from "./stripe";
+import { BadSignature, StripeRefused, type Checkout, type Payments, type Sale } from "./stripe";
 
 const LARGEST_REQUEST = 8 * 1024;
 /** Stripe's messages carry the whole checkout. */
 const LARGEST_MESSAGE = 512 * 1024;
 
 export interface ServerDeps {
-  engine: Pick<Engine, "tenantOf">;
+  engine: Pick<Engine, "tenantOf" | "givesCredit">;
   payments: Payments;
   credit: Pick<Credit, "credit">;
   /** Rejects when the database can't be asked. */
   ready: () => Promise<void>;
   limits: { minCents: number; maxCents: number };
+  /** Whether a tenant's customers may pay here, into the tenant's own Stripe account. */
+  customersPay: boolean;
   livemode: boolean;
   log: Log;
 }
@@ -60,17 +62,32 @@ function returnUrlOf(value: unknown): URL {
 const standing = (checkout: Checkout, row: PaymentRow | null): "unpaid" | "expired" | "adding" | "added" | "needs_person" =>
   checkout.state !== "paid" ? checkout.state : row?.state === "added" || row?.state === "needs_person" ? row.state : "adding";
 
-export function createCardServer({ engine, payments, credit, ready, limits, livemode, log }: ServerDeps): Server {
+export function createCardServer({ engine, payments, credit, ready, limits, customersPay, livemode, log }: ServerDeps): Server {
+  const keyOf = (request: IncomingMessage): string => /^Bearer (\S{1,500})$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
   const tenantFor = async (request: IncomingMessage): Promise<Tenant> => {
-    const key = /^Bearer (\S{1,500})$/.exec(request.headers.authorization ?? "")?.[1];
+    const key = keyOf(request);
     const tenant = key ? await engine.tenantOf(key) : null;
     if (!tenant) throw new Refusal(401, "not_authenticated", "Send a key of the tenant whose funds this is about.");
     return tenant;
   };
 
+  /** What a customer gets for their payment. It is given out of the tenant's funds, so only the tenant's admin may say, and no more than it has. */
+  const saleOf = async (request: IncomingMessage, tenant: Tenant, asked: unknown): Promise<Sale> => {
+    // Where the Stripe account is the clearinghouse's, a customer's money would reach the wrong people.
+    if (!customersPay) throw new Refusal(403, "customers_cannot_pay", "Customers can't pay here. CUSTOMERS_PAY=1 allows it, where the Stripe account is the tenant's own.");
+    if (!(await engine.givesCredit(keyOf(request)))) throw new Refusal(403, "not_allowed", "Only a tenant's admin key may sell to its customers.");
+    const { account_id: accountId, adds, label } = (asked ?? {}) as { account_id?: unknown; adds?: { amount?: unknown; currency?: unknown }; label?: unknown };
+    const addsUsdMicros = adds?.currency === "USD" ? microsOfDecimal(adds.amount) : null;
+    if (typeof accountId !== "string" || !/^[\x21-\x7e]{1,200}$/.test(accountId) || addsUsdMicros === null || typeof label !== "string" || !label.trim() || label.length > 100) {
+      throw new Refusal(422, "bad_customer", "customer has to have an account_id, what it adds in US dollars, and a label of up to 100 characters.");
+    }
+    if (addsUsdMicros > tenant.freeUsdMicros) throw new Refusal(409, "not_covered", "The tenant's funds don't cover this. Nothing was charged.");
+    return { accountId, addsUsdMicros, label: label.trim() };
+  };
+
   const start = async (request: IncomingMessage) => {
     const tenant = await tenantFor(request);
-    let input: { amount?: { amount?: unknown; currency?: unknown }; return_url?: unknown; request_ref?: unknown } | null;
+    let input: { amount?: { amount?: unknown; currency?: unknown }; return_url?: unknown; request_ref?: unknown; customer?: unknown } | null;
     try {
       input = JSON.parse((await bodyOf(request, LARGEST_REQUEST)).toString("utf8")) as typeof input;
     } catch (error) {
@@ -82,7 +99,9 @@ export function createCardServer({ engine, payments, credit, ready, limits, live
     if (amountCents < limits.minCents || amountCents > limits.maxCents) throw new Refusal(422, "amount_out_of_range", `The amount has to be from $${decimalOfCents(limits.minCents)} to $${decimalOfCents(limits.maxCents)}.`);
     const requestRef = input?.request_ref;
     if (typeof requestRef !== "string" || !/^[\w-]{8,100}$/.test(requestRef)) throw new Refusal(422, "bad_request_ref", "request_ref has to be 8 to 100 letters, digits, dashes or underscores.");
-    const checkout = await payments.open({ tenant, amountCents, returnUrl: returnUrlOf(input?.return_url), requestRef });
+    const returnUrl = returnUrlOf(input?.return_url);
+    const sale = input?.customer === undefined ? undefined : await saleOf(request, tenant, input.customer);
+    const checkout = await payments.open({ tenant, amountCents, returnUrl, requestRef, ...(sale ? { sale } : {}) });
     log("info", "checkout opened", { checkout: checkout.id, tenant: tenant.id });
     return checkout;
   };
@@ -93,7 +112,7 @@ export function createCardServer({ engine, payments, credit, ready, limits, live
     const checkout = await payments.read(id);
     if (!checkout || checkout.tenantId !== tenant.id) throw new Refusal(404, "not_found", "There is no such payment.");
     const row = checkout.state === "paid" ? await credit.credit(checkout.payment) : null;
-    return { id, state: standing(checkout, row), amount: usd(checkout.amountCents) };
+    return { id, state: standing(checkout, row), amount: usd(checkout.amountCents), account_id: checkout.accountId };
   };
 
   const hear = async (request: IncomingMessage) => {

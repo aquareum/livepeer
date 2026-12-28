@@ -1,6 +1,6 @@
 "use client";
 
-import type { CreditPack, DataSource, Plan, ProviderFeatures, TopUpRange } from "@livepeer/api-client";
+import type { CardLimits, CreditPack, DataSource, MarkupRule, Plan, ProviderFeatures, TopUpRange } from "@livepeer/api-client";
 import { Badge, Button, Field, Input, Sheet, Switch, Textarea } from "@livepeer/ui";
 import { Check, ChevronRight, Minus, Plus } from "lucide-react";
 import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
@@ -17,7 +17,9 @@ export interface PricingViewProps {
   packs: CreditPack[];
   /** Top-ups of the user's own amount: on or off, and the limits. */
   topUp: TopUpRange;
-  markup: { default: number; creditsPerUsd: number; perApp: Record<string, number> };
+  markup: Pick<MarkupRule, "default" | "creditsPerUsd" | "perApp" | "keptBack">;
+  /** Whether customers can buy credits by card, and for how much at once. Null where that isn't how they are sold. */
+  byCard: { limits: CardLimits | null; set: boolean } | null;
   savePlan: (id: string | null, input: Omit<Plan, "id">) => Promise<Plan>;
   savePack: SaveCreditPack;
   saveTopUp: (range: TopUpRange) => Promise<{ ok: true; range: TopUpRange } | { ok: false; error: string }>;
@@ -104,9 +106,9 @@ function OtherAmounts({ initial, save }: { initial: TopUpRange; save: PricingVie
   );
 }
 
-export function PricingView({ provider, plans: initial, packs, topUp, markup, savePlan, savePack, saveTopUp, sources, Link }: PricingViewProps) {
+export function PricingView({ provider, plans: initial, packs, topUp, markup, byCard, savePlan, savePack, saveTopUp, sources, Link }: PricingViewProps) {
   const can = useOperatorCan();
-  const overrides = Object.values(markup.perApp);
+  const overrides = Object.values(markup.perApp ?? {});
   const [plans, setPlans] = useState(initial);
   const [editing, setEditing] = useState<{ id: string | null; value: Omit<Plan, "id"> } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,20 +145,29 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
         </div>
       </Panel>
 
-      <Panel title="Markup" description="A retail price is the network cost times a markup, converted to credits. Set in instance.config.json under pricing.">
+      <Panel title="Markup" description={markup.keptBack ? "Kept when customers buy credits, and the same for every model. Set in instance.config.json under pricing." : "A retail price is the network cost times a markup, converted to credits. Set in instance.config.json under pricing."}>
         <div className="grid overflow-hidden rounded-card border border-hairline bg-card max-sm:divide-y max-sm:divide-hairline sm:grid-cols-3 sm:divide-x sm:divide-hairline">
-          <Stat label="Default markup" value={`${markup.default.toFixed(2)}×`} />
+          <Stat label={markup.keptBack ? "Markup" : "Default markup"} value={`${markup.default.toFixed(2)}×`} />
           <Stat label="Credits per dollar" value={count(markup.creditsPerUsd)} />
-          <Link href="/console/models" className="group block transition-colors duration-150 hover:bg-hover">
+          {markup.keptBack ? <Stat label="Kept from every $10" value={usd(10 - 10 / markup.default)} /> : <Link href="/console/models" className="group block transition-colors duration-150 hover:bg-hover">
             <Stat
               label="Markup overrides"
               icon={<ChevronRight className="size-3.5 text-subtle-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />}
               value={overrides.length === 0 ? "None" : count(overrides.length)}
             />
-          </Link>
+          </Link>}
         </div>
       </Panel>
 
+      {byCard ? (
+        <Panel title="Credits by card" description="Customers buy credits on Stripe's page, and the money goes to your own Stripe account.">
+          <GapNote>
+            {byCard.limits ? `On, for ${usd(byCard.limits.min.amount)} to ${usd(byCard.limits.max.amount)} at once.${byCard.limits.test ? " Stripe is in test mode, so nobody is charged." : ""}`
+              : byCard.set ? "The card payment service didn't answer, so nobody can buy credits right now. Check that it is running."
+              : "Not set up, so customers can't buy credits yet. docs/card-payments.md says how, and you can add credit for someone from their page."}
+          </GapNote>
+        </Panel>
+      ) : <>
       <Panel
         title="Plans"
         description="The provider's plans and their monthly allowances. Assign one from a customer's page."
@@ -189,6 +200,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, sa
           <p className="mt-2 text-[12px] text-muted-foreground">{provider.name} doesn't take top-ups of an amount the customer chooses.</p>
         )}
       </CreditPacks>
+      </>}
       </OwnersOnly>
 
       <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)} title={editing?.id ? "Edit plan" : "New plan"}>

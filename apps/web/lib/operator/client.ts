@@ -1,6 +1,6 @@
 import "server-only";
 
-import { adminOpenToAll, pricingOf } from "@livepeer/config";
+import { adminOpenToAll } from "@livepeer/config";
 import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, mockProvider, operatorCan, type OperatorAction, type OperatorClient, type OperatorRole, type PaymentProvider } from "@livepeer/api-client";
 
 import { apiKeys } from "../api-keys";
@@ -13,6 +13,7 @@ import { generationStore } from "../generations";
 import { instance } from "../instance";
 import { keyNotices } from "../key-notices";
 import { personInvitations } from "../invitations";
+import { pricingFor } from "../pricing";
 import { instanceMedia } from "../media";
 import { operators } from "../operators";
 import { readerZone } from "../reader-zone";
@@ -22,7 +23,7 @@ import { customersOf, knowsSales } from "./sales";
 import { configCapabilityStore } from "./settings";
 
 export async function pricing() {
-  return pricingOf(await instance());
+  return pricingFor(await instance());
 }
 
 /** The payment provider this instance is configured for. `readOnly` leaves the admin token out of it. */

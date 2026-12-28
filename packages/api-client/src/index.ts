@@ -59,9 +59,14 @@ import {
   balanceInCredits,
   amountWords,
   creditsFor,
+  dollarWords,
+  retailRate,
   topUpCredits,
+  wholesaleOf,
+  CardPaymentsError,
   USUAL_PRICING,
   UnsupportedByProvider,
+  type CardPayment,
   type CreditPack,
   type MarkupRule,
   type Money,
@@ -189,7 +194,23 @@ export interface PlanAndCredits {
   packs: CreditPack[];
   /** Top-ups of the user's own amount, or null when the provider can't take them or the operator turned them off. */
   top_up: { min: Money; max: Money; credits_per_usd: number } | null;
+  /** Set where credits are paid for by card on Stripe's page, with `startPurchase`. `test` is Stripe's test mode, where nobody is charged. */
+  by_card?: { test: boolean } | null;
   provider: { id: string; name: string; features: ProviderFeatures };
+}
+
+/** Where to pay for a purchase of credits: a page of Stripe's. */
+export interface PurchasePage {
+  id: string;
+  url: string;
+}
+
+/** A purchase of credits by card. `adding` is paid and on its way. `needs_person` is paid, and whoever runs the instance has to look at it. */
+export interface CreditPurchase {
+  id: string;
+  state: CardPayment["state"];
+  amount: Money;
+  credits: number;
 }
 
 /** What a user has spent: totals by capability, and their recent jobs. */
@@ -326,6 +347,13 @@ export interface ApiClient {
   buyCreditPack(packId: string, operationRef: string): Promise<Sourced<CreditBalance>>;
   /** A one-off top-up of an amount the user chooses, within the operator's limits. Added once per `operationRef`. */
   buyCredits(amount: Money, operationRef: string): Promise<Sourced<CreditBalance>>;
+  /**
+   * Opens a page of Stripe's to buy credits on, where `getAccount` says `by_card`. The person comes back to `returnPath`, a page of this
+   * instance, with `card_payment` and the purchase's id in it. A repeat with the same `operationRef` gives the same page.
+   */
+  startPurchase(input: { amount: Money; returnPath: string; operationRef: string }): Promise<Sourced<PurchasePage>>;
+  /** The person's own purchase, or null. Reading one that is paid also adds its credits, if that hasn't happened yet. */
+  getPurchase(id: string): Promise<Sourced<CreditPurchase | null>>;
   changePlan(planId: string | null): Promise<Sourced<Plan | null>>;
   getUsage(): Promise<Sourced<Usage>>;
   /** The person's own jobs, newest first, with what each one cost. */
@@ -436,6 +464,8 @@ export interface ApiClientOptions {
   /** The slugs of the characters the operator took down, which nobody but their owner may cast. */
   charactersTakenDown?: () => Promise<string[]>;
   provider?: PaymentProvider;
+  /** Where people pay the instance for credits by card, when it takes cards. */
+  sales?: PaymentProvider["cards"];
   pricing?: MarkupRule;
   /**
    * Whether the instance offers a capability, as its operator has set. What it doesn't offer is left out of every
@@ -482,6 +512,10 @@ export function processConversations(): ConversationStore {
 
 /** How long a conversation is kept after its last message where `keepConversations` is off. */
 export const CONVERSATION_IDLE_MS = 60 * 60_000;
+
+/** The amounts offered to someone who pays by card, beside one of their own. They all give the same credits for a dollar. */
+const CARD_PACKS_USD = [10, 25, 50, 100];
+const NO_SALE = "The payment page didn't open, and nothing was charged. Try again.";
 
 /** The most of their own jobs a person is listed at once: each one's cost is a read of its own. */
 const OWN_JOBS_MAX = 100;
@@ -673,6 +707,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           ...(options.background ? { background: options.background } : {}),
         })
       : null;
+  // On the network, credits are real and nothing gives them away: they are paid for by card, or given in the console.
+  const sellsForReal = onTheNetwork && pricing.keptBack === true;
+  const creditsPaidFor = (usd: number): number => Math.floor(usd * pricing.creditsPerUsd + 1e-9);
+  const paidForByCard = (): void => {
+    if (options.sales || sellsForReal) throw new Error("Credits are paid for by card here. Start a purchase instead.");
+  };
   const live = options.builderKey && mediaAccount ? network : null;
   const mustBeAble = (app: string): never => {
     throw new NotAvailable(app, NO_BUDGET);
@@ -1179,13 +1219,30 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (live && !workspaceId && engine && options.builderKey) {
         const allowance = await readAllowance({ url: engine.url, token: options.builderKey });
         const none = { amount: "0", currency: allowance?.available?.currency ?? "USD" };
+        // In what people pay here: where a markup is kept back, a dollar at the engine is worth more than one of theirs.
+        const paid = (amount: Money): string => (pricing.keptBack ? String(Number((Number(amount.amount) * retailRate(pricing)).toFixed(6))) : amount.amount);
         const { granted, spent, available } = { granted: allowance?.granted ?? none, spent: allowance?.spent ?? none, available: allowance?.available ?? none };
-        return { data: { credits: balanceInCredits({ available }, pricing), allowance: { granted: granted.amount, spent: spent.amount, available: available.amount, currency: available.currency } }, source: "live" };
+        return { data: { credits: balanceInCredits({ available }, pricing), allowance: { granted: paid(granted), spent: paid(spent), available: paid(available), currency: available.currency } }, source: "live" };
       }
       await latency(80, 160);
       return mock(await balance());
     },
     async getAccount() {
+      if (options.sales || sellsForReal) {
+        const limits = options.sales && !workspaceId ? await options.sales.limits().catch(() => null) : null;
+        const packs = limits ? CARD_PACKS_USD.filter((price) => price >= Number(limits.min.amount) && price <= Number(limits.max.amount)) : [];
+        return {
+          data: {
+            plan: null,
+            plans: [],
+            packs: packs.map((price): CreditPack => ({ id: `card_${price}`, credits: price * pricing.creditsPerUsd, price: { amount: price.toFixed(2), currency: "USD" }, popular: false, active: true })),
+            top_up: limits ? { min: limits.min, max: limits.max, credits_per_usd: pricing.creditsPerUsd } : null,
+            by_card: limits ? { test: limits.test } : null,
+            provider: { id: sellsForReal ? "batteries" : provider.id, name: sellsForReal ? "Clearinghouse Batteries" : provider.name, features: { ...provider.features, plans: false, allowances: false, credit_packs: limits !== null, custom_top_up: limits !== null } },
+          },
+          source: sellsForReal ? "live" : "mock",
+        };
+      }
       await latency(120, 240);
       const [plan, plans, packs, range] = await Promise.all([
         provider.plans.getUserPlan(accountId),
@@ -1201,7 +1258,45 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         provider: { id: provider.id, name: provider.name, features: provider.features },
       });
     },
+    async startPurchase({ amount, returnPath, operationRef }) {
+      await allow("manage_billing");
+      const { sales } = options;
+      if (!sales) throw new Error("Credits aren't sold by card here.");
+      if (workspaceId) throw new Error("Credits are bought for your own account. Switch to it first.");
+      const allowance = sellsForReal ? await readAllowance({ url: engine!.url, token: options.builderKey ?? "" }) : null;
+      if (sellsForReal && (!options.builderKey || !allowance || allowance.status === "paused" || allowance.status === "revoked")) throw new Error("Your account can't take credits right now. Nothing was charged. Ask whoever runs this for help.");
+      const site = await options.origin?.();
+      if (!site) throw new Error(NO_SALE);
+      const back = returnPath.startsWith("/") ? new URL(returnPath, site) : null;
+      // Someone who has just paid is only ever sent back to this instance.
+      if (!back || back.origin !== new URL(site).origin) throw new Error("return_path has to be a page of this instance, such as /settings/plan.");
+      const value = Number(amount.amount);
+      const { min, max } = await sales.limits().catch(() => {
+        throw new Error(NO_SALE);
+      });
+      if (amount.currency !== min.currency || !(value >= Number(min.amount) && value <= Number(max.amount))) throw new Error(`Choose an amount from ${dollarWords(Number(min.amount))} to ${dollarWords(Number(max.amount))}.`);
+      const credits = creditsPaidFor(value);
+      try {
+        const page = await sales.start({
+          amount,
+          returnUrl: back.href,
+          requestRef: operationRef,
+          customer: { account_id: accountId, adds: { amount: wholesaleOf(credits, pricing), currency: "USD" }, label: `${credits.toLocaleString("en-US")} credits` },
+        });
+        return { data: page, source: sellsForReal ? "live" : "mock" };
+      } catch (error) {
+        const code = error instanceof CardPaymentsError ? error.code : null;
+        console.error(`[sales] a payment page didn't open: ${error instanceof Error ? error.message : "unknown"}`);
+        throw new Error(code === "not_covered" ? "That many credits aren't on sale right now. Nothing was charged. Try a smaller amount, or come back later." : NO_SALE);
+      }
+    },
+    async getPurchase(id) {
+      const payment = options.sales ? await options.sales.read(id) : null;
+      const own = payment?.account_id === accountId ? payment : null;
+      return { data: own ? { id: own.id, state: own.state, amount: own.amount, credits: creditsPaidFor(Number(own.amount.amount)) } : null, source: sellsForReal ? "live" : "mock" };
+    },
     async buyCreditPack(packId, operationRef) {
+      paidForByCard();
       await allow("manage_billing");
       await latency(400, 700);
       const pack = (await provider.plans.listCreditPacks()).find((entry) => entry.id === packId && entry.active);
@@ -1214,6 +1309,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(await balance());
     },
     async buyCredits(amount, operationRef) {
+      paidForByCard();
       await allow("manage_billing");
       await latency(400, 700);
       if (!provider.features.custom_top_up) throw new UnsupportedByProvider(provider.name, "top-ups of the user's own amount");

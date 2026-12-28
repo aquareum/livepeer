@@ -58,3 +58,20 @@ export function spendStanding(grants: ReadonlyArray<Pick<Grant, "funded" | "spen
 export function leftInEth(leftUsd: number, wallet: Pick<PayingWallet, "usd" | "eth">): string {
   return leftUsd >= wallet.usd ? wallet.eth : ((Number(wallet.eth) * leftUsd) / wallet.usd).toFixed(4);
 }
+
+/** Where an instance that sells credits stands with its customers. The credit they hold is work they have paid for already. */
+export interface CreditCover {
+  /** What customers could still spend, at the network's price. */
+  held_usd: number;
+  /** What could still be sold: what is left past what they hold. */
+  free_usd: number;
+  /** How much of what they hold there is nothing to pay the network with. Their jobs stop before their credit does. */
+  short_usd: number;
+}
+
+/** `leftUsd` is what is left to pay the network, the lower of the limit and the wallet (`spendStanding`). */
+export function creditCover(grants: ReadonlyArray<Pick<Grant, "allocated" | "spent">>, leftUsd: number): CreditCover {
+  const held = Math.max(0, grants.reduce((total, grant) => total + Number(grant.allocated.amount) - Number(grant.spent.amount), 0));
+  const cents = (amount: number) => Math.floor(Math.max(0, amount) * 100 + 1e-6) / 100;
+  return { held_usd: cents(held), free_usd: cents(leftUsd - held), short_usd: cents(held - leftUsd) };
+}

@@ -8,8 +8,8 @@ its own, wallet included, so in the console they only choose an amount and send 
 `./livepeer setup`, run in a terminal on a new instance (`packages/cli/lib/clearinghouse-setup.mjs`). Each step finds out first
 whether it is already done, so stopping and running it again carries on.
 
-1. Asks whether people will be charged, and for a domain. An instance that charges stops here, on sample data: nothing can
-   collect money on the network yet.
+1. Asks whether people will be charged, and for a domain. One that charges is set up the same way, and takes cards once
+   its Stripe keys are there (`docs/card-payments.md`).
 2. Makes the credentials `setup --network` makes, and builds the pinned signer's image.
 3. Asks which wallet pays. A new one is made on the server, offline, by livepeer/node's own `livepeer-chain`. Its file and
    password are shown once to be saved, and the password has to be pasted back. Or it takes the file and password of one you
