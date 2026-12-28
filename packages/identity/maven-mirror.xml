@@ -1,0 +1,10 @@
+<!-- Google's copy of Maven Central, for when Central turns the build away (deploy/images/identity/Dockerfile). -->
+<settings>
+  <mirrors>
+    <mirror>
+      <id>google-maven-central</id>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>
