@@ -21,8 +21,9 @@ Get them to something working first. Talk about servers, sign-in and money after
 
 ## 1. Find out where it should run
 
-If they didn't say, ask one question: "Do you want to try it on this computer, or put it online?" If they aren't sure,
-start here. What they set up here can be done again online in the same steps.
+If they didn't say, ask one question and wait (you can run step 2's checks first): "Do you want to try it on this
+computer, or put it online?" If they aren't sure, start here. What they set up here can be done again online in the
+same steps.
 
 | They want | Go to |
 |---|---|
@@ -40,9 +41,9 @@ node --version
 git --version
 ```
 
-It needs Docker running with the Compose plugin, and Node 22 or later. If something is missing, say what it is for and
-ask before you install it. On a Mac or on Windows they install Docker Desktop and open it themselves, because it asks them to
-accept its terms.
+It needs Docker running with the Compose plugin, Node 22 or later, about 4 GB of memory and 30 GB of free disk. If
+something is missing, say what it is for and ask before you install it. On a Mac or on Windows they install Docker
+Desktop and open it themselves, because it asks them to accept its terms.
 
 ## 3. Get the code
 
@@ -59,7 +60,8 @@ Tell them first that the first run builds everything and takes a few minutes. If
 use `--preset headless`. Running it again is safe.
 
 It prints one line of JSON. `"ok":true` is success. Otherwise `exitCode` says what went wrong, and
-[AGENTS.md](../../AGENTS.md) has the fix for each. The usual one is 5. Read its message: Docker isn't running, or the port is in use, and then `--port 3210` moves it.
+[AGENTS.md](../../AGENTS.md) has the fix for each. The usual ones are 4, Docker isn't running, and 5, which is mostly
+port 3000 being in use: `--port 3210` moves it.
 
 Check:
 
@@ -71,15 +73,15 @@ Check:
 
 Give them two addresses, in this order, and say what each is:
 
-1. **The owner's link**, `owner_invitation.url` in the output. It opens the console and makes them its owner. It has to
-   come first, because a new instance lets in only people who were invited. It works once and for a limited time, so give
-   it to them here and put it nowhere else. Setup prints one each time it
-   finishes, until the instance has an owner. After that, run `./livepeer invite-operator --json` for another.
+1. **The owner's link**, `owner_invitation.url` in the output. It opens the console and makes them its owner. It has
+   to come first, because a new instance lets in only people who were invited. You will see it in the output, which is
+   fine. It works once and for a limited time, so give it to them here and put it nowhere else. Setup prints one each
+   time it finishes, until the instance has an owner. After that, run `./livepeer invite-operator --json` for another.
 2. **The studio**, at `url`. Suggest they ask it for one short video of something they care about. With `headless` there
    is no studio, and the console is what they see.
 
 Tell them plainly that this is sample data: what they make now shows how it works and isn't a real result. The sign-in
-is a test one too, for this computer only.
+is a test one too, for this computer only: any email address gets them in, and there is no password.
 
 ## 6. Make it theirs
 
@@ -89,16 +91,68 @@ Ask what it should be called. Set `name` in `instance.config.json`, and `logo` i
 ## 7. Offer to connect yourself
 
 The instance has a guide for agents at `<url>/skill.md`. Following it, you can make video through the instance when they
-ask. Do it if they say yes.
+ask. Do it if they say yes. It adds the instance to your own settings on their computer, and you may need a restart before
+you can use it. If they want real video soon, leave this until after step 9: the account they connect with changes there.
 
 ## 8. Say what is next
 
 In two or three lines, and only what they are likely to want:
 
 - **Put it online:** a server and a domain of their own. Follow [docs/agent-runbook.md](../../docs/agent-runbook.md).
-- **Make real video:** connect it to the network, where each job costs money. That is step A9 there, and they decide it.
-- **Stop it:** `docker compose -f deploy/compose.yaml --env-file .env stop`. `./livepeer setup` starts it again, with everything still
-  there.
+- **Make real video:** connect it to the network, where each job costs money. Step 9 here.
+- **Stop it:** `docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity stop`. Keep both
+  profiles, or the wallet and payments stay on. `./livepeer setup` starts it again, with everything still there.
 
 Don't start any of these unasked. Don't delete the instance's volumes or `.env` unless they ask for exactly that: what
 they made is in the volumes, and can't be read without that `.env`.
+
+## 9. Make real video
+
+Only when they ask for it. This makes a wallet that pays for jobs. The wallet and the money are theirs, so they do most of
+this and you say what comes next. [docs/getting-started.md](../../docs/getting-started.md) has a picture of each page.
+
+**Before they start,** tell them:
+
+- The least they can put in is $25 for jobs, plus a reserve of 0.05 ETH, which can be several times that. Say what it is in
+  dollars at today's price if you can look it up. They can take the reserve back later. That stops all jobs and takes about
+  two days. The console shows the exact amount before they send anything, and they can stop there at no cost.
+- With that reserve one job can cost up to about $0.65. A dearer one is refused and not charged.
+- They need a password manager open, and ETH on Arbitrum One or an exchange that can send it there.
+- What they made on sample data was never real, and the test sign-in goes. They make a real account.
+
+**1. The wallet (them).** Ask them to open a terminal of their own, not yours, go to the instance's folder and run:
+
+```bash
+./livepeer clearinghouse
+```
+
+Tell them what it asks, because they are on their own there. It asks which wallet to use, and Enter makes a new one. It
+shows a **wallet file** and a **password**, to save in their password manager before going on, since the screen is cleared
+after. Then it asks for the password back, and nothing shows as they paste it.
+
+Give them the full path to the folder. If it runs on a server, they sign in to the server first and run it there. The
+command shows the wallet file and its password once, so never run it for them, and ask them not to paste any of it to
+you. It refuses to run without a person at a terminal. Don't look for a way round that, and never open
+`deploy/secrets/`.
+
+It then builds and starts the rest, which takes several minutes, and ends with a link. They open the link themselves
+and choose **Sign in to join**, **Create an account**, then **Join the team**.
+
+Check, once they say it has finished:
+
+```bash
+./livepeer doctor --json
+```
+
+If something fails, its `fix` says what to do. A few containers that only run once show as `Exited (0)`, which is right.
+
+**2. The money (them).** In the console's Home they choose **Set up**, pick an amount ($50 is chosen to begin with)
+and send the ETH it shows to the address it shows, on Arbitrum One. ETH sent on another network won't arrive. Never
+give them an address yourself: they copy it from that page. The page says when the ETH is there, and they can close it
+meanwhile.
+
+**3. A starting budget (them).** In the console, **Funding**, then **Starting budget**. It is what each person can spend,
+them included, and nobody can run anything until it is set.
+
+**4. The first video (them).** They ask for one in the studio. Each job's cost is under **Jobs**. If you make it for them
+through the instance's API, that is a paid job: tell them the price and wait for a yes.
