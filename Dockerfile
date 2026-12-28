@@ -8,6 +8,8 @@ FROM base AS build
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json release.config.json ./
 COPY apps ./apps
 COPY packages ./packages
+# The guide served at /setup.md, which the build writes in.
+COPY skills ./skills
 RUN pnpm install --frozen-lockfile
 RUN MOCK_ONLY=1 pnpm --filter @livepeer/web build
 RUN pnpm --filter @livepeer/studio build

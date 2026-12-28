@@ -48,15 +48,14 @@ service, reached over its REST API.
 
 New here? [Getting started](docs/getting-started.md) goes from nothing to your first video, one step at a time, with pictures.
 
-**With an agent.** Paste this into Claude Code, Codex or another agent that can run commands, with the address of this
-page at the end:
+**With an agent.** Paste this into Claude Code, Codex or another agent that can run commands:
 
 ```text
-Set up Livepeer for me. Follow skills/set-up-livepeer/SKILL.md in the repository at
+Set up my own Livepeer: https://app-production-1a35bbd1.up.railway.app/setup.md
 ```
 
 It starts an instance on your computer with sample data and shows it to you. When you ask, it takes you on to real video, or
-puts it online. It asks before it installs or publishes anything, and the wallet and the money stay in your hands.
+puts it online. It asks before it adds anything your computer is missing or publishes anything, and the wallet and the money stay in your hands.
 
 **By hand.** You need Docker with the Compose plugin and Node 22.
 

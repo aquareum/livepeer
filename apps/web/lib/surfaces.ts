@@ -6,6 +6,9 @@ import { SKILL_PATH } from "@livepeer/user-app/connect-skill";
 import { developerPathServed, developerTabs } from "./developers";
 import { JOIN_PATH, SETUP_PATH } from "./operators/links";
 
+/** Where the repository's own set-up skill is served (`lib/setup-guide.ts`). */
+export const SETUP_GUIDE_PATH = "/setup.md";
+
 /** The surfaces an instance can serve, as the instance config sets them. */
 export interface Surfaces {
   app: boolean;
@@ -56,6 +59,8 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   if (pathname.startsWith("/api/v1")) return surfaces.api || surfaces.app || phones;
   // An agent reads its guide before it connects to the MCP server. Signing in is for its tokens or an app's, which open the API.
   if (pathname.startsWith("/api/mcp") || pathname === SKILL_PATH) return surfaces.mcp;
+  // How an agent sets up an instance of someone's own, which is about none of this one's surfaces.
+  if (pathname === SETUP_GUIDE_PATH) return true;
   if (isConnectPath(pathname)) return surfaces.mcp || surfaces.api || surfaces.app;
   if (pathname.startsWith("/api/")) return true;
   if (pathname === "/auth/start" || pathname === "/auth/callback") return people || surfaces.console || phones;

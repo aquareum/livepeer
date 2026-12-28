@@ -15,7 +15,9 @@ Get them to something working first. Talk about servers, sign-in and money after
 - **Theirs to do, always:** creating accounts, accepting terms, paying, and typing or pasting a secret. Say exactly what
   you need, give them the page or the command, and wait.
 - **Never print a secret or ask for one in chat.** That includes anything in `.env`.
-- **Ask before you install anything** on their computer, and before you publish anything to the internet.
+- **Being asked to set this up is their yes to setting it up.** Don't ask again before you clone, build or start it.
+- **Ask once for what is missing.** If their computer lacks something the instance needs, name all of it in one question.
+- **Ask before you publish anything** to the internet.
 - **Nothing that costs money** without a yes to that thing at that price.
 - After each step run its check. Don't go on until it passes, and don't say it works until it has.
 
@@ -53,13 +55,14 @@ git --version
 ```
 
 It needs Docker running with the Compose plugin, Node 22 or later, about 4 GB of memory and 30 GB of free disk. If
-something is missing, say what it is for and ask before you install it. On a Mac or on Windows they install Docker
-Desktop and open it themselves, because it asks them to accept its terms.
+nothing is missing, go straight on. If something is, check all of it first, then ask one question: what is missing, what
+each is for, and whether you may install it. On a Mac or on Windows they install Docker Desktop and open it themselves,
+because it asks them to accept its terms. Do the rest while they do that.
 
 ## 3. Get the code
 
-If you aren't in a copy of this repository already, clone it from the address you read this at, into a new folder. Work
-from its root.
+If you aren't in a copy of this repository already, clone it into a new folder, from the address you were
+given for it. Work from its root.
 
 ## 4. Start it
 
@@ -185,3 +188,6 @@ Check these, and say plainly which one isn't so:
 - They know whether they are looking at sample data or real video.
 - They know how to stop it and start it again.
 - No password, key or wallet file is in the chat.
+
+Then end with one short summary they can come back to: the instance's address, the console's, the folder it is in, how to
+stop and start it, and where to make an API key (**Developers**). Give the page for the key, never the key.
