@@ -30,7 +30,18 @@ same steps.
 | To see it, or to build on it | Step 2, on this computer |
 | It online for other people | [docs/agent-runbook.md](../../docs/agent-runbook.md). It has the steps in order, which are yours and which are theirs, and the check after each |
 
-If you can't run commands, as in a chat app, say so. Give them the commands below one at a time and ask what they see.
+Then check that you are somewhere an instance can stay:
+
+- **On their computer, or on a server that stays on:** carry on. It doesn't matter if they talk to you from a phone.
+- **In a temporary place,** such as a cloud session that is deleted when it ends: don't set it up there. It would go with
+  the session, and anything they made or paid into with it. Your own instructions usually say if you are in one. If you
+  can't tell, ask them where you are running.
+- **Somewhere you can't run commands,** such as a chat app: don't pretend to.
+
+In the last two, say so in a line or two and offer both ways on. They can open an agent on their computer and give it the
+same sentence they gave you. Or they can put it online now, on a server they rent: follow the runbook above, and
+where you can't reach the server give them its commands one at a time and ask what they see. Secrets still stay out of
+the chat.
 
 ## 2. Check what it needs
 
@@ -96,7 +107,15 @@ you can use it. If they want real video soon, leave this until after step 9: the
 
 ## 8. Say what is next
 
-In two or three lines, and only what they are likely to want:
+Ask what they want to use it for, and answer that first:
+
+| They want | Show them |
+|---|---|
+| To make videos themselves | The studio, which they have open |
+| Video in their own app | **Developers** in the instance, where they make an API key and copy a call that is ready to run. An app made for OpenAI or fal needs only a few settings changed: [docs/openai-format.md](../../docs/openai-format.md), [docs/switching-from-fal.md](../../docs/switching-from-fal.md) |
+| You, or another agent, to make video | Step 7 |
+
+On sample data these answer with samples. Then, in two or three lines and only what they are likely to want:
 
 - **Put it online:** a server and a domain of their own. Follow [docs/agent-runbook.md](../../docs/agent-runbook.md).
 - **Make real video:** connect it to the network, where each job costs money. Step 9 here.
@@ -156,3 +175,13 @@ them included, and nobody can run anything until it is set.
 
 **4. The first video (them).** They ask for one in the studio. Each job's cost is under **Jobs**. If you make it for them
 through the instance's API, that is a paid job: tell them the price and wait for a yes.
+
+## Before you say it's done
+
+Check these, and say plainly which one isn't so:
+
+- `./livepeer doctor --json` passes.
+- They opened the owner's link and are in the console. Ask them: the output can't tell you.
+- They know whether they are looking at sample data or real video.
+- They know how to stop it and start it again.
+- No password, key or wallet file is in the chat.
