@@ -6,7 +6,7 @@ import { gatewayAt, keptGateways, look } from "@/lib/gateway/browser";
 import { GATEWAYS_COOKIE, sealedKept, using } from "@/lib/gateway/kept";
 import { SignInRefused, finish } from "@/lib/oauth";
 import { gatewayHref, returnTo } from "@/lib/paths";
-import { FLOW_COOKIE, flowIn, flowOptions, gatewaysOptions, sealedTokens, sessionCookie, sessionOptions } from "@/lib/session";
+import { FLOW_COOKIE, TURNED_AWAY_COOKIE, flowIn, flowOptions, gatewaysOptions, sealedTokens, sealedTurnedAway, sessionCookie, sessionOptions } from "@/lib/session";
 
 /** Someone is back from the instance, signed in. */
 export async function GET(request: NextRequest) {
@@ -31,8 +31,12 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (cause) {
     if (cause instanceof SignInRefused) {
-      if (at.chosen && cause.code === "invitation_required") return to(gatewayHref(at.instance, "invitation"));
-      if (at.chosen && cause.code === "not_allowed") return to(gatewayHref(at.instance, "not-allowed"));
+      const why = cause.code === "invitation_required" ? "invitation" : cause.code === "not_allowed" ? "not-allowed" : null;
+      if (at.chosen && why) {
+        const response = to(gatewayHref(at.instance, why));
+        response.cookies.set(TURNED_AWAY_COOKIE, sealedTurnedAway(at.instance), flowOptions(at));
+        return response;
+      }
       return to(`/studio/signed-out?notice=${cause.code === "invitation_required" ? "invitation" : "expired"}`);
     }
     console.error("[callback]", cause);

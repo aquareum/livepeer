@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { GatewayDoor } from "@/components/gateway/door";
 import { anyGateway, startingGateway } from "@/lib/env";
 import { keptGateways, look, signedInAt } from "@/lib/gateway/browser";
 import type { GatewayNotice } from "@/lib/paths";
+import { turnedAwayFrom } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Choose a gateway" };
 
@@ -19,8 +21,9 @@ export default async function GatewayPage({ searchParams }: Props) {
   const used = kept?.used ?? [];
   const signedIn = await signedInAt(used.map(({ url }) => url));
   const why: GatewayNotice | null = notice === "invitation" || notice === "not-allowed" ? notice : null;
-  // Only one someone was at a moment ago is asked without a press. Any other address waits for one.
-  const back = why && typeof to === "string" && URL.canParse(to) ? await look(new URL(to).origin).catch(() => null) : null;
+  // Only the one that has just turned them away is asked without a press, so a link can't have this server call an address.
+  const from = why ? turnedAwayFrom(await cookies()) : null;
+  const back = from !== null && from === to ? await look(from).catch(() => null) : null;
   return (
     <GatewayDoor
       used={used.map((one) => ({ ...one, signedIn: signedIn.has(one.url) }))}
