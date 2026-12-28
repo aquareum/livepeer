@@ -1,8 +1,8 @@
 # Getting started
 
 This takes you from nothing to an instance of your own that makes real video, for yourself or your team. You pay the
-network for each job, and nobody else is charged. Charging your own customers isn't ready yet: an instance that does runs on
-sample data for now.
+network for each job, and nobody else is charged. To charge your own customers by
+card as well, finish this first and then follow [card payments](card-payments.md).
 
 Setup itself costs nothing. You decide how much to put in at step 4, and can stop before it.
 
@@ -163,7 +163,7 @@ at your own address. An agent can do most of it with you: point it at [agent-run
 ./livepeer setup                      # start it again, with everything still there
 git pull && ./livepeer upgrade        # move to a newer version
 ./livepeer clearinghouse              # what the wallet has
-docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity stop    # stop it
+docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity --profile cards stop    # stop it
 ```
 
 Back up the folder's `.env` and `deploy/secrets/`, and the database, as [deploy/README.md](../deploy/README.md#database)

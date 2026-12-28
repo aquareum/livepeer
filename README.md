@@ -74,8 +74,8 @@ To look around first, with sample data and no wallet:
 ./livepeer setup --preset full --mock-only
 ```
 
-`./livepeer clearinghouse` moves it to real jobs later. An instance that charges people runs on sample data for now, because
-nothing can collect their money on the network yet.
+`./livepeer clearinghouse` moves it to real jobs later. To charge your own customers by card, connect your
+Stripe account: [docs/card-payments.md](docs/card-payments.md).
 
 To connect a real engine, set `ENGINE_URL`, `ENGINE_READER_TOKEN` and `ENGINE_ADMIN_TOKEN` in `.env` and run
 `./livepeer setup` again. To start the engine, payment provider and signer from the same bundle, see
