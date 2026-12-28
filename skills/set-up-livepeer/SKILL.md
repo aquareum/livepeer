@@ -124,10 +124,12 @@ On sample data these answer with samples. Then, in two or three lines and only w
 - **Make real video:** connect it to the network, where each job costs money. Step 9 here.
 - **Charge their own customers:** people pay them by card. It comes after real video, and online. Step 10 here.
 - **Stop it:** `docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity --profile cards stop`.
-  Keep all three profiles, or the wallet and payments stay on. `./livepeer setup` starts it again, with everything still there.
+  Keep all three profiles, or the wallet and payments stay on. `./livepeer setup` starts it again.
+  With real video, everything is still there. On sample data their account and settings are, but the videos, characters and API
+  keys they made are cleared each time it stops or restarts. Tell them before you stop it, or change a setting and run setup again.
 
 Don't start any of these unasked. Don't delete the instance's volumes or `.env` unless they ask for exactly that: what
-they made is in the volumes, and can't be read without that `.env`.
+is kept is in the volumes, and can't be read without that `.env`.
 
 ## 9. Make real video
 

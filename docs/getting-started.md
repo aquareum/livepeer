@@ -57,8 +57,8 @@ cd livepeer
 Keep this folder. Your settings, passwords and wallet are kept in it.
 
 **Only want a look first?** Run `./livepeer setup --preset full --mock-only`. It needs no wallet, and what it makes are
-stand-ins and not real video. When you want the real thing, run `./livepeer clearinghouse` and carry on from "Which wallet"
-below.
+stand-ins and not real video. The videos, characters and API keys you make this way are cleared each time it stops or
+restarts. When you want the real thing, run `./livepeer clearinghouse` and carry on from "Which wallet" below.
 
 ## 2. Set it up
 
@@ -160,7 +160,7 @@ at your own address. An agent can do most of it with you: point it at [agent-run
 ## Day to day
 
 ```bash
-./livepeer setup                      # start it again, with everything still there
+./livepeer setup                      # start it again, with everything still there (not what you made on sample data)
 git pull && ./livepeer upgrade        # move to a newer version
 ./livepeer clearinghouse              # what the wallet has
 docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity --profile cards stop    # stop it
