@@ -17,6 +17,8 @@ const OPEN = [
   /^\/join\/operator\/[^/]+$/,
   // So can a link for new people: using it is signing in.
   /^\/invite\/[^/]+$/,
+  // The page sends someone signed out on itself: to the method whose button they pressed in the app, where they did.
+  /^\/connect\/approve$/,
 ];
 
 /**

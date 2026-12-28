@@ -50,7 +50,7 @@ export function addressesFrom(headers: Pick<Headers, "get">): Addresses {
   const { LIVEPEER_URL, LIVEPEER_INTERNAL_URL, APP_URL } = process.env;
   if (anyGateway()) {
     const app = ownAddress();
-    const instance = keptIn(cookieIn(headers.get("cookie"), GATEWAYS_COOKIE), appSecret())?.current ?? (LIVEPEER_URL ? originOf(LIVEPEER_URL) : null);
+    const instance = keptIn(cookieIn(headers.get("cookie"), GATEWAYS_COOKIE), appSecret())?.current ?? startingGateway();
     if (!instance) throw new NoGateway();
     return { instance, app, inside: null, chosen: true };
   }
@@ -60,6 +60,9 @@ export function addressesFrom(headers: Pick<Headers, "get">): Addresses {
   if (!told) throw new Error("Studio runs beside an instance, and this request didn't come through it. Open Studio at the instance's address, or set LIVEPEER_URL and APP_URL.");
   return { instance: originOf(told), app: originOf(told), inside, chosen: false };
 }
+
+/** The gateway someone who has chosen none starts on. */
+export const startingGateway = (): string | null => (process.env.LIVEPEER_URL ? originOf(process.env.LIVEPEER_URL) : null);
 
 /** Asks the instance something. At an inside address it is told which one people use, since it goes by that. */
 export function reach({ instance, inside, app, chosen }: Addresses, path: string, init: RequestInit = {}): Promise<Response> {

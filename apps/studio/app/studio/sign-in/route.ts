@@ -9,7 +9,8 @@ import { FLOW_COOKIE, flowOptions, sealedFlow } from "@/lib/session";
 export async function GET(request: NextRequest) {
   const at = await addresses();
   try {
-    const { url, flow } = await begin(at, returnTo(request.nextUrl.searchParams.get("next")));
+    const asked = request.nextUrl.searchParams;
+    const { url, flow } = await begin(at, returnTo(asked.get("next")), { method: asked.get("method") ?? undefined });
     const response = NextResponse.redirect(url);
     response.cookies.set(FLOW_COOKIE, sealedFlow(flow), flowOptions(at));
     return response;

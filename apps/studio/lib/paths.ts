@@ -6,6 +6,9 @@ export const returnTo = (next: unknown): string => (typeof next === "string" && 
 
 export const signInHref = (next: string): string => `/studio/sign-in?next=${encodeURIComponent(next)}`;
 
+/** Home, with the box already asking. `next` is where they were. */
+export const signInOnHomeHref = (next: string): string => `/studio?${new URLSearchParams({ "sign-in": next })}`;
+
 /** Where someone chooses a gateway. `to` is one to fill in, and `notice` why they were sent here. */
 export const gatewayHref = (to?: string, notice?: GatewayNotice): string => {
   const search = new URLSearchParams({ ...(to ? { to } : {}), ...(notice ? { notice } : {}) });

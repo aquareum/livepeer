@@ -50,3 +50,6 @@ export const signInCookieAt = (url: string): string => `studio_session_${createH
 /** One cookie's value in a request's header. */
 export const cookieIn = (header: string | null, name: string): string | undefined =>
   header?.split(/;\s*/).find((one) => one.startsWith(`${name}=`))?.slice(name.length + 1);
+
+/** A gateway that has never told this browser its name. */
+export const nameless = (url: string): KeptGateway => ({ url, name: new URL(url).host, symbol: null, tint: true, color: null });

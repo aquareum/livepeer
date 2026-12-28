@@ -1,16 +1,16 @@
 "use server";
 
-import type { SignInMethodName } from "@livepeer/api-client/types";
+import type { InstanceDescription, Me, SignInMethodName } from "@livepeer/api-client/types";
 import { cookies } from "next/headers";
 
-import { anyGateway, ownAddress, runsLocally } from "../env";
+import { anyGateway, ownAddress, reach, runsLocally, startingGateway } from "../env";
 import { begin, end } from "../oauth";
 import { returnTo } from "../paths";
 import { FLOW_COOKIE, flowOptions, sealedFlow, sessionCookie, tokensAt } from "../session";
 import { gatewayAt, keepGateways, keptGateways, look } from "./browser";
-import { using, without } from "./kept";
+import { nameless, using, without, type KeptGateway } from "./kept";
 import { listedIn, type Listed } from "./listed";
-import type { FoundGateway } from "./look";
+import { described, type FoundGateway } from "./look";
 import { readTyped } from "./typed";
 
 /** What someone can do about gateways (`docs/any-gateway.md`). None of it exists in a Studio that has one instance. */
@@ -36,15 +36,15 @@ export async function findGatewayAction(typed: string): Promise<Found> {
   return "found" in looked ? { found: looked.found, invitation: read.invitation } : looked;
 }
 
-export type Offered = FoundGateway & Pick<Listed, "price" | "recommended">;
+export type Offered = FoundGateway & Pick<Listed, "price" | "recommended" | "terms" | "privacy">;
 
 /** The gateways open to anyone that are answering now, the recommended ones first. */
 export async function listGatewaysAction(): Promise<Offered[]> {
   onlyForAny();
   const answers = await Promise.all(
-    listedIn(process.env.GATEWAYS).map(async ({ url, price, recommended }) => {
+    listedIn(process.env.GATEWAYS).map(async ({ url, ...listing }) => {
       const looked = await look(url);
-      return "found" in looked && looked.found.allowed ? [{ ...looked.found, price, recommended }] : [];
+      return "found" in looked && looked.found.allowed ? [{ ...looked.found, ...listing }] : [];
     }),
   );
   return answers.flat().sort((a, b) => Number(b.recommended) - Number(a.recommended));
@@ -74,6 +74,24 @@ export async function signInAtAction({ gateway, method, invitation, next }: Sign
   }
 }
 
+export type Peeked = { problem: true } | { gateway: KeptGateway; credits: number | null; ownerPays: boolean; creditsPerUsd: number };
+
+/** Asks a gateway this browser knows whether it is there, and what someone signed in to it has left, before anything changes. */
+export async function peekGatewayAction(url: string): Promise<Peeked> {
+  onlyForAny();
+  if (!(await keptGateways())?.used.some((one) => one.url === url)) return { problem: true };
+  const at = gatewayAt(url);
+  const tokens = tokensAt(at, await cookies());
+  const read = async <T>(path: string, init: RequestInit = {}): Promise<T | null> => {
+    const answer = await reach(at, path, init).catch(() => null);
+    return answer?.ok ? ((await answer.json().catch(() => null)) as T | null) : null;
+  };
+  const [about, person] = await Promise.all([read<InstanceDescription>("/api/v1/instance"), tokens ? read<Me>("/api/v1/me", { headers: { Authorization: `Bearer ${tokens.access}` } }) : null]);
+  const gateway = described(at, about);
+  if (!about || !gateway) return { problem: true };
+  return { gateway, credits: typeof person?.balance?.credits === "number" ? person.balance.credits : null, ownerPays: about.payments_mode === "owner", creditsPerUsd: Number(about.credits_per_usd) || 100 };
+}
+
 /** Uses another of the gateways this browser knows, once it has answered. */
 export async function switchGatewayAction(url: string): Promise<{ switched: boolean }> {
   onlyForAny();
@@ -101,6 +119,15 @@ export async function forgetGatewayAction(url: string): Promise<void> {
 /** Whether the gateway in use answers again, asked while it doesn't. */
 export async function gatewayAnswersAction(): Promise<boolean> {
   onlyForAny();
-  const current = (await keptGateways())?.current ?? (process.env.LIVEPEER_URL ? new URL(process.env.LIVEPEER_URL).origin : null);
+  const current = (await keptGateways())?.current ?? startingGateway();
   return current !== null && "found" in (await look(current));
+}
+
+/** The gateway in use, when a page failed because it isn't answering. Null when it answers, or Studio has the one. */
+export async function gatewayGoneAction(): Promise<KeptGateway | null> {
+  if (!anyGateway()) return null;
+  const kept = await keptGateways();
+  const url = kept?.current ?? startingGateway();
+  if (url === null || "found" in (await look(url))) return null;
+  return kept?.used.find((one) => one.url === url) ?? nameless(url);
 }

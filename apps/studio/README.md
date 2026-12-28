@@ -20,6 +20,8 @@ Then let it sign people in, once: sign in at http://localhost:3100/auth/start?me
 under "Your apps" add "Livepeer Studio" with the return address `http://localhost:3400/studio/callback`.
 `.env.example` lists the variables.
 
+With `ANY_GATEWAY=1` people choose the instance themselves: `docs/any-gateway.md`.
+
 ## How it works
 
 - `lib/api.ts` is every call it makes.

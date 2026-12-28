@@ -77,8 +77,8 @@ round, so a key made on the API page belongs to the account Studio shows. Anothe
 
 ## Next
 
-For a Studio people open at an address of its own: files on the instance's own disk are refused to another site's pages,
-and what a browser kept at the old address needs a way across.
+A Studio people open at an address of its own, for any instance, is built and switched off: `docs/any-gateway.md`. What a
+browser kept at the old address still needs a way across.
 
 ## Decided
 

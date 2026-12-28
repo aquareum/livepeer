@@ -156,9 +156,9 @@ describe("what a gateway says of itself", () => {
   it("lists the ones open to anyone, and stops at a setting it can't read", () => {
     expect(listedIn(undefined)).toEqual([]);
     expect(listedIn('[{"url":"https://a.example/x","price":" Free to start ","recommended":true},{"url":"https://b.example","price":"Pay for what you make"}]')).toEqual([
-      { url: "https://a.example", price: "Free to start", recommended: true },
-      { url: "https://b.example", price: "Pay for what you make", recommended: false },
+      { url: "https://a.example", price: "Free to start", recommended: true, terms: null, privacy: null },
+      { url: "https://b.example", price: "Pay for what you make", recommended: false, terms: null, privacy: null },
     ]);
-    for (const setting of ["{", "{}", '[{"url":"a"}]', '[{"url":"https://a.example"}]']) expect(() => listedIn(setting)).toThrow("GATEWAYS");
+    for (const setting of ["{", "{}", '[{"url":"a"}]', '[{"url":"https://a.example"}]', '[{"url":"https://a.example","price":"Free","terms":"javascript:alert(1)"}]']) expect(() => listedIn(setting)).toThrow("GATEWAYS");
   });
 });

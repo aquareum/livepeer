@@ -4,6 +4,9 @@ export interface Listed {
   /** What it costs to use, in a few words. */
   price: string;
   recommended: boolean;
+  /** Its owner's own pages, for whoever wants to read them before signing in. */
+  terms: string | null;
+  privacy: string | null;
 }
 
 export function listedIn(setting: string | undefined): Listed[] {
@@ -19,8 +22,9 @@ export function listedIn(setting: string | undefined): Listed[] {
   }
   if (!Array.isArray(given)) return wrong();
   return given.map((one: unknown): Listed => {
-    const { url, price, recommended } = (one ?? {}) as Record<string, unknown>;
+    const { url, price, recommended, terms, privacy } = (one ?? {}) as Record<string, unknown>;
     if (typeof url !== "string" || !URL.canParse(url) || typeof price !== "string" || !price.trim()) return wrong();
-    return { url: new URL(url).origin, price: price.trim(), recommended: recommended === true };
+    const page = (address: unknown) => (address === undefined ? null : typeof address === "string" && URL.canParse(address) && new URL(address).protocol === "https:" ? address : wrong());
+    return { url: new URL(url).origin, price: price.trim(), recommended: recommended === true, terms: page(terms), privacy: page(privacy) };
   });
 }

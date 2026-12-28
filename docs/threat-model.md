@@ -186,6 +186,9 @@ extra defence.
 - The instance's own Studio, run beside it, is the one app nobody has to list, known by the instance's own address with `/studio/callback`. It is an app like another:
   the instance strips its own cookies and any key from what it passes on, and Studio is given no credential. It believes the address it is told, so
   only the instance may be able to reach it: `start.mjs` binds it to 127.0.0.1. A Studio run elsewhere is told its addresses instead, and then ignores what a request says.
+- A Studio that opens any gateway calls addresses strangers type. It calls public https addresses only, checked again on
+  every connection, and follows no redirect. Each sign-in is sealed for one gateway and sent to no other (`docs/any-gateway.md`).
+- `/connect/approve` can be opened signed out. It shows nothing then, and sends the person to sign in.
 - The instance doesn't fetch an address a stranger gives it in order to register an agent.
 - The test sign-in lets anyone in as the operator, so a production build offers it only to private addresses, and
   never on an instance that names a public domain, unless `ALLOW_TEST_SIGN_IN` says so.

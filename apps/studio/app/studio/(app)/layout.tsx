@@ -5,19 +5,22 @@ import type { ReactNode } from "react";
 import { Shell } from "@/components/shell";
 import { addresses } from "@/lib/addresses";
 import { accounts, conversations, instance, onSampleData } from "@/lib/api";
+import { gatewayRoom } from "@/lib/gateway/room";
 import { deviceAccountOf, person, reading } from "@/lib/page";
 
 const LISTED = 12;
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
+  const at = await addresses();
   const who = await person();
   const [about, list, recents] = await Promise.all([instance(), who ? reading(accounts()) : null, who ? reading(conversations()) : []]);
   return (
     // Keyed by account, so switching starts the balance again from the new account's.
-    <CreditsProvider key={list?.current ?? "guest"} initial={who?.balance.credits ?? 0}>
+    <CreditsProvider key={`${at.chosen ? at.instance : ""} ${list?.current ?? "guest"}`} initial={who?.balance.credits ?? 0}>
       <Shell
         instance={about}
-        instanceUrl={(await addresses()).instance}
+        instanceUrl={at.instance}
+        room={await gatewayRoom(about)}
         person={who && { name: who.name, email: who.email, role: who.role }}
         accounts={list}
         recents={recents.slice(0, LISTED)}
