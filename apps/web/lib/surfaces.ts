@@ -28,7 +28,7 @@ export function isAuthPath(pathname: string): boolean {
 
 /** Where an agent, or an app the owner runs, finds out how to sign someone in, and does. `docs/agents.md` has the order. */
 function isConnectPath(pathname: string): boolean {
-  return pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/connect/approve";
+  return pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/connect/approve" || pathname === "/connect/studio";
 }
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);

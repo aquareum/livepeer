@@ -7,9 +7,12 @@ import type { ReactNode } from "react";
 
 import { destination } from "@/lib/agents/clients";
 import { usualLimit } from "@/lib/agents/limit";
+import { methodPressed } from "@/lib/agents/sign-in-params";
 import { answerTo, readRequest, ticketFor } from "@/lib/agents/request";
 import { straightIn } from "@/lib/agents/straight-in";
+import { signInMethods } from "@/lib/auth/methods";
 import { getSession, sessionSecret } from "@/lib/auth/session";
+import { ALLOW_STUDIO_PATH, hostedStudio, mayAllowStudio } from "@/lib/hosted-studio";
 import { brandOf, instance } from "@/lib/instance";
 import { moneyShown } from "@/lib/money";
 import { origin } from "@/lib/origin";
@@ -28,7 +31,13 @@ export default async function ApprovePage({ searchParams }: Props) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(await searchParams)) if (typeof value === "string") params.set(name, value);
   const session = await getSession();
-  if (!session) redirect(`/sign-in?next=${encodeURIComponent(`/connect/approve?${params}`)}`);
+  if (!session) {
+    // An app may have asked how already. What it says is only a shortcut to a method this instance offers.
+    const method = methodPressed(params, await signInMethods());
+    params.delete("login_method");
+    const next = encodeURIComponent(`/connect/approve?${params}`);
+    redirect(method ? `/auth/start?method=${method}&next=${next}` : `/sign-in?next=${next}`);
+  }
   const config = await instance();
   const at = await origin();
   const read = readRequest(params, at, sessionSecret(), { mcp: config.surfaces.mcp, api: config.surfaces.api || config.surfaces.app });
@@ -44,6 +53,8 @@ export default async function ApprovePage({ searchParams }: Props) {
   if (read.request.audience === "api") {
     const code = await straightIn(read.request, session, at);
     if (code) redirect(answerTo(read.request, at, { code }));
+    // The Studio anyone can use is let in with one press by whoever runs this instance. Anyone else goes back to it to read that it isn't yet.
+    if (read.request.redirectUri === hostedStudio()?.redirectUri) redirect((await mayAllowStudio(session)) === "no" ? answerTo(read.request, at, { error: "not_allowed" }) : ALLOW_STUDIO_PATH);
     return (
       <Frame symbol={symbol} title="This app can’t sign you in yet">
         <p className="mt-3 text-center text-body text-muted-foreground">If you run {config.name}, add the app under Your apps on the console’s API page, with this return address:</p>

@@ -1,10 +1,10 @@
-import { personInvitationIn } from "@livepeer/api-client/person-invitations";
 import { AppleMark, BrandSymbol, Button, CoinbaseMark, DiscordMark, GoogleMark, Input, WalletConnectMark } from "@livepeer/ui";
 import { KeyRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { invitationBeyond } from "@/lib/agents/sign-in-params";
 import { appBeyond } from "@/lib/agents/trusted";
 import { signInMethods } from "@/lib/auth/methods";
 import { returnPath } from "@/lib/auth/return-path";
@@ -43,7 +43,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const again = fresh === "1";
   if (!again && (await getSession())) redirect(next);
   // A sign-in that began on an invitation, to the team or for new people, lets a new person in whatever sign-up is set to.
-  const invited = invitationIn(next) !== null || personInvitationIn(next) !== null;
+  const invited = invitationIn(next) !== null || invitationBeyond(next) !== null;
 
   // Where the provider's own page is the sign-in page, this one is only for saying what went wrong.
   const atProvider = await signInAtProvider();

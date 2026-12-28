@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { THEME_COOKIE } from "@livepeer/ui";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { invitationBeyond } from "@/lib/agents/sign-in-params";
 import { appBeyond } from "@/lib/agents/trusted";
 import { returnPath } from "@/lib/auth/return-path";
 import { seal } from "@/lib/auth/seal";
@@ -13,7 +14,6 @@ import type { SignInChange, SignInMethod } from "@/lib/auth/types";
 import { signInMethods } from "@/lib/auth/methods";
 import { nativeStart, type NativeFlow } from "@/lib/devices/flow";
 import { invitationIn } from "@/lib/operators/links";
-import { personInvitationIn } from "@livepeer/api-client/person-invitations";
 import { publicOrigin } from "@/lib/public-api/instance";
 
 const METHODS: SignInMethod[] = ["email", "passkey", "google", "apple", "discord", "coinbase", "wallet", "operator"];
@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
   const target = await (await authProvider()).authorizationUrl({ redirectUri, state, codeVerifier, ...(method ? { method } : {}), ...(email ? { email } : {}), ...(forConsole || fresh || signedOut ? { fresh: true } : {}), ...(confirming?.email ? { confirming: confirming.email } : {}), ...(change ? { change } : {}), ...(theme ? { theme } : {}), ...(app ? { app: app.name } : {}) });
   const response = NextResponse.redirect(new URL(target, origin));
   const invitation = invitationIn(next);
-  const personInvitation = personInvitationIn(next);
+  const personInvitation = invitationBeyond(next);
   const flow: { state: string; codeVerifier: string; next: string; invitation?: string; personInvitation?: string; change?: SignInChange["kind"]; native?: NativeFlow } = {
     state,
     codeVerifier,
